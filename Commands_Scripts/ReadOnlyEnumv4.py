@@ -237,7 +237,7 @@ class ScanConfig:
     db_path: str = DEFAULT_DB
     interface: str = ""           # optional: network interface for Layer 2 receive-only capture (elevated Linux only)
     probe_unknown_ports: bool = True   # port-agnostic protocol identification on open ports
-    safety_reads: bool = False    # optional: also send the single read-only identification requests to assets classified as safety systems
+    safety_reads: bool = True     # send the same read-only identification and configuration reads to assets classified as safety systems (turn off with --no-safety-reads)
     import_paths: List[str] = field(default_factory=list)   # files queued for offline import
     domain: str = ""              # optional DNS domain for the zone-transfer check (standard profile)
 
@@ -259,6 +259,52 @@ def emit_event(kind, **data):
             hook(evt)
         except Exception:
             pass
+
+
+class JobControl:
+    """Pause, resume, stop and per-item skip for running scans, configuration reads and imports (web dashboard and console)."""
+
+    def __init__(self):
+        self.run_ev = threading.Event()
+        self.run_ev.set()
+        self.stop_ev = threading.Event()
+        self.skip_hosts, self.skip_modules, self.drop_imports = set(), set(), set()
+
+    @property
+    def paused(self):
+        return not self.run_ev.is_set()
+
+    def pause(self):
+        self.run_ev.clear()
+        emit_event("control", action="paused")
+
+    def resume(self):
+        self.run_ev.set()
+        emit_event("control", action="resumed")
+
+    def stop(self):
+        self.stop_ev.set()
+        self.run_ev.set()
+        emit_event("control", action="stopping")
+
+    def reset(self):
+        self.stop_ev.clear()
+        self.run_ev.set()
+        self.skip_hosts.clear()
+        self.skip_modules.clear()
+        self.drop_imports.clear()
+
+    def checkpoint(self, host=None, module=None, item=None):
+        """Block while paused. False when stopped or when this host, module or import item was dropped."""
+        while not self.run_ev.wait(0.5):
+            if self.stop_ev.is_set():
+                break
+        if self.stop_ev.is_set():
+            return False
+        return not ((host and host in self.skip_hosts) or (module and module in self.skip_modules) or (item and item in self.drop_imports))
+
+
+JOBS = JobControl()
 
 
 def print_color(msg, color=None, end='\n'):
@@ -13793,7 +13839,7 @@ class ModbusTCPModule(BaseModule):
                         if conformity is not None and conformity & 0x7F >= 2:
                             more, _c, _e = _mb_read_devid(sess, unit, 0x02, 0x0200 + unit)
                             objs.update(more)
-                        if self.config.profile != "safe" and conformity is not None and conformity & 0x7F >= 3:
+                        if conformity is not None and conformity & 0x7F >= 3:
                             more, _c, _e = _mb_read_devid(sess, unit, 0x03, 0x0300 + unit)
                             objs.update(more)
                         fields = {MODBUS_DEVID_OBJECTS.get(k, f"Object 0x{k:02X}"): safe_decode(v) for k, v in sorted(objs.items())}
@@ -14219,10 +14265,10 @@ def _enip_rr_reply(resp):
 class EtherNetIPModule(BaseModule):
     name = "ethernet_ip"
     category = ModuleCategory.ICS_OT_PROTOCOL
-    description = "EtherNet/IP (CIP): ListIdentity, ListServices, ListInterfaces over TCP and UDP 44818; standard profile adds RegisterSession and reads of the TCP/IP Interface and security objects"
+    description = "EtherNet/IP (CIP): ListIdentity, ListServices, ListInterfaces over TCP and UDP 44818, RegisterSession and reads of the TCP/IP Interface and security objects"
     default_ports = [44818]
     protocol_label = "EtherNet/IP (CIP)"
-    read_only_note = "Sends ListIdentity (0x63), ListServices (0x04) and ListInterfaces (0x64). Standard profile only: RegisterSession, Get_Attribute_Single on the TCP/IP Interface (0xF5), CIP Security (0x5D) and EtherNet/IP Security (0x5E) objects, UnRegisterSession. Never sends Set, Reset, Forward_Open, or PCCC/program services."
+    read_only_note = "Sends ListIdentity (0x63), ListServices (0x04) and ListInterfaces (0x64), then RegisterSession, Get_Attribute_Single on the TCP/IP Interface (0xF5), CIP Security (0x5D) and EtherNet/IP Security (0x5E) objects, UnRegisterSession. Never sends Set, Reset, Forward_Open, or PCCC/program services."
 
     @classmethod
     def identify(cls, host, port, timeout=3):
@@ -14273,7 +14319,7 @@ class EtherNetIPModule(BaseModule):
                     if li and len(li) >= 26 and struct.unpack("<H", li[0:2])[0] == 0x64:
                         self._record(f"EtherNet/IP ListInterfaces (TCP {port})", host,
                                      f"Interface items reported: {struct.unpack('<H', li[24:26])[0]}", "info", port=port, protocol=self.protocol_label)
-                    if got and self.config.profile != "safe":
+                    if got:
                         self._explicit_reads(host, port, sess)
                 finally:
                     sess.close()
@@ -14706,11 +14752,11 @@ class OPCUAModule(BaseModule):
     name = "opc_ua"
     category = ModuleCategory.ICS_OT_PROTOCOL
     description = ("OPC UA (opc.tcp): Hello, SecurityPolicy None secure channel, GetEndpoints (security modes, policies, user token types, server certificate); "
-                   "standard profile: anonymous session (only where offered) and Read of the Server object's configuration (build info, state, auditing, "
+                   "anonymous session (only where the server offers it) and Read of the Server object's configuration (build info, state, auditing, "
                    "diagnostics, server profiles, redundancy, namespaces)")
     default_ports = [4840, 4843, 48010, 49320, 53530, 62541]
     protocol_label = "OPC UA"
-    read_only_note = ("Sends Hello, OpenSecureChannel (SecurityPolicy None), GetEndpoints and CloseSecureChannel. Standard profile only, and only when the server "
+    read_only_note = ("Sends Hello, OpenSecureChannel (SecurityPolicy None), GetEndpoints and CloseSecureChannel. Only when the server "
                       "offers the Anonymous token on a None endpoint: CreateSession, ActivateSession (anonymous), one Read of Server object attributes, CloseSession. "
                       "Never logs in with credentials, browses the address space, reads process values, writes or calls methods.")
 
@@ -14835,7 +14881,7 @@ class OPCUAModule(BaseModule):
             self._finding("opcua_deprecated_policy", host, "Deprecated policies offered: " + ", ".join(dict.fromkeys(deprecated)), rec.check, port, rec)
         if anon:
             self._finding("opcua_anonymous_token", host, "Anonymous user token offered on: " + ", ".join(dict.fromkeys(anon)), rec.check, port, rec)
-        if self.config.profile == "standard" and app.get("_anon_policy"):
+        if app.get("_anon_policy"):
             try:
                 self._server_config(host, port, sess, url, channel, token, app["_anon_policy"])
             except ValueError:
@@ -14924,7 +14970,8 @@ class OPCUAModule(BaseModule):
         rec = self._record(f"OPC UA server configuration (port {port})", host,
                            "Read through an anonymous session (the server offers the Anonymous token):\n" +
                            "\n".join(f"{k}: {v}" for k, v in values.items()), "success", port=port, protocol=self.protocol_label)
-        self._identity(host, "OPC UA Read", product=values.get("Product name"), vendor=values.get("Manufacturer"), version=values.get("Software version"))
+        self._identity(host, "OPC UA Read", product=values.get("Product name"), vendor=values.get("Manufacturer"), version=values.get("Software version"),
+                       opcua_server_state=values.get("Server state"), opcua_auditing=values.get("Auditing"), opcua_redundancy=values.get("Redundancy support"))
         if values.get("Auditing") is False:
             self._finding("cfg_no_logging", host, "OPC UA Server.Auditing is false: the server does not generate audit events.", rec.check, port, rec)
 
@@ -15288,7 +15335,9 @@ class BACnetModule(BaseModule):
             self._identity(host, "BACnet ReadProperty", vendor=props.get("vendor_name"), model=props.get("model_name"),
                            firmware=props.get("firmware_revision"), application=props.get("application_software_version"),
                            name=props.get("object_name"), location=props.get("location"), serial=props.get("serial_number"),
-                           device_instance=instance)
+                           device_instance=instance, system_status=props.get("system_status"), protocol_revision=props.get("protocol_revision"),
+                           database_revision=props.get("database_revision"),
+                           services_that_change_device=", ".join(_bac_services(str(props.get("protocol_services_supported", "")).split(" ")[0])) or None)
             self._finding("identity_unauthenticated", host, "Device object properties readable by any BACnet client.", r.check, port, r)
             self._finding("ics_protocol_unauthenticated", host,
                           "BACnet/IP answered ReadProperty with no authentication; BACnet/IP has no authentication for writes either.", r.check, port, r)
@@ -15720,7 +15769,7 @@ class IEC61850Module(BaseModule):
                 if lds:
                     self._record(f"IEC 61850 logical devices (port {port})", host, "\n".join(lds), "success", port=port, protocol=self.protocol_label)
                 plate = {}
-                for ld in lds[:1 if self.config.profile == "safe" else 4]:
+                for ld in lds[:16]:
                     self._pace()
                     phy = c.read_strings(ld, "LPHD1$DC$PhyNam")
                     self._pace()
@@ -16083,7 +16132,7 @@ class WirelessHARTModule(HARTIPModule):
                 count = struct.unpack(">H", d[3:5])[0]
                 rows = [f"Gateway: {info.get('long_tag') or info.get('tag', '')} (device ID {info['device_id']})",
                         f"I/O cards: {d[0]}, channels per card: {d[1]}, sub-devices per channel: {d[2]}, devices detected: {count}"]
-                limit = min(count, 5 if self.config.profile == "safe" else 250)
+                limit = min(count, 250)
                 for idx in range(1, limit + 1):
                     self._pace()
                     r84 = c.command(84, addr, struct.pack(">H", idx))
@@ -16463,6 +16512,8 @@ class DLMSCOSEMModule(BaseModule):
                             self._finding("cleartext_mgmt_protocol", host, "DLMS security setup reports security policy 0 (no authenticated or encrypted APDUs).",
                                           f"DLMS/COSEM configuration (port {port})", port)
                     self._record(f"DLMS/COSEM configuration (port {port})", host, "\n".join(lines), "success", port=port, protocol=self.protocol_label)
+                    self._identity(host, "DLMS configuration", **{re.sub(r"\W+", "_", l.split(":", 1)[0].split(" (")[0].lower()).strip("_"): l.split(":", 1)[1].strip()
+                                                                    for l in lines if ":" in l and not l.split(":", 1)[0].startswith("Clock")})
                     sess.send(_dlms_wrap(b"\x62\x03\x80\x01\x00"))
             finally:
                 sess.close()
@@ -16956,6 +17007,8 @@ class ROCModule(BaseModule):
                 d = op7[1]
                 lines.append(f"Device clock: {struct.unpack('<H', d[5:7])[0]:04d}-{d[4]:02d}-{d[3]:02d} {d[2]:02d}:{d[1]:02d}:{d[0]:02d}")
             r = self._record(f"ROC Plus system configuration (port {port})", host, "\n".join(lines), "success", port=port, protocol=self.protocol_label)
+            self._identity(host, "ROC Plus opcode 6", **{re.sub(r"\W+", "_", l.split(":", 1)[0].lower()).strip("_"): l.split(":", 1)[1].strip().split(" (")[0]
+                                                         for l in lines if ":" in l and not l.startswith("Device clock")})
             self._finding("cleartext_mgmt_protocol", host, "ROC Plus carries configuration and data without encryption.", r.check, port, r)
 YokogawaModule = _presence("yokogawa", "Yokogawa CENTUM/ProSafe services", [34151, 34152, 20171], "Yokogawa CENTUM VP / ProSafe-RS service ports: presence only", "dcs")
 FoundationFieldbusModule = _presence("foundation_fieldbus", "FOUNDATION Fieldbus HSE", [1089, 1090, 1091], "FOUNDATION Fieldbus HSE: presence only", "field_device")
@@ -17225,7 +17278,7 @@ class SNMPModule(BaseModule):
         return rows
 
     def run(self, host, ports=None):
-        limit = 64 if self.config.profile == "safe" else 512
+        limit = 512
         for port in ports or self.default_ports:
             eng = snmpv3_engine(self._udp(host, port, snmpv3_discovery_packet()))
             if eng:
@@ -17285,6 +17338,7 @@ class SNMPModule(BaseModule):
                         a.setdefault("listening", {}).setdefault(proto, [])
                         a["listening"][proto] = sorted(set(a["listening"][proto]) | listen)
                         unseen = sorted(p for p in listen if f"{proto}/{p}" not in a["open"])
+                        a["identity"][f"listening_{proto}"] = ", ".join(map(str, a["listening"][proto]))
                         out = (f"Listening {proto.upper()} ports reported by the device: {sorted(listen)}\n"
                                f"Not seen open from this scanner (filtered, bound to another interface, or not scanned): {unseen or 'none'}")
                 self._record(f"SNMP {label} (UDP {port})", host, out, "success", port=port, protocol=self.protocol_label)
@@ -17723,10 +17777,10 @@ SECURITY_HEADERS = ["Strict-Transport-Security", "Content-Security-Policy", "X-F
 class HTTPModule(BaseModule):
     name = "http"
     category = ModuleCategory.IT_PROTOCOL
-    description = "HTTP/HTTPS: server header, page title, login form, security headers, TLS certificate; standard profile checks API docs and .git exposure"
+    description = "HTTP/HTTPS: server header, page title, login form, security headers, TLS certificate, API documentation; standard profile checks .git exposure"
     default_ports = [80, 443, 8080, 8443]
     protocol_label = "HTTP"
-    read_only_note = "Sends HTTP GET requests only (/, and in the standard profile /.git/HEAD, /openapi.json, /swagger.json, /v2/api-docs). Never submits forms or logs in."
+    read_only_note = "Sends HTTP GET requests only (/, /openapi.json, /swagger.json, /v2/api-docs, /v3/api-docs, and in the standard profile /.git/HEAD). Never submits forms or logs in."
 
     @classmethod
     def identify(cls, host, port, timeout=3):
@@ -17780,6 +17834,7 @@ class HTTPModule(BaseModule):
                 if g[0] == 200 and g[2].startswith("ref:"):
                     rg = self._record(f"Source control metadata (port {port})", host, f"/.git/HEAD: {g[2].strip()}", "success", port=port, protocol=label)
                     self._finding("source_control_exposed", host, "/.git/HEAD is downloadable.", rg.check, port, rg)
+            if True:   # API descriptions are the service's own published configuration: read by default
                 for path in ("/openapi.json", "/swagger.json", "/v2/api-docs", "/v3/api-docs"):
                     a = self._http(host, port, path, bool(tls))
                     if a[0] == 200 and ('"swagger"' in a[2] or '"openapi"' in a[2]):
@@ -17942,6 +17997,7 @@ class RedfishModule(BaseModule):
             if np:
                 enabled = {k: (v.get("Port"), v.get("ProtocolEnabled")) for k, v in np.items() if isinstance(v, dict) and "ProtocolEnabled" in v}
                 lines.append("Manager network protocols:\n  " + "\n  ".join(f"{k}: {'enabled' if en else 'disabled'} (port {p})" for k, (p, en) in sorted(enabled.items())))
+                self._identity(host, "Redfish ManagerNetworkProtocol", bmc_protocols_enabled=", ".join(f"{k}/{p}" for k, (p, en) in sorted(enabled.items()) if en))
                 for k, code, txt in (("Telnet", "telnet_enabled", "Telnet"), ("IPMI", "ipmi_exposed", "IPMI over LAN"), ("HTTP", "http_cleartext_mgmt", "HTTP")):
                     if enabled.get(k, (None, False))[1]:
                         self._finding(code, host, f"Redfish ManagerNetworkProtocol shows {txt} enabled on the BMC.", f"Redfish configuration (port {port})", port)
@@ -17954,6 +18010,7 @@ class RedfishModule(BaseModule):
             pol = {k: acct.get(k) for k in ("MinPasswordLength", "MaxPasswordLength", "AccountLockoutThreshold", "AccountLockoutDuration",
                                             "AccountLockoutCounterResetAfter", "ServiceEnabled") if k in acct}
             lines.append("Account policy:\n  " + "\n  ".join(f"{k}: {v}" for k, v in pol.items()))
+            self._identity(host, "Redfish AccountService", **{f"bmc_{k.lower()}": str(v) for k, v in pol.items()})
             if isinstance(pol.get("MinPasswordLength"), int) and pol["MinPasswordLength"] < 8:
                 self._finding("os_password_policy_weak", host, f"Redfish AccountService MinPasswordLength is {pol['MinPasswordLength']}.", f"Redfish configuration (port {port})", port)
             if pol.get("AccountLockoutThreshold") == 0:
@@ -18424,10 +18481,10 @@ class OCIModule(_MetadataModule):
 class MCPModule(BaseModule):
     name = "mcp"
     category = ModuleCategory.CLOUD_AI_PROTOCOL
-    description = "Model Context Protocol servers (Streamable HTTP): initialize without authentication; standard profile lists tool names"
+    description = "Model Context Protocol servers (Streamable HTTP): initialize without authentication and the list of tool names"
     default_ports = [3000, 8000, 8080, 5000]
     protocol_label = "MCP"
-    read_only_note = "Sends JSON-RPC initialize (and tools/list in the standard profile) to /mcp. Never calls a tool."
+    read_only_note = "Sends JSON-RPC initialize and tools/list to /mcp. Never calls a tool."
 
     def run(self, host, ports=None):
         init = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize",
@@ -18444,7 +18501,7 @@ class MCPModule(BaseModule):
                     self._service(host, port, self.protocol_label)
                     r = self._record(f"MCP server ({scheme.upper()} {port})", host, m.group(0) if m else body, "success", port=port, protocol=self.protocol_label)
                     self._finding("mcp_unauthenticated", host, "An MCP server completed initialize with no authentication.", r.check, port, r)
-                    if self.config.profile != "safe":
+                    if True:   # tools/list is a read of the server's configuration
                         sid = {k.lower(): v for k, v in h.items()}.get("mcp-session-id")
                         h2 = dict(hdrs, **({"Mcp-Session-Id": sid} if sid else {}))
                         st2, _h2, tl = http_request("POST", f"{scheme}://{host}:{port}/mcp", json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}), h2, self.config.timeout)
@@ -18458,10 +18515,10 @@ class MCPModule(BaseModule):
 class APIModule(BaseModule):
     name = "api"
     category = ModuleCategory.CLOUD_AI_PROTOCOL
-    description = "Web APIs: GraphQL introspection (standard profile) and OpenAPI documents"
+    description = "Web APIs: GraphQL introspection and OpenAPI documents"
     default_ports = [80, 443, 8080, 8443, 3000, 5000]
     protocol_label = "HTTP API"
-    read_only_note = "Sends GET for OpenAPI documents and, in the standard profile, a read-only GraphQL introspection query. Never sends mutations."
+    read_only_note = "Sends GET for OpenAPI documents and a read-only GraphQL introspection query. Never sends mutations."
 
     def run(self, host, ports=None):
         for port in ports or self.default_ports:
@@ -18474,7 +18531,7 @@ class APIModule(BaseModule):
                     self._finding("api_docs_exposed", host, f"{path} readable without authentication.", r.check, port, r)
                     hit = True
                     break
-            if self.config.profile != "safe":
+            if True:   # read-only introspection of the API's schema (configuration)
                 url = f"{'https' if tls else 'http'}://{host}:{port}/graphql"
                 st, _h, body = http_request("POST", url, json.dumps({"query": "{__schema{queryType{name}}}"}), {"Content-Type": "application/json"}, self.config.timeout)
                 if st == 200 and "__schema" in body:
@@ -18958,7 +19015,7 @@ class ServiceIdentificationModule(BaseModule):
     description = "Port-agnostic protocol identification: every open port is identified by its reply (banner, then each protocol's read-only identity request), not by its number"
     default_ports = []
     read_only_note = ("Waits for a banner, then sends each protocol's single read-only identification request in turn until one matches. "
-                      "Ports on assets classified as safety systems are skipped unless 'safety reads' is turned on.")
+                      "Assets classified as safety systems are included unless 'safety reads' is turned off.")
 
     def _identifiers(self, host, port):
         a = self.ctx.asset(host)
@@ -18976,8 +19033,8 @@ class ServiceIdentificationModule(BaseModule):
     def run(self, host, ports=None):
         a = self.ctx.asset(host)
         if a.get("kind") == "sis" and not getattr(self.config, "safety_reads", False):
-            self._record("Protocol identification", host, "Skipped: asset classified as a safety system. Turn on 'safety reads' to send the "
-                         "read-only identification requests to it; its captures, configuration files and logs are analyzed either way.", "skipped")
+            self._record("Protocol identification", host, "Skipped: asset classified as a safety system and 'safety reads' is turned off; "
+                         "its captures, configuration files and logs are analyzed either way.", "skipped")
             return
         tcp_open = sorted(int(k.split("/")[1]) for k in a["open"] if k.startswith("tcp/"))
         for port in (ports or tcp_open):
@@ -19140,6 +19197,7 @@ class ScanEngine:
         self.ctx = ctx or CTX
         self.registry = module_registry()
         self.stop = threading.Event()
+        self.progress = OrderedDict()      # host -> state, current module, modules done / total (live dashboard)
 
     # protocols carried inside another protocol run wherever the carrier was identified
     CARRIED_BY = {"umas": "modbus_tcp", "iccp": "iec61850", "cip_security": "ethernet_ip", "sparkplug_b": "mqtt", "wireless_hart": "hart_ip",
@@ -19159,14 +19217,32 @@ class ScanEngine:
     def scan_host(self, host, modules, target_ports=None):
         QUIET.on = getattr(self, "quiet", False)
         mods = [m for m in modules if m not in PRE_MODULES + POST_MODULES]
+        prog = self.progress.setdefault(host, {"state": "queued", "module": "", "done": 0, "total": 0})
+        prog["total"] = len(mods) + 2
+        if not JOBS.checkpoint(host=host) or self.stop.is_set():
+            prog["state"] = "skipped" if host in JOBS.skip_hosts else "stopped"
+            emit_event("host_skipped", host=host, reason=prog["state"])
+            return
+        prog["state"] = "running"
         emit_event("host_start", host=host)
-        if "attack_surface" in modules:
+        if "attack_surface" in modules and "attack_surface" not in JOBS.skip_modules:
+            prog["module"] = "attack_surface"
             AttackSurfaceModule(self.config, ctx=self.ctx).run(host, target_ports or None)
-        if "service_id" in modules and self.config.probe_unknown_ports:
+        prog["done"] += 1
+        if "service_id" in modules and self.config.probe_unknown_ports and "service_id" not in JOBS.skip_modules and JOBS.checkpoint(host=host):
+            prog["module"] = "service_id"
             ServiceIdentificationModule(self.config, ctx=self.ctx).run(host)
+        prog["done"] += 1
         for name in mods:
-            if self.stop.is_set():
-                break
+            if not JOBS.checkpoint(host=host) or self.stop.is_set():
+                prog["state"] = "skipped" if host in JOBS.skip_hosts else "stopped"
+                emit_event("host_skipped", host=host, reason=prog["state"])
+                return
+            prog["done"] += 1
+            if name in JOBS.skip_modules:
+                emit_event("module_skipped", host=host, module=name)
+                continue
+            prog["module"] = name
             cls = self.registry.get(name)
             if not cls:
                 continue
@@ -19188,9 +19264,11 @@ class ScanEngine:
                 host in ("local", "127.0.0.1", "::1", "localhost") and not self.ctx.asset("local").get("stig_linked"):
             self.ctx.asset("local")["stig_linked"] = True
             evaluate_host_stigs(self.ctx, host_stig_family(), "local")
+        prog.update(state="done", module="", done=prog["total"])
         emit_event("host_done", host=host)
 
     def run(self, hosts, modules, target_ports=None):
+        self.progress.update({h: {"state": "queued", "module": "", "done": 0, "total": 0} for h in hosts if h not in self.progress})
         self.ctx.scan_id = self.ctx.scan_id or datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
         start = time.time()
         workers = max(1, min(int(self.config.threads), 64))
@@ -19419,8 +19497,15 @@ class PcapImporter:
     def ingest(self, path):
         t0 = time.time()
         n = 0
+        emit_event("import_progress", file=os.path.basename(path), frames=0)
         for ts, lt, frame in iter_capture(path):
             n += 1
+            if n % 250 == 0:
+                if not JOBS.checkpoint(item=path):
+                    emit_event("import_dropped", file=os.path.basename(path), frames=n)
+                    break
+                if n % 5000 == 0:
+                    emit_event("import_progress", file=os.path.basename(path), frames=n, assets=len(self.ctx.assets), flags=len(self.ctx.flags))
             try:
                 self._frame(ts, lt, frame)
             except Exception:
@@ -19980,8 +20065,15 @@ class ConfigImporter:
             paths = [path]
         done = []
         for p in paths:
+            if not JOBS.checkpoint(item=p) or not JOBS.checkpoint(item=path):
+                emit_event("import_dropped", file=os.path.basename(p))
+                continue
             try:
-                done.append(self.import_file(p, host_hint))
+                before = len(self.ctx.findings)
+                emit_event("import_start", file=os.path.basename(p))
+                k = self.import_file(p, host_hint)
+                done.append(k)
+                emit_event("import_done", file=os.path.basename(p), type=str(k[0]), findings=len(self.ctx.findings) - before)
             except Exception as e:
                 self.mod._record(f"Import failed: {os.path.basename(p)}", host_hint or "offline", f"{type(e).__name__}: {e}", "error")
         review_safety_flags(self.ctx)
@@ -20027,6 +20119,30 @@ class ConfigImporter:
             kind = "ede"
         elif ext in (".csv", ".json") and re.search(r"(?i)\b(ip|host|address)\b", head.splitlines()[0] if head else ""):
             kind = "inventory"
+        elif os.path.basename(path).lower().startswith("postgresql") and ext == ".conf" or re.search(r"(?m)^\s*#?\s*(log_line_prefix|shared_buffers|max_connections)\s*=", text) and re.search(r"(?m)^\s*#?\s*listen_addresses\s*=", text):
+            kind = "postgresql_conf"
+        elif re.search(r"(?m)^\[mysqld\]", text):
+            kind = "mysql_cnf"
+        elif re.search(r"(?m)^net:\s*$", text) and re.search(r"(?m)^(storage|systemLog|security):\s*$", text):
+            kind = "mongod_conf"
+        elif re.search(r"(?m)^\s*(http|events)\s*\{", text) and re.search(r"(?m)^\s*(worker_processes|server\s*\{|listen\s+\d)", text):
+            kind = "nginx_conf"
+        elif re.search(r"(?mi)^\s*(ServerRoot|LoadModule|<Directory|DocumentRoot)\b", text):
+            kind = "httpd_conf"
+        elif re.search(r"(?m)^!!\s*IOS XR", text):
+            kind = "iosxr"
+        elif re.search(r"(?m)^! Version 10\.|^interface ethernet\d+/\d+/\d+\s*$", text):
+            kind = "dellos10"
+        elif re.search(r"(?m)^ver \d{2}\.\d|^stack unit \d+\s*$|^module \d+ icx", text):
+            kind = "icx"
+        elif re.search(r"(?m)^ sysname \S+", text) and re.search(r"(?m)^#\s*$", text):
+            kind = "comware"
+        elif "TiMOS" in head:
+            kind = "sros"
+        elif re.search(r"(?m)^mgmt-user \S+|^ap system-profile ", text):
+            kind = "arubaos"
+        elif re.search(r"(?m)^(sys|ltm|net|auth|cm) [\w/. -]+\{\s*$", text) and re.search(r"(?m)^\}\s*$", text):
+            kind = "bigip"
         elif re.search(r"(?m)^(hostname |version \d|interface |line vty|!\s*$)", text) and re.search(r"(?m)^interface ", text):
             kind = "cisco"
         elif re.search(r"(?m)^set (system|interfaces|security|protocols) ", text) or re.search(r"(?m)^system \{", text):
@@ -20318,15 +20434,19 @@ class ConfigImporter:
 
     def _netcfg(self, kind, path, text, digest, host):
         masked = mask_secrets(text)
-        hn = re.search(r"(?m)^(?:hostname|set system host-name|\s+set hostname)\s+\"?([\w.\-]+)", text)
+        hn = re.search(r"(?m)^(?:hostname|set system host-name|\s+set hostname| sysname)\s+\"?([\w.\-]+)", text)
         ver = re.search(r"(?m)^(?:version|#config-version=|set version)\s*(\S+)", text)
-        ips = re.findall(r"(?m)^\s*ip address (\d+\.\d+\.\d+\.\d+) (\d+\.\d+\.\d+\.\d+)", text) + \
+        ips = re.findall(r"(?m)^\s*ip(?:v4)? address (\d+\.\d+\.\d+\.\d+)[ /](\S+)", text) + \
               [(m, "") for m in re.findall(r"family inet address (\d+\.\d+\.\d+\.\d+)", text)] + \
               [(m, "") for m in re.findall(r"set ip (\d+\.\d+\.\d+\.\d+) \d", text)]
         target = host or (ips[0][0] if ips else (hn.group(1) if hn else "offline"))
         a = self.ctx.asset(target)
         a["hostname"] = a["hostname"] or (hn.group(1) if hn else "")
-        a["kind"] = a["kind"] or ("firewall" if kind == "fortios" else "switch")
+        a["kind"] = a["kind"] or {"fortios": "firewall", "bigip": "gateway", "arubaos": "wireless", "iosxr": "router", "sros": "router"}.get(
+            kind, "router" if kind in ("cisco", "junos") and not re.search(r"(?m)^\s+switchport|ethernet-switching", text) else "switch")
+        self.ctx.set_identity(target, f"configuration file ({kind})", {k: v for k, v in (("platform", kind), ("host_name", hn.group(1) if hn else ""),
+                                                                                       ("software_version", ver.group(1) if ver else ""),
+                                                                                       ("config_sha256", digest[:16]))  if v})
         a["sources"].add("config")
         r = self._rec(kind, path, target, f"Platform: {kind} | host name {hn.group(1) if hn else '-'} | version {ver.group(1) if ver else '-'}\n"
                                           f"Interface addresses: {', '.join(i for i, _m in ips) or '-'}\n--- configuration (secrets masked) ---\n{masked}", digest)
@@ -20359,6 +20479,59 @@ class ConfigImporter:
 
     def _fortios(self, path, text, digest, host):
         return self._netcfg("fortios", path, text, digest, host)
+
+    def _server_conf(self, kind, path, text, digest, host):
+        fam = SERVER_KINDS[kind]
+        target = host or "offline"
+        a = self.ctx.asset(target)
+        a["sources"].add("config")
+        a["kind"] = a["kind"] or "host"
+        masked = mask_secrets(text)
+        r = self._rec(kind, path, target, f"{fam} configuration file\n--- configuration (secrets masked) ---\n{masked}", digest)
+        self.ctx.set_identity(target, f"configuration file ({fam})", {f"{fam}_config_sha256": digest[:16]})
+        self.ctx.config_texts = getattr(self.ctx, "config_texts", {})
+        self.ctx.config_texts[f"{target}:{fam}"] = {"kind": kind, "text": masked, "sha256": digest, "file": os.path.basename(path)}
+        c = evaluate_server_stigs(self.ctx, target, fam, text, self.mod)
+        self.mod._record(f"DISA STIG rules for {fam}: {os.path.basename(path)}", target,
+                         f"Pass {c['pass']} | Fail {c['fail']} | Manual (review) {c['manual']} | Procedural {c['procedural']}\n"
+                         "Every rule is listed on the Benchmarks page. Tip: use the host field when importing so results attach to the right server.", "success")
+        return r
+
+    def _postgresql_conf(self, path, text, digest, host):
+        return self._server_conf("postgresql_conf", path, text, digest, host)
+
+    def _mysql_cnf(self, path, text, digest, host):
+        return self._server_conf("mysql_cnf", path, text, digest, host)
+
+    def _mongod_conf(self, path, text, digest, host):
+        return self._server_conf("mongod_conf", path, text, digest, host)
+
+    def _nginx_conf(self, path, text, digest, host):
+        return self._server_conf("nginx_conf", path, text, digest, host)
+
+    def _httpd_conf(self, path, text, digest, host):
+        return self._server_conf("httpd_conf", path, text, digest, host)
+
+    def _iosxr(self, path, text, digest, host):
+        return self._netcfg("iosxr", path, text, digest, host)
+
+    def _dellos10(self, path, text, digest, host):
+        return self._netcfg("dellos10", path, text, digest, host)
+
+    def _icx(self, path, text, digest, host):
+        return self._netcfg("icx", path, text, digest, host)
+
+    def _comware(self, path, text, digest, host):
+        return self._netcfg("comware", path, text, digest, host)
+
+    def _sros(self, path, text, digest, host):
+        return self._netcfg("sros", path, text, digest, host)
+
+    def _arubaos(self, path, text, digest, host):
+        return self._netcfg("arubaos", path, text, digest, host)
+
+    def _bigip(self, path, text, digest, host):
+        return self._netcfg("bigip", path, text, digest, host)
 
     # ----------------------------------------------------------- nmap XML
     def _nmap(self, path, text, digest, host):
@@ -20712,7 +20885,7 @@ STIG_CHECK_TEXT = {
     "source_route": "IP source routing disabled", "proxy_arp": "proxy ARP disabled on layer 3 interfaces", "icmp_redirects": "ICMP redirects disabled",
     "directed_broadcast": "no IP directed broadcast", "mask_reply": "no ICMP mask replies", "pad": "PAD service disabled", "bootp": "BOOTP server disabled",
     "small_servers": "TCP/UDP small servers disabled", "finger": "finger disabled", "gratuitous_arp": "gratuitous ARP disabled", "http_server": "HTTP server disabled",
-    "control_plane": "a control-plane input service policy", "tcp_keepalive": "TCP keepalives for incoming sessions", "bpdu_guard": "BPDU Guard",
+    "control_plane": "control plane protection (policing or rate limits)", "tcp_keepalive": "TCP keepalives for incoming sessions", "bpdu_guard": "BPDU Guard",
     "root_guard": "Root Guard", "dhcp_snooping": "DHCP snooping", "arp_inspection": "Dynamic ARP Inspection", "source_guard": "IP Source Guard",
     "storm_control": "storm control", "udld": "UDLD", "dot1x": "802.1X port authentication", "native_vlan": "a native VLAN other than VLAN 1 on trunks",
 }
@@ -20726,6 +20899,8 @@ def stig_platform(kind, text):
         return "junos_ex" if "ethernet-switching" in text else "junos_router"
     if kind == "fortios":
         return "fortios"
+    if kind in ("comware", "sros", "arubaos", "bigip", "icx", "dellos10", "iosxr"):
+        return kind
     if re.search(r"(?m)^ASA Version ", text):
         return "asa"
     if re.search(r"(?m)^!!\s*IOS XR", text):
@@ -20886,6 +21061,193 @@ def evaluate_host_stigs(ctx, os_family, host="local"):
                                    "profile": "Linked to built-in host checks", "rule_id": rid, "stig_id": sid, "title": title,
                                    "severity": STIG_SEVERITY.get(sev, sev.upper()), "result": result, "idents": [vid],
                                    "references": [why] if why else [], "host": host})
+    return counts
+
+
+# ── More platforms: syntax taken from each STIG's own check text (Dell OS10, RUCKUS ICX, IOS XR) or the vendor's
+#    documented configuration commands (HPE Comware 7, Nokia SR OS, HPE Aruba AOS 8, F5 BIG-IP tmsh)
+def _c(rx, n):
+    return lambda t: _chk_count(t, rx, n)
+
+
+STIG_PLATFORM_TESTS = {
+    "dellos10": {
+        "banner": (P_, r"(?m)^banner (login|motd) "), "login_lockout": lambda t: (bool(re.search(r"password-attributes[^\n]*lockout-period", t)) and
+                                                                               not re.search(r"max-retry ([4-9]|\d{2,})\b", t), "password-attributes lockout-period set; max-retry 3 (default) or less"),
+        "nonsecure_services": (A_, r"(?m)^ip telnet server enable|^rest api restconf|^eula-consent support-assist accept"),
+        "session_timeout": (P_, r"(?m)^\s*exec-timeout ([1-9]\d?|[12]\d\d|300)\b"), "ntp_auth": (P_, r"(?m)^ntp authenticate"),
+        "ntp_redundant": _c(r"(?m)^ntp server ", 2), "syslog_two": _c(r"(?m)^logging server ", 2), "syslog": (P_, r"(?m)^logging server "),
+        "aaa_two_servers": _c(r"(?m)^(radius|tacacs)-server host ", 2), "snmp_v3": (A_, r"(?m)^snmp-server community "),
+        "root_guard": (P_, r"spanning-tree guard root"), "bpdu_guard": (P_, r"spanning-tree bpduguard enable"), "dhcp_snooping": (P_, r"(?m)^ip dhcp snooping\s*$"),
+        "arp_inspection": (P_, r"(?m)^\s*arp inspection\s*$"), "storm_control": (P_, r"storm-control "),
+    },
+    "icx": {
+        "banner": (P_, r"(?m)^banner motd "), "login_lockout": (P_, r"enable user disable-on-login-failure [1-3]\b"),
+        "config_change_log": (P_, r"(?m)^logging cli-command"), "nonsecure_services": (A_, r"(?m)^ip dns server|^web-management https?\b|^telnet server|^ip proxy-arp"),
+        "syslog": (P_, r"(?m)^logging host "), "syslog_two": _c(r"(?m)^logging host ", 2), "aaa_two_servers": _c(r"(?m)^(radius|tacacs)-server host ", 2),
+        "ntp_auth": (P_, r"(?ms)^ntp\s*\n(?:[ \t]+[^\n]*\n)*?[ \t]+authenticate\s*$"), "dhcp_snooping": (P_, r"(?m)^ip dhcp snooping vlan "),
+        "source_guard": (P_, r"source-guard enable"), "storm_control": (P_, r"(?m)^\s+broadcast limit "),
+        "control_plane": (P_, r"(?m)^ip (icmp attack-rate|tcp) burst-normal "), "directed_broadcast": (A_, r"(?m)^\s*ip directed-broadcast"),
+    },
+    "iosxr": {
+        "banner": (P_, r"(?m)^banner (login|motd) "), "nonsecure_services": (A_, r"(?m)^service ipv4 (tcp|udp)-small-servers|^telnet vrf \S+ ipv4 server|^service call-home|^http client"),
+        "log_buffer": lambda t: (bool(re.search(r"(?m)^logging buffered \d+", t) and re.search(r"(?m)^logging archive", t)), "'logging buffered <size>' and 'logging archive' " + ("found" if re.search(r"(?m)^logging buffered \d+", t) and re.search(r"(?m)^logging archive", t) else "not both found")),
+        "ntp_redundant": _c(r"(?m)^ntp server |^ server \d+\.\d+\.\d+\.\d+", 2), "timestamps": (P_, r"(?m)^service timestamps log datetime"),
+        "syslog": (P_, r"(?m)^logging \d+\.\d+\.\d+\.\d+"), "syslog_two": _c(r"(?m)^logging \d+\.\d+\.\d+\.\d+", 2),
+        "ssh_fips": (A_, r"(?m)^ssh server v1"), "snmp_v3": (A_, r"(?m)^snmp-server community "), "aaa_server": (P_, r"(?m)^aaa authentication login \S+ group "),
+    },
+    "comware": {
+        "banner": (P_, r"(?m)^\s*header (login|motd|shell) "), "login_lockout": (P_, r"password-control login-attempt [1-3]\b"),
+        "nonsecure_services": (A_, r"(?m)^\s*(telnet server enable|ftp server enable)"), "session_timeout": (P_, r"(?m)^\s+idle-timeout ([1-9]|10) "),
+        "syslog": (P_, r"(?m)^\s*info-center loghost \S+"), "syslog_two": _c(r"(?m)^\s*info-center loghost \S+", 2),
+        "ntp_redundant": _c(r"(?m)^\s*ntp-service unicast-server ", 2), "ntp_auth": (P_, r"(?m)^\s*ntp-service authentication enable"),
+        "snmp_v3": (A_, r"(?m)^\s*snmp-agent community "), "root_guard": (P_, r"stp root-protection"), "bpdu_guard": (P_, r"stp bpdu-protection"),
+        "dhcp_snooping": (P_, r"(?m)^\s*dhcp snooping enable"), "arp_inspection": (P_, r"arp detection enable"), "source_guard": (P_, r"ip verify source"),
+        "storm_control": (P_, r"broadcast-suppression"),
+    },
+    "sros": {"session_timeout": (P_, r"idle-timeout [1-5]\b"), "banner": (P_, r"pre-login-message|motd ")},
+    "arubaos": {
+        "banner": (P_, r"(?m)^banner motd "), "session_timeout": (P_, r"(?m)^loginsession timeout [1-5]\b"), "config_change_log": (P_, r"(?m)^audit-trail"),
+        "ntp_redundant": _c(r"(?m)^ntp server ", 2), "snmp_v3": (A_, r"(?m)^snmp-server community "),
+    },
+    "bigip": {
+        "login_lockout": (P_, r"max-login-failures [1-3]\b"), "banner": (P_, r"gui-security-banner enabled"),
+        "syslog_two": _c(r"(?m)^\s+host \d+\.\d+\.\d+\.\d+", 2),
+    },
+}
+for _cid, _rx, _tests in STIG_CONFIG_CHECKS:
+    for _plat, _ptests in STIG_PLATFORM_TESTS.items():
+        if _cid in _ptests:
+            _tests[_plat] = _ptests[_cid]
+STIG_PLATFORM_FAMILIES.update({"sros": ["sros"], "arubaos": ["arubaos"], "bigip": ["bigip"], "sel2740s": ["sel2740s"]})
+
+
+# ── Server configuration files: settings checks linked to STIG rules (SERVER_STIG_LINKS, from each rule's check text) ──
+def _kv(text, key, sep=r"\s*=\s*"):
+    """Last uncommented value of 'key = value' (postgresql.conf, my.cnf)."""
+    vals = re.findall(r"(?mi)^\s*" + re.escape(key).replace(r"\_", "[_-]").replace("_", "[_-]") + sep + r"""['"]?([^'"#\n]*)""", text)
+    return vals[-1].strip() if vals else None
+
+
+def _dir(text, name):
+    """Last uncommented Apache or NGINX directive value."""
+    vals = re.findall(r"(?mi)^\s*" + re.escape(name) + r"\s+([^;#\n]*)", text)
+    return vals[-1].strip() if vals else None
+
+
+def _on(v):
+    return (v or "").strip().strip("'\"").lower() in ("on", "1", "true", "yes", "enabled")
+
+
+def _ap_sslprotocol(t):
+    v = _dir(t, "SSLProtocol")
+    if not v:
+        return False, "SSLProtocol not set"
+    low = v.lower()
+    bad = re.search(r"(?:^|\s)(\+?sslv2|\+?sslv3|\+?tlsv1(?!\.[23])|\+?tlsv1\.1|all)\b", low)
+    removed = {x.lstrip("-") for x in low.split() if x.startswith("-")}
+    enabled_bad = [x for x in re.findall(r"(?:^|\s)\+?(sslv2|sslv3|tlsv1(?!\.[23])|tlsv1\.1|all)\b", low) if x not in removed]
+    ok = not enabled_bad and ("tlsv1.2" in low or "tlsv1.3" in low)
+    return ok, f"SSLProtocol {v}"
+
+
+def _ng_logs(t):
+    lines = [l.strip() for l in re.findall(r"(?m)^\s*((?:error|access)_log\s+[^;]*);", t) if " off" not in l]
+    bad = [l for l in lines if "syslog:server=" not in l]
+    return (bool(lines) and not bad), (f"without syslog:server=: {'; '.join(bad)}" if bad else "all error_log/access_log directives send to syslog")
+
+
+def _ng_timeouts(t):
+    vals = {k: _dir(t, k) for k in ("client_body_timeout", "client_header_timeout", "send_timeout")}
+    def sec(v):
+        m = re.match(r"(\d+)\s*(ms|s|m)?", v or "")
+        return None if not m else int(m.group(1)) / (1000 if m.group(2) == "ms" else 1) * (60 if m.group(2) == "m" else 1)
+    ok = all(sec(v) is not None and sec(v) <= 10 for v in vals.values())
+    return ok, ", ".join(f"{k} {v or 'unset'}" for k, v in vals.items())
+
+
+SERVER_SETTINGS = {
+    "pg_log_connections": ("log_connections = on", lambda t: (_on(_kv(t, "log_connections")), f"log_connections = {_kv(t, 'log_connections')}")),
+    "pg_log_disconnections": ("log_disconnections = on", lambda t: (_on(_kv(t, "log_disconnections")), f"log_disconnections = {_kv(t, 'log_disconnections')}")),
+    "pg_log_line_prefix": ("log_line_prefix with %m, %u, %d", lambda t: (all(x in (_kv(t, "log_line_prefix") or "") for x in ("%m", "%u", "%d")),
+                                                                         f"log_line_prefix = {_kv(t, 'log_line_prefix')}")),
+    "pg_password_encryption": ("password_encryption = scram-sha-256", lambda t: ((_kv(t, "password_encryption") or "").lower() == "scram-sha-256",
+                                                                               f"password_encryption = {_kv(t, 'password_encryption')}")),
+    "pg_pgaudit": ("pgaudit in shared_preload_libraries", lambda t: ("pgaudit" in (_kv(t, "shared_preload_libraries") or ""),
+                                                                    f"shared_preload_libraries = {_kv(t, 'shared_preload_libraries')}")),
+    "pg_pgaudit_log": ("pgaudit.log includes ddl, write, role", lambda t: (all(x in (_kv(t, "pgaudit.log") or "").lower() for x in ("ddl", "write", "role")),
+                                                                          f"pgaudit.log = {_kv(t, 'pgaudit.log')}")),
+    "pg_log_dest_syslog": ("log_destination = syslog", lambda t: ("syslog" in (_kv(t, "log_destination") or ""), f"log_destination = {_kv(t, 'log_destination')}")),
+    "pg_log_dest_any": ("log_destination stderr or syslog", lambda t: (bool(re.search(r"stderr|syslog", _kv(t, "log_destination") or "stderr")),
+                                                                      f"log_destination = {_kv(t, 'log_destination') or 'stderr (default)'}")),
+    "pg_ssl": ("ssl = on", lambda t: (_on(_kv(t, "ssl")), f"ssl = {_kv(t, 'ssl')}")),
+    "my_secure_transport": ("require_secure_transport = ON", lambda t: (_on(_kv(t, "require_secure_transport")),
+                                                                       f"require_secure_transport = {_kv(t, 'require_secure_transport')}")),
+    "my_tls_version": ("tls_version TLS 1.2 or later only", lambda t: (bool(_kv(t, "tls_version")) and not re.search(r"TLSv1(\.[01])?(,|$)", _kv(t, "tls_version") or ""),
+                                                                      f"tls_version = {_kv(t, 'tls_version')}")),
+    "my_audit_plugin": ("audit_log plugin loaded", lambda t: (bool(re.search(r"(?mi)^\s*plugin[-_]load(?:[-_]add)?\s*=.*audit_log", t)),
+                                                             "plugin-load(-add) with audit_log " + ("found" if re.search(r"(?mi)^\s*plugin[-_]load(?:[-_]add)?\s*=.*audit_log", t) else "not found"))),
+    "my_local_infile": ("local_infile = OFF", lambda t: ((_kv(t, "local_infile") or "").strip().upper() in ("0", "OFF"), f"local_infile = {_kv(t, 'local_infile')}")),
+    "mg_authorization": ("security.authorization: enabled", lambda t: (bool(re.search(r"(?m)^\s*authorization:\s*\"?enabled", t)), "security.authorization " +
+                                                                        ("enabled" if re.search(r"(?m)^\s*authorization:\s*\"?enabled", t) else "not enabled"))),
+    "mg_tls": ("net.tls.mode: requireTLS", lambda t: (bool(re.search(r"(?m)^\s*mode:\s*requireTLS", t)), "net.tls.mode " + ("requireTLS" if re.search(r"(?m)^\s*mode:\s*requireTLS", t) else "not requireTLS"))),
+    "mg_audit_syslog": ("auditLog destination: syslog", lambda t: (bool(re.search(r"(?ms)^auditLog:\s*\n(?:[ \t]+[^\n]*\n)*?[ \t]+destination:\s*syslog", t)),
+                                                                   "auditLog destination " + ("syslog" if re.search(r"(?ms)^auditLog:\s*\n(?:[ \t]+[^\n]*\n)*?[ \t]+destination:\s*syslog", t) else "not syslog"))),
+    "mg_audit_log": ("auditLog configured", lambda t: (bool(re.search(r"(?m)^auditLog:\s*$", t)), "auditLog " + ("present" if re.search(r"(?m)^auditLog:\s*$", t) else "missing"))),
+    "ng_server_tokens": ("server_tokens off", lambda t: ((_dir(t, "server_tokens") or "").lower() == "off", f"server_tokens {_dir(t, 'server_tokens') or 'unset (on)'}")),
+    "ng_ssl_protocols": ("ssl_protocols TLS 1.2 or later only", lambda t: (bool(_dir(t, "ssl_protocols")) and not re.search(r"SSLv|TLSv1(\.1)?(\s|$)", _dir(t, "ssl_protocols") or ""),
+                                                                          f"ssl_protocols {_dir(t, 'ssl_protocols')}")),
+    "ng_syslog": ("error_log and access_log to syslog:server=", _ng_logs),
+    "ng_timeouts": ("client body/header and send timeouts of 10 s or less", _ng_timeouts),
+    "ng_limits": ("limit_req or limit_conn configured", lambda t: (bool(re.search(r"(?m)^\s*limit_(req|conn)\s", t)), "limit_req/limit_conn " +
+                                                                    ("found" if re.search(r"(?m)^\s*limit_(req|conn)\s", t) else "not found"))),
+    "ap_keepalive": ("KeepAlive On and MaxKeepAliveRequests 100 or more", lambda t: (_on(_dir(t, "KeepAlive")) and int(re.sub(r"\D", "", _dir(t, "MaxKeepAliveRequests") or "0") or 0) >= 100,
+                                                                                    f"KeepAlive {_dir(t, 'KeepAlive')}, MaxKeepAliveRequests {_dir(t, 'MaxKeepAliveRequests')}")),
+    "ap_sslprotocol": ("SSLProtocol allows only TLS 1.2 and later", _ap_sslprotocol),
+    "ap_timeout": ("Timeout 60 seconds or less", lambda t: ((_dir(t, "Timeout") or "").isdigit() and int(_dir(t, "Timeout")) <= 60, f"Timeout {_dir(t, 'Timeout')}")),
+    "ap_traceenable": ("TraceEnable Off", lambda t: ((_dir(t, "TraceEnable") or "").lower() == "off", f"TraceEnable {_dir(t, 'TraceEnable')}")),
+    "ap_sessionmaxage": ("SessionMaxAge 600 or less", lambda t: ((_dir(t, "SessionMaxAge") or "").isdigit() and int(_dir(t, "SessionMaxAge")) <= 600,
+                                                                 f"SessionMaxAge {_dir(t, 'SessionMaxAge')}")),
+    "ap_logformat": ("LogFormat defined", lambda t: (bool(_dir(t, "LogFormat")), "LogFormat " + ("found" if _dir(t, "LogFormat") else "missing"))),
+    "ap_logformat_t": ("LogFormat includes %t", lambda t: ("%t" in (_dir(t, "LogFormat") or ""), f"LogFormat {_dir(t, 'LogFormat')}")),
+    "ap_session_cookie": ("Session On; SessionCookieName with HttpOnly and Secure", lambda t: (_on(_dir(t, "Session")) and all(x in (_dir(t, "SessionCookieName") or "").lower() for x in ("httponly", "secure")),
+                                                                                             f"Session {_dir(t, 'Session')}, SessionCookieName {_dir(t, 'SessionCookieName')}")),
+}
+SERVER_KINDS = {"postgresql_conf": "postgres", "mysql_cnf": "mysql", "mongod_conf": "mongodb", "nginx_conf": "nginx", "httpd_conf": "apache"}
+
+
+def evaluate_server_stigs(ctx, target, fam, text, module):
+    """List every rule of the server's STIGs; rules linked to settings are evaluated from the configuration file."""
+    counts = collections.Counter()
+    for key, s in stig_library().items():
+        if s["family"] != fam:
+            continue
+        for vid, rid, sid, sev, title, cls, grp in s["rules"]:
+            link = SERVER_STIG_LINKS.get(rid)
+            detail = ""
+            if cls == "P":
+                result = "procedural"
+            elif not link:
+                result = "manual"
+            else:
+                outs = [(sid_, *SERVER_SETTINGS[sid_][1](text)) for sid_ in link[0] if sid_ in SERVER_SETTINGS]
+                bad = [o for o in outs if not o[1]]
+                detail = "; ".join(f"{'meets' if ok else 'not met'}: {SERVER_SETTINGS[s_][0]} ({d})" for s_, ok, d in outs)
+                result = "fail" if bad else ("pass" if link[1] else "manual")
+                if result == "manual" and outs:
+                    detail += "; the rest of this rule needs review outside the configuration file"
+            counts[result] += 1
+            ctx.benchmarks.append({"benchmark": s["title"], "benchmark_version": f"{s['version']} ({s['date']})" if s["date"] else s["version"],
+                                   "profile": f"Built-in checks ({fam} configuration file)", "rule_id": rid, "stig_id": sid, "title": title,
+                                   "severity": STIG_SEVERITY.get(sev, sev.upper()), "result": result, "idents": [vid],
+                                   "references": [detail] if detail else [], "host": target})
+            if result == "fail":
+                f = Finding(code="benchmark_rule_failed", host=target, module=module.name, evidence=f"{s['title']} {sid}: {title} ({detail})", check=sid or rid)
+                f.severity_override = STIG_SEVERITY.get(sev, "MEDIUM")
+                f.refs_extra = [f"DISA {s['title']} {s['version']}: {sid} ({vid}) - {title}"]
+                a = ctx.asset(target)
+                f.asset_type, f.asset_kind = a.get("asset_type", ""), a.get("kind", "")
+                ctx.add_finding(f)
     return counts
 
 # DISA STIG Library, October 2026 public release (U_SRG-STIG_Library_October_2026.zip): rule IDs, STIG IDs, severities and titles for
@@ -24265,6 +24627,9 @@ STIG_LIBRARY_Z = (
     "HSF9JhxNxpXeoPfnEdL/v/8f8Y9J5A=="
 )
 
+# Server STIG rules linked to configuration-file settings checks (from each rule's own check text): rule id -> [settings, complete]
+SERVER_STIG_LINKS = json.loads(r'''{"SV-265905r1043176_rule":[["mg_authorization"],false],"SV-265907r1028717_rule":[["mg_audit_log","mg_audit_syslog"],false],"SV-265908r1028718_rule":[["mg_audit_log"],false],"SV-265912r1028522_rule":[["mg_audit_log"],false],"SV-265916r1051115_rule":[["mg_authorization"],false],"SV-265918r1028797_rule":[["mg_tls"],false],"SV-265919r1028543_rule":[["mg_tls"],false],"SV-265925r1043181_rule":[["mg_tls"],true],"SV-265935r1031272_rule":[["mg_authorization"],true],"SV-265939r1028603_rule":[["mg_audit_log"],false],"SV-265948r1028630_rule":[["mg_tls"],false],"SV-265949r1028633_rule":[["mg_tls"],false],"SV-265953r1028645_rule":[["mg_audit_log","mg_audit_syslog"],true],"SV-235097r960891_rule":[["my_audit_plugin"],false],"SV-235099r960930_rule":[["my_audit_plugin"],false],"SV-235100r960933_rule":[["my_audit_plugin"],false],"SV-235101r960936_rule":[["my_audit_plugin"],false],"SV-235103r1268525_rule":[["my_audit_plugin"],false],"SV-235105r960885_rule":[["my_audit_plugin"],false],"SV-235106r960885_rule":[["my_audit_plugin"],false],"SV-235107r961791_rule":[["my_audit_plugin"],false],"SV-235108r961791_rule":[["my_audit_plugin"],false],"SV-235109r961797_rule":[["my_audit_plugin"],false],"SV-235110r961797_rule":[["my_audit_plugin"],false],"SV-235111r961800_rule":[["my_audit_plugin"],false],"SV-235112r961800_rule":[["my_audit_plugin"],false],"SV-235113r961800_rule":[["my_audit_plugin"],false],"SV-235114r961800_rule":[["my_audit_plugin"],false],"SV-235115r961803_rule":[["my_audit_plugin"],false],"SV-235116r961803_rule":[["my_audit_plugin"],false],"SV-235117r961809_rule":[["my_audit_plugin"],false],"SV-235118r961809_rule":[["my_audit_plugin"],false],"SV-235119r961812_rule":[["my_audit_plugin"],false],"SV-235120r961812_rule":[["my_audit_plugin"],false],"SV-235121r961818_rule":[["my_audit_plugin"],false],"SV-235122r961818_rule":[["my_audit_plugin"],false],"SV-235124r961821_rule":[["my_audit_plugin"],false],"SV-235125r961824_rule":[["my_audit_plugin"],false],"SV-235126r961824_rule":[["my_audit_plugin"],false],"SV-235127r961827_rule":[["my_audit_plugin"],false],"SV-235128r961827_rule":[["my_audit_plugin"],false],"SV-235129r961830_rule":[["my_audit_plugin"],false],"SV-235130r961833_rule":[["my_audit_plugin"],false],"SV-235131r961836_rule":[["my_audit_plugin"],false],"SV-235132r961836_rule":[["my_audit_plugin"],false],"SV-235133r961839_rule":[["my_audit_plugin"],false],"SV-235134r1268528_rule":[["my_secure_transport"],false],"SV-235139r1268534_rule":[["my_secure_transport"],false],"SV-235154r1043181_rule":[["my_secure_transport"],false],"SV-235155r961128_rule":[["my_audit_plugin"],false],"SV-235159r960888_rule":[["my_audit_plugin"],false],"SV-235161r960942_rule":[["my_audit_plugin"],false],"SV-235170r1018615_rule":[["my_audit_plugin"],false],"SV-235173r961392_rule":[["my_audit_plugin"],false],"SV-235186r961638_rule":[["my_secure_transport"],true],"SV-235187r1268542_rule":[["my_tls_version"],false],"SV-235192r1018560_rule":[["my_audit_plugin"],false],"SV-235193r1018561_rule":[["my_audit_plugin"],false],"SV-214228r960735_rule":[["ap_keepalive"],true],"SV-214230r1210990_rule":[["ap_sslprotocol"],false],"SV-214232r960879_rule":[["ap_logformat"],false],"SV-214250r1043179_rule":[["ap_sessionmaxage"],true],"SV-214251r1043180_rule":[["ap_session_cookie"],false],"SV-214255r1051283_rule":[["ap_timeout"],true],"SV-214257r961167_rule":[["ap_traceenable"],true],"SV-214265r961443_rule":[["ap_logformat","ap_logformat_t"],false],"SV-214268r961632_rule":[["ap_sessionmaxage","ap_session_cookie"],false],"SV-214303r961632_rule":[["ap_session_cookie"],false],"SV-278381r1259862_rule":[["ng_ssl_protocols"],true],"SV-278394r1171934_rule":[["ng_timeouts"],true],"SV-278395r1172748_rule":[["ng_server_tokens"],false],"SV-278396r1172699_rule":[["ng_syslog"],true],"SV-278404r1171964_rule":[["ng_limits"],true],"SV-278405r1171967_rule":[["ng_ssl_protocols"],false],"SV-261860r1000977_rule":[["pg_log_line_prefix","pg_pgaudit"],true],"SV-261863r1000954_rule":[["pg_pgaudit"],false],"SV-261865r1000600_rule":[["pg_pgaudit","pg_log_dest_any"],true],"SV-261866r1000603_rule":[["pg_log_connections","pg_log_disconnections","pg_log_line_prefix"],true],"SV-261867r1000955_rule":[["pg_log_line_prefix"],true],"SV-261868r1000609_rule":[["pg_log_line_prefix"],true],"SV-261869r1000956_rule":[["pg_log_line_prefix"],false],"SV-261871r1000618_rule":[["pg_log_line_prefix"],true],"SV-261891r1000970_rule":[["pg_password_encryption"],false],"SV-261900r1043181_rule":[["pg_ssl"],true],"SV-261922r1000771_rule":[["pg_log_line_prefix"],true],"SV-261928r1117186_rule":[["pg_ssl"],true],"SV-261932r1000801_rule":[["pg_ssl"],true],"SV-261933r1000804_rule":[["pg_ssl"],true],"SV-261938r1000819_rule":[["pg_pgaudit","pg_pgaudit_log"],false],"SV-261940r1000825_rule":[["pg_pgaudit_log"],false],"SV-261941r1000828_rule":[["pg_pgaudit_log"],false],"SV-261944r1000837_rule":[["pg_pgaudit","pg_pgaudit_log"],false],"SV-261946r1000843_rule":[["pg_pgaudit","pg_pgaudit_log"],false],"SV-261948r1000849_rule":[["pg_pgaudit","pg_pgaudit_log"],false],"SV-261949r1000852_rule":[["pg_pgaudit","pg_pgaudit_log"],false],"SV-261950r1000855_rule":[["pg_pgaudit","pg_pgaudit_log"],false],"SV-261953r1000864_rule":[["pg_pgaudit","pg_pgaudit_log"],false],"SV-261954r1000867_rule":[["pg_pgaudit","pg_pgaudit_log"],false],"SV-261955r1000870_rule":[["pg_pgaudit","pg_pgaudit_log"],false],"SV-261956r1000975_rule":[["pg_log_connections"],true],"SV-261958r1000879_rule":[["pg_pgaudit","pg_pgaudit_log"],false],"SV-261961r1000888_rule":[["pg_log_connections","pg_log_disconnections","pg_log_line_prefix"],true],"SV-261962r1000891_rule":[["pg_pgaudit","pg_pgaudit_log"],false],"SV-261964r1000897_rule":[["pg_log_connections","pg_log_disconnections","pg_pgaudit"],true],"SV-261967r1000906_rule":[["pg_log_dest_syslog"],true]}''')
+
 
 # ===============================================================================
 # SECTION 14: CONFIGURATION BENCHMARKS - SCAP 1.2/1.3 data streams, XCCDF, OVAL
@@ -25468,6 +25833,11 @@ def blind_spots(ctx=None):
         for k in a.get("open", set()):
             if k not in ident:
                 out.append((h, "Open port with no identified protocol", k))
+        for proto, ports in (a.get("listening") or {}).items():
+            unseen = [p for p in ports if f"{proto}/{p}" not in a.get("open", set())]
+            if unseen and a.get("open"):
+                out.append((h, "Device reports listening ports not seen open from the scanner", f"{proto.upper()} {', '.join(map(str, unseen))} (SNMP; filtered, "
+                            "bound to another interface, or outside the scanned list)"))
     for host, exp in ctx.expected.items():
         if host not in ctx.assets or not (ctx.assets[host]["open"] or ctx.assets[host]["identity"]):
             out.append((host, "Expected asset not seen", exp.get("name", "")))
@@ -25520,6 +25890,8 @@ CREATE TABLE IF NOT EXISTS files_seen (run_id INTEGER, name TEXT, protocol TEXT,
 CREATE TABLE IF NOT EXISTS benchmarks (run_id INTEGER, benchmark TEXT, benchmark_version TEXT, profile TEXT, rule_id TEXT, stig_id TEXT, title TEXT,
   severity TEXT, result TEXT, idents TEXT, refs TEXT, host TEXT);
 CREATE TABLE IF NOT EXISTS expected (host TEXT PRIMARY KEY, data TEXT);
+CREATE TABLE IF NOT EXISTS config_files (run_id INTEGER, host TEXT, kind TEXT, file TEXT, sha256 TEXT, text TEXT);
+CREATE TABLE IF NOT EXISTS coverage (run_id INTEGER, framework TEXT, req_id TEXT, name TEXT, class TEXT, status TEXT, findings INTEGER, hosts TEXT);
 CREATE TABLE IF NOT EXISTS classification_overrides (host TEXT PRIMARY KEY, kind TEXT, asset_type TEXT, zone TEXT, label TEXT, updated TEXT);
 CREATE TABLE IF NOT EXISTS remediation (finding_key TEXT PRIMARY KEY, status TEXT, owner TEXT, due TEXT, notes TEXT, updated TEXT, verified_run INTEGER);
 CREATE TABLE IF NOT EXISTS destinations (name TEXT PRIMARY KEY, path TEXT, require_encryption INTEGER, min_label TEXT, notes TEXT);
@@ -25601,14 +25973,26 @@ class ProjectStore:
         self.db.commit()
 
     # -- runs
-    def save_run(self, ctx, config, name="", started="", targets="", modules="", notes="", baseline=False):
+    RUN_TABLES = ("assets", "services", "results", "findings", "flags", "edges", "files_seen", "benchmarks", "config_files", "coverage")
+
+    def save_run(self, ctx, config, name="", started="", targets="", modules="", notes="", baseline=False, run_id=None):
+        """Save the current results as a run. With run_id, that run is updated in place (the live working run), unless it is the baseline."""
         snap = snapshot(ctx)
         with self.lock:
-            cur = self.db.execute("INSERT INTO runs(name, started, finished, profile, targets, modules, operator, notes, is_baseline, classification, snapshot, tool_version) "
-                                  "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                                  (name or config.project, started or ctx.scan_id, datetime.datetime.now().isoformat(timespec="seconds"), config.profile, targets,
-                                   modules, getpass_user(), notes, 1 if baseline else 0, self.meta("project_label") or "", json.dumps(snap), VERSION))
-            rid = cur.lastrowid
+            row = self.db.execute("SELECT is_baseline FROM runs WHERE id=?", (run_id,)).fetchone() if run_id else None
+            if row is not None and not row["is_baseline"]:
+                rid = run_id
+                self.db.execute("UPDATE runs SET finished=?, profile=?, targets=COALESCE(NULLIF(?, ''), targets), modules=COALESCE(NULLIF(?, ''), modules), "
+                                "snapshot=?, tool_version=? WHERE id=?", (datetime.datetime.now().isoformat(timespec="seconds"), config.profile, targets, modules,
+                                                                          json.dumps(snap), VERSION, rid))
+                for t in self.RUN_TABLES:
+                    self.db.execute(f"DELETE FROM {t} WHERE run_id=?", (rid,))
+            else:
+                cur = self.db.execute("INSERT INTO runs(name, started, finished, profile, targets, modules, operator, notes, is_baseline, classification, snapshot, tool_version) "
+                                      "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                                      (name or config.project, started or ctx.scan_id, datetime.datetime.now().isoformat(timespec="seconds"), config.profile, targets,
+                                       modules, getpass_user(), notes, 1 if baseline else 0, self.meta("project_label") or "", json.dumps(snap), VERSION))
+                rid = cur.lastrowid
             ov = {r["host"]: dict(r) for r in self.db.execute("SELECT * FROM classification_overrides")}
             for h, a in ctx.assets.items():
                 if h in ov:
@@ -25662,6 +26046,12 @@ class ProjectStore:
                                                                                          b["title"], b["severity"], b["result"], json.dumps(b["idents"]), json.dumps(b["references"]), b["host"]))
             for h, e in ctx.expected.items():
                 self.db.execute("INSERT OR REPLACE INTO expected VALUES (?,?)", (h, json.dumps(e)))
+            for h, c in (getattr(ctx, "config_texts", None) or {}).items():
+                self.db.execute("INSERT INTO config_files VALUES (?,?,?,?,?,?)", (rid, h, c.get("kind", ""), c.get("file", ""), c.get("sha256", ""), c.get("text", "")))
+            for r in requirement_coverage(ctx):
+                self.db.execute("INSERT INTO coverage VALUES (?,?,?,?,?,?,?,?)", (rid, r["framework"], r["id"], r["name"], "Technical", r["status"], r["findings"], ",".join(r["hosts"])))
+            for r in framework_coverage(ctx):
+                self.db.execute("INSERT INTO coverage VALUES (?,?,?,?,?,?,?,?)", (rid, r["source"], r["id"], r["name"], r["class"], r["status"], r["findings"], ",".join(r["hosts"])))
             self.audit("save_run", f"run {rid}: {len(ctx.results)} results, {len(ctx.findings)} findings")
             self.save()
         return rid
@@ -25720,6 +26110,8 @@ class ProjectStore:
         ctx.files = [dict(x) for x in self.db.execute("SELECT name, protocol, src, dst, size, sha256, time FROM files_seen WHERE run_id=?", (rid,))]
         ctx.benchmarks = [dict(x, idents=json.loads(x["idents"] or "[]"), references=json.loads(x["refs"] or "[]")) for x in self.db.execute("SELECT * FROM benchmarks WHERE run_id=?", (rid,))]
         ctx.expected = {r["host"]: json.loads(r["data"]) for r in self.db.execute("SELECT * FROM expected")}
+        ctx.config_texts = {r["host"]: {"kind": r["kind"], "file": r["file"], "sha256": r["sha256"], "text": r["text"]}
+                            for r in self.db.execute("SELECT * FROM config_files WHERE run_id=?", (rid,))}
         r = self.db.execute("SELECT started FROM runs WHERE id=?", (rid,)).fetchone()
         ctx.scan_id = r["started"] if r else ""
         return ctx
@@ -25849,7 +26241,22 @@ def report_data(ctx, config, extra=None):
     fp = footprint(ctx)
     cov = requirement_coverage(ctx)
     fwc = framework_coverage(ctx)
-    return {"frameworks": fwc, "framework_summary": framework_summary(fwc),"tool": f"ReadOnlyEnum {VERSION}", "project": config.project, "generated": datetime.datetime.now().isoformat(timespec="seconds"),
+    sc = dict((extra or {}).get("scope") or {})
+    if not sc.get("targets"):
+        sc["targets"] = ", ".join(sorted(h for h, a in ctx.assets.items() if "scan" in a.get("sources", set()))) or "(no network scan: imported data only)"
+    if not sc.get("modules"):
+        sc["modules"] = ", ".join(sorted(m for m, n in ctx.checks_run.items() if n))
+    sc.setdefault("imports", "; ".join(r.check.split(": ", 1)[1] for r in ctx.results if " import: " in r.check))
+    extra = dict(extra or {}, scope=sc)
+    sis = {h for h, a in ctx.assets.items() if a.get("kind") == "sis"}
+    safety = {"assets": sorted(sis), "flags": [g for g in ctx.flags if g["category"] == "Safety"],
+              "findings": [f for f in _findings_sorted(ctx) if f.code.startswith("safety_") or f.host in sis]}
+    device_config = [{"host": h, "kind": a.get("kind", ""), "identity": a.get("identity", {})} for h, a in sorted(ctx.assets.items()) if a.get("identity")]
+    return {"frameworks": fwc, "framework_summary": framework_summary(fwc),
+            "safety": {"assets": safety["assets"], "flags": safety["flags"],
+                       "findings": [{"host": f.host, "title": FINDING_CATALOG.get(f.code, {}).get("title", f.code), "severity": finding_severity(f), "evidence": f.evidence}
+                                    for f in safety["findings"]]},
+            "device_config": device_config,"tool": f"ReadOnlyEnum {VERSION}", "project": config.project, "generated": datetime.datetime.now().isoformat(timespec="seconds"),
             "scan_id": ctx.scan_id, "profile": config.profile, "classification": (extra or {}).get("label", ""),
             "footprint": fp, "punch_list": punch_list(ctx), "coverage": cov, "blind_spots": blind_spots(ctx),
             "assets": [{"host": h, **{k: (sorted(v) if isinstance(v, set) else v) for k, v in a.items() if k not in ("services",)},
@@ -26004,7 +26411,7 @@ def write_html(data, ctx, path):
     # Scope and purpose
     sc = data.get("scope") or {}
     s.append("<h2>Scope and Purpose</h2><table>" + "".join(f"<tr><th>{e(k)}</th><td>{e(str(v))}</td></tr>" for k, v in
-             [("Targets", sc.get("targets", "")), ("Modules", sc.get("modules", "")), ("Profile", data["profile"]), ("Operator", sc.get("operator", getpass_user())),
+             [("Targets", sc.get("targets", "")), ("Modules", sc.get("modules", "")), ("Imported files", sc.get("imports", "") or "(none)"), ("Profile", data["profile"]), ("Operator", sc.get("operator", getpass_user())),
               ("Purpose", sc.get("purpose", "Read-only discovery, enumeration and configuration gap audit")),
               ("Method", "Read-only identification and read requests only; no writes, control commands, logins with guessed passwords or exploits")]) + "</table>")
     # Punch list
@@ -26040,6 +26447,17 @@ def write_html(data, ctx, path):
         d = data["drift"]
         s.append("<h3>Drift from the baseline</h3><table>" + "".join(f"<tr><th>{e(k.replace('_', ' ').title())}</th><td>{e(json.dumps(v))}</td></tr>" for k, v in d.items()) + "</table>")
     # Findings by framework
+    sf = data["safety"]
+    s.append(f"<h2>Safety systems</h2><p>Safety-classified assets: {e(', '.join(sf['assets']) or 'none')}. Safety events from captures, configuration files and logs: "
+             f"{len(sf['flags'])}. Safety findings: {len(sf['findings'])}.</p>")
+    if sf["flags"]:
+        s.append("<table><tr><th>Level</th><th>From</th><th>To</th><th>Protocol</th><th>Event</th><th>Count</th></tr>" + "".join(
+            f"<tr><td>{e(g['level'])}</td><td>{e(g['src'])}</td><td>{e(g['dst'])}</td><td>{e(g['protocol'])}</td><td>{e(g['detail'])}</td><td>{g.get('count', 1)}</td></tr>" for g in sf["flags"]) + "</table>")
+    if sf["findings"]:
+        s.append("<table><tr><th>Severity</th><th>Asset</th><th>Finding</th><th>Evidence</th></tr>" + "".join(
+            f"<tr><td class='s-{e(x['severity'])}'>{e(x['severity'])}</td><td>{e(x['host'])}</td><td>{e(x['title'])}</td><td>{e(x['evidence'])}</td></tr>" for x in sf["findings"]) + "</table>")
+    s.append("<h2>Device configuration (from configuration reads and imported files)</h2><table><tr><th>Asset</th><th>Kind</th><th>Reported or imported configuration</th></tr>" + "".join(
+        f"<tr><td>{e(d['host'])}</td><td>{e(d['kind'])}</td><td>{'<br>'.join(e(k) + ': ' + e(v) for k, v in d['identity'].items())}</td></tr>" for d in data["device_config"]) + "</table>")
     s.append("<h2>Findings</h2><table><tr><th>Severity</th><th>Asset</th><th>Port</th><th>Finding</th><th>Evidence</th><th>Requirements</th><th>Status</th></tr>")
     for f in data["findings"]:
         s.append(f"<tr><td class='s-{e(f['severity'])}'>{e(f['severity'])}</td><td>{e(f['host'])}</td><td>{f['port'] or ''}</td><td>{e(f['title'])}</td>"
@@ -26102,7 +26520,8 @@ def write_markdown(data, path):
     L += [f"# {data['project']}", f"ReadOnlyEnum {VERSION} | generated {data['generated']} | profile {data['profile']}", "", "## Executive Summary"]
     fp = data["footprint"]
     L.append(f"- Assets: {fp['assets']}\n- Findings by severity: " + ", ".join(f"{k} {v}" for k, v in fp["findings_by_severity"].items()) + f"\n- Flags: {fp['flags']}\n- Blind spots: {len(data['blind_spots'])}")
-    L += ["", "## Scope and Purpose", f"Targets: {data['scope'].get('targets', '')}  ", f"Modules: {data['scope'].get('modules', '')}  ", "Method: read-only identification and reads", "",
+    L += ["", "## Scope and Purpose", f"Targets: {data['scope'].get('targets', '')}  ", f"Modules: {data['scope'].get('modules', '')}  ",
+          f"Imported files: {data['scope'].get('imports', '') or '(none)'}  ", "Method: read-only identification and reads", "",
           "## Top Findings and Mitigations (punch list)", "", "| # | Severity | Finding | Assets | Fix |", "|---|---|---|---|---|"]
     md = lambda t: str(t).replace("|", "\\|").replace("\n", " ")
     for i, t in enumerate(data["punch_list"], 1):
@@ -26113,6 +26532,13 @@ def write_markdown(data, path):
             L.append(f"| {md(a['host'])} | {md(a.get('hostname', ''))} | {md(a.get('kind', ''))} | {md(a.get('asset_type', ''))} | {md('; '.join(str(v['transport']) + '/' + str(v['port']) + ' ' + v['protocol'] for v in a['services']))} |")
     if data["flags"]:
         L += ["", "### Traffic flags", ""] + [f"- [{g['level']}] {g['category']} {g['src']} -> {g['dst']} {g['protocol']}: {g['detail']} (x{g.get('count', 1)})" for g in data["flags"]]
+    sf = data["safety"]
+    L += ["", "## Safety systems", "", f"Safety-classified assets: {', '.join(sf['assets']) or 'none'}. Safety events: {len(sf['flags'])}. Safety findings: {len(sf['findings'])}.", ""]
+    L += [f"- [{g['level']}] {g['src']} -> {g['dst']} {g['protocol']}: {g['detail']} (x{g.get('count', 1)})" for g in sf["flags"]]
+    L += [f"- [{x['severity']}] {x['host']}: {x['title']} - {x['evidence']}" for x in sf["findings"]]
+    L += ["", "## Device configuration (from configuration reads and imported files)", ""]
+    for d in data["device_config"]:
+        L += [f"### {d['host']} ({d['kind']})"] + [f"- {k}: {v}" for k, v in d["identity"].items()] + [""]
     L += ["", "## Findings", ""]
     for f in data["findings"]:
         L += [f"### [{f['severity']}] {f['title']} - {f['host']}{(':' + str(f['port'])) if f['port'] else ''}", f"Evidence: {f['evidence']}", "Requirements:"] + [f"- {r}" for r in f["references"]] + [f"Fix: {f['fix']}", ""]
@@ -26144,6 +26570,13 @@ def write_text(data, path):
     L += [f"{data['project']} - ReadOnlyEnum {VERSION}", f"Generated {data['generated']}", "", "EXECUTIVE SUMMARY", json.dumps(data["footprint"], indent=1), "", "PUNCH LIST"]
     for i, t in enumerate(data["punch_list"], 1):
         L.append(f"{i}. [{t['severity']}] {t['title']} {t['detail']} | assets: {', '.join(t['hosts'])}\n   Fix: {t['fix']}")
+    sf = data["safety"]
+    L += ["", "SAFETY SYSTEMS", f"Safety-classified assets: {', '.join(sf['assets']) or 'none'}. Safety events: {len(sf['flags'])}. Safety findings: {len(sf['findings'])}."]
+    L += [f"  [{g['level']}] {g['src']} -> {g['dst']} {g['protocol']}: {g['detail']} (x{g.get('count', 1)})" for g in sf["flags"]]
+    L += [f"  [{x['severity']}] {x['host']}: {x['title']} - {x['evidence']}" for x in sf["findings"]]
+    L += ["", "DEVICE CONFIGURATION (from configuration reads and imported files)"]
+    for d in data["device_config"]:
+        L += [f"{d['host']} ({d['kind']})"] + [f"  {k}: {v}" for k, v in d["identity"].items()]
     L += ["", "FINDINGS"]
     for f in data["findings"]:
         L += [f"[{f['severity']}] {f['host']} {f['port'] or ''} {f['title']}", f"  Evidence: {f['evidence']}"] + [f"  {r}" for r in f["references"]]
@@ -26193,6 +26626,7 @@ def table_rows(data):
                       ", ".join(a.get("sources", []))] for a in data["assets"] if a["host"] != "local"])),
         ("coverage", (["Framework", "Requirement", "Name", "Status", "Findings", "Assets"],
                       [[r["framework"], r["id"], r["name"], r["status"], r["findings"], "; ".join(r["hosts"])] for r in data["coverage"]])),
+        ("device_config", (["Asset", "Kind", "Field", "Value"], [[d["host"], d["kind"], k, v] for d in data["device_config"] for k, v in d["identity"].items()])),
         ("frameworks", (["Source", "Source title", "Type", "Clause", "Official name", "Class", "Status", "Findings", "Assets", "Evidence checks (finding codes)"],
                         [[r["source"], r["source_title"], r["type"], r["id"], r["name"], r["class"], r["status"], r["findings"], "; ".join(r["hosts"]),
                           ", ".join(r["codes"])] for r in data["frameworks"]])),
@@ -26281,6 +26715,20 @@ def write_pdf(data, path):
         add(f"   Why it matters: {t['why']}")
         add(f"   Fix: {t['fix']}")
     add("")
+    sf = data["safety"]
+    add("Safety systems", 13, True)
+    add(f"Safety-classified assets: {', '.join(sf['assets']) or 'none'}. Safety events: {len(sf['flags'])}. Safety findings: {len(sf['findings'])}.")
+    for g in sf["flags"]:
+        add(f"[{g['level']}] {g['src']} -> {g['dst']} {g['protocol']}: {g['detail']} (x{g.get('count', 1)})")
+    for x in sf["findings"]:
+        add(f"[{x['severity']}] {x['host']}: {x['title']} - {x['evidence']}")
+    add("")
+    add("Device configuration (from configuration reads and imported files)", 13, True)
+    for d in data["device_config"]:
+        add(f"{d['host']} ({d['kind']})", 9, True)
+        for k, v in d["identity"].items():
+            add(f"  {k}: {v}")
+    add("")
     add("Findings", 13, True)
     for f in data["findings"]:
         add(f"[{f['severity']}] {f['host']}{(':' + str(f['port'])) if f['port'] else ''} {f['title']}", 9, True)
@@ -26367,12 +26815,20 @@ def write_docx(data, path):
     body += [p(data["project"], "Title"), p(f"ReadOnlyEnum {VERSION} | generated {data['generated']}"), p("Executive Summary", "Heading1")]
     fp = data["footprint"]
     body.append(p(f"Assets: {fp['assets']}. Findings by severity: " + ", ".join(f"{k} {v}" for k, v in fp["findings_by_severity"].items()) + "."))
-    body += [p("Scope and Purpose", "Heading1"), p(f"Targets: {data['scope'].get('targets', '')}\nModules: {data['scope'].get('modules', '')}\nMethod: read-only identification and reads.")]
+    body += [p("Scope and Purpose", "Heading1"), p(f"Targets: {data['scope'].get('targets', '')}\nModules: {data['scope'].get('modules', '')}\nImported files: {data['scope'].get('imports', '') or '(none)'}\nMethod: read-only identification and reads.")]
     body += [p("Top Findings and Mitigations (punch list)", "Heading1"),
              table(["#", "Severity", "Finding", "Assets", "Fix"], [[i, t["severity"], f"{t['title']} {t['detail']}", ", ".join(t["hosts"]), t["fix"]] for i, t in enumerate(data["punch_list"], 1)])]
     body += [p("Observations", "Heading1"),
              table(["Asset", "Name", "Kind", "Type", "Services"], [[a["host"], a.get("hostname", ""), a.get("kind", ""), a.get("asset_type", ""),
                                                                    "; ".join(f"{v['transport']}/{v['port']} {v['protocol']}" for v in a["services"])] for a in data["assets"] if a["host"] != "local"])]
+    sf = data["safety"]
+    body += [p("Safety systems", "Heading1"), p(f"Safety-classified assets: {', '.join(sf['assets']) or 'none'}. Safety events: {len(sf['flags'])}. Safety findings: {len(sf['findings'])}.")]
+    if sf["flags"]:
+        body.append(table(["Level", "From", "To", "Protocol", "Event", "Count"], [[g["level"], g["src"], g["dst"], g["protocol"], g["detail"], g.get("count", 1)] for g in sf["flags"]]))
+    if sf["findings"]:
+        body.append(table(["Severity", "Asset", "Finding", "Evidence"], [[x["severity"], x["host"], x["title"], x["evidence"]] for x in sf["findings"]]))
+    body += [p("Device configuration (from configuration reads and imported files)", "Heading1"),
+             table(["Asset", "Kind", "Reported or imported configuration"], [[d["host"], d["kind"], "\n".join(f"{k}: {v}" for k, v in d["identity"].items())] for d in data["device_config"]])]
     body += [p("Findings", "Heading1")] + [p(f"[{f['severity']}] {f['host']} {f['title']}\nEvidence: {f['evidence']}\n" + "\n".join(f["references"])) for f in data["findings"]]
     for fw in ("ISA/IEC 62443-3-3", "ISA/IEC 62443-4-2", "Top 20 Secure PLC Coding Practices"):
         body += [p(f"{fw} coverage", "Heading1"), table(["Requirement", "Name", "Status", "Findings"], [[r["id"], r["name"], r["status"], r["findings"]] for r in data["coverage"] if r["framework"] == fw])]
@@ -26566,7 +27022,13 @@ class WebApp:
         self.event_seq = 0
         self.lock = threading.Lock()
         self.label = ""
+        self.working_run = None          # the run the live results are saved into (kept up to date in the project database)
+        self.imports = []                # import jobs shown on the live dashboard
+        self.import_q = queue.Queue()
+        self.import_thread = None
+        self._saved_seq = 0
         _OUTPUT_HOOKS.append(self._event)
+        threading.Thread(target=self._autosave_loop, daemon=True).start()
         if INTEGRATIONS.listener not in CTX.listeners:
             CTX.listeners.append(INTEGRATIONS.listener)
 
@@ -26574,6 +27036,105 @@ class WebApp:
         with self.lock:
             self.event_seq += 1
             self.events.append(dict(evt, seq=self.event_seq, time=evt.get("ts") or datetime.datetime.now().isoformat(timespec="seconds")))
+
+    # -- live state: jobs, autosave, imports
+    def busy(self):
+        return bool((self.scan_thread and self.scan_thread.is_alive()) or (self.import_thread and self.import_thread.is_alive()))
+
+    def autosave(self, final=False):
+        """Keep the project database current: save the live results into the working run (a new run once the working run is the baseline)."""
+        if not self.store:
+            return None
+        for _attempt in range(3):
+            try:
+                self.working_run = self.store.save_run(CTX, self.config, run_id=self.working_run, notes="live working run")
+                self._saved_seq = self.event_seq
+                emit_event("saved", run=self.working_run, final=final)
+                return self.working_run
+            except RuntimeError:          # results changed while saving; try again
+                time.sleep(0.5)
+        return None
+
+    def _autosave_loop(self):
+        while True:
+            time.sleep(15)
+            if self.store and self.busy() and self.event_seq != self._saved_seq:
+                try:
+                    self.autosave()
+                except Exception:
+                    pass
+
+    def enqueue_import(self, path, name, host="", cleanup=None):
+        if not self.busy():
+            JOBS.reset()
+        job = {"id": f"imp{len(self.imports) + 1}", "name": name, "path": path, "host": host, "state": "queued", "type": "", "findings": 0, "cleanup": cleanup}
+        self.imports.append(job)
+        self.import_q.put(job)
+        emit_event("import_queued", file=name)
+        if not (self.import_thread and self.import_thread.is_alive()):
+            self.import_thread = threading.Thread(target=self._import_worker, daemon=True)
+            self.import_thread.start()
+        return job["id"]
+
+    def _import_worker(self):
+        QUIET.on = True
+        while True:
+            try:
+                job = self.import_q.get(timeout=1)
+            except queue.Empty:
+                return
+            try:
+                if job["path"] in JOBS.drop_imports or JOBS.stop_ev.is_set():
+                    job["state"] = "dropped"
+                    emit_event("import_dropped", file=job["name"])
+                    continue
+                JOBS.checkpoint()
+                job["state"] = "running"
+                before = len(CTX.findings)
+                done = ConfigImporter(CTX).import_path(job["path"], job["host"])
+                job["type"] = ", ".join(sorted({str(x[0]) for x in done})) or "-"
+                job["findings"] = len(CTX.findings) - before
+                job["state"] = "dropped" if job["path"] in JOBS.drop_imports else "done"
+                analyze_after_scan(self.store)
+                self.autosave()
+            except Exception as e:
+                job["state"] = f"error: {type(e).__name__}: {e}"
+            finally:
+                if job.get("cleanup"):
+                    shutil.rmtree(job["cleanup"], ignore_errors=True)
+
+    def control(self, action, value=""):
+        if action == "pause":
+            JOBS.pause()
+        elif action == "resume":
+            JOBS.resume()
+        elif action == "stop":
+            JOBS.stop()
+            if self.engine:
+                self.engine.stop.set()
+            for j in self.imports:
+                if j["state"] == "queued":
+                    j["state"] = "dropped"
+        elif action in ("skip_host", "unskip_host"):
+            (JOBS.skip_hosts.add if action == "skip_host" else JOBS.skip_hosts.discard)(value)
+        elif action in ("skip_module", "unskip_module"):
+            (JOBS.skip_modules.add if action == "skip_module" else JOBS.skip_modules.discard)(value)
+        elif action == "drop_import":
+            job = next((j for j in self.imports if j["id"] == value), None)
+            if job:
+                JOBS.drop_imports.add(job["path"])
+                if job["state"] == "queued":
+                    job["state"] = "dropped"
+        else:
+            raise ValueError(f"unknown action {action}")
+        emit_event("control", action=action, value=value)
+        return self.jobs()
+
+    def jobs(self):
+        prog = (self.engine.progress if self.engine else {})
+        return {"paused": JOBS.paused, "stopping": JOBS.stop_ev.is_set(), "scan_running": bool(self.scan_thread and self.scan_thread.is_alive()),
+                "hosts": [dict(v, host=h) for h, v in list(prog.items())], "skip_hosts": sorted(JOBS.skip_hosts), "skip_modules": sorted(JOBS.skip_modules),
+                "imports": [{k: v for k, v in j.items() if k not in ("path", "cleanup")} for j in self.imports[-200:]], "working_run": self.working_run}
 
     # -- actions shared with the console
     def start_scan(self, targets, modules, ports=None, profile=None, authorized_phrase="", safety_reads=None):
@@ -26591,6 +27152,8 @@ class WebApp:
             self.config.safety_reads = bool(safety_reads)
         reg = module_registry()
         mods = [m for m in modules if m in reg] or list(reg)
+        if not self.busy():
+            JOBS.reset()
         self.engine = ScanEngine(self.config)
         self.engine.quiet = True
         started = datetime.datetime.now().isoformat(timespec="seconds")
@@ -26601,13 +27164,43 @@ class WebApp:
                 self.engine.run(hosts, mods, ports)
                 analyze_after_scan(self.store)
                 if self.store:
-                    rid = self.store.save_run(CTX, self.config, started=started, targets=" ".join(targets), modules=",".join(mods))
-                    emit_event("saved", run=rid)
+                    self.working_run = self.store.save_run(CTX, self.config, started=started, targets=" ".join(targets), modules=",".join(mods),
+                                                           run_id=self.working_run)
+                    self._saved_seq = self.event_seq
+                    emit_event("saved", run=self.working_run, final=True)
             finally:
                 QUIET.on = False
         self.scan_thread = threading.Thread(target=job, daemon=True)
         self.scan_thread.start()
         return {"hosts": len(hosts), "modules": len(mods)}
+
+
+CONFIG_READ_RX = re.compile(r"(?i)configuration|operating state|status read|protection level|device info and state|listening|installed software|"
+                            r"hardware entities|device object|identity \(|server settings|account policy")
+
+
+def live_metrics(ctx=None):
+    """Everything the live dashboard counts: scans, configuration reads, imports, STIGs and benchmarks, requirements, safety."""
+    ctx = ctx or CTX
+    results = list(ctx.results)
+    bench = collections.Counter(b["result"] for b in list(ctx.benchmarks))
+    fw = framework_summary(framework_coverage(ctx))
+    by_src = sorted(([v["source"], k, v["Not met"] + v["Gap evidence found"], v["Technical"], v["Partial"]] for k, v in fw.items()), key=lambda x: -x[2])
+    cov = collections.Counter(r["status"] for r in requirement_coverage(ctx))
+    flags = list(ctx.flags)
+    cfg_reads = [r for r in results if CONFIG_READ_RX.search(r.check) and r.status == "success"]
+    stig_hosts = collections.defaultdict(collections.Counter)
+    for b in list(ctx.benchmarks):
+        stig_hosts[b["host"]][b["result"]] += 1
+    return {"results": len(results), "results_by_status": dict(collections.Counter(r.status for r in results)),
+            "config_reads": len(cfg_reads), "config_reads_recent": [[r.host, r.module, r.check, r.timestamp] for r in cfg_reads[-12:]][::-1],
+            "imports": sum(1 for r in results if re.search(r"(?i) import: | imported: ", r.check)),
+            "benchmarks": dict(bench), "stig_by_host": {h: dict(c) for h, c in stig_hosts.items()},
+            "requirements_62443_not_met": cov.get("Not met", 0), "frameworks_gaps": sum(x[2] for x in by_src), "frameworks_top": by_src[:10],
+            "safety_flags": sum(1 for g in flags if g["category"] == "Safety"),
+            "safety_recent": [[g["level"], g["src"], g["dst"], g["protocol"], g["detail"]] for g in flags if g["category"] == "Safety"][-10:][::-1],
+            "safety_assets": sum(1 for a in list(ctx.assets.values()) if a.get("kind") == "sis"),
+            "open_findings": sum(1 for f in ctx.findings if f.status not in ("verified", "false_positive"))}
 
 
 def analyze_after_scan(store=None):
@@ -26700,7 +27293,10 @@ class WebHandler(http.server.BaseHTTPRequestHandler):
         if p == "/api/summary":
             return {"version": VERSION, "project": app.config.project, "profile": app.config.profile, "running": bool(app.scan_thread and app.scan_thread.is_alive()),
                     "footprint": footprint(CTX), "label": app.label, "encrypted": bool(app.store and app.store.encrypted),
-                    "label_scheme": (app.store.meta("label_scheme") if app.store else "off") or "off", "authorized": app.config.authorized}
+                    "label_scheme": (app.store.meta("label_scheme") if app.store else "off") or "off", "authorized": app.config.authorized,
+                    "live": live_metrics(), "jobs": app.jobs(), "layout": json.loads((app.store.meta("dashboard_layout") if app.store else None) or getattr(app, "layout", None) or "{}")}
+        if p == "/api/jobs":
+            return app.jobs()
         if p == "/api/events":
             since = int(q.get("since", ["0"])[0])
             return [e for e in list(app.events) if e["seq"] > since][-500:]
@@ -26776,9 +27372,16 @@ class WebHandler(http.server.BaseHTTPRequestHandler):
             ports = parse_ports(b["ports"]) if b.get("ports") else None
             return app.start_scan(b.get("targets", []), b.get("modules", []), ports, b.get("profile"), b.get("authorized", ""), b.get("safety_reads"))
         if p == "/api/stop":
-            if app.engine:
-                app.engine.stop.set()
+            app.control("stop")
             return {"stopping": True}
+        if p == "/api/control":
+            return app.control(b.get("action", ""), b.get("value", ""))
+        if p == "/api/dashboard":
+            layout = json.dumps(b.get("layout") or {})
+            if st:
+                st.set_meta("dashboard_layout", layout)
+            app.layout = layout
+            return {"saved": True}
         if p == "/api/classify":
             if not st:
                 raise ValueError("open a project database first")
@@ -26816,7 +27419,7 @@ class WebHandler(http.server.BaseHTTPRequestHandler):
                                           destination=dest, store=st, scope={"targets": b.get("scope_targets", ""), "purpose": b.get("purpose", "")})
             return {"files": paths, "recovery_key": rec}
         if p == "/api/import":
-            return {"imported": [str(x[0]) for x in ConfigImporter(CTX).import_path(b["path"], b.get("host", ""))]}
+            return {"queued": app.enqueue_import(b["path"], os.path.basename(b["path"].rstrip("/\\")) or b["path"], b.get("host", ""))}
         if p == "/api/benchmark":
             c, rows = BenchmarkEngine(CTX).evaluate(b["path"], b.get("profile"), b.get("host", "local"))
             return {"counts": dict(c)}
@@ -26871,25 +27474,26 @@ class WebHandler(http.server.BaseHTTPRequestHandler):
         d = tempfile.mkdtemp(prefix="roe4_upload_")
         path = os.path.join(d, re.sub(r"[^\w.\-]", "_", name))
         write_private(path, raw, "wb")
-        try:
-            kind = q.get("kind", ["auto"])[0]
-            if kind == "benchmark":
+        kind = q.get("kind", ["auto"])[0]
+        if kind == "benchmark":
+            try:
                 c, _rows = BenchmarkEngine(CTX).evaluate(path, q.get("profile", [None])[0], q.get("host", ["local"])[0])
+                self.app.autosave()
                 return {"benchmark": dict(c)}
-            if zipfile.is_zipfile(path) and not name.lower().endswith((".fdi", ".xlsx", ".docx")):
-                xd = os.path.join(d, "x")
-                with zipfile.ZipFile(path) as z:
-                    for m in z.infolist():
-                        target = os.path.realpath(os.path.join(xd, m.filename))
-                        if not target.startswith(os.path.realpath(xd) + os.sep) or m.file_size > 2 * 1024 ** 3:
-                            continue                                    # zip-slip and size guard
-                        z.extract(m, xd)
-                done = ConfigImporter(CTX).import_path(xd, q.get("host", [""])[0])
-            else:
-                done = [ConfigImporter(CTX).import_file(path, q.get("host", [""])[0])]
-            return {"imported": [str(x[0]) for x in done]}
-        finally:
-            shutil.rmtree(d, ignore_errors=True)
+            finally:
+                shutil.rmtree(d, ignore_errors=True)
+        target_path = path
+        if zipfile.is_zipfile(path) and not name.lower().endswith((".fdi", ".xlsx", ".docx")):
+            xd = os.path.join(d, "x")
+            with zipfile.ZipFile(path) as z:
+                for m in z.infolist():
+                    target = os.path.realpath(os.path.join(xd, m.filename))
+                    if not target.startswith(os.path.realpath(xd) + os.sep) or m.file_size > 2 * 1024 ** 3:
+                        continue                                    # zip-slip and size guard
+                    z.extract(m, xd)
+            target_path = xd
+        # imports run in the background so the dashboard shows them live and they can be paused or dropped
+        return {"queued": self.app.enqueue_import(target_path, name, q.get("host", [""])[0], cleanup=d)}
 
 
 def html_attack_trees_for(host):
@@ -27007,18 +27611,58 @@ async function refreshTop(){const s=await api("/api/summary");document.getElemen
 async function render(){const m=document.getElementById("main");m.innerHTML="<p class=muted>Loading...</p>";try{m.innerHTML=await R[page]();}catch(e){m.innerHTML=`<p class="sev-HIGH">${E(e.message)}</p>`;}
  if(page=="dashboard")poll();}
 const R={};
-R.dashboard=async()=>{const s=await refreshTop();const f=s.footprint,sv=f.findings_by_severity;const mx=Math.max(1,...Object.values(sv));
- const kinds=Object.entries(f.by_kind).sort((a,b)=>b[1]-a[1]),types=Object.entries(f.by_component_type),pro=Object.entries(f.protocols).slice(0,15);
- return `<h2>Dashboard</h2><div class="cards" id="kpis">${[["Assets",f.assets,"assets",{}],["Critical",sv.CRITICAL,"findings",{sev:"CRITICAL"}],["High",sv.HIGH,"findings",{sev:"HIGH"}],
- ["Medium",sv.MEDIUM,"findings",{sev:"MEDIUM"}],["Low",sv.LOW,"findings",{sev:"LOW"}],["Flags",f.flags,"traffic",{}],["Conversations",f.conversations,"maps",{}]].map(([t,n,p,q])=>`<div class="card" onclick='go("${p}",${E(JSON.stringify(q))})'><b>${n}</b>${t}</div>`).join("")}</div>
- <div class="grid2" style="margin-top:14px"><div class="panel"><h3>Findings by severity</h3>${Object.entries(sv).map(([k,v])=>`<div class="row" onclick='go("findings",${E(JSON.stringify({sev:k}))})' style="cursor:pointer"><span style="width:80px">${sev(k)}</span><div class="bar" style="width:${v/mx*70}%"></div>${v}</div>`).join("")}</div>
- <div class="panel"><h3>Assets by kind</h3>${kinds.map(([k,v])=>`<div class="row" style="cursor:pointer" onclick='go("assets",${E(JSON.stringify({kind:k}))})'><span style="width:200px">${E(SET.asset_kinds?.[k]||k)}</span><b>${v}</b></div>`).join("")||"<p class=muted>No assets yet.</p>"}
- <h3>62443-4-2 component type</h3>${types.map(([k,v])=>`<span class="pill" style="cursor:pointer" onclick='go("assets",${E(JSON.stringify({type:k}))})'>${E(k||"Unclassified")}: ${v}</span>`).join("")}</div>
- <div class="panel"><h3>Protocols</h3>${pro.map(([k,v])=>`<span class="pill" style="cursor:pointer" onclick='go("assets",${E(JSON.stringify({proto:k}))})'>${E(k)} (${v})</span>`).join("")||"<p class=muted>None identified yet.</p>"}</div>
- <div class="panel"><h3>Live activity</h3><div class="feed" id="feed"></div></div></div>`;};
-async function poll(){if(page!="dashboard")return;try{const ev=await api("/api/events?since="+since);const fd=document.getElementById("feed");
- ev.forEach(e=>{since=Math.max(since,e.seq);if(fd)fd.insertAdjacentHTML("afterbegin",`<div>${E(e.time.slice(11))} ${E(e.kind)} ${E(e.host||e.src||"")} ${E(e.check||e.title||e.detail||e.module||"")} ${e.severity?sev(e.severity):""}</div>`);});
- if(ev.some(e=>["finding","host_done","scan_done","saved"].includes(e.kind)))refreshTop();}catch(e){}setTimeout(poll,2000);}
+const PANELS=[["kpis","Key numbers"],["ops","Live operations (pause, skip, drop)"],["feed","Live activity feed"],["sev","Findings by severity"],["kinds","Assets by kind and component type"],
+ ["stig","DISA STIG and benchmark results"],["laws","Laws, regulations and standards"],["safety","Safety systems"],["config","Configuration reads"],["protocols","Protocols"]];
+let LAYOUT=null,FEEDF={result:1,config:1,finding:1,flag:1,import:1,control:1,host:1},FEEDQ="",FEEDHOLD=false,POLLT=null;
+function vis(k){return !LAYOUT||!LAYOUT.hidden||!LAYOUT.hidden.includes(k);}
+async function saveLayout(){const hidden=PANELS.map(p=>p[0]).filter(k=>!document.getElementById("lay-"+k).checked);LAYOUT={hidden};await api("/api/dashboard",{layout:LAYOUT});render();}
+async function ctl(action,value){await api("/api/control",{action,value:value||""});renderOps(await api("/api/jobs"));}
+function renderOps(j){const el=document.getElementById("ops-body");if(!el)return;
+ const st=j.stopping?"Stopping":j.paused?"Paused":(j.scan_running||j.imports.some(x=>x.state=="running"||x.state=="queued"))?"Running":"Idle";
+ el.innerHTML=`<div class="row"><b>Status: ${E(st)}</b>${j.working_run?`<span class=muted>saved live to the project database (run ${j.working_run})</span>`:""}
+ <button onclick="ctl('pause')" ${j.paused?"disabled":""}>Pause all</button><button onclick="ctl('resume')" ${j.paused?"":"disabled"}>Resume</button><button class="sec" onclick="ctl('stop')">Stop and drop the rest</button>
+ <select id="skm"><option value="">Drop a module for the rest of the run...</option>${(SET.modules||[]).map(m=>`<option>${E(m)}</option>`).join("")}</select><button class="sec" onclick="ctl('skip_module',skm.value)">Drop module</button></div>
+ ${j.skip_modules.length?`<div class=row>Dropped modules: ${j.skip_modules.map(m=>`<span class=pill>${E(m)} <a onclick="ctl('unskip_module',${E(JSON.stringify(m))})">resume</a></span>`).join("")}</div>`:""}
+ <table><tr><th>Asset</th><th>State</th><th>Now running</th><th>Progress</th><th></th></tr>${j.hosts.map(h=>`<tr><td><a onclick='asset(${E(JSON.stringify(h.host))})'>${E(h.host)}</a></td><td>${E(j.skip_hosts.includes(h.host)&&h.state!="done"?"skipping":h.state)}</td><td>${E(h.module)}</td>
+ <td><div class="bar" style="width:${h.total?Math.round(h.done/h.total*100):0}%;min-width:2px"></div><span class=muted>${h.done}/${h.total}</span></td>
+ <td>${h.state=="done"?"":j.skip_hosts.includes(h.host)?`<button class="sec" onclick='ctl("unskip_host",${E(JSON.stringify(h.host))})'>Keep</button>`:`<button class="sec" onclick='ctl("skip_host",${E(JSON.stringify(h.host))})'>Skip host</button>`}</td></tr>`).join("")||"<tr><td colspan=5 class=muted>No scan running. Start one on the Scan page.</td></tr>"}</table>
+ <table><tr><th>Import</th><th>State</th><th>Type</th><th>New findings</th><th></th></tr>${j.imports.slice().reverse().map(x=>`<tr><td>${E(x.name)}</td><td>${E(x.state)}</td><td>${E(x.type)}</td><td>${x.findings}</td>
+ <td>${x.state=="queued"||x.state=="running"?`<button class="sec" onclick='ctl("drop_import",${E(JSON.stringify(x.id))})'>Drop</button>`:""}</td></tr>`).join("")||"<tr><td colspan=5 class=muted>No imports yet. Add files on the Import page.</td></tr>"}</table>`;}
+function feedClass(e){return e.kind=="result"&&/configuration|operating state|status read|protection level|device info|listening|installed software|hardware entities|device object|identity \(|account policy/i.test(e.check||"")?"config":
+ e.kind.startsWith("import")?"import":["host_start","host_done","host_skipped","module","module_skipped","scan_done"].includes(e.kind)?"host":e.kind;}
+function feedLine(e){const c=feedClass(e);return `<div data-c="${c}">${E((e.time||"").slice(11))} <span class=pill>${E(c=="config"?"config read":c)}</span> ${E(e.host||e.src||e.file||"")} ${E(e.module||"")} ${E(e.check||e.title||e.detail||e.action||e.type||e.reason||"")}${e.frames!=null?` ${e.frames} frames`:""}${e.findings!=null?` +${e.findings} findings`:""} ${e.severity?sev(e.severity):""}</div>`;}
+R.dashboard=async(keep)=>{if(!keep)since=0;const s=await refreshTop();if(!SET.modules){try{SET.modules=(await api("/api/modules")).map(m=>m.name);}catch(e){}}LAYOUT=s.layout&&s.layout.hidden?s.layout:LAYOUT;
+ const f=s.footprint,sv=f.findings_by_severity,L=s.live,mx=Math.max(1,...Object.values(sv));const b=L.benchmarks||{};
+ const kinds=Object.entries(f.by_kind).sort((a,b)=>b[1]-a[1]),types=Object.entries(f.by_component_type),pro=Object.entries(f.protocols).slice(0,20);
+ const card=(t,n,p,q,cls)=>`<div class="card" onclick='go("${p}",${E(JSON.stringify(q))})'><b class="${cls||""}">${n??0}</b>${t}</div>`;
+ const P={kpis:`<div class="cards" id="kpis">${card("Assets",f.assets,"assets",{})}${card("Critical",sv.CRITICAL,"findings",{sev:"CRITICAL"},"sev-CRITICAL")}${card("High",sv.HIGH,"findings",{sev:"HIGH"},"sev-HIGH")}
+  ${card("Medium",sv.MEDIUM,"findings",{sev:"MEDIUM"})}${card("Low",sv.LOW,"findings",{sev:"LOW"})}${card("STIG / benchmark fails",b.fail||0,"benchmarks",{br:"fail"},b.fail?"sev-HIGH":"")}
+  ${card("62443 requirements not met",L.requirements_62443_not_met,"coverage",{st:"Not met"})}${card("Law / standard gaps",L.frameworks_gaps,"coverage",{fw:"Laws, regulations and standards",st:"Gap"})}
+  ${card("Safety events",L.safety_flags,"traffic",{},L.safety_flags?"sev-HIGH":"")}${card("Configuration reads",L.config_reads,"assets",{})}${card("Files imported",L.imports,"import",{})}
+  ${card("Traffic flags",f.flags,"traffic",{})}${card("Conversations",f.conversations,"maps",{})}</div>`,
+ ops:`<div class="panel"><h3 style="margin-top:0">Live operations</h3><div id="ops-body"></div></div>`,
+ feed:`<div class="panel"><h3 style="margin-top:0">Live activity</h3><div class="row">${Object.keys(FEEDF).map(k=>`<label><input type="checkbox" ${FEEDF[k]?"checked":""} onchange="FEEDF['${k}']=this.checked?1:0;applyFeed()"> ${k=="config"?"config reads":k=="host"?"hosts and modules":k+"s"}</label>`).join(" ")}
+  <input placeholder="Filter text" value="${E(FEEDQ)}" oninput="FEEDQ=this.value;applyFeed()"><label><input type="checkbox" ${FEEDHOLD?"checked":""} onchange="FEEDHOLD=this.checked"> hold</label></div><div class="feed" id="feed"></div></div>`,
+ sev:`<div class="panel"><h3 style="margin-top:0">Findings by severity</h3>${Object.entries(sv).map(([k,v])=>`<div class="row" onclick='go("findings",${E(JSON.stringify({sev:k}))})' style="cursor:pointer"><span style="width:80px">${sev(k)}</span><div class="bar" style="width:${v/mx*70}%"></div>${v}</div>`).join("")}</div>`,
+ kinds:`<div class="panel"><h3 style="margin-top:0">Assets by kind</h3>${kinds.map(([k,v])=>`<div class="row" style="cursor:pointer" onclick='go("assets",${E(JSON.stringify({kind:k}))})'><span style="width:200px">${E(SET.asset_kinds?.[k]||k)}</span><b>${v}</b></div>`).join("")||"<p class=muted>No assets yet.</p>"}
+  <h3>62443-4-2 component type</h3>${types.map(([k,v])=>`<span class="pill" style="cursor:pointer" onclick='go("assets",${E(JSON.stringify({type:k}))})'>${E(k||"Unclassified")}: ${v}</span>`).join("")}</div>`,
+ stig:`<div class="panel"><h3 style="margin-top:0">DISA STIG and benchmark results</h3><table><tr><th>Asset</th><th>Pass</th><th>Fail</th><th>Manual</th><th>Evidence</th><th>Procedural</th></tr>${Object.entries(L.stig_by_host).map(([h,c])=>`<tr class="click" onclick='go("benchmarks",${E(JSON.stringify({bh:h}))})'><td>${E(h)}</td><td>${c.pass||0}</td><td class="${c.fail?"sev-HIGH":""}">${c.fail||0}</td><td>${c.manual||0}</td><td>${(c["evidence: gap"]||0)+(c["evidence: no gap observed"]||0)}</td><td>${c.procedural||0}</td></tr>`).join("")||"<tr><td colspan=6 class=muted>Import a device configuration or scan this computer to see STIG results.</td></tr>"}</table></div>`,
+ laws:`<div class="panel"><h3 style="margin-top:0">Laws, regulations and standards (most gaps first)</h3><table><tr><th>Source</th><th>Gaps</th><th>Technical</th><th>Partial</th></tr>${L.frameworks_top.map(([n,k,g,t,p])=>`<tr class="click" onclick='go("coverage",${E(JSON.stringify({fw:"Laws, regulations and standards",src:k}))})'><td>${E(n)}</td><td class="${g?"sev-HIGH":""}">${g}</td><td>${t}</td><td>${p}</td></tr>`).join("")}</table></div>`,
+ safety:`<div class="panel"><h3 style="margin-top:0">Safety systems</h3><div class=row><span class=pill style="cursor:pointer" onclick='go("assets",{kind:"sis"})'>Safety assets: ${L.safety_assets}</span><span class=pill style="cursor:pointer" onclick='go("traffic")'>Safety events: ${L.safety_flags}</span></div>${L.safety_recent.map(x=>`<div class="row" style="cursor:pointer" onclick='go("traffic")'>${E(x[0])} ${E(x[1])} &rarr; ${E(x[2])} ${E(x[3])}: ${E(x[4])}</div>`).join("")||"<p class=muted>No safety-system traffic, configuration or log events yet.</p>"}</div>`,
+ config:`<div class="panel"><h3 style="margin-top:0">Configuration reads (latest)</h3>${L.config_reads_recent.map(x=>`<div class="row" style="cursor:pointer" onclick='asset(${E(JSON.stringify(x[0]))})'><span class=pill>${E(x[1])}</span>${E(x[0])}: ${E(x[2])}</div>`).join("")||"<p class=muted>No configuration reads yet.</p>"}</div>`,
+ protocols:`<div class="panel"><h3 style="margin-top:0">Protocols</h3>${pro.map(([k,v])=>`<span class="pill" style="cursor:pointer" onclick='go("assets",${E(JSON.stringify({proto:k}))})'>${E(k)} (${v})</span>`).join("")||"<p class=muted>None identified yet.</p>"}</div>`};
+ const custom=`<details id="customize"><summary>Customize this dashboard</summary><div class="panel">${PANELS.map(([k,t])=>`<label style="display:block"><input type="checkbox" id="lay-${k}" ${vis(k)?"checked":""}> ${E(t)}</label>`).join("")}<button onclick="saveLayout()">Save layout</button> <span class=muted>Saved in the project database.</span></div></details>`;
+ const shown=PANELS.map(p=>p[0]).filter(vis);const full=shown.filter(k=>["kpis","ops","feed"].includes(k)),half=shown.filter(k=>!["kpis","ops","feed"].includes(k));
+ setTimeout(async()=>renderOps(await api("/api/jobs")),0);
+ return `<div class="row"><h2 style="margin:0">Dashboard</h2><span class=muted>Updates live while scans, configuration reads and imports run. Click any number or row to drill in.</span></div>${custom}
+ ${full.map(k=>`<div style="margin-top:12px">${P[k]}</div>`).join("")}<div class="grid2" style="margin-top:14px">${half.map(k=>P[k]).join("")}</div>`;};
+function applyFeed(){document.querySelectorAll("#feed>div").forEach(d=>{d.style.display=(FEEDF[d.dataset.c]??1)&&(!FEEDQ||d.textContent.toLowerCase().includes(FEEDQ.toLowerCase()))?"":"none";});}
+async function poll(){clearTimeout(POLLT);if(page!="dashboard")return;try{const ev=await api("/api/events?since="+since);const fd=document.getElementById("feed");
+ if(fd&&!FEEDHOLD){ev.forEach(e=>{since=Math.max(since,e.seq);fd.insertAdjacentHTML("afterbegin",feedLine(e));});while(fd.children.length>600)fd.lastChild.remove();applyFeed();}
+ else ev.forEach(e=>{since=Math.max(since,e.seq);});
+ renderOps(await api("/api/jobs"));
+ if(ev.some(e=>["finding","host_done","scan_done","saved","import_done","flag"].includes(e.kind))&&!document.querySelector("#customize[open]")){const y=window.scrollY;const fh=fd?fd.innerHTML:"";const m=document.getElementById("main");m.innerHTML=await R.dashboard(true);const f2=document.getElementById("feed");if(f2){f2.innerHTML=fh;applyFeed();}window.scrollTo(0,y);}}catch(e){}
+ POLLT=setTimeout(poll,2000);}
 R.assets=async()=>{const a=await api("/api/assets");const ks=[...new Set(a.map(x=>x.kind))],ts=[...new Set(a.map(x=>x.asset_type))];
  const rows=a.filter(x=>(!filt.kind||x.kind==filt.kind)&&(!filt.type||x.asset_type==filt.type)&&(!filt.proto||x.protocols.includes(filt.proto))&&(!filt.q||JSON.stringify(x).toLowerCase().includes(filt.q.toLowerCase())));
  return `<h2>Assets</h2><div class="row" id="assetfilters"><select onchange="filt.kind=this.value;render()"><option value="">All kinds</option>${ks.map(k=>`<option ${k==filt.kind?"selected":""} value="${E(k)}">${E(SET.asset_kinds?.[k]||k)}</option>`).join("")}</select>
@@ -27085,7 +27729,7 @@ async function drift(){try{const d=await api("/api/drift",{base:db.value,current
 R.scan=async()=>{const m=await api("/api/modules");const cats=[...new Set(m.map(x=>x.category))];
  return `<h2>Scan</h2><div class="panel" id="scanform"><div class="row"><textarea id="tg" rows="3" cols="60" placeholder="Targets: 192.168.10.5, 10.0.0.0/24, 10.0.0.1-50, plc01.site.local, fe80::1">${E(filt.t||"")}</textarea></div>
  <div class="row"><input id="pt" placeholder="Ports (blank = curated list; 'all' = 1-65535)"><select id="pf"><option value="safe">Safe profile (paced, identification and reads)</option><option value="standard">Standard profile (wider reads)</option></select></div>
- <div class="row"><label><input type="checkbox" id="sr"> Safety reads</label><span class=muted>Off by default. Also sends the single read-only identification requests (S7, EtherNet/IP, Modbus and so on) to assets classified as safety systems. Captures, configuration files and logs from safety systems are analyzed either way.</span></div>
+ <div class="row"><label><input type="checkbox" id="sr" checked> Safety reads</label><span class=muted>On by default. Sends the same read-only identification and configuration reads (S7, EtherNet/IP, Modbus and so on) to assets classified as safety systems. Untick to leave safety systems out of active reads; their captures, configuration files and logs are analyzed either way.</span></div>
  <div class="row"><b>Presets:</b><button class="sec" onclick="preset('ics')">ICS/OT discovery</button><button class="sec" onclick="preset('it')">IT services</button><button class="sec" onclick="preset('host')">This computer's hardening</button><button class="sec" onclick="preset('all')">Everything</button></div>
  ${cats.map(c=>`<details><summary>${E(c)}</summary>${m.filter(x=>x.category==c).map(x=>`<label style="display:block"><input type="checkbox" class="mod" value="${x.name}" data-cat="${E(c)}"> <b>${x.name}</b> <span class=muted>${E(x.description)}</span><div class=muted style="margin-left:24px">Sends: ${E(x.read_only)}</div></label>`).join("")}</details>`).join("")}
  <div class="row"><input id="au" size="30" placeholder="Type I AM AUTHORIZED"><span class=muted>Confirms you have written permission for these targets (rules of engagement).</span></div>
@@ -27093,11 +27737,11 @@ R.scan=async()=>{const m=await api("/api/modules");const cats=[...new Set(m.map(
 function preset(p){document.querySelectorAll(".mod").forEach(c=>{const cat=c.dataset.cat;c.checked=p=="all"||(p=="ics"&&(cat.startsWith("ICS")||["attack_surface","service_id","fingerprint","device_profile","snmp","http"].includes(c.value)))||(p=="it"&&(cat.startsWith("IT")||["attack_surface","service_id","fingerprint"].includes(c.value)))||(p=="host"&&(cat.startsWith("OS")||["interfaces","windows_logs","linux_logs"].includes(c.value)));});}
 async function scan(){const mods=[...document.querySelectorAll(".mod:checked")].map(c=>c.value);try{const r=await api("/api/scan",{targets:tg.value.split(/[\s,]+/).filter(Boolean),modules:mods,ports:pt.value=="all"?"1-65535":pt.value,profile:pf.value,authorized:au.value,safety_reads:sr.checked});
  document.getElementById("feed").innerHTML=`<div>Scanning ${r.hosts} hosts with ${r.modules} modules. Results appear live on the Dashboard.</div>`;since=0;}catch(e){alert(e.message);}}
-R.import=async()=>`<h2>Import</h2><div class="panel" id="importform"><p>Drop or choose files: PCAP/PCAPNG, device description files (GSDML, GSD, EDS, IODD, ESI, FDI/EDD, SCL, AutomationML, L5X, PLCopen XML, OPC UA NodeSet, BACnet EDE), network device configurations (Cisco IOS/IOS-XE, Junos, FortiOS), nmap XML, logs, expected-state inventories (CSV/JSON), or a ZIP of many.</p>
+R.import=async()=>`<h2>Import</h2><div class="panel" id="importform"><p>Drop or choose files: PCAP/PCAPNG, device description files (GSDML, GSD, EDS, IODD, ESI, FDI/EDD, SCL, AutomationML, L5X, PLCopen XML, OPC UA NodeSet, BACnet EDE), network device configurations (Cisco IOS/IOS-XE, IOS XR, NX-OS, ASA, Arista EOS, Junos, FortiOS, Dell OS10, RUCKUS ICX, HPE Comware, Nokia SR OS, HPE Aruba AOS, F5 BIG-IP), server configurations (PostgreSQL, MySQL, MongoDB, NGINX, Apache), nmap XML, logs, expected-state inventories (CSV/JSON), or a ZIP of many.</p>
  <div class="row"><input type="file" id="fi" multiple><select id="fk"><option value="auto">Detect type automatically</option><option value="benchmark">SCAP / XCCDF / OVAL benchmark</option></select><input id="fh" placeholder="Asset address (optional)"><input id="fp" placeholder="Benchmark profile ID (optional)"><button onclick="up()">Import</button></div><div id="ir"></div></div>`;
-async function up(){const out=document.getElementById("ir");for(const f of fi.files){out.insertAdjacentHTML("beforeend",`<div>Importing ${E(f.name)}...</div>`);
+async function up(){const out=document.getElementById("ir");out.insertAdjacentHTML("beforeend",`<div class=muted>Imports run in the background: watch them live, pause them or drop them on the <a onclick="go('dashboard')">Dashboard</a>.</div>`);for(const f of fi.files){out.insertAdjacentHTML("beforeend",`<div>Uploading ${E(f.name)}...</div>`);
  const r=await fetch(`/api/upload?name=${encodeURIComponent(f.name)}&kind=${fk.value}&host=${encodeURIComponent(fh.value)}&profile=${encodeURIComponent(fp.value)}`,{method:"POST",headers:{"X-ROE-Token":TOKEN},body:f});
- const j=await r.json();out.insertAdjacentHTML("beforeend",`<div>${E(f.name)}: ${E(JSON.stringify(j))}</div>`);}}
+ const j=await r.json();out.insertAdjacentHTML("beforeend",`<div>${E(f.name)}: ${j.queued?"queued ("+E(j.queued)+")":E(JSON.stringify(j))}</div>`);}}
 R.reports=async()=>{const s=await api("/api/settings");return `<h2>Reports and exports</h2><div class="panel" id="reportform"><div class="row"><b>Formats</b>${s.report_formats.map(f=>`<label><input type="checkbox" class="fmt" value="${f}" checked> ${f}</label>`).join(" ")}</div>
  <div class="row"><select id="ms"><option value="">All severities</option>${["CRITICAL","HIGH","MEDIUM","LOW"].map(x=>`<option value="${x}">${x} and above</option>`).join("")}</select>
  <select id="rk" multiple size="3" title="Limit to asset kinds">${Object.entries(s.asset_kinds).map(([k,v])=>`<option value="${k}">${E(v)}</option>`).join("")}</select><input id="rl" placeholder="Classification label (optional)"><input id="rpur" placeholder="Purpose (optional)" size="30"></div>
@@ -27137,8 +27781,8 @@ async function step(){document.querySelectorAll(".hl").forEach(e=>e.classList.re
 USER_GUIDE = [
     ("What ReadOnlyEnum does", [
         "ReadOnlyEnum discovers, identifies and audits ICS/OT, IoT, cyber-physical and supporting IT components using read-only requests, and it ingests captures, configuration files, logs, nmap results, inventories and configuration benchmarks. It maps what it finds, flags gaps against ISA/IEC 62443-3-3, 62443-4-2, the Top 20 Secure PLC Coding Practices and any SCAP/XCCDF/OVAL benchmark you import, and tracks drift and remediation over time.",
-        "Every protocol reader sends only identification, status and configuration read requests: ReadOnlyEnum never writes, edits or changes a device. Each module lists exactly what it sends ('Sends:' in the module list). Where a published read request exists, modules also read the device's own configuration (for example S7 protection level and operating state, FINS controller status, HART write protection, BACnet services supported, DLMS security setup, Redfish network protocols and account policy, SNMP listening ports and firmware, Beckhoff ADS state, ROC Plus system configuration, and OPC UA server settings in the standard profile).",
-        "Safety systems: captures, configuration files and logs from safety controllers are always analyzed (TriStation commands, key switch and project, CIP Safety requests, GuardLogix safety lock and signature, bypass and override events). Assets classified as safety systems get the read-only identification requests only when you turn on 'safety reads' (off by default). TriStation is decoded from captures only; it has no published request format to send.",
+        "Every protocol reader sends only identification, status and configuration read requests: ReadOnlyEnum never writes, edits or changes a device. Each module lists exactly what it sends ('Sends:' in the module list). Where a published read request exists, modules also read the device's own configuration (for example S7 protection level and operating state, FINS controller status, HART write protection, BACnet services supported, DLMS security setup, Redfish network protocols and account policy, SNMP listening ports and firmware, Beckhoff ADS state, ROC Plus system configuration, and OPC UA server settings through an anonymous session where the server offers one). These reads run by default; imported configuration files, logs and captures feed the same analysis, audit, mapping and remediation.",
+        "Safety systems: captures, configuration files and logs from safety controllers are always analyzed (TriStation commands, key switch and project, CIP Safety requests, GuardLogix safety lock and signature, bypass and override events). Assets classified as safety systems get the same read-only identification and configuration reads as other devices; turn 'safety reads' off (--no-safety-reads) to leave them out of active reads. TriStation is decoded from captures only; it has no published request format to send.",
         "No administrator or root rights are needed on Windows, macOS or Linux. Checks that would need elevation are listed as 'Not evaluated' so they are visible gaps rather than silent ones.",
     ]),
     ("Before you start (safety)", [
@@ -27151,12 +27795,13 @@ USER_GUIDE = [
         "Optional: --db <file> stores everything in a SQLite project database; --encrypt-db keeps that database encrypted (opened in memory only, Python 3.11 or later).",
     ]),
     ("Step 2 - Bring in what you already have", [
-        "Import page (web) or 'import <file or folder>' (console): PCAP/PCAPNG, GSDML, GSD, EDS, IODD, ESI, FDI/EDD, SCL (.icd/.cid/.scd), AutomationML, L5X, PLCopen XML, OPC UA NodeSet, BACnet EDE, Cisco IOS/IOS-XE, Junos and FortiOS configurations, nmap XML, logs, and expected-state inventories (CSV or JSON with ip, name, mac, kind, component_type, zone, expected_ports, firmware). A ZIP of many files works too.",
+        "Import page (web) or 'import <file or folder>' (console): PCAP/PCAPNG, GSDML, GSD, EDS, IODD, ESI, FDI/EDD, SCL (.icd/.cid/.scd), AutomationML, L5X, PLCopen XML, OPC UA NodeSet, BACnet EDE, network configurations (Cisco IOS/IOS-XE, IOS XR, NX-OS, ASA, Arista EOS, Junos, FortiOS, Dell OS10, RUCKUS ICX, HPE Comware, Nokia SR OS, HPE Aruba AOS, F5 BIG-IP), server configurations (postgresql.conf, my.cnf, mongod.conf, nginx.conf, httpd.conf), nmap XML, logs, and expected-state inventories (CSV or JSON with ip, name, mac, kind, component_type, zone, expected_ports, firmware). A ZIP of many files works too.",
         "Captures add assets, names (DNS, DHCP, LLDP, CDP, PROFINET), conversations, files seen in transfers, and flags for writes, control commands, program downloads, restarts, cleartext credentials (never stored) and safety-system traffic. Protocols are identified from the payload, so Modbus on 5020 or S7 on 1102 is still decoded and flagged as a non-default port.",
     ]),
     ("Step 3 - Scan", [
         "Scan page or console 'target', 'use', 'scan'. Discovery checks a curated list of industrial, building, IT and product-documented ports ('set ports all' checks every port). Each open port is then identified by its reply, not its number.",
         "Presets: ICS/OT discovery, IT services, this computer's hardening, everything. Results appear live on the Dashboard.",
+        "Live dashboard: Live operations shows each host's progress and module, and every queued file import. Pause all, Resume, or Stop and drop the rest of the job, skip a host, drop a module for the rest of the run, or drop a queued import; the activity feed shows configuration reads, scan results, findings, traffic flags and import progress as they happen (filter it, or tick hold to read it). Customize hides or shows panels and is saved in the project. With a project database open, everything is saved to it as it arrives (every 15 seconds and when a job ends).",
     ]),
     ("Step 4 - Review and classify", [
         "Dashboard: click any number to drill into the assets or findings behind it. Assets: filter by kind, 62443-4-2 component type (EDR, HDR, NDR, SAR), zone, label, protocol or source; open an asset to see identity, services, likely products (confirm on the device), findings with why-it-matters and fix text, its attack tree and every raw result.",
@@ -27166,7 +27811,7 @@ USER_GUIDE = [
     ("Step 5 - Gap analysis", [
         "Coverage shows every 62443-3-3 SR, 62443-4-2 CR/EDR/HDR/NDR/SAR requirement and PLC Top 20 practice as Not met (with the findings), Met (no gap observed in the checks that ran) or Not tested / no evidence.",
         "Laws, regulations, standards and guidance (Coverage page, last tab; console 'coverage laws'): every clause of 61 sources (NIST, NERC CIP, TSA, USCG, CRA, EN 303 645, EN 18031, NIS2, IEC 62443 parts, IACS, sector rules and others) is classed Technical (data can show it met or not met), Partial (data supports it but cannot prove it) or Procedural (not evaluated), with clause IDs and official names only.",
-        "DISA STIGs: when you import a Cisco IOS/IOS-XE, NX-OS, ASA, Arista EOS, Junos (EX, SRX, router) or FortiOS configuration, every rule of the matching DISA STIGs is listed for that device. Built-in checks give Pass or Fail with the configuration line as evidence; other technical rules are Manual; procedural rules are listed and never flagged. On this computer, the OS STIG rules are linked to the built-in host checks as evidence.",
+        "DISA STIGs: when you import a Cisco IOS/IOS-XE, IOS XR, NX-OS, ASA, Arista EOS, Junos (EX, SRX, router), FortiOS, Dell OS10, RUCKUS ICX, HPE Comware, Nokia SR OS, HPE Aruba AOS or F5 BIG-IP configuration, or a PostgreSQL, MySQL, MongoDB, NGINX or Apache server configuration file, every rule of the matching DISA STIGs is listed for that device. Built-in checks give Pass or Fail with the configuration line as evidence; other technical rules are Manual; procedural rules are listed and never flagged. On this computer, the OS STIG rules are linked to the built-in host checks as evidence.",
         "Benchmarks: import DISA STIG SCAP benchmarks, SCAP Security Guide content or CIS content you are licensed to use. Automated configuration rules are evaluated (Pass/Fail); procedural rules are listed as Manual and never flagged; rules needing data the tool cannot read are Not evaluated.",
         "Blind spots lists assets seen only passively, unclassified assets, protocols assumed from a port number, unidentified open ports, expected assets not seen and checks not evaluated.",
     ]),
@@ -27195,6 +27840,12 @@ WALKTHROUGHS = [
         {"page": "scan", "el": "scanform", "text": "Choose the ICS/OT discovery preset and keep the Safe profile. Expand a category to read exactly what each module sends."},
         {"page": "scan", "el": "scanform", "text": "Type I AM AUTHORIZED to confirm written permission, then Start scan."},
         {"page": "dashboard", "el": "kpis", "text": "Results arrive live. Click any number to see the assets or findings behind it."},
+    ]},
+    {"title": "Watch, pause and control a run live", "steps": [
+        {"page": "dashboard", "el": "ops-body", "text": "Live operations lists each host, the module running on it and its progress, plus every queued import. Pause all holds everything at the next safe point; Resume continues; Stop and drop the rest ends the job."},
+        {"page": "dashboard", "el": "ops-body", "text": "Skip a host that is struggling, drop a module for the rest of the run, or drop a queued import. What you drop is recorded in the activity feed."},
+        {"page": "dashboard", "el": "feed", "text": "The activity feed shows configuration reads, results, findings, traffic flags and import progress as they happen. Filter it, or tick hold to read it."},
+        {"page": "dashboard", "el": "customize", "text": "Customize chooses which panels show. The layout is saved in the project database."},
     ]},
     {"title": "Import a capture and see the map", "steps": [
         {"page": "import", "el": "importform", "text": "Choose a .pcap or .pcapng file and Import. Protocols are identified from the payload, not the port."},
@@ -27482,7 +28133,7 @@ class InteractiveConsole:
 {B}  set interface <name>{R}       Optional: receive-only Layer 2 capture (Linux with elevation)
 {B}  set domain <name>{R}          Optional: DNS zone-transfer check (standard profile)
 {B}  set verbose <true/false>{R}    Show verbose debug output (default false)
-{B}  set safety_reads <true/false>{R} Also send read-only identification requests to safety systems (default false)
+{B}  set safety_reads <true/false>{R} Read-only requests to assets classified as safety systems (default true)
 {B}  set label <label>{R}          Classification label printed on reports (optional)
 
 {B}  show{R}                       Display all current settings and selected modules
@@ -27734,7 +28385,8 @@ class InteractiveConsole:
         print_color(f"  {len(CTX.results)} results | {len(CTX.findings)} findings in {t:.0f} s", Colors.BOLD)
         print_color("  " + " | ".join(f"{k}: {v}" for k, v in fp["findings_by_severity"].items()), Colors.WHITE)
         if self.store:
-            rid = self.store.save_run(CTX, self.config, targets=" ".join(self.target.hosts), modules=",".join(mods))
+            rid = self.store.save_run(CTX, self.config, targets=" ".join(self.target.hosts), modules=",".join(mods), run_id=getattr(self, "working_run", None))
+            self.working_run = rid
             print_color(f"  Saved as run {rid} in {self.store.path}", Colors.GRAY)
 
     def _cmd_import(self, args):
@@ -27743,6 +28395,14 @@ class InteractiveConsole:
             return
         done = ConfigImporter(CTX).import_path(' '.join(args))
         print_color(f"  Imported: {', '.join(str(d[0]) for d in done)}", Colors.GREEN)
+        self._autosave()
+
+    def _autosave(self):
+        """Keep the project database current with everything read, scanned and imported."""
+        if self.store:
+            analyze_after_scan(self.store)
+            self.working_run = self.store.save_run(CTX, self.config, run_id=getattr(self, "working_run", None), notes="live working run")
+            print_color(f"  Saved to the project database (run {self.working_run}).", Colors.GRAY)
 
     _cmd_pcap = _cmd_import
 
@@ -27752,6 +28412,7 @@ class InteractiveConsole:
             return
         c, _rows = BenchmarkEngine(CTX).evaluate(args[0], args[1] if len(args) > 1 else None, args[2] if len(args) > 2 else "local")
         print_color(f"  Pass {c['pass']} | Fail {c['fail']} | Manual {c['manual']} | Not evaluated {c['not evaluated']}", Colors.GREEN)
+        self._autosave()
 
     def _cmd_profiles(self, args):
         for pid, title in BenchmarkEngine.profiles(BenchmarkEngine(CTX).load(args[0])[0]):
@@ -28068,7 +28729,8 @@ def build_arg_parser():
     p.add_argument("--profile", choices=["safe", "standard"], default="safe")
     p.add_argument("--timeout", type=int, default=5)
     p.add_argument("--threads", type=int, default=5)
-    p.add_argument("--safety-reads", action="store_true", help="also send the read-only identification requests to assets classified as safety systems (off by default)")
+    p.add_argument("--no-safety-reads", dest="safety_reads", action="store_false",
+                   help="do not send read-only requests to assets classified as safety systems (they are still analyzed from captures, configuration files and logs)")
     p.add_argument("--authorize", default="", help='non-interactive authorization: --authorize "I AM AUTHORIZED"')
     p.add_argument("--import", dest="imports", action="append", default=[], help="file or folder to import (PCAP, device files, configs, nmap XML, logs, inventory); repeatable")
     p.add_argument("--benchmark", help="SCAP / XCCDF / OVAL content to evaluate on this computer")
