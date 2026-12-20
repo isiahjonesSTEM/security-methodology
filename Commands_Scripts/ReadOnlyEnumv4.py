@@ -206,6 +206,7 @@ class Finding:
     owner: str = ""
     due: str = ""
     notes: str = ""
+    details: dict = field(default_factory=dict)   # technical evidence: source, file, lines, values, frames, result (see SECTION 3B)
 
     def __post_init__(self):
         if not self.timestamp:
@@ -404,6 +405,10 @@ _SECRET_PATTERNS = [
     # Junos reversible $9$ secrets and quoted secrets; FortiOS ENC values
     (re.compile(r'(?i)\b(secret|simple-password|encrypted-password|authentication-key|pre-shared-key\s+ascii-text|community)\s+"(?!\[REDACTED)[^"]*"'),
      lambda m: m.group(1) + ' "[REDACTED]"'),
+    # HPE Comware / H3C: SNMP communities and simple or cipher passwords and keys; F5 BIG-IP community names
+    (re.compile(r"(?im)\b(snmp-agent\s+community\s+(?:read|write)(?:\s+(?:simple|cipher))?)\s+(?!\[REDACTED)(\S+)"), lambda m: m.group(1) + " [REDACTED]"),
+    (re.compile(r"(?im)\b((?:password|key(?:\s+(?:authentication|accounting|authorization))?)\s+(?:simple|cipher|hash))\s+(?!\[REDACTED)(\S+)"), lambda m: m.group(1) + " [REDACTED]"),
+    (re.compile(r"(?im)\b(community-name)\s+(?!\[REDACTED)(\S+)"), lambda m: m.group(1) + " [REDACTED]"),
     (re.compile(r"\$9\$[^\s\";]+"), lambda m: "[REDACTED]"),
     (re.compile(r"(?i)\bENC\s+(?!\[REDACTED)\S+"), lambda m: "ENC [REDACTED]"),
 ]
@@ -980,6 +985,176 @@ def modbus_crc(data):
         for _ in range(8):
             crc = (crc >> 1) ^ 0xA001 if crc & 1 else crc >> 1
     return struct.pack('<H', crc)
+
+# ===============================================================================
+# SECTION 3B: TECHNICAL EVIDENCE
+#   Every finding, traffic flag, check result and requirement result carries the
+#   technical detail behind it, so it can be analyzed, accepted or remediated:
+#   source (scan, configuration read, configuration file, capture, log, device
+#   file, host check), file and SHA-256, line numbers with the parent block,
+#   observed and expected values, capture frames, and the raw result it came from.
+#   Secrets are masked before anything is stored.
+# ===============================================================================
+
+EVIDENCE_SOURCES = ("scan", "configuration read", "configuration file", "capture", "log", "device file", "host check", "benchmark")
+EVCTX = threading.local()      # EVCTX.frame: the capture frame being decoded (file, number, time, addresses)
+
+
+def _indent(line):
+    return len(line) - len(line.lstrip(" \t"))
+
+
+def cfg_parent(lines, idx):
+    """Parent blocks of line idx (0-based), outermost first, from indentation (IOS, NX-OS, Junos, FortiOS, Comware, YAML)."""
+    out, ind = [], _indent(lines[idx])
+    j = idx - 1
+    while j >= 0 and ind > 0:
+        l = lines[j]
+        s = l.strip()
+        if s and not s.startswith(("!", "#")) and _indent(l) < ind:
+            out.append(s.rstrip("{").strip())
+            ind = _indent(l)
+        j -= 1
+    return list(reversed(out))
+
+
+def cfg_lines(text, rx, flags=0):
+    """Every line a regex matches: [{"line": number, "text": masked line, "block": parent}]. Multi-line matches give their first and last line."""
+    if not text or not rx:
+        return []
+    lines = text.splitlines()
+    starts = [0]
+    for l in lines:
+        starts.append(starts[-1] + len(l) + 1)
+    out, seen = [], set()
+
+    def line_of(pos):
+        lo, hi = 0, len(lines) - 1
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if starts[mid] <= pos:
+                lo = mid
+            else:
+                hi = mid - 1
+        return lo
+
+    try:
+        it = list(re.finditer(rx, text, flags))
+    except re.error:
+        return []
+    for m in it:
+        a = line_of(m.start())
+        b = line_of(max(m.start(), m.end() - 1))
+        for i in ([a] if a == b else [a, b]):
+            if i in seen or i >= len(lines):
+                continue
+            seen.add(i)
+            blk = cfg_parent(lines, i)
+            out.append({"line": i + 1, "text": mask_secrets(lines[i].rstrip()), "block": " > ".join(blk)})
+    return sorted(out, key=lambda x: x["line"])
+
+
+def ev(source, **kw):
+    """An evidence record. Keys used: source, file, sha256, module, check, result_id, port, protocol, method, observed,
+    expected, searched, lines, frames, scope, values, note."""
+    d = {"source": source}
+    d.update({k: v for k, v in kw.items() if v not in (None, "", [], {})})
+    return d
+
+
+def ev_merge(a, b):
+    """Add b's lines, frames and values to a (same finding seen again)."""
+    if not b:
+        return a
+    for k in ("lines", "values"):
+        if b.get(k):
+            cur = a.setdefault(k, [])
+            for x in b[k]:
+                if x not in cur:
+                    cur.append(x)
+    if b.get("frames"):                 # frames arrive in capture order: compare with the last one only (fast on large captures)
+        cur = a.setdefault("frames", [])
+        for x in b["frames"]:
+            if not cur or cur[-1] != x:
+                cur.append(x)
+    for k, v in b.items():
+        a.setdefault(k, v)
+    return a
+
+
+def ev_frame(fr):
+    """One capture frame reference as text."""
+    if isinstance(fr, dict):
+        src = f"{fr.get('src', '')}{(':' + str(fr['sport'])) if fr.get('sport') else ''}"
+        dst = f"{fr.get('dst', '')}{(':' + str(fr['dport'])) if fr.get('dport') else ''}"
+        return f"frame {fr.get('frame')} {fr.get('time', '')} {src} -> {dst} {fr.get('transport', '')}".strip()
+    return str(fr)
+
+
+def ev_lines_text(lines):
+    return [f"line {x['line']}: {x['text']}" + (f"   [in: {x['block']}]" if x.get("block") else "") for x in lines or []]
+
+
+def ev_text(d, results=None):
+    """Evidence as plain-text lines (reports, CSV, terminal). results: {result_id: EnumResult or dict} to name the source result."""
+    if not d:
+        return []
+    out = []
+    src = d.get("source", "")
+    where = d.get("file") or ""
+    out.append("Source: " + src + (f" | file {where}" if where else "") + (f" | SHA-256 {d['sha256']}" if d.get("sha256") else "")
+               + (f" | {d['protocol']}" if d.get("protocol") else "") + (f" port {d['port']}" if d.get("port") else ""))
+    if d.get("check"):
+        out.append(f"Check: {d['check']}" + (f" ({d['module']})" if d.get("module") else ""))
+    if d.get("method"):
+        out.append(f"Method: {d['method']}")
+    if d.get("expected"):
+        out.append(f"Expected: {d['expected']}")
+    if d.get("observed"):
+        out.append(f"Observed: {d['observed']}")
+    if d.get("searched"):
+        out.append(f"Searched: {d['searched']}")
+    if d.get("scope"):
+        out.append(f"Scope: {d['scope']}")
+    for v in d.get("values") or []:
+        out.append(f"Value: {v}")
+    out += ev_lines_text(d.get("lines"))
+    fr = d.get("frames") or []
+    if fr:
+        out.append(f"Capture frames ({len(fr)}):")
+        out += ["  " + ev_frame(x) for x in fr]
+    if d.get("result_id"):
+        r = (results or {}).get(d["result_id"])
+        name = (r.check if hasattr(r, "check") else (r or {}).get("check")) if r else ""
+        out.append(f"Raw result: {d['result_id']}" + (f" ({name})" if name else "") + " - full output in the Detailed Technical Appendix")
+    if d.get("note"):
+        out.append(f"Note: {d['note']}")
+    return out
+
+
+def ev_summary(d):
+    """One line: the most specific piece of evidence."""
+    if not d:
+        return ""
+    if d.get("lines"):
+        x = d["lines"][0]
+        more = f" (+{len(d['lines']) - 1} more lines)" if len(d["lines"]) > 1 else ""
+        return f"{d.get('file') or 'config'} line {x['line']}: {x['text'].strip()}{more}"
+    if d.get("frames"):
+        return f"{len(d['frames'])} frame(s), first {ev_frame(d['frames'][0])}"
+    return d.get("observed") or d.get("searched") or d.get("check") or ""
+
+
+def ev_resolve(d, config_texts=None):
+    """Turn stored line numbers (line_refs) back into lines from the imported configuration text."""
+    if not d or not d.get("line_refs"):
+        return d
+    text = next((c.get("text", "") for c in (config_texts or {}).values() if c.get("file") == d.get("file")), "")
+    lines = text.splitlines()
+    out = dict(d)
+    refs = out.pop("line_refs")
+    out["lines"] = [{"line": n, "text": lines[n - 1].rstrip(), "block": " > ".join(cfg_parent(lines, n - 1))} for n in refs if 0 < n <= len(lines)]
+    return out
 
 
 # ===============================================================================
@@ -13375,6 +13550,14 @@ class ScanContext:
         self.expected = {}           # host -> expected state (inventory, SCL, L5X, AML imports)
         self.config_texts = {}       # host -> masked configuration text from imports
         self.benchmarks = []         # benchmark rule results (SCAP/XCCDF/OVAL and built-in rules)
+        self.checked = {}            # (host, code) -> [evidence] for checks an importer evaluated and found no gap (Pass evidence)
+
+    def mark_checked(self, host, code, evidence):
+        """Record that a check ran on this asset and observed no gap, with what it observed (Pass evidence)."""
+        with self.lock:
+            lst = self.checked.setdefault((host, code), [])
+            if evidence not in lst:
+                lst.append(evidence)
 
     def asset(self, host):
         with self.lock:
@@ -13403,6 +13586,7 @@ class ScanContext:
         with self.lock:
             for g in self.findings:
                 if g.code == f.code and g.host == f.host and g.port == f.port and (not f.code.startswith("benchmark") or g.check == f.check):
+                    ev_merge(g.details, f.details)
                     return None
             self.findings.append(f)
         for fn in list(self.listeners):
@@ -13411,7 +13595,7 @@ class ScanContext:
             except Exception:
                 pass
         spec = FINDING_CATALOG.get(f.code, {})
-        emit_event("finding", code=f.code, host=f.host, severity=spec.get("severity"), title=spec.get("title"))
+        emit_event("finding", code=f.code, host=f.host, severity=spec.get("severity"), title=spec.get("title"), detail=ev_summary(f.details))
         return f
 
     def note_service(self, host, port, protocol, source="scan", transport="tcp", module="", evidence=""):
@@ -13435,15 +13619,21 @@ class ScanContext:
 
     FLAG_LEVELS = ("Note", "Warn", "Alert")
 
-    def add_flag(self, level, category, src, dst, protocol, detail, ts="", source="pcap"):
-        """Record an expert flag: level Note/Warn/Alert; category e.g. Write, Control, Program, Restart, Credential, Cleartext, Safety."""
+    def add_flag(self, level, category, src, dst, protocol, detail, ts="", source="pcap", evidence=None):
+        """Record an expert flag: level Note/Warn/Alert; category e.g. Write, Control, Program, Restart, Credential, Cleartext, Safety.
+        evidence: lines (logs) or, during capture import, the current frame is attached automatically."""
+        fr = getattr(EVCTX, "frame", None) if source == "pcap" else None
+        evd = dict(evidence or {})
+        if fr:
+            evd = ev_merge(evd, {"source": "capture", "file": fr.get("file", ""), "frames": [{k: v for k, v in fr.items() if k != "file"}]})
         f = {"level": level, "category": category, "src": src, "dst": dst, "protocol": protocol, "detail": mask_secrets(detail),
-             "time": ts, "source": source, "count": 1}
+             "time": ts, "source": source, "count": 1, "evidence": evd}
         with self.lock:
             for g in self.flags:
                 if (g["category"], g["src"], g["dst"], g["protocol"], g["detail"]) == (category, src, dst, protocol, f["detail"]):
                     g["count"] += 1
                     g["last"] = ts
+                    ev_merge(g.setdefault("evidence", {}), evd)
                     return g
             self.flags.append(f)
         for fn in list(self.listeners):
@@ -13579,15 +13769,39 @@ class BaseModule:
         print_result(check, out, status, [f for f in self.findings if f.result_id == r.result_id], host=None)
         return r
 
-    def _finding(self, code, host, evidence, check="", port=0, result=None, quiet=False, refs=None):
-        """Raise a named finding observed by this module. refs: extra references (for example a related DISA STIG rule)."""
+    def _ev_source(self):
+        if self.name == "pcap_import":
+            return "capture"
+        if self.name == "device_logs":
+            return "log"
+        if self.name == "config_files":
+            return "configuration file"
+        if self.category in (ModuleCategory.OS_CONFIG, ModuleCategory.RTOS_CONFIG) or getattr(self, "local_only", False):
+            return "host check"
+        return "scan"
+
+    def _finding(self, code, host, evidence, check="", port=0, result=None, quiet=False, refs=None, details=None):
+        """Raise a named finding observed by this module. refs: extra references (for example a related DISA STIG rule).
+        details: technical evidence (file, lines, values, frames); the source, check, port and raw result are added here."""
         if code not in FINDING_CATALOG:
             raise KeyError(f"unknown finding code {code}")
         host = self._host(host)
         a = self.ctx.asset(host)
+        rid = result.result_id if result else ("" if self.name == "pcap_import" else (self.results[-1].result_id if self.results else ""))
         f = Finding(code=code, host=host, module=self.name, evidence=mask_secrets(evidence), check=check,
-                    port=int(port or 0), asset_type=a.get("asset_type", ""),
-                    result_id=result.result_id if result else (self.results[-1].result_id if self.results else ""))
+                    port=int(port or 0), asset_type=a.get("asset_type", ""), result_id=rid)
+        src = self._ev_source()
+        if src == "scan" and re.search(r"(?i)configuration|config read|settings|policy|operating state|status read|security setup|protection level", check or ""):
+            src = "configuration read"
+        d = ev(src, module=self.name, check=check, result_id=rid, port=int(port or 0) or None,
+               protocol=(result.protocol if result is not None else "") or getattr(self, "protocol_label", "") or "",
+               method=(self.read_only_note if src in ("scan", "configuration read", "host check") else ""))
+        fr = getattr(EVCTX, "frame", None)
+        if fr and self.name in ("pcap_import",):
+            d = ev_merge(d, {"file": fr.get("file", ""), "frames": [{k: v for k, v in fr.items() if k != "file"}]})
+        d.update({k: v for k, v in (details or {}).items() if v not in (None, "", [], {})})
+        d.setdefault("observed", f.evidence)
+        f.details = d
         f.asset_kind = a.get("kind") or self.asset_kind
         f.refs_extra = list(refs or [])
         added = self.ctx.add_finding(f)
@@ -18595,9 +18809,9 @@ class _HostModule(BaseModule):
 
     stig_family = ""
 
-    def _finding(self, code, host, evidence, check="", port=0, result=None, quiet=False, refs=None):
+    def _finding(self, code, host, evidence, check="", port=0, result=None, quiet=False, refs=None, details=None):
         refs = list(refs or []) + HOST_STIG_REFS.get(self.stig_family, {}).get(code, [])
-        return super()._finding(code, host, evidence, check, port, result, quiet, refs)
+        return super()._finding(code, host, evidence, check, port, result, quiet, refs, details)
 
     def _not_evaluated(self, host, check, why):
         self._record(check, host, f"Not evaluated: {why}", "skipped", notes="Needs elevation or a missing tool - listed so it is not a silent gap.")
@@ -19473,8 +19687,11 @@ def review_safety_flags(ctx=None):
     for f in list(ctx.flags):
         code = SAFETY_CHANGE_CATS.get(f.get("category"))
         if code and f.get("dst") and _is_safety_asset(ctx, f["dst"]):
+            e = dict(f.get("evidence") or {})
             mod._finding(code, f["dst"], f"{f['protocol']}: {f['detail']} from {f['src'] or 'unknown'} (seen in traffic; see Traffic flags for counts and times).",
-                         "Safety traffic review", 0, quiet=True)
+                         "Safety traffic review", 0, quiet=True,
+                         details=dict(e, source=e.get("source") or ("log" if f.get("source") == "log" else "capture"), protocol=f["protocol"],
+                                      observed=f"{f['detail']} ({f.get('count', 1)} time(s), from {f['src'] or 'unknown'} to {f['dst']})"))
 
 
 FLAG_LEVEL = {"Write": "Warn", "Control": "Alert", "Program": "Alert", "Restart": "Alert", "File": "Warn", "Credential": "Alert",
@@ -19506,10 +19723,12 @@ class PcapImporter:
                     break
                 if n % 5000 == 0:
                     emit_event("import_progress", file=os.path.basename(path), frames=n, assets=len(self.ctx.assets), flags=len(self.ctx.flags))
+            EVCTX.frame = {"file": os.path.basename(path), "frame": n, "time": self._ts(ts)}
             try:
                 self._frame(ts, lt, frame)
             except Exception:
                 self.stats["undecoded"] += 1
+        EVCTX.frame = None
         self._finish_streams()
         digest = sha256_file(path)
         self.flagged._record(f"Capture imported: {os.path.basename(path)}", "local",
@@ -19593,6 +19812,9 @@ class PcapImporter:
         return a
 
     def _ip(self, ts, smac, src, dst, proto, seg):
+        fr = getattr(EVCTX, "frame", None)
+        if fr is not None:
+            fr.update(src=src, dst=dst)
         if proto == 6 and len(seg) >= 20:
             sp, dp = struct.unpack(">HH", seg[0:4])
             seq = struct.unpack(">I", seg[4:8])[0]
@@ -19634,6 +19856,9 @@ class PcapImporter:
         return None
 
     def _payload(self, ts, src, sp, dst, dp, transport, p):
+        fr = getattr(EVCTX, "frame", None)
+        if fr is not None:
+            fr.update(sport=sp, dport=dp, transport=transport.upper())
         hit = self._identify(p)
         tstr = self._ts(ts)
         if not hit:
@@ -19656,6 +19881,9 @@ class PcapImporter:
         self._inspect(tstr, src, sp, dst, dp, label, p, client, server)
 
     def _udp(self, ts, src, sp, dst, dp, p):
+        fr = getattr(EVCTX, "frame", None)
+        if fr is not None:
+            fr.update(sport=sp, dport=dp, transport="UDP")
         tstr = self._ts(ts)
         if 1502 in (sp, dp):
             self.stats["Triconex TriStation (UDP 1502)"] += 1
@@ -20045,6 +20273,52 @@ def _first(root, name):
     return next((e for e in root.iter() if _local(e.tag) == name), None)
 
 
+NET_CONFIG_KINDS = {"cisco", "junos", "fortios", "iosxr", "dellos10", "icx", "comware", "sros", "arubaos", "bigip"}
+# checks each imported file type evaluates (Pass when the condition is not in the file); network configurations use NET_RULES / NET_REQUIRED
+IMPORT_CHECKS = {"eds": ["cfg_writable_parameters"], "iodd": ["cfg_writable_parameters"], "edd": ["cfg_writable_parameters"],
+                 "nodeset": ["cfg_writable_parameters"], "esi": ["cfg_firmware_download_path"], "scl": ["cfg_no_device_auth", "cfg_remote_settings_change"],
+                 "l5x": ["cfg_controller_unprotected", "cfg_cip_object_access"]}
+# lines that show a condition in an imported file (Fail evidence) and lines that show it is handled (Pass evidence)
+IMPORT_FAIL_RX = {
+    "safety_keyswitch_permits_changes": r'SafetyLocked="false"', "safety_signature_missing": r'SignatureRunModeProtect="false"|<SafetyInfo\b[^>]*>',
+    "cfg_controller_unprotected": r"<Controller\b[^>]*>", "cfg_cip_object_access": r'<MessageParameters\b[^>]*MessageType="CIP Generic"[^>]*>',
+    "cfg_no_device_auth": r"<Authentication\b[^>]*>|<IED\b[^>]*>", "cfg_remote_settings_change": r"<SGEdit\b[^>]*>|<SettingControl\b[^>]*>",
+    "cfg_firmware_download_path": r"<FoE\b[^>]*>", ("eds", "cfg_writable_parameters"): r"(?m)^\s*Param\d+\s*=.*", ("iodd", "cfg_writable_parameters"): r'accessRights="(rw|wo)"',
+    ("edd", "cfg_writable_parameters"): r"HANDLING\s+(READ\s*&\s*WRITE|WRITE)", ("nodeset", "cfg_writable_parameters"): r'<UAVariable\b[^>]*AccessLevel="\d+"[^>]*>',
+}
+IMPORT_PASS_RX = {
+    "safety_keyswitch_permits_changes": r'SafetyLocked="true"', "safety_signature_missing": r'SafetySignature(ID)?="[^"]+"|SignatureRunModeProtect="true"',
+    "cfg_controller_unprotected": r'SecurityAuthorityI[DU]="[^"]*"|EncodingType="SourceProtected"', "cfg_no_device_auth": r"<Authentication\b[^>]*>",
+    ("nodeset", "cfg_writable_parameters"): r"<RolePermission\b[^>]*>", "cfg_remote_settings_change": r"<SettingControl\b[^>]*>",
+}
+IMPORT_PASS_TEXT = {
+    "cfg_writable_parameters": "no writable parameters without access control declared in this file",
+    "cfg_firmware_download_path": "no firmware download over the fieldbus (FoE) declared", "cfg_no_device_auth": "authentication declared for the MMS server",
+    "cfg_remote_settings_change": "no remote setting-group editing (SGEdit with more than one group) declared",
+    "cfg_controller_unprotected": "security authority binding or source protection present", "cfg_cip_object_access": "no CIP Generic messages to controller configuration objects",
+    "safety_keyswitch_permits_changes": "safety task locked (SafetyLocked=true)", "safety_signature_missing": "safety signature recorded and run-mode protection not off",
+    "secret_exposed": "no credentials, keys or community strings in cleartext or reversible form",
+}
+# related lines shown with a network-configuration result (Pass or Fail) so the reviewer sees the surrounding settings
+NET_RELATED = {"cfg_cleartext_service": r"(?im)^.*\b(transport input|telnet|ftp|http|web-management|allowaccess)\b.*$",
+               "cfg_weak_password_storage": r"(?im)^.*\b(enable (password|secret)|username \S+.*(password|secret)|service password-encryption)\b.*$",
+               "snmp_v1v2c": r"(?im)^.*\bsnmp\b.*$", "cfg_no_logging": r"(?im)^.*\b(logging|syslog|loghost|info-center)\b.*$",
+               "cfg_no_time_source": r"(?im)^.*\b(ntp|clock|timezone|time-zone)\b.*$",
+               "cfg_no_aaa": r"(?im)^.*\b(aaa|tacacs|radius|tacplus|authentication-order)\b.*$"}
+NET_EXPECTED = {"cfg_no_logging": "a remote syslog server configured", "cfg_no_time_source": "an NTP time source configured",
+                "cfg_no_aaa": "centralized authentication (AAA with RADIUS or TACACS+)"}
+
+
+def _lines_for(text, rx, evidence):
+    """Lines for a regex; for SCL files keep only the lines inside the IED the finding names."""
+    lines = cfg_lines(text, rx)
+    m = re.search(r"\bIED (\S+?):", evidence or "")
+    if m:
+        name = f'name="{m.group(1)}"'
+        lines = [x for x in lines if name in x.get("block", "") or name in x["text"]] or lines
+    return lines
+
+
 class ConfigImporter:
     """Detects the file type by content and extension and returns what it learned."""
 
@@ -20054,6 +20328,23 @@ class ConfigImporter:
         self.mod.name = "config_files"
         self.mod.category = ModuleCategory.DEVICE_CONFIG
         self.mod.local_only = False
+        self._cur = None
+        orig = self.mod._finding
+
+        def finding_with_file_evidence(code, host, evidence, check="", port=0, result=None, quiet=False, refs=None, details=None):
+            """Every finding from an imported file carries the file, its SHA-256 and the lines that show the condition."""
+            cur, d = self._cur, dict(details or {})
+            if cur:
+                d.setdefault("source", cur["source"])
+                d.setdefault("file", cur["file"])
+                d.setdefault("sha256", cur["sha256"])
+                if "lines" not in d:
+                    rx = IMPORT_FAIL_RX.get((cur["kind"], code)) or IMPORT_FAIL_RX.get(code)
+                    if rx:
+                        d["lines"] = _lines_for(cur["text"], rx, evidence)
+                cur["raised"].add((self.mod._host(host), code))
+            return orig(code, host, evidence, check, port, result, quiet, refs, d)
+        self.mod._finding = finding_with_file_evidence
 
     # ---------------------------------------------------------------- dispatch
     def import_path(self, path, host_hint=""):
@@ -20154,11 +20445,48 @@ class ConfigImporter:
         if not kind:
             r = self.mod._record(f"Unrecognized file: {os.path.basename(path)}", host_hint or "offline", f"SHA-256 {digest}; type not recognized.", "info")
             return ("unknown", r)
-        return (kind, getattr(self, "_" + kind)(path, text, digest, host_hint))
+        src = "configuration file" if kind in NET_CONFIG_KINDS or kind.endswith(("_conf", "_cnf")) else "log" if kind == "log" else \
+              "scan" if kind == "nmap" else "device file"
+        self._cur = {"file": os.path.basename(path), "sha256": digest, "kind": kind, "text": text, "source": src, "raised": set()}
+        n0 = len(self.mod.results)
+        try:
+            out = getattr(self, "_" + kind)(path, text, digest, host_hint)
+            self._mark_passes(kind, self.mod.results[n0:])
+        finally:
+            self._cur = None
+        return (kind, out)
+
+    def _anon(self, name=""):
+        """Asset name for an imported file with no address given: the device name it states, else the file name."""
+        f = (self._cur or {}).get("file", "") or "imported file"
+        return f"{name} ({f})" if name else f
+
+    def _mark_passes(self, kind, results):
+        """Pass evidence: each check this file type supports that ran on an asset and raised nothing there."""
+        cur = self._cur
+        codes = list(IMPORT_CHECKS.get(kind, []))
+        if kind.endswith(("_conf", "_cnf")):
+            codes.append("secret_exposed")
+        if kind == "l5x" and any("Safety controller: yes" in r.output for r in results):
+            codes += ["safety_keyswitch_permits_changes", "safety_signature_missing"]
+        hosts = OrderedDict()
+        for r in results:
+            if r.status in ("success", "warn", "fail") and " import: " in r.check:
+                hosts.setdefault(r.host, r)
+        if len(hosts) > 1:
+            hosts.pop("offline", None)
+        for h, r in hosts.items():
+            for code in codes:
+                if (h, code) in cur["raised"] or any(f.code == code and f.host == h for f in self.ctx.findings):
+                    continue
+                rx = IMPORT_PASS_RX.get((kind, code)) or IMPORT_PASS_RX.get(code)
+                self.ctx.mark_checked(h, code, ev(cur["source"], file=cur["file"], sha256=cur["sha256"], module=self.mod.name, check=r.check,
+                                                  result_id=r.result_id, observed=IMPORT_PASS_TEXT.get(code, "not observed in this file"),
+                                                  lines=_lines_for(cur["text"], rx, "") if rx else []))
 
     def _rec(self, kind, path, host, text, digest, status="success"):
         self.mod.name = "config_files" if kind not in ("log",) else "device_logs"
-        return self.mod._record(f"{kind.upper()} import: {os.path.basename(path)}", host or "offline",
+        return self.mod._record(f"{kind.upper()} import: {os.path.basename(path)}", host or self._anon(),
                                 f"File SHA-256: {digest}\n{text}", status, protocol=kind)
 
     # ------------------------------------------------------- field device files
@@ -20211,7 +20539,7 @@ class ConfigImporter:
         r = self._rec("eds", path, host, "\n".join(f"{k}: {v}" for k, v in dev.items()) +
                       f"\nParameters: {len(params)} ({writable} writable)\nCIP Security object declared: {'yes' if has_security else 'no'}", digest)
         if writable and not has_security:
-            self.mod._finding("cfg_writable_parameters", host or "offline", f"{writable} parameters are writable over CIP and the EDS declares no CIP Security object.", r.check, 44818, r)
+            self.mod._finding("cfg_writable_parameters", host or self._anon(), f"{writable} parameters are writable over CIP and the EDS declares no CIP Security object.", r.check, 44818, r)
         if host:
             self.ctx.set_identity(host, "EDS", {"vendor": dev.get("VendName"), "product": dev.get("ProdName"), "catalog": dev.get("Catalog")}, "import")
         return r
@@ -20225,7 +20553,7 @@ class ConfigImporter:
         r = self._rec("iodd", path, host, f"{info}\nWritable variables: {len(rw)} ({', '.join(rw)})\n"
                                           f"Device access locks supported: {'yes' if locks else 'no'}", digest)
         if rw:
-            self.mod._finding("cfg_writable_parameters", host or "offline",
+            self.mod._finding("cfg_writable_parameters", host or self._anon(),
                               f"{len(rw)} IO-Link variables are writable by any master or gateway; IO-Link has no authentication" + ("" if locks else " and no device access locks are declared") + ".",
                               r.check, 0, r)
         return r
@@ -20244,7 +20572,7 @@ class ConfigImporter:
         vname = _first(vend, "Name").text if vend is not None and _first(vend, "Name") is not None else ""
         r = self._rec("esi", path, host, f"Vendor: {vname} (Id {_first(vend, 'Id').text if vend is not None and _first(vend, 'Id') is not None else ''})\n" + "\n".join(rows), digest)
         if foe:
-            self.mod._finding("cfg_firmware_download_path", host or "offline", "The ESI declares File access over EtherCAT (FoE), used for firmware download over the fieldbus.", r.check, 0, r)
+            self.mod._finding("cfg_firmware_download_path", host or self._anon(), "The ESI declares File access over EtherCAT (FoE), used for firmware download over the fieldbus.", r.check, 0, r)
         return r
 
     def _edd(self, path, text, digest, host):
@@ -20253,7 +20581,7 @@ class ConfigImporter:
         writable = len(re.findall(r"HANDLING\s+(READ\s*&\s*WRITE|WRITE)", text))
         r = self._rec("edd", path, host, f"{vals}\nVariables: {variables}; writable (HANDLING WRITE): {writable}", digest)
         if writable:
-            self.mod._finding("cfg_writable_parameters", host or "offline", f"{writable} EDD variables are writable through the host system or handheld.", r.check, 0, r)
+            self.mod._finding("cfg_writable_parameters", host or self._anon(), f"{writable} EDD variables are writable through the host system or handheld.", r.check, 0, r)
         return r
 
     def _fdi(self, path, data, digest, host):
@@ -20355,10 +20683,10 @@ class ConfigImporter:
         is_safety = safety is not None or bool(re.search(r"(?i)S\d?$", info.get("ProcessorType") or ""))
         safety_txt = (f"\nSafety controller: yes\nSafety locked: {sattr('SafetyLocked') or 'not stated'}\nSafety signature run-mode protect: "
                       f"{sattr('SignatureRunModeProtect') or 'not stated'}\nSafety level: {sattr('SafetyLevel') or 'not stated'}") if is_safety else ""
-        r = self._rec("l5x", path, host, "\n".join(f"{k}: {v}" for k, v in info.items() if v) + safety_txt +
+        r = self._rec("l5x", path, host or self._anon(info.get("Name") or ""), "\n".join(f"{k}: {v}" for k, v in info.items() if v) + safety_txt +
                       f"\nSafety signature: {(sattr('SafetySignature') or 'none') if is_safety else 'not a safety controller'}\nSource-protected components: {protected}\n"
                       f"Modules ({len(modules)}):\n  " + "\n  ".join(modules) + f"\nCIP Generic messages ({len(msgs)}):\n  " + "\n  ".join(msgs), digest)
-        target = host or "offline"
+        target = host or self._anon(info.get("Name") or "")
         if not info.get("SecurityAuthorityID") and not info.get("SecurityAuthorityURI") and not protected:
             self.mod._finding("cfg_controller_unprotected", target,
                               "The export has no FactoryTalk Security authority binding (SecurityAuthorityID/URI attributes absent) and no source-protected components.", r.check, 0, r)
@@ -20394,7 +20722,7 @@ class ConfigImporter:
         perms = len(_findall(root, "RolePermission"))
         r = self._rec("nodeset", path, host, f"Models: {', '.join(models)}\nVariables: {len(vars_)} ({len(writable)} writable)\nRole permissions defined: {perms}", digest)
         if writable and not perms:
-            self.mod._finding("cfg_writable_parameters", host or "offline", f"{len(writable)} OPC UA variables are writable and the NodeSet defines no role permissions.", r.check, 4840, r)
+            self.mod._finding("cfg_writable_parameters", host or self._anon(), f"{len(writable)} OPC UA variables are writable and the NodeSet defines no role permissions.", r.check, 4840, r)
         return r
 
     def _ede(self, path, text, digest, host):
@@ -20439,7 +20767,7 @@ class ConfigImporter:
         ips = re.findall(r"(?m)^\s*ip(?:v4)? address (\d+\.\d+\.\d+\.\d+)[ /](\S+)", text) + \
               [(m, "") for m in re.findall(r"family inet address (\d+\.\d+\.\d+\.\d+)", text)] + \
               [(m, "") for m in re.findall(r"set ip (\d+\.\d+\.\d+\.\d+) \d", text)]
-        target = host or (ips[0][0] if ips else (hn.group(1) if hn else "offline"))
+        target = host or (ips[0][0] if ips else (hn.group(1) if hn else self._anon()))
         a = self.ctx.asset(target)
         a["hostname"] = a["hostname"] or (hn.group(1) if hn else "")
         a["kind"] = a["kind"] or {"fortios": "firewall", "bigip": "gateway", "arubaos": "wireless", "iosxr": "router", "sros": "router"}.get(
@@ -20450,17 +20778,38 @@ class ConfigImporter:
         a["sources"].add("config")
         r = self._rec(kind, path, target, f"Platform: {kind} | host name {hn.group(1) if hn else '-'} | version {ver.group(1) if ver else '-'}\n"
                                           f"Interface addresses: {', '.join(i for i, _m in ips) or '-'}\n--- configuration (secrets masked) ---\n{masked}", digest)
+        fname = os.path.basename(path)
+        base = {"file": fname, "sha256": digest, "check": r.check, "result_id": r.result_id, "module": self.mod.name}
+        nlines = len(text.splitlines())
         if masked != text:
-            self.mod._finding("secret_exposed", target, "The configuration file contains credentials, keys or community strings (masked in ReadOnlyEnum's copy). Protect the original file.", r.check, 0, r)
+            secret_lines = [x for x in (cfg_lines(text, r"(?m)^.*$") or []) if "[REDACTED]" in x["text"]]
+            self.mod._finding("secret_exposed", target, "The configuration file contains credentials, keys or community strings (masked in ReadOnlyEnum's copy). Protect the original file.", r.check, 0, r,
+                              details={"lines": secret_lines, "observed": f"{len(secret_lines)} line(s) hold a credential, key or community string (values masked)"})
+        else:
+            self.ctx.mark_checked(target, "secret_exposed", ev("configuration file", observed="no credentials, keys or community strings in cleartext or reversible form", **base))
         for rx, code, why in self.NET_RULES.get(kind, []):
-            m = re.search(rx, text)
-            if m:
-                self.mod._finding(code, target, f"{why}: '{mask_secrets(m.group(0).strip())}'", r.check, 0, r)
-                if code == "snmp_v1v2c" and re.search(r"(?im)community\s+\"?(public|private)\b", text):
-                    self.mod._finding("snmp_default_community", target, "Default SNMP community string configured.", r.check, 0, r)
+            hits = cfg_lines(text, rx)
+            if hits:
+                self.mod._finding(code, target, f"{why}: '{hits[0]['text'].strip()}'" + (f" (+{len(hits) - 1} more)" if len(hits) > 1 else ""), r.check, 0, r,
+                                  details={"lines": hits, "expected": f"not configured: {why}", "observed": f"{why} ({len(hits)} line(s))"})
+                if code == "snmp_v1v2c":
+                    dflt = cfg_lines(text, r"(?im)community\s+\"?(public|private)\b")
+                    if dflt:
+                        self.mod._finding("snmp_default_community", target, "Default SNMP community string configured.", r.check, 0, r,
+                                          details={"lines": dflt, "expected": "no default community (public/private)"})
+                    else:
+                        self.ctx.mark_checked(target, "snmp_default_community", ev("configuration file", observed="no default community (public/private)", **base))
+            elif not any(f.code == code and f.host == target for f in self.ctx.findings):
+                self.ctx.mark_checked(target, code, ev("configuration file", observed=f"not found in the configuration: {why}",
+                                                      searched=f"all {nlines} lines of {fname} for: {why}", lines=cfg_lines(text, NET_RELATED.get(code, "")), **base))
         for rx, code, why in self.NET_REQUIRED.get(kind, []):
-            if not re.search(rx, text):
-                self.mod._finding(code, target, f"Configuration review: {why}.", r.check, 0, r)
+            hits = cfg_lines(text, rx)
+            if not hits:
+                self.mod._finding(code, target, f"Configuration review: {why}.", r.check, 0, r,
+                                  details={"searched": f"all {nlines} lines of {fname}; required setting absent ({why})",
+                                           "lines": cfg_lines(text, NET_RELATED.get(code, "")), "expected": NET_EXPECTED.get(code, why.replace("no ", "", 1))})
+            else:
+                self.ctx.mark_checked(target, code, ev("configuration file", observed=f"present: {NET_EXPECTED.get(code, why)}", lines=hits, **base))
         self.ctx.config_texts = getattr(self.ctx, "config_texts", {})
         self.ctx.config_texts[target] = {"kind": kind, "text": masked, "sha256": digest, "file": os.path.basename(path)}
         platform, counts = evaluate_config_stigs(self.ctx, target, kind, text, self.mod, r.check)
@@ -20482,7 +20831,7 @@ class ConfigImporter:
 
     def _server_conf(self, kind, path, text, digest, host):
         fam = SERVER_KINDS[kind]
-        target = host or "offline"
+        target = host or f"{fam} ({os.path.basename(path)})"
         a = self.ctx.asset(target)
         a["sources"].add("config")
         a["kind"] = a["kind"] or "host"
@@ -20603,21 +20952,24 @@ class ConfigImporter:
                                    r"\bOVD\b|trip (reset|inhibit)|\bSIS\b|safety instrumented|key ?switch (to|in) (program|remote))")]
 
     def _log(self, path, text, digest, host):
-        counts, samples = collections.Counter(), collections.defaultdict(list)
+        counts, samples, hits = collections.Counter(), collections.defaultdict(list), collections.defaultdict(list)
         lines = text.splitlines()
-        for line in lines:
+        for i, line in enumerate(lines, 1):
             for label, rx in self.LOG_EVENTS:
                 if re.search(rx, line):
                     counts[label] += 1
+                    hits[label].append({"line": i, "text": mask_secrets(line.rstrip()), "block": ""})
                     if len(samples[label]) < 5:
                         samples[label].append(mask_secrets(line.strip()))
+        lev = lambda label: {"source": "log", "file": os.path.basename(path), "sha256": digest, "lines": hits[label], "check": label}
         out = f"Lines: {len(lines)}\n" + "\n".join(f"{k}: {v}\n  " + "\n  ".join(samples[k]) for k, v in counts.most_common())
         r = self._rec("log", path, host, out, digest)
         if counts["Safety event"]:
-            self.ctx.add_flag("Alert", "Safety", "", host or "offline", "log", f"{counts['Safety event']} safety-related event(s) (bypass, override, force, "
-                              f"safety lock or signature, key switch) in {os.path.basename(path)}", "", "log")
+            self.ctx.add_flag("Alert", "Safety", "", host or self._anon(), "log", f"{counts['Safety event']} safety-related event(s) (bypass, override, force, "
+                              f"safety lock or signature, key switch) in {os.path.basename(path)}", "", "log", evidence=lev("Safety event"))
         if counts["Authentication failure"] >= 10:
-            self.ctx.add_flag("Warn", "Credential", "", host or "offline", "log", f"{counts['Authentication failure']} authentication failures in {os.path.basename(path)}", "", "log")
+            self.ctx.add_flag("Warn", "Credential", "", host or self._anon(), "log", f"{counts['Authentication failure']} authentication failures in {os.path.basename(path)}", "", "log",
+                              evidence=lev("Authentication failure"))
         return r
 
 
@@ -20759,8 +21111,8 @@ def _chk_l3_interfaces(text, needed):
 
 
 def _chk_count(text, rx, n):
-    c = len(re.findall(rx, text))
-    return c >= n, f"{c} found (needs {n} or more)"
+    vals = [m.group(0).strip() for m in re.finditer(rx, text)]
+    return len(vals) >= n, f"{len(vals)} found (needs {n} or more)" + (f": {'; '.join(mask_secrets(v) for v in vals)}" if vals else "")
 
 
 def _chk_fortios_admintimeout(text):
@@ -20943,12 +21295,57 @@ def _stig_links(family_key):
 STIG_SEVERITY = {"high": "HIGH", "medium": "MEDIUM", "low": "LOW"}
 
 
+# lines shown with a built-in check's result (Pass, Fail) so the reviewer sees the setting and its surroundings
+STIG_RELATED_RX = {
+    "banner": r"banner|pre-login|login message|header (login|motd|shell)|gui-security-banner", "login_lockout": r"login block-for|lockout|max-fail|tries-before|login-attempt|disable-on-login-failure|max-login-failures|max-retry",
+    "session_timeout": r"exec-timeout|idle-timeout|admintimeout|ssh timeout|loginsession timeout|^line ", "syslog_two": r"logging|loghost|syslog", "syslog": r"logging|loghost|syslog",
+    "ntp_auth": r"\bntp\b|trusted-key|authentication-key", "ntp_redundant": r"\bntp\b|ntp-service|^\s+server \d", "aaa_two_servers": r"tacacs|radius|tacplus|aaa-server",
+    "aaa_server": r"\baaa\b|authentication-order|tacacs|radius", "snmp_v3": r"snmp", "nonsecure_services": r"telnet|http|ftp|small-servers|finger|transport input|allowaccess|web-management",
+    "ssh_fips": r"\bssh\b|cipher|macs|strong-crypto", "password_storage": r"password|secret", "timestamps": r"timestamps", "log_buffer": r"logging (buffered|logfile|archive)",
+    "logon_logging": r"login on-(failure|success)", "config_change_log": r"archive|log config|interactive-commands|change-log|cli-command|audit-trail",
+    "source_route": r"source-route", "proxy_arp": r"proxy-arp|^interface ", "icmp_redirects": r"redirects|^interface ", "directed_broadcast": r"directed-broadcast",
+    "mask_reply": r"mask-reply", "pad": r"service pad", "bootp": r"bootp", "small_servers": r"small-servers", "finger": r"finger", "gratuitous_arp": r"gratuitous",
+    "http_server": r"ip http", "control_plane": r"control-plane|service-policy|burst-normal|attack-rate", "tcp_keepalive": r"keepalive", "bpdu_guard": r"bpdu",
+    "root_guard": r"guard root|root-protection|no-root-port", "dhcp_snooping": r"dhcp snooping|dhcp-security|examine-dhcp", "arp_inspection": r"arp (inspection|detection)|arp-inspection",
+    "source_guard": r"verify source|source-guard|ip-source-guard", "storm_control": r"storm-control|broadcast (limit|-suppression)", "udld": r"udld", "dot1x": r"dot1x|authentication port-control|access-session",
+    "native_vlan": r"native vlan|switchport mode trunk",
+}
+# per-interface settings: the result also lists which access ports have the setting and which do not
+STIG_IFACE_RX = {"root_guard": r"spanning-tree guard root", "bpdu_guard": r"bpduguard", "storm_control": r"storm-control", "source_guard": r"ip verify source",
+                 "dot1x": r"dot1x|authentication port-control|access-session"}
+# rule titles -> configuration lines to show with a Manual rule (for the reviewer)
+STIG_MANUAL_TOPICS = [
+    (r"(?i)\bSNMP", r"snmp"), (r"(?i)\bNTP\b|time source|clock", r"\bntp\b|clock|time-?zone"), (r"(?i)\blog|audit", r"logging|syslog|archive|audit|loghost"),
+    (r"(?i)\bSSH\b|nonlocal maintenance|remote maintenance", r"\bssh\b|line vty|transport input"), (r"(?i)banner", r"banner"),
+    (r"(?i)password|authenticat|account|privilege", r"username|password|secret|\baaa\b|tacacs|radius|privilege"),
+    (r"(?i)\bACL\b|filter|information flow|deny|permit|ingress|egress", r"access-list|access-group|ip access|filter|firewall|policy"),
+    (r"(?i)timeout|inactiv|idle", r"timeout"), (r"(?i)\bBGP\b|OSPF|EIGRP|IS-IS|routing|route", r"^router |\bbgp\b|ospf|eigrp|isis|neighbor|ip route"),
+    (r"(?i)VLAN|trunk", r"vlan|trunk"), (r"(?i)\bHTTP|web", r"http|web"), (r"(?i)encrypt|FIPS|cryptograph", r"crypto|cipher|encryption|fips"),
+    (r"(?i)multicast|PIM|IGMP", r"multicast|pim|igmp"), (r"(?i)IPv6", r"ipv6"), (r"(?i)DHCP", r"dhcp"), (r"(?i)spanning|BPDU|root", r"spanning-tree|stp"),
+]
+
+
+def _iface_scope(text, rx):
+    """Access ports with and without a per-interface setting (IOS-style interface blocks)."""
+    have, lack = [], []
+    for hdr, body in _ios_lines(text, r"interface \S+"):
+        if re.search(r"switchport mode access|switchport access vlan", body):
+            (have if re.search(rx, body) else lack).append(hdr.split(None, 1)[1].strip())
+    if not have and not lack:
+        return ""
+    return f"{len(have)} of {len(have) + len(lack)} access ports have it" + (f"; without it: {', '.join(lack)}" if lack else "")
+
+
 def evaluate_config_stigs(ctx, target, kind, text, module, check):
     """List every rule of the STIGs that apply to this configuration; evaluate the ones a built-in check covers."""
     platform = stig_platform(kind, text)
     tfam = _test_family(platform)
     tests = {cid: t.get(tfam) for cid, _rx, t in STIG_CONFIG_CHECKS}
     counts = collections.Counter()
+    cfg = (getattr(ctx, "config_texts", None) or {}).get(target, {})
+    base = {"file": cfg.get("file", ""), "sha256": cfg.get("sha256", ""), "module": module.name,
+            "result_id": next((r.result_id for r in reversed(ctx.results) if r.check == check and r.host == target), "")}
+    manual_refs = {}
     for fam in STIG_PLATFORM_FAMILIES.get(platform, []):
         links = _stig_links(fam)
         for key, s in stig_library().items():
@@ -20957,32 +21354,47 @@ def evaluate_config_stigs(ctx, target, kind, text, module, check):
             for vid, rid, sid, sev, title, cls, grp in s["rules"]:
                 cid = links.get(rid)
                 test = tests.get(cid) if cid else None
-                detail = ""
+                detail, evd = "", {}
                 if cls == "P":
                     result = "procedural"
                 elif test is None:
                     result = "manual"
+                    rx = next((lrx for trx, lrx in STIG_MANUAL_TOPICS if re.search(trx, title)), None)
+                    if rx:
+                        if rx not in manual_refs:
+                            manual_refs[rx] = [x["line"] for x in cfg_lines(text, r"(?im)^.*(" + rx + r").*$")]
+                        if manual_refs[rx]:
+                            evd = ev("configuration file", note="Related configuration lines for review (the rule needs a person to judge them).",
+                                     line_refs=manual_refs[rx], **base)
                 else:
+                    expected = STIG_CHECK_TEXT.get(cid, cid)
+                    lines = []
                     if callable(test):
                         ok, detail = test(text)
-                        detail = f"{'meets' if ok else 'not met'}: {STIG_CHECK_TEXT.get(cid, cid)} ({detail})"
+                        detail = f"{'meets' if ok else 'not met'}: {expected} ({detail})"
                     else:
                         kind_, rx = test
-                        m = re.search(rx, text)
-                        ok = bool(m) if kind_ == P_ else not m
-                        if m:
-                            detail = "found: '" + mask_secrets(" / ".join(x.strip() for x in m.group(0).strip().splitlines())) + "'"
+                        lines = cfg_lines(text, rx)
+                        ok = bool(lines) if kind_ == P_ else not lines
+                        if lines:
+                            detail = ("found" if kind_ == P_ else "not allowed but found") + ": " + "; ".join(f"line {x['line']} '{x['text'].strip()}'" for x in lines)
                         else:
-                            detail = f"not configured: {STIG_CHECK_TEXT.get(cid, cid)}" if kind_ == P_ else f"meets: {STIG_CHECK_TEXT.get(cid, cid)}"
+                            detail = f"not configured: {expected}" if kind_ == P_ else f"meets: {expected} (not present)"
+                    if not lines and STIG_RELATED_RX.get(cid):
+                        lines = cfg_lines(text, r"(?im)^.*(" + STIG_RELATED_RX[cid] + r").*$")
                     result = "pass" if ok else "fail"
+                    scope = _iface_scope(text, STIG_IFACE_RX[cid]) if cid in STIG_IFACE_RX and tfam in ("ios", "nxos", "eos", "dellos10") else ""
+                    evd = ev("configuration file", check=f"Built-in check: {expected}", expected=expected, observed=detail, lines=lines, scope=scope,
+                             searched=f"all {len(text.splitlines())} lines of {base['file'] or 'the configuration'}", **base)
                 counts[result] += 1
                 ctx.benchmarks.append({"benchmark": s["title"], "benchmark_version": f"{s['version']} ({s['date']})" if s["date"] else s["version"],
                                        "profile": f"Built-in checks ({platform})", "rule_id": rid, "stig_id": sid, "title": title,
                                        "severity": STIG_SEVERITY.get(sev, sev.upper()), "result": result,
                                        "idents": [vid] + ([f"Built-in check: {cid}"] if cid and test is not None else []),
-                                       "references": [detail] if detail else [], "host": target})
+                                       "references": [detail] if detail else [], "host": target, "evidence": evd})
                 if result == "fail":
-                    f = Finding(code="benchmark_rule_failed", host=target, module=module.name, evidence=f"{s['title']} {sid}: {title} ({detail})", check=sid or rid)
+                    f = Finding(code="benchmark_rule_failed", host=target, module=module.name, evidence=f"{s['title']} {sid}: {title} ({detail})", check=sid or rid,
+                                result_id=base["result_id"], details=dict(evd))
                     f.severity_override = STIG_SEVERITY.get(sev, "MEDIUM")
                     f.refs_extra = [f"DISA {s['title']} {s['version']}: {sid} ({vid}) - {title}"]
                     a = ctx.asset(target)
@@ -21048,19 +21460,26 @@ def evaluate_host_stigs(ctx, os_family, host="local"):
             continue
         for vid, rid, sid, sev, title, cls, grp in s["rules"]:
             codes = {c for c, rx in HOST_STIG_LINKS if re.search(rx, title)} & set(FINDING_CATALOG)
+            evd = {}
             if cls == "P":
                 result, why = "procedural", ""
             elif codes & raised:
-                result, why = "evidence: gap", "related finding: " + ", ".join(FINDING_CATALOG[c]["title"] for c in sorted(codes & raised))
+                fs = [f for f in ctx.findings if f.host == host and f.code in codes]
+                result, why = "evidence: gap", "related finding: " + "; ".join(f"{FINDING_CATALOG[f.code]['title']}: {f.evidence}" for f in fs)
+                evd = ev("host check", observed=why, result_id=fs[0].result_id if fs else "", values=[f"{f.check}: {f.evidence}" for f in fs])
             elif codes & tested:
-                result, why = "evidence: no gap observed", "related checks ran without a finding; confirm the exact STIG value"
+                mods = {m for m, cs in codes_by_module().items() if cs & codes}
+                rs = [r for r in ctx.results if r.host == host and r.module in mods and r.status == "success"]
+                result, why = "evidence: no gap observed", "related checks ran without a finding: " + "; ".join(r.check for r in rs) + "; confirm the exact STIG value"
+                evd = ev("host check", observed=why, result_id=rs[0].result_id if rs else "",
+                         values=[f"{r.check}: {(r.output.strip().splitlines() or [''])[0]}" for r in rs])
             else:
                 result, why = "manual", ""
             counts[result] += 1
             ctx.benchmarks.append({"benchmark": s["title"], "benchmark_version": f"{s['version']} ({s['date']})" if s["date"] else s["version"],
                                    "profile": "Linked to built-in host checks", "rule_id": rid, "stig_id": sid, "title": title,
                                    "severity": STIG_SEVERITY.get(sev, sev.upper()), "result": result, "idents": [vid],
-                                   "references": [why] if why else [], "host": host})
+                                   "references": [why] if why else [], "host": host, "evidence": evd})
     return counts
 
 
@@ -21216,15 +21635,30 @@ SERVER_SETTINGS = {
 SERVER_KINDS = {"postgresql_conf": "postgres", "mysql_cnf": "mysql", "mongod_conf": "mongodb", "nginx_conf": "nginx", "httpd_conf": "apache"}
 
 
+SERVER_SETTING_KEYS = {
+    "pg_log_connections": ["log_connections"], "pg_log_disconnections": ["log_disconnections"], "pg_log_line_prefix": ["log_line_prefix"],
+    "pg_password_encryption": ["password_encryption"], "pg_pgaudit": ["shared_preload_libraries"], "pg_pgaudit_log": ["pgaudit.log"],
+    "pg_log_dest_syslog": ["log_destination"], "pg_log_dest_any": ["log_destination"], "pg_ssl": ["ssl"], "my_secure_transport": ["require_secure_transport"],
+    "my_tls_version": ["tls_version"], "my_audit_plugin": ["plugin_load", "plugin_load_add"], "my_local_infile": ["local_infile"], "mg_authorization": ["authorization"],
+    "mg_tls": ["mode"], "mg_audit_syslog": ["auditLog", "destination"], "mg_audit_log": ["auditLog"], "ng_server_tokens": ["server_tokens"], "ng_ssl_protocols": ["ssl_protocols"],
+    "ng_syslog": ["error_log", "access_log"], "ng_timeouts": ["client_body_timeout", "client_header_timeout", "send_timeout"], "ng_limits": ["limit_req", "limit_conn", "limit_req_zone", "limit_conn_zone"],
+    "ap_keepalive": ["KeepAlive", "MaxKeepAliveRequests"], "ap_sslprotocol": ["SSLProtocol"], "ap_timeout": ["Timeout"], "ap_traceenable": ["TraceEnable"],
+    "ap_sessionmaxage": ["SessionMaxAge"], "ap_logformat": ["LogFormat"], "ap_logformat_t": ["LogFormat"], "ap_session_cookie": ["Session", "SessionCookieName"],
+}
+
+
 def evaluate_server_stigs(ctx, target, fam, text, module):
     """List every rule of the server's STIGs; rules linked to settings are evaluated from the configuration file."""
     counts = collections.Counter()
+    cfg = next((c for k, c in (getattr(ctx, "config_texts", None) or {}).items() if k == f"{target}:{fam}"), {})
+    base = {"file": cfg.get("file", ""), "sha256": cfg.get("sha256", ""), "module": module.name,
+            "result_id": next((r.result_id for r in reversed(ctx.results) if r.host == target and " import: " in r.check), "")}
     for key, s in stig_library().items():
         if s["family"] != fam:
             continue
         for vid, rid, sid, sev, title, cls, grp in s["rules"]:
             link = SERVER_STIG_LINKS.get(rid)
-            detail = ""
+            detail, evd = "", {}
             if cls == "P":
                 result = "procedural"
             elif not link:
@@ -21236,13 +21670,20 @@ def evaluate_server_stigs(ctx, target, fam, text, module):
                 result = "fail" if bad else ("pass" if link[1] else "manual")
                 if result == "manual" and outs:
                     detail += "; the rest of this rule needs review outside the configuration file"
+                keys = [k for s_, _ok, _d in outs for k in SERVER_SETTING_KEYS.get(s_, [])]
+                lines = cfg_lines(text, r"(?im)^[ \t]*(" + "|".join(re.escape(k).replace(r"\_", "[_-]").replace("_", "[_-]") for k in keys) + r")\b.*$") if keys else []
+                unset = [k for k in keys if not any(re.match(r"\s*" + re.escape(k).replace(r"\_", "[_-]").replace("_", "[_-]") + r"\b", x["text"], re.I) for x in lines)]
+                evd = ev("configuration file", check="Built-in check: " + "; ".join(SERVER_SETTINGS[s_][0] for s_, _o, _d in outs), expected="; ".join(SERVER_SETTINGS[s_][0] for s_, _o, _d in outs),
+                         observed=detail, lines=lines, searched=f"all {len(text.splitlines())} lines of {base['file'] or 'the configuration file'}",
+                         values=[f"{k}: not set in the file (the server default applies)" for k in unset], **base)
             counts[result] += 1
             ctx.benchmarks.append({"benchmark": s["title"], "benchmark_version": f"{s['version']} ({s['date']})" if s["date"] else s["version"],
                                    "profile": f"Built-in checks ({fam} configuration file)", "rule_id": rid, "stig_id": sid, "title": title,
                                    "severity": STIG_SEVERITY.get(sev, sev.upper()), "result": result, "idents": [vid],
-                                   "references": [detail] if detail else [], "host": target})
+                                   "references": [detail] if detail else [], "host": target, "evidence": evd})
             if result == "fail":
-                f = Finding(code="benchmark_rule_failed", host=target, module=module.name, evidence=f"{s['title']} {sid}: {title} ({detail})", check=sid or rid)
+                f = Finding(code="benchmark_rule_failed", host=target, module=module.name, evidence=f"{s['title']} {sid}: {title} ({detail})", check=sid or rid,
+                            result_id=base["result_id"], details=dict(evd))
                 f.severity_override = STIG_SEVERITY.get(sev, "MEDIUM")
                 f.refs_extra = [f"DISA {s['title']} {s['version']}: {sid} ({vid}) - {title}"]
                 a = ctx.asset(target)
@@ -24630,6 +25071,776 @@ STIG_LIBRARY_Z = (
 # Server STIG rules linked to configuration-file settings checks (from each rule's own check text): rule id -> [settings, complete]
 SERVER_STIG_LINKS = json.loads(r'''{"SV-265905r1043176_rule":[["mg_authorization"],false],"SV-265907r1028717_rule":[["mg_audit_log","mg_audit_syslog"],false],"SV-265908r1028718_rule":[["mg_audit_log"],false],"SV-265912r1028522_rule":[["mg_audit_log"],false],"SV-265916r1051115_rule":[["mg_authorization"],false],"SV-265918r1028797_rule":[["mg_tls"],false],"SV-265919r1028543_rule":[["mg_tls"],false],"SV-265925r1043181_rule":[["mg_tls"],true],"SV-265935r1031272_rule":[["mg_authorization"],true],"SV-265939r1028603_rule":[["mg_audit_log"],false],"SV-265948r1028630_rule":[["mg_tls"],false],"SV-265949r1028633_rule":[["mg_tls"],false],"SV-265953r1028645_rule":[["mg_audit_log","mg_audit_syslog"],true],"SV-235097r960891_rule":[["my_audit_plugin"],false],"SV-235099r960930_rule":[["my_audit_plugin"],false],"SV-235100r960933_rule":[["my_audit_plugin"],false],"SV-235101r960936_rule":[["my_audit_plugin"],false],"SV-235103r1268525_rule":[["my_audit_plugin"],false],"SV-235105r960885_rule":[["my_audit_plugin"],false],"SV-235106r960885_rule":[["my_audit_plugin"],false],"SV-235107r961791_rule":[["my_audit_plugin"],false],"SV-235108r961791_rule":[["my_audit_plugin"],false],"SV-235109r961797_rule":[["my_audit_plugin"],false],"SV-235110r961797_rule":[["my_audit_plugin"],false],"SV-235111r961800_rule":[["my_audit_plugin"],false],"SV-235112r961800_rule":[["my_audit_plugin"],false],"SV-235113r961800_rule":[["my_audit_plugin"],false],"SV-235114r961800_rule":[["my_audit_plugin"],false],"SV-235115r961803_rule":[["my_audit_plugin"],false],"SV-235116r961803_rule":[["my_audit_plugin"],false],"SV-235117r961809_rule":[["my_audit_plugin"],false],"SV-235118r961809_rule":[["my_audit_plugin"],false],"SV-235119r961812_rule":[["my_audit_plugin"],false],"SV-235120r961812_rule":[["my_audit_plugin"],false],"SV-235121r961818_rule":[["my_audit_plugin"],false],"SV-235122r961818_rule":[["my_audit_plugin"],false],"SV-235124r961821_rule":[["my_audit_plugin"],false],"SV-235125r961824_rule":[["my_audit_plugin"],false],"SV-235126r961824_rule":[["my_audit_plugin"],false],"SV-235127r961827_rule":[["my_audit_plugin"],false],"SV-235128r961827_rule":[["my_audit_plugin"],false],"SV-235129r961830_rule":[["my_audit_plugin"],false],"SV-235130r961833_rule":[["my_audit_plugin"],false],"SV-235131r961836_rule":[["my_audit_plugin"],false],"SV-235132r961836_rule":[["my_audit_plugin"],false],"SV-235133r961839_rule":[["my_audit_plugin"],false],"SV-235134r1268528_rule":[["my_secure_transport"],false],"SV-235139r1268534_rule":[["my_secure_transport"],false],"SV-235154r1043181_rule":[["my_secure_transport"],false],"SV-235155r961128_rule":[["my_audit_plugin"],false],"SV-235159r960888_rule":[["my_audit_plugin"],false],"SV-235161r960942_rule":[["my_audit_plugin"],false],"SV-235170r1018615_rule":[["my_audit_plugin"],false],"SV-235173r961392_rule":[["my_audit_plugin"],false],"SV-235186r961638_rule":[["my_secure_transport"],true],"SV-235187r1268542_rule":[["my_tls_version"],false],"SV-235192r1018560_rule":[["my_audit_plugin"],false],"SV-235193r1018561_rule":[["my_audit_plugin"],false],"SV-214228r960735_rule":[["ap_keepalive"],true],"SV-214230r1210990_rule":[["ap_sslprotocol"],false],"SV-214232r960879_rule":[["ap_logformat"],false],"SV-214250r1043179_rule":[["ap_sessionmaxage"],true],"SV-214251r1043180_rule":[["ap_session_cookie"],false],"SV-214255r1051283_rule":[["ap_timeout"],true],"SV-214257r961167_rule":[["ap_traceenable"],true],"SV-214265r961443_rule":[["ap_logformat","ap_logformat_t"],false],"SV-214268r961632_rule":[["ap_sessionmaxage","ap_session_cookie"],false],"SV-214303r961632_rule":[["ap_session_cookie"],false],"SV-278381r1259862_rule":[["ng_ssl_protocols"],true],"SV-278394r1171934_rule":[["ng_timeouts"],true],"SV-278395r1172748_rule":[["ng_server_tokens"],false],"SV-278396r1172699_rule":[["ng_syslog"],true],"SV-278404r1171964_rule":[["ng_limits"],true],"SV-278405r1171967_rule":[["ng_ssl_protocols"],false],"SV-261860r1000977_rule":[["pg_log_line_prefix","pg_pgaudit"],true],"SV-261863r1000954_rule":[["pg_pgaudit"],false],"SV-261865r1000600_rule":[["pg_pgaudit","pg_log_dest_any"],true],"SV-261866r1000603_rule":[["pg_log_connections","pg_log_disconnections","pg_log_line_prefix"],true],"SV-261867r1000955_rule":[["pg_log_line_prefix"],true],"SV-261868r1000609_rule":[["pg_log_line_prefix"],true],"SV-261869r1000956_rule":[["pg_log_line_prefix"],false],"SV-261871r1000618_rule":[["pg_log_line_prefix"],true],"SV-261891r1000970_rule":[["pg_password_encryption"],false],"SV-261900r1043181_rule":[["pg_ssl"],true],"SV-261922r1000771_rule":[["pg_log_line_prefix"],true],"SV-261928r1117186_rule":[["pg_ssl"],true],"SV-261932r1000801_rule":[["pg_ssl"],true],"SV-261933r1000804_rule":[["pg_ssl"],true],"SV-261938r1000819_rule":[["pg_pgaudit","pg_pgaudit_log"],false],"SV-261940r1000825_rule":[["pg_pgaudit_log"],false],"SV-261941r1000828_rule":[["pg_pgaudit_log"],false],"SV-261944r1000837_rule":[["pg_pgaudit","pg_pgaudit_log"],false],"SV-261946r1000843_rule":[["pg_pgaudit","pg_pgaudit_log"],false],"SV-261948r1000849_rule":[["pg_pgaudit","pg_pgaudit_log"],false],"SV-261949r1000852_rule":[["pg_pgaudit","pg_pgaudit_log"],false],"SV-261950r1000855_rule":[["pg_pgaudit","pg_pgaudit_log"],false],"SV-261953r1000864_rule":[["pg_pgaudit","pg_pgaudit_log"],false],"SV-261954r1000867_rule":[["pg_pgaudit","pg_pgaudit_log"],false],"SV-261955r1000870_rule":[["pg_pgaudit","pg_pgaudit_log"],false],"SV-261956r1000975_rule":[["pg_log_connections"],true],"SV-261958r1000879_rule":[["pg_pgaudit","pg_pgaudit_log"],false],"SV-261961r1000888_rule":[["pg_log_connections","pg_log_disconnections","pg_log_line_prefix"],true],"SV-261962r1000891_rule":[["pg_pgaudit","pg_pgaudit_log"],false],"SV-261964r1000897_rule":[["pg_log_connections","pg_log_disconnections","pg_pgaudit"],true],"SV-261967r1000906_rule":[["pg_log_dest_syslog"],true]}''')
 
+# ===============================================================================
+# SECTION 9C: DISA STIG rule (and CCI) -> NIST SP 800-53 Rev. 5 controls, through each rule's CCIs
+#   CCI to SP 800-53 Rev. 5 references from the DISA CCI List (2023-06-07; U.S. Government work), as distributed in
+#   MITRE heimdall2 (Apache-2.0). Rule CCIs from the DISA STIG Library public release.
+# ===============================================================================
+
+STIG_CCI_LIST_VERSION = "2023-06-07"
+STIG_NIST_Z = (
+    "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"
+)
+
 
 # ===============================================================================
 # SECTION 14: CONFIGURATION BENCHMARKS - SCAP 1.2/1.3 data streams, XCCDF, OVAL
@@ -25715,51 +26926,204 @@ def check_expected(ctx=None):
     return rows
 
 
-def requirement_coverage(ctx=None):
-    """Status per requirement: Not met (open finding), Met (no gap observed in tested checks), Not tested / no evidence."""
-    ctx = ctx or CTX
-    ran = {m for m, n in ctx.checks_run.items() if n}
-    cbm = codes_by_module()
-    tested_codes = set().union(*[cbm.get(m, set()) for m in ran]) if ran else set()
-    tested_codes |= {f.code for f in ctx.findings}
-    open_by_code = collections.defaultdict(list)
-    for f in ctx.findings:
-        if f.status not in ("remediated", "verified", "false_positive", "risk_accepted"):
-            open_by_code[f.code].append(f)
-    rows = []
+# ── Pass / Fail for every technical requirement ────────────────────────────────
+#   Check results are per asset: Fail = the check observed the condition (a finding, with its evidence);
+#   Pass = the check ran on that asset and did not observe it (with what it read). A requirement's result per
+#   asset is Fail if any of its checks failed there, Pass if checks ran and none failed, Not tested otherwise.
+#   NIST SP 800-53 and SP 800-82 controls also take the DISA STIG rules mapped to them through DISA CCIs.
 
-    def row(fw, rid, name, codes):
-        opened = [f for c in codes for f in open_by_code.get(c, [])]
-        if opened:
-            st = "Not met"
-        elif codes & tested_codes:
-            st = "Met (no gap observed in tested checks)"
-        else:
-            st = "Not tested / no evidence"
-        rows.append({"framework": fw, "id": rid, "name": name, "status": st, "findings": len(opened),
-                     "hosts": sorted({f.host for f in opened}), "codes": sorted(codes)})
-
-    for n, name in SR_NAMES.items():
-        row("ISA/IEC 62443-3-3", f"SR {n}", name, {c for c, s in FINDING_CATALOG.items() if n in s["sr"]})
-    for n, name in CR_NAMES.items():
-        row("ISA/IEC 62443-4-2", f"CR {n}", name, {c for c, s in FINDING_CATALOG.items() if n in s["cr"]})
-    for kind, nums in DEVICE_REQ_ALLOWED.items():
-        for n in nums:
-            row("ISA/IEC 62443-4-2", f"{kind} {n}", DEVICE_REQ_NAMES[n], {c for c, s in FINDING_CATALOG.items() if n in s["dev"]})
-    for n, name in PLC_TOP20.items():
-        row("Top 20 Secure PLC Coding Practices", f"Practice {n}", name, {c for c, s in FINDING_CATALOG.items() if n in s["plc"]})
-    return rows
-
-
-FRAMEWORK_STATUS = {
-    "Technical": ("Not met", "Met (no gap observed in tested checks)", "Not tested / no evidence"),
-    "Partial": ("Gap evidence found", "Supporting evidence: no gap observed (not a verdict)", "No evidence collected"),
-}
+RESULT_TEXT = {"Technical": {"Fail": "Fail", "Pass": "Pass", None: "Not tested"},
+               "Partial": {"Fail": "Fail (technical part)", "Pass": "Pass (technical part)", None: "Not tested"}}
+PROCEDURAL_TEXT = "Not evaluated (procedural)"
 FRAMEWORK_CLASS_TEXT = {
-    "Technical": "Can be shown met or not met from scans, configuration files, logs or captures.",
-    "Partial": "Technical data supports it but cannot prove it; the rest needs documents, interviews or observation.",
+    "Technical": "Pass or Fail from scans, configuration reads, configuration files, logs or captures.",
+    "Partial": "Pass or Fail covers only the technical part; the rest needs documents, interviews or observation.",
     "Procedural": "Procedural (policy, process, people or physical); not evaluated from technical data.",
 }
+IMPORTER_MODULES = {"config_files", "device_logs", "pcap_import", "safety_review", "drift", "expected_state"}
+# analyzers infer from other modules' data: they add Fail evidence but never imply a Pass on their own
+ANALYZER_MODULES = {"device_profile", "fingerprint", "attack_surface", "service_id", "interfaces"}
+# checks that a module evaluates only after one specific read: Pass needs a result from that read
+PASS_REQUIRES = {("opc_ua", "cfg_no_logging"): r"(?i)server configuration", ("s7comm", "cfg_controller_unprotected"): r"(?i)protection|SZL|CPU",
+                 ("hart_ip", "cfg_writable_parameters"): r"(?i)HART device identity", ("redfish", "os_no_lockout"): r"(?i)Redfish configuration",
+                 ("redfish", "os_password_policy_weak"): r"(?i)Redfish configuration"}
+_EVAL_CACHE = {}
+
+
+def _stig_index():
+    """rule ID -> (STIG title, group, NIST SP 800-53 controls) for every rule in the bundled DISA library."""
+    if "idx" not in _EVAL_CACHE:
+        nist = stig_nist()
+        idx = {}
+        for key, st in stig_library().items():
+            for vid, rid, sid, sev, title, cls, grp in st["rules"]:
+                idx[rid] = (st["title"], grp, nist["rules"].get(rid, []))
+        _EVAL_CACHE["idx"] = idx
+    return _EVAL_CACHE["idx"]
+
+
+def stig_nist():
+    if "nist" not in _EVAL_CACHE:
+        _EVAL_CACHE["nist"] = json.loads(zlib.decompress(base64.b64decode("".join(STIG_NIST_Z))).decode())
+    return _EVAL_CACHE["nist"]
+
+
+def benchmark_controls(b):
+    """NIST SP 800-53 Rev. 5 controls for a benchmark or STIG rule result: DISA CCI mapping of the rule, or CCIs in its identifiers."""
+    ctl = list(_stig_index().get(b.get("rule_id"), ("", "", []))[2])
+    cci = stig_nist()["cci"]
+    for i in b.get("idents") or []:
+        for c in cci.get(i, []):
+            if c not in ctl:
+                ctl.append(c)
+    return ctl
+
+
+def benchmark_codes(b):
+    """Finding codes (technical checks) related to a STIG rule through its evidence group."""
+    grp = _stig_index().get(b.get("rule_id"), ("", "", []))[1]
+    return [c for c in STIG_GROUP_CODES.get(grp, []) if c in FINDING_CATALOG]
+
+
+def _first_line(t):
+    return (str(t or "").strip().splitlines() or [""])[0]
+
+
+def check_results(ctx=None):
+    """Every technical check per asset: {(host, code): {"result": Fail|Pass, "findings", "evidence", "sources"}}."""
+    ctx = ctx or CTX
+    cbm = codes_by_module()
+    out = OrderedDict()
+    for f in ctx.findings:
+        if f.status == "false_positive" or f.code not in FINDING_CATALOG:
+            continue
+        r = out.setdefault((f.host, f.code), {"host": f.host, "code": f.code, "result": "Fail", "findings": [], "evidence": [], "sources": set()})
+        r["findings"].append(f)
+        d = f.details or ev("scan", module=f.module, check=f.check, result_id=f.result_id, observed=f.evidence)
+        r["evidence"].append(d)
+        r["sources"].add(d.get("source", ""))
+    for (h, code), evs in (getattr(ctx, "checked", None) or {}).items():
+        if code not in FINDING_CATALOG:
+            continue
+        r = out.get((h, code))
+        if r is None:
+            r = out[(h, code)] = {"host": h, "code": code, "result": "Pass", "findings": [], "evidence": [], "sources": set()}
+        if r["result"] == "Pass":
+            r["evidence"] += evs
+            r["sources"] |= {e.get("source", "") for e in evs}
+    by = collections.defaultdict(list)
+    for r in ctx.results:
+        if r.module not in IMPORTER_MODULES and r.status in ("success", "warn", "fail"):
+            by[(r.module, r.host)].append(r)
+    for (m, h), rs_all in by.items():
+        if m in ANALYZER_MODULES:
+            continue
+        src = "host check" if h == "local" else "scan"
+        rs = rs_all
+        if src == "scan" and all(re.search(r"(?i)configuration|settings|policy|state|status", x.check) for x in rs):
+            src = "configuration read"
+        for code in sorted(cbm.get(m, ())):
+            if code not in FINDING_CATALOG:
+                continue
+            need = PASS_REQUIRES.get((m, code))
+            rs = [x for x in rs_all if re.search(need, x.check)] if need else rs_all
+            if not rs:
+                continue
+            r = out.get((h, code))
+            if r is None:
+                r = out[(h, code)] = {"host": h, "code": code, "result": "Pass", "findings": [], "evidence": [], "sources": set()}
+            if r["result"] == "Pass":
+                r["evidence"].append(ev(src, module=m, check="; ".join(dict.fromkeys(x.check for x in rs)), result_id=rs[0].result_id,
+                                        observed=f"checked by {m}; condition not observed", values=[f"{x.check}: {_first_line(x.output)}" for x in rs]))
+                r["sources"].add(src)
+    return out
+
+
+def _check_index(ctx):
+    idx = collections.defaultdict(dict)
+    for (h, code), r in check_results(ctx).items():
+        idx[code][h] = r
+    return idx
+
+
+def _nist_index(ctx):
+    """NIST SP 800-53 control -> host -> {"pass": [...], "fail": [...]} from STIG and benchmark rule results."""
+    idx = collections.defaultdict(lambda: collections.defaultdict(lambda: {"pass": [], "fail": []}))
+    for b in ctx.benchmarks:
+        res = {"pass": "pass", "fail": "fail", "evidence: gap": "fail", "evidence: no gap observed": "pass"}.get(b.get("result"))
+        if not res:
+            continue
+        for c in benchmark_controls(b):
+            idx[c][b["host"]][res].append(b)
+    return idx
+
+
+def _eval_req(codes, cidx, nidx=None, control=None):
+    """Per-asset result for one requirement from its checks (and STIG rules for an SP 800-53 / 800-82 control)."""
+    hosts = {}
+    for c in codes:
+        for h, r in cidx.get(c, {}).items():
+            x = hosts.setdefault(h, {"result": "Pass", "fail": [], "pass": [], "stig_fail": [], "stig_pass": []})
+            x["fail" if r["result"] == "Fail" else "pass"].append(c)
+    if nidx is not None and control and control in nidx:
+        for h, v in nidx[control].items():
+            x = hosts.setdefault(h, {"result": "Pass", "fail": [], "pass": [], "stig_fail": [], "stig_pass": []})
+            x["stig_fail"] += [b.get("stig_id") or b.get("rule_id") for b in v["fail"]]
+            x["stig_pass"] += [b.get("stig_id") or b.get("rule_id") for b in v["pass"]]
+    for x in hosts.values():
+        x["result"] = "Fail" if (x["fail"] or x["stig_fail"]) else "Pass"
+    return hosts
+
+
+def _status(cls, hosts):
+    if cls == "Procedural":
+        return PROCEDURAL_TEXT
+    t = RESULT_TEXT.get(cls, RESULT_TEXT["Technical"])
+    if any(x["result"] == "Fail" for x in hosts.values()):
+        return t["Fail"]
+    return t["Pass"] if hosts else t[None]
+
+
+def _row(fw_key, fw, rid, name, cls, codes, hosts, open_by_code, extra=None):
+    opened = [f for c in sorted(codes) for f in open_by_code.get(c, [])]
+    fail_hosts = sorted(h for h, x in hosts.items() if x["result"] == "Fail")
+    row = {"framework": fw, "source_key": fw_key, "source": fw, "id": rid, "name": name, "class": cls, "status": _status(cls, hosts),
+           "findings": len([f for f in opened if f.host in fail_hosts]) + sum(len(x["stig_fail"]) for x in hosts.values()),
+           "hosts": fail_hosts, "pass_hosts": sorted(h for h, x in hosts.items() if x["result"] == "Pass"),
+           "assets": {h: x for h, x in sorted(hosts.items())} if cls != "Procedural" else {}, "codes": sorted(codes)}
+    row.update(extra or {})
+    return row
+
+
+def _open_by_code(ctx):
+    o = collections.defaultdict(list)
+    for f in ctx.findings:
+        if f.status not in ("verified", "false_positive"):
+            o[f.code].append(f)
+    return o
+
+
+def requirement_coverage(ctx=None, cidx=None):
+    """ISA/IEC 62443-3-3 SRs, 62443-4-2 CRs and device requirements, and the Top 20 Secure PLC Coding Practices: Pass / Fail / Not tested, per asset."""
+    ctx = ctx or CTX
+    cidx = cidx or _check_index(ctx)
+    obc = _open_by_code(ctx)
+    rows = []
+    for n, name in SR_NAMES.items():
+        codes = {c for c, s in FINDING_CATALOG.items() if n in s["sr"]}
+        rows.append(_row("3-3", "ISA/IEC 62443-3-3", f"SR {n}", name, "Technical", codes, _eval_req(codes, cidx), obc))
+    for n, name in CR_NAMES.items():
+        codes = {c for c, s in FINDING_CATALOG.items() if n in s["cr"]}
+        rows.append(_row("4-2", "ISA/IEC 62443-4-2", f"CR {n}", name, "Technical", codes, _eval_req(codes, cidx), obc))
+    for kind, nums in DEVICE_REQ_ALLOWED.items():
+        for n in nums:
+            codes = {c for c, s in FINDING_CATALOG.items() if n in s["dev"]}
+            hosts = {h: x for h, x in _eval_req(codes, cidx).items() if (ctx.assets.get(h, {}).get("asset_type") or kind) == kind}
+            rows.append(_row("4-2", "ISA/IEC 62443-4-2", f"{kind} {n}", DEVICE_REQ_NAMES[n], "Technical", codes, hosts, obc))
+    for n, name in PLC_TOP20.items():
+        codes = {c for c, s in FINDING_CATALOG.items() if n in s["plc"]}
+        rows.append(_row("PLC20", "Top 20 Secure PLC Coding Practices", f"Practice {n}", name, "Technical", codes, _eval_req(codes, cidx), obc))
+    return rows
 
 
 def _framework_codes(src, ref, codes):
@@ -25771,47 +27135,222 @@ def _framework_codes(src, ref, codes):
     return {c for c in codes if c in FINDING_CATALOG}
 
 
-def framework_coverage(ctx=None, source=None):
-    """Every clause of the bundled laws, regulations, standards and guidance map with its evidence class and status."""
+def framework_coverage(ctx=None, source=None, cidx=None, nidx=None):
+    """Every clause of the bundled laws, regulations, standards and guidance: Pass / Fail / Not tested per asset (Technical and Partial)."""
     ctx = ctx or CTX
-    ran = {m for m, n in ctx.checks_run.items() if n}
-    cbm = codes_by_module()
-    tested = set().union(*[cbm.get(m, set()) for m in ran]) if ran else set()
-    tested |= {f.code for f in ctx.findings}
-    open_by_code = collections.defaultdict(list)
-    for f in ctx.findings:
-        if f.status not in ("remediated", "verified", "false_positive", "risk_accepted"):
-            open_by_code[f.code].append(f)
+    cidx = cidx or _check_index(ctx)
+    nidx = nidx if nidx is not None else _nist_index(ctx)
+    obc = _open_by_code(ctx)
     rows = []
     for src, ref, name, cls, codes in REQ_MAP:
         if source and src != source:
             continue
         meta = REQ_SOURCES.get(src, [src, src, "", ""])
         codes = _framework_codes(src, ref, codes)
-        opened = [f for c in sorted(codes) for f in open_by_code.get(c, [])]
-        if cls == "Procedural":
-            status = "Procedural: not evaluated"
-        else:
-            bad, good, none = FRAMEWORK_STATUS[cls]
-            status = bad if opened else good if codes & tested else none
-        rows.append({"source_key": src, "source": meta[1], "source_title": meta[0], "type": meta[2], "id": ref, "name": name, "class": cls,
-                     "status": status, "findings": len(opened), "hosts": sorted({f.host for f in opened}), "codes": sorted(codes)})
+        control = ref if src in ("SP80053", "SP80082") and re.match(r"^[A-Z]{2}-\d+(\(\d+\))?$", ref) else None
+        hosts = _eval_req(codes, cidx, nidx if cls != "Procedural" else None, control) if cls != "Procedural" else {}
+        rows.append(_row(src, meta[1], ref, name, cls, codes, hosts, obc, {"source_title": meta[0], "type": meta[2]}))
     return rows
 
 
 def framework_summary(rows):
     out = OrderedDict()
     for r in rows:
-        s = out.setdefault(r["source_key"], {"source": r["source"], "title": r["source_title"], "type": r["type"], "clauses": 0, "Technical": 0, "Partial": 0,
-                                             "Procedural": 0, "Not met": 0, "Gap evidence found": 0, "Met / no gap observed": 0, "No evidence": 0})
+        s = out.setdefault(r["source_key"], {"source": r["source"], "title": r.get("source_title", r["source"]), "type": r.get("type", ""), "clauses": 0,
+                                             "Technical": 0, "Partial": 0, "Procedural": 0, "Fail": 0, "Pass": 0, "Not tested": 0})
         s["clauses"] += 1
         s[r["class"]] += 1
-        if r["status"] in ("Not met", "Gap evidence found"):
-            s[r["status"]] += 1
-        elif r["status"].startswith(("Met", "Supporting")):
-            s["Met / no gap observed"] += 1
+        if r["status"].startswith("Fail"):
+            s["Fail"] += 1
+        elif r["status"].startswith("Pass"):
+            s["Pass"] += 1
         elif r["class"] != "Procedural":
-            s["No evidence"] += 1
+            s["Not tested"] += 1
+    return out
+
+
+def stig_requirements(ctx=None):
+    """DISA STIG and imported benchmark rules as requirement rows (Pass / Fail / Manual / Procedural per asset)."""
+    ctx = ctx or CTX
+    rows = OrderedDict()
+    for b in ctx.benchmarks:
+        k = (b["benchmark"], b["rule_id"])
+        r = rows.get(k)
+        if r is None:
+            r = rows[k] = {"source_key": "STIG", "framework": b["benchmark"], "source": b["benchmark"], "source_title": f"{b['benchmark']} {b.get('benchmark_version') or ''}".strip(),
+                           "type": "DISA STIG" if "Security Technical Implementation Guide" in b["benchmark"] or "SRG" in b["benchmark"] else "Benchmark",
+                           "id": b.get("stig_id") or b["rule_id"], "rule_id": b["rule_id"], "name": b["title"], "severity": b.get("severity", ""),
+                           "class": "Procedural" if b["result"] == "procedural" else "Technical", "results": {}, "controls": benchmark_controls(b),
+                           "codes": benchmark_codes(b)}
+        r["results"][b["host"]] = b
+    out = []
+    for r in rows.values():
+        res = [b["result"] for b in r["results"].values()]
+        if r["class"] == "Procedural":
+            st = PROCEDURAL_TEXT
+        elif any(x in ("fail", "evidence: gap") for x in res):
+            st = "Fail"
+        elif any(x in ("pass", "evidence: no gap observed") for x in res):
+            st = "Pass"
+        else:
+            st = "Manual (needs review)"
+        r["status"] = st
+        r["hosts"] = sorted(h for h, b in r["results"].items() if b["result"] in ("fail", "evidence: gap"))
+        r["pass_hosts"] = sorted(h for h, b in r["results"].items() if b["result"] in ("pass", "evidence: no gap observed"))
+        r["findings"] = len(r["hosts"])
+        out.append(r)
+    return out
+
+
+CROSSMAP_ORDER = ["ISA/IEC 62443-3-3", "ISA/IEC 62443-4-2", "Top 20 Secure PLC Coding Practices"]
+
+
+def crossmap(ctx=None, req_rows=None, fw_rows=None, stig_rows=None):
+    """Combined requirements cross-mapping: each technical check -> every requirement it maps to in every source, with its Pass/Fail per asset."""
+    ctx = ctx or CTX
+    cidx = _check_index(ctx)
+    req_rows = req_rows if req_rows is not None else requirement_coverage(ctx, cidx)
+    fw_rows = fw_rows if fw_rows is not None else framework_coverage(ctx, cidx=cidx)
+    stig_rows = stig_rows if stig_rows is not None else stig_requirements(ctx)
+    maps = collections.defaultdict(lambda: OrderedDict())
+    for r in req_rows + [x for x in fw_rows if x["source_key"] not in ("3-3", "4-2") and x["class"] != "Procedural"]:
+        for c in r["codes"]:
+            maps[c].setdefault(r["source"], [])
+            if r["id"] not in maps[c][r["source"]]:
+                maps[c][r["source"]].append(r["id"])
+    for r in stig_rows:
+        if r["class"] == "Procedural":
+            continue
+        for c in r["codes"]:
+            lab = "DISA STIG / benchmark rules evaluated"
+            maps[c].setdefault(lab, [])
+            if r["id"] not in maps[c][lab]:
+                maps[c][lab].append(r["id"])
+            for ctl in r["controls"]:
+                lab2 = "NIST SP 800-53 Rev. 5 (via DISA CCI)"
+                maps[c].setdefault(lab2, [])
+                if ctl not in maps[c][lab2]:
+                    maps[c][lab2].append(ctl)
+    out = []
+    for code, spec in FINDING_CATALOG.items():
+        hosts = cidx.get(code, {})
+        fail = sorted(h for h, r in hosts.items() if r["result"] == "Fail")
+        pas = sorted(h for h, r in hosts.items() if r["result"] == "Pass")
+        m = maps.get(code, OrderedDict())
+        ordered = OrderedDict((k, m[k]) for k in CROSSMAP_ORDER if k in m)
+        ordered.update((k, v) for k, v in m.items() if k not in ordered)
+        out.append({"code": code, "title": spec["title"], "severity": spec["severity"], "result": "Fail" if fail else "Pass" if pas else "Not tested",
+                    "fail_hosts": fail, "pass_hosts": pas, "sources": sorted({s for r in hosts.values() for s in r["sources"]} - {""}),
+                    "maps": ordered, "requirements": sum(len(v) for v in ordered.values())})
+    return out
+
+
+def related_requirements(row, req_rows, fw_rows, stig_rows):
+    """Equivalent requirements in the other sources: they share a technical check, the same NIST control ID, or a DISA CCI mapping."""
+    codes = set(row.get("codes") or [])
+    ctl = row["id"] if row.get("source_key") in ("SP80053", "SP80082") else None
+    ctls = set(row.get("controls") or ([ctl] if ctl else []))
+    rel = OrderedDict()
+    for r in req_rows + [x for x in fw_rows if x["source_key"] not in ("3-3", "4-2")]:
+        if r["source_key"] == row.get("source_key") and r["id"] == row["id"]:
+            continue
+        if r["class"] == "Procedural":
+            continue
+        why = []
+        if codes & set(r["codes"]):
+            why.append("shared checks: " + ", ".join(sorted(codes & set(r["codes"]))))
+        if r["source_key"] in ("SP80053", "SP80082") and r["id"] in ctls:
+            why.append("same NIST control" if ctl else "DISA CCI mapping")
+        if why:
+            rel.setdefault(r["source"], []).append({"id": r["id"], "name": r["name"], "status": r["status"], "why": "; ".join(why)})
+    for r in stig_rows:
+        if r["class"] == "Procedural" or (r["source"] == row.get("source") and r["id"] == row["id"]):
+            continue
+        why = []
+        if codes & set(r["codes"]):
+            why.append("shared checks")
+        if ctls & set(r["controls"]):
+            why.append("DISA CCI mapping to " + ", ".join(sorted(ctls & set(r["controls"]))))
+        if why:
+            rel.setdefault(r["source"], []).append({"id": r["id"], "name": r["name"], "status": r["status"], "why": "; ".join(why)})
+    return rel
+
+
+def _finding_view(f, results=None):
+    spec = FINDING_CATALOG.get(f.code, {})
+    return {"finding_key": finding_key(f), "finding_id": f.finding_id, "code": f.code, "title": spec.get("title", f.code), "severity": finding_severity(f),
+            "host": f.host, "port": f.port, "status": f.status, "owner": f.owner, "due": f.due, "evidence": f.evidence, "details": f.details,
+            "fix": spec.get("fix", ""), "check": f.check}
+
+
+def requirement_detail(ctx, source_key, rid, source=None):
+    """One requirement with its result per asset, the checks behind it (Fail evidence and Pass evidence) and the related requirements."""
+    ctx = ctx or CTX
+    cidx = _check_index(ctx)
+    req_rows, fw_rows, stig_rows = requirement_coverage(ctx, cidx), framework_coverage(ctx, cidx=cidx), stig_requirements(ctx)
+    pool = stig_rows if source_key == "STIG" else (req_rows + fw_rows)
+    row = next((r for r in pool if r["source_key"] == source_key and r["id"] == rid and (not source or r["source"] == source)), None)
+    if row is None:
+        return None
+    assets = OrderedDict()
+    if source_key == "STIG":
+        for h, b in row["results"].items():
+            assets[h] = {"result": {"pass": "Pass", "fail": "Fail", "evidence: gap": "Fail", "evidence: no gap observed": "Pass"}.get(b["result"], b["result"].capitalize()),
+                         "checks": [], "stig": [{"id": row["id"], "result": b["result"], "detail": "; ".join(b.get("references") or []),
+                                                 "evidence": ev_resolve(b.get("evidence") or {}, ctx.config_texts)}]}
+    else:
+        for h, x in row["assets"].items():
+            checks = []
+            for c in sorted(set(x["fail"]) | set(x["pass"])):
+                cr = cidx[c][h]
+                checks.append({"code": c, "title": FINDING_CATALOG[c]["title"], "result": cr["result"],
+                               "findings": [_finding_view(f) for f in cr["findings"]], "evidence": cr["evidence"]})
+            stig = []
+            if x["stig_fail"] or x["stig_pass"]:
+                for b in ctx.benchmarks:
+                    if b["host"] == h and row["id"] in benchmark_controls(b) and b["result"] in ("pass", "fail", "evidence: gap", "evidence: no gap observed"):
+                        stig.append({"id": b.get("stig_id") or b["rule_id"], "benchmark": b["benchmark"], "title": b["title"], "result": b["result"],
+                                     "detail": "; ".join(b.get("references") or []), "evidence": ev_resolve(b.get("evidence") or {}, ctx.config_texts)})
+            assets[h] = {"result": x["result"], "checks": checks, "stig": stig}
+    tested = set(assets)
+    untested = sorted(h for h in ctx.assets if h not in tested and h != "local")
+    out = {k: v for k, v in row.items() if k not in ("assets", "results")}
+    out.update({"assets": assets, "not_tested_assets": untested, "class_text": FRAMEWORK_CLASS_TEXT.get(row["class"], ""),
+                "related": related_requirements(row, req_rows, fw_rows, stig_rows)})
+    return out
+
+
+def requirement_matrix(ctx=None, req_rows=None, fw_rows=None, stig_rows=None):
+    """Traceability matrix: one row per requirement and asset (Fail rows carry the finding evidence, Pass rows what the checks observed)."""
+    ctx = ctx or CTX
+    cidx = _check_index(ctx)
+    req_rows = req_rows if req_rows is not None else requirement_coverage(ctx, cidx)
+    fw_rows = fw_rows if fw_rows is not None else framework_coverage(ctx, cidx=cidx)
+    stig_rows = stig_rows if stig_rows is not None else stig_requirements(ctx)
+    out = []
+    for r in req_rows + [x for x in fw_rows if x["source_key"] not in ("3-3", "4-2")]:
+        if r["class"] == "Procedural":
+            out.append({"source": r["source"], "id": r["id"], "name": r["name"], "class": r["class"], "asset": "", "result": PROCEDURAL_TEXT, "check": "", "evidence": ""})
+            continue
+        if not r["assets"]:
+            out.append({"source": r["source"], "id": r["id"], "name": r["name"], "class": r["class"], "asset": "", "result": "Not tested", "check": "", "evidence": ""})
+        for h, x in r["assets"].items():
+            for c in x["fail"] + x["pass"]:
+                cr = cidx[c][h]
+                e = cr["evidence"][0] if cr["evidence"] else {}
+                out.append({"source": r["source"], "id": r["id"], "name": r["name"], "class": r["class"], "asset": h, "result": cr["result"],
+                            "check": FINDING_CATALOG[c]["title"], "evidence_source": ", ".join(sorted(cr["sources"] - {""})), "evidence": ev_summary(e),
+                            "finding_keys": ", ".join(finding_key(f) for f in cr["findings"]), "result_id": e.get("result_id", "")})
+            for sid in x["stig_fail"] + x["stig_pass"]:
+                out.append({"source": r["source"], "id": r["id"], "name": r["name"], "class": r["class"], "asset": h,
+                            "result": "Fail" if sid in x["stig_fail"] else "Pass", "check": f"DISA STIG rule {sid} (via CCI)", "evidence_source": "configuration file", "evidence": ""})
+    for r in stig_rows:
+        for h, b in r["results"].items():
+            e = b.get("evidence") or {}
+            out.append({"source": r["source"], "id": r["id"], "name": r["name"], "class": r["class"], "asset": h,
+                        "result": {"pass": "Pass", "fail": "Fail", "evidence: gap": "Fail", "evidence: no gap observed": "Pass", "procedural": PROCEDURAL_TEXT}.get(b["result"], "Manual (needs review)"),
+                        "check": "; ".join(x for x in b.get("idents") or [] if x.startswith("Built-in")), "evidence_source": e.get("source", ""),
+                        "evidence": ev_summary(e) or "; ".join(b.get("references") or []), "result_id": e.get("result_id", "")})
     return out
 
 
@@ -25860,6 +27399,23 @@ def footprint(ctx=None):
             "flags": len(ctx.flags), "conversations": len(ctx.edges), "sources": dict(collections.Counter(s for a in assets for s in a.get("sources", set())))}
 
 
+def evaluation(ctx=None):
+    """Check results, requirement results (all sources), STIG rows and the cross-map, cached until the data changes (dashboard polling)."""
+    ctx = ctx or CTX
+    key = (id(ctx), len(ctx.results), len(ctx.findings), len(ctx.benchmarks), len(getattr(ctx, "checked", {}) or {}),
+           sum(hash(f.status) for f in ctx.findings), len(ctx.assets))
+    c = _EVAL_CACHE.get("eval")
+    if c and c[0] == key:
+        return c[1]
+    cidx = _check_index(ctx)
+    req_rows = requirement_coverage(ctx, cidx)
+    fw_rows = framework_coverage(ctx, cidx=cidx)
+    stig_rows = stig_requirements(ctx)
+    out = {"cidx": cidx, "requirements": req_rows, "frameworks": fw_rows, "stig": stig_rows, "crossmap": crossmap(ctx, req_rows, fw_rows, stig_rows)}
+    _EVAL_CACHE["eval"] = (key, out)
+    return out
+
+
 # ===============================================================================
 # SECTION 17: SQLITE PROJECT DATABASE, CLASSIFICATION LABELS, EXPORT DESTINATIONS
 #   Plain SQLite by default. Optional at-rest encryption: the database is kept
@@ -25898,6 +27454,13 @@ CREATE TABLE IF NOT EXISTS destinations (name TEXT PRIMARY KEY, path TEXT, requi
 CREATE TABLE IF NOT EXISTS exports (time TEXT, path TEXT, destination TEXT, kind TEXT, label TEXT, sha256 TEXT, encrypted INTEGER, unlock TEXT, run_id INTEGER);
 CREATE TABLE IF NOT EXISTS recipients (kid TEXT PRIMARY KEY, name TEXT, public_key TEXT, added TEXT);
 CREATE TABLE IF NOT EXISTS audit (time TEXT, actor TEXT, action TEXT, detail TEXT);
+CREATE TABLE IF NOT EXISTS checks_passed (run_id INTEGER, host TEXT, code TEXT, evidence TEXT);
+CREATE TABLE IF NOT EXISTS req_results (run_id INTEGER, source TEXT, req_id TEXT, name TEXT, class TEXT, asset TEXT, result TEXT, check_name TEXT,
+  evidence_source TEXT, evidence TEXT, finding_keys TEXT, result_id TEXT);
+CREATE TABLE IF NOT EXISTS crossmap (run_id INTEGER, code TEXT, title TEXT, severity TEXT, result TEXT, fail_hosts TEXT, pass_hosts TEXT, maps TEXT);
+CREATE TABLE IF NOT EXISTS annotations (id INTEGER PRIMARY KEY AUTOINCREMENT, target_type TEXT, target_id TEXT, time TEXT, author TEXT, text TEXT);
+CREATE TABLE IF NOT EXISTS remediation_log (finding_key TEXT, time TEXT, author TEXT, status TEXT, owner TEXT, due TEXT, note TEXT);
+CREATE TABLE IF NOT EXISTS report_profiles (name TEXT PRIMARY KEY, config TEXT, updated TEXT);
 CREATE INDEX IF NOT EXISTS ix_findings_run ON findings(run_id);
 CREATE INDEX IF NOT EXISTS ix_results_run ON results(run_id);
 """
@@ -25937,6 +27500,9 @@ class ProjectStore:
                 pass
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
+        for table, col in (("findings", "details"), ("flags", "evidence"), ("benchmarks", "evidence")):
+            if col not in [r[1] for r in self.db.execute(f"PRAGMA table_info({table})")]:
+                self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} TEXT")
         if not self.meta("created"):
             self.set_meta("created", datetime.datetime.now().isoformat(timespec="seconds"))
             self.set_meta("label_scheme", label_scheme)
@@ -25973,7 +27539,8 @@ class ProjectStore:
         self.db.commit()
 
     # -- runs
-    RUN_TABLES = ("assets", "services", "results", "findings", "flags", "edges", "files_seen", "benchmarks", "config_files", "coverage")
+    RUN_TABLES = ("assets", "services", "results", "findings", "flags", "edges", "files_seen", "benchmarks", "config_files", "coverage",
+                  "checks_passed", "req_results", "crossmap")
 
     def save_run(self, ctx, config, name="", started="", targets="", modules="", notes="", baseline=False, run_id=None):
         """Save the current results as a run. With run_id, that run is updated in place (the live working run), unless it is the baseline."""
@@ -26022,10 +27589,10 @@ class ProjectStore:
                     self.db.execute("UPDATE remediation SET status='open', notes=COALESCE(notes,'') || ?, updated=? WHERE finding_key=?",
                                     (f" [reopened by run {rid}: still observed]", datetime.datetime.now().isoformat(timespec="seconds"), k))
                 spec = FINDING_CATALOG.get(f.code, {})
-                self.db.execute("INSERT INTO findings VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                self.db.execute("INSERT INTO findings VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                                 (rid, k, f.finding_id, f.code, spec.get("title", ""), finding_severity(f), f.host, f.port, f.module, f.check, f.evidence,
                                  json.dumps(finding_refs(f.code, f.asset_type, f.asset_kind) + list(f.refs_extra)), f.asset_type, f.asset_kind, f.result_id,
-                                 f.timestamp, f.status, f.classification))
+                                 f.timestamp, f.status, f.classification, json.dumps(f.details or {})))
             # findings that were remediated and are no longer observed become Verified
             current = {finding_key(f) for f in ctx.findings}
             scanned_hosts = {h for h, a in ctx.assets.items() if "scan" in a.get("sources", set()) or h == "local"}
@@ -26036,22 +27603,34 @@ class ProjectStore:
                         self.db.execute("UPDATE remediation SET status='verified', verified_run=?, updated=? WHERE finding_key=?",
                                         (rid, datetime.datetime.now().isoformat(timespec="seconds"), k))
             for g in ctx.flags:
-                self.db.execute("INSERT INTO flags VALUES (?,?,?,?,?,?,?,?,?,?)", (rid, g["level"], g["category"], g["src"], g["dst"], g["protocol"], g["detail"], g.get("time", ""), g.get("count", 1), g.get("source", "")))
+                self.db.execute("INSERT INTO flags VALUES (?,?,?,?,?,?,?,?,?,?,?)", (rid, g["level"], g["category"], g["src"], g["dst"], g["protocol"], g["detail"], g.get("time", ""),
+                                                                              g.get("count", 1), g.get("source", ""), json.dumps(g.get("evidence") or {})))
             for e in ctx.edges.values():
                 self.db.execute("INSERT INTO edges VALUES (?,?,?,?,?,?,?,?,?)", (rid, e["src"], e["dst"], e["protocol"], e["packets"], e["bytes"], e["first"], e["last"], ",".join(map(str, sorted(e["ports"])))))
             for fl in ctx.files:
                 self.db.execute("INSERT INTO files_seen VALUES (?,?,?,?,?,?,?,?)", (rid, fl.get("name"), fl.get("protocol"), fl.get("src"), fl.get("dst"), fl.get("size"), fl.get("sha256"), fl.get("time")))
             for b in ctx.benchmarks:
-                self.db.execute("INSERT INTO benchmarks VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (rid, b["benchmark"], b["benchmark_version"], b["profile"], b["rule_id"], b["stig_id"],
-                                                                                         b["title"], b["severity"], b["result"], json.dumps(b["idents"]), json.dumps(b["references"]), b["host"]))
+                self.db.execute("INSERT INTO benchmarks VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", (rid, b["benchmark"], b["benchmark_version"], b["profile"], b["rule_id"], b["stig_id"],
+                                                                                           b["title"], b["severity"], b["result"], json.dumps(b["idents"]), json.dumps(b["references"]), b["host"],
+                                                                                           json.dumps(b.get("evidence") or {})))
             for h, e in ctx.expected.items():
                 self.db.execute("INSERT OR REPLACE INTO expected VALUES (?,?)", (h, json.dumps(e)))
             for h, c in (getattr(ctx, "config_texts", None) or {}).items():
                 self.db.execute("INSERT INTO config_files VALUES (?,?,?,?,?,?)", (rid, h, c.get("kind", ""), c.get("file", ""), c.get("sha256", ""), c.get("text", "")))
-            for r in requirement_coverage(ctx):
+            for (h, code), evs in (getattr(ctx, "checked", None) or {}).items():
+                self.db.execute("INSERT INTO checks_passed VALUES (?,?,?,?)", (rid, h, code, json.dumps(evs)))
+            cidx = _check_index(ctx)
+            req_rows, fw_rows, stig_rows = requirement_coverage(ctx, cidx), framework_coverage(ctx, cidx=cidx), stig_requirements(ctx)
+            for r in req_rows:
                 self.db.execute("INSERT INTO coverage VALUES (?,?,?,?,?,?,?,?)", (rid, r["framework"], r["id"], r["name"], "Technical", r["status"], r["findings"], ",".join(r["hosts"])))
-            for r in framework_coverage(ctx):
+            for r in fw_rows:
                 self.db.execute("INSERT INTO coverage VALUES (?,?,?,?,?,?,?,?)", (rid, r["source"], r["id"], r["name"], r["class"], r["status"], r["findings"], ",".join(r["hosts"])))
+            for m in requirement_matrix(ctx, req_rows, fw_rows, stig_rows):
+                self.db.execute("INSERT INTO req_results VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (rid, m["source"], m["id"], m["name"], m["class"], m["asset"], m["result"], m.get("check", ""),
+                                                                                       m.get("evidence_source", ""), m.get("evidence", ""), m.get("finding_keys", ""), m.get("result_id", "")))
+            for c in crossmap(ctx, req_rows, fw_rows, stig_rows):
+                self.db.execute("INSERT INTO crossmap VALUES (?,?,?,?,?,?,?,?)", (rid, c["code"], c["title"], c["severity"], c["result"], ",".join(c["fail_hosts"]),
+                                                                                ",".join(c["pass_hosts"]), json.dumps(c["maps"])))
             self.audit("save_run", f"run {rid}: {len(ctx.results)} results, {len(ctx.findings)} findings")
             self.save()
         return rid
@@ -26098,17 +27677,24 @@ class ProjectStore:
         for f in self.db.execute("SELECT * FROM findings WHERE run_id=?", (rid,)):
             g = Finding(code=f["code"], host=f["host"], module=f["module"], evidence=f["evidence"], check=f["check_name"], port=f["port"],
                         asset_type=f["asset_type"], asset_kind=f["asset_kind"], result_id=f["result_id"], timestamp=f["timestamp"], finding_id=f["finding_id"], status=f["status"])
+            try:
+                g.details = json.loads(f["details"] or "{}")
+            except (IndexError, KeyError, TypeError, ValueError):
+                g.details = {}
             if f["code"] == "benchmark_rule_failed":
                 g.severity_override = f["severity"]
                 refs = json.loads(f["refs"] or "[]")
                 g.refs_extra = [x for x in refs if x not in finding_refs(f["code"], f["asset_type"], f["asset_kind"])]
             ctx.findings.append(g)
-        ctx.flags = [dict(x) for x in self.db.execute("SELECT level, category, src, dst, protocol, detail, time, count, source FROM flags WHERE run_id=?", (rid,))]
+        ctx.flags = [dict(x, evidence=json.loads(x["evidence"] or "{}")) for x in self.db.execute(
+            "SELECT level, category, src, dst, protocol, detail, time, count, source, evidence FROM flags WHERE run_id=?", (rid,))]
+        ctx.checked = {(r["host"], r["code"]): json.loads(r["evidence"] or "[]") for r in self.db.execute("SELECT * FROM checks_passed WHERE run_id=?", (rid,))}
         for e in self.db.execute("SELECT * FROM edges WHERE run_id=?", (rid,)):
             ctx.edges[(e["src"], e["dst"], e["protocol"])] = {"src": e["src"], "dst": e["dst"], "protocol": e["protocol"], "packets": e["packets"], "bytes": e["bytes"],
                                                               "first": e["first"], "last": e["last"], "ports": set(int(p) for p in (e["ports"] or "").split(",") if p)}
         ctx.files = [dict(x) for x in self.db.execute("SELECT name, protocol, src, dst, size, sha256, time FROM files_seen WHERE run_id=?", (rid,))]
-        ctx.benchmarks = [dict(x, idents=json.loads(x["idents"] or "[]"), references=json.loads(x["refs"] or "[]")) for x in self.db.execute("SELECT * FROM benchmarks WHERE run_id=?", (rid,))]
+        ctx.benchmarks = [dict(x, idents=json.loads(x["idents"] or "[]"), references=json.loads(x["refs"] or "[]"), evidence=json.loads(x["evidence"] or "{}"))
+                          for x in self.db.execute("SELECT * FROM benchmarks WHERE run_id=?", (rid,))]
         ctx.expected = {r["host"]: json.loads(r["data"]) for r in self.db.execute("SELECT * FROM expected")}
         ctx.config_texts = {r["host"]: {"kind": r["kind"], "file": r["file"], "sha256": r["sha256"], "text": r["text"]}
                             for r in self.db.execute("SELECT * FROM config_files WHERE run_id=?", (rid,))}
@@ -26123,9 +27709,40 @@ class ProjectStore:
             raise ValueError(f"status must be one of {', '.join(allowed)}")
         if status == "verified":
             raise ValueError("'verified' is set only by a later run that no longer observes the issue")
-        self.db.execute("INSERT OR REPLACE INTO remediation VALUES (?,?,?,?,?,?,NULL)", (key, status, owner, due, notes, datetime.datetime.now().isoformat(timespec="seconds")))
+        now = datetime.datetime.now().isoformat(timespec="seconds")
+        self.db.execute("INSERT OR REPLACE INTO remediation VALUES (?,?,?,?,?,?,NULL)", (key, status, owner, due, notes, now))
+        self.db.execute("INSERT INTO remediation_log VALUES (?,?,?,?,?,?,?)", (key, now, getpass_user(), status, owner, due, notes))
         self.audit("remediation", f"{key} -> {status}")
         self.save()
+
+    def remediation_history(self, key=None):
+        q = "SELECT * FROM remediation_log" + (" WHERE finding_key=?" if key else "") + " ORDER BY time"
+        return [dict(r) for r in self.db.execute(q, (key,) if key else ())]
+
+    def annotate(self, target_type, target_id, text, author=""):
+        """Analyst comment on a finding, requirement, asset or report section (kept with the project; included in reports)."""
+        with self.lock:
+            self.db.execute("INSERT INTO annotations(target_type, target_id, time, author, text) VALUES (?,?,?,?,?)",
+                            (target_type, target_id, datetime.datetime.now().isoformat(timespec="seconds"), author or getpass_user(), text))
+            self.audit("annotate", f"{target_type} {target_id}")
+            self.save()
+
+    def delete_annotation(self, aid):
+        with self.lock:
+            self.db.execute("DELETE FROM annotations WHERE id=?", (int(aid),))
+            self.save()
+
+    def annotations(self, target_type=None):
+        q = "SELECT * FROM annotations" + (" WHERE target_type=?" if target_type else "") + " ORDER BY time"
+        return [dict(r) for r in self.db.execute(q, (target_type,) if target_type else ())]
+
+    def save_report_profile(self, name, config):
+        with self.lock:
+            self.db.execute("INSERT OR REPLACE INTO report_profiles VALUES (?,?,?)", (name, json.dumps(config), datetime.datetime.now().isoformat(timespec="seconds")))
+            self.save()
+
+    def report_profiles(self):
+        return {r["name"]: json.loads(r["config"] or "{}") for r in self.db.execute("SELECT * FROM report_profiles ORDER BY name")}
 
     def remediation(self):
         return {r["finding_key"]: dict(r) for r in self.db.execute("SELECT * FROM remediation")}
@@ -26196,11 +27813,12 @@ def label_rank(scheme, label):
 
 # ===============================================================================
 # SECTION 18: REPORTS AND EXPORTS
-#   Standard sections: Executive Summary; Scope and Purpose; Top Findings and
-#   Mitigations (punch list); Observations; Requirement coverage (62443-3-3,
-#   62443-4-2, Top 20 Secure PLC Coding Practices, imported benchmarks);
-#   Detailed Technical Appendix (every result, full output); References.
-#   Nothing is truncated; every value is escaped for its format.
+#   One format-neutral document (headings, paragraphs, tables, charts, evidence)
+#   is built from the data and the report configuration (sections chosen and
+#   ordered by the user, the user's executive summary and analysis, comments and
+#   remediation updates), then rendered to HTML, Markdown, text, PDF and DOCX.
+#   JSON, CSV and XLSX carry the same data as tables. Nothing is truncated; every
+#   value is escaped for its format.
 # ===============================================================================
 
 BRANCH_WHY = {
@@ -26212,6 +27830,65 @@ BRANCH_WHY = {
     "evade": "Changes or attacks would be hard to notice or reconstruct afterward.",
 }
 SEVERITY_ORDER = {s: i for i, s in enumerate(SEVERITIES)}
+SEV_COLORS = {"CRITICAL": "#8b0000", "HIGH": "#c0392b", "MEDIUM": "#b9770e", "LOW": "#1f6f8b", "NONE": "#6b7280"}
+RESULT_COLORS = {"Fail": "#c0392b", "Pass": "#2e7d32", "Not tested": "#9aa0a6", "Manual": "#b9770e", "Procedural": "#c4c8cf",
+                 "open": "#c0392b", "in_progress": "#b9770e", "remediated": "#1f6f8b", "verified": "#2e7d32", "risk_accepted": "#7b5ea7", "false_positive": "#9aa0a6"}
+
+REPORT_SECTIONS = OrderedDict([
+    ("exec", "Executive summary"),
+    ("metrics", "Metrics and charts"),
+    ("scope", "Scope and purpose"),
+    ("punch", "Top findings and mitigations (punch list)"),
+    ("findings", "Findings with technical evidence"),
+    ("checks", "Technical check results per asset (Pass and Fail evidence)"),
+    ("remediation", "Remediation status and history"),
+    ("requirements", "Requirement results: ISA/IEC 62443-3-3, 62443-4-2 and PLC Top 20"),
+    ("frameworks", "Laws, regulations, standards and guidance: Pass / Fail"),
+    ("stig", "DISA STIG and benchmark results"),
+    ("crossmap", "Combined requirements cross-mapping"),
+    ("matrix", "Traceability matrix (requirement, asset, result, evidence)"),
+    ("safety", "Safety systems"),
+    ("device_config", "Device configuration"),
+    ("observations", "Observations: inventory, maps, kill chain and attack trees"),
+    ("traffic", "Traffic flags and files seen"),
+    ("blind", "Blind spots"),
+    ("drift", "Drift from the baseline"),
+    ("appendix", "Detailed technical appendix"),
+    ("references", "References"),
+])
+REPORT_DEFAULT_OFF = {"matrix"}      # the long traceability table is always in CSV, XLSX and JSON; add it to documents when wanted
+DATA_TABLES = OrderedDict([
+    ("metrics", "Metrics"), ("punch_list", "Punch list"), ("findings", "Findings and evidence"), ("remediation", "Remediation history"),
+    ("requirements", "62443 and PLC Top 20 results"), ("frameworks", "Laws and standards results"), ("stig", "STIG and benchmark rules"),
+    ("crossmap", "Cross-mapping"), ("matrix", "Traceability matrix"), ("checks", "Check results"), ("assets", "Assets"), ("device_config", "Device configuration"),
+    ("flags", "Traffic flags"), ("comments", "Analyst comments"), ("results", "Raw results"),
+])
+JSON_PARTS = ["report", "metrics", "punch_list", "findings", "remediation_history", "requirements", "frameworks", "framework_summary", "stig", "crossmap",
+              "matrix", "checks", "safety", "device_config", "assets", "flags", "edges", "files", "benchmarks", "blind_spots", "drift", "results", "comments"]
+DEFAULT_REPORT_CONFIG = {
+    "title": "", "subtitle": "", "author": "", "organization": "",
+    "sections": [s for s in REPORT_SECTIONS if s not in REPORT_DEFAULT_OFF],
+    "exec_summary": "", "exec_mode": "append",        # append | prepend | replace (the generated summary)
+    "section_notes": {},                              # section id -> the analyst's text, shown under the section heading
+    "evidence": "full",                               # full | summary
+    "include_passes": True,                           # show what was checked and observed for Pass results
+    "group_findings": "severity",                     # severity | asset | source
+    "charts": True, "page_size": "Letter", "orientation": "portrait",
+    "stig_manual_lines": False,                       # documents: show the related configuration lines for Manual STIG rules (always in CSV, XLSX, JSON)
+    "requirement_sources": [],                        # laws and standards to include (empty = all)
+    "tables": list(DATA_TABLES),                      # CSV files and XLSX sheets
+    "json_parts": list(JSON_PARTS),
+    "min_severity": "", "kinds": [], "hosts": [],
+}
+
+
+def report_config(cfg=None):
+    out = json.loads(json.dumps(DEFAULT_REPORT_CONFIG))
+    for k, v in (cfg or {}).items():
+        if k in out and v is not None:
+            out[k] = v
+    out["sections"] = [s for s in out["sections"] if s in REPORT_SECTIONS]
+    return out
 
 
 def finding_why(code):
@@ -26224,57 +27901,25 @@ def _findings_sorted(ctx):
 
 
 def punch_list(ctx):
-    """One row per finding code with the hosts affected (what to fix first)."""
+    """One row per finding code with the assets affected (what to fix first)."""
     rows = collections.OrderedDict()
     for f in _findings_sorted(ctx):
         if f.status in ("verified", "false_positive"):
             continue
         key = (f.code, f.check if f.code.startswith("benchmark") else "")
         r = rows.setdefault(key, {"code": f.code, "severity": finding_severity(f), "title": FINDING_CATALOG[f.code]["title"] if f.code in FINDING_CATALOG else f.code,
-                                  "hosts": [], "fix": FINDING_CATALOG.get(f.code, {}).get("fix", ""), "why": finding_why(f.code), "detail": f.check if f.code.startswith("benchmark") else ""})
+                                  "hosts": [], "fix": FINDING_CATALOG.get(f.code, {}).get("fix", ""), "why": finding_why(f.code), "detail": f.check if f.code.startswith("benchmark") else "",
+                                  "evidence": ev_summary(f.details)})
         if f.host not in r["hosts"]:
             r["hosts"].append(f.host)
     return list(rows.values())
-
-
-def report_data(ctx, config, extra=None):
-    fp = footprint(ctx)
-    cov = requirement_coverage(ctx)
-    fwc = framework_coverage(ctx)
-    sc = dict((extra or {}).get("scope") or {})
-    if not sc.get("targets"):
-        sc["targets"] = ", ".join(sorted(h for h, a in ctx.assets.items() if "scan" in a.get("sources", set()))) or "(no network scan: imported data only)"
-    if not sc.get("modules"):
-        sc["modules"] = ", ".join(sorted(m for m, n in ctx.checks_run.items() if n))
-    sc.setdefault("imports", "; ".join(r.check.split(": ", 1)[1] for r in ctx.results if " import: " in r.check))
-    extra = dict(extra or {}, scope=sc)
-    sis = {h for h, a in ctx.assets.items() if a.get("kind") == "sis"}
-    safety = {"assets": sorted(sis), "flags": [g for g in ctx.flags if g["category"] == "Safety"],
-              "findings": [f for f in _findings_sorted(ctx) if f.code.startswith("safety_") or f.host in sis]}
-    device_config = [{"host": h, "kind": a.get("kind", ""), "identity": a.get("identity", {})} for h, a in sorted(ctx.assets.items()) if a.get("identity")]
-    return {"frameworks": fwc, "framework_summary": framework_summary(fwc),
-            "safety": {"assets": safety["assets"], "flags": safety["flags"],
-                       "findings": [{"host": f.host, "title": FINDING_CATALOG.get(f.code, {}).get("title", f.code), "severity": finding_severity(f), "evidence": f.evidence}
-                                    for f in safety["findings"]]},
-            "device_config": device_config,"tool": f"ReadOnlyEnum {VERSION}", "project": config.project, "generated": datetime.datetime.now().isoformat(timespec="seconds"),
-            "scan_id": ctx.scan_id, "profile": config.profile, "classification": (extra or {}).get("label", ""),
-            "footprint": fp, "punch_list": punch_list(ctx), "coverage": cov, "blind_spots": blind_spots(ctx),
-            "assets": [{"host": h, **{k: (sorted(v) if isinstance(v, set) else v) for k, v in a.items() if k not in ("services",)},
-                        "services": list(a.get("services", {}).values())} for h, a in sorted(ctx.assets.items())],
-            "findings": [{**asdict(f), "severity": finding_severity(f), "title": FINDING_CATALOG.get(f.code, {}).get("title", f.code),
-                          "references": finding_refs(f.code, f.asset_type, f.asset_kind) + list(f.refs_extra),
-                          "kill_chain": [f"{s[0]} {s[2]}" for s in finding_killchain(f.code)], "attack_tree_branch": FINDING_CATALOG.get(f.code, {}).get("branch", ""),
-                          "fix": FINDING_CATALOG.get(f.code, {}).get("fix", ""), "why": finding_why(f.code)} for f in _findings_sorted(ctx)],
-            "results": [asdict(r) for r in ctx.results], "flags": ctx.flags,
-            "edges": [{**e, "ports": sorted(e["ports"])} for e in ctx.edges.values()], "files": ctx.files, "benchmarks": ctx.benchmarks,
-            "expected": ctx.expected, "drift": (extra or {}).get("drift"), "scope": (extra or {}).get("scope", {}),
-            "references": REPORT_REFERENCES}
 
 
 REPORT_REFERENCES = [
     "ANSI/ISA-62443-3-3 (IEC 62443-3-3) System security requirements and security levels",
     "ANSI/ISA-62443-4-2 (IEC 62443-4-2) Technical security requirements for IACS components",
     "Top 20 Secure PLC Coding Practices (plc-security.com)",
+    "DISA STIG Library (public release) and DISA Control Correlation Identifier (CCI) List, CCI to NIST SP 800-53 Rev. 5 references",
     "M. Assante and R. M. Lee, The Industrial Control System Cyber Kill Chain, SANS Institute, 2015",
     "Protocol specifications used by the readers: Modbus Application Protocol V1.1b3; IEC 60870-5-104; IEEE 1815 (DNP3); ODVA CIP Volumes 1 and 2; "
     "OPC 10000-4/-6 (OPC UA); ASHRAE 135 (BACnet) incl. Annex AB (BACnet/SC); IEC 61850-8-1 / ISO 9506 (MMS); FieldComm HART-IP; "
@@ -26282,7 +27927,269 @@ REPORT_REFERENCES = [
 ]
 
 
-# ── visuals (inline SVG, generated server-side so reports stay self-contained) ─
+# ── data ────────────────────────────────────────────────────────────────────────
+
+def _jsonable(o):
+    if isinstance(o, set):
+        return sorted(o)
+    if hasattr(o, "__dataclass_fields__"):
+        return asdict(o)
+    return str(o)
+
+
+def _trend(store):
+    """Findings by severity in each saved run (oldest first)."""
+    if not store:
+        return []
+    out = []
+    try:
+        for r in reversed(store.runs()):
+            c = collections.Counter(x["severity"] for x in store.db.execute("SELECT severity, status FROM findings WHERE run_id=?", (r["id"],))
+                                    if x["status"] not in ("verified", "false_positive"))
+            out.append({"run": r["id"], "name": r.get("name") or "", "time": (r.get("finished") or r.get("started") or "")[:16], **{s: c.get(s, 0) for s in SEVERITIES}})
+    except Exception:
+        return []
+    return out
+
+
+def report_metrics(ctx, data):
+    """Numbers and chart specs shared by the dashboard and every report format."""
+    fp = data["footprint"]
+    sev = fp["findings_by_severity"]
+    checks = data["checks"]
+    srcs = sorted({s for c in checks for s in c["sources"]} or {"scan"})
+    by_src = {s: collections.Counter(c["result"] for c in checks if s in c["sources"]) for s in srcs}
+    req = data["requirements"] + [r for r in data["frameworks"] if r["source_key"] not in ("3-3", "4-2")]
+    per_source = OrderedDict()
+    for r in req:
+        s = per_source.setdefault(r["source"], collections.Counter())
+        s["Procedural" if r["class"] == "Procedural" else "Fail" if r["status"].startswith("Fail") else "Pass" if r["status"].startswith("Pass") else "Not tested"] += 1
+    top_sources = sorted(per_source.items(), key=lambda kv: (-kv[1]["Fail"], -(kv[1]["Pass"] + kv[1]["Not tested"]), kv[0]))
+    gaps_host = collections.defaultdict(collections.Counter)
+    for f in ctx.findings:
+        if f.status not in ("verified", "false_positive"):
+            gaps_host[f.host][finding_severity(f)] += 1
+    hosts_sorted = sorted(gaps_host, key=lambda h: (-sum(gaps_host[h].values()), h))
+    stig_host = collections.defaultdict(collections.Counter)
+    for b in ctx.benchmarks:
+        k = {"pass": "Pass", "fail": "Fail", "evidence: gap": "Fail", "evidence: no gap observed": "Pass", "manual": "Manual", "procedural": "Procedural"}.get(b["result"], "Manual")
+        stig_host[b["host"]][k] += 1
+    rem = collections.Counter(f.status for f in ctx.findings)
+    kc = collections.Counter()
+    for f in ctx.findings:
+        for c in FINDING_CATALOG.get(f.code, {}).get("chain", []):
+            kc[KILL_CHAIN[c][1]] += 1
+    flags = collections.Counter(g["category"] for g in ctx.flags)
+    kinds = collections.Counter(ASSET_KINDS.get(a.get("kind") or "unclassified", a.get("kind") or "unclassified") for h, a in ctx.assets.items() if h != "local")
+    stig_tot = collections.Counter()
+    for v in stig_host.values():
+        stig_tot.update(v)
+    req_tot = collections.Counter()
+    for v in per_source.values():
+        req_tot.update(v)
+    numbers = OrderedDict([("Assets", fp["assets"]), ("Findings (open)", sum(sev.values())), ("Critical", sev.get("CRITICAL", 0)), ("High", sev.get("HIGH", 0)),
+                           ("Medium", sev.get("MEDIUM", 0)), ("Low", sev.get("LOW", 0)), ("Technical checks failed", sum(1 for c in checks if c["result"] == "Fail")),
+                           ("Technical checks passed", sum(1 for c in checks if c["result"] == "Pass")), ("Requirements failed", req_tot["Fail"]),
+                           ("Requirements passed", req_tot["Pass"]), ("Requirements not tested", req_tot["Not tested"]), ("STIG / benchmark rules failed", stig_tot["Fail"]),
+                           ("STIG / benchmark rules passed", stig_tot["Pass"]), ("Traffic flags", len(ctx.flags)), ("Blind spots", len(data["blind_spots"]))])
+    charts = [
+        {"id": "severity", "type": "bar", "title": "Open findings by severity", "labels": SEVERITIES, "series": [{"name": "Findings", "values": [sev.get(s, 0) for s in SEVERITIES]}],
+         "colors": [SEV_COLORS[s] for s in SEVERITIES]},
+        {"id": "checks_by_source", "type": "stacked", "title": "Technical checks by evidence source", "labels": srcs,
+         "series": [{"name": k, "values": [by_src[s].get(k, 0) for s in srcs], "color": RESULT_COLORS[k]} for k in ("Fail", "Pass")]},
+        {"id": "requirements_by_source", "type": "hstacked", "title": "Requirement results by source (top 15)", "labels": [k for k, _v in top_sources[:15]],
+         "series": [{"name": k, "values": [v.get(k, 0) for _s, v in top_sources[:15]], "color": RESULT_COLORS[k]} for k in ("Fail", "Pass", "Not tested", "Procedural")]},
+        {"id": "gaps_by_asset", "type": "hstacked", "title": "Open findings by asset (top 15)", "labels": hosts_sorted[:15],
+         "series": [{"name": s, "values": [gaps_host[h].get(s, 0) for h in hosts_sorted[:15]], "color": SEV_COLORS[s]} for s in SEVERITIES]},
+        {"id": "stig_by_asset", "type": "hstacked", "title": "DISA STIG and benchmark rules by asset", "labels": sorted(stig_host),
+         "series": [{"name": k, "values": [stig_host[h].get(k, 0) for h in sorted(stig_host)], "color": RESULT_COLORS[k]} for k in ("Fail", "Pass", "Manual", "Procedural")]},
+        {"id": "remediation", "type": "bar", "title": "Findings by remediation status", "labels": ["open", "in_progress", "remediated", "verified", "risk_accepted", "false_positive"],
+         "series": [{"name": "Findings", "values": [rem.get(k, 0) for k in ("open", "in_progress", "remediated", "verified", "risk_accepted", "false_positive")]}],
+         "colors": [RESULT_COLORS[k] for k in ("open", "in_progress", "remediated", "verified", "risk_accepted", "false_positive")]},
+        {"id": "kinds", "type": "bar", "title": "Assets by kind", "labels": list(kinds), "series": [{"name": "Assets", "values": list(kinds.values())}]},
+        {"id": "killchain", "type": "hbar", "title": "Findings by SANS ICS Cyber Kill Chain step", "labels": list(kc), "series": [{"name": "Findings", "values": list(kc.values())}]},
+        {"id": "flags", "type": "bar", "title": "Traffic flags by category", "labels": list(flags), "series": [{"name": "Flags", "values": list(flags.values())}]},
+    ]
+    if len(data.get("trend") or []) > 1:
+        t = data["trend"]
+        charts.append({"id": "trend", "type": "line", "title": "Open findings by severity across runs", "labels": [f"run {x['run']}" for x in t],
+                       "series": [{"name": s, "values": [x[s] for x in t], "color": SEV_COLORS[s]} for s in SEVERITIES[:4]]})
+    charts = [c for c in charts if c["labels"] and any(any(v for v in s["values"]) for s in c["series"])]
+    return {"numbers": numbers, "charts": charts, "requirements_by_source": [{"source": k, **dict(v)} for k, v in top_sources]}
+
+
+def report_data(ctx, config, extra=None):
+    extra = dict(extra or {})
+    store = extra.get("store")
+    rcfg = report_config(extra.get("report"))
+    fp = footprint(ctx)
+    cidx = _check_index(ctx)
+    req_rows = requirement_coverage(ctx, cidx)
+    fw_rows = framework_coverage(ctx, cidx=cidx)
+    stig_rows = stig_requirements(ctx)
+    if rcfg["requirement_sources"]:
+        fw_rows = [r for r in fw_rows if r["source_key"] in rcfg["requirement_sources"] or r["source"] in rcfg["requirement_sources"]]
+    sc = dict(extra.get("scope") or {})
+    if not sc.get("targets"):
+        sc["targets"] = ", ".join(sorted(h for h, a in ctx.assets.items() if "scan" in a.get("sources", set()))) or "(no network scan: imported data only)"
+    if not sc.get("modules"):
+        sc["modules"] = ", ".join(sorted(m for m, n in ctx.checks_run.items() if n))
+    sc.setdefault("imports", "; ".join(r.check.split(": ", 1)[1] for r in ctx.results if " import: " in r.check))
+    comments = store.annotations() if store else list(extra.get("comments") or [])
+    by_target = collections.defaultdict(list)
+    for c in comments:
+        by_target[(c["target_type"], c["target_id"])].append(c)
+    history = store.remediation_history() if store else []
+    hist_by = collections.defaultdict(list)
+    for h in history:
+        hist_by[h["finding_key"]].append(h)
+    results = {r.result_id: r for r in ctx.results}
+    sis = {h for h, a in ctx.assets.items() if a.get("kind") == "sis"}
+    findings = []
+    for f in _findings_sorted(ctx):
+        k = finding_key(f)
+        d = ev_resolve(f.details or {}, ctx.config_texts)
+        findings.append({**asdict(f), "details": d, "finding_key": k, "severity": finding_severity(f), "title": FINDING_CATALOG.get(f.code, {}).get("title", f.code),
+                         "references": finding_refs(f.code, f.asset_type, f.asset_kind) + list(f.refs_extra),
+                         "kill_chain": [f"{s[0]} {s[2]}" for s in finding_killchain(f.code)], "attack_tree_branch": FINDING_CATALOG.get(f.code, {}).get("branch", ""),
+                         "fix": FINDING_CATALOG.get(f.code, {}).get("fix", ""), "why": finding_why(f.code), "evidence_source": d.get("source", ""),
+                         "evidence_text": ev_text(d, results), "evidence_summary": ev_summary(d),
+                         "comments": by_target.get(("finding", k), []), "history": hist_by.get(k, [])})
+    checks = [{"host": r["host"], "code": r["code"], "title": FINDING_CATALOG[r["code"]]["title"], "result": r["result"], "sources": sorted(r["sources"] - {""}),
+               "evidence": [ev_resolve(e, ctx.config_texts) for e in r["evidence"]], "finding_keys": [finding_key(f) for f in r["findings"]]}
+              for (h, c), r in sorted(check_results(ctx).items(), key=lambda kv: (kv[0][0], kv[0][1]))]
+    for r in req_rows + fw_rows:
+        r["comments"] = by_target.get(("requirement", f"{r['source']}|{r['id']}"), [])
+    stig_out = []
+    for r in stig_rows:
+        rr = {k: v for k, v in r.items() if k != "results"}
+        rr["assets"] = {h: {"result": b["result"], "detail": "; ".join(b.get("references") or []), "evidence": ev_resolve(b.get("evidence") or {}, ctx.config_texts)}
+                        for h, b in r["results"].items()}
+        rr["comments"] = by_target.get(("requirement", f"{r['source']}|{r['id']}"), [])
+        stig_out.append(rr)
+    cm = crossmap(ctx, req_rows, fw_rows, stig_rows)
+    data = {"report": rcfg, "tool": f"ReadOnlyEnum {VERSION}", "project": rcfg.get("title") or config.project, "subtitle": rcfg.get("subtitle", ""),
+            "generated": datetime.datetime.now().isoformat(timespec="seconds"), "scan_id": ctx.scan_id, "profile": config.profile,
+            "classification": extra.get("label", ""), "footprint": fp, "punch_list": punch_list(ctx), "requirements": req_rows, "coverage": req_rows,
+            "frameworks": fw_rows, "framework_summary": framework_summary(fw_rows), "stig": stig_out, "crossmap": cm,
+            "matrix": requirement_matrix(ctx, req_rows, fw_rows, stig_rows), "checks": checks, "blind_spots": blind_spots(ctx),
+            "safety": {"assets": sorted(sis), "flags": [g for g in ctx.flags if g["category"] == "Safety"],
+                       "findings": [x for x in findings if x["code"].startswith("safety_") or x["host"] in sis]},
+            "device_config": [{"host": h, "kind": a.get("kind", ""), "identity": a.get("identity", {})} for h, a in sorted(ctx.assets.items()) if a.get("identity")],
+            "assets": [{"host": h, **{k: (sorted(v) if isinstance(v, set) else v) for k, v in a.items() if k not in ("services",)},
+                        "services": list(a.get("services", {}).values())} for h, a in sorted(ctx.assets.items())],
+            "findings": findings, "results": [asdict(r) for r in ctx.results], "flags": ctx.flags,
+            "edges": [{**e, "ports": sorted(e["ports"])} for e in ctx.edges.values()], "files": ctx.files,
+            "benchmarks": [dict(b, evidence=ev_resolve(b.get("evidence") or {}, ctx.config_texts)) for b in ctx.benchmarks],
+            "expected": ctx.expected, "drift": extra.get("drift"), "scope": sc, "references": REPORT_REFERENCES,
+            "comments": comments, "remediation_history": history, "trend": _trend(store)}
+    data["metrics"] = report_metrics(ctx, data)
+    return data
+
+
+# ── charts (SVG for HTML and previews; the same specs drive PDF, DOCX and XLSX) ──
+
+PALETTE = ["#1f5fae", "#c0392b", "#2e7d32", "#b9770e", "#7b5ea7", "#1f6f8b", "#8b0000", "#6b7280", "#d35400", "#16a085"]
+
+
+def _series_colors(spec):
+    out = []
+    for i, s in enumerate(spec["series"]):
+        out.append(s.get("color") or PALETTE[i % len(PALETTE)])
+    return out
+
+
+def svg_chart(spec, width=640):
+    """Bar, horizontal bar, stacked, horizontal stacked and line charts as inline SVG (axis, values, legend)."""
+    e = html.escape
+    labels, series, kind = spec["labels"], spec["series"], spec["type"]
+    cols = _series_colors(spec)
+    pcolors = spec.get("colors")
+    horiz = kind in ("hbar", "hstacked")
+    stacked = kind in ("stacked", "hstacked")
+    totals = [sum(s["values"][i] for s in series) if stacked else max([s["values"][i] for s in series] or [0]) for i in range(len(labels))]
+    vmax = max(totals + [1])
+    legend = len(series) > 1
+    out = []
+    if horiz:
+        lw = min(260, max(80, 7 * max(len(str(l)) for l in labels)))
+        bh, gap = 18, 8
+        h = 34 + len(labels) * (bh + gap) + (26 if legend else 0)
+        plot = width - lw - 60
+        out.append(f'<svg viewBox="0 0 {width} {h}" class="chart" role="img" aria-label="{e(spec["title"])}"><text x="0" y="16" class="ct">{e(spec["title"])}</text>')
+        for i, lab in enumerate(labels):
+            y = 30 + i * (bh + gap)
+            out.append(f'<text x="{lw - 6}" y="{y + 13}" text-anchor="end" class="cl">{e(str(lab))}</text>')
+            x = lw
+            for j, s in enumerate(series):
+                v = s["values"][i]
+                if not stacked and j:
+                    continue
+                w = plot * v / vmax
+                if w > 0:
+                    c = pcolors[i] if pcolors and len(series) == 1 else cols[j]
+                    out.append(f'<rect x="{x:.1f}" y="{y}" width="{w:.1f}" height="{bh}" fill="{c}"><title>{e(str(lab))} - {e(s["name"])}: {v}</title></rect>')
+                    x += w
+            out.append(f'<text x="{x + 4:.1f}" y="{y + 13}" class="cv">{totals[i]}</text>')
+    elif kind == "line":
+        h = 230 + (26 if legend else 0)
+        left, top, pw, ph = 40, 30, width - 60, 160
+        out.append(f'<svg viewBox="0 0 {width} {h}" class="chart" role="img" aria-label="{e(spec["title"])}"><text x="0" y="16" class="ct">{e(spec["title"])}</text>'
+                   f'<line x1="{left}" y1="{top + ph}" x2="{left + pw}" y2="{top + ph}" class="ax"/>')
+        n = max(1, len(labels) - 1)
+        vmax = max([v for s in series for v in s["values"]] + [1])
+        for j, s in enumerate(series):
+            pts = " ".join(f"{left + pw * i / n:.1f},{top + ph - ph * v / vmax:.1f}" for i, v in enumerate(s["values"]))
+            out.append(f'<polyline points="{pts}" fill="none" stroke="{cols[j]}" stroke-width="2"><title>{e(s["name"])}</title></polyline>')
+        for i, lab in enumerate(labels):
+            out.append(f'<text x="{left + pw * i / n:.1f}" y="{top + ph + 16}" text-anchor="middle" class="cl">{e(str(lab))}</text>')
+        out.append(f'<text x="{left - 4}" y="{top + 8}" text-anchor="end" class="cl">{vmax}</text>')
+    else:
+        h = 250 + (26 if legend else 0)
+        left, top, ph = 30, 30, 150
+        n = len(labels)
+        slot = (width - left - 10) / max(1, n)
+        bw = max(8, min(60, slot * 0.6))
+        out.append(f'<svg viewBox="0 0 {width} {h}" class="chart" role="img" aria-label="{e(spec["title"])}"><text x="0" y="16" class="ct">{e(spec["title"])}</text>'
+                   f'<line x1="{left}" y1="{top + ph}" x2="{width - 10}" y2="{top + ph}" class="ax"/>')
+        for i, lab in enumerate(labels):
+            x = left + i * slot + (slot - bw) / 2
+            y = top + ph
+            for j, s in enumerate(series):
+                v = s["values"][i]
+                if not stacked and j:
+                    continue
+                bh_ = ph * v / vmax
+                if bh_ > 0:
+                    c = pcolors[i] if pcolors and len(series) == 1 else cols[j]
+                    out.append(f'<rect x="{x:.1f}" y="{y - bh_:.1f}" width="{bw:.1f}" height="{bh_:.1f}" fill="{c}"><title>{e(str(lab))} - {e(s["name"])}: {v}</title></rect>')
+                    y -= bh_
+            out.append(f'<text x="{x + bw / 2:.1f}" y="{y - 4:.1f}" text-anchor="middle" class="cv">{totals[i]}</text>')
+            lab_s = str(lab)
+            out.append(f'<text x="{x + bw / 2:.1f}" y="{top + ph + 14}" text-anchor="end" transform="rotate(-30 {x + bw / 2:.1f} {top + ph + 14})" class="cl">{e(lab_s)}</text>')
+    if legend:
+        ly = h - 10
+        x = 0
+        for j, s in enumerate(series):
+            out.append(f'<rect x="{x}" y="{ly - 9}" width="10" height="10" fill="{cols[j]}"/><text x="{x + 14}" y="{ly}" class="cl">{e(s["name"])}</text>')
+            x += 24 + 7 * len(s["name"])
+    out.append("</svg>")
+    return "".join(out)
+
+
+def text_chart(spec, width=50):
+    """Charts for Markdown and plain text: one bar of block characters per label."""
+    lines = [spec["title"]]
+    totals = [sum(s["values"][i] for s in spec["series"]) for i in range(len(spec["labels"]))]
+    vmax = max(totals + [1])
+    lw = max([len(str(l)) for l in spec["labels"]] + [4])
+    for i, lab in enumerate(spec["labels"]):
+        parts = ", ".join(f"{s['name']} {s['values'][i]}" for s in spec["series"]) if len(spec["series"]) > 1 else str(totals[i])
+        lines.append(f"  {str(lab).ljust(lw)} {'█' * int(round(width * totals[i] / vmax))} {parts}")
+    return "\n".join(lines)
+
+
+# ── visuals for the observations section (HTML; other formats get the same content as lists) ──
 
 def svg_network(ctx, width=1000, height=640):
     nodes = sorted({e["src"] for e in ctx.edges.values()} | {e["dst"] for e in ctx.edges.values()} | {h for h in ctx.assets if h != "local"})
@@ -26370,232 +28277,525 @@ def html_attack_trees(ctx):
     return "".join(out) or "<p>No findings, so no attack paths were derived.</p>"
 
 
+def killchain_rows(ctx):
+    rows = []
+    for k, (stage, step) in KILL_CHAIN.items():
+        fs = [f for f in ctx.findings if k in FINDING_CATALOG.get(f.code, {}).get("chain", [])]
+        rows.append([stage, step, len(fs), "; ".join(f"{f.host}: {FINDING_CATALOG.get(f.code, {}).get('title', f.code)}" for f in fs)])
+    return rows
+
+
+def attack_tree_rows(ctx):
+    rows = []
+    for f in _findings_sorted(ctx):
+        rows.append([f.host, ATTACK_TREE_BRANCHES.get(FINDING_CATALOG.get(f.code, {}).get("branch", "learn"), ""), finding_severity(f),
+                     FINDING_CATALOG.get(f.code, {}).get("title", f.code) + (f" ({f.check})" if f.code.startswith("benchmark") else "")])
+    return rows
+
+
+# ── document model ──────────────────────────────────────────────────────────────
+#   ("h", level, text, anchor) ("p", text, style) ("kv", [(k, v)]) ("table", cols, rows, opts) ("chart", spec)
+#   ("pre", text) ("list", items) ("note", title, text) ("html", html, fallback_blocks) ("ev", summary, lines)
+
+def _comments_text(cs):
+    return "\n".join(f"{c.get('time', '')[:16]} {c.get('author', '')}: {c.get('text', '')}" for c in cs)
+
+
+def _section_findings(data, rcfg):
+    B = []
+    full = rcfg["evidence"] == "full"
+    fs = data["findings"]
+    key = {"asset": lambda f: f["host"], "source": lambda f: f["evidence_source"] or "scan", "severity": lambda f: f["severity"]}.get(rcfg["group_findings"], lambda f: f["severity"])
+    groups = OrderedDict()
+    for f in sorted(fs, key=lambda f: (key(f) if rcfg["group_findings"] != "severity" else SEVERITY_ORDER.get(f["severity"], 9), SEVERITY_ORDER.get(f["severity"], 9), f["host"])):
+        groups.setdefault(key(f), []).append(f)
+    if not fs:
+        B.append(("p", "No findings: the checks that ran observed no gaps.", "muted"))
+    for g, items in groups.items():
+        B.append(("h", 2, f"{ {'asset': 'Asset', 'source': 'Evidence source', 'severity': 'Severity'}.get(rcfg['group_findings'], 'Severity')}: {g} ({len(items)})", ""))
+        for f in items:
+            B.append(("h", 3, f"[{f['severity']}] {f['title']} - {f['host']}{(':' + str(f['port'])) if f['port'] else ''}", "f-" + f["finding_key"]))
+            B.append(("kv", [("Result", "Fail"), ("Status", f["status"]), ("Owner", f.get("owner") or ""), ("Due", f.get("due") or ""),
+                             ("Evidence source", f["evidence_source"]), ("Finding key", f["finding_key"]), ("Why it matters", f["why"]), ("Fix", f["fix"])]))
+            if full:
+                B.append(("ev", "Technical evidence", f["evidence_text"]))
+            else:
+                B.append(("p", "Evidence: " + (f["evidence_summary"] or f["evidence"]), ""))
+            B.append(("list", ["Requirements: " + r for r in f["references"]]))
+            if f["comments"]:
+                B.append(("note", "Analyst comments", _comments_text(f["comments"])))
+            if f["history"]:
+                B.append(("table", ["Time", "By", "Status", "Owner", "Due", "Note"], [[h["time"], h["author"], h["status"], h["owner"], h["due"], h["note"]] for h in f["history"]], {}))
+    return B
+
+
+def _req_table(rows, include_passes, checks_by):
+    """Requirement rows; Failed on lists each asset with the checks that failed there (their evidence is shown once, under the check results)."""
+    out = []
+    for r in rows:
+        fails = []
+        for h, x in (r.get("assets") or {}).items():
+            if x["result"] == "Fail":
+                names = [checks_by[(h, c)]["title"] for c in x["fail"] if (h, c) in checks_by] + [f"DISA STIG {sid}" for sid in x.get("stig_fail", [])]
+                fails.append(f"{h}: {'; '.join(names)}")
+        pas = r.get("pass_hosts") or []
+        out.append([r["id"], r["name"], r["class"], r["status"], "\n".join(fails), ", ".join(pas) if include_passes else len(pas), _comments_text(r.get("comments") or [])])
+    return ["Requirement", "Name", "Class", "Result", "Failed on (asset: checks)", "Passed on" if include_passes else "Passed (assets)", "Analyst comments"], out
+
+
+def build_document(data, ctx, rcfg=None):
+    rcfg = report_config(rcfg or data.get("report"))
+    e = html.escape
+    fp = data["footprint"]
+    sev = fp["findings_by_severity"]
+    full = rcfg["evidence"] == "full"
+    inc = rcfg["include_passes"]
+    checks_by = {(c["host"], c["code"]): c for c in data["checks"]}
+    met = data["metrics"]
+    charts = {c["id"]: c for c in met["charts"]}
+    doc = []
+
+    def sec(sid, blocks):
+        title = REPORT_SECTIONS[sid]
+        doc.append(("h", 1, title, "s-" + sid))
+        note = (rcfg.get("section_notes") or {}).get(sid)
+        if note:
+            doc.append(("note", "Analyst notes", note))
+        doc.extend(blocks)
+
+    for sid in rcfg["sections"]:
+        B = []
+        if sid == "exec":
+            top = data["punch_list"][:5]
+            n = met["numbers"]
+            auto = (f"ReadOnlyEnum discovered {fp['assets']} assets and evaluated {n['Technical checks failed'] + n['Technical checks passed']} technical checks "
+                    f"({n['Technical checks failed']} failed, {n['Technical checks passed']} passed). Against the requirement sources, {n['Requirements failed']} requirements failed, "
+                    f"{n['Requirements passed']} passed and {n['Requirements not tested']} had no technical evidence; DISA STIG and benchmark rules: "
+                    f"{n['STIG / benchmark rules failed']} failed, {n['STIG / benchmark rules passed']} passed. " +
+                    ("The most important issues are: " + "; ".join(f"{t['title']} ({len(t['hosts'])} assets)" for t in top) + ". " if top else "No weaknesses were observed by the checks that ran. ") +
+                    "Findings are decision support from read-only observation; confirm them on the devices before acting.")
+            user = (rcfg.get("exec_summary") or "").strip()
+            mode = rcfg.get("exec_mode", "append")
+            paras = [user] if (user and mode == "replace") else ([user, auto] if user and mode == "prepend" else [auto] + ([user] if user else []))
+            B += [("p", x, "") for x in paras]
+            B.append(("kv", [(k, v) for k, v in n.items()]))
+            if rcfg["charts"] and "severity" in charts:
+                B.append(("chart", charts["severity"]))
+        elif sid == "metrics":
+            B.append(("table", ["Measure", "Value"], [[k, v] for k, v in met["numbers"].items()], {}))
+            if rcfg["charts"]:
+                B += [("chart", c) for c in met["charts"]]
+            B.append(("h", 2, "Requirement results by source", ""))
+            B.append(("table", ["Source", "Fail", "Pass", "Not tested", "Procedural"], [[x["source"], x.get("Fail", 0), x.get("Pass", 0), x.get("Not tested", 0), x.get("Procedural", 0)]
+                                                                                       for x in met["requirements_by_source"]], {"res": {1: "Fail", 2: "Pass"}}))
+        elif sid == "scope":
+            sc = data.get("scope") or {}
+            B.append(("kv", [("Targets", sc.get("targets", "")), ("Modules", sc.get("modules", "")), ("Imported files", sc.get("imports", "") or "(none)"),
+                             ("Profile", data["profile"]), ("Operator", sc.get("operator", getpass_user())), ("Author", rcfg.get("author") or ""),
+                             ("Organization", rcfg.get("organization") or ""), ("Purpose", sc.get("purpose") or "Read-only discovery, enumeration and configuration gap audit"),
+                             ("Method", "Read-only identification, configuration and status read requests, and analysis of imported configuration files, logs and captures; "
+                                        "no writes, control commands, logins with guessed passwords or exploits")]))
+        elif sid == "punch":
+            B.append(("table", ["#", "Severity", "Finding", "Assets", "Evidence (first)", "Why it matters", "Fix"],
+                      [[i, t["severity"], t["title"] + (f" ({t['detail']})" if t["detail"] else ""), ", ".join(t["hosts"]), t.get("evidence", ""), t["why"], t["fix"]]
+                       for i, t in enumerate(data["punch_list"], 1)], {"sev": 1}))
+        elif sid == "findings":
+            B += _section_findings(data, rcfg)
+        elif sid == "remediation":
+            if rcfg["charts"] and "remediation" in charts:
+                B.append(("chart", charts["remediation"]))
+            B.append(("table", ["Finding key", "Severity", "Finding", "Asset", "Status", "Owner", "Due", "Notes and comments"],
+                      [[f["finding_key"], f["severity"], f["title"], f["host"], f["status"], f.get("owner") or "", f.get("due") or "",
+                        _comments_text(f["comments"])] for f in data["findings"]], {"sev": 1}))
+            if data["remediation_history"]:
+                B.append(("h", 2, "Remediation updates (history)", ""))
+                B.append(("table", ["Time", "Finding key", "By", "Status", "Owner", "Due", "Note"],
+                          [[h["time"], h["finding_key"], h["author"], h["status"], h["owner"], h["due"], h["note"]] for h in data["remediation_history"]], {}))
+        elif sid == "requirements":
+            B.append(("p", "Each requirement is Pass, Fail or Not tested per asset, from the technical checks mapped to it (scans, configuration reads, imported configuration "
+                           "files, logs and captures). Fail = a check observed the gap on that asset; Pass = the checks ran on that asset and did not observe it; "
+                           "Not tested = no check for it ran there. The evidence for each check (lines, values, frames, raw results) is under 'Technical check results "
+                           "per asset' and 'Findings'.", "muted"))
+            for fw in ("ISA/IEC 62443-3-3", "ISA/IEC 62443-4-2", "Top 20 Secure PLC Coding Practices"):
+                rows = [r for r in data["requirements"] if r["framework"] == fw]
+                c = collections.Counter(r["status"] for r in rows)
+                B.append(("h", 2, f"{fw}: {c.get('Fail', 0)} Fail, {c.get('Pass', 0)} Pass, {c.get('Not tested', 0)} Not tested", ""))
+                cols, trs = _req_table(rows, inc, checks_by)
+                B.append(("table", cols, trs, {"res": 3}))
+        elif sid == "frameworks":
+            B.append(("p", "Every clause is classed Technical (Pass or Fail from technical data), Partial (Pass or Fail covers only the technical part; the rest needs "
+                           "documents, interviews or observation) or Procedural (not evaluated). Clause IDs and official names only; no normative text is reproduced. "
+                           "The classification is ReadOnlyEnum's evidence mapping, not an official interpretation of the source. NIST SP 800-53 and SP 800-82 controls also "
+                           "take the DISA STIG rules mapped to them through DISA CCIs.", "muted"))
+            B.append(("table", ["Source", "Type", "Clauses", "Technical", "Partial", "Procedural", "Fail", "Pass", "Not tested"],
+                      [[v["source"], v["type"], v["clauses"], v["Technical"], v["Partial"], v["Procedural"], v["Fail"], v["Pass"], v["Not tested"]]
+                       for v in data["framework_summary"].values()], {"res": {6: "Fail", 7: "Pass"}}))
+            for k, v in data["framework_summary"].items():
+                rows = [r for r in data["frameworks"] if r["source_key"] == k]
+                B.append(("h", 2, f"{v['source']} - {v['title']}", ""))
+                cols, trs = _req_table(rows, inc, checks_by)
+                B.append(("table", cols, trs, {"res": 3}))
+        elif sid == "stig":
+            if rcfg["charts"] and "stig_by_asset" in charts:
+                B.append(("chart", charts["stig_by_asset"]))
+            bc = collections.Counter((h, r["source"], x["result"]) for r in data["stig"] for h, x in r["assets"].items())
+            B.append(("table", ["Asset", "STIG or benchmark", "Result", "Rules"], [[h, bm, res, n] for (h, bm, res), n in sorted(bc.items())], {"res": 2}))
+            B.append(("p", "Built-in checks give Pass or Fail with the configuration lines; Manual = technical rule that needs a person to review the configuration "
+                           "(related lines shown) or DISA SCAP content; Procedural = not evaluated. Each rule lists the NIST SP 800-53 controls it maps to through DISA CCIs.", "muted"))
+            trs = []
+            for r in data["stig"]:
+                for h, x in r["assets"].items():
+                    trs.append([r["source"], r["id"], r["name"], r.get("severity", ""), x["result"], h, ", ".join(r.get("controls") or []), x["detail"]])
+            B.append(("table", ["STIG or benchmark", "Rule", "Title", "Severity", "Result", "Asset", "NIST SP 800-53", "Evidence"], trs, {"res": 4}))
+            for r in data["stig"]:
+                for h, x in r["assets"].items():
+                    if x["evidence"] and (x["result"] in ("fail", "evidence: gap") or (inc and x["result"] in ("pass", "evidence: no gap observed")) or
+                                          (full and rcfg.get("stig_manual_lines") and x["result"] == "manual" and x["evidence"].get("lines"))):
+                        B.append(("ev", f"{r['id']} on {h}: {x['result']}", ev_text(x["evidence"]) if full else [ev_summary(x["evidence"])]))
+        elif sid == "crossmap":
+            B.append(("p", "Each technical check and every requirement it maps to in every source, with its result per asset. Requirements that share a check are "
+                           "equivalent for technical evidence; NIST SP 800-53 controls are linked to DISA STIG rules through DISA CCIs.", "muted"))
+            cm = sorted(data["crossmap"], key=lambda r: ({"Fail": 0, "Pass": 1}.get(r["result"], 2), SEVERITY_ORDER.get(r["severity"], 9), r["title"]))
+            trs = []
+            for r in cm:
+                m = r["maps"]
+                other = "; ".join(f"{k}: {', '.join(v)}" for k, v in m.items() if k not in CROSSMAP_ORDER and not k.startswith(("DISA STIG", "NIST SP 800-53 Rev. 5 (via")))
+                trs.append([r["title"], r["result"], ", ".join(r["fail_hosts"]), ", ".join(r["pass_hosts"]), ", ".join(m.get("ISA/IEC 62443-3-3", [])),
+                            ", ".join(m.get("ISA/IEC 62443-4-2", [])), ", ".join(m.get("Top 20 Secure PLC Coding Practices", [])), other,
+                            ", ".join(m.get("NIST SP 800-53 Rev. 5 (via DISA CCI)", [])), ", ".join(m.get("DISA STIG / benchmark rules evaluated", []))])
+            B.append(("table", ["Technical check", "Result", "Failed on", "Passed on", "62443-3-3", "62443-4-2", "PLC Top 20", "Laws, regulations, standards",
+                                "NIST SP 800-53 (DISA CCI)", "DISA STIG / benchmark rules"], trs, {"res": 1}))
+        elif sid == "matrix":
+            B.append(("table", ["Source", "Requirement", "Name", "Class", "Asset", "Result", "Check", "Evidence source", "Evidence"],
+                      [[m["source"], m["id"], m["name"], m["class"], m["asset"], m["result"], m.get("check", ""), m.get("evidence_source", ""), m.get("evidence", "")]
+                       for m in data["matrix"]], {"res": 5}))
+        elif sid == "checks":
+            B.append(("p", "Every technical check that ran, per asset: Fail = the check observed the condition; Pass = it ran there and did not. Each check lists "
+                           "the requirements it supports in the cross-mapping section.", "muted"))
+            B.append(("table", ["Asset", "Check", "Result", "Evidence source", "Evidence (first)"],
+                      [[c["host"], c["title"], c["result"], ", ".join(c["sources"]), ev_summary(c["evidence"][0]) if c["evidence"] else ""] for c in data["checks"]], {"res": 2}))
+            if full:
+                last = None
+                for c in data["checks"]:
+                    if c["result"] == "Pass" and not inc:
+                        continue
+                    if c["host"] != last:
+                        B.append(("h", 2, f"Asset {c['host']}", ""))
+                        last = c["host"]
+                    lines = []
+                    for x in c["evidence"]:
+                        lines += ev_text(x) + [""]
+                    B.append(("ev", f"{c['result'].upper()}: {c['title']}", lines[:-1] if lines else []))
+        elif sid == "safety":
+            sf = data["safety"]
+            B.append(("p", f"Safety-classified assets: {', '.join(sf['assets']) or 'none'}. Safety events from captures, configuration files and logs: {len(sf['flags'])}. "
+                           f"Safety findings: {len(sf['findings'])}.", ""))
+            if sf["flags"]:
+                B.append(("table", ["Level", "From", "To", "Protocol", "Event", "Count", "Evidence"],
+                          [[g["level"], g["src"], g["dst"], g["protocol"], g["detail"], g.get("count", 1), ev_summary(g.get("evidence"))] for g in sf["flags"]], {}))
+            for x in sf["findings"]:
+                B.append(("ev", f"[{x['severity']}] {x['host']}: {x['title']}", x["evidence_text"] if full else [x["evidence_summary"]]))
+        elif sid == "device_config":
+            B.append(("table", ["Asset", "Kind", "Reported or imported configuration"],
+                      [[d["host"], d["kind"], "\n".join(f"{k}: {v}" for k, v in d["identity"].items())] for d in data["device_config"]], {}))
+        elif sid == "observations":
+            B.append(("h", 2, "Footprint by asset kind and component type", ""))
+            B.append(("table", ["Asset kind", "Count"], [[ASSET_KINDS.get(k, k), v] for k, v in sorted(fp["by_kind"].items())], {}))
+            B.append(("table", ["Component type", "Count"], [[f"{k or 'Unclassified'} {COMPONENT_TYPES.get(k, '')}".strip(), v] for k, v in sorted(fp["by_component_type"].items())], {}))
+            B.append(("h", 2, "Asset inventory", ""))
+            B.append(("table", ["Asset", "Name", "MAC", "Kind", "Type", "Zone", "Identity", "Services", "Seen by"],
+                      [[a["host"], a.get("hostname", ""), a.get("mac", ""), ASSET_KINDS.get(a.get("kind") or "unclassified", ""), a.get("asset_type") or "", a.get("zone") or "",
+                        "\n".join(f"{k}: {v}" for k, v in a.get("identity", {}).items()),
+                        "\n".join(f"{v['transport']}/{v['port']} {v['protocol']} ({v['source']})" for v in a["services"]), ", ".join(a.get("sources", []))]
+                       for a in data["assets"] if a["host"] != "local"], {}))
+            B.append(("h", 2, "Network map", ""))
+            B.append(("html", svg_network(ctx), [("table", ["From", "To", "Protocol", "Packets"], [[x["src"], x["dst"], x["protocol"], x["packets"]] for x in data["edges"]], {})]))
+            B.append(("h", 2, "Asset and protocol mind map", ""))
+            B.append(("html", svg_mindmap(ctx), [("list", [f"{a['host']} [{a.get('kind') or 'unclassified'}]: {', '.join(a.get('protocols', [])) or 'no protocol identified'}"
+                                                           for a in data["assets"] if a["host"] != "local"])]))
+            B.append(("h", 2, "SANS ICS Cyber Kill Chain view", ""))
+            B.append(("html", html_killchain(ctx), [("table", ["Stage", "Step", "Findings", "Detail"], killchain_rows(ctx), {})]))
+            B.append(("h", 2, "Attack tree per asset", ""))
+            B.append(("html", html_attack_trees(ctx), [("table", ["Asset", "Branch", "Severity", "Finding"], attack_tree_rows(ctx), {"sev": 2})]))
+        elif sid == "traffic":
+            if rcfg["charts"] and "flags" in charts:
+                B.append(("chart", charts["flags"]))
+            B.append(("table", ["Level", "Category", "From", "To", "Protocol", "Detail", "Count", "Evidence"],
+                      [[g["level"], g["category"], g["src"], g["dst"], g["protocol"], g["detail"], g.get("count", 1), ev_summary(g.get("evidence"))] for g in data["flags"]], {}))
+            if full:
+                for g in data["flags"]:
+                    if g.get("evidence"):
+                        B.append(("ev", f"{g['category']}: {g['detail']}", ev_text(g["evidence"])))
+            if data["files"]:
+                B.append(("h", 2, "Files seen in transfers", ""))
+                B.append(("table", ["Name", "Protocol", "From", "To", "Size", "SHA-256"], [[x.get("name"), x.get("protocol"), x.get("src"), x.get("dst"), x.get("size") or "", x.get("sha256") or ""]
+                                                                                        for x in data["files"]], {}))
+        elif sid == "blind":
+            B.append(("table", ["Asset", "Gap", "Detail"], [list(x) for x in data["blind_spots"]], {}))
+        elif sid == "drift":
+            d = data.get("drift")
+            B.append(("table", ["Change", "Detail"], [[k.replace("_", " ").title(), json.dumps(v)] for k, v in d.items()], {}) if d else ("p", "No baseline was compared for this report.", "muted"))
+        elif sid == "appendix":
+            by_host = collections.defaultdict(list)
+            for r in data["results"]:
+                by_host[r["host"]].append(r)
+            for h, rs in sorted(by_host.items()):
+                B.append(("h", 2, h, ""))
+                for r in rs:
+                    B.append(("h", 3, f"[{r['status']}] {r['module']}: {r['check']} (result {r['result_id']})", "r-" + r["result_id"]))
+                    B.append(("pre", r["output"] + (f"\n\nNotes: {r['notes']}" if r["notes"] else "") + (f"\n\nraw: {r['raw_hex']}" if r.get("raw_hex") else "")))
+        elif sid == "references":
+            B.append(("list", data["references"]))
+        sec(sid, B)
+    return doc
+
+
+# ── HTML ────────────────────────────────────────────────────────────────────────
+
 REPORT_CSS = """
-:root{--bg:#fff;--fg:#1a1d23;--muted:#5b6270;--line:#d9dde5;--card:#f6f7f9;--accent:#1f5fae;--crit:#8b0000;--high:#c0392b;--med:#b9770e;--low:#1f6f8b;--none:#4d5562}
-@media (prefers-color-scheme:dark){:root{--bg:#14161a;--fg:#e8eaed;--muted:#a4abb6;--line:#2c3038;--card:#1c1f25;--accent:#6ea8fe;--crit:#ff6b6b;--high:#ff8f70;--med:#f4c06a;--low:#7cc4e0;--none:#aab}}
+:root{--bg:#fff;--fg:#1a1d23;--muted:#5b6270;--line:#d9dde5;--card:#f6f7f9;--accent:#1f5fae;--crit:#8b0000;--high:#c0392b;--med:#b9770e;--low:#1f6f8b;--none:#4d5562;--ok:#2e7d32}
+@media (prefers-color-scheme:dark){:root{--bg:#14161a;--fg:#e8eaed;--muted:#a4abb6;--line:#2c3038;--card:#1c1f25;--accent:#6ea8fe;--crit:#ff6b6b;--high:#ff8f70;--med:#f4c06a;--low:#7cc4e0;--none:#aab;--ok:#58c48d}}
 body{font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg);margin:0;padding:0 24px 48px;max-width:1200px;margin:auto}
-.banner{position:sticky;top:0;text-align:center;font-weight:700;letter-spacing:.06em;padding:4px;background:var(--accent);color:#fff}
-h1{margin:28px 0 4px}h2{border-bottom:2px solid var(--line);padding-bottom:4px;margin-top:40px}h3{margin-top:24px}
-table{border-collapse:collapse;width:100%;margin:8px 0;font-size:14px}th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
-th{background:var(--card)}pre{white-space:pre-wrap;word-break:break-word;background:var(--card);padding:10px;border-radius:6px;font-size:13px}
+.banner{position:sticky;top:0;text-align:center;font-weight:700;letter-spacing:.06em;padding:4px;background:var(--accent);color:#fff;z-index:3}
+h1.title{margin:28px 0 4px}h1{border-bottom:2px solid var(--line);padding-bottom:4px;margin-top:40px;font-size:24px}h2{margin-top:26px;font-size:19px}h3{margin-top:20px;font-size:16px}
+table{border-collapse:collapse;width:100%;margin:8px 0;font-size:13px}th,td{border:1px solid var(--line);padding:5px 7px;text-align:left;vertical-align:top;white-space:pre-wrap}
+th{background:var(--card)}pre{white-space:pre-wrap;word-break:break-word;background:var(--card);padding:10px;border-radius:6px;font-size:12px}
 .s-CRITICAL{color:var(--crit);font-weight:700}.s-HIGH{color:var(--high);font-weight:700}.s-MEDIUM{color:var(--med);font-weight:600}.s-LOW{color:var(--low)}.s-NONE{color:var(--none)}
-.kpis{display:flex;flex-wrap:wrap;gap:12px}.kpi{background:var(--card);border-radius:8px;padding:10px 14px;min-width:120px}.kpi b{display:block;font-size:22px}
+.r-Fail{color:var(--high);font-weight:700}.r-Pass{color:var(--ok);font-weight:700}.r-Not{color:var(--muted)}.r-Manual{color:var(--med)}
+.kv{display:grid;grid-template-columns:220px 1fr;gap:2px 12px;margin:8px 0}.kv div:nth-child(odd){color:var(--muted)}
+.note{border-left:4px solid var(--accent);background:var(--card);padding:8px 12px;margin:8px 0;white-space:pre-wrap}.note b{display:block}
+details.ev{background:var(--card);border-radius:6px;padding:4px 10px;margin:4px 0}details.ev pre{background:none;padding:4px 0;margin:0}
+.chart{width:100%;max-width:820px;height:auto;margin:10px 0;display:block}.chart .ct{font-weight:700;font-size:13px;fill:var(--fg)}.chart .cl,.chart .cv{font-size:11px;fill:var(--fg)}.chart .ax{stroke:var(--muted)}
 .viz{width:100%;height:auto;background:var(--card);border-radius:8px}.edge{stroke:var(--line);stroke-width:1}.node circle{fill:var(--accent)}
 .node.sev0 circle{fill:var(--crit)}.node.sev1 circle{fill:var(--high)}.node.sev2 circle{fill:var(--med)}.node.sev3 circle{fill:var(--low)}
 .node text,.leaf,.kind,.root{fill:var(--fg);font-size:11px}.kind{font-weight:700}.root{font-size:14px;font-weight:700}.branch{fill:none;stroke:var(--muted)}
 .killchain{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px}.kc{background:var(--card);border-radius:8px;padding:8px;font-size:12px}
 .kc.hot{outline:2px solid var(--high)}.kc-stage{color:var(--muted)}.kc-step{font-weight:700}.kc-n{font-size:22px;font-weight:700}.kc ul{padding-left:16px;margin:4px 0}
 .tree{background:var(--card);border-radius:8px;padding:6px 10px;margin:6px 0}.branch-name{font-weight:700}
-.muted{color:var(--muted)}@media print{.banner{position:static}details{display:block}}
+.toc{columns:2;font-size:14px}.toc a{color:var(--accent);text-decoration:none}
+.muted{color:var(--muted)}@media print{.banner{position:static}details{display:block}details>summary{list-style:none}h1{page-break-before:always}}
 """
 
 
-def write_html(data, ctx, path):
+def _cell_cls(v, opts, ci):
+    sv = str(v)
+    if opts.get("sev") == ci and sv in SEVERITY_ORDER:
+        return f" class='s-{sv}'"
+    res = opts.get("res")
+    if res is not None and (res == ci or (isinstance(res, dict) and ci in res and v)):
+        key = res[ci] if isinstance(res, dict) else sv
+        k = "Fail" if key.lower().startswith("fail") or key in ("evidence: gap",) else "Pass" if key.lower().startswith("pass") or key == "evidence: no gap observed" else \
+            "Manual" if key.lower().startswith("manual") else "Not"
+        return f" class='r-{k}'"
+    return ""
+
+
+def render_html(doc, data):
     e = html.escape
     lab = data.get("classification") or ""
     banner = f'<div class="banner">{e(lab)}</div>' if lab else ""
-    fp = data["footprint"]
-    sev = fp["findings_by_severity"]
-    CTX_PROJECT_NAME[0] = data["project"]
+    toc = "".join(f'<li><a href="#{e(b[3])}">{e(b[2])}</a></li>' for b in doc if b[0] == "h" and b[1] == 1)
     s = [f"<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
          f"<title>{e(data['project'])} - ReadOnlyEnum report</title><style>{REPORT_CSS}</style></head><body>{banner}",
-         f"<h1>{e(data['project'])}</h1><p class='muted'>ReadOnlyEnum {e(VERSION)} | generated {e(data['generated'])} | run {e(str(data['scan_id']))} | profile {e(data['profile'])}</p>"]
-    # Executive summary
-    top = data["punch_list"][:5]
-    s.append("<h2>Executive Summary</h2><div class='kpis'>" + "".join(f"<div class='kpi'><b>{v}</b>{e(k)}</div>" for k, v in
-             [("Assets", fp["assets"]), ("Critical", sev.get("CRITICAL", 0)), ("High", sev.get("HIGH", 0)), ("Medium", sev.get("MEDIUM", 0)),
-              ("Low", sev.get("LOW", 0)), ("Flags", fp["flags"]), ("Blind spots", len(data["blind_spots"]))]) + "</div>")
-    s.append(f"<p>ReadOnlyEnum discovered {fp['assets']} assets and recorded {len(data['findings'])} findings. "
-             + ("The most important issues are: " + "; ".join(f"<span class='s-{e(t['severity'])}'>{e(t['title'])}</span> ({len(t['hosts'])} assets)" for t in top) + "." if top else "No weaknesses were observed by the checks that ran.")
-             + " Findings are decision support from read-only observation; confirm them on the devices before acting.</p>")
-    # Scope and purpose
-    sc = data.get("scope") or {}
-    s.append("<h2>Scope and Purpose</h2><table>" + "".join(f"<tr><th>{e(k)}</th><td>{e(str(v))}</td></tr>" for k, v in
-             [("Targets", sc.get("targets", "")), ("Modules", sc.get("modules", "")), ("Imported files", sc.get("imports", "") or "(none)"), ("Profile", data["profile"]), ("Operator", sc.get("operator", getpass_user())),
-              ("Purpose", sc.get("purpose", "Read-only discovery, enumeration and configuration gap audit")),
-              ("Method", "Read-only identification and read requests only; no writes, control commands, logins with guessed passwords or exploits")]) + "</table>")
-    # Punch list
-    s.append("<h2>Top Findings and Mitigations (punch list)</h2><table><tr><th>#</th><th>Severity</th><th>Finding</th><th>Assets</th><th>Why it matters</th><th>Fix</th></tr>")
-    for i, t in enumerate(data["punch_list"], 1):
-        s.append(f"<tr><td>{i}</td><td class='s-{e(t['severity'])}'>{e(t['severity'])}</td><td>{e(t['title'])}{('<br><span class=muted>' + e(t['detail']) + '</span>') if t['detail'] else ''}</td>"
-                 f"<td>{e(', '.join(t['hosts']))}</td><td>{e(t['why'])}</td><td>{e(t['fix'])}</td></tr>")
-    s.append("</table>")
-    # Observations
-    s.append("<h2>Observations</h2><h3>Footprint by asset kind and 62443-4-2 component type</h3><table><tr><th>Asset kind</th><th>Count</th></tr>" +
-             "".join(f"<tr><td>{e(ASSET_KINDS.get(k, k))}</td><td>{v}</td></tr>" for k, v in sorted(fp["by_kind"].items())) + "</table><table><tr><th>Component type</th><th>Count</th></tr>" +
-             "".join(f"<tr><td>{e(k or 'Unclassified')} {e(COMPONENT_TYPES.get(k, ''))}</td><td>{v}</td></tr>" for k, v in sorted(fp["by_component_type"].items())) + "</table>")
-    s.append("<h3>Asset inventory</h3><table><tr><th>Asset</th><th>Name</th><th>MAC</th><th>Kind</th><th>Type</th><th>Zone</th><th>Identity</th><th>Services</th><th>Seen by</th></tr>")
-    for a in data["assets"]:
-        if a["host"] == "local":
-            continue
-        svc = "<br>".join(f"{e(v['transport'])}/{v['port']} {e(v['protocol'])} <span class=muted>({e(v['source'])})</span>" for v in a["services"])
-        ident = "<br>".join(f"{e(k)}: {e(str(v))}" for k, v in a.get("identity", {}).items())
-        s.append(f"<tr><td>{e(a['host'])}</td><td>{e(a.get('hostname', ''))}</td><td>{e(a.get('mac', ''))}</td><td>{e(ASSET_KINDS.get(a.get('kind') or 'unclassified', ''))}</td>"
-                 f"<td>{e(a.get('asset_type') or '')}</td><td>{e(a.get('zone') or '')}</td><td>{ident}</td><td>{svc}</td><td>{e(', '.join(a.get('sources', [])))}</td></tr>")
-    s.append("</table><h3>Network map</h3>" + svg_network(ctx) + "<h3>Asset and protocol mind map</h3>" + svg_mindmap(ctx) +
-             "<h3>SANS ICS Cyber Kill Chain view</h3>" + html_killchain(ctx) + "<h3>Attack tree per asset</h3>" + html_attack_trees(ctx))
-    if data["flags"]:
-        s.append("<h3>Traffic flags (passive analysis)</h3><table><tr><th>Level</th><th>Category</th><th>From</th><th>To</th><th>Protocol</th><th>Detail</th><th>Count</th></tr>" +
-                 "".join(f"<tr><td>{e(g['level'])}</td><td>{e(g['category'])}</td><td>{e(g['src'])}</td><td>{e(g['dst'])}</td><td>{e(g['protocol'])}</td><td>{e(g['detail'])}</td><td>{g.get('count', 1)}</td></tr>"
-                         for g in data["flags"]) + "</table>")
-    if data["files"]:
-        s.append("<h3>Files seen in transfers</h3><table><tr><th>Name</th><th>Protocol</th><th>From</th><th>To</th><th>Size</th><th>SHA-256</th></tr>" +
-                 "".join(f"<tr><td>{e(str(x.get('name')))}</td><td>{e(str(x.get('protocol')))}</td><td>{e(str(x.get('src')))}</td><td>{e(str(x.get('dst')))}</td><td>{e(str(x.get('size') or ''))}</td><td>{e(str(x.get('sha256') or ''))}</td></tr>" for x in data["files"]) + "</table>")
-    if data["blind_spots"]:
-        s.append("<h3>Blind spots</h3><table><tr><th>Asset</th><th>Gap</th><th>Detail</th></tr>" + "".join(f"<tr><td>{e(a)}</td><td>{e(b)}</td><td>{e(c)}</td></tr>" for a, b, c in data["blind_spots"]) + "</table>")
-    if data.get("drift"):
-        d = data["drift"]
-        s.append("<h3>Drift from the baseline</h3><table>" + "".join(f"<tr><th>{e(k.replace('_', ' ').title())}</th><td>{e(json.dumps(v))}</td></tr>" for k, v in d.items()) + "</table>")
-    # Findings by framework
-    sf = data["safety"]
-    s.append(f"<h2>Safety systems</h2><p>Safety-classified assets: {e(', '.join(sf['assets']) or 'none')}. Safety events from captures, configuration files and logs: "
-             f"{len(sf['flags'])}. Safety findings: {len(sf['findings'])}.</p>")
-    if sf["flags"]:
-        s.append("<table><tr><th>Level</th><th>From</th><th>To</th><th>Protocol</th><th>Event</th><th>Count</th></tr>" + "".join(
-            f"<tr><td>{e(g['level'])}</td><td>{e(g['src'])}</td><td>{e(g['dst'])}</td><td>{e(g['protocol'])}</td><td>{e(g['detail'])}</td><td>{g.get('count', 1)}</td></tr>" for g in sf["flags"]) + "</table>")
-    if sf["findings"]:
-        s.append("<table><tr><th>Severity</th><th>Asset</th><th>Finding</th><th>Evidence</th></tr>" + "".join(
-            f"<tr><td class='s-{e(x['severity'])}'>{e(x['severity'])}</td><td>{e(x['host'])}</td><td>{e(x['title'])}</td><td>{e(x['evidence'])}</td></tr>" for x in sf["findings"]) + "</table>")
-    s.append("<h2>Device configuration (from configuration reads and imported files)</h2><table><tr><th>Asset</th><th>Kind</th><th>Reported or imported configuration</th></tr>" + "".join(
-        f"<tr><td>{e(d['host'])}</td><td>{e(d['kind'])}</td><td>{'<br>'.join(e(k) + ': ' + e(v) for k, v in d['identity'].items())}</td></tr>" for d in data["device_config"]) + "</table>")
-    s.append("<h2>Findings</h2><table><tr><th>Severity</th><th>Asset</th><th>Port</th><th>Finding</th><th>Evidence</th><th>Requirements</th><th>Status</th></tr>")
-    for f in data["findings"]:
-        s.append(f"<tr><td class='s-{e(f['severity'])}'>{e(f['severity'])}</td><td>{e(f['host'])}</td><td>{f['port'] or ''}</td><td>{e(f['title'])}</td>"
-                 f"<td>{e(f['evidence'])}</td><td>{'<br>'.join(e(r) for r in f['references'])}</td><td>{e(f['status'])}</td></tr>")
-    s.append("</table>")
-    for fw, title in (("ISA/IEC 62443-3-3", "ISA/IEC 62443-3-3 system requirements"), ("ISA/IEC 62443-4-2", "ISA/IEC 62443-4-2 component requirements"),
-                      ("Top 20 Secure PLC Coding Practices", "Top 20 Secure PLC Coding Practices")):
-        s.append(f"<h2>{e(title)}: coverage</h2><table><tr><th>Requirement</th><th>Name</th><th>Status</th><th>Findings</th><th>Assets</th></tr>")
-        for r in (x for x in data["coverage"] if x["framework"] == fw):
-            cls = "s-HIGH" if r["status"] == "Not met" else "muted" if r["status"].startswith("Not tested") else ""
-            s.append(f"<tr><td>{e(r['id'])}</td><td>{e(r['name'])}</td><td class='{cls}'>{e(r['status'])}</td><td>{r['findings']}</td><td>{e(', '.join(r['hosts']))}</td></tr>")
-        s.append("</table>")
-    s.append("<h2>Laws, regulations, standards and guidance: technical evidence map</h2><p class='muted'>Each clause is classed Technical (scans, "
-             "configuration files, logs or captures can show it met or not met), Partial (technical data supports it but cannot prove it) or Procedural "
-             "(not evaluated). Clause IDs and official names only; no normative text is reproduced. The classification is ReadOnlyEnum's evidence mapping, "
-             "not an official interpretation of the source.</p><table><tr><th>Source</th><th>Type</th><th>Clauses</th><th>Technical</th><th>Partial</th>"
-             "<th>Procedural</th><th>Not met</th><th>Gap evidence</th><th>No gap observed</th><th>No evidence</th></tr>")
-    for k, v in data["framework_summary"].items():
-        s.append(f"<tr><td>{e(v['source'])}</td><td>{e(v['type'])}</td><td>{v['clauses']}</td><td>{v['Technical']}</td><td>{v['Partial']}</td><td>{v['Procedural']}</td>"
-                 f"<td class='{'s-HIGH' if v['Not met'] else ''}'>{v['Not met']}</td><td>{v['Gap evidence found']}</td><td>{v['Met / no gap observed']}</td><td>{v['No evidence']}</td></tr>")
-    s.append("</table>")
-    for k, v in data["framework_summary"].items():
-        s.append(f"<details><summary><b>{e(v['source'])}</b> - {e(v['title'])} ({v['clauses']} clauses)</summary><table><tr><th>Clause</th><th>Official name</th>"
-                 "<th>Class</th><th>Status</th><th>Findings</th><th>Assets</th></tr>")
-        for r in (x for x in data["frameworks"] if x["source_key"] == k):
-            cls = "s-HIGH" if r["status"] in ("Not met", "Gap evidence found") else "muted" if r["class"] == "Procedural" or r["status"].startswith(("Not tested", "No evidence")) else ""
-            s.append(f"<tr><td>{e(r['id'])}</td><td>{e(r['name'])}</td><td>{e(r['class'])}</td><td class='{cls}'>{e(r['status'])}</td><td>{r['findings']}</td>"
-                     f"<td>{e(', '.join(r['hosts']))}</td></tr>")
-        s.append("</table></details>")
-    if data["benchmarks"]:
-        bc = collections.Counter((b["host"], b["benchmark"], b["result"]) for b in data["benchmarks"])
-        s.append("<h2>Configuration benchmarks and DISA STIGs</h2><p class='muted'>Built-in checks give Pass or Fail; Manual = technical rule that needs configuration "
-                 "review or DISA SCAP content; Procedural = not evaluated; evidence = linked to a built-in host check (confirm the exact STIG value).</p>"
-                 "<table><tr><th>Asset</th><th>Benchmark</th><th>Result</th><th>Rules</th></tr>" +
-                 "".join(f"<tr><td>{e(h)}</td><td>{e(bm)}</td><td>{e(res)}</td><td>{n}</td></tr>" for (h, bm, res), n in sorted(bc.items())) + "</table>")
-        s.append("<details><summary>All benchmark and STIG rules</summary><table><tr><th>Benchmark</th><th>Rule</th><th>Title</th><th>Severity</th><th>Result</th><th>Asset</th><th>Evidence</th></tr>" +
-                 "".join(f"<tr><td>{e(b['benchmark'])} {e(b['benchmark_version'] or '')}</td><td>{e(b['stig_id'] or b['rule_id'])}</td><td>{e(b['title'])}</td><td>{e(b['severity'])}</td>"
-                         f"<td class='{'s-HIGH' if b['result'] in ('fail', 'evidence: gap') else ''}'>{e(b['result'])}</td><td>{e(b['host'])}</td><td>{e('; '.join(b.get('references') or []))}</td></tr>"
-                         for b in data["benchmarks"]) + "</table></details>")
-    # Appendix
-    s.append("<h2>Detailed Technical Appendix</h2>")
-    by_host = collections.defaultdict(list)
-    for r in data["results"]:
-        by_host[r["host"]].append(r)
-    for h, rs in sorted(by_host.items()):
-        s.append(f"<h3>{e(h)}</h3>")
-        for r in rs:
-            s.append(f"<details><summary>[{e(r['status'])}] {e(r['module'])}: {e(r['check'])}</summary><pre>{e(r['output'])}</pre>"
-                     + (f"<p class=muted>{e(r['notes'])}</p>" if r["notes"] else "") + (f"<pre>raw: {e(r['raw_hex'])}</pre>" if r.get("raw_hex") else "") + "</details>")
-    s.append("<h2>References</h2><ul>" + "".join(f"<li>{e(x)}</li>" for x in data["references"]) + "</ul>")
+         f"<h1 class='title'>{e(data['project'])}</h1>" + (f"<p><b>{e(data['subtitle'])}</b></p>" if data.get("subtitle") else "") +
+         f"<p class='muted'>ReadOnlyEnum {e(VERSION)} | generated {e(data['generated'])} | run {e(str(data['scan_id']))} | profile {e(data['profile'])}</p>"
+         f"<nav><ol class='toc'>{toc}</ol></nav>"]
+    for b in doc:
+        s.append(_html_block(b))
     s.append(f"{banner}</body></html>")
-    write_private(path, "".join(s))
+    return "".join(s)
 
 
-def write_markdown(data, path):
-    L = []
+def _html_block(b):
+    e = html.escape
+    k = b[0]
+    if k == "h":
+        return f"<h{b[1]}{(' id=' + chr(34) + e(b[3]) + chr(34)) if b[3] else ''}>{e(b[2])}</h{b[1]}>"
+    if k == "p":
+        return f"<p{' class=' + chr(39) + b[2] + chr(39) if b[2] else ''}>{e(b[1])}</p>"
+    if k == "kv":
+        return "<div class='kv'>" + "".join(f"<div>{e(str(a))}</div><div>{e(str(v))}</div>" for a, v in b[1]) + "</div>"
+    if k == "table":
+        cols, rows, opts = b[1], b[2], b[3]
+        if not rows:
+            return "<p class='muted'>(none)</p>"
+        return ("<table><tr>" + "".join(f"<th>{e(str(c))}</th>" for c in cols) + "</tr>" +
+                "".join("<tr>" + "".join(f"<td{_cell_cls(v, opts, ci)}>{e(str(v))}</td>" for ci, v in enumerate(r)) + "</tr>" for r in rows) + "</table>")
+    if k == "chart":
+        return svg_chart(b[1])
+    if k == "pre":
+        return f"<pre>{e(b[1])}</pre>"
+    if k == "list":
+        return "<ul>" + "".join(f"<li>{e(str(x))}</li>" for x in b[1]) + "</ul>"
+    if k == "note":
+        return f"<div class='note'><b>{e(b[1])}</b>{e(b[2])}</div>"
+    if k == "html":
+        return b[1]
+    if k == "ev":
+        return f"<details class='ev' open><summary>{e(b[1])}</summary><pre>{e(chr(10).join(b[2]))}</pre></details>"
+    return ""
+
+
+def write_html(data, ctx, path, doc=None):
+    CTX_PROJECT_NAME[0] = data["project"]
+    write_private(path, render_html(doc or build_document(data, ctx), data))
+
+
+# ── Markdown and text ───────────────────────────────────────────────────────────
+
+def _flatten(doc):
+    """HTML-only blocks are replaced by their table or list fallback."""
+    out = []
+    for b in doc:
+        out.extend(b[2] if b[0] == "html" else [b])
+    return out
+
+
+def render_markdown(doc, data):
+    md = lambda t: str(t).replace("|", "\\|").replace("\n", "<br>")
     lab = data.get("classification")
-    if lab:
-        L.append(f"**{lab}**\n")
-    L += [f"# {data['project']}", f"ReadOnlyEnum {VERSION} | generated {data['generated']} | profile {data['profile']}", "", "## Executive Summary"]
-    fp = data["footprint"]
-    L.append(f"- Assets: {fp['assets']}\n- Findings by severity: " + ", ".join(f"{k} {v}" for k, v in fp["findings_by_severity"].items()) + f"\n- Flags: {fp['flags']}\n- Blind spots: {len(data['blind_spots'])}")
-    L += ["", "## Scope and Purpose", f"Targets: {data['scope'].get('targets', '')}  ", f"Modules: {data['scope'].get('modules', '')}  ",
-          f"Imported files: {data['scope'].get('imports', '') or '(none)'}  ", "Method: read-only identification and reads", "",
-          "## Top Findings and Mitigations (punch list)", "", "| # | Severity | Finding | Assets | Fix |", "|---|---|---|---|---|"]
-    md = lambda t: str(t).replace("|", "\\|").replace("\n", " ")
-    for i, t in enumerate(data["punch_list"], 1):
-        L.append(f"| {i} | {t['severity']} | {md(t['title'])} {md(t['detail'])} | {md(', '.join(t['hosts']))} | {md(t['fix'])} |")
-    L += ["", "## Observations", "", "| Asset | Name | Kind | Type | Services |", "|---|---|---|---|---|"]
-    for a in data["assets"]:
-        if a["host"] != "local":
-            L.append(f"| {md(a['host'])} | {md(a.get('hostname', ''))} | {md(a.get('kind', ''))} | {md(a.get('asset_type', ''))} | {md('; '.join(str(v['transport']) + '/' + str(v['port']) + ' ' + v['protocol'] for v in a['services']))} |")
-    if data["flags"]:
-        L += ["", "### Traffic flags", ""] + [f"- [{g['level']}] {g['category']} {g['src']} -> {g['dst']} {g['protocol']}: {g['detail']} (x{g.get('count', 1)})" for g in data["flags"]]
-    sf = data["safety"]
-    L += ["", "## Safety systems", "", f"Safety-classified assets: {', '.join(sf['assets']) or 'none'}. Safety events: {len(sf['flags'])}. Safety findings: {len(sf['findings'])}.", ""]
-    L += [f"- [{g['level']}] {g['src']} -> {g['dst']} {g['protocol']}: {g['detail']} (x{g.get('count', 1)})" for g in sf["flags"]]
-    L += [f"- [{x['severity']}] {x['host']}: {x['title']} - {x['evidence']}" for x in sf["findings"]]
-    L += ["", "## Device configuration (from configuration reads and imported files)", ""]
-    for d in data["device_config"]:
-        L += [f"### {d['host']} ({d['kind']})"] + [f"- {k}: {v}" for k, v in d["identity"].items()] + [""]
-    L += ["", "## Findings", ""]
-    for f in data["findings"]:
-        L += [f"### [{f['severity']}] {f['title']} - {f['host']}{(':' + str(f['port'])) if f['port'] else ''}", f"Evidence: {f['evidence']}", "Requirements:"] + [f"- {r}" for r in f["references"]] + [f"Fix: {f['fix']}", ""]
-    for fw in ("ISA/IEC 62443-3-3", "ISA/IEC 62443-4-2", "Top 20 Secure PLC Coding Practices"):
-        L += [f"## {fw} coverage", "", "| Requirement | Name | Status | Findings |", "|---|---|---|---|"]
-        L += [f"| {r['id']} | {md(r['name'])} | {r['status']} | {r['findings']} |" for r in data["coverage"] if r["framework"] == fw]
-        L.append("")
-    L += ["## Laws, regulations, standards and guidance: technical evidence map", "",
-          "Technical = can be shown met or not met from technical data; Partial = supporting evidence only; Procedural = not evaluated. IDs and official names only.", "",
-          "| Source | Clauses | Technical | Partial | Procedural | Not met | Gap evidence | No gap observed | No evidence |", "|---|---|---|---|---|---|---|---|---|"]
-    L += [f"| {md(v['source'])} | {v['clauses']} | {v['Technical']} | {v['Partial']} | {v['Procedural']} | {v['Not met']} | {v['Gap evidence found']} | "
-          f"{v['Met / no gap observed']} | {v['No evidence']} |" for v in data["framework_summary"].values()]
-    L += ["", "| Source | Clause | Official name | Class | Status | Findings |", "|---|---|---|---|---|---|"]
-    L += [f"| {md(r['source'])} | {md(r['id'])} | {md(r['name'])} | {r['class']} | {r['status']} | {r['findings']} |" for r in data["frameworks"]]
-    L += ["", "## Detailed Technical Appendix", ""]
-    for r in data["results"]:
-        L += [f"### [{r['status']}] {r['host']} - {r['module']}: {r['check']}", "```", r["output"].replace("```", "'''"), "```"]
-    L += ["", "## References"] + [f"- {x}" for x in data["references"]]
+    L = [f"**{lab}**", ""] if lab else []
+    L += [f"# {data['project']}"] + ([f"**{data['subtitle']}**"] if data.get("subtitle") else []) + [f"ReadOnlyEnum {VERSION} | generated {data['generated']} | profile {data['profile']}", ""]
+    for b in _flatten(doc):
+        k = b[0]
+        if k == "h":
+            L += ["", "#" * (b[1] + 1) + " " + b[2], ""]
+        elif k == "p":
+            L += [("_" + b[1] + "_") if b[2] == "muted" else b[1], ""]
+        elif k == "kv":
+            L += [f"- **{a}:** {v}" for a, v in b[1]] + [""]
+        elif k == "table":
+            if not b[2]:
+                L += ["(none)", ""]
+                continue
+            L += ["| " + " | ".join(md(c) for c in b[1]) + " |", "|" + "---|" * len(b[1])] + ["| " + " | ".join(md(v) for v in r) + " |" for r in b[2]] + [""]
+        elif k == "chart":
+            L += ["```", text_chart(b[1]), "```", ""]
+        elif k == "pre":
+            L += ["```", b[1].replace("```", "'''"), "```", ""]
+        elif k == "list":
+            L += [f"- {x}" for x in b[1]] + [""]
+        elif k == "note":
+            L += [f"> **{b[1]}**", ">"] + [f"> {x}" for x in b[2].splitlines()] + [""]
+        elif k == "ev":
+            L += [f"**{b[1]}**", "```"] + [x.replace("```", "'''") for x in b[2]] + ["```", ""]
     if lab:
         L.append(f"\n**{lab}**")
-    write_private(path, "\n".join(L))
+    return "\n".join(L)
 
 
-def write_text(data, path):
-    L = []
+def render_text(doc, data):
     lab = data.get("classification")
+    L = [f"[{lab}]"] if lab else []
+    L += [data["project"]] + ([data["subtitle"]] if data.get("subtitle") else []) + [f"ReadOnlyEnum {VERSION} - generated {data['generated']}", ""]
+    for b in _flatten(doc):
+        k = b[0]
+        if k == "h":
+            L += ["", b[2].upper() if b[1] == 1 else b[2], ("=" if b[1] == 1 else "-") * min(100, len(b[2]))]
+        elif k == "p":
+            L += textwrap.wrap(b[1], 110) + [""]
+        elif k == "kv":
+            L += [f"  {a}: {v}" for a, v in b[1]]
+        elif k == "table":
+            for r in b[2]:
+                L.append("  " + " | ".join(f"{c}: {v}" for c, v in zip(b[1], r) if str(v) != ""))
+            L.append("")
+        elif k == "chart":
+            L += [text_chart(b[1]), ""]
+        elif k == "pre":
+            L += [b[1], ""]
+        elif k == "list":
+            L += [f"  - {x}" for x in b[1]]
+        elif k == "note":
+            L += [f"  >> {b[1]}"] + [f"  >> {x}" for x in b[2].splitlines()]
+        elif k == "ev":
+            L += [f"  {b[1]}"] + [f"    {x}" for x in b[2]]
     if lab:
         L.append(f"[{lab}]")
-    L += [f"{data['project']} - ReadOnlyEnum {VERSION}", f"Generated {data['generated']}", "", "EXECUTIVE SUMMARY", json.dumps(data["footprint"], indent=1), "", "PUNCH LIST"]
-    for i, t in enumerate(data["punch_list"], 1):
-        L.append(f"{i}. [{t['severity']}] {t['title']} {t['detail']} | assets: {', '.join(t['hosts'])}\n   Fix: {t['fix']}")
-    sf = data["safety"]
-    L += ["", "SAFETY SYSTEMS", f"Safety-classified assets: {', '.join(sf['assets']) or 'none'}. Safety events: {len(sf['flags'])}. Safety findings: {len(sf['findings'])}."]
-    L += [f"  [{g['level']}] {g['src']} -> {g['dst']} {g['protocol']}: {g['detail']} (x{g.get('count', 1)})" for g in sf["flags"]]
-    L += [f"  [{x['severity']}] {x['host']}: {x['title']} - {x['evidence']}" for x in sf["findings"]]
-    L += ["", "DEVICE CONFIGURATION (from configuration reads and imported files)"]
-    for d in data["device_config"]:
-        L += [f"{d['host']} ({d['kind']})"] + [f"  {k}: {v}" for k, v in d["identity"].items()]
-    L += ["", "FINDINGS"]
-    for f in data["findings"]:
-        L += [f"[{f['severity']}] {f['host']} {f['port'] or ''} {f['title']}", f"  Evidence: {f['evidence']}"] + [f"  {r}" for r in f["references"]]
-    L += ["", "REQUIREMENT COVERAGE"] + [f"{r['framework']} {r['id']} {r['name']}: {r['status']}" for r in data["coverage"]]
-    L += ["", "LAWS, REGULATIONS, STANDARDS AND GUIDANCE: TECHNICAL EVIDENCE MAP (IDs and official names only)"]
-    L += [f"{r['source']} {r['id']}{(' ' + r['name']) if r['name'] else ''} [{r['class']}]: {r['status']}" + (f" ({r['findings']} findings)" if r['findings'] else "")
-          for r in data["frameworks"]]
-    L += ["", "DETAILED TECHNICAL APPENDIX"]
-    for r in data["results"]:
-        L += [f"--- [{r['status']}] {r['host']} {r['module']}: {r['check']}", r["output"]]
-    if lab:
-        L.append(f"[{lab}]")
-    write_private(path, "\n".join(L))
+    return "\n".join(L)
 
 
-def write_csvs(data, base):
+def write_markdown(data, path, doc=None, ctx=None):
+    write_private(path, render_markdown(doc or build_document(data, ctx or CTX), data))
+
+
+def write_text(data, path, doc=None, ctx=None):
+    write_private(path, render_text(doc or build_document(data, ctx or CTX), data))
+
+
+# ── tables (CSV, XLSX, web export) ──────────────────────────────────────────────
+
+def _csv_safe(v):
+    """Neutralize spreadsheet formula injection from device-supplied text."""
+    s = "" if v is None else str(v)
+    return "'" + s if s[:1] in ("=", "+", "-", "@", "\t", "\r") else s
+
+
+def table_rows(data):
+    ev_join = lambda d: "\n".join(ev_text(d)) if d else ""
+    out = OrderedDict([
+        ("metrics", (["Measure", "Value"], [[k, v] for k, v in data["metrics"]["numbers"].items()] +
+                     [[f"{c['title']}: {lab}" + (f" ({s['name']})" if len(c["series"]) > 1 else ""), s["values"][i]] for c in data["metrics"]["charts"]
+                      for s in c["series"] for i, lab in enumerate(c["labels"])])),
+        ("punch_list", (["#", "Severity", "Finding", "Detail", "Assets", "Evidence (first)", "Why it matters", "Fix"],
+                        [[i, t["severity"], t["title"], t["detail"], "; ".join(t["hosts"]), t.get("evidence", ""), t["why"], t["fix"]] for i, t in enumerate(data["punch_list"], 1)])),
+        ("findings", (["Finding key", "Severity", "Title", "Asset", "Port", "Result", "Status", "Owner", "Due", "Evidence source", "File", "Lines", "Observed", "Expected",
+                       "Capture frames", "Raw result", "Technical evidence", "Requirements", "Kill chain", "Attack tree branch", "Fix", "Analyst comments"],
+                      [[f["finding_key"], f["severity"], f["title"], f["host"], f["port"], "Fail", f["status"], f.get("owner", ""), f.get("due", ""), f["evidence_source"],
+                        f["details"].get("file", ""), "\n".join(ev_lines_text(f["details"].get("lines"))), f["details"].get("observed", f["evidence"]), f["details"].get("expected", ""),
+                        "\n".join(ev_frame(x) for x in f["details"].get("frames") or []), f["details"].get("result_id", f.get("result_id", "")), "\n".join(f["evidence_text"]),
+                        "\n".join(f["references"]), "; ".join(f["kill_chain"]), f["attack_tree_branch"], f["fix"], _comments_text(f["comments"])] for f in data["findings"]])),
+        ("remediation", (["Time", "Finding key", "By", "Status", "Owner", "Due", "Note"],
+                         [[h["time"], h["finding_key"], h["author"], h["status"], h["owner"], h["due"], h["note"]] for h in data["remediation_history"]])),
+        ("requirements", (["Framework", "Requirement", "Name", "Result", "Failed on", "Passed on", "Assets tested", "Checks (finding codes)", "Analyst comments"],
+                          [[r["framework"], r["id"], r["name"], r["status"], "; ".join(r["hosts"]), "; ".join(r["pass_hosts"]), len(r["assets"]), ", ".join(r["codes"]),
+                            _comments_text(r.get("comments") or [])] for r in data["requirements"]])),
+        ("frameworks", (["Source", "Source title", "Type", "Clause", "Official name", "Class", "Result", "Failed on", "Passed on", "Assets tested", "Checks (finding codes)", "Analyst comments"],
+                        [[r["source"], r.get("source_title", ""), r.get("type", ""), r["id"], r["name"], r["class"], r["status"], "; ".join(r["hosts"]), "; ".join(r["pass_hosts"]),
+                          len(r["assets"]), ", ".join(r["codes"]), _comments_text(r.get("comments") or [])] for r in data["frameworks"]])),
+        ("stig", (["STIG or benchmark", "Version", "Rule ID", "STIG ID", "Title", "Severity", "Asset", "Result", "NIST SP 800-53 (DISA CCI)", "Detail", "File", "Lines", "Technical evidence"],
+                  [[r["source"], r.get("source_title", ""), r.get("rule_id", ""), r["id"], r["name"], r.get("severity", ""), h, x["result"], ", ".join(r.get("controls") or []),
+                    x["detail"], (x["evidence"] or {}).get("file", ""), "\n".join(ev_lines_text((x["evidence"] or {}).get("lines"))), ev_join(x["evidence"])]
+                   for r in data["stig"] for h, x in r["assets"].items()])),
+        ("crossmap", (["Technical check", "Code", "Severity", "Result", "Failed on", "Passed on", "Evidence sources"] + ["Maps to (source)", "Requirement IDs"],
+                      [[r["title"], r["code"], r["severity"], r["result"], "; ".join(r["fail_hosts"]), "; ".join(r["pass_hosts"]), ", ".join(r["sources"]), k, ", ".join(v)]
+                       for r in data["crossmap"] for k, v in (r["maps"].items() or [("", [])])])),
+        ("matrix", (["Source", "Requirement", "Name", "Class", "Asset", "Result", "Check", "Evidence source", "Evidence", "Finding keys", "Raw result"],
+                    [[m["source"], m["id"], m["name"], m["class"], m["asset"], m["result"], m.get("check", ""), m.get("evidence_source", ""), m.get("evidence", ""),
+                      m.get("finding_keys", ""), m.get("result_id", "")] for m in data["matrix"]])),
+        ("checks", (["Asset", "Check", "Code", "Result", "Evidence sources", "Technical evidence", "Finding keys"],
+                    [[c["host"], c["title"], c["code"], c["result"], ", ".join(c["sources"]), "\n\n".join(ev_join(x) for x in c["evidence"]), ", ".join(c["finding_keys"])]
+                     for c in data["checks"]])),
+        ("assets", (["Asset", "Name", "MAC", "Kind", "Component type", "Classification source", "Zone", "Identity", "Services", "Sources"],
+                    [[a["host"], a.get("hostname", ""), a.get("mac", ""), a.get("kind", ""), a.get("asset_type", ""), a.get("classification_source", ""), a.get("zone", ""),
+                      json.dumps(a.get("identity", {})), "; ".join(f"{v['transport']}/{v['port']} {v['protocol']} ({v['source']})" for v in a["services"]),
+                      ", ".join(a.get("sources", []))] for a in data["assets"] if a["host"] != "local"])),
+        ("device_config", (["Asset", "Kind", "Field", "Value"], [[d["host"], d["kind"], k, v] for d in data["device_config"] for k, v in d["identity"].items()])),
+        ("flags", (["Level", "Category", "From", "To", "Protocol", "Detail", "Count", "Time", "Evidence"],
+                   [[g["level"], g["category"], g["src"], g["dst"], g["protocol"], g["detail"], g.get("count", 1), g.get("time", ""), ev_join(g.get("evidence"))] for g in data["flags"]])),
+        ("comments", (["Time", "Target", "ID", "By", "Comment"], [[c["time"], c["target_type"], c["target_id"], c["author"], c["text"]] for c in data["comments"]])),
+        ("results", (["Result ID", "Asset", "Module", "Check", "Status", "Port", "Protocol", "Output", "Notes", "Findings", "Time"],
+                     [[r["result_id"], r["host"], r["module"], r["check"], r["status"], r["port"], r["protocol"], r["output"], r["notes"], ", ".join(r["finding_codes"]), r["timestamp"]]
+                      for r in data["results"]])),
+    ])
+    # older names kept for the web export and scripts that read them
+    out["coverage"] = out["requirements"]
+    out["benchmarks"] = out["stig"]
+    out["tracker"] = (["Requirement ID", "Requirement name", "Asset", "Component type", "Result", "Evidence", "Finding", "Severity", "Remediation", "Owner", "Due"],
+                      [[m["id"], m["name"], m["asset"], next((a.get("asset_type", "") for a in data["assets"] if a["host"] == m["asset"]), ""), m["result"], m.get("evidence", ""),
+                        m.get("check", ""), "", "", "", ""] for m in data["matrix"] if m["asset"]])
+    return out
+
+
+def selected_tables(data, rcfg):
+    t = table_rows(data)
+    names = [n for n in (rcfg.get("tables") or list(DATA_TABLES)) if n in t]
+    return OrderedDict((n, t[n]) for n in names)
+
+
+def write_csvs(data, base, rcfg=None):
     paths = []
-    sheets = table_rows(data)
-    for name, (cols, rows) in sheets.items():
+    for name, (cols, rows) in selected_tables(data, report_config(rcfg or data.get("report"))).items():
         p = f"{base}_{name}.csv"
         buf = io.StringIO()
         w = csv.writer(buf)
@@ -26607,84 +28807,307 @@ def write_csvs(data, base):
     return paths
 
 
-def _csv_safe(v):
-    """Neutralize spreadsheet formula injection from device-supplied text."""
-    s = "" if v is None else str(v)
-    return "'" + s if s[:1] in ("=", "+", "-", "@", "\t", "\r") else s
+def render_json(data, rcfg=None):
+    rcfg = report_config(rcfg or data.get("report"))
+    keep = set(rcfg.get("json_parts") or JSON_PARTS) | {"tool", "project", "subtitle", "generated", "scan_id", "profile", "classification", "scope", "footprint", "references"}
+    return json.dumps({k: v for k, v in data.items() if k in keep}, indent=1, default=_jsonable)
 
 
-def table_rows(data):
-    return OrderedDict([
-        ("punch_list", (["#", "Severity", "Finding", "Detail", "Assets", "Why it matters", "Fix"],
-                        [[i, t["severity"], t["title"], t["detail"], "; ".join(t["hosts"]), t["why"], t["fix"]] for i, t in enumerate(data["punch_list"], 1)])),
-        ("findings", (["Finding key", "Severity", "Title", "Asset", "Port", "Module", "Check", "Evidence", "Requirements", "Kill chain", "Attack tree branch", "Status", "Fix"],
-                      [[finding_key(f), f["severity"], f["title"], f["host"], f["port"], f["module"], f["check"], f["evidence"], "\n".join(f["references"]),
-                        "; ".join(f["kill_chain"]), f["attack_tree_branch"], f["status"], f["fix"]] for f in data["findings"]])),
-        ("assets", (["Asset", "Name", "MAC", "Kind", "Component type", "Classification source", "Zone", "Identity", "Services", "Sources"],
-                    [[a["host"], a.get("hostname", ""), a.get("mac", ""), a.get("kind", ""), a.get("asset_type", ""), a.get("classification_source", ""), a.get("zone", ""),
-                      json.dumps(a.get("identity", {})), "; ".join(f"{v['transport']}/{v['port']} {v['protocol']} ({v['source']})" for v in a["services"]),
-                      ", ".join(a.get("sources", []))] for a in data["assets"] if a["host"] != "local"])),
-        ("coverage", (["Framework", "Requirement", "Name", "Status", "Findings", "Assets"],
-                      [[r["framework"], r["id"], r["name"], r["status"], r["findings"], "; ".join(r["hosts"])] for r in data["coverage"]])),
-        ("device_config", (["Asset", "Kind", "Field", "Value"], [[d["host"], d["kind"], k, v] for d in data["device_config"] for k, v in d["identity"].items()])),
-        ("frameworks", (["Source", "Source title", "Type", "Clause", "Official name", "Class", "Status", "Findings", "Assets", "Evidence checks (finding codes)"],
-                        [[r["source"], r["source_title"], r["type"], r["id"], r["name"], r["class"], r["status"], r["findings"], "; ".join(r["hosts"]),
-                          ", ".join(r["codes"])] for r in data["frameworks"]])),
-        ("tracker", (["Requirement ID", "Requirement name", "Asset", "Component type", "Result", "Evidence", "Finding", "Severity", "Remediation", "Owner", "Due"],
-                     [[ref.split(" ", 2)[1] + " " + ref.split(" ", 3)[2] if ref.startswith("ISA/IEC") else ref, "", f["host"], f.get("asset_type", ""), "Fail", f["evidence"], f["title"],
-                       f["severity"], f["fix"], f.get("owner", ""), f.get("due", "")] for f in data["findings"] for ref in f["references"]])),
-        ("flags", (["Level", "Category", "From", "To", "Protocol", "Detail", "Count", "Time"],
-                   [[g["level"], g["category"], g["src"], g["dst"], g["protocol"], g["detail"], g.get("count", 1), g.get("time", "")] for g in data["flags"]])),
-        ("benchmarks", (["Benchmark", "Version", "Profile", "Rule", "STIG ID", "Title", "Severity", "Result", "Identifiers", "Asset", "Evidence"],
-                        [[b["benchmark"], b["benchmark_version"], b["profile"], b["rule_id"], b["stig_id"], b["title"], b["severity"], b["result"], "; ".join(b["idents"]), b["host"],
-                          "; ".join(b.get("references") or [])] for b in data["benchmarks"]])),
-        ("results", (["Result ID", "Asset", "Module", "Check", "Status", "Port", "Protocol", "Output", "Notes", "Findings", "Time"],
-                     [[r["result_id"], r["host"], r["module"], r["check"], r["status"], r["port"], r["protocol"], r["output"], r["notes"], ", ".join(r["finding_codes"]), r["timestamp"]] for r in data["results"]])),
-    ])
+# ===============================================================================
+# SECTION 18B: PDF, WORD (DOCX) AND EXCEL (XLSX) WRITERS, PREVIEWS, EXPORT
+#   PDF: page layout with wrapped text, real tables (header repeated on each page)
+#   and vector charts. DOCX: styles, tables, header/footer with the label and page
+#   numbers, native Word charts. XLSX: formatted sheets (bold header, filters,
+#   frozen header row, column widths) and a Metrics sheet with native Excel charts.
+#   Previews render the files exactly as built: PDF pages from the same layout,
+#   DOCX and XLSX read back from the generated package.
+# ===============================================================================
+
+PAGE_SIZES = {"Letter": (612, 792), "A4": (595, 842)}
+_HELV_W = {c: 0.278 for c in " .,:;'!|il"}
+_HELV_W.update({c: 0.333 for c in "()-[]rtf/\\\"`"})
+_HELV_W.update({c: 0.722 for c in "MWmw@%"})
+_HELV_W.update({c: 0.667 for c in "ABCDEGHKNOQRSUVXYZ&"})
 
 
-def write_xlsx(data, path):
-    """Minimal Office Open XML workbook (inline strings), no third-party library."""
-    sheets = table_rows(data)
-    def col(n):
-        s = ""
-        while n:
-            n, r = divmod(n - 1, 26)
-            s = chr(65 + r) + s
-        return s
-    def cell(ref, v):
-        if isinstance(v, (int, float)) and not isinstance(v, bool):
-            return f'<c r="{ref}"><v>{v}</v></c>'
-        t = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", "" if v is None else str(v))
-        return f'<c r="{ref}" t="inlineStr"><is><t xml:space="preserve">{html.escape(t, quote=False)}</t></is></c>'
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        names = list(sheets)
-        z.writestr("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
-                   '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
-                   '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
-                   "".join(f'<Override PartName="/xl/worksheets/sheet{i}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' for i in range(1, len(names) + 1)) + "</Types>")
-        z.writestr("_rels/.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-                   '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>')
-        z.writestr("xl/workbook.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
-                   'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' +
-                   "".join(f'<sheet name="{n[:31]}" sheetId="{i}" r:id="rId{i}"/>' for i, n in enumerate(names, 1)) + "</sheets></workbook>")
-        z.writestr("xl/_rels/workbook.xml.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
-                   "".join(f'<Relationship Id="rId{i}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet{i}.xml"/>' for i in range(1, len(names) + 1)) + "</Relationships>")
-        for i, n in enumerate(names, 1):
-            cols, rows = sheets[n]
-            xml = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>']
-            out_rows = []
-            for row in [cols] + rows:
-                # Excel holds at most 32,767 characters per cell: longer values continue on the next rows (nothing is dropped)
-                chunks = [[str(v)[i:i + 32000] for i in range(0, max(1, len(str(v))), 32000)] if isinstance(v, str) and len(v) > 32000 else [v] for v in row]
-                for k in range(max(len(c) for c in chunks)):
-                    out_rows.append([c[k] if k < len(c) else ("(continued)" if k else "") for c in chunks] if k else [c[0] for c in chunks])
-            for ri, row in enumerate(out_rows, 1):
-                xml.append(f'<row r="{ri}">' + "".join(cell(f"{col(ci)}{ri}", v) for ci, v in enumerate(row, 1)) + "</row>")
-            xml.append("</sheetData></worksheet>")
-            z.writestr(f"xl/worksheets/sheet{i}.xml", "".join(xml))
-    write_private(path, buf.getvalue(), "wb")
+def _tw(s, size, font="F1"):
+    """Text width in points (Helvetica approximated per character; Courier exact)."""
+    if font == "F3":
+        return len(s) * 0.6 * size
+    return sum(_HELV_W.get(c, 0.556) for c in s) * size * (1.05 if font == "F2" else 1.0)
+
+
+def _wrap(text, width, size, font="F1"):
+    out = []
+    for para in str(text).split("\n"):
+        line = ""
+        for word in re.split(r"(\s+)", para):
+            if not word:
+                continue
+            cand = line + word
+            if _tw(cand, size, font) <= width:
+                line = cand
+                continue
+            if line.strip():
+                out.append(line.rstrip())
+            line = word.lstrip() if word.isspace() else word
+            while _tw(line, size, font) > width and len(line) > 1:
+                cut = max(1, int(len(line) * width / max(1, _tw(line, size, font))))
+                while cut > 1 and _tw(line[:cut], size, font) > width:
+                    cut -= 1
+                out.append(line[:cut])
+                line = line[cut:]
+        out.append(line.rstrip())
+    return out or [""]
+
+
+def _hex_rgb(h):
+    h = h.lstrip("#")
+    return tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+
+
+class PdfLayout:
+    """Lays out document blocks on pages as drawing operations; the same operations become the PDF and the SVG page previews."""
+
+    def __init__(self, page="Letter", orientation="portrait", label="", project=""):
+        w, h = PAGE_SIZES.get(page, PAGE_SIZES["Letter"])
+        self.W, self.H = (h, w) if orientation == "landscape" else (w, h)
+        self.M = 40
+        self.label, self.project = label, project
+        self.pages = []
+        self.new_page()
+
+    def new_page(self):
+        self.ops = []
+        self.pages.append(self.ops)
+        self.y = self.H - self.M - (14 if self.label else 0)
+
+    def need(self, h):
+        if self.y - h < self.M + 14:
+            self.new_page()
+
+    def text(self, x, y, s, size=9, font="F1", color="#1a1d23"):
+        self.ops.append(("text", x, y, font, size, s, color))
+
+    def rect(self, x, y, w, h, fill=None, stroke=None):
+        self.ops.append(("rect", x, y, w, h, fill, stroke))
+
+    def line(self, x1, y1, x2, y2, color="#999999", width=0.5):
+        self.ops.append(("line", x1, y1, x2, y2, color, width))
+
+    def para(self, t, size=9, font="F1", color="#1a1d23", indent=0, gap=3, fill=None):
+        width = self.W - 2 * self.M - indent - (8 if fill else 0)
+        for ln in _wrap(t, width, size, font):
+            self.need(size + 3)
+            if fill:
+                self.rect(self.M + indent, self.y - 3, self.W - 2 * self.M - indent, size + 3, fill=fill)
+            self.text(self.M + indent + (4 if fill else 0), self.y - size + 1, ln, size, font, color)
+            self.y -= size + 3
+        self.y -= gap
+
+    def table(self, cols, rows, opts=None, size=7.5):
+        opts = opts or {}
+        avail = self.W - 2 * self.M
+        n = len(cols)
+        nat = [max([_tw(str(c), size, "F2")] + [min(_tw(str(r[i]) if i < len(r) else "", size), 400) for r in rows[:200]]) + 8 for i, c in enumerate(cols)]
+        minw = [min(nat[i], max(36, _tw(max(str(cols[i]).split() or [""], key=len), size, "F2") + 8)) for i in range(n)]
+        if sum(nat) <= avail:
+            widths = [w * avail / sum(nat) for w in nat]
+        else:
+            extra = avail - sum(minw)
+            grow = [max(0, nat[i] - minw[i]) for i in range(n)]
+            widths = [minw[i] + (extra * grow[i] / sum(grow) if sum(grow) and extra > 0 else 0) for i in range(n)]
+            if extra < 0:
+                widths = [avail / n] * n
+        lead = size + 2
+
+        def draw_row(cells, header=False):
+            wrapped = [_wrap(str(v), widths[i] - 6, size, "F2" if header else "F1") for i, v in enumerate(cells)]
+            while wrapped:
+                avail_h = self.y - self.M - 14
+                lines = max(len(w) for w in wrapped)
+                fit = int((avail_h - 4) // lead)
+                if not header and (fit < 1 or (lines > fit and fit < 3)):
+                    self.new_page()
+                    draw_hdr()
+                    continue
+                fit = max(1, fit)
+                take = min(lines, fit)
+                h = take * lead + 4
+                x = self.M
+                if header:
+                    self.rect(self.M, self.y - h, avail, h, fill="#e8ecf2")
+                for i, wl in enumerate(wrapped):
+                    color = "#1a1d23"
+                    v = str(cells[i])
+                    if opts.get("sev") == i and v in SEV_COLORS:
+                        color = SEV_COLORS[v]
+                    res = opts.get("res")
+                    if not header and res is not None and (res == i or (isinstance(res, dict) and i in res and v not in ("0", ""))):
+                        key = res[i] if isinstance(res, dict) else v
+                        color = RESULT_COLORS["Fail"] if key.lower().startswith("fail") or key == "evidence: gap" else RESULT_COLORS["Pass"] if key.lower().startswith("pass") else color
+                    for li, t in enumerate(wl[:take]):
+                        self.text(x + 3, self.y - 2 - (li + 1) * lead + 2, t, size, "F2" if header or color != "#1a1d23" else "F1", color)
+                    self.line(x, self.y, x, self.y - h, "#b8bfca")
+                    x += widths[i]
+                self.line(x, self.y, x, self.y - h, "#b8bfca")
+                self.line(self.M, self.y, self.M + avail, self.y, "#b8bfca")
+                self.line(self.M, self.y - h, self.M + avail, self.y - h, "#b8bfca")
+                self.y -= h
+                wrapped = [w[take:] for w in wrapped]
+                if not any(wrapped):
+                    break
+                self.new_page()
+                draw_hdr()
+
+        def draw_hdr():
+            hdr_lines = max(len(_wrap(str(c), widths[i] - 6, size, "F2")) for i, c in enumerate(cols))
+            self.need(hdr_lines * lead + 4 + lead + 4)
+            draw_row(cols, True)
+
+        if not rows:
+            self.para("(none)", 9, "F1", "#5b6270")
+            return
+        draw_hdr()
+        for r in rows:
+            draw_row(list(r) + [""] * (n - len(r)))
+        self.y -= 6
+
+    def chart(self, spec):
+        kind = spec["type"]
+        labels, series = spec["labels"], spec["series"]
+        cols = _series_colors(spec)
+        pc = spec.get("colors")
+        stacked = kind in ("stacked", "hstacked")
+        horiz = kind in ("hbar", "hstacked")
+        totals = [sum(s["values"][i] for s in series) if stacked else max(s["values"][i] for s in series) for i in range(len(labels))]
+        vmax = max(totals + [1])
+        avail = self.W - 2 * self.M
+        legend = len(series) > 1
+        if horiz:
+            bh, gap = 10, 5
+            h = 22 + len(labels) * (bh + gap) + (16 if legend else 0)
+        else:
+            h = 190 + (16 if legend else 0)
+        self.need(h + 10)
+        top = self.y
+        self.text(self.M, top - 10, spec["title"], 9.5, "F2")
+        if horiz:
+            lw = min(200, max(60, max(_tw(str(l), 7) for l in labels) + 8))
+            plot = avail - lw - 40
+            for i, lab in enumerate(labels):
+                y = top - 22 - i * (bh + gap)
+                t = str(lab)
+                self.text(self.M + lw - 4 - _tw(t, 7), y - bh + 2, t, 7)
+                x = self.M + lw
+                for j, s in enumerate(series):
+                    if not stacked and j:
+                        continue
+                    w = plot * s["values"][i] / vmax
+                    if w > 0:
+                        self.rect(x, y - bh, w, bh, fill=pc[i] if pc and len(series) == 1 else cols[j])
+                        x += w
+                self.text(x + 3, y - bh + 2, str(totals[i]), 7)
+        elif kind == "line":
+            left, ph, pw = self.M + 30, 130, avail - 50
+            base = top - 20 - ph
+            self.line(left, base, left + pw, base, "#5b6270", 0.7)
+            nmax = max([v for s in series for v in s["values"]] + [1])
+            nn = max(1, len(labels) - 1)
+            for j, s in enumerate(series):
+                pts = [(left + pw * i / nn, base + ph * v / nmax) for i, v in enumerate(s["values"])]
+                self.ops.append(("poly", pts, cols[j], 1.5))
+            for i, lab in enumerate(labels):
+                self.text(left + pw * i / nn - _tw(str(lab), 7) / 2, base - 10, str(lab), 7)
+            self.text(left - 4 - _tw(str(nmax), 7), base + ph - 4, str(nmax), 7)
+        else:
+            left, ph = self.M + 10, 120
+            base = top - 24 - ph
+            n = len(labels)
+            slot = (avail - 20) / max(1, n)
+            bw = max(6, min(40, slot * 0.6))
+            self.line(left, base, left + avail - 20, base, "#5b6270", 0.7)
+            for i, lab in enumerate(labels):
+                x = left + i * slot + (slot - bw) / 2
+                y = base
+                for j, s in enumerate(series):
+                    if not stacked and j:
+                        continue
+                    hh = ph * s["values"][i] / vmax
+                    if hh > 0:
+                        self.rect(x, y, bw, hh, fill=pc[i] if pc and len(series) == 1 else cols[j])
+                        y += hh
+                self.text(x + bw / 2 - _tw(str(totals[i]), 7) / 2, y + 3, str(totals[i]), 7)
+                t = str(lab)
+                tl = _wrap(t, slot - 2, 6.5)
+                for li, tt in enumerate(tl[:3]):
+                    self.text(x + bw / 2 - _tw(tt, 6.5) / 2, base - 9 - li * 8, tt, 6.5)
+        if legend:
+            x = self.M
+            ly = top - h + 6
+            for j, s in enumerate(series):
+                self.rect(x, ly, 8, 8, fill=cols[j])
+                self.text(x + 11, ly + 1, s["name"], 7)
+                x += 22 + _tw(s["name"], 7)
+        self.y = top - h - 8
+
+    def finish(self):
+        n = len(self.pages)
+        for i, ops in enumerate(self.pages, 1):
+            if self.label:
+                for yy in (self.H - 24, 14):
+                    self.text_on(ops, self.W / 2 - _tw(self.label, 8.5, "F2") / 2, yy, self.label, 8.5, "F2", "#1f5fae")
+            self.text_on(ops, self.M, 14 if not self.label else 26, self.project[:80], 7, "F1", "#5b6270")
+            pg = f"Page {i} of {n}"
+            self.text_on(ops, self.W - self.M - _tw(pg, 7), 14 if not self.label else 26, pg, 7, "F1", "#5b6270")
+        return self.pages
+
+    @staticmethod
+    def text_on(ops, x, y, s, size, font, color):
+        ops.append(("text", x, y, font, size, s, color))
+
+
+def layout_pdf(doc, data, rcfg):
+    L = PdfLayout(rcfg.get("page_size", "Letter"), rcfg.get("orientation", "portrait"), data.get("classification") or "", data["project"])
+    L.para(data["project"], 20, "F2", gap=4)
+    if data.get("subtitle"):
+        L.para(data["subtitle"], 12, "F2")
+    L.para(f"ReadOnlyEnum {VERSION} | generated {data['generated']} | profile {data['profile']}", 8.5, "F1", "#5b6270", gap=10)
+    toc = [b[2] for b in doc if b[0] == "h" and b[1] == 1]
+    L.para("Contents", 12, "F2")
+    for i, t in enumerate(toc, 1):
+        L.para(f"{i}. {t}", 9, gap=0)
+    for b in _flatten(doc):
+        k = b[0]
+        if k == "h":
+            size = {1: 15, 2: 12, 3: 10}.get(b[1], 10)
+            if b[1] == 1:
+                L.new_page()
+            else:
+                L.need(size + 30)
+            L.y -= 4
+            L.para(b[2], size, "F2", "#1f5fae" if b[1] == 1 else "#1a1d23")
+        elif k == "p":
+            L.para(b[1], 9, "F1", "#5b6270" if b[2] == "muted" else "#1a1d23")
+        elif k == "kv":
+            L.table(["Item", "Value"], [[a, v] for a, v in b[1]], {}, 8)
+        elif k == "table":
+            L.table(b[1], b[2], b[3])
+        elif k == "chart":
+            L.chart(b[1])
+        elif k == "pre":
+            L.para(b[1], 7, "F3", fill="#f1f3f6")
+        elif k == "list":
+            for x in b[1]:
+                L.para("• " + str(x), 8.5, gap=0)
+            L.y -= 3
+        elif k == "note":
+            L.para(b[1], 9, "F2", "#1f5fae", gap=0)
+            L.para(b[2], 9, "F1", fill="#eef3fb")
+        elif k == "ev":
+            L.para(b[1], 8.5, "F2", gap=0)
+            L.para("\n".join(b[2]), 7, "F3", fill="#f1f3f6")
+    return L.finish(), L.W, L.H
 
 
 def _pdf_text(s):
@@ -26692,96 +29115,35 @@ def _pdf_text(s):
     return s.encode("cp1252", "replace").decode("latin-1")
 
 
-def write_pdf(data, path):
-    """Multi-page text PDF (Helvetica, wrapped lines - nothing is cut off)."""
-    lines = []
-    lab = data.get("classification") or ""
-    def add(t, size=9, bold=False):
-        width = int(95 * 9 / size)
-        for para in str(t).split("\n"):
-            for w in (textwrap.wrap(para, width, break_long_words=True, replace_whitespace=False) or [""]):
-                lines.append((w, size, bold))
-    add(data["project"], 16, True)
-    add(f"ReadOnlyEnum {VERSION} | generated {data['generated']} | profile {data['profile']}")
-    add("")
-    add("Executive Summary", 13, True)
-    fp = data["footprint"]
-    add(f"Assets: {fp['assets']} | " + " | ".join(f"{k}: {v}" for k, v in fp["findings_by_severity"].items()) + f" | Flags: {fp['flags']} | Blind spots: {len(data['blind_spots'])}")
-    add("")
-    add("Top Findings and Mitigations (punch list)", 13, True)
-    for i, t in enumerate(data["punch_list"], 1):
-        add(f"{i}. [{t['severity']}] {t['title']} {t['detail']}", 9, True)
-        add(f"   Assets: {', '.join(t['hosts'])}")
-        add(f"   Why it matters: {t['why']}")
-        add(f"   Fix: {t['fix']}")
-    add("")
-    sf = data["safety"]
-    add("Safety systems", 13, True)
-    add(f"Safety-classified assets: {', '.join(sf['assets']) or 'none'}. Safety events: {len(sf['flags'])}. Safety findings: {len(sf['findings'])}.")
-    for g in sf["flags"]:
-        add(f"[{g['level']}] {g['src']} -> {g['dst']} {g['protocol']}: {g['detail']} (x{g.get('count', 1)})")
-    for x in sf["findings"]:
-        add(f"[{x['severity']}] {x['host']}: {x['title']} - {x['evidence']}")
-    add("")
-    add("Device configuration (from configuration reads and imported files)", 13, True)
-    for d in data["device_config"]:
-        add(f"{d['host']} ({d['kind']})", 9, True)
-        for k, v in d["identity"].items():
-            add(f"  {k}: {v}")
-    add("")
-    add("Findings", 13, True)
-    for f in data["findings"]:
-        add(f"[{f['severity']}] {f['host']}{(':' + str(f['port'])) if f['port'] else ''} {f['title']}", 9, True)
-        add(f"Evidence: {f['evidence']}")
-        for r in f["references"]:
-            add(f"  {r}")
-    for fw in ("ISA/IEC 62443-3-3", "ISA/IEC 62443-4-2", "Top 20 Secure PLC Coding Practices"):
-        add("")
-        add(f"{fw} coverage", 13, True)
-        for r in (x for x in data["coverage"] if x["framework"] == fw):
-            add(f"{r['id']} {r['name']}: {r['status']}")
-    add("")
-    add("Laws, regulations, standards and guidance: technical evidence map", 13, True)
-    add("Technical = can be shown met or not met from technical data; Partial = supporting evidence only; Procedural = not evaluated. "
-        "Clause IDs and official names only; ReadOnlyEnum's evidence mapping, not an official interpretation.")
-    for k, v in data["framework_summary"].items():
-        add("")
-        add(f"{v['source']} - {v['title']}", 10, True)
-        add(f"{v['clauses']} clauses: {v['Technical']} Technical, {v['Partial']} Partial, {v['Procedural']} Procedural | Not met {v['Not met']}, "
-            f"gap evidence {v['Gap evidence found']}, no gap observed {v['Met / no gap observed']}, no evidence {v['No evidence']}")
-        for r in (x for x in data["frameworks"] if x["source_key"] == k):
-            add(f"{r['id']}{(' ' + r['name']) if r['name'] else ''} [{r['class']}]: {r['status']}" + (f" ({r['findings']} findings)" if r["findings"] else ""))
-    add("")
-    add("Detailed Technical Appendix", 13, True)
-    for r in data["results"]:
-        add(f"[{r['status']}] {r['host']} - {r['module']}: {r['check']}", 9, True)
-        add(r["output"], 8)
-    add("")
-    add("References", 13, True)
-    for x in data["references"]:
-        add(x)
-    pages, cur, y = [], [], 780
-    for t, size, bold in lines:
-        if y < 50:
-            pages.append(cur)
-            cur, y = [], 780
-        cur.append((t, size, bold, y))
-        y -= size + 4
-    pages.append(cur)
-    objs = ["<< /Type /Catalog /Pages 2 0 R >>", None, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
-            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"]
+def pdf_bytes(pages, W, H):
+    objs = ["<< /Type /Catalog /Pages 2 0 R >>", None,
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>"]
     kids = []
-    for pi, pg in enumerate(pages, 1):
-        content = []
-        if lab:
-            content.append(f"BT /F2 9 Tf 270 815 Td ({_pdf_text(lab)}) Tj ET BT /F2 9 Tf 270 20 Td ({_pdf_text(lab)}) Tj ET")
-        content.append(f"BT /F1 8 Tf 520 20 Td (Page {pi} of {len(pages)}) Tj ET")
-        for t, size, bold, yy in pg:
-            content.append(f"BT /{'F2' if bold else 'F1'} {size} Tf 40 {yy} Td ({_pdf_text(t)}) Tj ET")
-        stream = "\n".join(content).encode("latin-1", "replace")
+    for ops in pages:
+        c = []
+        for op in ops:
+            if op[0] == "rect":
+                _, x, y, w, h, fill, stroke = op
+                if fill:
+                    c.append("%.3f %.3f %.3f rg %.2f %.2f %.2f %.2f re f" % (*_hex_rgb(fill), x, y, w, h))
+                if stroke:
+                    c.append("%.3f %.3f %.3f RG %.2f %.2f %.2f %.2f re S" % (*_hex_rgb(stroke), x, y, w, h))
+            elif op[0] == "line":
+                _, x1, y1, x2, y2, color, width = op
+                c.append("%.3f %.3f %.3f RG %.2f w %.2f %.2f m %.2f %.2f l S" % (*_hex_rgb(color), width, x1, y1, x2, y2))
+            elif op[0] == "poly":
+                _, pts, color, width = op
+                if pts:
+                    c.append("%.3f %.3f %.3f RG %.2f w " % (*_hex_rgb(color), width) + " ".join(("%.2f %.2f " % p) + ("m" if i == 0 else "l") for i, p in enumerate(pts)) + " S")
+            elif op[0] == "text":
+                _, x, y, font, size, s, color = op
+                c.append("%.3f %.3f %.3f rg BT /%s %.1f Tf %.2f %.2f Td (%s) Tj ET" % (*_hex_rgb(color), font, size, x, y, _pdf_text(s)))
+        stream = "\n".join(c).encode("latin-1", "replace")
         objs.append(f"<< /Length {len(stream)} >>\nstream\n".encode("latin-1") + stream + b"\nendstream")
         cidx = len(objs)
-        objs.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents {cidx} 0 R >>")
+        objs.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {W} {H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents {cidx} 0 R >>")
         kids.append(len(objs))
     objs[1] = f"<< /Type /Pages /Kids [{' '.join(f'{k} 0 R' for k in kids)}] /Count {len(kids)} >>"
     out, offsets = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n"), []
@@ -26791,125 +29153,633 @@ def write_pdf(data, path):
     xref = len(out)
     out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode() + "".join(f"{o:010d} 00000 n \n" for o in offsets).encode()
     out += f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
-    write_private(path, bytes(out), "wb")
+    return bytes(out)
 
 
-def write_docx(data, path):
-    """Minimal WordprocessingML document with headings, paragraphs and tables."""
+def pdf_pages_svg(pages, W, H):
+    """Preview: each PDF page as SVG from the same drawing operations."""
+    out = []
+    fam = {"F1": "Helvetica,Arial,sans-serif", "F2": "Helvetica,Arial,sans-serif", "F3": "Courier New,Courier,monospace"}
+    for ops in pages:
+        s = [f'<svg viewBox="0 0 {W} {H}" class="pdfpage" xmlns="http://www.w3.org/2000/svg"><rect width="{W}" height="{H}" fill="#fff"/>']
+        for op in ops:
+            if op[0] == "rect":
+                _, x, y, w, h, fill, stroke = op
+                s.append(f'<rect x="{x:.1f}" y="{H - y - h:.1f}" width="{w:.1f}" height="{h:.1f}" fill="{fill or "none"}" stroke="{stroke or "none"}"/>')
+            elif op[0] == "line":
+                _, x1, y1, x2, y2, color, width = op
+                s.append(f'<line x1="{x1:.1f}" y1="{H - y1:.1f}" x2="{x2:.1f}" y2="{H - y2:.1f}" stroke="{color}" stroke-width="{width}"/>')
+            elif op[0] == "poly":
+                _, pts, color, width = op
+                s.append(f'<polyline points="{" ".join(f"{x:.1f},{H - y:.1f}" for x, y in pts)}" fill="none" stroke="{color}" stroke-width="{width}"/>')
+            elif op[0] == "text":
+                _, x, y, font, size, t, color = op
+                s.append(f'<text x="{x:.1f}" y="{H - y:.1f}" font-family="{fam[font]}" font-size="{size}" fill="{color}"'
+                         f'{" font-weight=" + chr(34) + "bold" + chr(34) if font == "F2" else ""} xml:space="preserve">{html.escape(t)}</text>')
+        s.append("</svg>")
+        out.append("".join(s))
+    return out
+
+
+def write_pdf(data, path, doc=None, ctx=None):
+    rcfg = report_config(data.get("report"))
+    pages, W, H = layout_pdf(doc or build_document(data, ctx or CTX), data, rcfg)
+    write_private(path, pdf_bytes(pages, W, H), "wb")
+
+
+# ── DrawingML charts (shared by DOCX and XLSX) ──────────────────────────────────
+
+def chart_xml(spec, refs=None):
+    """A native Office chart. refs (XLSX): {"sheet", "cat": "A2:A6", "vals": ["B2:B6", ...]} so the chart reads the sheet cells; DOCX uses literal values."""
+    x = lambda t: html.escape(str(t), quote=False)
+    kind = spec["type"]
+    cols = _series_colors(spec)
+    labels = spec["labels"]
+    sers = []
+    for j, s in enumerate(spec["series"]):
+        if refs:
+            cat = (f'<c:cat><c:strRef><c:f>{x(refs["sheet"])}!{refs["cat"]}</c:f><c:strCache><c:ptCount val="{len(labels)}"/>' +
+                   "".join(f'<c:pt idx="{i}"><c:v>{x(l)}</c:v></c:pt>' for i, l in enumerate(labels)) + "</c:strCache></c:strRef></c:cat>")
+            val = (f'<c:val><c:numRef><c:f>{x(refs["sheet"])}!{refs["vals"][j]}</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="{len(labels)}"/>' +
+                   "".join(f'<c:pt idx="{i}"><c:v>{v}</c:v></c:pt>' for i, v in enumerate(s["values"])) + "</c:numCache></c:numRef></c:val>")
+        else:
+            cat = (f'<c:cat><c:strLit><c:ptCount val="{len(labels)}"/>' + "".join(f'<c:pt idx="{i}"><c:v>{x(l)}</c:v></c:pt>' for i, l in enumerate(labels)) +
+                   "</c:strLit></c:cat>")
+            val = (f'<c:val><c:numLit><c:formatCode>General</c:formatCode><c:ptCount val="{len(labels)}"/>' +
+                   "".join(f'<c:pt idx="{i}"><c:v>{v}</c:v></c:pt>' for i, v in enumerate(s["values"])) + "</c:numLit></c:val>")
+        sp = (f'<c:spPr><a:ln w="28575"><a:solidFill><a:srgbClr val="{cols[j].lstrip("#")}"/></a:solidFill></a:ln></c:spPr>' if kind == "line" else
+              f'<c:spPr><a:solidFill><a:srgbClr val="{cols[j].lstrip("#")}"/></a:solidFill></c:spPr>')
+        dpts = ""
+        if spec.get("colors") and len(spec["series"]) == 1 and kind != "line":
+            dpts = "".join(f'<c:dPt><c:idx val="{i}"/><c:invertIfNegative val="0"/><c:bubble3D val="0"/><c:spPr><a:solidFill><a:srgbClr val="{c.lstrip("#")}"/></a:solidFill></c:spPr></c:dPt>'
+                           for i, c in enumerate(spec["colors"]))
+        sers.append(f'<c:ser><c:idx val="{j}"/><c:order val="{j}"/><c:tx><c:v>{x(s["name"])}</c:v></c:tx>{sp}' +
+                    ('<c:invertIfNegative val="0"/>' if kind != "line" else '<c:marker><c:symbol val="circle"/></c:marker>') + dpts +
+                    ('<c:dLbls><c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls>'
+                     if kind in ("bar", "hbar") else "") + cat + val + ('<c:smooth val="0"/>' if kind == "line" else "") + "</c:ser>")
+    axes = '<c:axId val="111"/><c:axId val="222"/>'
+    if kind == "line":
+        plot = f'<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>{"".join(sers)}<c:marker val="1"/>{axes}</c:lineChart>'
+    else:
+        grouping = "stacked" if kind in ("stacked", "hstacked") else "clustered"
+        plot = (f'<c:barChart><c:barDir val="{"bar" if kind in ("hbar", "hstacked") else "col"}"/><c:grouping val="{grouping}"/><c:varyColors val="0"/>{"".join(sers)}'
+                f'<c:gapWidth val="60"/>{"<c:overlap val=" + chr(34) + "100" + chr(34) + "/>" if grouping == "stacked" else ""}{axes}</c:barChart>')
+    cat_pos, val_pos = ("l", "b") if kind in ("hbar", "hstacked") else ("b", "l")
+    legend = '<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>' if len(spec["series"]) > 1 else ""
+    return ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" '
+            'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            '<c:roundedCorners val="0"/><c:chart><c:title><c:tx><c:rich><a:bodyPr/><a:p><a:pPr><a:defRPr sz="1200" b="1"/></a:pPr><a:r><a:rPr lang="en-US" sz="1200" b="1"/>'
+            f'<a:t>{x(spec["title"])}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/><c:plotArea><c:layout/>{plot}'
+            f'<c:catAx><c:axId val="111"/><c:scaling><c:orientation val="{"maxMin" if kind in ("hbar", "hstacked") else "minMax"}"/></c:scaling><c:delete val="0"/>'
+            f'<c:axPos val="{cat_pos}"/><c:numFmt formatCode="General" sourceLinked="0"/><c:tickLblPos val="nextTo"/><c:crossAx val="222"/><c:crosses val="autoZero"/>'
+            '<c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>'
+            f'<c:valAx><c:axId val="222"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="{val_pos}"/><c:majorGridlines/>'
+            '<c:numFmt formatCode="General" sourceLinked="0"/><c:tickLblPos val="nextTo"/><c:crossAx val="111"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx>'
+            f'</c:plotArea>{legend}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>')
+
+
+# ── DOCX ────────────────────────────────────────────────────────────────────────
+
+def docx_bytes(doc, data, rcfg):
     def esc(t):
         return html.escape(re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", str(t)), quote=False)
-    def p(t, style=None, bold=False):
-        ppr = f'<w:pPr><w:pStyle w:val="{style}"/></w:pPr>' if style else ""
-        runs = "".join(f'<w:r>{"<w:rPr><w:b/></w:rPr>" if bold else ""}<w:t xml:space="preserve">{esc(line)}</w:t></w:r>' + ("<w:r><w:br/></w:r>" if i < len(str(t).split(chr(10))) - 1 else "")
-                       for i, line in enumerate(str(t).split("\n")))
-        return f"<w:p>{ppr}{runs}</w:p>"
-    def table(cols, rows):
-        tr = lambda cells, hdr=False: "<w:tr>" + "".join(f'<w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr>{p(c, bold=hdr)}</w:tc>' for c in cells) + "</w:tr>"
+
+    def runs(t, bold=False, color=None, mono=False, size=None):
+        rpr = ("<w:b/>" if bold else "") + (f'<w:color w:val="{color.lstrip("#")}"/>' if color else "") + \
+              ('<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/>' if mono else "") + (f'<w:sz w:val="{size}"/>' if size else "")
+        parts = str(t).split("\n")
+        return "".join(f'<w:r>{"<w:rPr>" + rpr + "</w:rPr>" if rpr else ""}<w:t xml:space="preserve">{esc(line)}</w:t></w:r>' + ("<w:r><w:br/></w:r>" if i < len(parts) - 1 else "")
+                       for i, line in enumerate(parts))
+
+    def p(t, style=None, bold=False, color=None, shade=None, mono=False, size=None):
+        ppr = (f'<w:pStyle w:val="{style}"/>' if style else "") + (f'<w:shd w:val="clear" w:color="auto" w:fill="{shade}"/>' if shade else "")
+        return f'<w:p>{"<w:pPr>" + ppr + "</w:pPr>" if ppr else ""}{runs(t, bold, color, mono, size)}</w:p>'
+
+    def table(cols, rows, opts):
+        def cell(v, hdr, ci):
+            color = None
+            sv = str(v)
+            if not hdr and opts.get("sev") == ci and sv in SEV_COLORS:
+                color = SEV_COLORS[sv]
+            res = opts.get("res")
+            if not hdr and res is not None and (res == ci or (isinstance(res, dict) and ci in res and sv not in ("0", ""))):
+                key = res[ci] if isinstance(res, dict) else sv
+                color = RESULT_COLORS["Fail"] if key.lower().startswith("fail") or key == "evidence: gap" else RESULT_COLORS["Pass"] if key.lower().startswith("pass") else None
+            shd = '<w:shd w:val="clear" w:color="auto" w:fill="E8ECF2"/>' if hdr else ""
+            return f'<w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/>{shd}</w:tcPr>{p(v, bold=hdr or bool(color), color=color, size=16)}</w:tc>'
+        hdr = '<w:tr><w:trPr><w:tblHeader/></w:trPr>' + "".join(cell(c, True, i) for i, c in enumerate(cols)) + "</w:tr>"
         return ('<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="5000" w:type="pct"/><w:tblBorders>' +
-                "".join(f'<w:{b} w:val="single" w:sz="4" w:space="0" w:color="999999"/>' for b in ("top", "left", "bottom", "right", "insideH", "insideV")) +
-                "</w:tblBorders></w:tblPr>" + tr(cols, True) + "".join(tr(r) for r in rows) + "</w:tbl>")
-    body = []
-    lab = data.get("classification")
-    if lab:
-        body.append(p(lab, bold=True))
-    body += [p(data["project"], "Title"), p(f"ReadOnlyEnum {VERSION} | generated {data['generated']}"), p("Executive Summary", "Heading1")]
-    fp = data["footprint"]
-    body.append(p(f"Assets: {fp['assets']}. Findings by severity: " + ", ".join(f"{k} {v}" for k, v in fp["findings_by_severity"].items()) + "."))
-    body += [p("Scope and Purpose", "Heading1"), p(f"Targets: {data['scope'].get('targets', '')}\nModules: {data['scope'].get('modules', '')}\nImported files: {data['scope'].get('imports', '') or '(none)'}\nMethod: read-only identification and reads.")]
-    body += [p("Top Findings and Mitigations (punch list)", "Heading1"),
-             table(["#", "Severity", "Finding", "Assets", "Fix"], [[i, t["severity"], f"{t['title']} {t['detail']}", ", ".join(t["hosts"]), t["fix"]] for i, t in enumerate(data["punch_list"], 1)])]
-    body += [p("Observations", "Heading1"),
-             table(["Asset", "Name", "Kind", "Type", "Services"], [[a["host"], a.get("hostname", ""), a.get("kind", ""), a.get("asset_type", ""),
-                                                                   "; ".join(f"{v['transport']}/{v['port']} {v['protocol']}" for v in a["services"])] for a in data["assets"] if a["host"] != "local"])]
-    sf = data["safety"]
-    body += [p("Safety systems", "Heading1"), p(f"Safety-classified assets: {', '.join(sf['assets']) or 'none'}. Safety events: {len(sf['flags'])}. Safety findings: {len(sf['findings'])}.")]
-    if sf["flags"]:
-        body.append(table(["Level", "From", "To", "Protocol", "Event", "Count"], [[g["level"], g["src"], g["dst"], g["protocol"], g["detail"], g.get("count", 1)] for g in sf["flags"]]))
-    if sf["findings"]:
-        body.append(table(["Severity", "Asset", "Finding", "Evidence"], [[x["severity"], x["host"], x["title"], x["evidence"]] for x in sf["findings"]]))
-    body += [p("Device configuration (from configuration reads and imported files)", "Heading1"),
-             table(["Asset", "Kind", "Reported or imported configuration"], [[d["host"], d["kind"], "\n".join(f"{k}: {v}" for k, v in d["identity"].items())] for d in data["device_config"]])]
-    body += [p("Findings", "Heading1")] + [p(f"[{f['severity']}] {f['host']} {f['title']}\nEvidence: {f['evidence']}\n" + "\n".join(f["references"])) for f in data["findings"]]
-    for fw in ("ISA/IEC 62443-3-3", "ISA/IEC 62443-4-2", "Top 20 Secure PLC Coding Practices"):
-        body += [p(f"{fw} coverage", "Heading1"), table(["Requirement", "Name", "Status", "Findings"], [[r["id"], r["name"], r["status"], r["findings"]] for r in data["coverage"] if r["framework"] == fw])]
-    body += [p("Laws, regulations, standards and guidance: technical evidence map", "Heading1"),
-             p("Technical = can be shown met or not met from technical data; Partial = supporting evidence only; Procedural = not evaluated. "
-               "Clause IDs and official names only; ReadOnlyEnum's evidence mapping, not an official interpretation."),
-             table(["Source", "Clauses", "Technical", "Partial", "Procedural", "Not met", "Gap evidence", "No gap observed", "No evidence"],
-                   [[v["source"], v["clauses"], v["Technical"], v["Partial"], v["Procedural"], v["Not met"], v["Gap evidence found"], v["Met / no gap observed"],
-                     v["No evidence"]] for v in data["framework_summary"].values()])]
-    for k, v in data["framework_summary"].items():
-        body += [p(f"{v['source']} - {v['title']}", "Heading2"),
-                 table(["Clause", "Official name", "Class", "Status", "Findings"], [[r["id"], r["name"], r["class"], r["status"], r["findings"]]
-                                                                                    for r in data["frameworks"] if r["source_key"] == k])]
-    body.append(p("Detailed Technical Appendix", "Heading1"))
-    for r in data["results"]:
-        body += [p(f"[{r['status']}] {r['host']} - {r['module']}: {r['check']}", bold=True), p(r["output"])]
-    body += [p("References", "Heading1")] + [p(x) for x in data["references"]]
-    if lab:
-        body.append(p(lab, bold=True))
+                "".join(f'<w:{b} w:val="single" w:sz="4" w:space="0" w:color="B8BFCA"/>' for b in ("top", "left", "bottom", "right", "insideH", "insideV")) +
+                '</w:tblBorders><w:tblCellMar><w:left w:w="60" w:type="dxa"/><w:right w:w="60" w:type="dxa"/></w:tblCellMar></w:tblPr>' + hdr +
+                "".join("<w:tr>" + "".join(cell(v, False, i) for i, v in enumerate(r)) + "</w:tr>" for r in rows) + "</w:tbl>" + p(""))
+
+    charts = []
+    W, H = PAGE_SIZES.get(rcfg.get("page_size", "Letter"), PAGE_SIZES["Letter"])
+    land = rcfg.get("orientation") == "landscape"
+    pw, ph = (H, W) if land else (W, H)
+    cx = int((pw - 108) / 72 * 914400)
+
+    def chart_para(spec):
+        charts.append(spec)
+        n = len(charts)
+        cy = max(int(cx * 0.5), (len(spec["labels"]) * 274320 + 1100000) if spec["type"] in ("hbar", "hstacked") else 0)
+        return ('<w:p><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="%d" cy="%d"/><wp:docPr id="%d" name="Chart %d"/>'
+                '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">'
+                '<c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rIdC%d"/></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>') % (cx, cy, n, n, n)
+
+    lab = data.get("classification") or ""
+    body = [p(data["project"], "Title")]
+    if data.get("subtitle"):
+        body.append(p(data["subtitle"], "Subtitle"))
+    body.append(p(f"ReadOnlyEnum {VERSION} | generated {data['generated']} | profile {data['profile']}", color="#5B6270"))
+    body.append(p("Contents", "Heading1"))
+    body += [p(f"{i}. {b[2]}") for i, b in enumerate([b for b in doc if b[0] == "h" and b[1] == 1], 1)]
+    for b in _flatten(doc):
+        k = b[0]
+        if k == "h":
+            body.append(('<w:p><w:r><w:br w:type="page"/></w:r></w:p>' if b[1] == 1 else "") + p(b[2], f"Heading{min(3, b[1])}"))
+        elif k == "p":
+            body.append(p(b[1], color="#5B6270" if b[2] == "muted" else None))
+        elif k == "kv":
+            body.append(table(["Item", "Value"], [[a, v] for a, v in b[1]], {}))
+        elif k == "table":
+            body.append(table(b[1], b[2], b[3]) if b[2] else p("(none)", color="#5B6270"))
+        elif k == "chart":
+            body.append(chart_para(b[1]))
+        elif k == "pre":
+            body.append(p(b[1], shade="F1F3F6", mono=True, size=15))
+        elif k == "list":
+            body += [p("• " + str(x)) for x in b[1]]
+        elif k == "note":
+            body.append(p(b[1], bold=True, color="#1F5FAE", shade="EEF3FB"))
+            body.append(p(b[2], shade="EEF3FB"))
+        elif k == "ev":
+            body.append(p(b[1], bold=True))
+            body.append(p("\n".join(b[2]), shade="F1F3F6", mono=True, size=15))
+    hdrftr = lambda tag: (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:{tag} xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                          + (f'<w:p><w:pPr><w:jc w:val="center"/></w:pPr>{runs(lab, True, "#1F5FAE")}</w:p>' if lab else "")
+                          + ('<w:p><w:pPr><w:jc w:val="right"/></w:pPr>' + runs(data["project"] + "   Page ", size=16) +
+                             '<w:r><w:rPr><w:sz w:val="16"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:rPr><w:sz w:val="16"/></w:rPr><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>'
+                             '<w:r><w:rPr><w:sz w:val="16"/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:rPr><w:sz w:val="16"/></w:rPr><w:t>1</w:t></w:r>'
+                             '<w:r><w:rPr><w:sz w:val="16"/></w:rPr><w:fldChar w:fldCharType="end"/></w:r></w:p>' if tag == "ftr" else "") + f"</w:{tag}>")
     styles = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
-              '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="20"/></w:rPr></w:style>'
-              '<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:rPr><w:b/><w:sz w:val="40"/></w:rPr></w:style>'
-              '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:pPr><w:spacing w:before="240"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:sz w:val="28"/></w:rPr></w:style>'
-              '<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:pPr><w:spacing w:before="200"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:sz w:val="24"/></w:rPr></w:style>'
+              '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="20"/></w:rPr></w:rPrDefault>'
+              '<w:pPrDefault><w:pPr><w:spacing w:after="80"/></w:pPr></w:pPrDefault></w:docDefaults>'
+              '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>'
+              '<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:rPr><w:b/><w:color w:val="1F5FAE"/><w:sz w:val="44"/></w:rPr></w:style>'
+              '<w:style w:type="paragraph" w:styleId="Subtitle"><w:name w:val="Subtitle"/><w:rPr><w:b/><w:sz w:val="26"/></w:rPr></w:style>'
+              '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="120"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:color w:val="1F5FAE"/><w:sz w:val="30"/></w:rPr></w:style>'
+              '<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:pPr><w:keepNext/><w:spacing w:before="200" w:after="80"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:sz w:val="24"/></w:rPr></w:style>'
+              '<w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:pPr><w:keepNext/><w:spacing w:before="160" w:after="60"/><w:outlineLvl w:val="2"/></w:pPr><w:rPr><w:b/><w:sz w:val="21"/></w:rPr></w:style>'
               '<w:style w:type="table" w:styleId="TableGrid"><w:name w:val="Table Grid"/></w:style></w:styles>')
+    W_ = int(pw * 20)
+    H_ = int(ph * 20)
+    sect = (f'<w:sectPr><w:headerReference w:type="default" r:id="rIdH"/><w:footerReference w:type="default" r:id="rIdF"/>'
+            f'<w:pgSz w:w="{W_}" w:h="{H_}"{" w:orient=" + chr(34) + "landscape" + chr(34) if land else ""}/><w:pgMar w:top="1080" w:right="1080" w:bottom="1080" w:left="1080" w:header="500" w:footer="500"/></w:sectPr>')
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
                    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
                    '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
-                   '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>')
+                   '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
+                   '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>'
+                   '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' +
+                   "".join(f'<Override PartName="/word/charts/chart{i}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>' for i in range(1, len(charts) + 1)) +
+                   "</Types>")
         z.writestr("_rels/.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
                    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')
         z.writestr("word/_rels/document.xml.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-                   '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>')
+                   '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+                   '<Relationship Id="rIdH" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>'
+                   '<Relationship Id="rIdF" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>' +
+                   "".join(f'<Relationship Id="rIdC{i}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="charts/chart{i}.xml"/>'
+                           for i in range(1, len(charts) + 1)) + "</Relationships>")
         z.writestr("word/styles.xml", styles)
-        z.writestr("word/document.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
-                   "".join(body) + '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1080" w:right="1080" w:bottom="1080" w:left="1080"/></w:sectPr></w:body></w:document>')
-    write_private(path, buf.getvalue(), "wb")
+        z.writestr("word/header1.xml", hdrftr("hdr"))
+        z.writestr("word/footer1.xml", hdrftr("ftr"))
+        for i, spec in enumerate(charts, 1):
+            z.writestr(f"word/charts/chart{i}.xml", chart_xml(spec))
+        z.writestr("word/document.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
+                   'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">'
+                   "<w:body>" + "".join(body) + sect + "</w:body></w:document>")
+    return buf.getvalue()
+
+
+def write_docx(data, path, doc=None, ctx=None):
+    rcfg = report_config(data.get("report"))
+    write_private(path, docx_bytes(doc or build_document(data, ctx or CTX), data, rcfg), "wb")
+
+
+# ── XLSX ────────────────────────────────────────────────────────────────────────
+
+def _xl_col(n):
+    s = ""
+    while n:
+        n, r = divmod(n - 1, 26)
+        s = chr(65 + r) + s
+    return s
+
+
+def xlsx_bytes(data, rcfg):
+    sheets = selected_tables(data, rcfg)
+    charts = data["metrics"]["charts"] if rcfg.get("charts", True) and "metrics" in sheets else []
+    names = list(sheets)
+    titles = {n: DATA_TABLES.get(n, n)[:31] for n in names}
+
+    def cell(ref, v, style=0):
+        st = f' s="{style}"' if style else ""
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            return f'<c r="{ref}"{st}><v>{v}</v></c>'
+        t = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", "" if v is None else str(v))
+        return f'<c r="{ref}" t="inlineStr"{st}><is><t xml:space="preserve">{html.escape(t, quote=False)}</t></is></c>'
+
+    buf = io.BytesIO()
+    chart_blocks = []          # metrics sheet: one data block per chart, then the chart anchored beside it
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                   '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+                   '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+                   '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+                   "".join(f'<Override PartName="/xl/worksheets/sheet{i}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' for i in range(1, len(names) + 1)) +
+                   ('<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>' if charts else "") +
+                   "".join(f'<Override PartName="/xl/charts/chart{i}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>' for i in range(1, len(charts) + 1)) +
+                   "</Types>")
+        z.writestr("_rels/.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                   '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>')
+        z.writestr("xl/workbook.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+                   'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' +
+                   "".join(f'<sheet name="{html.escape(titles[n])}" sheetId="{i}" r:id="rId{i}"/>' for i, n in enumerate(names, 1)) + "</sheets>"
+                   "<definedNames>" + "".join(f'<definedName name="_xlnm._FilterDatabase" localSheetId="{i - 1}" hidden="1">\'{html.escape(titles[n])}\'!$A$1:${_xl_col(len(sheets[n][0]))}${max(1, len(sheets[n][1]) + 1)}</definedName>'
+                                              for i, n in enumerate(names, 1) if n != "metrics") + "</definedNames></workbook>")
+        z.writestr("xl/_rels/workbook.xml.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+                   "".join(f'<Relationship Id="rId{i}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet{i}.xml"/>' for i in range(1, len(names) + 1)) +
+                   f'<Relationship Id="rId{len(names) + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>')
+        z.writestr("xl/styles.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                   '<fonts count="4"><font><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="10"/><name val="Calibri"/></font>'
+                   '<font><b/><sz val="10"/><color rgb="FFC0392B"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FF2E7D32"/><name val="Calibri"/></font></fonts>'
+                   '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
+                   '<fill><patternFill patternType="solid"><fgColor rgb="FFE8ECF2"/><bgColor indexed="64"/></patternFill></fill></fills>'
+                   '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+                   '<cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"><alignment vertical="top" wrapText="1"/></xf>'
+                   '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"><alignment vertical="top" wrapText="1"/></xf>'
+                   '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"><alignment vertical="top" wrapText="1"/></xf>'
+                   '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"><alignment vertical="top" wrapText="1"/></xf>'
+                   '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs></styleSheet>')
+        for si, n in enumerate(names, 1):
+            cols, rows = sheets[n]
+            res_cols = {i for i, c in enumerate(cols) if c in ("Result", "Severity")}
+            xml = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+                   'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">']
+            if n == "metrics":
+                xml.append('<sheetViews><sheetView workbookViewId="0"/></sheetViews><cols><col min="1" max="1" width="44" customWidth="1"/><col min="2" max="8" width="14" customWidth="1"/></cols><sheetData>')
+                r = 1
+                out_rows = []
+                for k, v in data["metrics"]["numbers"].items():
+                    out_rows.append((r, [cell(f"A{r}", k, 4), cell(f"B{r}", v)]))
+                    r += 1
+                r += 1
+                for ci, c in enumerate(charts):
+                    start = r
+                    out_rows.append((r, [cell(f"A{r}", c["title"], 1)] + [cell(f"{_xl_col(j + 2)}{r}", s["name"], 1) for j, s in enumerate(c["series"])]))
+                    r += 1
+                    for i, lab in enumerate(c["labels"]):
+                        out_rows.append((r, [cell(f"A{r}", str(lab))] + [cell(f"{_xl_col(j + 2)}{r}", s["values"][i]) for j, s in enumerate(c["series"])]))
+                        r += 1
+                    chart_blocks.append({"spec": c, "row": start, "refs": {"sheet": f"'{titles['metrics']}'", "cat": f"$A${start + 1}:$A${r - 1}",
+                                                                           "vals": [f"${_xl_col(j + 2)}${start + 1}:${_xl_col(j + 2)}${r - 1}" for j in range(len(c["series"]))]}})
+                    r = max(r + 1, start + 22)
+                xml += [f'<row r="{rr}">' + "".join(cs) + "</row>" for rr, cs in out_rows]
+                xml.append("</sheetData>")
+                if charts:
+                    xml.append('<drawing r:id="rId1"/>')
+                xml.append("</worksheet>")
+                z.writestr(f"xl/worksheets/sheet{si}.xml", "".join(xml))
+                continue
+            widths = [min(60, max(10, len(str(c)) + 2, *[min(60, max((len(x) for x in str(rw[i]).split("\n")), default=0) + 2) for rw in rows[:300] if i < len(rw)])) for i, c in enumerate(cols)]
+            xml.append('<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>' +
+                       "".join(f'<col min="{i}" max="{i}" width="{w}" customWidth="1"/>' for i, w in enumerate(widths, 1)) + "</cols><sheetData>")
+            out_rows = []
+            for row in [cols] + rows:
+                # Excel holds at most 32,767 characters per cell: longer values continue on the next rows (nothing is dropped)
+                chunks = [[str(v)[i:i + 32000] for i in range(0, max(1, len(str(v))), 32000)] if isinstance(v, str) and len(v) > 32000 else [v] for v in row]
+                for k in range(max(len(c) for c in chunks)):
+                    out_rows.append([c[k] if k < len(c) else ("(continued)" if k else "") for c in chunks] if k else [c[0] for c in chunks])
+            for ri, row in enumerate(out_rows, 1):
+                def style(ci, v):
+                    if ri == 1:
+                        return 1
+                    if ci - 1 in res_cols:
+                        sv = str(v).lower()
+                        return 2 if sv.startswith("fail") or sv in ("critical", "high") else 3 if sv.startswith("pass") else 0
+                    return 0
+                xml.append(f'<row r="{ri}">' + "".join(cell(f"{_xl_col(ci)}{ri}", v, style(ci, v)) for ci, v in enumerate(row, 1)) + "</row>")
+            xml.append(f'</sheetData><autoFilter ref="A1:{_xl_col(len(cols))}{max(1, len(out_rows))}"/></worksheet>')
+            z.writestr(f"xl/worksheets/sheet{si}.xml", "".join(xml))
+        if charts:
+            mi = names.index("metrics") + 1
+            z.writestr(f"xl/worksheets/_rels/sheet{mi}.xml.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                       '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>')
+            anchors = []
+            for i, cb in enumerate(chart_blocks, 1):
+                r0 = cb["row"] - 1
+                anchors.append(f'<xdr:twoCellAnchor><xdr:from><xdr:col>4</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{r0}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>'
+                               f'<xdr:to><xdr:col>13</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{r0 + 20}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>'
+                               f'<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="{i + 1}" name="Chart {i}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>'
+                               '<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">'
+                               f'<c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rId{i}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>')
+                z.writestr(f"xl/charts/chart{i}.xml", chart_xml(cb["spec"], cb["refs"]))
+            z.writestr("xl/drawings/drawing1.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" '
+                       'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' + "".join(anchors) + "</xdr:wsDr>")
+            z.writestr("xl/drawings/_rels/drawing1.xml.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+                       "".join(f'<Relationship Id="rId{i}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart{i}.xml"/>'
+                               for i in range(1, len(chart_blocks) + 1)) + "</Relationships>")
+    return buf.getvalue()
+
+
+def write_xlsx(data, path, rcfg=None):
+    write_private(path, xlsx_bytes(data, report_config(rcfg or data.get("report"))), "wb")
+
+
+# ── previews (what each file will look like, from the files as built) ──────────
+
+def _chart_from_xml(xml):
+    """Rebuild a chart spec from a generated chart part (for DOCX and XLSX previews)."""
+    ns = {"c": "http://schemas.openxmlformats.org/drawingml/2006/chart", "a": "http://schemas.openxmlformats.org/drawingml/2006/main"}
+    root = ET.fromstring(xml)
+    title = "".join(t.text or "" for t in root.iter("{%s}t" % ns["a"]))
+    line = root.find(".//c:lineChart", ns)
+    bar = root.find(".//c:barChart", ns)
+    plot = line if line is not None else bar
+    kind = "line"
+    if bar is not None:
+        horiz = bar.find("c:barDir", ns).get("val") == "bar"
+        stacked = bar.find("c:grouping", ns).get("val") == "stacked"
+        kind = ("h" if horiz else "") + ("stacked" if stacked else "bar")
+    series, labels, colors = [], [], None
+    for s in plot.findall("c:ser", ns):
+        name = s.find("c:tx/c:v", ns)
+        cats = [p.find("c:v", ns).text for p in s.findall("c:cat//c:pt", ns)]
+        vals = [float(p.find("c:v", ns).text) for p in s.findall("c:val//c:pt", ns)]
+        clr = s.find("c:spPr//a:srgbClr", ns)
+        dpts = s.findall("c:dPt", ns)
+        if dpts:
+            colors = ["#" + d.find(".//a:srgbClr", ns).get("val") for d in dpts]
+        labels = cats
+        series.append({"name": name.text if name is not None else "", "values": [int(v) if v == int(v) else v for v in vals],
+                       "color": "#" + clr.get("val") if clr is not None else None})
+    spec = {"type": kind, "title": title, "labels": labels, "series": series}
+    if colors:
+        spec["colors"] = colors
+    return spec
+
+
+PREVIEW_CSS = """
+.pv-doc{background:#e9ebee;padding:16px}.pv-page{background:#fff;color:#1a1d23;max-width:820px;margin:0 auto 16px;padding:48px 56px;box-shadow:0 1px 4px rgba(0,0,0,.25);font:13px/1.45 Calibri,Carlito,'Segoe UI',sans-serif}
+.pv-page h1{font-size:22px;color:#1f5fae;margin:18px 0 8px}.pv-page h2{font-size:17px;margin:14px 0 6px}.pv-page h3{font-size:14px;margin:12px 0 4px}.pv-page .Title{font-size:30px;font-weight:700;color:#1f5fae}
+.pv-page table{border-collapse:collapse;width:100%;margin:6px 0;font-size:11px}.pv-page td,.pv-page th{border:1px solid #b8bfca;padding:3px 5px;vertical-align:top;white-space:pre-wrap}
+.pv-page pre{background:#f1f3f6;padding:6px;font:10.5px Consolas,monospace;white-space:pre-wrap;margin:4px 0}.pv-hdr{text-align:center;color:#1f5fae;font-weight:700;font-size:12px}
+.pv-page .chart{max-width:100%}.pv-page .chart .ct{font-weight:700;font-size:13px}.pv-page .chart .cl,.pv-page .chart .cv{font-size:11px}.pv-page .chart .ax{stroke:#5b6270}
+.pv-xl{font:12px Calibri,Carlito,sans-serif;background:#fff;color:#111}.pv-tabs{display:flex;flex-wrap:wrap;gap:2px;border-bottom:2px solid #1e7145;margin-bottom:0}
+.pv-tabs button{border:1px solid #ccc;border-bottom:none;background:#f3f3f3;padding:4px 10px;cursor:pointer;font:12px Calibri,sans-serif}.pv-tabs button.on{background:#fff;color:#1e7145;font-weight:700}
+.pv-grid{overflow:auto;max-height:640px;border:1px solid #ccc}.pv-grid table{border-collapse:collapse;font-size:11.5px}.pv-grid td,.pv-grid th{border:1px solid #d4d4d4;padding:2px 5px;white-space:pre-wrap;vertical-align:top;max-width:420px}
+.pv-grid th.rn,.pv-grid td.rn{background:#f3f3f3;color:#666;text-align:center}.pv-grid tr.h td{background:#e8ecf2;font-weight:700}.pv-grid td.f{color:#c0392b;font-weight:700}.pv-grid td.p{color:#2e7d32;font-weight:700}
+.pv-pdf{background:#525659;padding:16px}.pv-pdf svg{display:block;width:100%;max-width:820px;margin:0 auto 14px;box-shadow:0 2px 8px rgba(0,0,0,.5);background:#fff}
+"""
+
+
+def preview_docx(blob):
+    """Read a generated DOCX back (paragraph styles, tables, charts, header) and show it as pages."""
+    W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    z = zipfile.ZipFile(io.BytesIO(blob))
+    rels = {m.group(1): m.group(2) for m in re.finditer(r'Id="([^"]+)"[^>]*Target="([^"]+)"', z.read("word/_rels/document.xml.rels").decode())}
+    root = ET.fromstring(z.read("word/document.xml"))
+    hdr = "".join(t.text or "" for t in ET.fromstring(z.read("word/header1.xml")).iter(W + "t")) if "word/header1.xml" in z.namelist() else ""
+    e = html.escape
+
+    def ptext(p):
+        out = []
+        for r in p.iter():
+            if r.tag == W + "t":
+                out.append(r.text or "")
+            elif r.tag == W + "br" and r.get(W + "type") != "page":
+                out.append("\n")
+        return "".join(out)
+
+    pages, cur = [], []
+    for el in root.find(W + "body"):
+        if el.tag == W + "p":
+            if any(b.get(W + "type") == "page" for b in el.iter(W + "br")):
+                pages.append(cur)
+                cur = []
+                continue
+            ch = [c for c in el.iter() if c.tag.endswith("}chart")]
+            if ch:
+                rid = ch[0].get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id")
+                cur.append(svg_chart(_chart_from_xml(z.read("word/" + rels[rid]))))
+                continue
+            st = el.find(f"{W}pPr/{W}pStyle")
+            style = st.get(W + "val") if st is not None else ""
+            mono = el.find(f".//{W}rFonts") is not None
+            t = ptext(el)
+            if style.startswith("Heading"):
+                lvl = style[-1]
+                cur.append(f"<h{lvl}>{e(t)}</h{lvl}>")
+            elif style in ("Title", "Subtitle"):
+                cur.append(f"<div class='{style}'>{e(t)}</div>")
+            elif mono:
+                cur.append(f"<pre>{e(t)}</pre>")
+            elif t:
+                shd = el.find(f"{W}pPr/{W}shd")
+                cur.append(f"<p{' style=' + chr(39) + 'background:#' + shd.get(W + 'fill') + ';padding:4px 8px' + chr(39) if shd is not None else ''}>{e(t)}</p>")
+        elif el.tag == W + "tbl":
+            rows = []
+            for tr in el.findall(W + "tr"):
+                cells = []
+                for tc in tr.findall(W + "tc"):
+                    col = tc.find(f".//{W}color")
+                    shd = tc.find(f"{W}tcPr/{W}shd")
+                    sty = (f"color:#{col.get(W + 'val')};font-weight:700;" if col is not None else "") + (f"background:#{shd.get(W + 'fill')};font-weight:700;" if shd is not None else "")
+                    cells.append(f"<td style='{sty}'>{e(chr(10).join(ptext(p) for p in tc.findall(W + 'p')))}</td>")
+                rows.append("<tr>" + "".join(cells) + "</tr>")
+            cur.append("<table>" + "".join(rows) + "</table>")
+    pages.append(cur)
+    head = f"<div class='pv-hdr'>{e(hdr)}</div>" if hdr else ""
+    return "<div class='pv-doc'>" + "".join(f"<div class='pv-page'>{head}{''.join(p)}{head}</div>" for p in pages if p) + "</div>"
+
+
+def preview_xlsx(blob):
+    """Read a generated XLSX back: one tab per sheet with its cells, plus the Metrics charts."""
+    S = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+    z = zipfile.ZipFile(io.BytesIO(blob))
+    wb = ET.fromstring(z.read("xl/workbook.xml"))
+    names = [s.get("name") for s in wb.iter(S + "sheet")]
+    e = html.escape
+    tabs, panes = [], []
+    for i, n in enumerate(names, 1):
+        root = ET.fromstring(z.read(f"xl/worksheets/sheet{i}.xml"))
+        rows = []
+        ncols = 0
+        for r in root.iter(S + "row"):
+            vals = {}
+            for c in r.findall(S + "c"):
+                ref = re.match(r"([A-Z]+)", c.get("r")).group(1)
+                ci = 0
+                for ch in ref:
+                    ci = ci * 26 + ord(ch) - 64
+                t = c.find(f"{S}is/{S}t")
+                v = c.find(S + "v")
+                vals[ci] = ((t.text if t is not None else (v.text if v is not None else "")) or "", c.get("s") or "0")
+            ncols = max([ncols] + list(vals))
+            rows.append((int(r.get("r")), vals))
+        cls = {"1": "h", "2": "f", "3": "p", "4": "h"}
+        grid = ["<table><tr><th class='rn'></th>" + "".join(f"<th class='rn'>{_xl_col(c)}</th>" for c in range(1, ncols + 1)) + "</tr>"]
+        for rn, vals in rows:
+            hdr_row = all(s == "1" for _v, s in vals.values()) and vals
+            grid.append(f"<tr{' class=h' if hdr_row else ''}><td class='rn'>{rn}</td>" +
+                        "".join(f"<td class='{cls.get(vals[c][1], '') if c in vals else ''}'>{e(vals[c][0]) if c in vals else ''}</td>" for c in range(1, ncols + 1)) + "</tr>")
+        grid.append("</table>")
+        charts = ""
+        rel = f"xl/worksheets/_rels/sheet{i}.xml.rels"
+        if rel in z.namelist():
+            for m in re.finditer(r'Target="\.\./charts/(chart\d+\.xml)"', z.read("xl/drawings/_rels/drawing1.xml.rels").decode()):
+                charts += svg_chart(_chart_from_xml(z.read("xl/charts/" + m.group(1))), 560)
+        tabs.append(f"<button class='{'on' if i == 1 else ''}' onclick=\"pvTab(this,{i})\">{e(n)}</button>")
+        panes.append(f"<div class='pv-sheet' data-i='{i}' style='display:{'block' if i == 1 else 'none'}'>" +
+                     (f"<div style='display:grid;grid-template-columns:repeat(auto-fill,minmax(480px,1fr));gap:8px;padding:8px'>{charts}</div>" if charts else "") +
+                     f"<div class='pv-grid'>{''.join(grid)}</div></div>")
+    return f"<div class='pv-xl'><div class='pv-tabs'>{''.join(tabs)}</div>{''.join(panes)}</div>"
+
+
+def preview_markdown(md_text):
+    """A rendered view of the Markdown (headings, tables, lists, quotes, code)."""
+    e = html.escape
+    out, i, lines = [], 0, md_text.splitlines()
+    while i < len(lines):
+        l = lines[i]
+        if l.startswith("```"):
+            j = i + 1
+            while j < len(lines) and not lines[j].startswith("```"):
+                j += 1
+            out.append(f"<pre>{e(chr(10).join(lines[i + 1:j]))}</pre>")
+            i = j + 1
+            continue
+        if l.startswith("|") and i + 1 < len(lines) and lines[i + 1].startswith("|---"):
+            hdr = [c.strip() for c in l.strip("|").split(" | ")]
+            j = i + 2
+            body = []
+            while j < len(lines) and lines[j].startswith("|"):
+                body.append([c.strip().replace("<br>", "\n") for c in re.split(r"(?<!\\)\|", lines[j].strip().strip("|"))])
+                j += 1
+            out.append("<table><tr>" + "".join(f"<th>{e(c)}</th>" for c in hdr) + "</tr>" + "".join("<tr>" + "".join(f"<td>{e(c.replace(chr(92) + '|', '|'))}</td>" for c in r) + "</tr>" for r in body) + "</table>")
+            i = j
+            continue
+        m = re.match(r"^(#{1,6}) (.*)", l)
+        if m:
+            out.append(f"<h{len(m.group(1))}>{e(m.group(2))}</h{len(m.group(1))}>")
+        elif l.startswith("- "):
+            out.append(f"<li>{e(l[2:]).replace('**', '')}</li>")
+        elif l.startswith(">"):
+            out.append(f"<blockquote>{e(l[1:].strip()).replace('**', '')}</blockquote>")
+        elif l.strip():
+            out.append(f"<p>{e(l).replace('**', '')}</p>")
+        i += 1
+    return "<div class='pv-doc'><div class='pv-page'>" + "".join(out) + "</div></div>"
+
+
+def build_report_files(data, ctx, formats, base):
+    """Build each selected format in memory: {format: [(file name, bytes)]}."""
+    rcfg = report_config(data.get("report"))
+    CTX_PROJECT_NAME[0] = data["project"]
+    doc = build_document(data, ctx, rcfg)
+    out = OrderedDict()
+    for fmt in formats:
+        if fmt == "html":
+            out[fmt] = [(base + ".html", render_html(doc, data).encode())]
+        elif fmt == "md":
+            out[fmt] = [(base + ".md", render_markdown(doc, data).encode())]
+        elif fmt == "txt":
+            out[fmt] = [(base + ".txt", render_text(doc, data).encode())]
+        elif fmt == "json":
+            out[fmt] = [(base + ".json", render_json(data, rcfg).encode())]
+        elif fmt == "csv":
+            files = []
+            for name, (cols, rows) in selected_tables(data, rcfg).items():
+                buf = io.StringIO()
+                w = csv.writer(buf)
+                w.writerow(cols)
+                for r in rows:
+                    w.writerow([_csv_safe(x) for x in r])
+                files.append((f"{base}_{name}.csv", buf.getvalue().encode()))
+            out[fmt] = files
+        elif fmt == "xlsx":
+            out[fmt] = [(base + ".xlsx", xlsx_bytes(data, rcfg))]
+        elif fmt == "pdf":
+            pages, W, H = layout_pdf(doc, data, rcfg)
+            out[fmt] = [(base + ".pdf", pdf_bytes(pages, W, H))]
+            out["_pdf_pages"] = (pages, W, H)
+        elif fmt == "docx":
+            out[fmt] = [(base + ".docx", docx_bytes(doc, data, rcfg))]
+    return out
+
+
+def report_preview(ctx, config, fmt, rcfg=None, label="", store=None, scope=None):
+    """What one format will look like with the current selections (HTML for the browser)."""
+    data = report_data(ctx, config, {"label": label, "report": rcfg, "store": store, "scope": scope or {}})
+    files = build_report_files(data, ctx, [fmt], "preview")
+    e = html.escape
+    if fmt == "html":
+        return {"kind": "html", "html": files["html"][0][1].decode()}
+    if fmt == "pdf":
+        pages, W, H = files["_pdf_pages"]
+        return {"kind": "pages", "pages": len(pages), "html": f"<style>{PREVIEW_CSS}</style><div class='pv-pdf'>" + "".join(pdf_pages_svg(pages, W, H)) + "</div>",
+                "bytes": len(files["pdf"][0][1])}
+    if fmt == "docx":
+        return {"kind": "doc", "html": f"<style>{PREVIEW_CSS}</style>" + preview_docx(files["docx"][0][1]), "bytes": len(files["docx"][0][1])}
+    if fmt == "xlsx":
+        return {"kind": "sheet", "html": f"<style>{PREVIEW_CSS}</style>" + preview_xlsx(files["xlsx"][0][1]), "bytes": len(files["xlsx"][0][1])}
+    if fmt == "md":
+        t = files["md"][0][1].decode()
+        return {"kind": "md", "html": f"<style>{PREVIEW_CSS}</style>" + preview_markdown(t), "text": t}
+    if fmt == "csv":
+        parts = []
+        for name, blob in files["csv"]:
+            rows = list(csv.reader(io.StringIO(blob.decode())))
+            parts.append(f"<h3>{e(os.path.basename(name))} ({max(0, len(rows) - 1)} rows)</h3><div class='pv-grid'><table>" +
+                         "".join("<tr" + (" class=h" if i == 0 else "") + ">" + "".join(f"<td>{e(c)}</td>" for c in r) + "</tr>" for i, r in enumerate(rows)) + "</table></div>")
+        return {"kind": "csv", "html": f"<style>{PREVIEW_CSS}</style><div class='pv-xl'>" + "".join(parts) + "</div>"}
+    if fmt == "json":
+        return {"kind": "json", "text": files["json"][0][1].decode()}
+    return {"kind": "text", "text": files[fmt][0][1].decode()}
 
 
 REPORT_FORMATS = ["html", "md", "txt", "json", "csv", "xlsx", "pdf", "docx"]
 
 
-def generate_reports(ctx, config, formats=None, out_dir=None, label="", scope=None, drift=None, protect=None, destination=None, store=None):
-    """Write the selected formats plus a SHA-256 manifest. protect = {"password"/"passphrase"/"pin": value, "recipients": [...], "recovery": bool}.
-    Returns (list of paths, recovery key text or None)."""
+def generate_reports(ctx, config, formats=None, out_dir=None, label="", scope=None, drift=None, protect=None, destination=None, store=None, report=None):
+    """Write the selected formats plus a SHA-256 manifest. report = the report configuration (sections, order, analyst text, options).
+    protect = {"password"/"passphrase"/"pin": value, "recipients": [...], "recovery": bool}. Returns (list of paths, recovery key text or None)."""
     formats = formats or REPORT_FORMATS
+    rcfg = report_config(report)
+    if rcfg.get("min_severity") or rcfg.get("hosts") or rcfg.get("kinds"):
+        ctx = filtered_context(ctx, rcfg.get("min_severity"), rcfg.get("hosts"), rcfg.get("kinds"))
     out_dir = destination or out_dir or config.output_dir
     os.makedirs(out_dir, exist_ok=True)
     stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-    safe = re.sub(r"[^\w.\- ]", "_", config.project).strip() or "ReadOnlyEnum_Scan"
+    safe = re.sub(r"[^\w.\- ]", "_", rcfg.get("title") or config.project).strip() or "ReadOnlyEnum_Scan"
     real_base = os.path.join(out_dir, f"{safe}_{stamp}")
-    base = ("mem://" + real_base) if protect else real_base
-    data = report_data(ctx, config, {"label": label, "scope": scope or {}, "drift": drift})
+    data = report_data(ctx, config, {"label": label, "scope": scope or {}, "drift": drift, "store": store, "report": rcfg})
+    built = build_report_files(data, ctx, formats, real_base)
     paths = []
-    for fmt in formats:
-        if fmt == "html":
-            write_html(data, ctx, base + ".html"); paths.append(base + ".html")
-        elif fmt == "md":
-            write_markdown(data, base + ".md"); paths.append(base + ".md")
-        elif fmt == "txt":
-            write_text(data, base + ".txt"); paths.append(base + ".txt")
-        elif fmt == "json":
-            write_private(base + ".json", json.dumps(data, indent=1, default=lambda o: sorted(o) if isinstance(o, set) else str(o))); paths.append(base + ".json")
-        elif fmt == "csv":
-            paths += write_csvs(data, base)
-        elif fmt == "xlsx":
-            write_xlsx(data, base + ".xlsx"); paths.append(base + ".xlsx")
-        elif fmt == "pdf":
-            write_pdf(data, base + ".pdf"); paths.append(base + ".pdf")
-        elif fmt == "docx":
-            write_docx(data, base + ".docx"); paths.append(base + ".docx")
     rec = None
     if protect:
         secrets_by_kind = {k: v for k, v in protect.items() if k in ("password", "passphrase", "pin") and v}
         rec = generate_recovery_key() if protect.get("recovery", True) else None
-        files = []
-        for pth in paths:
-            raw = MEMFS.pop(pth)
-            pth = pth[len("mem://"):]
+    for fmt in formats:
+        for pth, raw in built.get(fmt, []):
+            if not protect:
+                write_private(pth, raw, "wb")
+                paths.append(pth)
+                continue
             fk = os.urandom(32)
             slots = make_slots(fk, secrets_by_kind, protect.get("recipients"), recovery=False)[0] if (secrets_by_kind or protect.get("recipients")) else []
             if rec:                                   # one recovery key unlocks every file in this export set
@@ -26919,8 +29789,7 @@ def generate_reports(ctx, config, formats=None, out_dir=None, label="", scope=No
             if not slots:
                 raise ValueError("choose at least one way to unlock the export")
             write_private(pth + ".roe4", seal(fk, slots, raw, label, os.path.basename(pth)), "wb")
-            files.append(pth + ".roe4")
-        paths = files
+            paths.append(pth + ".roe4")
     manifest = real_base + "_SHA256SUMS.txt"
     write_private(manifest, "".join(f"{sha256_file(p)}  {os.path.basename(p)}\n" for p in paths))
     paths.append(manifest)
@@ -26929,6 +29798,27 @@ def generate_reports(ctx, config, formats=None, out_dir=None, label="", scope=No
             store.log_export(p, destination or out_dir, os.path.splitext(p)[1].lstrip("."), label, sha256_file(p), bool(protect),
                              ",".join(k for k in ("password", "passphrase", "pin") if (protect or {}).get(k)) + (",recipients" if (protect or {}).get("recipients") else "") + (",recovery" if rec else ""))
     return paths, rec
+
+
+def filtered_context(ctx, min_severity=None, hosts=None, kinds=None):
+    """Custom report: a copy of the context limited by severity, assets and asset kinds."""
+    if not (min_severity or hosts or kinds):
+        return ctx
+    sub = ScanContext()
+    keep = set(hosts or ctx.assets)
+    if kinds:
+        keep = {h for h in keep if ctx.assets.get(h, {}).get("kind") in kinds}
+    lim = SEVERITY_ORDER.get(min_severity or "NONE", 4)
+    sub.assets = {h: a for h, a in ctx.assets.items() if h in keep}
+    sub.findings = [f for f in ctx.findings if f.host in keep and SEVERITY_ORDER.get(finding_severity(f), 4) <= lim]
+    sub.results = [r for r in ctx.results if r.host in keep]
+    sub.flags = [g for g in ctx.flags if g["src"] in keep or g["dst"] in keep]
+    sub.edges = {k: e for k, e in ctx.edges.items() if e["src"] in keep or e["dst"] in keep}
+    sub.files, sub.benchmarks, sub.expected = ctx.files, [b for b in ctx.benchmarks if b["host"] in keep], {h: e for h, e in ctx.expected.items() if h in keep}
+    sub.checks_run, sub.scan_id = ctx.checks_run, ctx.scan_id
+    sub.config_texts = {h: c for h, c in (getattr(ctx, "config_texts", None) or {}).items() if h.split(":", 1)[0] in keep}
+    sub.checked = {k: v for k, v in (getattr(ctx, "checked", None) or {}).items() if k[0] in keep}
+    return sub
 
 
 # ===============================================================================
@@ -27180,13 +30070,15 @@ CONFIG_READ_RX = re.compile(r"(?i)configuration|operating state|status read|prot
 
 
 def live_metrics(ctx=None):
-    """Everything the live dashboard counts: scans, configuration reads, imports, STIGs and benchmarks, requirements, safety."""
+    """Everything the live dashboard counts: scans, configuration reads, imports, technical checks, every requirement source, STIGs, safety."""
     ctx = ctx or CTX
     results = list(ctx.results)
     bench = collections.Counter(b["result"] for b in list(ctx.benchmarks))
-    fw = framework_summary(framework_coverage(ctx))
-    by_src = sorted(([v["source"], k, v["Not met"] + v["Gap evidence found"], v["Technical"], v["Partial"]] for k, v in fw.items()), key=lambda x: -x[2])
-    cov = collections.Counter(r["status"] for r in requirement_coverage(ctx))
+    ev_ = evaluation(ctx)
+    fw = framework_summary(ev_["frameworks"])
+    by_src = sorted(([v["source"], k, v["Fail"], v["Pass"], v["Not tested"], v["Technical"], v["Partial"]] for k, v in fw.items() if k not in ("3-3", "4-2")), key=lambda x: (-x[2], -x[3]))
+    req = collections.Counter(r["status"] for r in ev_["requirements"])
+    chk = collections.Counter(r["result"] for hs in ev_["cidx"].values() for r in hs.values())
     flags = list(ctx.flags)
     cfg_reads = [r for r in results if CONFIG_READ_RX.search(r.check) and r.status == "success"]
     stig_hosts = collections.defaultdict(collections.Counter)
@@ -27196,11 +30088,45 @@ def live_metrics(ctx=None):
             "config_reads": len(cfg_reads), "config_reads_recent": [[r.host, r.module, r.check, r.timestamp] for r in cfg_reads[-12:]][::-1],
             "imports": sum(1 for r in results if re.search(r"(?i) import: | imported: ", r.check)),
             "benchmarks": dict(bench), "stig_by_host": {h: dict(c) for h, c in stig_hosts.items()},
-            "requirements_62443_not_met": cov.get("Not met", 0), "frameworks_gaps": sum(x[2] for x in by_src), "frameworks_top": by_src[:10],
+            "checks_fail": chk.get("Fail", 0), "checks_pass": chk.get("Pass", 0),
+            "req_fail": req.get("Fail", 0), "req_pass": req.get("Pass", 0), "req_not_tested": req.get("Not tested", 0),
+            "frameworks_fail": sum(x[2] for x in by_src), "frameworks_pass": sum(x[3] for x in by_src), "frameworks_top": by_src[:12],
+            "crossmap_fail": sum(1 for r in ev_["crossmap"] if r["result"] == "Fail"),
             "safety_flags": sum(1 for g in flags if g["category"] == "Safety"),
             "safety_recent": [[g["level"], g["src"], g["dst"], g["protocol"], g["detail"]] for g in flags if g["category"] == "Safety"][-10:][::-1],
             "safety_assets": sum(1 for a in list(ctx.assets.values()) if a.get("kind") == "sis"),
             "open_findings": sum(1 for f in ctx.findings if f.status not in ("verified", "false_positive"))}
+
+
+def dashboard_metrics(ctx=None, store=None):
+    """The same numbers and chart specs the reports use."""
+    ctx = ctx or CTX
+    ev_ = evaluation(ctx)
+    checks = [{"host": r["host"], "code": r["code"], "result": r["result"], "sources": sorted(r["sources"] - {""})} for hs in ev_["cidx"].values() for r in hs.values()]
+    data = {"footprint": footprint(ctx), "checks": checks, "requirements": ev_["requirements"], "frameworks": ev_["frameworks"], "blind_spots": blind_spots(ctx),
+            "trend": _trend(store)}
+    return report_metrics(ctx, data)
+
+
+def finding_view(f, store=None, full=False):
+    k = finding_key(f)
+    rem = (store.remediation() if store else {}).get(k, {})
+    d = ev_resolve(f.details or {}, getattr(CTX, "config_texts", {}))
+    out = dict(asdict(f), details=d, severity=finding_severity(f), title=FINDING_CATALOG.get(f.code, {}).get("title", f.code), key=k,
+               references=finding_refs(f.code, f.asset_type, f.asset_kind) + list(f.refs_extra), why=finding_why(f.code),
+               fix=FINDING_CATALOG.get(f.code, {}).get("fix", ""), remediation=rem, evidence_source=d.get("source", ""), evidence_summary=ev_summary(d))
+    if full:
+        out["evidence_text"] = ev_text(d, {r.result_id: r for r in CTX.results})
+        out["comments"] = [c for c in (store.annotations("finding") if store else []) if c["target_id"] == k]
+        out["history"] = store.remediation_history(k) if store else []
+        rid = d.get("result_id") or f.result_id
+        r = next((x for x in CTX.results if x.result_id == rid), None) if rid else None
+        out["raw"] = asdict(r) if r else None
+        out["requirements_by_source"] = OrderedDict()
+        for row in crossmap(CTX):
+            if row["code"] == f.code:
+                out["requirements_by_source"] = row["maps"]
+    return out
 
 
 def analyze_after_scan(store=None):
@@ -27312,19 +30238,51 @@ class WebHandler(http.server.BaseHTTPRequestHandler):
                     "findings": [dict(asdict(f), severity=finding_severity(f), title=FINDING_CATALOG.get(f.code, {}).get("title", f.code),
                                       references=finding_refs(f.code, f.asset_type, f.asset_kind) + list(f.refs_extra), key=finding_key(f),
                                       why=finding_why(f.code), fix=FINDING_CATALOG.get(f.code, {}).get("fix", "")) for f in CTX.findings if f.host == h],
-                    "results": [asdict(r) for r in CTX.results if r.host == h], "tree": html_attack_trees_for(h)}
+                    "results": [asdict(r) for r in CTX.results if r.host == h], "tree": html_attack_trees_for(h),
+                    "checks": sorted([{"code": c, "title": FINDING_CATALOG[c]["title"], "result": hs[h]["result"], "sources": sorted(hs[h]["sources"] - {""}),
+                                       "summary": ev_summary(hs[h]["evidence"][0]) if hs[h]["evidence"] else ""}
+                                      for c, hs in evaluation(CTX)["cidx"].items() if h in hs], key=lambda x: (x["result"] != "Fail", x["title"]))}
         if p == "/api/findings":
-            rem = app.store.remediation() if app.store else {}
-            return [dict(asdict(f), severity=finding_severity(f), title=FINDING_CATALOG.get(f.code, {}).get("title", f.code), key=finding_key(f),
-                         references=finding_refs(f.code, f.asset_type, f.asset_kind) + list(f.refs_extra), why=finding_why(f.code),
-                         fix=FINDING_CATALOG.get(f.code, {}).get("fix", ""), remediation=rem.get(finding_key(f), {})) for f in _findings_sorted(CTX)]
+            return [finding_view(f, app.store) for f in _findings_sorted(CTX)]
+        if p == "/api/finding":
+            k = q["key"][0]
+            f = next(f for f in CTX.findings if finding_key(f) == k)
+            return finding_view(f, app.store, full=True)
+        if p == "/api/metrics":
+            return dashboard_metrics(CTX, app.store)
+        if p == "/api/crossmap":
+            return evaluation(CTX)["crossmap"]
+        if p == "/api/stigreq":
+            return [dict({k: v for k, v in r.items() if k != "results"}, assets={h: b["result"] for h, b in r["results"].items()}) for r in evaluation(CTX)["stig"]]
+        if p == "/api/requirement":
+            d = requirement_detail(CTX, q["sk"][0], q["id"][0], q.get("src", [None])[0])
+            if d is None:
+                raise KeyError("requirement")
+            tid = f"{d['source']}|{d['id']}"
+            d["comments"] = [c for c in (app.store.annotations("requirement") if app.store else []) if c["target_id"] == tid]
+            d["comment_id"] = tid
+            return d
+        if p == "/api/check":
+            h, code = q["host"][0], q["code"][0]
+            r = evaluation(CTX)["cidx"].get(code, {}).get(h)
+            if not r:
+                raise KeyError("check")
+            row = next((x for x in evaluation(CTX)["crossmap"] if x["code"] == code), {})
+            return {"host": h, "code": code, "title": FINDING_CATALOG[code]["title"], "result": r["result"], "sources": sorted(r["sources"] - {""}),
+                    "evidence": [dict(ev_resolve(e, CTX.config_texts), text=ev_text(e, {x.result_id: x for x in CTX.results})) for e in r["evidence"]],
+                    "findings": [finding_view(f, app.store) for f in r["findings"]], "maps": row.get("maps", {})}
+        if p == "/api/comments":
+            return app.store.annotations(q.get("type", [None])[0]) if app.store else []
+        if p == "/api/report_profiles":
+            return {"profiles": app.store.report_profiles() if app.store else {}, "sections": REPORT_SECTIONS, "tables": DATA_TABLES, "json_parts": JSON_PARTS,
+                    "default": DEFAULT_REPORT_CONFIG, "sources": [[k, v[1]] for k, v in REQ_SOURCES.items()], "formats": REPORT_FORMATS}
         if p == "/api/result":
             rid = q["id"][0]
             return next(asdict(r) for r in CTX.results if r.result_id == rid)
         if p == "/api/coverage":
-            return requirement_coverage(CTX)
+            return evaluation(CTX)["requirements"]
         if p == "/api/frameworks":
-            rows = framework_coverage(CTX)
+            rows = evaluation(CTX)["frameworks"]
             return {"summary": framework_summary(rows), "rows": rows}
         if p == "/api/blindspots":
             return blind_spots(CTX)
@@ -27397,10 +30355,9 @@ class WebHandler(http.server.BaseHTTPRequestHandler):
             st.set_remediation(b["key"], b["status"], b.get("owner", ""), b.get("due", ""), b.get("notes", ""))
             for f in CTX.findings:
                 if finding_key(f) == b["key"]:
-                    f.status = b["status"]
+                    f.status, f.owner, f.due, f.notes = b["status"], b.get("owner", ""), b.get("due", ""), b.get("notes", "")
             return {"ok": True}
         if p == "/api/report":
-            f = filtered_context(CTX, b.get("min_severity"), b.get("hosts"), b.get("kinds"))
             protect = None
             if b.get("protect"):
                 protect = {k: b.get(k) for k in ("password", "passphrase", "pin") if b.get(k)}
@@ -27415,9 +30372,30 @@ class WebHandler(http.server.BaseHTTPRequestHandler):
                         raise ValueError(f"destination '{d['name']}' requires encrypted exports")
                     dest = d["path"]
             enforce_label_policy(st, b.get("label") or app.label, protect)
-            paths, rec = generate_reports(f, app.config, b.get("formats") or REPORT_FORMATS, label=b.get("label") or app.label, protect=protect,
-                                          destination=dest, store=st, scope={"targets": b.get("scope_targets", ""), "purpose": b.get("purpose", "")})
+            rcfg = dict(b.get("report") or {})
+            for k in ("min_severity", "kinds", "hosts"):
+                if b.get(k) and not rcfg.get(k):
+                    rcfg[k] = b[k]
+            paths, rec = generate_reports(CTX, app.config, b.get("formats") or REPORT_FORMATS, label=b.get("label") or app.label, protect=protect,
+                                          destination=dest, store=st, scope={"targets": b.get("scope_targets", ""), "purpose": b.get("purpose", "")}, report=rcfg)
             return {"files": paths, "recovery_key": rec}
+        if p == "/api/report_preview":
+            rcfg = report_config(b.get("report"))
+            ctx = filtered_context(CTX, rcfg.get("min_severity"), rcfg.get("hosts"), rcfg.get("kinds"))
+            return report_preview(ctx, app.config, b.get("format", "html"), rcfg, b.get("label") or app.label, st, {"purpose": b.get("purpose", "")})
+        if p == "/api/report_profile":
+            if not st:
+                raise ValueError("open a project database first")
+            st.save_report_profile(b["name"], report_config(b.get("report")))
+            return {"saved": b["name"]}
+        if p == "/api/comment":
+            if not st:
+                raise ValueError("open a project database first")
+            if b.get("delete"):
+                st.delete_annotation(b["delete"])
+            else:
+                st.annotate(b["target_type"], b["target_id"], b["text"])
+            return {"ok": True}
         if p == "/api/import":
             return {"queued": app.enqueue_import(b["path"], os.path.basename(b["path"].rstrip("/\\")) or b["path"], b.get("host", ""))}
         if p == "/api/benchmark":
@@ -27503,25 +30481,6 @@ def html_attack_trees_for(host):
     return html_attack_trees(sub)
 
 
-def filtered_context(ctx, min_severity=None, hosts=None, kinds=None):
-    """Custom report builder: a copy of the context limited by severity, assets and asset kinds."""
-    if not (min_severity or hosts or kinds):
-        return ctx
-    sub = ScanContext()
-    keep = set(hosts or ctx.assets)
-    if kinds:
-        keep = {h for h in keep if ctx.assets.get(h, {}).get("kind") in kinds}
-    lim = SEVERITY_ORDER.get(min_severity or "NONE", 4)
-    sub.assets = {h: a for h, a in ctx.assets.items() if h in keep}
-    sub.findings = [f for f in ctx.findings if f.host in keep and SEVERITY_ORDER.get(finding_severity(f), 4) <= lim]
-    sub.results = [r for r in ctx.results if r.host in keep]
-    sub.flags = [g for g in ctx.flags if g["src"] in keep or g["dst"] in keep]
-    sub.edges = {k: e for k, e in ctx.edges.items() if e["src"] in keep or e["dst"] in keep}
-    sub.files, sub.benchmarks, sub.expected = ctx.files, [b for b in ctx.benchmarks if b["host"] in keep], {h: e for h, e in ctx.expected.items() if h in keep}
-    sub.checks_run, sub.scan_id = ctx.checks_run, ctx.scan_id
-    return sub
-
-
 def enforce_label_policy(store, label, protect):
     """A label rule the user set (for example 'Restricted must be encrypted') overrides a per-export choice."""
     if not store or not label:
@@ -27591,6 +30550,15 @@ button{background:var(--accent);color:#fff;border:none;cursor:pointer}button.sec
 #tour button{margin-top:8px}.hl{outline:3px solid #f4c06a !important;outline-offset:2px}
 .tabs button{background:var(--accent2);color:var(--accent);margin-right:4px}.tabs button.on{background:var(--accent);color:#fff}
 .key{font-family:ui-monospace,Consolas,monospace;background:#fff3cd;color:#5a4300;padding:8px;border-radius:6px;word-break:break-all}
+.r-Fail{color:var(--high);font-weight:700}.r-Pass{color:var(--ok);font-weight:700}.r-Not{color:var(--muted)}.r-Manual{color:var(--med)}
+.chart{width:100%;height:auto}.chart .ct{font-weight:700;font-size:13px;fill:var(--fg)}.chart .cl,.chart .cv{font-size:11px;fill:var(--fg)}.chart .ax{stroke:var(--muted)}.chart rect{cursor:pointer}
+.charts{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px}
+.ev{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px;margin:6px 0;font-size:13px}.ev table{font-size:12px}.ev td.ln{width:56px;color:var(--muted);text-align:right}
+.ev code{font-family:ui-monospace,Consolas,monospace;white-space:pre-wrap}.evk{color:var(--muted);display:inline-block;min-width:90px}
+.rb{display:grid;grid-template-columns:minmax(360px,460px) 1fr;gap:14px}@media(max-width:1100px){.rb{grid-template-columns:1fr}}
+.secrow{display:flex;align-items:center;gap:6px;padding:3px 4px;border-bottom:1px solid var(--line)}.secrow button{padding:1px 7px}.secrow span{flex:1}
+#pvbox{background:var(--bg);border:1px solid var(--line);border-radius:8px;min-height:600px;max-height:82vh;overflow:auto}#pvbox iframe{width:100%;height:80vh;border:0;background:#fff}
+.mapcell{font-size:12px}.mapcell .pill{font-size:11px}table.nost th{position:static}
 </style></head><body>
 <div id="top"><b>ReadOnlyEnum</b><span class="muted" id="ver"></span><span class="muted" id="proj"></span><span id="status" class="muted"></span><span id="label"></span></div>
 <div id="wrap"><nav id="nav"></nav><main id="main"></main></div><div id="drawer"></div><div id="tour"></div>
@@ -27599,20 +30567,76 @@ const TOKEN="__ROE_TOKEN__";history.replaceState(null,"","/");
 const E=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const api=async(p,body)=>{const r=await fetch(p,{method:body?"POST":"GET",headers:{"X-ROE-Token":TOKEN,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
  const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j;};
-const PAGES=[["dashboard","Dashboard"],["assets","Assets"],["findings","Findings"],["maps","Maps"],["traffic","Traffic"],["coverage","Coverage"],["benchmarks","Benchmarks"],
+const PAGES=[["dashboard","Dashboard"],["assets","Assets"],["findings","Findings"],["maps","Maps"],["traffic","Traffic"],["coverage","Requirements"],["crossmap","Cross-map"],["benchmarks","Benchmarks"],
 ["blind","Blind spots"],["drift","Drift and runs"],["scan","Scan"],["import","Import"],["reports","Reports"],["settings","Settings"],["help","Help"]];
 let page="dashboard",filt={},since=0,SET={};
 function nav(){document.getElementById("nav").innerHTML=PAGES.map(([k,t])=>`<a id="nav-${k}" class="${k==page?"on":""}" onclick="go('${k}')">${t}</a>`).join("");}
 function go(p,f){page=p;filt=f||{};nav();closeDrawer();render();}
 function sev(s){return `<span class="sev-${E(s)}">${E(s)}</span>`;}
 function closeDrawer(){document.getElementById("drawer").style.display="none";}
+const RC={Fail:"#c0392b",Pass:"#2e7d32","Not tested":"#9aa0a6",Manual:"#b9770e",Procedural:"#c4c8cf"};const PAL=["#1f5fae","#c0392b","#2e7d32","#b9770e","#7b5ea7","#1f6f8b","#8b0000","#6b7280"];
+function res(r){const k=/^fail|evidence: gap/i.test(r)?"Fail":/^pass|no gap observed/i.test(r)?"Pass":/^manual/i.test(r)?"Manual":"Not";return `<span class="r-${k}">${E(r)}</span>`;}
+function chartSVG(c,W){W=W||560;const L=c.labels,S=c.series,st=/stacked/.test(c.type),hz=/^h/.test(c.type),col=j=>S[j].color||PAL[j%PAL.length];
+ const tot=L.map((_,i)=>st?S.reduce((a,s)=>a+s.values[i],0):Math.max(...S.map(s=>s.values[i])));const mx=Math.max(1,...tot);const lg=S.length>1;let o="",h;
+ const dr=(i,j)=>c.drill?` onclick='chartDrill(${E(JSON.stringify(c.id))},${E(JSON.stringify(String(L[i])))},${E(JSON.stringify(S[j].name))})'`:"";
+ if(hz){const lw=Math.min(220,Math.max(70,7*Math.max(...L.map(l=>String(l).length)))),bh=16,g=6,pw=W-lw-50;h=30+L.length*(bh+g)+(lg?24:0);
+  L.forEach((l,i)=>{const y=28+i*(bh+g);o+=`<text x="${lw-6}" y="${y+12}" text-anchor="end" class="cl">${E(l)}</text>`;let x=lw;S.forEach((s,j)=>{if(!st&&j)return;const w=pw*s.values[i]/mx;if(w>0){o+=`<rect x="${x}" y="${y}" width="${w}" height="${bh}" fill="${c.colors&&S.length==1?c.colors[i]:col(j)}"${dr(i,j)}><title>${E(l)} - ${E(s.name)}: ${s.values[i]}</title></rect>`;x+=w;}});o+=`<text x="${x+4}" y="${y+12}" class="cv">${tot[i]}</text>`;});}
+ else if(c.type=="line"){h=220+(lg?24:0);const l0=36,t=28,pw=W-56,ph=150,n=Math.max(1,L.length-1),vm=Math.max(1,...S.flatMap(s=>s.values));o+=`<line x1="${l0}" y1="${t+ph}" x2="${l0+pw}" y2="${t+ph}" class="ax"/>`;
+  S.forEach((s,j)=>{o+=`<polyline fill="none" stroke="${col(j)}" stroke-width="2" points="${s.values.map((v,i)=>`${l0+pw*i/n},${t+ph-ph*v/vm}`).join(" ")}"/>`;});L.forEach((l,i)=>{o+=`<text x="${l0+pw*i/n}" y="${t+ph+14}" text-anchor="middle" class="cl">${E(l)}</text>`;});}
+ else{h=240+(lg?24:0);const l0=24,t=28,ph=140,sl=(W-l0-10)/Math.max(1,L.length),bw=Math.max(8,Math.min(56,sl*.6));o+=`<line x1="${l0}" y1="${t+ph}" x2="${W-10}" y2="${t+ph}" class="ax"/>`;
+  L.forEach((l,i)=>{const x=l0+i*sl+(sl-bw)/2;let y=t+ph;S.forEach((s,j)=>{if(!st&&j)return;const bh=ph*s.values[i]/mx;if(bh>0){o+=`<rect x="${x}" y="${y-bh}" width="${bw}" height="${bh}" fill="${c.colors&&S.length==1?c.colors[i]:col(j)}"${dr(i,j)}><title>${E(l)} - ${E(s.name)}: ${s.values[i]}</title></rect>`;y-=bh;}});
+  o+=`<text x="${x+bw/2}" y="${y-4}" text-anchor="middle" class="cv">${tot[i]}</text><text x="${x+bw/2}" y="${t+ph+13}" text-anchor="end" transform="rotate(-30 ${x+bw/2} ${t+ph+13})" class="cl">${E(l)}</text>`;});}
+ if(lg){let x=0;S.forEach((s,j)=>{o+=`<rect x="${x}" y="${h-16}" width="10" height="10" fill="${col(j)}"/><text x="${x+14}" y="${h-7}" class="cl">${E(s.name)}</text>`;x+=26+7*s.name.length;});}
+ return `<svg viewBox="0 0 ${W} ${h}" class="chart" role="img" aria-label="${E(c.title)}"><text x="0" y="15" class="ct">${E(c.title)}</text>${o}</svg>`;}
+function chartDrill(id,label,series){const m={severity:["findings",{sev:label}],gaps_by_asset:["findings",{q:label}],remediation:["findings",{status:label}],kinds:["assets",{}],
+ stig_by_asset:["benchmarks",{bh:label}],requirements_by_source:["coverage",{fw:"Laws, regulations and standards",srcname:label,st:series=="Procedural"?"Not evaluated":series}],
+ checks_by_source:["crossmap",{res:series}],flags:["traffic",{}],killchain:["findings",{}],trend:["drift",{}]}[id];if(m)go(m[0],m[1]);}
+function evHTML(d){if(!d||!Object.keys(d).length)return "<div class=muted>No technical detail recorded.</div>";const k=(t,v)=>v?`<div><span class=evk>${t}</span> ${E(v)}</div>`:"";
+ let o=`<div class="ev">${k("Source",d.source)}${k("File",d.file)}${k("SHA-256",d.sha256)}${k("Check",d.check)}${k("Protocol",d.protocol?(d.protocol+(d.port?" port "+d.port:"")):"")}${k("Method",d.method)}${k("Expected",d.expected)}${k("Observed",d.observed)}${k("Searched",d.searched)}${k("Scope",d.scope)}${k("Note",d.note)}`;
+ (d.values||[]).forEach(v=>o+=k("Value",v));
+ if(d.lines&&d.lines.length)o+=`<table><tr><th>Line</th><th>Configuration (secrets masked)</th><th>In block</th></tr>${d.lines.map(x=>`<tr><td class=ln>${x.line}</td><td><code>${E(x.text)}</code></td><td class=muted>${E(x.block||"")}</td></tr>`).join("")}</table>`;
+ if(d.frames&&d.frames.length)o+=`<table><tr><th>Frame</th><th>Time</th><th>From</th><th>To</th><th>Transport</th></tr>${d.frames.map(f=>`<tr><td class=ln>${E(f.frame)}</td><td>${E(f.time)}</td><td>${E((f.src||"")+(f.sport?":"+f.sport:""))}</td><td>${E((f.dst||"")+(f.dport?":"+f.dport:""))}</td><td>${E(f.transport||"")}</td></tr>`).join("")}</table>`;
+ if(d.result_id)o+=`<div><button class="sec" onclick='rawResult(${E(JSON.stringify(d.result_id))},this)'>Show raw result</button><div></div></div>`;return o+"</div>";}
+async function rawResult(id,btn){const r=await api("/api/result?id="+encodeURIComponent(id));btn.nextElementSibling.innerHTML=`<div class=muted>[${E(r.status)}] ${E(r.module)}: ${E(r.check)} (${E(r.timestamp)})</div><pre>${E(r.output)}</pre>${r.raw_hex?`<pre>raw: ${E(r.raw_hex)}</pre>`:""}`;}
+function drawer(html){const dr=document.getElementById("drawer");dr.innerHTML=`<div class="row"><button class="sec" style="margin-left:auto" onclick="closeDrawer()">Close</button></div>`+html;dr.style.display="block";dr.scrollTop=0;}
+function commentsHTML(list,type,id){return `<h3>Analyst comments</h3>${(list||[]).map(c=>`<div class="ev"><span class=muted>${E(c.time)} ${E(c.author)}</span> <a style="float:right;cursor:pointer" onclick='delComment(${c.id},${E(JSON.stringify(type))},${E(JSON.stringify(id))})'>delete</a><div style="white-space:pre-wrap">${E(c.text)}</div></div>`).join("")||"<p class=muted>None yet.</p>"}
+ <div class=row><textarea id="cmt" rows="3" style="flex:1" placeholder="Add your analysis, a justification, compensating controls, acceptance or remediation notes. Saved in the project and included in reports."></textarea><button onclick='addComment(${E(JSON.stringify(type))},${E(JSON.stringify(id))})'>Add comment</button></div>`;}
+async function addComment(t,id){try{await api("/api/comment",{target_type:t,target_id:id,text:cmt.value});reopen();}catch(e){alert(e.message);}}
+async function delComment(cid,t,id){await api("/api/comment",{delete:cid});reopen();}
+let REOPEN=null;function reopen(){if(REOPEN)REOPEN();}
+async function finding(key){REOPEN=()=>finding(key);const f=await api("/api/finding?key="+encodeURIComponent(key));const r=f.remediation||{};
+ drawer(`<h2 style="margin:4px 0">${sev(f.severity)} ${E(f.title)}</h2><div class=muted>${E(f.host)}${f.port?":"+f.port:""} | result ${res("Fail")} | finding key ${E(f.key)} | status ${E(f.status)}</div>
+ <p>${E(f.why)}</p><p><b>Fix:</b> ${E(f.fix)}</p><h3>Technical evidence</h3>${evHTML(f.details)}
+ <h3>Remediation update</h3><div class=row><select id="rs">${["open","in_progress","remediated","risk_accepted","false_positive"].map(s=>`<option ${s==(r.status||f.status)?"selected":""}>${s}</option>`).join("")}</select>
+ <input id="ro" placeholder="Owner" value="${E(r.owner||"")}"><input id="rdue" placeholder="Due (YYYY-MM-DD)" value="${E(r.due||"")}" size="12"></div><div class=row><textarea id="rn" rows="2" style="flex:1" placeholder="Note (change ticket, compensating control, acceptance reason)">${E(r.notes||"")}</textarea><button onclick='saveRem(${E(JSON.stringify(f.key))})'>Save update</button></div>
+ ${(f.history||[]).length?`<table><tr><th>Time</th><th>By</th><th>Status</th><th>Owner</th><th>Due</th><th>Note</th></tr>${f.history.map(h=>`<tr><td>${E(h.time)}</td><td>${E(h.author)}</td><td>${E(h.status)}</td><td>${E(h.owner)}</td><td>${E(h.due)}</td><td>${E(h.note)}</td></tr>`).join("")}</table>`:""}
+ ${commentsHTML(f.comments,"finding",f.key)}
+ <h3>Requirements this check maps to (all sources)</h3>${mapsHTML(f.requirements_by_source)}<details><summary>Official references</summary>${f.references.map(x=>`<div class=muted>${E(x)}</div>`).join("")}</details>`);}
+async function saveRem(k){try{await api("/api/remediation",{key:k,status:rs.value,owner:ro.value,due:rdue.value,notes:rn.value});reopen();}catch(e){alert(e.message);}}
+function mapsHTML(m){return `<table>${Object.entries(m||{}).map(([k,v])=>`<tr><th style="width:34%">${E(k)}</th><td class=mapcell>${v.map(x=>`<span class=pill>${E(x)}</span>`).join(" ")}</td></tr>`).join("")||"<tr><td class=muted>No mapping.</td></tr>"}</table>`;}
+async function reqDetail(sk,id,src){REOPEN=()=>reqDetail(sk,id,src);const d=await api(`/api/requirement?sk=${encodeURIComponent(sk)}&id=${encodeURIComponent(id)}&src=${encodeURIComponent(src||"")}`);
+ const assets=Object.entries(d.assets);
+ drawer(`<h2 style="margin:4px 0">${E(d.source)} ${E(d.id)}</h2><div>${E(d.name)}</div><div class=row><span class=pill>${E(d.class)}</span> Result: ${res(d.status)} <span class=muted>${E(d.class_text)}</span></div>
+ ${d.controls?`<div class=muted>NIST SP 800-53 controls (DISA CCI): ${E(d.controls.join(", "))}</div>`:""}
+ <h3>Result per asset (${assets.length} tested${d.not_tested_assets.length?`, ${d.not_tested_assets.length} not tested`:""})</h3>
+ ${assets.map(([h,x])=>`<div class="panel" style="margin:6px 0"><b>${E(h)}</b> ${res(x.result)}
+  ${x.checks.map(c=>`<details ${c.result=="Fail"?"open":""}><summary>${res(c.result)} ${E(c.title)}</summary>${c.findings.map(f=>`<div class=row>${sev(f.severity)} <a style="cursor:pointer" onclick='finding(${E(JSON.stringify(f.finding_key))})'>finding ${E(f.finding_key)}</a> <span class=muted>status ${E(f.status)}</span></div>`).join("")}${c.evidence.map(evHTML).join("")}</details>`).join("")}
+  ${x.stig.map(sr=>`<details ${/fail|gap/.test(sr.result)?"open":""}><summary>${res(sr.result)} DISA ${E(sr.id)} ${E(sr.title||"")}</summary><div class=muted>${E(sr.detail)}</div>${evHTML(sr.evidence)}</details>`).join("")}</div>`).join("")||"<p class=muted>No check for this requirement ran on any asset yet.</p>"}
+ ${d.not_tested_assets.length?`<p class=muted>Not tested on: ${E(d.not_tested_assets.join(", "))}</p>`:""}
+ ${commentsHTML(d.comments,"requirement",d.comment_id)}
+ <h3>Equivalent requirements in other sources</h3>${Object.entries(d.related).map(([k,v])=>`<details><summary><b>${E(k)}</b> (${v.length})</summary><table>${v.map(r=>`<tr><td>${E(r.id)}</td><td>${E(r.name)}</td><td>${res(r.status)}</td><td class=muted>${E(r.why)}</td></tr>`).join("")}</table></details>`).join("")||"<p class=muted>None.</p>"}`);}
+async function checkDetail(h,code){REOPEN=()=>checkDetail(h,code);const d=await api(`/api/check?host=${encodeURIComponent(h)}&code=${encodeURIComponent(code)}`);
+ drawer(`<h2 style="margin:4px 0">${E(d.title)}</h2><div class=row><b>${E(h)}</b> ${res(d.result)} <span class=muted>evidence from ${E(d.sources.join(", "))}</span></div>
+ ${d.findings.map(f=>`<div class=row>${sev(f.severity)} <a style="cursor:pointer" onclick='finding(${E(JSON.stringify(f.key))})'>open finding ${E(f.key)}</a> <span class=muted>status ${E(f.status)}</span></div>`).join("")}
+ <h3>Evidence</h3>${d.evidence.map(evHTML).join("")}<h3>Requirements this check maps to (all sources)</h3>${mapsHTML(d.maps)}`);}
 async function refreshTop(){const s=await api("/api/summary");document.getElementById("ver").textContent="v"+s.version;document.getElementById("proj").textContent="| "+s.project+" | profile "+s.profile+(s.encrypted?" | database encrypted":"");
  document.getElementById("status").textContent=s.running?"| scan running...":"";const l=document.getElementById("label");l.style.display=s.label?"inline":"none";l.textContent=s.label;return s;}
 async function render(){const m=document.getElementById("main");m.innerHTML="<p class=muted>Loading...</p>";try{m.innerHTML=await R[page]();}catch(e){m.innerHTML=`<p class="sev-HIGH">${E(e.message)}</p>`;}
- if(page=="dashboard")poll();}
+ if(page=="dashboard")poll();if(page=="reports"){if(RBSKIP){const b=document.getElementById("pvbox");if(b)b.innerHTML="<p class=muted style='padding:12px'>Changes are kept. Click Refresh preview to see them.</p>";}else preview();RBSKIP=false;}}
 const R={};
-const PANELS=[["kpis","Key numbers"],["ops","Live operations (pause, skip, drop)"],["feed","Live activity feed"],["sev","Findings by severity"],["kinds","Assets by kind and component type"],
- ["stig","DISA STIG and benchmark results"],["laws","Laws, regulations and standards"],["safety","Safety systems"],["config","Configuration reads"],["protocols","Protocols"]];
+const PANELS=[["kpis","Key numbers"],["results","Pass / Fail across all requirement sources"],["ops","Live operations (pause, skip, drop)"],["feed","Live activity feed"],["charts","Metrics and charts"],
+ ["sev","Findings by severity"],["kinds","Assets by kind and component type"],["stig","DISA STIG and benchmark results"],["laws","Laws, regulations and standards"],["safety","Safety systems"],
+ ["config","Configuration reads"],["protocols","Protocols"]];
 let LAYOUT=null,FEEDF={result:1,config:1,finding:1,flag:1,import:1,control:1,host:1},FEEDQ="",FEEDHOLD=false,POLLT=null;
 function vis(k){return !LAYOUT||!LAYOUT.hidden||!LAYOUT.hidden.includes(k);}
 async function saveLayout(){const hidden=PANELS.map(p=>p[0]).filter(k=>!document.getElementById("lay-"+k).checked);LAYOUT={hidden};await api("/api/dashboard",{layout:LAYOUT});render();}
@@ -27637,23 +30661,29 @@ R.dashboard=async(keep)=>{if(!keep)since=0;const s=await refreshTop();if(!SET.mo
  const card=(t,n,p,q,cls)=>`<div class="card" onclick='go("${p}",${E(JSON.stringify(q))})'><b class="${cls||""}">${n??0}</b>${t}</div>`;
  const P={kpis:`<div class="cards" id="kpis">${card("Assets",f.assets,"assets",{})}${card("Critical",sv.CRITICAL,"findings",{sev:"CRITICAL"},"sev-CRITICAL")}${card("High",sv.HIGH,"findings",{sev:"HIGH"},"sev-HIGH")}
   ${card("Medium",sv.MEDIUM,"findings",{sev:"MEDIUM"})}${card("Low",sv.LOW,"findings",{sev:"LOW"})}${card("STIG / benchmark fails",b.fail||0,"benchmarks",{br:"fail"},b.fail?"sev-HIGH":"")}
-  ${card("62443 requirements not met",L.requirements_62443_not_met,"coverage",{st:"Not met"})}${card("Law / standard gaps",L.frameworks_gaps,"coverage",{fw:"Laws, regulations and standards",st:"Gap"})}
+  ${card("Checks failed",L.checks_fail,"crossmap",{res:"Fail"},L.checks_fail?"sev-HIGH":"")}${card("Checks passed",L.checks_pass,"crossmap",{res:"Pass"},"r-Pass")}
   ${card("Safety events",L.safety_flags,"traffic",{},L.safety_flags?"sev-HIGH":"")}${card("Configuration reads",L.config_reads,"assets",{})}${card("Files imported",L.imports,"import",{})}
   ${card("Traffic flags",f.flags,"traffic",{})}${card("Conversations",f.conversations,"maps",{})}</div>`,
  ops:`<div class="panel"><h3 style="margin-top:0">Live operations</h3><div id="ops-body"></div></div>`,
+ results:`<div class="panel"><h3 style="margin-top:0">Pass / Fail across all requirement sources</h3><div class="cards">
+  ${card("62443 and PLC Top 20 requirements failed",L.req_fail,"coverage",{st:"Fail"},L.req_fail?"sev-HIGH":"")}${card("62443 and PLC Top 20 requirements passed",L.req_pass,"coverage",{st:"Pass"},"r-Pass")}
+  ${card("62443 and PLC Top 20 not tested",L.req_not_tested,"coverage",{st:"Not tested"},"muted")}${card("Law, regulation and standard clauses failed",L.frameworks_fail,"coverage",{fw:"Laws, regulations and standards",st:"Fail"},L.frameworks_fail?"sev-HIGH":"")}
+  ${card("Law, regulation and standard clauses passed",L.frameworks_pass,"coverage",{fw:"Laws, regulations and standards",st:"Pass"},"r-Pass")}${card("Technical checks with a gap (cross-map)",L.crossmap_fail,"crossmap",{res:"Fail"},L.crossmap_fail?"sev-HIGH":"")}
+  ${card("STIG / benchmark rules passed",b.pass||0,"benchmarks",{br:"pass"},"r-Pass")}</div></div>`,
+ charts:`<div class="panel"><h3 style="margin-top:0">Metrics and charts</h3><div class="charts" id="chartgrid"><p class=muted>Loading charts...</p></div><p class=muted>Click a bar to drill into the assets, findings, checks or requirements behind it.</p></div>`,
  feed:`<div class="panel"><h3 style="margin-top:0">Live activity</h3><div class="row">${Object.keys(FEEDF).map(k=>`<label><input type="checkbox" ${FEEDF[k]?"checked":""} onchange="FEEDF['${k}']=this.checked?1:0;applyFeed()"> ${k=="config"?"config reads":k=="host"?"hosts and modules":k+"s"}</label>`).join(" ")}
   <input placeholder="Filter text" value="${E(FEEDQ)}" oninput="FEEDQ=this.value;applyFeed()"><label><input type="checkbox" ${FEEDHOLD?"checked":""} onchange="FEEDHOLD=this.checked"> hold</label></div><div class="feed" id="feed"></div></div>`,
  sev:`<div class="panel"><h3 style="margin-top:0">Findings by severity</h3>${Object.entries(sv).map(([k,v])=>`<div class="row" onclick='go("findings",${E(JSON.stringify({sev:k}))})' style="cursor:pointer"><span style="width:80px">${sev(k)}</span><div class="bar" style="width:${v/mx*70}%"></div>${v}</div>`).join("")}</div>`,
  kinds:`<div class="panel"><h3 style="margin-top:0">Assets by kind</h3>${kinds.map(([k,v])=>`<div class="row" style="cursor:pointer" onclick='go("assets",${E(JSON.stringify({kind:k}))})'><span style="width:200px">${E(SET.asset_kinds?.[k]||k)}</span><b>${v}</b></div>`).join("")||"<p class=muted>No assets yet.</p>"}
   <h3>62443-4-2 component type</h3>${types.map(([k,v])=>`<span class="pill" style="cursor:pointer" onclick='go("assets",${E(JSON.stringify({type:k}))})'>${E(k||"Unclassified")}: ${v}</span>`).join("")}</div>`,
  stig:`<div class="panel"><h3 style="margin-top:0">DISA STIG and benchmark results</h3><table><tr><th>Asset</th><th>Pass</th><th>Fail</th><th>Manual</th><th>Evidence</th><th>Procedural</th></tr>${Object.entries(L.stig_by_host).map(([h,c])=>`<tr class="click" onclick='go("benchmarks",${E(JSON.stringify({bh:h}))})'><td>${E(h)}</td><td>${c.pass||0}</td><td class="${c.fail?"sev-HIGH":""}">${c.fail||0}</td><td>${c.manual||0}</td><td>${(c["evidence: gap"]||0)+(c["evidence: no gap observed"]||0)}</td><td>${c.procedural||0}</td></tr>`).join("")||"<tr><td colspan=6 class=muted>Import a device configuration or scan this computer to see STIG results.</td></tr>"}</table></div>`,
- laws:`<div class="panel"><h3 style="margin-top:0">Laws, regulations and standards (most gaps first)</h3><table><tr><th>Source</th><th>Gaps</th><th>Technical</th><th>Partial</th></tr>${L.frameworks_top.map(([n,k,g,t,p])=>`<tr class="click" onclick='go("coverage",${E(JSON.stringify({fw:"Laws, regulations and standards",src:k}))})'><td>${E(n)}</td><td class="${g?"sev-HIGH":""}">${g}</td><td>${t}</td><td>${p}</td></tr>`).join("")}</table></div>`,
+ laws:`<div class="panel"><h3 style="margin-top:0">Laws, regulations and standards (most failures first)</h3><table><tr><th>Source</th><th>Fail</th><th>Pass</th><th>Not tested</th><th>Technical</th><th>Partial</th></tr>${L.frameworks_top.map(([n,k,f,ps,nt,t,p])=>`<tr class="click" onclick='go("coverage",${E(JSON.stringify({fw:"Laws, regulations and standards",src:k}))})'><td>${E(n)}</td><td class="${f?"sev-HIGH":""}">${f}</td><td class="${ps?"r-Pass":""}">${ps}</td><td>${nt}</td><td>${t}</td><td>${p}</td></tr>`).join("")}</table></div>`,
  safety:`<div class="panel"><h3 style="margin-top:0">Safety systems</h3><div class=row><span class=pill style="cursor:pointer" onclick='go("assets",{kind:"sis"})'>Safety assets: ${L.safety_assets}</span><span class=pill style="cursor:pointer" onclick='go("traffic")'>Safety events: ${L.safety_flags}</span></div>${L.safety_recent.map(x=>`<div class="row" style="cursor:pointer" onclick='go("traffic")'>${E(x[0])} ${E(x[1])} &rarr; ${E(x[2])} ${E(x[3])}: ${E(x[4])}</div>`).join("")||"<p class=muted>No safety-system traffic, configuration or log events yet.</p>"}</div>`,
  config:`<div class="panel"><h3 style="margin-top:0">Configuration reads (latest)</h3>${L.config_reads_recent.map(x=>`<div class="row" style="cursor:pointer" onclick='asset(${E(JSON.stringify(x[0]))})'><span class=pill>${E(x[1])}</span>${E(x[0])}: ${E(x[2])}</div>`).join("")||"<p class=muted>No configuration reads yet.</p>"}</div>`,
  protocols:`<div class="panel"><h3 style="margin-top:0">Protocols</h3>${pro.map(([k,v])=>`<span class="pill" style="cursor:pointer" onclick='go("assets",${E(JSON.stringify({proto:k}))})'>${E(k)} (${v})</span>`).join("")||"<p class=muted>None identified yet.</p>"}</div>`};
  const custom=`<details id="customize"><summary>Customize this dashboard</summary><div class="panel">${PANELS.map(([k,t])=>`<label style="display:block"><input type="checkbox" id="lay-${k}" ${vis(k)?"checked":""}> ${E(t)}</label>`).join("")}<button onclick="saveLayout()">Save layout</button> <span class=muted>Saved in the project database.</span></div></details>`;
- const shown=PANELS.map(p=>p[0]).filter(vis);const full=shown.filter(k=>["kpis","ops","feed"].includes(k)),half=shown.filter(k=>!["kpis","ops","feed"].includes(k));
- setTimeout(async()=>renderOps(await api("/api/jobs")),0);
+ const shown=PANELS.map(p=>p[0]).filter(vis);const FULL=["kpis","results","ops","feed","charts"];const full=shown.filter(k=>FULL.includes(k)),half=shown.filter(k=>!FULL.includes(k));
+ setTimeout(async()=>{renderOps(await api("/api/jobs"));const cg=document.getElementById("chartgrid");if(cg){const m=await api("/api/metrics");cg.innerHTML=m.charts.map(c=>`<div>${chartSVG(Object.assign(c,{drill:1}))}</div>`).join("")||"<p class=muted>No data yet.</p>";}},0);
  return `<div class="row"><h2 style="margin:0">Dashboard</h2><span class=muted>Updates live while scans, configuration reads and imports run. Click any number or row to drill in.</span></div>${custom}
  ${full.map(k=>`<div style="margin-top:12px">${P[k]}</div>`).join("")}<div class="grid2" style="margin-top:14px">${half.map(k=>P[k]).join("")}</div>`;};
 function applyFeed(){document.querySelectorAll("#feed>div").forEach(d=>{d.style.display=(FEEDF[d.dataset.c]??1)&&(!FEEDQ||d.textContent.toLowerCase().includes(FEEDQ.toLowerCase()))?"":"none";});}
@@ -27679,39 +30709,55 @@ async function asset(h){const d=await api("/api/asset?host="+encodeURIComponent(
  <h3>Identity</h3><table>${Object.entries(a.identity||{}).map(([k,v])=>`<tr><th>${E(k)}</th><td>${E(v)}</td></tr>`).join("")||"<tr><td class=muted>None reported</td></tr>"}</table>
  <h3>Services</h3><table>${Object.entries(a.services||{}).map(([k,v])=>`<tr><td>${E(k)}</td><td>${E(v.protocol)}</td><td class=muted>${E(v.source)} ${E(v.evidence||"")}</td></tr>`).join("")}</table>
  <h3>Likely products (confirm on the device)</h3>${(a.products||[]).slice(0,3).map(p=>`<div>${E(p.vendor)} ${E(p.model)} <span class=muted>score ${p.score}: ${E(p.why.join("; "))}</span></div>`).join("")||"<p class=muted>No product correlation.</p>"}
- <h3>Findings</h3>${d.findings.map(f=>`<div class="panel" style="margin:6px 0">${sev(f.severity)} <b>${E(f.title)}</b>${f.port?` (port ${f.port})`:""}<div>${E(f.evidence)}</div><div class=muted>Why it matters: ${E(f.why)}</div><div>Fix: ${E(f.fix)}</div><details><summary>Requirements</summary>${f.references.map(r=>`<div>${E(r)}</div>`).join("")}</details></div>`).join("")||"<p class=muted>None.</p>"}
+ <h3>Technical checks on this asset (${d.checks.filter(c=>c.result=="Fail").length} Fail, ${d.checks.filter(c=>c.result=="Pass").length} Pass)</h3><table>${d.checks.map(c=>`<tr class="click" onclick='checkDetail(${E(JSON.stringify(h))},${E(JSON.stringify(c.code))})'><td>${res(c.result)}</td><td>${E(c.title)}</td><td class=muted>${E(c.sources.join(", "))}</td><td><code style="white-space:pre-wrap">${E(c.summary)}</code></td></tr>`).join("")||"<tr><td class=muted>No checks ran on this asset yet.</td></tr>"}</table>
+ <h3>Findings</h3>${d.findings.map(f=>`<div class="panel" style="margin:6px 0">${sev(f.severity)} <b>${E(f.title)}</b>${f.port?` (port ${f.port})`:""} <a style="cursor:pointer" onclick='finding(${E(JSON.stringify(f.key))})'>evidence, comments and remediation</a><div>${E(f.evidence)}</div><div class=muted>Why it matters: ${E(f.why)}</div><div>Fix: ${E(f.fix)}</div>${evHTML(f.details)}<details><summary>Requirements</summary>${f.references.map(r=>`<div>${E(r)}</div>`).join("")}</details></div>`).join("")||"<p class=muted>None.</p>"}
  <h3>Attack tree</h3>${d.tree}<h3>Evidence (every result, full output)</h3>${d.results.map(r=>`<details><summary>[${E(r.status)}] ${E(r.module)}: ${E(r.check)}</summary><pre>${E(r.output)}</pre></details>`).join("")}`;
  dr.style.display="block";}
 async function classify(h){try{await api("/api/classify",{host:h,kind:ck.value,asset_type:ct.value,zone:cz.value,label:cl.value});asset(h);}catch(e){alert(e.message);}}
-R.findings=async()=>{const f=await api("/api/findings");const rows=f.filter(x=>(!filt.sev||x.severity==filt.sev)&&(!filt.status||x.status==filt.status)&&(!filt.q||JSON.stringify(x).toLowerCase().includes(filt.q.toLowerCase())));
- return `<h2>Findings</h2><div class="row"><select onchange="filt.sev=this.value;render()"><option value="">All severities</option>${["CRITICAL","HIGH","MEDIUM","LOW","NONE"].map(s=>`<option ${s==filt.sev?"selected":""}>${s}</option>`).join("")}</select>
+R.findings=async()=>{const f=await api("/api/findings");const srcs=[...new Set(f.map(x=>x.evidence_source))];
+ const rows=f.filter(x=>(!filt.sev||x.severity==filt.sev)&&(!filt.status||x.status==filt.status)&&(!filt.src||x.evidence_source==filt.src)&&(!filt.q||JSON.stringify(x).toLowerCase().includes(filt.q.toLowerCase())));
+ return `<h2>Findings</h2><p class=muted>Every finding is a failed technical check on one asset, with the evidence behind it. Click a row for the full evidence (lines, values, capture frames, raw result), the requirements it maps to in every source, remediation updates and analyst comments.</p>
+ <div class="row"><select onchange="filt.sev=this.value;render()"><option value="">All severities</option>${["CRITICAL","HIGH","MEDIUM","LOW","NONE"].map(s=>`<option ${s==filt.sev?"selected":""}>${s}</option>`).join("")}</select>
  <select onchange="filt.status=this.value;render()"><option value="">All statuses</option>${["open","in_progress","remediated","verified","risk_accepted","false_positive"].map(s=>`<option ${s==filt.status?"selected":""}>${s}</option>`).join("")}</select>
+ <select onchange="filt.src=this.value;render()"><option value="">All evidence sources</option>${srcs.map(s=>`<option ${s==filt.src?"selected":""}>${E(s)}</option>`).join("")}</select>
  <input placeholder="Search" value="${E(filt.q||"")}" onchange="filt.q=this.value;render()"><span class=muted>${rows.length} of ${f.length}</span></div>
- <table><tr><th>Severity</th><th>Asset</th><th>Finding</th><th>Evidence</th><th>Remediation</th></tr>${rows.map(x=>`<tr><td>${sev(x.severity)}</td><td><a onclick='asset(${E(JSON.stringify(x.host))})' style="cursor:pointer">${E(x.host)}</a>${x.port?":"+x.port:""}</td>
- <td><b>${E(x.title)}</b><div class=muted>${E(x.why)}</div><details><summary>Fix and requirements</summary><div>${E(x.fix)}</div>${x.references.map(r=>`<div class=muted>${E(r)}</div>`).join("")}</details></td><td>${E(x.evidence)}</td>
- <td><select onchange='rem(${E(JSON.stringify(x.key))},this.value)'>${["open","in_progress","remediated","risk_accepted","false_positive"].map(s=>`<option ${s==(x.remediation.status||x.status)?"selected":""}>${s}</option>`).join("")}${x.status=="verified"?"<option selected>verified</option>":""}</select>
- <div class=muted>${E(x.remediation.owner||"")} ${E(x.remediation.due||"")}</div></td></tr>`).join("")}</table>`;};
-async function rem(k,s){const owner=prompt("Owner (optional)")||"",due=prompt("Due date (optional)")||"";try{await api("/api/remediation",{key:k,status:s,owner,due});render();}catch(e){alert(e.message);}}
+ <table><tr><th>Severity</th><th>Asset</th><th>Finding</th><th>Evidence</th><th>Source</th><th>Status</th></tr>${rows.map(x=>`<tr class="click" onclick='finding(${E(JSON.stringify(x.key))})'><td>${sev(x.severity)}</td><td>${E(x.host)}${x.port?":"+x.port:""}</td>
+ <td><b>${E(x.title)}</b>${x.code=="benchmark_rule_failed"?`<div class=muted>${E(x.check)}</div>`:""}</td><td><code style="white-space:pre-wrap">${E(x.evidence_summary||x.evidence)}</code></td><td>${E(x.evidence_source)}</td>
+ <td>${E(x.remediation.status||x.status)}<div class=muted>${E(x.remediation.owner||"")} ${E(x.remediation.due||"")}</div></td></tr>`).join("")}</table>`;};
 R.maps=async()=>{const k=filt.viz||"network";const v=await api("/api/viz?kind="+k);return `<h2>Maps</h2><div class="tabs">${[["network","Network map"],["mindmap","Asset and protocol mind map"],["killchain","SANS ICS Cyber Kill Chain"],["trees","Attack tree per asset"]].map(([a,t])=>`<button class="${a==k?"on":""}" onclick='go("maps",{viz:"${a}"})'>${t}</button>`).join("")}</div><div class="panel" style="margin-top:10px">${v.html}</div>`;};
 R.traffic=async()=>{const t=await api("/api/traffic");return `<h2>Traffic</h2><h3>Flags (writes, commands, program changes, credentials, safety)</h3><table><tr><th>Level</th><th>Category</th><th>From</th><th>To</th><th>Protocol</th><th>Detail</th><th>Count</th></tr>
  ${t.flags.map(g=>`<tr><td>${E(g.level)}</td><td>${E(g.category)}</td><td>${E(g.src)}</td><td>${E(g.dst)}</td><td>${E(g.protocol)}</td><td>${E(g.detail)}</td><td>${g.count||1}</td></tr>`).join("")||"<tr><td colspan=7 class=muted>Import a PCAP to see flags.</td></tr>"}</table>
  <h3>Conversations</h3><table><tr><th>From</th><th>To</th><th>Protocol</th><th>Packets</th><th>Bytes</th><th>Ports</th></tr>${t.edges.map(e=>`<tr><td>${E(e.src)}</td><td>${E(e.dst)}</td><td>${E(e.protocol)}</td><td>${e.packets}</td><td>${e.bytes}</td><td>${E(e.ports.join(", "))}</td></tr>`).join("")}</table>
  <h3>Files seen</h3><table><tr><th>Name</th><th>Protocol</th><th>From</th><th>To</th><th>Size</th><th>SHA-256</th></tr>${t.files.map(x=>`<tr><td>${E(x.name)}</td><td>${E(x.protocol)}</td><td>${E(x.src)}</td><td>${E(x.dst)}</td><td>${E(x.size||"")}</td><td>${E(x.sha256||"")}</td></tr>`).join("")}</table>`;};
-R.coverage=async()=>{const fw=filt.fw||"ISA/IEC 62443-3-3";const TABS=["ISA/IEC 62443-3-3","ISA/IEC 62443-4-2","Top 20 Secure PLC Coding Practices","Laws, regulations and standards"];
- const tabs=`<div class="tabs">${TABS.map(f=>`<button class="${f==fw?"on":""}" onclick='go("coverage",{fw:"${f}"})'>${f}</button>`).join("")}`;
- if(fw=="Laws, regulations and standards"){const d=await api("/api/frameworks");const src=filt.src||"";const cl=filt.cl||"";
-  const rows=d.rows.filter(r=>(!src||r.source_key==src)&&(!cl||r.class==cl)&&(!filt.st||r.status.startsWith(filt.st)));
-  return `<h2>Requirement coverage</h2>${tabs}
-  <select onchange="filt.src=this.value;render()"><option value="">All sources</option>${Object.entries(d.summary).map(([k,v])=>`<option value="${E(k)}" ${k==src?"selected":""}>${E(v.source)}</option>`).join("")}</select>
-  <select onchange="filt.cl=this.value;render()"><option value="">All classes</option>${["Technical","Partial","Procedural"].map(s=>`<option ${s==cl?"selected":""}>${s}</option>`).join("")}</select>
-  <select onchange="filt.st=this.value;render()"><option value="">All statuses</option>${["Not met","Gap evidence","Met","Supporting evidence","Not tested","No evidence","Procedural"].map(s=>`<option ${s==filt.st?"selected":""}>${s}</option>`).join("")}</select></div>
-  <p class=muted>Technical: scans, configuration files, logs or captures can show it met or not met. Partial: technical data supports it but cannot prove it. Procedural: not evaluated. Clause IDs and official names only; this is ReadOnlyEnum's evidence mapping, not an official interpretation.</p>
-  <table><tr><th>Source</th><th>Clauses</th><th>Technical</th><th>Partial</th><th>Procedural</th><th>Not met</th><th>Gap evidence</th><th>No gap observed</th><th>No evidence</th></tr>${Object.entries(d.summary).filter(([k])=>!src||k==src).map(([k,v])=>`<tr><td><a href="#" onclick='filt.src=${E(JSON.stringify(k))};render();return false'>${E(v.source)}</a></td><td>${v.clauses}</td><td>${v.Technical}</td><td>${v.Partial}</td><td>${v.Procedural}</td><td class="${v["Not met"]?"sev-HIGH":""}">${v["Not met"]}</td><td>${v["Gap evidence found"]}</td><td>${v["Met / no gap observed"]}</td><td>${v["No evidence"]}</td></tr>`).join("")}</table>
-  <table><tr><th>Source</th><th>Clause</th><th>Official name</th><th>Class</th><th>Status</th><th>Findings</th><th>Assets</th></tr>${rows.map(r=>`<tr><td>${E(r.source)}</td><td>${E(r.id)}</td><td>${E(r.name)}</td><td>${E(r.class)}</td><td class="${["Not met","Gap evidence found"].includes(r.status)?"sev-HIGH":r.class=="Procedural"||r.status.startsWith("Not tested")||r.status.startsWith("No evidence")?"muted":""}">${E(r.status)}</td><td>${r.findings}</td><td>${E(r.hosts.join(", "))}</td></tr>`).join("")}</table>`;}
- const c=await api("/api/coverage");const rows=c.filter(r=>r.framework==fw&&(!filt.st||r.status.startsWith(filt.st)));
- return `<h2>Requirement coverage</h2>${tabs}
- <select onchange="filt.st=this.value;render()"><option value="">All statuses</option>${["Not met","Met","Not tested"].map(s=>`<option ${s==filt.st?"selected":""}>${s}</option>`).join("")}</select></div>
- <table><tr><th>Requirement</th><th>Name</th><th>Status</th><th>Findings</th><th>Assets</th></tr>${rows.map(r=>`<tr><td>${E(r.id)}</td><td>${E(r.name)}</td><td class="${r.status=="Not met"?"sev-HIGH":r.status.startsWith("Not tested")?"muted":""}">${E(r.status)}</td><td>${r.findings}</td><td>${E(r.hosts.join(", "))}</td></tr>`).join("")}</table>`;};
+R.coverage=async()=>{const fw=filt.fw||"ISA/IEC 62443-3-3";const TABS=["ISA/IEC 62443-3-3","ISA/IEC 62443-4-2","Top 20 Secure PLC Coding Practices","Laws, regulations and standards","DISA STIG and benchmarks"];
+ const tabs=`<div class="tabs">${TABS.map(f=>`<button class="${f==fw?"on":""}" onclick='go("coverage",{fw:"${f}"})'>${f}</button>`).join("")}</div>`;
+ const intro=`<p class=muted>Pass, Fail or Not tested per asset from the technical checks behind each requirement (scans, configuration reads, imported configuration files, logs and captures). Click a row for the result on each asset with its evidence, the equivalent requirements in every other source, and your comments.</p>`;
+ const stsel=(opts)=>`<select onchange="filt.st=this.value;render()"><option value="">All results</option>${opts.map(s=>`<option ${s==filt.st?"selected":""}>${s}</option>`).join("")}</select>`;
+ const q=`<input placeholder="Search" value="${E(filt.q||"")}" onchange="filt.q=this.value;render()">`;const mq=r=>!filt.q||JSON.stringify([r.id,r.name,r.hosts]).toLowerCase().includes(filt.q.toLowerCase());
+ if(fw=="DISA STIG and benchmarks"){const d=await api("/api/stigreq");const rows=d.filter(r=>(!filt.st||r.status.startsWith(filt.st))&&mq(r));
+  return `<h2>Requirements</h2>${tabs}${intro}<div class=row>${stsel(["Fail","Pass","Manual","Not evaluated"])}${q}<span class=muted>${rows.length} of ${d.length} rules</span></div>
+  <table><tr><th>STIG or benchmark</th><th>Rule</th><th>Title</th><th>Result</th><th>Assets</th><th>NIST SP 800-53</th></tr>${rows.map(r=>`<tr class="click" onclick='reqDetail("STIG",${E(JSON.stringify(r.id))},${E(JSON.stringify(r.source))})'><td>${E(r.source)}</td><td>${E(r.id)}</td><td>${E(r.name)}</td><td>${res(r.status)}</td><td>${Object.entries(r.assets).map(([h,x])=>`${E(h)}: ${res(x)}`).join("<br>")}</td><td>${E((r.controls||[]).join(", "))}</td></tr>`).join("")}</table>`;}
+ if(fw=="Laws, regulations and standards"){const d=await api("/api/frameworks");let src=filt.src||"";if(filt.srcname){const m=Object.entries(d.summary).find(([k,v])=>v.source==filt.srcname);if(m)src=m[0];}const cl=filt.cl||"";
+  const rows=d.rows.filter(r=>(!src||r.source_key==src)&&(!cl||r.class==cl)&&(!filt.st||r.status.startsWith(filt.st))&&mq(r));
+  return `<h2>Requirements</h2>${tabs}${intro}<div class=row>
+  <select onchange="filt.src=this.value;delete filt.srcname;render()"><option value="">All sources</option>${Object.entries(d.summary).map(([k,v])=>`<option value="${E(k)}" ${k==src?"selected":""}>${E(v.source)}</option>`).join("")}</select>
+  <select onchange="filt.cl=this.value;render()"><option value="">All classes</option>${["Technical","Partial","Procedural"].map(s=>`<option ${s==cl?"selected":""}>${s}</option>`).join("")}</select>${stsel(["Fail","Pass","Not tested","Not evaluated"])}${q}</div>
+  <p class=muted>Technical: Pass or Fail from technical data. Partial: Pass or Fail covers only the technical part; the rest needs documents, interviews or observation. Procedural: not evaluated. Clause IDs and official names only; ReadOnlyEnum's evidence mapping, not an official interpretation. NIST SP 800-53 and SP 800-82 controls also take the DISA STIG rules mapped to them through DISA CCIs.</p>
+  <table><tr><th>Source</th><th>Clauses</th><th>Technical</th><th>Partial</th><th>Procedural</th><th>Fail</th><th>Pass</th><th>Not tested</th></tr>${Object.entries(d.summary).filter(([k])=>!src||k==src).map(([k,v])=>`<tr class="click" onclick='filt.src=${E(JSON.stringify(k))};render()'><td>${E(v.source)}</td><td>${v.clauses}</td><td>${v.Technical}</td><td>${v.Partial}</td><td>${v.Procedural}</td><td class="${v.Fail?"sev-HIGH":""}">${v.Fail}</td><td class="${v.Pass?"r-Pass":""}">${v.Pass}</td><td>${v["Not tested"]}</td></tr>`).join("")}</table>
+  <table><tr><th>Source</th><th>Clause</th><th>Official name</th><th>Class</th><th>Result</th><th>Failed on</th><th>Passed on</th></tr>${rows.map(r=>`<tr class="click" onclick='reqDetail(${E(JSON.stringify(r.source_key))},${E(JSON.stringify(r.id))})'><td>${E(r.source)}</td><td>${E(r.id)}</td><td>${E(r.name)}</td><td>${E(r.class)}</td><td>${res(r.status)}</td><td>${E(r.hosts.join(", "))}</td><td class=muted>${E(r.pass_hosts.join(", "))}</td></tr>`).join("")}</table>`;}
+ const c=await api("/api/coverage");const rows=c.filter(r=>r.framework==fw&&(!filt.st||r.status.startsWith(filt.st))&&mq(r));
+ return `<h2>Requirements</h2>${tabs}${intro}<div class=row>${stsel(["Fail","Pass","Not tested"])}${q}<span class=muted>${rows.length} requirements</span></div>
+ <table><tr><th>Requirement</th><th>Name</th><th>Result</th><th>Failed on</th><th>Passed on</th><th>Checks</th></tr>${rows.map(r=>`<tr class="click" onclick='reqDetail(${E(JSON.stringify(r.source_key))},${E(JSON.stringify(r.id))})'><td>${E(r.id)}</td><td>${E(r.name)}</td><td>${res(r.status)}</td><td>${E(r.hosts.join(", "))}</td><td class=muted>${E(r.pass_hosts.join(", "))}</td><td class=muted>${r.codes.length}</td></tr>`).join("")}</table>`;};
+R.crossmap=async()=>{const d=await api("/api/crossmap");const srcs=[...new Set(d.flatMap(r=>Object.keys(r.maps)))];const show=filt.cols||["ISA/IEC 62443-3-3","ISA/IEC 62443-4-2","Top 20 Secure PLC Coding Practices","NIST SP 800-53r5","NIST SP 800-53 Rev. 5 (via DISA CCI)","DISA STIG / benchmark rules evaluated"];
+ const ord={Fail:0,Pass:1};const sv={CRITICAL:0,HIGH:1,MEDIUM:2,LOW:3,NONE:4};
+ const rows=d.filter(r=>(!filt.res||r.result==filt.res)&&(!filt.q||JSON.stringify(r).toLowerCase().includes(filt.q.toLowerCase()))).sort((a,b)=>(ord[a.result]??2)-(ord[b.result]??2)||sv[a.severity]-sv[b.severity]);
+ return `<h2>Combined requirements cross-mapping</h2><p class=muted>Each technical check, its Pass / Fail per asset, and every requirement it maps to in every source. Requirements that share a check are equivalent for technical evidence; NIST SP 800-53 controls are linked to DISA STIG rules through DISA CCIs. Click a check for the evidence on each asset; click an asset to open that asset's check.</p>
+ <div class=row><select onchange="filt.res=this.value;render()"><option value="">All results</option>${["Fail","Pass","Not tested"].map(s=>`<option ${s==filt.res?"selected":""}>${s}</option>`).join("")}</select><input placeholder="Search checks, requirement IDs, assets" size="34" value="${E(filt.q||"")}" onchange="filt.q=this.value;render()">
+ <details><summary>Columns (${show.length} of ${srcs.length} sources)</summary><div class=panel style="columns:3">${srcs.map(k=>`<label style="display:block"><input type="checkbox" class="cmcol" value="${E(k)}" ${show.includes(k)?"checked":""}> ${E(k)}</label>`).join("")}<button onclick="filt.cols=[...document.querySelectorAll('.cmcol:checked')].map(c=>c.value);render()">Apply</button></div></details>
+ <span class=muted>${rows.length} of ${d.length} checks</span></div>
+ <div style="overflow:auto"><table class="nost"><tr><th>Technical check</th><th>Result</th><th>Failed on</th><th>Passed on</th>${show.map(k=>`<th>${E(k)}</th>`).join("")}<th>Other sources</th></tr>${rows.map(r=>`<tr><td><b>${E(r.title)}</b><div class=muted>${sev(r.severity)} ${E(r.sources.join(", "))}</div></td><td>${res(r.result)}</td>
+ <td>${r.fail_hosts.map(h=>`<a style="cursor:pointer" onclick='checkDetail(${E(JSON.stringify(h))},${E(JSON.stringify(r.code))})'>${E(h)}</a>`).join("<br>")}</td><td>${r.pass_hosts.map(h=>`<a class=muted style="cursor:pointer" onclick='checkDetail(${E(JSON.stringify(h))},${E(JSON.stringify(r.code))})'>${E(h)}</a>`).join("<br>")}</td>
+ ${show.map(k=>`<td class=mapcell>${(r.maps[k]||[]).map(x=>`<span class=pill>${E(x)}</span>`).join(" ")}</td>`).join("")}<td class=mapcell>${Object.entries(r.maps).filter(([k])=>!show.includes(k)).map(([k,v])=>`<div><b>${E(k)}:</b> ${E(v.join(", "))}</div>`).join("")}</td></tr>`).join("")}</table></div>`;};
 R.benchmarks=async()=>{const all=await api("/api/benchmarks");const hosts=[...new Set(all.map(x=>x.host))];const bms=[...new Set(all.map(x=>x.benchmark))];const res=[...new Set(all.map(x=>x.result))];
  const b=all.filter(x=>(!filt.bh||x.host==filt.bh)&&(!filt.bb||x.benchmark==filt.bb)&&(!filt.br||x.result==filt.br));const cnt={};b.forEach(x=>cnt[x.result]=(cnt[x.result]||0)+1);
  return `<h2>Configuration benchmarks and DISA STIGs</h2><p class=muted>Imported network configurations are checked against every rule of the DISA STIGs for their platform: built-in checks give Pass or Fail; other technical rules are Manual (configuration review, or import DISA SCAP content); procedural rules are listed and never flagged. On this computer, OS STIG rules are linked to the built-in host checks as evidence. Imported SCAP 1.2/1.3, XCCDF or OVAL content (DISA SCAP benchmarks, SCAP Security Guide, or CIS content you are licensed to use) is evaluated on the Import page.</p>
@@ -27719,7 +30765,7 @@ R.benchmarks=async()=>{const all=await api("/api/benchmarks");const hosts=[...ne
  <select onchange="filt.bb=this.value;render()"><option value="">All benchmarks</option>${bms.map(h=>`<option ${h==filt.bb?"selected":""}>${E(h)}</option>`).join("")}</select>
  <select onchange="filt.br=this.value;render()"><option value="">All results</option>${res.map(h=>`<option ${h==filt.br?"selected":""}>${E(h)}</option>`).join("")}</select>
  <span class=muted>${Object.entries(cnt).map(([k,v])=>`${E(k)}: ${v}`).join(" | ")}</span></div>
- <table><tr><th>Benchmark</th><th>Rule</th><th>Title</th><th>Severity</th><th>Result</th><th>Asset</th><th>Evidence</th></tr>${b.map(x=>`<tr><td>${E(x.benchmark)} ${E(x.benchmark_version||"")}</td><td>${E(x.stig_id||x.rule_id)}</td><td>${E(x.title)}</td><td>${sev(x.severity)}</td><td class="${x.result=="fail"||x.result=="evidence: gap"?"sev-HIGH":x.result=="pass"?"":"muted"}">${E(x.result)}</td><td>${E(x.host)}</td><td>${E((x.references||[]).join("; "))}</td></tr>`).join("")}</table>`;};
+ <table><tr><th>Benchmark</th><th>Rule</th><th>Title</th><th>Severity</th><th>Result</th><th>Asset</th><th>Evidence</th></tr>${b.map(x=>`<tr><td>${E(x.benchmark)} ${E(x.benchmark_version||"")}</td><td>${E(x.stig_id||x.rule_id)}</td><td>${E(x.title)}</td><td>${sev(x.severity)}</td><td class="${x.result=="fail"||x.result=="evidence: gap"?"sev-HIGH":x.result=="pass"?"":"muted"}">${E(x.result)}</td><td>${E(x.host)}</td><td><code style="white-space:pre-wrap">${E((x.references||[]).join("; "))}</code>${x.evidence&&Object.keys(x.evidence).length?`<details><summary>Evidence</summary>${evHTML(x.evidence)}</details>`:""}</td></tr>`).join("")}</table>`;};
 R.blind=async()=>{const b=await api("/api/blindspots");return `<h2>Blind spots</h2><table><tr><th>Asset</th><th>Gap</th><th>Detail</th></tr>${b.map(x=>`<tr><td>${E(x[0])}</td><td>${E(x[1])}</td><td>${E(x[2])}</td></tr>`).join("")||"<tr><td class=muted>None.</td></tr>"}</table>`;};
 R.drift=async()=>{const r=await api("/api/runs");return `<h2>Drift and saved runs</h2><div class="row"><select id="db">${r.map(x=>`<option value="${x.id}">#${x.id} ${E(x.finished)} ${x.is_baseline?"(baseline)":""}</option>`).join("")}</select> compared with
  <select id="dc"><option value="">current results</option>${r.map(x=>`<option value="${x.id}">#${x.id} ${E(x.finished)}</option>`).join("")}</select><button onclick="drift()">Compare</button><button class="sec" onclick="api('/api/baseline',{run:+db.value}).then(render)">Set as baseline</button>
@@ -27742,14 +30788,55 @@ R.import=async()=>`<h2>Import</h2><div class="panel" id="importform"><p>Drop or 
 async function up(){const out=document.getElementById("ir");out.insertAdjacentHTML("beforeend",`<div class=muted>Imports run in the background: watch them live, pause them or drop them on the <a onclick="go('dashboard')">Dashboard</a>.</div>`);for(const f of fi.files){out.insertAdjacentHTML("beforeend",`<div>Uploading ${E(f.name)}...</div>`);
  const r=await fetch(`/api/upload?name=${encodeURIComponent(f.name)}&kind=${fk.value}&host=${encodeURIComponent(fh.value)}&profile=${encodeURIComponent(fp.value)}`,{method:"POST",headers:{"X-ROE-Token":TOKEN},body:f});
  const j=await r.json();out.insertAdjacentHTML("beforeend",`<div>${E(f.name)}: ${j.queued?"queued ("+E(j.queued)+")":E(JSON.stringify(j))}</div>`);}}
-R.reports=async()=>{const s=await api("/api/settings");return `<h2>Reports and exports</h2><div class="panel" id="reportform"><div class="row"><b>Formats</b>${s.report_formats.map(f=>`<label><input type="checkbox" class="fmt" value="${f}" checked> ${f}</label>`).join(" ")}</div>
- <div class="row"><select id="ms"><option value="">All severities</option>${["CRITICAL","HIGH","MEDIUM","LOW"].map(x=>`<option value="${x}">${x} and above</option>`).join("")}</select>
- <select id="rk" multiple size="3" title="Limit to asset kinds">${Object.entries(s.asset_kinds).map(([k,v])=>`<option value="${k}">${E(v)}</option>`).join("")}</select><input id="rl" placeholder="Classification label (optional)"><input id="rpur" placeholder="Purpose (optional)" size="30"></div>
- <div class="row"><select id="rd"><option value="">Default results folder</option>${s.destinations.map(d=>`<option>${E(d.name)}</option>`).join("")}</select></div>
- <div class="row"><label><input type="checkbox" id="rp"> Protect (encrypt) the exported files</label><input id="rpw" type="password" placeholder="Password or passphrase"><button class="sec" onclick="api('/api/passphrase',{words:8}).then(r=>{rpw.type='text';rpw.value=r.passphrase;})">Generate passphrase</button><input id="rpin" placeholder="PIN (8+ digits, optional)">
+let RB=null,RBMETA=null,PVF="pdf",RBSKIP=false;
+R.reports=async()=>{const s=await api("/api/settings");RBMETA=await api("/api/report_profiles");if(!RB)RB=JSON.parse(JSON.stringify(RBMETA.default));const a=await api("/api/assets");const fnd=await api("/api/findings");
+ const sec=RBMETA.sections,allSecs=[...RB.sections,...Object.keys(sec).filter(k=>!RB.sections.includes(k))];
+ const opt=(id,cur,list)=>`<select id="${id}" onchange="rbSet('${id}',this.value)">${list.map(([v,t])=>`<option value="${E(v)}" ${String(v)==String(cur)?"selected":""}>${E(t)}</option>`).join("")}</select>`;
+ return `<h2>Reports and exports</h2><p class=muted>Choose what goes in the report and in what order, add your own executive summary, analysis, comments and remediation updates, then preview exactly what each format will look like before you generate it. Everything you enter is saved in the project database.</p>
+ <div class="rb"><div>
+ <div class="panel" id="reportform"><h3 style="margin-top:0">Formats and output</h3><div class="row">${s.report_formats.map(f=>`<label><input type="checkbox" class="fmt" value="${f}" checked> ${f}</label>`).join(" ")}</div>
+ <div class="row"><input id="rl" placeholder="Classification label (optional)"><input id="rpur" placeholder="Purpose (optional)" size="24"><select id="rd"><option value="">Default results folder</option>${s.destinations.map(d=>`<option>${E(d.name)}</option>`).join("")}</select></div>
+ <div class="row"><label><input type="checkbox" id="rp"> Protect (encrypt) the exported files</label><input id="rpw" type="password" placeholder="Password or passphrase"><button class="sec" onclick="api('/api/passphrase',{words:8}).then(r=>{rpw.type='text';rpw.value=r.passphrase;})">Generate passphrase</button><input id="rpin" placeholder="PIN (8+ digits, optional)" size="14">
  <select id="rr" multiple size="2" title="Post-quantum recipients">${s.recipients.map(r=>`<option value="${r.kid}">${E(r.name)}</option>`).join("")}</select></div>
- <button onclick="report()">Generate</button><div id="rout"></div></div>`;};
-async function report(){const b={formats:[...document.querySelectorAll(".fmt:checked")].map(c=>c.value),min_severity:ms.value,kinds:[...rk.selectedOptions].map(o=>o.value),label:rl.value,purpose:rpur.value,destination:rd.value,
+ <div class="row"><button onclick="report()">Generate</button><select id="rbprof" onchange="rbLoad(this.value)"><option value="">Load a saved report profile...</option>${Object.keys(RBMETA.profiles).map(n=>`<option>${E(n)}</option>`).join("")}</select><input id="rbname" placeholder="Profile name" size="14"><button class="sec" onclick="rbSave()">Save profile</button></div><div id="rout"></div></div>
+ <div class="panel"><h3 style="margin-top:0">Title and executive summary</h3><div class="row"><input id="title" placeholder="Report title (default: project name)" value="${E(RB.title)}" oninput="RB.title=this.value" style="flex:1"></div>
+ <div class="row"><input id="subtitle" placeholder="Subtitle" value="${E(RB.subtitle)}" oninput="RB.subtitle=this.value" style="flex:1"></div><div class="row"><input placeholder="Author" value="${E(RB.author)}" oninput="RB.author=this.value"><input placeholder="Organization" value="${E(RB.organization)}" oninput="RB.organization=this.value"></div>
+ <textarea rows="5" style="width:100%" placeholder="Your executive summary (key risks, what to fix first, context the data cannot show)" oninput="RB.exec_summary=this.value">${E(RB.exec_summary)}</textarea>
+ <div class="row">Your text ${opt("exec_mode",RB.exec_mode,[["prepend","comes before the generated summary"],["append","comes after the generated summary"],["replace","replaces the generated summary"]])}</div></div>
+ <div class="panel" id="rbsections"><h3 style="margin-top:0">Sections: choose, order, add your analysis</h3>${allSecs.map((k,i)=>`<div class="secrow"><input type="checkbox" ${RB.sections.includes(k)?"checked":""} onchange="rbSec('${k}',this.checked)"><span>${E(sec[k])}</span>
+  <button class="sec" onclick="rbMove('${k}',-1)" title="Move up">&uarr;</button><button class="sec" onclick="rbMove('${k}',1)" title="Move down">&darr;</button><button class="sec" onclick="rbNote('${k}')" title="Your analysis for this section">${RB.section_notes[k]?"notes *":"notes"}</button></div>
+  <div id="note-${k}" style="display:none"><textarea rows="3" style="width:100%" placeholder="Your analysis or notes for '${E(sec[k])}' (shown under the section heading)" oninput="RB.section_notes['${k}']=this.value">${E(RB.section_notes[k]||"")}</textarea></div>`).join("")}</div>
+ <div class="panel"><h3 style="margin-top:0">Options</h3><div class="row">Evidence ${opt("evidence",RB.evidence,[["full","full technical detail"],["summary","one line per item"]])} Group findings by ${opt("group_findings",RB.group_findings,[["severity","severity"],["asset","asset"],["source","evidence source"]])}</div>
+ <div class="row"><label><input type="checkbox" ${RB.include_passes?"checked":""} onchange="RB.include_passes=this.checked"> Show Pass evidence (what was checked and observed)</label><label><input type="checkbox" ${RB.charts?"checked":""} onchange="RB.charts=this.checked"> Charts</label>
+ <label><input type="checkbox" ${RB.stig_manual_lines?"checked":""} onchange="RB.stig_manual_lines=this.checked"> Related lines for Manual STIG rules</label></div>
+ <div class="row">PDF and Word page ${opt("page_size",RB.page_size,[["Letter","Letter"],["A4","A4"]])} ${opt("orientation",RB.orientation,[["portrait","portrait"],["landscape","landscape"]])}</div>
+ <div class="row">Limit to ${opt("min_severity",RB.min_severity,[["","all severities"],["CRITICAL","CRITICAL"],["HIGH","HIGH and above"],["MEDIUM","MEDIUM and above"],["LOW","LOW and above"]])}
+ <select multiple size="3" title="Asset kinds" onchange="RB.kinds=[...this.selectedOptions].map(o=>o.value)">${Object.entries(s.asset_kinds).map(([k,v])=>`<option value="${k}" ${RB.kinds.includes(k)?"selected":""}>${E(v)}</option>`).join("")}</select>
+ <select multiple size="3" title="Assets" onchange="RB.hosts=[...this.selectedOptions].map(o=>o.value)">${a.map(x=>`<option ${RB.hosts.includes(x.host)?"selected":""}>${E(x.host)}</option>`).join("")}</select></div>
+ <details><summary>Laws, regulations and standards to include (${RB.requirement_sources.length||"all"})</summary><div style="columns:2">${RBMETA.sources.map(([k,n])=>`<label style="display:block"><input type="checkbox" class="rbsrc" value="${E(k)}" ${RB.requirement_sources.includes(k)?"checked":""} onchange="RB.requirement_sources=[...document.querySelectorAll('.rbsrc:checked')].map(c=>c.value)"> ${E(n)}</label>`).join("")}</div><p class=muted>None ticked = all.</p></details>
+ <details><summary>CSV files and Excel sheets (${RB.tables.length})</summary>${Object.entries(RBMETA.tables).map(([k,n])=>`<label style="display:block"><input type="checkbox" class="rbtab" value="${k}" ${RB.tables.includes(k)?"checked":""} onchange="RB.tables=[...document.querySelectorAll('.rbtab:checked')].map(c=>c.value)"> ${E(n)}</label>`).join("")}</details>
+ <details><summary>JSON content (${RB.json_parts.length})</summary><div style="columns:2">${RBMETA.json_parts.map(k=>`<label style="display:block"><input type="checkbox" class="rbjs" value="${k}" ${RB.json_parts.includes(k)?"checked":""} onchange="RB.json_parts=[...document.querySelectorAll('.rbjs:checked')].map(c=>c.value)"> ${E(k)}</label>`).join("")}</div></details></div>
+ <div class="panel"><h3 style="margin-top:0">Remediation updates and comments</h3><p class=muted>Updates and comments are saved in the project and appear in the Findings, Remediation and Analyst comments parts of every report.</p>
+ <div style="max-height:360px;overflow:auto"><table><tr><th>Finding</th><th>Status</th><th>Owner</th><th>Due</th><th>Note</th><th></th></tr>${fnd.map((f,i)=>`<tr><td>${sev(f.severity)} <a style="cursor:pointer" onclick='finding(${E(JSON.stringify(f.key))})'>${E(f.title)}</a><div class=muted>${E(f.host)}</div></td>
+  <td><select id="qs${i}">${["open","in_progress","remediated","risk_accepted","false_positive"].map(x=>`<option ${x==(f.remediation.status||f.status)?"selected":""}>${x}</option>`).join("")}</select></td><td><input id="qo${i}" size="8" value="${E(f.remediation.owner||"")}"></td>
+  <td><input id="qd${i}" size="9" value="${E(f.remediation.due||"")}"></td><td><input id="qn${i}" size="14" value="${E(f.remediation.notes||"")}"></td><td><button class="sec" onclick='qsave(${i},${E(JSON.stringify(f.key))})'>Save</button></td></tr>`).join("")||"<tr><td class=muted>No findings.</td></tr>"}</table></div></div>
+ </div><div><div class="panel"><div class="row"><h3 style="margin:0">Preview</h3>${["pdf","docx","xlsx","html","md","csv","json","txt"].map(f=>`<button class="${f==PVF?"":"sec"}" onclick="PVF='${f}';preview()">${{pdf:"PDF",docx:"Word",xlsx:"Excel",html:"HTML",md:"Markdown",csv:"CSV",json:"JSON",txt:"Text"}[f]}</button>`).join("")}
+ <button onclick="preview()">Refresh preview</button><span class=muted id="pvinfo"></span></div><div id="pvbox"><p class=muted style="padding:12px">Loading preview...</p></div></div></div></div>`;};
+function rbSet(id,v){RB[id]=v;}
+function rbSec(k,on){const all=[...RB.sections,...Object.keys(RBMETA.sections).filter(x=>!RB.sections.includes(x))];const inc=new Set(RB.sections);if(on)inc.add(k);else inc.delete(k);RB.sections=all.filter(x=>inc.has(x));}
+function rbMove(k,d){const all=[...RB.sections,...Object.keys(RBMETA.sections).filter(x=>!RB.sections.includes(x))];const i=all.indexOf(k),j=i+d;if(j<0||j>=all.length)return;[all[i],all[j]]=[all[j],all[i]];RB.sections=all.filter(x=>RB.sections.includes(x));
+ const y=window.scrollY;RBSKIP=true;render().then(()=>window.scrollTo(0,y));}
+function rbNote(k){const el=document.getElementById("note-"+k);el.style.display=el.style.display=="none"?"block":"none";}
+function rbLoad(n){if(n&&RBMETA.profiles[n]){RB=JSON.parse(JSON.stringify(RBMETA.profiles[n]));RBSKIP=true;render();}}
+async function rbSave(){try{await api("/api/report_profile",{name:rbname.value||"default",report:RB});alert("Saved");RBSKIP=true;render();}catch(e){alert(e.message);}}
+async function qsave(i,k){try{await api("/api/remediation",{key:k,status:document.getElementById("qs"+i).value,owner:document.getElementById("qo"+i).value,due:document.getElementById("qd"+i).value,notes:document.getElementById("qn"+i).value});document.getElementById("pvinfo").textContent="Saved remediation update";}catch(e){alert(e.message);}}
+async function preview(){const box=document.getElementById("pvbox"),info=document.getElementById("pvinfo");if(!box)return;box.innerHTML="<p class=muted style='padding:12px'>Building the preview...</p>";
+ document.querySelectorAll(".rb .row button").forEach(b=>{});try{const r=await api("/api/report_preview",{format:PVF,report:RB,label:document.getElementById("rl")?.value||"",purpose:document.getElementById("rpur")?.value||""});
+ info.textContent=r.pages?`${r.pages} pages`:r.bytes?`${Math.round(r.bytes/1024)} KB`:"";const tab="<script>function pvTab(b,i){document.querySelectorAll('.pv-sheet').forEach(s=>s.style.display=s.dataset.i==i?'block':'none');document.querySelectorAll('.pv-tabs button').forEach(x=>x.classList.toggle('on',x===b))}<\/script>";
+ if(r.html){const f=document.createElement("iframe");f.srcdoc=(r.kind=="html"?r.html:"<!doctype html><meta charset=utf-8><body style='margin:0'>"+r.html+tab);box.innerHTML="";box.appendChild(f);}
+ else if(r.kind=="json"){const j=JSON.parse(r.text);box.innerHTML=`<div style="padding:10px">${Object.entries(j).map(([k,v])=>`<details><summary><b>${E(k)}</b> <span class=muted>${Array.isArray(v)?v.length+" items":typeof v}</span></summary><pre>${E(JSON.stringify(v,null,1))}</pre></details>`).join("")}</div>`;}
+ else box.innerHTML=`<pre style="padding:12px">${E(r.text)}</pre>`;}catch(e){box.innerHTML=`<p class="sev-HIGH" style="padding:12px">${E(e.message)}</p>`;}}
+async function report(){const b={formats:[...document.querySelectorAll(".fmt:checked")].map(c=>c.value),report:RB,label:rl.value,purpose:rpur.value,destination:rd.value,
  protect:rp.checked,passphrase:rpw.value,pin:rpin.value,recipients:[...rr.selectedOptions].map(o=>o.value)};try{const r=await api("/api/report",b);
  document.getElementById("rout").innerHTML=`<h3>Files written</h3>${r.files.map(f=>`<div>${E(f)}</div>`).join("")}`+(r.recovery_key?`<h3>Recovery key (shown once - store it safely)</h3><div class="key">${E(r.recovery_key)}</div>`:"");}catch(e){alert(e.message);}}
 R.settings=async()=>{const s=await api("/api/settings"),sm=await api("/api/summary");return `<h2>Settings</h2><div class="grid2"><div class="panel"><h3>Classification labels</h3><div class="row"><select id="ls">${Object.keys(s.label_schemes).map(k=>`<option ${k==sm.label_scheme?"selected":""}>${k}</option>`).join("")}</select>
@@ -27780,9 +30867,10 @@ async function step(){document.querySelectorAll(".hl").forEach(e=>e.classList.re
 
 USER_GUIDE = [
     ("What ReadOnlyEnum does", [
-        "ReadOnlyEnum discovers, identifies and audits ICS/OT, IoT, cyber-physical and supporting IT components using read-only requests, and it ingests captures, configuration files, logs, nmap results, inventories and configuration benchmarks. It maps what it finds, flags gaps against ISA/IEC 62443-3-3, 62443-4-2, the Top 20 Secure PLC Coding Practices and any SCAP/XCCDF/OVAL benchmark you import, and tracks drift and remediation over time.",
+        "ReadOnlyEnum discovers, identifies and audits ICS/OT, IoT, cyber-physical and supporting IT components using read-only requests, and it ingests captures, configuration files, logs, nmap results, inventories and configuration benchmarks. It maps what it finds and gives every technical requirement a Pass, Fail or Not tested result per asset across every source it carries: ISA/IEC 62443-3-3 and 62443-4-2 (including the EDR, HDR, NDR and SAR requirements), the Top 20 Secure PLC Coding Practices, 61 laws, regulations, standards and guidance documents, the DISA STIGs and any SCAP/XCCDF/OVAL benchmark you import. Every result shows the technical evidence behind it, and the tool tracks drift and remediation over time.",
         "Every protocol reader sends only identification, status and configuration read requests: ReadOnlyEnum never writes, edits or changes a device. Each module lists exactly what it sends ('Sends:' in the module list). Where a published read request exists, modules also read the device's own configuration (for example S7 protection level and operating state, FINS controller status, HART write protection, BACnet services supported, DLMS security setup, Redfish network protocols and account policy, SNMP listening ports and firmware, Beckhoff ADS state, ROC Plus system configuration, and OPC UA server settings through an anonymous session where the server offers one). These reads run by default; imported configuration files, logs and captures feed the same analysis, audit, mapping and remediation.",
         "Safety systems: captures, configuration files and logs from safety controllers are always analyzed (TriStation commands, key switch and project, CIP Safety requests, GuardLogix safety lock and signature, bypass and override events). Assets classified as safety systems get the same read-only identification and configuration reads as other devices; turn 'safety reads' off (--no-safety-reads) to leave them out of active reads. TriStation is decoded from captures only; it has no published request format to send.",
+        "Evidence: every finding and every Pass or Fail carries the technical detail behind it so it can be analyzed, accepted or remediated: the source (scan, configuration read, configuration file, capture, log, device file, host check), the file and its SHA-256, the configuration lines with line numbers and the block they sit in, observed and expected values, what was searched, capture frames (number, time, addresses and ports), and a link to the full raw result. Secrets are masked.",
         "No administrator or root rights are needed on Windows, macOS or Linux. Checks that would need elevation are listed as 'Not evaluated' so they are visible gaps rather than silent ones.",
     ]),
     ("Before you start (safety)", [
@@ -27804,25 +30892,31 @@ USER_GUIDE = [
         "Live dashboard: Live operations shows each host's progress and module, and every queued file import. Pause all, Resume, or Stop and drop the rest of the job, skip a host, drop a module for the rest of the run, or drop a queued import; the activity feed shows configuration reads, scan results, findings, traffic flags and import progress as they happen (filter it, or tick hold to read it). Customize hides or shows panels and is saved in the project. With a project database open, everything is saved to it as it arrives (every 15 seconds and when a job ends).",
     ]),
     ("Step 4 - Review and classify", [
-        "Dashboard: click any number to drill into the assets or findings behind it. Assets: filter by kind, 62443-4-2 component type (EDR, HDR, NDR, SAR), zone, label, protocol or source; open an asset to see identity, services, likely products (confirm on the device), findings with why-it-matters and fix text, its attack tree and every raw result.",
+        "Dashboard: key numbers, Pass / Fail across all requirement sources, live operations, the activity feed and metrics charts (findings by severity, technical checks by evidence source, requirement results by source, findings by asset, STIG and benchmark rules by asset, remediation status, assets by kind, kill chain steps, traffic flags, and open findings across saved runs). Click any number, row or bar to drill into what is behind it. Assets: filter by kind, 62443-4-2 component type (EDR, HDR, NDR, SAR), zone, label, protocol or source; open an asset to see identity, services, likely products (confirm on the device), every technical check on it with Pass or Fail and its evidence, findings with why-it-matters and fix text, its attack tree and every raw result.",
         "Set or correct an asset's kind, component type, zone and label. Your classification always wins over automatic inference.",
         "Maps: network map, asset and protocol mind map, SANS ICS Cyber Kill Chain view, and an attack tree per asset.",
     ]),
     ("Step 5 - Gap analysis", [
-        "Coverage shows every 62443-3-3 SR, 62443-4-2 CR/EDR/HDR/NDR/SAR requirement and PLC Top 20 practice as Not met (with the findings), Met (no gap observed in the checks that ran) or Not tested / no evidence.",
-        "Laws, regulations, standards and guidance (Coverage page, last tab; console 'coverage laws'): every clause of 61 sources (NIST, NERC CIP, TSA, USCG, CRA, EN 303 645, EN 18031, NIS2, IEC 62443 parts, IACS, sector rules and others) is classed Technical (data can show it met or not met), Partial (data supports it but cannot prove it) or Procedural (not evaluated), with clause IDs and official names only.",
-        "DISA STIGs: when you import a Cisco IOS/IOS-XE, IOS XR, NX-OS, ASA, Arista EOS, Junos (EX, SRX, router), FortiOS, Dell OS10, RUCKUS ICX, HPE Comware, Nokia SR OS, HPE Aruba AOS or F5 BIG-IP configuration, or a PostgreSQL, MySQL, MongoDB, NGINX or Apache server configuration file, every rule of the matching DISA STIGs is listed for that device. Built-in checks give Pass or Fail with the configuration line as evidence; other technical rules are Manual; procedural rules are listed and never flagged. On this computer, the OS STIG rules are linked to the built-in host checks as evidence.",
+        "How Pass and Fail work: each technical check runs on an asset from a scan, a configuration read, an imported configuration file, a log or a capture. Fail = the check observed the condition (it becomes a finding, with its evidence). Pass = the check ran on that asset and did not observe it, with what it read (for example the configuration line that is present, or the file and lines it searched). A check passes only when the read that tests it actually ran; analyzers that infer from other data never create a Pass on their own. A requirement is Fail on an asset if any of its checks failed there, Pass if its checks ran there and none failed, and Not tested if none ran.",
+        "Requirements page (console 'coverage'): every 62443-3-3 SR, 62443-4-2 CR and EDR/HDR/NDR/SAR requirement and PLC Top 20 practice with Pass, Fail or Not tested and the assets it failed or passed on. Click a requirement to see its result on each asset, the checks behind it with their evidence, the assets not tested, the equivalent requirements in every other source, and your comments (console: requirement <source> <id>).",
+        "Laws, regulations, standards and guidance (Requirements page, laws tab; console 'coverage laws'): every clause of 61 sources (NIST, NERC CIP, TSA, USCG, CRA, EN 303 645, EN 18031, NIS2, IEC 62443 parts, IACS, sector rules and others) is classed Technical (Pass or Fail from technical data), Partial (Pass or Fail of the technical part only; the rest needs documents, interviews or observation) or Procedural (not evaluated), with clause IDs and official names only. NIST SP 800-53 and SP 800-82 controls also take the DISA STIG rules mapped to them through DISA Control Correlation Identifiers (CCIs).",
+        "Cross-map page (console 'crossmap'): the combined requirements cross-mapping. Each technical check, its Pass / Fail per asset, and every requirement it maps to in every source side by side: 62443-3-3, 62443-4-2, PLC Top 20, NIST SP 800-53 (directly and through DISA CCIs), every other law, regulation and standard, and the DISA STIG and benchmark rules evaluated. Choose which sources show as columns; click an asset to open that check's evidence. Requirements that share a check are equivalent for technical evidence.",
+        "Technical checks per asset (console 'checks [host] [fail|pass]'): every check that ran, with its result and evidence; the same list is in each asset's page and in the reports.",
+        "DISA STIGs: when you import a Cisco IOS/IOS-XE, IOS XR, NX-OS, ASA, Arista EOS, Junos (EX, SRX, router), FortiOS, Dell OS10, RUCKUS ICX, HPE Comware, Nokia SR OS, HPE Aruba AOS or F5 BIG-IP configuration, or a PostgreSQL, MySQL, MongoDB, NGINX or Apache server configuration file, every rule of the matching DISA STIGs is listed for that device. Built-in checks give Pass or Fail with the configuration lines and line numbers, the block they are in, the values found (for example the syslog servers counted) and, for per-port settings, which access ports have the setting and which do not; server configuration checks show each setting's value and line, or say the setting is not in the file and the server default applies. Other technical rules are Manual, shown with the related configuration lines for review; procedural rules are listed and never flagged. Each rule lists the NIST SP 800-53 controls it maps to through DISA CCIs (Requirements page, DISA STIG tab; console 'coverage stig'). On this computer, the OS STIG rules are linked to the built-in host checks with the values they measured.",
         "Benchmarks: import DISA STIG SCAP benchmarks, SCAP Security Guide content or CIS content you are licensed to use. Automated configuration rules are evaluated (Pass/Fail); procedural rules are listed as Manual and never flagged; rules needing data the tool cannot read are Not evaluated.",
         "Blind spots lists assets seen only passively, unclassified assets, protocols assumed from a port number, unidentified open ports, expected assets not seen and checks not evaluated.",
     ]),
     ("Step 6 - Drift, assumptions and remediation", [
         "Save each run to the project database. Mark one run as the baseline; later runs are compared automatically (new or missing assets and services, firmware or identity changes, findings opened and closed).",
         "Import an expected-state inventory to validate assumptions: every difference (unexpected ports, wrong firmware, assets not in the inventory) is flagged.",
-        "Findings: set status In progress, Remediated, Risk accepted or False positive with owner and due date. A later run moves Remediated to Verified only when the issue is no longer observed; if it is still there, it is reopened.",
+        "Findings: click a finding for its full technical evidence (lines, values, frames, raw result), the requirements it maps to in every source, remediation updates and comments. Set status In progress, Remediated, Risk accepted or False positive with owner, due date and a note; every update is kept in the remediation history (console: remediate <key> <status> [owner] [due] [note], evidence <key>). A later run moves Remediated to Verified only when the issue is no longer observed; if it is still there, it is reopened. A false positive is left out of Fail results.",
     ]),
     ("Step 7 - Report and share", [
-        "Reports page or 'report <formats>': HTML, Markdown, text, JSON, CSV (punch list, findings, assets, coverage, frameworks, tracker, flags, benchmarks, results), XLSX, PDF and DOCX, with a SHA-256 manifest. Nothing is truncated.",
-        "Custom report builder: limit by minimum severity and asset kinds, add a classification label and purpose, choose a destination folder.",
+        "Reports page or 'report <formats>': HTML, Markdown, text, JSON, CSV and XLSX (metrics, punch list, findings and evidence, remediation history, 62443 and PLC Top 20 results, laws and standards results, STIG and benchmark rules, cross-mapping, traceability matrix, check results, assets, device configuration, traffic flags, analyst comments, raw results), PDF and DOCX, with a SHA-256 manifest. Nothing is truncated.",
+        "Report builder (Reports page): choose which sections go in and their order; set the title, subtitle, author and organization; write your own executive summary (before, after or instead of the generated one) and your analysis for any section; add remediation updates and comments in place; choose full or one-line evidence, whether Pass evidence is shown, how findings are grouped (severity, asset or evidence source), charts, page size and orientation, which laws and standards to include, which CSV files and Excel sheets to write and what the JSON holds; and limit by minimum severity, asset kinds or assets. Save the choices as a named report profile in the project.",
+        "Preview: before you generate, see exactly what each format will look like with your choices: PDF pages, the Word document (read back from the generated file), the Excel workbook with its sheets and charts, HTML, Markdown, CSV, JSON and text.",
+        "Report sections: executive summary, metrics and charts, scope and purpose, punch list, findings with technical evidence, technical check results per asset, remediation status and history, requirement results (62443 and PLC Top 20), laws, regulations, standards and guidance, DISA STIG and benchmark results, the combined cross-mapping, a traceability matrix (requirement, asset, result, evidence), safety systems, device configuration, observations (inventory, maps, kill chain, attack trees), traffic flags, blind spots, drift and the detailed technical appendix. Charts are native in Word and Excel and drawn in PDF and HTML.",
+        "Console and command line: 'comment finding <key> <text>' or 'comment requirement \"<source>|<id>\" <text>'; 'report all --profile <name>' or '--config <file.json>'; on the command line --report-profile <name> or --report-config <file.json>.",
         "Optional protection: encrypt exports with a password, generated passphrase or PIN (8+ digits), and/or post-quantum recipient keys (ML-KEM-768 + X25519). A recovery key is shown once for the whole export set. Encrypted exports are built in memory, so no plaintext copy is written.",
     ]),
     ("Integrations", [
@@ -27854,13 +30948,28 @@ WALKTHROUGHS = [
     ]},
     {"title": "Classify assets and check coverage", "steps": [
         {"page": "assets", "el": "assetfilters", "text": "Filter by kind or component type. Open an asset to set its kind, EDR/HDR/NDR/SAR type, zone and label."},
-        {"page": "coverage", "el": None, "text": "Coverage shows each requirement as Not met, Met (no gap observed) or Not tested / no evidence."},
+        {"page": "coverage", "el": None, "text": "Requirements shows each requirement as Pass, Fail or Not tested, per asset. Click one for the evidence and the equivalent requirements in other sources."},
         {"page": "blind", "el": None, "text": "Blind spots lists what still needs evidence."},
     ]},
     {"title": "Track drift and remediation", "steps": [
         {"page": "drift", "el": None, "text": "Save the current results, then set that run as the baseline."},
         {"page": "findings", "el": None, "text": "Set each finding's status, owner and due date. A later run verifies fixes automatically."},
         {"page": "drift", "el": None, "text": "After the next run, compare it with the baseline to see what changed."},
+    ]},
+    {"title": "Review a finding's evidence and record a decision", "steps": [
+        {"page": "findings", "el": None, "text": "Each row is a failed check on one asset, with its first piece of evidence. Filter by severity, status or evidence source."},
+        {"page": "findings", "el": None, "text": "Click a finding: the drawer shows the configuration lines, values, capture frames or raw result behind it, and the requirements it maps to in every source."},
+        {"page": "findings", "el": None, "text": "Record a remediation update (status, owner, due date, note) or a comment. Both are saved and appear in every report."},
+    ]},
+    {"title": "See Pass / Fail for every requirement and the cross-map", "steps": [
+        {"page": "dashboard", "el": "kpis", "text": "Pass / Fail across all requirement sources sits under the key numbers; click a number to see the requirements behind it."},
+        {"page": "coverage", "el": None, "text": "Requirements has a tab for 62443-3-3, 62443-4-2, PLC Top 20, the laws, regulations and standards, and the DISA STIGs. Click a row for its result on each asset with the evidence."},
+        {"page": "crossmap", "el": None, "text": "Cross-map lines up each technical check with every requirement it supports in every source. Choose the columns; click an asset to open the evidence."},
+    ]},
+    {"title": "Build, preview and generate a custom report", "steps": [
+        {"page": "reports", "el": "reportform", "text": "Pick the formats. Load a saved report profile, or start from the defaults."},
+        {"page": "reports", "el": "rbsections", "text": "Tick the sections you want and move them up or down. 'notes' adds your analysis under that section."},
+        {"page": "reports", "el": "pvbox", "text": "Preview shows exactly what each format will look like. Switch between PDF, Word, Excel, HTML, Markdown, CSV, JSON and text, then Generate."},
     ]},
     {"title": "Export an encrypted report", "steps": [
         {"page": "reports", "el": "reportform", "text": "Pick formats and optional filters. Add a classification label if your project uses them."},
@@ -28151,14 +31260,21 @@ class InteractiveConsole:
 {B}  results [all]{R}             Results summary (all = every result in full)
 {B}  findings [severity]{R}       Findings with requirements, why it matters and fix
 {B}  compliance{R}                Findings grouped by 62443-3-3, 62443-4-2 and PLC Top 20
-{B}  coverage [3-3|4-2|plc]{R}     Requirement coverage: Not met / Met / Not tested
-{B}  coverage laws [source]{R}     Laws, regulations, standards and guidance: Technical / Partial / Procedural map and status
+{B}  coverage [3-3|4-2|plc]{R}     Requirement results: Pass / Fail / Not tested per asset
+{B}  coverage laws [source]{R}     Laws, regulations, standards and guidance: Pass / Fail per clause (Technical, Partial; Procedural not evaluated)
+{B}  coverage stig [fail|pass]{R}  DISA STIG and benchmark rules with their NIST SP 800-53 controls (DISA CCI)
+{B}  requirement <source> <id>{R}  One requirement: result per asset, the checks and evidence behind it, equivalents in other sources
+{B}                                            Example: requirement 3-3 "SR 1.1"   requirement SP80053 AU-4   requirement STIG CISC-ND-001450
+{B}  checks [host] [fail|pass]{R}   Technical check results per asset with their evidence
+{B}  crossmap [fail|pass|text]{R}   Combined requirements cross-mapping: each check and every requirement it maps to
+{B}  evidence <finding-key>{R}      Full technical evidence of one finding (lines, values, frames, raw result)
+{B}  comment <finding|requirement> <id> <text>{R}   Add your analysis or comment (saved, included in reports)
 {B}  assets [filter]{R}           Inventory with kind and 62443-4-2 component type
 {B}  asset <host>{R}              Everything about one asset
 {B}  classify <host> kind=plc type=EDR zone=L1 label=Internal{R}
 {B}  blindspots{R}                What still needs evidence
 {B}  flags{R}                     Traffic flags from imported captures
-{B}  remediate <key> <status> [owner] [due]{R}   in_progress | remediated | risk_accepted | false_positive
+{B}  remediate <key> <status> [owner] [due] [note]{R}   in_progress | remediated | risk_accepted | false_positive (history kept)
 
 {box("DATABASE, DRIFT AND BASELINES")}
 {B}  save [baseline]{R}           Save results to the project database (optionally as baseline)
@@ -28174,8 +31290,8 @@ class InteractiveConsole:
 {B}                                            • txt  - Plain text
 {B}                                            • html - HTML (with maps, kill chain, attack trees)
 {B}                                            • csv  - CSV tables (punch list, findings, assets,
-{B}                                                     coverage, frameworks, tracker, flags, benchmarks,
-{B}                                                     results)
+{B}                                                     requirements, frameworks, STIG rules, cross-map,
+{B}                                                     traceability matrix, checks, comments, results)
 {B}                                            • xlsx - Excel workbook
 {B}                                            • pdf  - PDF
 {B}                                            • docx - Microsoft Word
@@ -28183,6 +31299,8 @@ class InteractiveConsole:
 {B}  report all <directory>{R}     Generate all reports into specific directory
 {B}                                            Example: report all ./my_scan_results
 {B}  report all --encrypt{R}       Protect the files (password, passphrase or PIN; recovery key shown once)
+{B}  report all --profile <name>{R}  Use a saved report profile (sections, order, your summary and notes; saved from the web Reports page)
+{B}  report all --config <file>{R}   Use a report configuration file (JSON: sections, exec_summary, section_notes, options)
 {B}  export nmap|msf|package <file>{R}   Plans and engagement package (review before running)
 {B}  payloads import|export <file>{R}    Operator payload library (JSON, never sent by this tool)
 {B}  keygen{R}                    Create a post-quantum recipient key pair (ML-KEM-768 + X25519)
@@ -28440,6 +31558,8 @@ class InteractiveConsole:
                 continue
             print_color(f"\n  [{s}] {FINDING_CATALOG.get(f.code, {}).get('title', f.code)} - {f.host}{(':' + str(f.port)) if f.port else ''}  (key {finding_key(f)}, {f.status})", severity_color(s))
             print(f"    Evidence: {f.evidence}")
+            if f.details and ev_summary(f.details) != f.evidence:
+                print(f"    Detail: {ev_summary(f.details)}   ('evidence {finding_key(f)}' for everything)")
             print_color(f"    Why it matters: {finding_why(f.code)}", Colors.GRAY)
             print_color(f"    Fix: {FINDING_CATALOG.get(f.code, {}).get('fix', '')}", Colors.GRAY)
             for r in finding_refs(f.code, f.asset_type, f.asset_kind) + list(f.refs_extra):
@@ -28458,29 +31578,120 @@ class InteractiveConsole:
                     print(f"         Evidence: {f.evidence}")
                     print(f"         Requirements: {'; '.join(r for r in finding_refs(f.code, f.asset_type, f.asset_kind) if r.startswith(prefix))}")
 
+    @staticmethod
+    def _rcol(status):
+        return Colors.RED if status.startswith("Fail") else Colors.GREEN if status.startswith("Pass") else Colors.GRAY
+
     def _cmd_coverage(self, args):
+        ev_ = evaluation(CTX)
+        if args and args[0].lower() == "stig":
+            want = args[1].lower() if len(args) > 1 else ""
+            for r in ev_["stig"]:
+                if want and not r["status"].lower().startswith(want):
+                    continue
+                per = ", ".join(h + " " + b["result"] for h, b in r["results"].items())
+                nist = ("  NIST " + ", ".join(r["controls"])) if r["controls"] else ""
+                print_color(f"  {r['source'][:50]} {r['id']}: {r['status']}  [{per}]{nist}", self._rcol(r["status"]))
+            return
         if args and args[0].lower() in ("laws", "frameworks", "standards", "regs"):
-            rows = framework_coverage(CTX)
+            rows = ev_["frameworks"]
             summ = framework_summary(rows)
             if len(args) < 2:
-                print_color("  Source                          Clauses  Tech  Part  Proc  NotMet  Gap  NoGap  NoEvid   (key)", Colors.CYAN)
+                print_color("  Source                          Clauses  Tech  Part  Proc   Fail  Pass  NotTested   (key)", Colors.CYAN)
                 for k, v in summ.items():
-                    print(f"  {v['source'][:30]:30s} {v['clauses']:7d} {v['Technical']:5d} {v['Partial']:5d} {v['Procedural']:5d} {v['Not met']:7d} "
-                          f"{v['Gap evidence found']:4d} {v['Met / no gap observed']:6d} {v['No evidence']:7d}   ({k})")
-                print_color("  'coverage laws <key>' lists every clause of one source. Technical = can be shown met or not met from technical data; "
-                            "Partial = supporting evidence only; Procedural = not evaluated.", Colors.GRAY)
+                    print(f"  {v['source'][:30]:30s} {v['clauses']:7d} {v['Technical']:5d} {v['Partial']:5d} {v['Procedural']:5d} {v['Fail']:6d} {v['Pass']:5d} {v['Not tested']:10d}   ({k})")
+                print_color("  'coverage laws <key>' lists every clause of one source; 'requirement <key> <clause>' shows the evidence. Technical = Pass or Fail from technical data; "
+                            "Partial = Pass or Fail of the technical part only; Procedural = not evaluated.", Colors.GRAY)
                 return
             for r in (x for x in rows if x["source_key"].lower() == args[1].lower()):
-                col = Colors.RED if r["status"] in ("Not met", "Gap evidence found") else Colors.GRAY if r["class"] == "Procedural" or r["status"].startswith(("Not tested", "No evidence")) else Colors.GREEN
                 print_color(f"  {r['source']} {r['id']}{(' ' + r['name']) if r['name'] else ''} [{r['class']}]: {r['status']}" +
-                            (f" ({r['findings']} findings: {', '.join(r['hosts'])})" if r["findings"] else ""), col)
+                            (f"  failed on: {', '.join(r['hosts'])}" if r["hosts"] else "") + (f"  passed on: {', '.join(r['pass_hosts'])}" if r["pass_hosts"] else ""), self._rcol(r["status"]))
             return
         fw = {"3-3": "ISA/IEC 62443-3-3", "4-2": "ISA/IEC 62443-4-2", "plc": "Top 20 Secure PLC Coding Practices"}.get(args[0] if args else "", None)
-        for r in requirement_coverage(CTX):
+        for r in ev_["requirements"]:
             if fw and r["framework"] != fw:
                 continue
-            col = Colors.RED if r["status"] == "Not met" else Colors.GRAY if r["status"].startswith("Not tested") else Colors.GREEN
-            print_color(f"  {r['framework']} {r['id']} {r['name']}: {r['status']}" + (f" ({r['findings']} findings: {', '.join(r['hosts'])})" if r["findings"] else ""), col)
+            print_color(f"  {r['framework']} {r['id']} {r['name']}: {r['status']}" + (f"  failed on: {', '.join(r['hosts'])}" if r["hosts"] else "") +
+                        (f"  passed on: {', '.join(r['pass_hosts'])}" if r["pass_hosts"] else ""), self._rcol(r["status"]))
+
+    def _cmd_requirement(self, args):
+        if len(args) < 2:
+            print_color('  Usage: requirement <source key> <id>   e.g. requirement 3-3 "SR 1.1" | requirement SP80053 AU-4 | requirement STIG CISC-ND-001450', Colors.YELLOW)
+            return
+        rid = " ".join(args[1:]).strip('"\'')
+        d = requirement_detail(CTX, args[0] if args[0] != "plc" else "PLC20", rid)
+        if not d:
+            print_color("  Not found. Keys: 3-3, 4-2, PLC20, STIG and the keys listed by 'coverage laws'.", Colors.YELLOW)
+            return
+        print_color(f"  {d['source']} {d['id']} {d['name']} [{d['class']}]: {d['status']}", self._rcol(d["status"]))
+        print_color(f"  {d['class_text']}", Colors.GRAY)
+        for h, x in d["assets"].items():
+            print_color(f"\n  {h}: {x['result']}", self._rcol(x["result"]))
+            for c in x["checks"]:
+                print_color(f"    {c['result'].upper()}  {c['title']}", self._rcol(c["result"]))
+                for e in c["evidence"]:
+                    for t in ev_text(e):
+                        print(f"        {t}")
+            for sr in x["stig"]:
+                print_color(f"    {sr['result'].upper()}  DISA {sr['id']} {sr.get('title', '')}", self._rcol(sr["result"].capitalize()))
+                for t in ev_text(sr["evidence"]):
+                    print(f"        {t}")
+        if d["not_tested_assets"]:
+            print_color(f"\n  Not tested on: {', '.join(d['not_tested_assets'])}", Colors.GRAY)
+        if d["related"]:
+            print_color("\n  Equivalent requirements in other sources:", Colors.CYAN)
+            for src, items in d["related"].items():
+                print(f"    {src}: " + ", ".join(f"{r['id']} ({r['status']})" for r in items))
+
+    def _cmd_checks(self, args):
+        host = next((a for a in args if a.lower() not in ("fail", "pass")), None)
+        want = next((a.capitalize() for a in args if a.lower() in ("fail", "pass")), None)
+        for (h, code), r in sorted(check_results(CTX).items()):
+            if (host and h != host) or (want and r["result"] != want):
+                continue
+            print_color(f"  {h:18s} {r['result']:4s}  {FINDING_CATALOG[code]['title']}  [{', '.join(sorted(r['sources'] - {''}))}]", self._rcol(r["result"]))
+            for e in r["evidence"]:
+                print_color(f"        {ev_summary(e)}", Colors.GRAY)
+
+    def _cmd_crossmap(self, args):
+        q = " ".join(args).lower()
+        for r in evaluation(CTX)["crossmap"]:
+            if q in ("fail", "pass", "not tested") and r["result"].lower() != q:
+                continue
+            if q and q not in ("fail", "pass", "not tested") and q not in json.dumps(r).lower():
+                continue
+            print_color(f"\n  {r['title']}: {r['result']}" + (f"  failed on: {', '.join(r['fail_hosts'])}" if r["fail_hosts"] else "") +
+                        (f"  passed on: {', '.join(r['pass_hosts'])}" if r["pass_hosts"] else ""), self._rcol(r["result"]))
+            for src, ids in r["maps"].items():
+                print(f"    {src}: {', '.join(ids)}")
+
+    def _cmd_evidence(self, args):
+        f = next((f for f in CTX.findings if args and finding_key(f) == args[0]), None)
+        if not f:
+            print_color("  Usage: evidence <finding-key> (keys are shown by 'findings')", Colors.YELLOW)
+            return
+        print_color(f"  [{finding_severity(f)}] {FINDING_CATALOG[f.code]['title']} - {f.host}  (status {f.status})", severity_color(finding_severity(f)))
+        for t in ev_text(ev_resolve(f.details, CTX.config_texts), {r.result_id: r for r in CTX.results}):
+            print(f"    {t}")
+        rid = (f.details or {}).get("result_id") or f.result_id
+        r = next((x for x in CTX.results if x.result_id == rid), None)
+        if r:
+            print_color(f"\n    Raw result [{r.status}] {r.module}: {r.check}", Colors.CYAN)
+            print(r.output)
+        if self.store:
+            for c in self.store.annotations("finding"):
+                if c["target_id"] == finding_key(f):
+                    print_color(f"    Comment {c['time']} {c['author']}: {c['text']}", Colors.GRAY)
+            for h in self.store.remediation_history(finding_key(f)):
+                print_color(f"    Remediation {h['time']} {h['author']}: {h['status']} {h['owner']} {h['due']} {h['note']}", Colors.GRAY)
+
+    def _cmd_comment(self, args):
+        if len(args) < 3 or args[0] not in ("finding", "requirement"):
+            print_color('  Usage: comment finding <key> <text>  |  comment requirement "<source>|<id>" <text>', Colors.YELLOW)
+            return
+        if self._need_store():
+            self.store.annotate(args[0], args[1].strip('"'), " ".join(args[2:]))
+            print_color("  Saved. It is included in reports.", Colors.GREEN)
 
     def _cmd_assets(self, args):
         flt = ' '.join(args).lower()
@@ -28525,8 +31736,11 @@ class InteractiveConsole:
 
     def _cmd_remediate(self, args):
         if self._need_store() and len(args) >= 2:
-            self.store.set_remediation(args[0], args[1], args[2] if len(args) > 2 else "", args[3] if len(args) > 3 else "")
-            print_color("  Saved.", Colors.GREEN)
+            self.store.set_remediation(args[0], args[1], args[2] if len(args) > 2 else "", args[3] if len(args) > 3 else "", " ".join(args[4:]))
+            for f in CTX.findings:
+                if finding_key(f) == args[0]:
+                    f.status = args[1]
+            print_color("  Saved (the update is kept in the remediation history).", Colors.GREEN)
 
     def _cmd_save(self, args):
         if self._need_store():
@@ -28585,13 +31799,27 @@ class InteractiveConsole:
             print_color(f"  Usage: report <{'|'.join(REPORT_FORMATS)}|all> [directory] [--encrypt]", Colors.YELLOW)
             return
         enc = "--encrypt" in args
+        rcfg = None
+        for flag in ("--profile", "--config"):
+            if flag in args:
+                i = args.index(flag)
+                val = args[i + 1] if i + 1 < len(args) else ""
+                args = args[:i] + args[i + 2:]
+                if flag == "--profile":
+                    rcfg = (self.store.report_profiles() if self.store else {}).get(val)
+                    if rcfg is None:
+                        print_color(f"  No saved report profile '{val}'.", Colors.YELLOW)
+                        return
+                else:
+                    with open(val, encoding="utf-8") as fh:
+                        rcfg = json.load(fh)
         args = [a for a in args if a != "--encrypt"]
         fmts = REPORT_FORMATS if args[0].lower() == "all" else [f.strip().lower() for f in args[0].split(",")]
         out = args[1] if len(args) > 1 else self.config.output_dir
         protect = self._protect_prompt() if enc else None
         enforce_label_policy(self.store, self.label, protect)
         paths, rec = generate_reports(CTX, self.config, fmts, out, self.label, {"targets": ", ".join(self.target.hosts), "modules": ", ".join(self.selected_modules)},
-                                      self.drift, protect, None, self.store)
+                                      self.drift, protect, None, self.store, rcfg)
         for p in paths:
             print_color(f"  [+] {p}", Colors.GREEN)
         if rec:
@@ -28739,6 +31967,8 @@ def build_arg_parser():
     p.add_argument("--output", default="ReadOnlyEnum_Results", help="report folder")
     p.add_argument("--project", default="ReadOnlyEnum_Scan")
     p.add_argument("--label", default="", help="classification label for reports")
+    p.add_argument("--report-config", default="", help="report configuration file (JSON): sections and order, title, exec_summary, section_notes, options")
+    p.add_argument("--report-profile", default="", help="saved report profile name (from the project database)")
     p.add_argument("--decrypt", metavar="FILE", help="open a protected (.roe4) export and exit (prompts for the password, passphrase, PIN or recovery key)")
     p.add_argument("--key", help="private key file for --decrypt (post-quantum recipient key)")
     return p
@@ -28832,7 +32062,13 @@ def main(argv=None):
             store.save_run(CTX, config, targets=" ".join(targets), modules=args.mods)
         if args.report:
             fmts = REPORT_FORMATS if args.report == "all" else args.report.split(",")
-            paths, _rec = generate_reports(CTX, config, fmts, args.output, args.label, {"targets": " ".join(targets)}, drift, None, None, store)
+            rcfg = None
+            if args.report_config:
+                with open(args.report_config, encoding="utf-8") as fh:
+                    rcfg = json.load(fh)
+            elif args.report_profile and store:
+                rcfg = store.report_profiles().get(args.report_profile)
+            paths, _rec = generate_reports(CTX, config, fmts, args.output, args.label, {"targets": " ".join(targets)}, drift, None, None, store, rcfg)
             for p in paths:
                 print_color(f"  [+] {p}", Colors.GREEN)
         if store:
