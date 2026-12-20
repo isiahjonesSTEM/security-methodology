@@ -30,6 +30,9 @@ python ReadOnlyEnumv4.py --list          # every module and exactly what it send
 python ReadOnlyEnumv4.py --version
 python ReadOnlyEnumv4.py --decrypt report.html.roe4   # open a protected export (password, passphrase, PIN or recovery key)
 
+# audit imported network configurations against the DISA STIGs for their platform (no scanning)
+python ReadOnlyEnumv4.py --import configs/ --report html,csv --output results
+
 # non-interactive: import a capture, scan one host safely, save to a project database, write all reports
 python ReadOnlyEnumv4.py --db plant.db --import site.pcapng -t 192.168.10.5 \
     --authorize "I AM AUTHORIZED" --report all --output results
@@ -38,9 +41,13 @@ python ReadOnlyEnumv4.py --db plant.db --import site.pcapng -t 192.168.10.5 \
 ### What is new in v4
 
 - **Port-agnostic identification.** Every open port is identified by its reply (banner, then each protocol's single read-only identification request), and captures are decoded by payload, so protocols on non-default ports are found and flagged ("Protocol running on a non-default port"). Open ports nothing recognizes are flagged as blind spots.
-- **Spec-grounded protocol readers** for 50+ ICS/OT and building protocols (Modbus/TCP and RTU, UMAS, S7comm, EtherNet/IP and CIP Security, DNP3, OPC UA, BACnet/IP and BACnet/SC, PROFINET, IEC 60870-5-104/-101, IEC 61850 MMS, ICCP, HART-IP, WirelessHART, FINS, SLMP, SRTP, Niagara Fox, DLMS/COSEM, KNXnet/IP, NTP, Ignition, IO-Link, Sparkplug B and more). Each module lists exactly what it sends and never sends. Safety-system protocols are presence-only or passive.
+- **Spec-grounded protocol readers** for 50+ ICS/OT and building protocols (Modbus/TCP and RTU, UMAS, S7comm, EtherNet/IP and CIP Security, DNP3, OPC UA, BACnet/IP and BACnet/SC, PROFINET, IEC 60870-5-104/-101, IEC 61850 MMS, ICCP, HART-IP, WirelessHART, FINS, SLMP, SRTP, Niagara Fox, DLMS/COSEM, KNXnet/IP, NTP, Ignition, IO-Link, Sparkplug B and more). Each module lists exactly what it sends and never sends.
+- **Native configuration reads**: where a published read request exists, modules read the device's own configuration and state, not just its identity: S7 protection level, mode switch and operating state; FINS controller status and mode; HART range, damping and write protection; BACnet system status, database revision and services supported; DLMS/COSEM clock, firmware, security setup and authentication mechanism; Beckhoff ADS device info and state; ROC Plus system configuration and clock; Redfish manager network protocols, account policy and session timeout; SNMP firmware, serial numbers, listening ports and installed software; and, in the standard profile, OPC UA server settings (build, state, auditing, diagnostics, redundancy, namespaces) through an anonymous session where the server offers one. All reads; nothing is written or changed.
+- **Safety systems**: captures, configuration files and logs from safety controllers are always analyzed: TriStation commands (downloads, halt/run, point writes, OVD overrides), key switch position, run state and project identity; CIP Safety object requests; GuardLogix safety lock, safety signature and run-mode protection from L5X; and bypass, override, force and key-switch events in logs. Assets classified as safety systems get the read-only identification requests only when "safety reads" is turned on (`--safety-reads`, `set safety_reads true` or the Scan page; off by default). TriStation is decoded from captures only; it has no published request format to send.
 - **Passive analysis of PCAP/PCAPNG** (in the spirit of GRASSMARLIN, Wireshark and NetworkMiner): assets, names (DNS, DHCP, LLDP, CDP, PROFINET), conversations, files seen in transfers, and flags for industrial writes, control commands, program downloads, restarts, cleartext credentials (never stored) and safety-system traffic.
 - **Offline imports**: GSDML, GSD, EDS, IODD, ESI, FDI/EDD, IEC 61850 SCL, AutomationML, Rockwell L5X, PLCopen XML, OPC UA NodeSet, BACnet EDE, Cisco IOS/IOS-XE, Junos and FortiOS configurations, nmap XML, logs, and expected-state inventories.
+- **DISA STIG map**: 101 STIGs and SRGs from the DISA October 2026 public library (8,288 rules) for products ReadOnlyEnum can read: network devices, operating systems, ESXi hosts, and web, database and DNS servers. When you import a Cisco IOS/IOS-XE, NX-OS, ASA, Arista EOS, Junos (EX, SRX, router) or FortiOS configuration, every rule of the matching STIGs is listed for that device: built-in checks give Pass or Fail with the configuration line as evidence, other technical rules are Manual, and procedural rules are listed and never flagged. On the computer running the tool, the OS STIG rules are linked to the built-in host checks as evidence. Rule IDs, STIG IDs, severities and titles only.
+- **Laws, regulations, standards and guidance**: every clause of 61 sources (2,304 clauses: NIST SP 800-53, SP 800-82, CSF 2.0, NERC CIP, TSA, USCG, EU CRA, NIS2, ETSI EN 303 645, EN 18031, IEC 62443 parts, IACS E26/E27, medical, automotive, rail, aviation and other sector rules) is classed Technical (scans, configuration files, logs or captures can show it met or not met), Partial (technical data supports it but cannot prove it) or Procedural (not evaluated), and its status is shown from the findings. Clause IDs and official names only; no normative text is reproduced. The classification is ReadOnlyEnum's evidence mapping, not an official interpretation.
 - **Configuration benchmarks**: imports SCAP 1.2/1.3 data streams, XCCDF and OVAL (DISA STIG SCAP benchmarks, SCAP Security Guide, or CIS content you are licensed to use) and evaluates the automated configuration rules against real data. Procedural rules are listed as Manual and never flagged. CIS content is not bundled (its license is not compatible with GPL-3.0). Host checks carry related DISA STIG rule IDs where verified.
 - **Official requirement references**: findings map to ISA/IEC 62443-3-3 SRs, ISA/IEC 62443-4-2 CRs and EDR/HDR/NDR/SAR requirements (only where 4-2 defines them), and the published Top 20 Secure PLC Coding Practices, each with ID and name. Severity is CRITICAL, HIGH, MEDIUM, LOW or NONE.
 - **Asset classification**: every asset carries an asset kind and a 62443-4-2 component type (EDR, HDR, NDR, SAR) with the source of that classification, and you can filter by and override both.
@@ -72,7 +79,9 @@ python ReadOnlyEnumv4.py --db plant.db --import site.pcapng -t 192.168.10.5 \
 #### What ReadOnlyEnum does
 ReadOnlyEnum discovers, identifies and audits ICS/OT, IoT, cyber-physical and supporting IT components using read-only requests, and it ingests captures, configuration files, logs, nmap results, inventories and configuration benchmarks. It maps what it finds, flags gaps against ISA/IEC 62443-3-3, 62443-4-2, the Top 20 Secure PLC Coding Practices and any SCAP/XCCDF/OVAL benchmark you import, and tracks drift and remediation over time.
 
-Every protocol reader sends only identification and read requests. Each module lists exactly what it sends ('Sends:' in the module list). Safety-system protocols are never probed beyond a TCP connect, and some protocols are found only passively from captures.
+Every protocol reader sends only identification, status and configuration read requests: ReadOnlyEnum never writes, edits or changes a device. Each module lists exactly what it sends ('Sends:' in the module list). Where a published read request exists, modules also read the device's own configuration (for example S7 protection level and operating state, FINS controller status, HART write protection, BACnet services supported, DLMS security setup, Redfish network protocols and account policy, SNMP listening ports and firmware, Beckhoff ADS state, ROC Plus system configuration, and OPC UA server settings in the standard profile).
+
+Safety systems: captures, configuration files and logs from safety controllers are always analyzed (TriStation commands, key switch and project, CIP Safety requests, GuardLogix safety lock and signature, bypass and override events). Assets classified as safety systems get the read-only identification requests only when you turn on 'safety reads' (off by default). TriStation is decoded from captures only; it has no published request format to send.
 
 No administrator or root rights are needed on Windows, macOS or Linux. Checks that would need elevation are listed as 'Not evaluated' so they are visible gaps rather than silent ones.
 
@@ -108,6 +117,10 @@ Maps: network map, asset and protocol mind map, SANS ICS Cyber Kill Chain view, 
 #### Step 5 - Gap analysis
 Coverage shows every 62443-3-3 SR, 62443-4-2 CR/EDR/HDR/NDR/SAR requirement and PLC Top 20 practice as Not met (with the findings), Met (no gap observed in the checks that ran) or Not tested / no evidence.
 
+Laws, regulations, standards and guidance (Coverage page, last tab; console 'coverage laws'): every clause of 61 sources (NIST, NERC CIP, TSA, USCG, CRA, EN 303 645, EN 18031, NIS2, IEC 62443 parts, IACS, sector rules and others) is classed Technical (data can show it met or not met), Partial (data supports it but cannot prove it) or Procedural (not evaluated), with clause IDs and official names only.
+
+DISA STIGs: when you import a Cisco IOS/IOS-XE, NX-OS, ASA, Arista EOS, Junos (EX, SRX, router) or FortiOS configuration, every rule of the matching DISA STIGs is listed for that device. Built-in checks give Pass or Fail with the configuration line as evidence; other technical rules are Manual; procedural rules are listed and never flagged. On this computer, the OS STIG rules are linked to the built-in host checks as evidence.
+
 Benchmarks: import DISA STIG SCAP benchmarks, SCAP Security Guide content or CIS content you are licensed to use. Automated configuration rules are evaluated (Pass/Fail); procedural rules are listed as Manual and never flagged; rules needing data the tool cannot read are Not evaluated.
 
 Blind spots lists assets seen only passively, unclassified assets, protocols assumed from a port number, unidentified open ports, expected assets not seen and checks not evaluated.
@@ -120,7 +133,7 @@ Import an expected-state inventory to validate assumptions: every difference (un
 Findings: set status In progress, Remediated, Risk accepted or False positive with owner and due date. A later run moves Remediated to Verified only when the issue is no longer observed; if it is still there, it is reopened.
 
 #### Step 7 - Report and share
-Reports page or 'report <formats>': HTML, Markdown, text, JSON, CSV (punch list, findings, assets, coverage, tracker, flags, benchmarks, results), XLSX, PDF and DOCX, with a SHA-256 manifest. Nothing is truncated.
+Reports page or 'report <formats>': HTML, Markdown, text, JSON, CSV (punch list, findings, assets, coverage, frameworks, tracker, flags, benchmarks, results), XLSX, PDF and DOCX, with a SHA-256 manifest. Nothing is truncated.
 
 Custom report builder: limit by minimum severity and asset kinds, add a classification label and purpose, choose a destination folder.
 
@@ -136,8 +149,8 @@ The web interface listens on 127.0.0.1 only and needs the session token. Classif
 
 ### Safety
 
-ReadOnlyEnum sends only identification and read requests and never writes, sends control commands, logs in with guessed passwords or exploits. Even read-only traffic can affect fragile devices: get written authorization, coordinate with operations, start with one host and the safe profile, prefer passive sources for production OT, and follow your rules of engagement. Findings are decision support from read-only observation; confirm them on the devices before acting.
+ReadOnlyEnum sends only identification, status and configuration read requests and never writes, sends control commands, logs in with guessed passwords or exploits. Even read-only traffic can affect fragile devices: get written authorization, coordinate with operations, start with one host and the safe profile, prefer passive sources for production OT, and follow your rules of engagement. Findings are decision support from read-only observation; confirm them on the devices before acting.
 
 ### License
 
-Copyright (c) 2026 Isiah Jones. Licensed under the GNU General Public License v3.0 (GPL-3.0). The CIP vendor and device-type names are the ODVA assigned numbers as published in the Wireshark CIP dissector (GPL-2.0-or-later).
+Copyright (c) 2026 Isiah Jones. Licensed under the GNU General Public License v3.0 (GPL-3.0). The CIP vendor and device-type names are the ODVA assigned numbers as published in the Wireshark CIP dissector (GPL-2.0-or-later). DISA STIG rule IDs, STIG IDs, severities and titles come from the DISA STIG Library public release (U.S. Government work). The TriStation field layout and command numbers follow the public TriStation Wireshark dissector by Nozomi Networks (BSD-3-Clause); ReadOnlyEnum's decoder is its own code.

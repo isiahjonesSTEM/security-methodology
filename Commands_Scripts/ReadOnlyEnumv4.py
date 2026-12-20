@@ -58,6 +58,7 @@ import urllib.request
 import uuid
 import xml.etree.ElementTree as ET
 import zipfile
+import zlib
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field, asdict
@@ -236,6 +237,7 @@ class ScanConfig:
     db_path: str = DEFAULT_DB
     interface: str = ""           # optional: network interface for Layer 2 receive-only capture (elevated Linux only)
     probe_unknown_ports: bool = True   # port-agnostic protocol identification on open ports
+    safety_reads: bool = False    # optional: also send the single read-only identification requests to assets classified as safety systems
     import_paths: List[str] = field(default_factory=list)   # files queued for offline import
     domain: str = ""              # optional DNS domain for the zone-transfer check (standard profile)
 
@@ -351,8 +353,13 @@ _SECRET_PATTERNS = [
     # crypt(3) password hashes (shadow, htpasswd)  $1$ $5$ $6$ $y$ $2b$ ...
     (re.compile(r"\$(?:1|2[abxy]?|5|6|y|gy|7|sha1|md5)\$[^\s:]{4,}"), lambda m: "[REDACTED hash]"),
     # network-device config lines that carry shared secrets
-    (re.compile(r"(?im)\b(snmp-server\s+community|key-string|(?:tacacs|radius)-server\s+key|key\s+\d+\s+md5|authentication-key\s+\d+\s+md5|pre-shared-key|wpa-psk\s+ascii|set\s+psksecret|set\s+password)\s+(?:\d\s+)?(\S+)"),
+    (re.compile(r"(?im)\b(snmp-server\s+community|key-string|(?:tacacs|radius)-server\s+key|key\s+\d+\s+md5|authentication-key\s+\d+\s+md5|pre-shared-key|wpa-psk\s+ascii|set\s+psksecret|set\s+password|set\s+snmp\s+community)\s+(?:\d\s+|ENC\s+)?(?!\[REDACTED)(\S+)"),
      lambda m: m.group(1) + " [REDACTED]"),
+    # Junos reversible $9$ secrets and quoted secrets; FortiOS ENC values
+    (re.compile(r'(?i)\b(secret|simple-password|encrypted-password|authentication-key|pre-shared-key\s+ascii-text|community)\s+"(?!\[REDACTED)[^"]*"'),
+     lambda m: m.group(1) + ' "[REDACTED]"'),
+    (re.compile(r"\$9\$[^\s\";]+"), lambda m: "[REDACTED]"),
+    (re.compile(r"(?i)\bENC\s+(?!\[REDACTED)\S+"), lambda m: "ENC [REDACTED]"),
 ]
 
 
@@ -1286,6 +1293,16 @@ FINDING_CATALOG = OrderedDict([
         sr=["5.2"], dev=["5.2"], fix="Restrict BBMD peers and foreign-device registration to known addresses.")),
     ("safety_system_reachable", _spec("Safety system engineering protocol reachable from this network", "HIGH", "manipulate", ["S2-INSTALL"],
         sr=["5.1", "5.2"], fix="Place the safety system in its own zone; allow engineering access only from the safety engineering workstation.")),
+    ("safety_program_change_observed", _spec("Program download, run-state or mode command sent to a safety system", "HIGH", "manipulate", ["S2-INSTALL", "S2-EXECUTE"],
+        sr=["2.1", "3.4"], plc=[2, 5], fix="Confirm each change against an approved management-of-change record; allow these commands only from the safety engineering workstation "
+        "during approved windows, with the key switch returned to RUN afterward.")),
+    ("safety_write_observed", _spec("Point write, override or bypass sent to a safety system", "HIGH", "manipulate", ["S2-EXECUTE"],
+        sr=["2.1", "3.5"], plc=[8, 10], fix="Confirm each write or override against the bypass/override log; restrict writes to designated, validated registers "
+        "and to authorized clients only.")),
+    ("safety_keyswitch_permits_changes", _spec("Safety controller key switch or safety lock permits program changes", "HIGH", "manipulate", ["S2-INSTALL"],
+        sr=["2.1"], plc=[2], fix="Return the key switch to RUN and remove the key, or lock the safety task, outside approved maintenance windows.")),
+    ("safety_signature_missing", _spec("Safety program integrity protection not in place (no safety signature or run-mode protection off)", "MEDIUM", "manipulate", ["S2-INSTALL"],
+        sr=["3.4"], plc=[5], fix="Generate and record the safety signature after validation, store it separately, and turn on signature run-mode protection where the controller offers it.")),
     # -- Availability and least functionality
     ("debug_service_exposed", _spec("Debug or diagnostic agent reachable on the network", "CRITICAL", "manipulate", ["S1-INSTALL", "S2-INSTALL"],
         sr=["1.2", "2.1", "7.7"], plc=[13], fix="Disable the debug agent in production builds.")),
@@ -13242,6 +13259,18 @@ CIP_VENDORS = {int(k): v for k, v in json.loads(r'''{"1": "Rockwell Automation/A
 CIP_DEVICE_TYPES = {int(k): v for k, v in json.loads(r'''{"0": "Generic Device (deprecated)", "2": "AC Drive", "3": "Motor Overload", "4": "Limit Switch", "5": "Inductive Proximity Switch", "6": "Photoelectric Sensor", "7": "General Purpose Discrete I/O", "9": "Resolver", "12": "Communications Adapter", "14": "Programmable Logic Controller", "19": "DC Drive", "24": "Human-Machine Interface", "26": "Mass Flow Controller", "27": "Pneumatic Valve", "28": "Vacuum Pressure Gauge", "29": "Process Control Value", "30": "Residual Gas Analyzer", "31": "DC Power Generator", "32": "RF Power Generator", "33": "Turbomolecular Vacuum Pump", "34": "Encoder", "35": "Safety Discrete I/O Device", "36": "Fluid Flow Controller", "37": "CIP Motion Drive", "38": "CompoNet Repeater", "39": "Mass Flow Controller, Enhanced", "40": "CIP Modbus Device", "41": "CIP Modbus Translator", "42": "Safety Analog I/O Device", "43": "Generic Device (keyable)", "44": "Managed Ethernet Switch", "45": "CIP Motion Safety Drive Device", "46": "Safety Drive Device", "47": "CIP Motion Encoder", "48": "CIP Motion Converter", "49": "CIP Motion I/O", "50": "ControlNet Physical Layer Component", "51": "Circuit Breaker", "52": "HART Device", "53": "CIP-HART Translator", "54": "IO-Link Master", "55": "Operator Interface Component", "56": "Process Device \u2013 Standard Pressure Device", "57": "Process Device \u2013 Scaled Pressure Device", "58": "Process Device \u2013 Coriolis Flow Device", "59": "Process Device \u2013 Electromagnetic Flow", "60": "Process Device \u2013 Vortex Flow Device", "61": "Process Device \u2013 Temperature Device", "62": "Process Device \u2013 Level Device", "200": "Embedded Component"}''').items()}
 
 
+# ===============================================================================
+# SECTION 5B: LAWS, REGULATIONS, STANDARDS AND GUIDANCE - technical evidence map
+#   Every clause is classified: Technical (scans, configuration files, logs or captures can show it
+#   met or not met), Partial (evidence supports it but cannot prove it) or Procedural (not evaluated).
+#   Only clause IDs and official names are listed; no normative or licensed text is reproduced.
+#   The classification is ReadOnlyEnum's evidence mapping, not an official interpretation.
+# ===============================================================================
+
+REQ_SOURCES = json.loads(r'''{"260": ["Danish energy-sector NIS2 / CER implementation \u2014 Act No. 258 of 6 Mar 2025 and Executive Order No. 260 of 25 Mar 2025", "DK Exec. Order 260", "Regulation", "https://ens.dk/media/6550/download"], "NIS2": ["NIS2 Directive (EU) 2022/2555", "NIS2", "Directive", "https://eur-lex.europa.eu/eli/dir/2022/2555/oj"], "CER": ["CER Directive (EU) 2022/2557", "CER", "Directive", "https://eur-lex.europa.eu/eli/dir/2022/2557/oj"], "2-1": ["IEC 62443-2-1:2024 Security program requirements for IACS asset owners", "IEC 62443-2-1", "International standard", ""], "2-4": ["IEC 62443-2-4:2023 Security program requirements for IACS service providers", "IEC 62443-2-4", "International standard", ""], "3-2": ["IEC 62443-3-2:2020 Security risk assessment for system design", "IEC 62443-3-2", "International standard", ""], "3-3": ["IEC 62443-3-3 System security requirements and security levels", "IEC 62443-3-3", "International standard", ""], "4-1": ["IEC 62443-4-1 Secure product development lifecycle requirements", "IEC 62443-4-1", "International standard", ""], "4-2": ["IEC 62443-4-2 Technical security requirements for IACS components", "IEC 62443-4-2", "International standard", ""], "EN": ["EN 50600 series \u2014 Data centre facilities and infrastructures", "EN 50600", "International standard", ""], "22237": ["ISO/IEC 22237 series \u2014 Data centre facilities and infrastructures", "ISO/IEC 22237", "International standard", ""], "22301": ["ISO 22301:2019 Business continuity management systems \u2014 Requirements", "ISO 22301", "International standard", ""], "TIER": ["Uptime Institute Tier Standard: Topology", "Uptime Tier IV", "Industry standard", ""], "ACT258": ["Lov nr. 258 af 6. marts 2025 om styrket beredskab i energisektoren (Act on Enhanced Preparedness in the Energy Sector)", "DK Act 258", "Act", "https://www.retsinformation.dk/eli/lta/2025/258"], "EO1075": ["Bekendtg\u00f8relse nr. 1075 af 27. august 2025 om sikkerhedsgodkendelse i energisektoren (Executive Order on security clearance), as amended by BEK nr. 1087 of 5 September 2025", "DK Exec. Order 1075", "Regulation", "https://www.retsinformation.dk/eli/lta/2025/1075"], "ENSG": ["Danish Energy Agency guidance on the energy-sector preparedness rules (vejledninger, version dated 6 July 2026)", "DK Energy Agency guidance", "Guidance", "https://ens.dk/forsyning-og-forbrug/lov-om-styrket-beredskab-i-energisektoren"], "SSDF": ["NIST SP 800-218 Secure Software Development Framework (SSDF) Version 1.1", "NIST SSDF 1.1", "Guidance", "https://doi.org/10.6028/NIST.SP.800-218"], "SSDF12D": ["NIST SP 800-218r1 SSDF Version 1.2 \u2014 initial public draft additions", "NIST SSDF 1.2 draft", "Guidance", "https://doi.org/10.6028/NIST.SP.800-218r1.ipd"], "CRA": ["Regulation (EU) 2024/2847 \u2014 Cyber Resilience Act (CRA)", "EU CRA", "Regulation", "https://eur-lex.europa.eu/eli/reg/2024/2847/oj"], "MR": ["Regulation (EU) 2023/1230 on machinery (Machinery Regulation) \u2014 Annex III cybersecurity-related EHSRs", "EU Machinery Regulation", "Regulation", "https://eur-lex.europa.eu/eli/reg/2023/1230/oj"], "MD": ["Directive 2006/42/EC on machinery (Machinery Directive)", "EU Machinery Directive", "Directive", "https://eur-lex.europa.eu/eli/dir/2006/42/oj"], "REDDA": ["Commission Delegated Regulation (EU) 2022/30 \u2014 Radio Equipment Directive 2014/53/EU Art. 3(3)(d), (e), (f)", "RED delegated act", "Regulation", "https://eur-lex.europa.eu/eli/reg_del/2022/30/oj"], "EN18031": ["EN 18031-1/-2/-3:2024 Common security requirements for radio equipment", "EN 18031", "Harmonized standard", ""], "EN303645": ["ETSI EN 303 645 V3.1.3 (2024-09) Cyber Security for Consumer Internet of Things: Baseline Requirements", "ETSI EN 303 645", "European standard", "https://www.etsi.org/"], "FDA524B": ["US Federal Food, Drug, and Cosmetic Act section 524B \u2014 Ensuring cybersecurity of devices", "FD&C Act \u00a7524B", "Act", "https://www.fda.gov/medical-devices/digital-health-center-excellence/cybersecurity"], "FDAPMC": ["FDA guidance \u2014 Cybersecurity in Medical Devices: Quality Management System Considerations and Content of Premarket Submissions", "FDA premarket cybersecurity guidance", "Guidance", "https://www.fda.gov/regulatory-information/search-fda-guidance-documents/cybersecurity-medical-devices-quality-management-system-considerations-and-content-premarket"], "81001": ["IEC 81001-5-1:2021 Health software and health IT systems safety, effectiveness and security \u2014 Part 5-1: Security \u2014 Activities in the product life cycle", "IEC 81001-5-1", "International standard", "https://webstore.iec.ch/en/publication/63293"], "MDR": ["Regulation (EU) 2017/745 on medical devices (MDR) \u2014 Annex I cybersecurity-relevant GSPRs (IVDR 2017/746 equivalents noted)", "EU MDR / IVDR", "Regulation", "https://eur-lex.europa.eu/eli/reg/2017/745/oj"], "UNR155": ["UN Regulation No. 155 \u2014 Cyber security and cyber security management system (vehicles)", "UN R155", "Regulation", "https://unece.org/transport/documents/2021/03/standards/un-regulation-no-155-cyber-security-and-cyber-security"], "UNR156": ["UN Regulation No. 156 \u2014 Software update and software update management system (vehicles)", "UN R156", "Regulation", ""], "21434": ["ISO/SAE 21434:2021 Road vehicles \u2014 Cybersecurity engineering", "ISO/SAE 21434", "International standard", ""], "62381": ["IEC 62381:2024 Automation systems in the process industry \u2014 Factory acceptance test (FAT), site acceptance test (SAT), and site integration test (SIT)", "IEC 62381", "International standard", "https://webstore.iec.ch/en/publication/67572"], "TR84": ["ISA-TR84.00.09-2024 Cybersecurity Related to the Functional Safety Lifecycle (Part 1)", "ISA-TR84.00.09", "Technical report", "https://www.isa.org/"], "SW96": ["ANSI/AAMI SW96:2023 Standard for medical device security \u2014 Security risk management for device manufacturers", "AAMI SW96", "National standard", "https://webstore.ansi.org/standards/aami/ANSIAAMISW962023"], "60601-4-5": ["IEC TR 60601-4-5:2021 Medical electrical equipment \u2014 Part 4-5: Guidance and interpretation \u2014 Safety-related technical security specifications", "IEC TR 60601-4-5", "Technical report", "https://webstore.iec.ch/publication/64703"], "MDCG": ["MDCG 2019-16 rev.1 Guidance on Cybersecurity for medical devices", "MDCG 2019-16", "Guidance", "https://health.ec.europa.eu/document/download/b23b362f-8a56-434c-922a-5b3ca4d0a7a1_en"], "CSF2": ["NIST Cybersecurity Framework (CSF) 2.0", "NIST CSF 2.0", "Guidance", "https://www.nist.gov/cyberframework"], "SP80053": ["NIST SP 800-53 Rev. 5 Security and Privacy Controls for Information Systems and Organizations (with SP 800-53B baselines)", "NIST SP 800-53r5", "Guidance", "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"], "SP80082": ["NIST SP 800-82 Rev. 3 Guide to Operational Technology (OT) Security", "NIST SP 800-82r3", "Guidance", "https://doi.org/10.6028/NIST.SP.800-82r3"], "NERCCIP": ["NERC Critical Infrastructure Protection (CIP) Reliability Standards CIP-002 to CIP-015", "NERC CIP", "Regulation", "https://www.nerc.com/pa/Stand/Pages/ReliabilityStandards.aspx"], "TSAPL": ["TSA Security Directives Pipeline-2021-01 and Pipeline-2021-02 series (pipeline cybersecurity)", "TSA SD Pipeline", "Regulation", "https://www.tsa.gov/sd-and-ea"], "TSARAIL": ["TSA Security Directives 1580-21-01, 1582-21-01 and 1580/82-2022-01 series (rail and rail transit cybersecurity)", "TSA SD Rail", "Regulation", "https://www.tsa.gov/sd-and-ea"], "TSANPRM": ["TSA proposed rule: Enhancing Surface Cyber Risk Management (89 FR 88488, 7 Nov 2024) \u2014 49 CFR parts 1580, 1582, 1584 and new part 1586", "TSA Surface Cyber NPRM", "Proposed regulation", "https://www.federalregister.gov/documents/2024/11/07/2024-24704/enhancing-surface-cyber-risk-management"], "TSAAVN": ["TSA cybersecurity requirements for airport and aircraft operators (security program amendments, March 2023)", "TSA Aviation cyber", "Regulation", "https://www.tsa.gov/news/press/releases/2023/03/07/tsa-issues-new-cybersecurity-requirements-airport-and-aircraft"], "USCG101F": ["33 CFR Part 101 Subpart F \u2014 Cybersecurity (US Coast Guard, Cybersecurity in the Marine Transportation System final rule, 90 FR 6298)", "33 CFR 101 Subpart F", "Regulation", "https://www.govinfo.gov/content/pkg/FR-2025-01-17/html/2025-00708.htm"], "IMOCYB": ["IMO maritime cyber risk management: Resolution MSC.428(98) and Guidelines MSC-FAL.1/Circ.3/Rev.3", "IMO cyber", "Guidance", "https://www.imo.org/en/OurWork/Security/Pages/Cyber-security.aspx"], "IACSE26": ["IACS UR E26 Cyber resilience of ships", "IACS UR E26", "Industry standard", "https://iacs.org.uk/resolutions/unified-requirements/ur-e"], "IACSE27": ["IACS UR E27 Cyber resilience of on-board systems and equipment", "IACS UR E27", "Industry standard", "https://iacs.org.uk/resolutions/unified-requirements/ur-e"], "API1164": ["API Standard 1164 Pipeline Control Systems Cybersecurity", "API Std 1164", "Industry standard", "https://www.api.org/products-and-services/standards/important-standards-announcements/1164"], "EASAIS": ["EASA Part-IS: Commission Implementing Regulation (EU) 2023/203 (Part-IS.I.OR, IS.AR) and Delegated Regulation (EU) 2022/1645 (Part-IS.D.OR)", "EASA Part-IS", "Regulation", "https://eur-lex.europa.eu/eli/reg_impl/2023/203/oj"], "FAAESNISP": ["FAA proposed rule: Equipment, Systems, and Network Information Security Protection (14 CFR parts 25, 33 and 35; Notice 24-23, RIN 2120-AL94)", "FAA ESNISP NPRM", "Proposed regulation", "https://www.federalregister.gov/documents/2024/08/21/2024-17916/equipment-systems-and-network-information-security-protection"], "DO326": ["RTCA DO-326B / EUROCAE ED-202B Airworthiness Security Process Specification, with DO-356A / ED-203A and DO-355A / ED-204A", "DO-326B / ED-202B", "Industry standard", "https://www.rtca.org/security/"], "ICAOA17": ["ICAO Annex 17 (Security) \u2014 cybersecurity measures, and the ICAO Aviation Cybersecurity Strategy", "ICAO Annex 17", "International standard", "https://www.icao.int/aviation-cybersecurity"], "TS50701": ["CLC/TS 50701 Railway applications \u2014 Cybersecurity", "CLC/TS 50701", "Technical specification", "https://standards.cencenelec.eu"], "IEC63452": ["IEC 63452 Railway applications \u2014 Cybersecurity (successor to CLC/TS 50701)", "IEC 63452", "International standard", "https://www.iec.ch"], "ISO24089": ["ISO 24089:2023 Road vehicles \u2014 Software update engineering", "ISO 24089", "International standard", "https://www.iso.org/standard/77796.html"], "NHTSA22": ["NHTSA Cybersecurity Best Practices for the Safety of Modern Vehicles", "NHTSA best practices", "Guidance", "https://www.nhtsa.gov/technology-innovation/vehicle-cybersecurity"], "GB44495": ["GB 44495-2024 Technical requirements for vehicle cybersecurity (China), with GB 44496-2024 software update", "GB 44495-2024", "National standard", "https://std.samr.gov.cn"], "CISACPG": ["CISA Cross-Sector Cybersecurity Performance Goals (CPG) 2.0", "CISA CPG 2.0", "Guidance", "https://www.cisa.gov/cross-sector-cybersecurity-performance-goals"], "NRC7354": ["10 CFR 73.54 Protection of digital computer and communication systems and networks (US NRC), with Regulatory Guide 5.71", "10 CFR 73.54", "Regulation", "https://www.nrc.gov/reading-rm/doc-collections/cfr/part073/part073-0054.html"]}''')
+REQ_MAP = json.loads(r'''[["NIS2", "Art. 20(1)", "Art. 20 Governance", "Procedural", []], ["NIS2", "Art. 20(2)", "Art. 20 Governance", "Procedural", []], ["NIS2", "Art. 21(1)", "Art. 21 Cybersecurity risk-management measures", "Procedural", []], ["NIS2", "Art. 21(2)(a)", "Art. 21 Cybersecurity risk-management measures \u2014 (a) policies on risk analysis and information system security", "Procedural", []], ["NIS2", "Art. 21(2)(b)", "Art. 21 Cybersecurity risk-management measures \u2014 (b) incident handling", "Procedural", []], ["NIS2", "Art. 21(2)(c)", "Art. 21 Cybersecurity risk-management measures \u2014 (c) business continuity, such as backup management and disaster recovery, and crisis management", "Procedural", []], ["NIS2", "Art. 21(2)(d)", "Art. 21 Cybersecurity risk-management measures \u2014 (d) supply chain security, including security-related aspects concerning the relationships between \u2026", "Procedural", []], ["NIS2", "Art. 21(2)(e)", "Art. 21 Cybersecurity risk-management measures \u2014 (e) security in network and information systems acquisition, development and maintenance, \u2026", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["NIS2", "Art. 21(2)(f)", "Art. 21 Cybersecurity risk-management measures \u2014 (f) policies and procedures to assess the effectiveness of cybersecurity risk-management measures", "Procedural", []], ["NIS2", "Art. 21(2)(g)", "Art. 21 Cybersecurity risk-management measures \u2014 (g) basic cyber hygiene practices and cybersecurity training", "Procedural", []], ["NIS2", "Art. 21(2)(h)", "Art. 21 Cybersecurity risk-management measures \u2014 (h) policies and procedures regarding the use of cryptography and, where appropriate, encryption", "Partial", ["telnet_enabled", "ftp_cleartext", "cleartext_mgmt_protocol", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_weak_algorithms", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["NIS2", "Art. 21(2)(i)", "Art. 21 Cybersecurity risk-management measures \u2014 (i) human resources security, access control policies and asset management", "Procedural", []], ["NIS2", "Art. 21(2)(j)", "Art. 21 Cybersecurity risk-management measures \u2014 (j) the use of multi-factor authentication or continuous authentication solutions, secured voice, \u2026", "Partial", ["rdp_no_nla", "telnet_enabled", "vnc_no_auth", "vnc_weak_auth", "cleartext_mgmt_protocol", "ssh_weak_algorithms", "no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["NIS2", "Art. 21(3)", "Art. 21 Cybersecurity risk-management measures", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["NIS2", "Art. 21(4)", "Art. 21 Cybersecurity risk-management measures", "Procedural", []], ["NIS2", "Art. 23(1)", "Art. 23 Reporting obligations", "Procedural", []], ["NIS2", "Art. 23(2)", "Art. 23 Reporting obligations", "Procedural", []], ["NIS2", "Art. 23(3)", "Art. 23 Reporting obligations", "Procedural", []], ["NIS2", "Art. 23(4)(a)", "Art. 23 Reporting obligations \u2014 (a) without undue delay and in any event within 24 hours of becoming aware of the significant \u2026", "Procedural", []], ["NIS2", "Art. 23(4)(b)", "Art. 23 Reporting obligations \u2014 (b) without undue delay and in any event within 72 hours of becoming aware of the significant \u2026", "Procedural", []], ["NIS2", "Art. 23(4)(c)", "Art. 23 Reporting obligations \u2014 (c) upon the request of a CSIRT or, where applicable, the competent authority, an intermediate \u2026", "Procedural", []], ["NIS2", "Art. 23(4)(d)", "Art. 23 Reporting obligations \u2014 (d) a final report not later than one month after the submission of the incident notification \u2026", "Procedural", []], ["NIS2", "Art. 23(4)(e)", "Art. 23 Reporting obligations \u2014 (e) in the event of an ongoing incident at the time of the submission of the final report referred \u2026", "Procedural", []], ["CER", "Art. 12(1)", "Art. 12 Risk assessment by critical entities", "Procedural", []], ["CER", "Art. 12(2)", "Art. 12 Risk assessment by critical entities", "Procedural", []], ["CER", "Art. 13(1)(a)", "Art. 13 Resilience measures of critical entities \u2014 (a) prevent incidents from occurring, duly considering disaster risk reduction and climate \u2026", "Procedural", []], ["CER", "Art. 13(1)(b)", "Art. 13 Resilience measures of critical entities \u2014 (b) ensure adequate physical protection of their premises and critical infrastructure, duly \u2026", "Procedural", []], ["CER", "Art. 13(1)(c)", "Art. 13 Resilience measures of critical entities \u2014 (c) respond to, resist and mitigate the consequences of incidents, duly considering the \u2026", "Procedural", []], ["CER", "Art. 13(1)(d)", "Art. 13 Resilience measures of critical entities \u2014 (d) recover from incidents, duly considering business continuity measures and the identification \u2026", "Procedural", []], ["CER", "Art. 13(1)(e)", "Art. 13 Resilience measures of critical entities \u2014 (e) ensure adequate employee security management, duly considering measures such as setting out \u2026", "Procedural", []], ["CER", "Art. 13(1)(f)", "Art. 13 Resilience measures of critical entities \u2014 (f) raise awareness about the measures referred to in points (a) to (e) among relevant personnel, \u2026", "Procedural", []], ["CER", "Art. 13(1) second subparagraph", "Art. 13 Resilience measures of critical entities \u2014 external service-provider personnel", "Procedural", []], ["CER", "Art. 13(2)", "Art. 13 Resilience measures of critical entities", "Procedural", []], ["CER", "Art. 13(3)", "Art. 13 Resilience measures of critical entities", "Procedural", []], ["CER", "Art. 14(1)", "Art. 14 Background checks", "Procedural", []], ["CER", "Art. 15(1)", "Art. 15 Incident notification", "Procedural", []], ["CER", "Art. 15(2)", "Art. 15 Incident notification", "Procedural", []], ["260", "\u00a7 10", "", "Procedural", []], ["260", "\u00a7 11(1)", "", "Procedural", []], ["260", "\u00a7 11(2)", "", "Procedural", []], ["260", "\u00a7 11(3)", "", "Procedural", []], ["260", "\u00a7 11(4)", "", "Procedural", []], ["260", "\u00a7 11(5)", "", "Procedural", []], ["260", "\u00a7 11(6)", "", "Procedural", []], ["260", "\u00a7 11(7)", "", "Procedural", []], ["260", "\u00a7 12", "", "Procedural", []], ["260", "\u00a7 13(1)", "", "Procedural", []], ["260", "\u00a7 13(2)", "", "Procedural", []], ["260", "\u00a7 13(3)", "", "Procedural", []], ["260", "\u00a7 14(1)", "", "Procedural", []], ["260", "\u00a7 14(2)", "", "Procedural", []], ["260", "\u00a7 14(3)", "", "Procedural", []], ["260", "\u00a7 15(1)", "", "Procedural", []], ["260", "\u00a7 15(2)", "", "Procedural", []], ["260", "\u00a7 15(3)", "", "Procedural", []], ["260", "\u00a7 16(1)", "", "Procedural", []], ["260", "\u00a7 16(2)", "", "Procedural", []], ["260", "\u00a7 17", "", "Procedural", []], ["260", "\u00a7 18(1)", "", "Procedural", []], ["260", "\u00a7 18(2)", "", "Procedural", []], ["260", "\u00a7 18(3)", "", "Procedural", []], ["260", "\u00a7 18(4)", "", "Procedural", []], ["260", "\u00a7 18(5)", "", "Procedural", []], ["260", "\u00a7 18(6)", "", "Procedural", []], ["260", "\u00a7 19(1)", "", "Procedural", []], ["260", "\u00a7 19(2)", "", "Procedural", []], ["260", "\u00a7 19(3)", "", "Procedural", []], ["260", "\u00a7 19(4)", "", "Procedural", []], ["260", "\u00a7 19(7)", "", "Procedural", []], ["260", "\u00a7 19(8)", "", "Procedural", []], ["260", "\u00a7 20(1)", "", "Procedural", []], ["260", "\u00a7 20(2)", "", "Procedural", []], ["260", "\u00a7 20(3)", "", "Procedural", []], ["260", "\u00a7 20(4)", "", "Procedural", []], ["260", "\u00a7 21(1)", "", "Procedural", []], ["260", "\u00a7 21(2)", "", "Procedural", []], ["260", "\u00a7 21(3)", "", "Procedural", []], ["260", "\u00a7 21(4)", "", "Procedural", []], ["260", "\u00a7 21(5)", "", "Procedural", []], ["260", "\u00a7 22", "", "Procedural", []], ["260", "\u00a7 23(1)", "", "Procedural", []], ["260", "\u00a7 23(2)", "", "Procedural", []], ["260", "\u00a7 23(3)", "", "Procedural", []], ["260", "\u00a7 23(4)", "", "Procedural", []], ["260", "\u00a7 23(5)", "", "Procedural", []], ["260", "\u00a7 24", "", "Procedural", []], ["260", "\u00a7 25", "", "Procedural", []], ["260", "\u00a7 26(1)", "", "Procedural", []], ["260", "\u00a7 26(2)", "", "Procedural", []], ["260", "\u00a7 27(1)", "", "Procedural", []], ["260", "\u00a7 27(2)", "", "Procedural", []], ["260", "\u00a7 27(3)", "", "Procedural", []], ["260", "\u00a7 28(1)", "", "Procedural", []], ["260", "\u00a7 28(2)", "", "Procedural", []], ["260", "\u00a7 28(3)", "", "Procedural", []], ["260", "\u00a7 29", "", "Procedural", []], ["260", "\u00a7 30", "", "Procedural", []], ["260", "\u00a7 31(1)", "", "Procedural", []], ["260", "\u00a7 31(2)", "", "Procedural", []], ["260", "\u00a7 32(1)", "", "Procedural", []], ["260", "\u00a7 32(2)", "", "Procedural", []], ["260", "\u00a7 33(1)", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["260", "\u00a7 33(2)", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["260", "\u00a7 33(3)", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["260", "\u00a7 33(4)", "", "Procedural", []], ["260", "\u00a7 33(5)", "", "Procedural", []], ["260", "\u00a7 34", "", "Procedural", []], ["260", "\u00a7 35", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["260", "\u00a7 36(1)", "", "Procedural", []], ["260", "\u00a7 36(2)", "", "Procedural", []], ["260", "\u00a7 36(3)", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["260", "\u00a7 36(4)", "", "Procedural", []], ["260", "\u00a7 36(5)", "", "Procedural", []], ["260", "\u00a7 36(6)", "", "Procedural", []], ["260", "\u00a7 36(7)", "", "Procedural", []], ["260", "\u00a7 36(8)", "", "Procedural", []], ["260", "\u00a7 36(9)", "", "Procedural", []], ["260", "\u00a7 36(10)", "", "Procedural", []], ["260", "\u00a7 37(1)", "", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["260", "\u00a7 37(2)", "", "Procedural", []], ["260", "\u00a7 37(3)", "", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["260", "\u00a7 37(4)", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["260", "\u00a7 37(5)", "", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["260", "\u00a7 38(1)", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["260", "\u00a7 38(2)", "", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["260", "\u00a7 38(3)", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["260", "\u00a7 38(4)", "", "Procedural", []], ["260", "\u00a7 38(5)", "", "Procedural", []], ["260", "\u00a7 38(6)", "", "Procedural", []], ["260", "\u00a7 39(1)", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["260", "\u00a7 39(2)", "", "Procedural", []], ["260", "\u00a7 39(3)", "", "Procedural", []], ["260", "\u00a7 40(1)", "", "Procedural", []], ["260", "\u00a7 40(2)", "", "Procedural", []], ["260", "\u00a7 40(3)", "", "Procedural", []], ["260", "\u00a7 40(4)", "", "Procedural", []], ["260", "\u00a7 40(5)", "", "Procedural", []], ["260", "\u00a7 41", "", "Procedural", []], ["260", "\u00a7 42(1)", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["260", "\u00a7 42(2)", "", "Procedural", []], ["260", "\u00a7 43(1)", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["260", "\u00a7 43(2)", "", "Procedural", []], ["260", "\u00a7 44", "", "Procedural", []], ["260", "\u00a7 45", "", "Procedural", []], ["260", "\u00a7 46(1)", "", "Partial", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed", "cfg_writable_parameters", "cfg_remote_settings_change", "cfg_controller_unprotected", "cfg_no_device_auth"]], ["260", "\u00a7 46(2)", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["260", "\u00a7 47(1)", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["260", "\u00a7 47(2)", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["260", "\u00a7 47(3)", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["260", "\u00a7 47(4)", "", "Procedural", []], ["260", "\u00a7 47(5)", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["260", "\u00a7 47(6)", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["260", "\u00a7 48(1)", "", "Procedural", []], ["260", "\u00a7 48(2)", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["260", "\u00a7 48(3)", "", "Procedural", []], ["260", "\u00a7 48(4)", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["260", "\u00a7 49(1)", "", "Procedural", []], ["260", "\u00a7 49(2)", "", "Procedural", []], ["260", "\u00a7 49(3)", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["260", "\u00a7 49(4)", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["260", "\u00a7 49(5)", "", "Procedural", []], ["260", "\u00a7 50", "", "Procedural", []], ["260", "\u00a7 51", "", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["260", "\u00a7 52(1)", "", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["260", "\u00a7 52(2)", "", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["260", "\u00a7 53", "", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["260", "\u00a7 54(1)", "", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["260", "\u00a7 54(2)", "", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["260", "\u00a7 55(1)", "", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["260", "\u00a7 55(2)", "", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["260", "\u00a7 55(3)", "", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["260", "\u00a7 56", "", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["260", "\u00a7 57", "", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["260", "\u00a7 58", "", "Procedural", []], ["260", "\u00a7 59(1)", "", "Procedural", []], ["260", "\u00a7 59(2)", "", "Procedural", []], ["260", "\u00a7 59(3)", "", "Procedural", []], ["260", "\u00a7 60", "", "Partial", ["telnet_enabled", "ftp_cleartext", "cleartext_mgmt_protocol", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_weak_algorithms", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["260", "\u00a7 61", "", "Partial", ["telnet_enabled", "ftp_cleartext", "cleartext_mgmt_protocol", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_weak_algorithms", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["260", "\u00a7 62(1)", "", "Procedural", []], ["260", "\u00a7 62(2)", "", "Procedural", []], ["260", "\u00a7 62(3)", "", "Procedural", []], ["260", "\u00a7 62(4)", "", "Procedural", []], ["260", "\u00a7 62(5)", "", "Procedural", []], ["260", "\u00a7 63(1)", "", "Procedural", []], ["260", "\u00a7 63(2)", "", "Procedural", []], ["260", "\u00a7 63(3)", "", "Procedural", []], ["260", "\u00a7 64", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["260", "\u00a7 65", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["260", "\u00a7 66(1)", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["260", "\u00a7 66(2)", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["260", "\u00a7 67(1)", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["260", "\u00a7 67(2)", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["260", "\u00a7 67(3)", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["260", "\u00a7 68", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["260", "\u00a7 69(1)", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["260", "\u00a7 69(2)", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["260", "\u00a7 70", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["260", "\u00a7 71", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["260", "\u00a7 72(1)", "", "Procedural", []], ["260", "\u00a7 72(2)", "", "Procedural", []], ["260", "\u00a7 73(1)", "", "Procedural", []], ["260", "\u00a7 73(2)", "", "Procedural", []], ["260", "\u00a7 73(3)", "", "Procedural", []], ["260", "\u00a7 73(4)", "", "Procedural", []], ["260", "\u00a7 74", "", "Procedural", []], ["260", "\u00a7 75(1)", "", "Procedural", []], ["260", "\u00a7 75(2)", "", "Procedural", []], ["260", "\u00a7 76(1)", "", "Procedural", []], ["260", "\u00a7 76(2)", "", "Procedural", []], ["260", "\u00a7 76(3)", "", "Procedural", []], ["260", "\u00a7 76(4)", "", "Procedural", []], ["260", "\u00a7 77(1)", "", "Procedural", []], ["260", "\u00a7 77(2)", "", "Procedural", []], ["260", "\u00a7 77(3)", "", "Procedural", []], ["260", "\u00a7 77(4)", "", "Procedural", []], ["260", "\u00a7 77(5)", "", "Procedural", []], ["260", "\u00a7 77(6)", "", "Procedural", []], ["260", "\u00a7 77(7)", "", "Procedural", []], ["260", "\u00a7 78(1)", "", "Procedural", []], ["260", "\u00a7 78(2)", "", "Procedural", []], ["260", "\u00a7 78(3)", "", "Procedural", []], ["260", "\u00a7 79(1)", "", "Procedural", []], ["260", "\u00a7 79(2)", "", "Procedural", []], ["260", "\u00a7 79(3)", "", "Procedural", []], ["260", "\u00a7 80(1)", "", "Procedural", []], ["260", "\u00a7 80(2)", "", "Procedural", []], ["3-3", "SR 1.1", "Human user identification and authentication", "Technical", []], ["3-3", "SR 1.2", "Software process and device identification and authentication", "Technical", []], ["3-3", "SR 1.3", "Account management", "Technical", []], ["3-3", "SR 1.4", "Identifier management", "Technical", []], ["3-3", "SR 1.5", "Authenticator management", "Technical", []], ["3-3", "SR 1.6", "Wireless access management", "Technical", []], ["3-3", "SR 1.7", "Strength of password-based authentication", "Technical", []], ["3-3", "SR 1.8", "Public key infrastructure certificates", "Technical", []], ["3-3", "SR 1.9", "Strength of public key authentication", "Technical", []], ["3-3", "SR 1.10", "Authenticator feedback", "Technical", []], ["3-3", "SR 1.11", "Unsuccessful login attempts", "Technical", []], ["3-3", "SR 1.12", "System use notification", "Technical", []], ["3-3", "SR 1.13", "Access via untrusted networks", "Technical", []], ["3-3", "SR 2.1", "Authorization enforcement", "Technical", []], ["3-3", "SR 2.2", "Wireless use control", "Technical", []], ["3-3", "SR 2.3", "Use control for portable and mobile devices", "Technical", []], ["3-3", "SR 2.4", "Mobile code", "Technical", []], ["3-3", "SR 2.5", "Session lock", "Technical", []], ["3-3", "SR 2.6", "Remote session termination", "Technical", []], ["3-3", "SR 2.7", "Concurrent session control", "Technical", []], ["3-3", "SR 2.8", "Auditable events", "Technical", []], ["3-3", "SR 2.9", "Audit storage capacity", "Technical", []], ["3-3", "SR 2.10", "Response to audit processing failures", "Technical", []], ["3-3", "SR 2.11", "Timestamps", "Technical", []], ["3-3", "SR 2.12", "Non-repudiation", "Technical", []], ["3-3", "SR 3.1", "Communication integrity", "Technical", []], ["3-3", "SR 3.2", "Malicious code protection", "Technical", []], ["3-3", "SR 3.3", "Security functionality verification", "Technical", []], ["3-3", "SR 3.4", "Software and information integrity", "Technical", []], ["3-3", "SR 3.5", "Input validation", "Technical", []], ["3-3", "SR 3.6", "Deterministic output", "Technical", []], ["3-3", "SR 3.7", "Error handling", "Technical", []], ["3-3", "SR 3.8", "Session integrity", "Technical", []], ["3-3", "SR 3.9", "Protection of audit information", "Technical", []], ["3-3", "SR 4.1", "Information confidentiality", "Technical", []], ["3-3", "SR 4.2", "Information persistence", "Technical", []], ["3-3", "SR 4.3", "Use of cryptography", "Technical", []], ["3-3", "SR 5.1", "Network segmentation", "Technical", []], ["3-3", "SR 5.2", "Zone boundary protection", "Technical", []], ["3-3", "SR 5.3", "General purpose person-to-person communication restrictions", "Technical", []], ["3-3", "SR 5.4", "Application partitioning", "Technical", []], ["3-3", "SR 6.1", "Audit log accessibility", "Technical", []], ["3-3", "SR 6.2", "Continuous monitoring", "Technical", []], ["3-3", "SR 7.1", "Denial of service protection", "Technical", []], ["3-3", "SR 7.2", "Resource management", "Technical", []], ["3-3", "SR 7.3", "Control system backup", "Technical", []], ["3-3", "SR 7.4", "Control system recovery and reconstitution", "Technical", []], ["3-3", "SR 7.5", "Emergency power", "Technical", []], ["3-3", "SR 7.6", "Network and security configuration settings", "Technical", []], ["3-3", "SR 7.7", "Least functionality", "Technical", []], ["3-3", "SR 7.8", "Control system component inventory", "Technical", []], ["4-2", "CR 1.1", "Human user identification and authentication", "Technical", []], ["4-2", "CR 1.2", "Software process and device identification and authentication", "Technical", []], ["4-2", "CR 1.3", "Account management", "Technical", []], ["4-2", "CR 1.4", "Identifier management", "Technical", []], ["4-2", "CR 1.5", "Authenticator management", "Technical", []], ["4-2", "CR 1.7", "Strength of password-based authentication", "Technical", []], ["4-2", "CR 1.8", "Public key infrastructure certificates", "Technical", []], ["4-2", "CR 1.9", "Strength of public key-based authentication", "Technical", []], ["4-2", "CR 1.10", "Authenticator feedback", "Technical", []], ["4-2", "CR 1.11", "Unsuccessful login attempts", "Technical", []], ["4-2", "CR 1.12", "System use notification", "Technical", []], ["4-2", "CR 1.14", "Strength of symmetric key-based authentication", "Technical", []], ["4-2", "CR 2.1", "Authorization enforcement", "Technical", []], ["4-2", "CR 2.2", "Wireless use control", "Technical", []], ["4-2", "CR 2.5", "Session lock", "Technical", []], ["4-2", "CR 2.6", "Remote session termination", "Technical", []], ["4-2", "CR 2.7", "Concurrent session control", "Technical", []], ["4-2", "CR 2.8", "Auditable events", "Technical", []], ["4-2", "CR 2.9", "Audit storage capacity", "Technical", []], ["4-2", "CR 2.10", "Response to audit processing failures", "Technical", []], ["4-2", "CR 2.11", "Timestamps", "Technical", []], ["4-2", "CR 2.12", "Non-repudiation", "Technical", []], ["4-2", "CR 3.1", "Communication integrity", "Technical", []], ["4-2", "CR 3.3", "Security functionality verification", "Technical", []], ["4-2", "CR 3.4", "Software and information integrity", "Technical", []], ["4-2", "CR 3.5", "Input validation", "Technical", []], ["4-2", "CR 3.6", "Deterministic output", "Technical", []], ["4-2", "CR 3.7", "Error handling", "Technical", []], ["4-2", "CR 3.8", "Session integrity", "Technical", []], ["4-2", "CR 3.9", "Protection of audit information", "Technical", []], ["4-2", "CR 4.1", "Information confidentiality", "Technical", []], ["4-2", "CR 4.2", "Information persistence", "Technical", []], ["4-2", "CR 4.3", "Use of cryptography", "Technical", []], ["4-2", "CR 5.1", "Network segmentation", "Technical", []], ["4-2", "CR 6.1", "Audit log accessibility", "Technical", []], ["4-2", "CR 6.2", "Continuous monitoring", "Technical", []], ["4-2", "CR 7.1", "Denial of service protection", "Technical", []], ["4-2", "CR 7.2", "Resource management", "Technical", []], ["4-2", "CR 7.3", "Control system backup", "Technical", []], ["4-2", "CR 7.4", "Control system recovery and reconstitution", "Technical", []], ["4-2", "CR 7.6", "Network and security configuration settings", "Technical", []], ["4-2", "CR 7.7", "Least functionality", "Technical", []], ["4-2", "CR 7.8", "Control system component inventory", "Technical", []], ["4-2", "EDR 2.4", "Mobile code (Embedded device)", "Technical", []], ["4-2", "EDR 2.13", "Use of physical diagnostic and test interfaces (Embedded device)", "Technical", []], ["4-2", "EDR 3.2", "Protection from malicious code (Embedded device)", "Technical", []], ["4-2", "EDR 3.10", "Support for updates (Embedded device)", "Technical", []], ["4-2", "EDR 3.11", "Physical tamper resistance and detection (Embedded device)", "Technical", []], ["4-2", "EDR 3.12", "Provisioning product supplier roots of trust (Embedded device)", "Technical", []], ["4-2", "EDR 3.13", "Provisioning asset owner roots of trust (Embedded device)", "Technical", []], ["4-2", "EDR 3.14", "Integrity of the boot process (Embedded device)", "Technical", []], ["4-2", "HDR 2.4", "Mobile code (Host device)", "Technical", []], ["4-2", "HDR 2.13", "Use of physical diagnostic and test interfaces (Host device)", "Technical", []], ["4-2", "HDR 3.2", "Protection from malicious code (Host device)", "Technical", []], ["4-2", "HDR 3.10", "Support for updates (Host device)", "Technical", []], ["4-2", "HDR 3.11", "Physical tamper resistance and detection (Host device)", "Technical", []], ["4-2", "HDR 3.12", "Provisioning product supplier roots of trust (Host device)", "Technical", []], ["4-2", "HDR 3.13", "Provisioning asset owner roots of trust (Host device)", "Technical", []], ["4-2", "HDR 3.14", "Integrity of the boot process (Host device)", "Technical", []], ["4-2", "NDR 1.6", "Wireless access management (Network device)", "Technical", []], ["4-2", "NDR 1.13", "Access via untrusted networks (Network device)", "Technical", []], ["4-2", "NDR 2.4", "Mobile code (Network device)", "Technical", []], ["4-2", "NDR 2.13", "Use of physical diagnostic and test interfaces (Network device)", "Technical", []], ["4-2", "NDR 3.2", "Protection from malicious code (Network device)", "Technical", []], ["4-2", "NDR 3.10", "Support for updates (Network device)", "Technical", []], ["4-2", "NDR 3.11", "Physical tamper resistance and detection (Network device)", "Technical", []], ["4-2", "NDR 3.12", "Provisioning product supplier roots of trust (Network device)", "Technical", []], ["4-2", "NDR 3.13", "Provisioning asset owner roots of trust (Network device)", "Technical", []], ["4-2", "NDR 3.14", "Integrity of the boot process (Network device)", "Technical", []], ["4-2", "NDR 5.2", "Zone boundary protection (Network device)", "Technical", []], ["4-2", "NDR 5.3", "General purpose person-to-person communication restrictions (Network device)", "Technical", []], ["4-2", "SAR 2.4", "Mobile code (Software application)", "Technical", []], ["4-2", "SAR 3.2", "Protection from malicious code (Software application)", "Technical", []], ["4-1", "SM-1", "", "Procedural", []], ["4-1", "SM-2", "", "Procedural", []], ["4-1", "SM-3", "", "Procedural", []], ["4-1", "SM-4", "", "Procedural", []], ["4-1", "SM-5", "", "Procedural", []], ["4-1", "SM-6", "", "Procedural", []], ["4-1", "SM-7", "", "Procedural", []], ["4-1", "SM-8", "", "Procedural", []], ["4-1", "SM-9", "", "Procedural", []], ["4-1", "SM-10", "", "Procedural", []], ["4-1", "SM-11", "", "Procedural", []], ["4-1", "SM-12", "", "Procedural", []], ["4-1", "SM-13", "", "Procedural", []], ["4-1", "SR-1", "", "Procedural", []], ["4-1", "SR-2", "", "Procedural", []], ["4-1", "SR-3", "", "Procedural", []], ["4-1", "SR-4", "", "Partial", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed", "cfg_writable_parameters", "cfg_remote_settings_change", "cfg_controller_unprotected", "cfg_no_device_auth"]], ["4-1", "SR-5", "", "Procedural", []], ["4-1", "SD-1", "", "Procedural", []], ["4-1", "SD-2", "", "Procedural", []], ["4-1", "SD-3", "", "Procedural", []], ["4-1", "SD-4", "", "Procedural", []], ["4-1", "SI-1", "", "Procedural", []], ["4-1", "SI-2", "", "Procedural", []], ["4-1", "SVV-1", "", "Procedural", []], ["4-1", "SVV-2", "", "Procedural", []], ["4-1", "SVV-3", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["4-1", "SVV-4", "", "Procedural", []], ["4-1", "SVV-5", "", "Procedural", []], ["4-1", "DM-1", "", "Procedural", []], ["4-1", "DM-2", "", "Procedural", []], ["4-1", "DM-3", "", "Procedural", []], ["4-1", "DM-4", "", "Procedural", []], ["4-1", "DM-5", "", "Procedural", []], ["4-1", "DM-6", "", "Procedural", []], ["4-1", "SUM-1", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["4-1", "SUM-2", "", "Procedural", []], ["4-1", "SUM-3", "", "Procedural", []], ["4-1", "SUM-4", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["4-1", "SUM-5", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["4-1", "SG-1", "", "Procedural", []], ["4-1", "SG-2", "", "Procedural", []], ["4-1", "SG-3", "", "Partial", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed", "cfg_writable_parameters", "cfg_remote_settings_change", "cfg_controller_unprotected", "cfg_no_device_auth"]], ["4-1", "SG-4", "", "Procedural", []], ["4-1", "SG-5", "", "Procedural", []], ["4-1", "SG-6", "", "Procedural", []], ["4-1", "SG-7", "", "Procedural", []], ["3-2", "ZCR 1.1", "", "Procedural", []], ["3-2", "ZCR 2.1", "", "Procedural", []], ["3-2", "ZCR 3.1", "", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services"]], ["3-2", "ZCR 3.2", "", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services"]], ["3-2", "ZCR 3.3", "", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services"]], ["3-2", "ZCR 3.4", "", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services"]], ["3-2", "ZCR 3.5", "", "Partial", ["wifi_open_or_wep"]], ["3-2", "ZCR 3.6", "", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services"]], ["3-2", "ZCR 4.1", "", "Procedural", []], ["3-2", "ZCR 5.1", "", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services"]], ["3-2", "ZCR 5.2", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["3-2", "ZCR 5.3", "", "Procedural", []], ["3-2", "ZCR 5.4", "", "Procedural", []], ["3-2", "ZCR 5.5", "", "Procedural", []], ["3-2", "ZCR 5.6", "", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services"]], ["3-2", "ZCR 5.7", "", "Procedural", []], ["3-2", "ZCR 5.8", "", "Procedural", []], ["3-2", "ZCR 5.9", "", "Procedural", []], ["3-2", "ZCR 5.10", "", "Procedural", []], ["3-2", "ZCR 5.11", "", "Procedural", []], ["3-2", "ZCR 5.12", "", "Procedural", []], ["3-2", "ZCR 5.13", "", "Procedural", []], ["3-2", "ZCR 6.1", "", "Procedural", []], ["3-2", "ZCR 6.2", "", "Procedural", []], ["3-2", "ZCR 6.3", "", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services"]], ["3-2", "ZCR 6.4", "", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services"]], ["3-2", "ZCR 6.5", "", "Procedural", []], ["3-2", "ZCR 6.6", "", "Procedural", []], ["3-2", "ZCR 6.7", "", "Procedural", []], ["3-2", "ZCR 6.8", "", "Procedural", []], ["3-2", "ZCR 6.9", "", "Procedural", []], ["3-2", "ZCR 7.1", "", "Procedural", []], ["2-1", "ORG 1.1", "", "Procedural", []], ["2-1", "ORG 1.2", "", "Procedural", []], ["2-1", "ORG 1.3", "", "Procedural", []], ["2-1", "ORG 1.4", "", "Procedural", []], ["2-1", "ORG 1.5", "", "Procedural", []], ["2-1", "ORG 1.6", "", "Procedural", []], ["2-1", "ORG 2.1", "", "Procedural", []], ["2-1", "ORG 2.2", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["2-1", "ORG 2.3", "", "Procedural", []], ["2-1", "ORG 2.4", "", "Procedural", []], ["2-1", "ORG 3.1", "", "Procedural", []], ["2-1", "CM 1.1", "", "Partial", ["unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["2-1", "CM 1.2", "", "Procedural", []], ["2-1", "CM 1.3", "", "Procedural", []], ["2-1", "CM 1.4", "", "Partial", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed", "cfg_writable_parameters", "cfg_remote_settings_change", "cfg_controller_unprotected", "cfg_no_device_auth"]], ["2-1", "NET 1.1", "", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services"]], ["2-1", "NET 1.2", "", "Procedural", []], ["2-1", "NET 1.3", "", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services"]], ["2-1", "NET 1.4", "", "Procedural", []], ["2-1", "NET 1.5", "", "Procedural", []], ["2-1", "NET 1.6", "", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["2-1", "NET 1.7", "", "Procedural", []], ["2-1", "NET 1.8", "", "Procedural", []], ["2-1", "NET 1.9", "", "Procedural", []], ["2-1", "NET 2.1", "", "Partial", ["wifi_open_or_wep"]], ["2-1", "NET 2.2", "", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services"]], ["2-1", "NET 2.3", "", "Partial", ["wifi_open_or_wep"]], ["2-1", "NET 3.1", "", "Partial", ["rdp_no_nla", "telnet_enabled", "vnc_no_auth", "vnc_weak_auth", "cleartext_mgmt_protocol", "ssh_weak_algorithms", "no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["2-1", "NET 3.2", "", "Partial", ["rdp_no_nla", "telnet_enabled", "vnc_no_auth", "vnc_weak_auth", "cleartext_mgmt_protocol", "ssh_weak_algorithms", "no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["2-1", "NET 3.3", "", "Partial", ["rdp_no_nla", "telnet_enabled", "vnc_no_auth", "vnc_weak_auth", "cleartext_mgmt_protocol", "ssh_weak_algorithms", "no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["2-1", "COMP 1.1", "", "Partial", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed", "cfg_writable_parameters", "cfg_remote_settings_change", "cfg_controller_unprotected", "cfg_no_device_auth"]], ["2-1", "COMP 1.2", "", "Procedural", []], ["2-1", "COMP 2.1", "", "Partial", ["os_malware_protection_off"]], ["2-1", "COMP 2.2", "", "Partial", ["os_malware_protection_off"]], ["2-1", "COMP 2.3", "", "Partial", ["os_malware_protection_off"]], ["2-1", "COMP 3.1", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["2-1", "COMP 3.2", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["2-1", "COMP 3.3", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["2-1", "COMP 3.4", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["2-1", "COMP 3.5", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["2-1", "DATA 1.1", "", "Procedural", []], ["2-1", "DATA 1.2", "", "Procedural", []], ["2-1", "DATA 1.3", "", "Procedural", []], ["2-1", "DATA 1.4", "", "Procedural", []], ["2-1", "DATA 1.5", "", "Partial", ["telnet_enabled", "ftp_cleartext", "cleartext_mgmt_protocol", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_weak_algorithms", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["2-1", "DATA 1.6", "", "Partial", ["telnet_enabled", "ftp_cleartext", "cleartext_mgmt_protocol", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_weak_algorithms", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["2-1", "DATA 1.7", "", "Partial", ["os_disk_unencrypted", "cfg_weak_password_storage", "secret_exposed"]], ["2-1", "USER 1.1", "", "Partial", ["os_password_policy_weak", "os_empty_password", "cfg_weak_password_storage", "secret_exposed", "vnc_weak_auth"]], ["2-1", "USER 1.2", "", "Partial", ["os_password_policy_weak", "os_empty_password", "cfg_weak_password_storage", "secret_exposed", "vnc_weak_auth"]], ["2-1", "USER 1.3", "", "Procedural", []], ["2-1", "USER 1.4", "", "Procedural", []], ["2-1", "USER 1.5", "", "Procedural", []], ["2-1", "USER 1.6", "", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["2-1", "USER 1.7", "", "Procedural", []], ["2-1", "USER 1.8", "", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["2-1", "USER 1.9", "", "Partial", ["rdp_no_nla", "telnet_enabled", "vnc_no_auth", "vnc_weak_auth", "cleartext_mgmt_protocol", "ssh_weak_algorithms", "no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["2-1", "USER 1.10", "", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["2-1", "USER 1.11", "", "Partial", ["os_password_policy_weak", "os_empty_password", "cfg_weak_password_storage", "secret_exposed", "vnc_weak_auth"]], ["2-1", "USER 1.12", "", "Partial", ["os_password_policy_weak", "os_empty_password", "cfg_weak_password_storage", "secret_exposed", "vnc_weak_auth"]], ["2-1", "USER 1.13", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["2-1", "USER 1.14", "", "Procedural", []], ["2-1", "USER 1.15", "", "Partial", ["os_no_lockout"]], ["2-1", "USER 1.16", "", "Procedural", []], ["2-1", "USER 1.17", "", "Procedural", []], ["2-1", "USER 1.18", "", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["2-1", "USER 1.19", "", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["2-1", "USER 2.1", "", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["2-1", "USER 2.2", "", "Procedural", []], ["2-1", "USER 2.3", "", "Procedural", []], ["2-1", "USER 2.4", "", "Procedural", []], ["2-1", "EVENT 1.1", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["2-1", "EVENT 1.2", "", "Procedural", []], ["2-1", "EVENT 1.3", "", "Procedural", []], ["2-1", "EVENT 1.4", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["2-1", "EVENT 1.5", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["2-1", "EVENT 1.6", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["2-1", "EVENT 1.7", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["2-1", "EVENT 1.8", "", "Procedural", []], ["2-1", "EVENT 1.9", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["2-1", "AVAIL 1.1", "", "Procedural", []], ["2-1", "AVAIL 1.2", "", "Procedural", []], ["2-1", "AVAIL 1.3", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["2-1", "AVAIL 2.1", "", "Procedural", []], ["2-1", "AVAIL 2.2", "", "Procedural", []], ["2-1", "AVAIL 2.3", "", "Procedural", []], ["2-1", "AVAIL 2.4", "", "Procedural", []], ["2-1", "AVAIL 2.5", "", "Procedural", []], ["2-4", "SP.01.01 BR", "", "Procedural", []], ["2-4", "SP.01.01 RE(1)", "", "Procedural", []], ["2-4", "SP.01.02 BR", "", "Procedural", []], ["2-4", "SP.01.02 RE(1)", "", "Procedural", []], ["2-4", "SP.01.03 BR", "", "Procedural", []], ["2-4", "SP.01.03 RE(1)", "", "Procedural", []], ["2-4", "SP.01.04 BR", "", "Procedural", []], ["2-4", "SP.01.04 RE(1)", "", "Procedural", []], ["2-4", "SP.01.05 BR", "", "Procedural", []], ["2-4", "SP.01.06 BR", "", "Procedural", []], ["2-4", "SP.01.07 BR", "", "Procedural", []], ["2-4", "SP.02.01 BR", "", "Procedural", []], ["2-4", "SP.02.02 BR", "", "Procedural", []], ["2-4", "SP.02.02 RE(1)", "", "Procedural", []], ["2-4", "SP.02.02 RE(2)", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["2-4", "SP.02.02 RE(3)", "", "Procedural", []], ["2-4", "SP.02.03 BR", "", "Partial", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed", "cfg_writable_parameters", "cfg_remote_settings_change", "cfg_controller_unprotected", "cfg_no_device_auth"]], ["2-4", "SP.02.03 RE(1)", "", "Partial", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed", "cfg_writable_parameters", "cfg_remote_settings_change", "cfg_controller_unprotected", "cfg_no_device_auth"]], ["2-4", "SP.03.01 BR", "", "Procedural", []], ["2-4", "SP.03.01 RE(1)", "", "Procedural", []], ["2-4", "SP.03.01 RE(2)", "", "Procedural", []], ["2-4", "SP.03.02 BR", "", "Procedural", []], ["2-4", "SP.03.02 RE(1)", "", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services"]], ["2-4", "SP.03.02 RE(2)", "", "Procedural", []], ["2-4", "SP.03.03 BR", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["2-4", "SP.03.03 RE(1)", "", "Procedural", []], ["2-4", "SP.03.04 BR", "", "Procedural", []], ["2-4", "SP.03.05 BR", "", "Partial", ["unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed", "dns_open_resolver"]], ["2-4", "SP.03.05 RE(1)", "", "Procedural", []], ["2-4", "SP.03.06 BR", "", "Procedural", []], ["2-4", "SP.03.07 BR", "", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["2-4", "SP.03.07 RE(1)", "", "Partial", ["rdp_no_nla", "telnet_enabled", "vnc_no_auth", "vnc_weak_auth", "cleartext_mgmt_protocol", "ssh_weak_algorithms", "no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["2-4", "SP.03.08 BR", "", "Procedural", []], ["2-4", "SP.03.08 RE(1)", "", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["2-4", "SP.03.08 RE(2)", "", "Partial", ["os_password_policy_weak", "os_empty_password", "cfg_weak_password_storage", "secret_exposed", "vnc_weak_auth"]], ["2-4", "SP.03.08 RE(3)", "", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["2-4", "SP.03.09 BR", "", "Procedural", []], ["2-4", "SP.03.10 BR", "", "Procedural", []], ["2-4", "SP.03.10 RE(1)", "", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["2-4", "SP.03.10 RE(2)", "", "Procedural", []], ["2-4", "SP.03.10 RE(3)", "", "Partial", ["telnet_enabled", "ftp_cleartext", "cleartext_mgmt_protocol", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_weak_algorithms", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["2-4", "SP.03.10 RE(4)", "", "Procedural", []], ["2-4", "SP.04.01 BR", "", "Procedural", []], ["2-4", "SP.04.02 BR", "", "Partial", ["wifi_open_or_wep"]], ["2-4", "SP.04.02 RE(1)", "", "Partial", ["wifi_open_or_wep"]], ["2-4", "SP.04.03 BR", "", "Procedural", []], ["2-4", "SP.04.03 RE(1)", "", "Partial", ["wifi_open_or_wep"]], ["2-4", "SP.04.03 RE(2)", "", "Partial", ["wifi_open_or_wep"]], ["2-4", "SP.05.01 BR", "", "Procedural", []], ["2-4", "SP.05.02 BR", "", "Procedural", []], ["2-4", "SP.05.03 BR", "", "Partial", ["rdp_no_nla", "telnet_enabled", "vnc_no_auth", "vnc_weak_auth", "cleartext_mgmt_protocol", "ssh_weak_algorithms", "no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["2-4", "SP.05.04 BR", "", "Procedural", []], ["2-4", "SP.05.05 BR", "", "Procedural", []], ["2-4", "SP.05.05 RE(1)", "", "Partial", ["rdp_no_nla", "telnet_enabled", "vnc_no_auth", "vnc_weak_auth", "cleartext_mgmt_protocol", "ssh_weak_algorithms", "no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["2-4", "SP.05.06 BR", "", "Procedural", []], ["2-4", "SP.05.07 BR", "", "Procedural", []], ["2-4", "SP.05.08 BR", "", "Partial", ["wifi_open_or_wep"]], ["2-4", "SP.05.09 BR", "", "Procedural", []], ["2-4", "SP.05.09 RE(1)", "", "Procedural", []], ["2-4", "SP.05.09 RE(2)", "", "Procedural", []], ["2-4", "SP.06.01 BR", "", "Procedural", []], ["2-4", "SP.06.01 RE(1)", "", "Procedural", []], ["2-4", "SP.06.02 BR", "", "Procedural", []], ["2-4", "SP.06.03 BR", "", "Procedural", []], ["2-4", "SP.07.01 BR", "", "Partial", ["rdp_no_nla", "telnet_enabled", "vnc_no_auth", "vnc_weak_auth", "cleartext_mgmt_protocol", "ssh_weak_algorithms", "no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["2-4", "SP.07.02 BR", "", "Partial", ["rdp_no_nla", "telnet_enabled", "vnc_no_auth", "vnc_weak_auth", "cleartext_mgmt_protocol", "ssh_weak_algorithms", "no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["2-4", "SP.07.03 BR", "", "Partial", ["rdp_no_nla", "telnet_enabled", "vnc_no_auth", "vnc_weak_auth", "cleartext_mgmt_protocol", "ssh_weak_algorithms", "no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["2-4", "SP.07.04 BR", "", "Procedural", []], ["2-4", "SP.07.04 RE(1)", "", "Partial", ["rdp_no_nla", "telnet_enabled", "vnc_no_auth", "vnc_weak_auth", "cleartext_mgmt_protocol", "ssh_weak_algorithms", "no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["2-4", "SP.08.01 BR", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["2-4", "SP.08.01 RE(1)", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["2-4", "SP.08.02 BR", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["2-4", "SP.08.02 RE(1)", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["2-4", "SP.08.02 RE(2)", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["2-4", "SP.08.03 BR", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["2-4", "SP.08.03 RE(1)", "", "Procedural", []], ["2-4", "SP.08.04 BR", "", "Procedural", []], ["2-4", "SP.09.01 BR", "", "Procedural", []], ["2-4", "SP.09.02 BR", "", "Procedural", []], ["2-4", "SP.09.02 RE(1)", "", "Partial", ["os_password_policy_weak", "os_empty_password", "cfg_weak_password_storage", "secret_exposed", "vnc_weak_auth"]], ["2-4", "SP.09.02 RE(2)", "", "Partial", ["os_password_policy_weak", "os_empty_password", "cfg_weak_password_storage", "secret_exposed", "vnc_weak_auth"]], ["2-4", "SP.09.02 RE(3)", "", "Procedural", []], ["2-4", "SP.09.02 RE(4)", "", "Procedural", []], ["2-4", "SP.09.03 BR", "", "Procedural", []], ["2-4", "SP.09.04 BR", "", "Procedural", []], ["2-4", "SP.09.04 RE(1)", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["2-4", "SP.09.05 BR", "", "Partial", ["os_password_policy_weak", "os_empty_password", "cfg_weak_password_storage", "secret_exposed", "vnc_weak_auth"]], ["2-4", "SP.09.06 BR", "", "Partial", ["os_password_policy_weak", "os_empty_password", "cfg_weak_password_storage", "secret_exposed", "vnc_weak_auth"]], ["2-4", "SP.09.06 RE(1)", "", "Partial", ["os_password_policy_weak", "os_empty_password", "cfg_weak_password_storage", "secret_exposed", "vnc_weak_auth"]], ["2-4", "SP.09.07 BR", "", "Partial", ["snmp_default_community", "ftp_anonymous", "anonymous_access", "mqtt_anonymous", "vnc_no_auth", "opcua_anonymous_token", "ipmi_null_auth", "os_password_policy_weak", "os_empty_password", "cfg_weak_password_storage", "secret_exposed", "vnc_weak_auth"]], ["2-4", "SP.09.08 BR", "", "Partial", ["os_password_policy_weak", "os_empty_password", "cfg_weak_password_storage", "secret_exposed", "vnc_weak_auth"]], ["2-4", "SP.09.08 RE(1)", "", "Partial", ["os_password_policy_weak", "os_empty_password", "cfg_weak_password_storage", "secret_exposed", "vnc_weak_auth"]], ["2-4", "SP.09.09 BR", "", "Partial", ["os_password_policy_weak", "os_empty_password", "cfg_weak_password_storage", "secret_exposed", "vnc_weak_auth"]], ["2-4", "SP.09.09 RE(1)", "", "Partial", ["os_password_policy_weak", "os_empty_password", "cfg_weak_password_storage", "secret_exposed", "vnc_weak_auth"]], ["2-4", "SP.10.01 BR", "", "Partial", ["os_malware_protection_off"]], ["2-4", "SP.10.02 BR", "", "Partial", ["os_malware_protection_off"]], ["2-4", "SP.10.02 RE(1)", "", "Partial", ["os_malware_protection_off"]], ["2-4", "SP.10.03 BR", "", "Partial", ["os_malware_protection_off"]], ["2-4", "SP.10.04 BR", "", "Partial", ["os_malware_protection_off"]], ["2-4", "SP.10.05 BR", "", "Partial", ["os_malware_protection_off"]], ["2-4", "SP.10.05 RE(1)", "", "Procedural", []], ["2-4", "SP.10.05 RE(2)", "", "Partial", ["os_malware_protection_off"]], ["2-4", "SP.11.01 BR", "", "Procedural", []], ["2-4", "SP.11.01 RE(1)", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["2-4", "SP.11.02 BR", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["2-4", "SP.11.02 RE(1)", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["2-4", "SP.11.02 RE(2)", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["2-4", "SP.11.03 BR", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["2-4", "SP.11.04 BR", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["2-4", "SP.11.05 BR", "", "Procedural", []], ["2-4", "SP.11.06 BR", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["2-4", "SP.11.06 RE(1)", "", "Partial", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed", "cfg_writable_parameters", "cfg_remote_settings_change", "cfg_controller_unprotected", "cfg_no_device_auth"]], ["2-4", "SP.11.06 RE(2)", "", "Procedural", []], ["2-4", "SP.11.06 RE(3)", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["2-4", "SP.12.01 BR", "", "Procedural", []], ["2-4", "SP.12.02 BR", "", "Procedural", []], ["2-4", "SP.12.03 BR", "", "Procedural", []], ["2-4", "SP.12.04 BR", "", "Procedural", []], ["2-4", "SP.12.05 BR", "", "Procedural", []], ["2-4", "SP.12.06 BR", "", "Procedural", []], ["2-4", "SP.12.07 BR", "", "Procedural", []], ["2-4", "SP.12.08 BR", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["2-4", "SP.12.09 BR", "", "Procedural", []], ["22301", "Cl. 4.1", "", "Procedural", []], ["22301", "Cl. 4.2", "", "Procedural", []], ["22301", "Cl. 4.3", "", "Procedural", []], ["22301", "Cl. 4.4", "", "Procedural", []], ["22301", "Cl. 5.1", "", "Procedural", []], ["22301", "Cl. 5.2", "", "Procedural", []], ["22301", "Cl. 5.3", "", "Procedural", []], ["22301", "Cl. 6.1", "", "Procedural", []], ["22301", "Cl. 6.2", "", "Procedural", []], ["22301", "Cl. 6.3", "", "Procedural", []], ["22301", "Cl. 7.1", "", "Procedural", []], ["22301", "Cl. 7.2", "", "Procedural", []], ["22301", "Cl. 7.3", "", "Procedural", []], ["22301", "Cl. 7.4", "", "Procedural", []], ["22301", "Cl. 7.5", "", "Procedural", []], ["22301", "Cl. 8.1", "", "Procedural", []], ["22301", "Cl. 8.2", "", "Procedural", []], ["22301", "Cl. 8.3", "", "Procedural", []], ["22301", "Cl. 8.4", "", "Procedural", []], ["22301", "Cl. 8.5", "", "Procedural", []], ["22301", "Cl. 8.6", "", "Procedural", []], ["22301", "Cl. 9.1", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["22301", "Cl. 9.2", "", "Procedural", []], ["22301", "Cl. 9.3", "", "Procedural", []], ["22301", "Cl. 10.1", "", "Procedural", []], ["22301", "Cl. 10.2", "", "Procedural", []], ["EN", "EN 50600-1", "", "Procedural", []], ["EN", "EN 50600-2-1", "", "Procedural", []], ["EN", "EN 50600-2-2", "", "Procedural", []], ["EN", "EN 50600-2-3", "", "Procedural", []], ["EN", "EN 50600-2-4", "", "Procedural", []], ["EN", "EN 50600-2-5", "", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["EN", "EN 50600-3-1", "", "Procedural", []], ["EN", "EN 50600-4 series", "", "Procedural", []], ["22237", "ISO/IEC 22237-1", "", "Procedural", []], ["22237", "ISO/IEC 22237-2", "", "Procedural", []], ["22237", "ISO/IEC 22237-3", "", "Procedural", []], ["22237", "ISO/IEC 22237-4", "", "Procedural", []], ["22237", "ISO/IEC 22237-5", "", "Procedural", []], ["22237", "ISO/IEC 22237-6", "", "Procedural", []], ["22237", "ISO/IEC 22237-7", "", "Procedural", []], ["TIER", "T4-FT", "", "Procedural", []], ["TIER", "T4-CM", "", "Procedural", []], ["TIER", "T4-RED", "", "Procedural", []], ["TIER", "T4-COMP", "", "Procedural", []], ["TIER", "T4-CC", "", "Procedural", []], ["TIER", "T4-AR", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["TIER", "T4-ONSITE", "", "Procedural", []], ["TIER", "T4-IT", "", "Procedural", []], ["ACT258", "\u00a7 2, stk. 3", "", "Procedural", []], ["ACT258", "\u00a7 9", "", "Procedural", []], ["ACT258", "\u00a7 14", "", "Procedural", []], ["ACT258", "\u00a7 19, stk. 2", "", "Procedural", []], ["ACT258", "\u00a7 19, stk. 3", "", "Procedural", []], ["ACT258", "\u00a7 21", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["ACT258", "\u00a7 22", "", "Procedural", []], ["ACT258", "\u00a7 26, stk. 1", "", "Procedural", []], ["ACT258", "\u00a7 35", "", "Procedural", []], ["ACT258", "\u00a7 37, stk. 1", "", "Procedural", []], ["260", "\u00a7 4", "", "Procedural", []], ["260", "Bilag 1, pkt. 1.1 e)", "", "Procedural", []], ["260", "\u00a7 6", "", "Procedural", []], ["260", "\u00a7 7", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["260", "\u00a7 9", "", "Procedural", []], ["260", "Bilag 3 (uddrag nr. 4, 9, 15)", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["260", "\u00a7 104", "", "Procedural", []], ["260", "\u00a7 107", "", "Procedural", []], ["260", "\u00a7 112, stk. 3", "", "Procedural", []], ["260", "\u00a7 116, stk. 2\u20133, 6\u20137", "", "Procedural", []], ["260", "\u00a7 123, stk. 3\u20135", "", "Procedural", []], ["260", "Bilag 4", "", "Procedural", []], ["260", "\u00a7 81", "", "Procedural", []], ["260", "\u00a7 85", "", "Procedural", []], ["260", "\u00a7 93", "", "Procedural", []], ["EO1075", "\u00a7 2, nr. 1", "", "Procedural", []], ["EO1075", "\u00a7 2, nr. 7", "", "Procedural", []], ["EO1075", "\u00a7 3, stk. 1", "", "Procedural", []], ["EO1075", "\u00a7 3, stk. 2", "", "Procedural", []], ["EO1075", "\u00a7 3, stk. 3", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["EO1075", "\u00a7 3, stk. 4", "", "Procedural", []], ["EO1075", "\u00a7 3, stk. 5", "", "Procedural", []], ["EO1075", "\u00a7 4, stk. 1", "", "Procedural", []], ["EO1075", "\u00a7 4, stk. 2", "", "Procedural", []], ["EO1075", "\u00a7 4, stk. 3", "", "Procedural", []], ["EO1075", "\u00a7 5, stk. 1\u20132", "", "Procedural", []], ["EO1075", "\u00a7 5, stk. 3\u20135", "", "Procedural", []], ["EO1075", "\u00a7 9, stk. 2", "", "Procedural", []], ["ENSG", "VJ-KORT-01", "", "Procedural", []], ["ENSG", "VJ-KORT-02", "", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services"]], ["ENSG", "VJ-KORT-03", "", "Procedural", []], ["ENSG", "VJ-KORT-04", "", "Procedural", []], ["ENSG", "VJ-KORT-05", "", "Procedural", []], ["ENSG", "VJ-BACK-01", "", "Procedural", []], ["ENSG", "VJ-BACK-02", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["ENSG", "VJ-BACK-03", "", "Procedural", []], ["ENSG", "VJ-BACK-04", "", "Partial", ["os_disk_unencrypted", "cfg_weak_password_storage", "secret_exposed"]], ["ENSG", "VJ-BACK-05", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["ENSG", "VJ-BACK-06", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["ENSG", "VJ-BACK-07", "", "Procedural", []], ["ENSG", "VJ-BACK-08", "", "Procedural", []], ["ENSG", "VJ-LEV-01", "", "Procedural", []], ["ENSG", "VJ-LEV-02", "", "Procedural", []], ["ENSG", "VJ-LEV-03", "", "Procedural", []], ["ENSG", "VJ-LEV-04", "", "Procedural", []], ["ENSG", "VJ-LEV-05", "", "Procedural", []], ["ENSG", "VJ-LEV-06", "", "Procedural", []], ["ENSG", "VJ-LEV-07", "", "Procedural", []], ["ENSG", "VJ-LEV-08", "", "Procedural", []], ["ENSG", "VJ-LEV-09", "", "Procedural", []], ["ENSG", "VJ-LEV-10", "", "Procedural", []], ["ENSG", "VJ-LEV-11", "", "Procedural", []], ["ENSG", "VJ-LEV-12", "", "Procedural", []], ["ENSG", "VJ-ITST-01", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["ENSG", "VJ-ITST-02", "", "Procedural", []], ["ENSG", "VJ-ITST-03", "", "Procedural", []], ["ENSG", "VJ-ITST-04", "", "Procedural", []], ["ENSG", "VJ-ITST-05", "", "Procedural", []], ["ENSG", "VJ-ITST-06", "", "Procedural", []], ["ENSG", "VJ-ITST-07", "", "Procedural", []], ["ENSG", "VJ-ITST-08", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["ENSG", "VJ-ITST-09", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["ENSG", "VJ-ITST-10", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["ENSG", "VJ-OT-01", "", "Procedural", []], ["ENSG", "VJ-OT-02", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["ENSG", "VJ-OT-03", "", "Procedural", []], ["ENSG", "VJ-OT-04", "", "Procedural", []], ["SSDF", "PO.1.1", "", "Procedural", []], ["SSDF", "PO.1.2", "", "Procedural", []], ["SSDF", "PO.1.3", "", "Procedural", []], ["SSDF", "PO.2.1", "", "Procedural", []], ["SSDF", "PO.2.2", "", "Procedural", []], ["SSDF", "PO.2.3", "", "Procedural", []], ["SSDF", "PO.3.1", "", "Procedural", []], ["SSDF", "PO.3.2", "", "Procedural", []], ["SSDF", "PO.3.3", "", "Procedural", []], ["SSDF", "PO.4.1", "", "Procedural", []], ["SSDF", "PO.4.2", "", "Procedural", []], ["SSDF", "PO.5.1", "", "Procedural", []], ["SSDF", "PO.5.2", "", "Procedural", []], ["SSDF", "PS.1.1", "", "Procedural", []], ["SSDF", "PS.2.1", "", "Partial", ["drift_identity_changed", "cfg_firmware_download_path", "cfg_controller_unprotected", "cfg_cip_object_access", "os_secure_boot_off"]], ["SSDF", "PS.3.1", "", "Procedural", []], ["SSDF", "PS.3.2", "", "Procedural", []], ["SSDF", "PW.1.1", "", "Partial", ["unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed", "dns_open_resolver"]], ["SSDF", "PW.1.2", "", "Procedural", []], ["SSDF", "PW.1.3", "", "Procedural", []], ["SSDF", "PW.2.1", "", "Procedural", []], ["SSDF", "PW.4.1", "", "Procedural", []], ["SSDF", "PW.4.2", "", "Procedural", []], ["SSDF", "PW.4.4", "", "Procedural", []], ["SSDF", "PW.5.1", "", "Procedural", []], ["SSDF", "PW.6.1", "", "Procedural", []], ["SSDF", "PW.6.2", "", "Procedural", []], ["SSDF", "PW.7.1", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["SSDF", "PW.7.2", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["SSDF", "PW.8.1", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["SSDF", "PW.8.2", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["SSDF", "PW.9.1", "", "Procedural", []], ["SSDF", "PW.9.2", "", "Procedural", []], ["SSDF", "RV.1.1", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["SSDF", "RV.1.2", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["SSDF", "RV.1.3", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["SSDF", "RV.2.1", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["SSDF", "RV.2.2", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["SSDF", "RV.3.1", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["SSDF", "RV.3.2", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["SSDF", "RV.3.3", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["SSDF", "RV.3.4", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["SSDF12D", "PO.6.1", "", "Procedural", []], ["SSDF12D", "PO.6.2", "", "Procedural", []], ["SSDF12D", "PO.6.3", "", "Procedural", []], ["SSDF12D", "PS.4.1", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["SSDF12D", "PS.4.2", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["SSDF12D", "PS.4.3", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["SSDF12D", "PS.4.4", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["CRA", "Annex I Part I(1)", "Annex I - Essential cybersecurity requirements", "Procedural", []], ["CRA", "Annex I Part I(2)(a)", "Annex I - Essential cybersecurity requirements", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["CRA", "Annex I Part I(2)(b)", "Annex I - Essential cybersecurity requirements", "Technical", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed", "cfg_writable_parameters", "cfg_remote_settings_change", "cfg_controller_unprotected", "cfg_no_device_auth", "snmp_default_community", "ftp_anonymous", "anonymous_access", "mqtt_anonymous", "vnc_no_auth", "opcua_anonymous_token", "ipmi_null_auth"]], ["CRA", "Annex I Part I(2)(c)", "Annex I - Essential cybersecurity requirements", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["CRA", "Annex I Part I(2)(d)", "Annex I - Essential cybersecurity requirements", "Technical", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "os_password_policy_weak", "os_empty_password", "cfg_weak_password_storage", "secret_exposed", "vnc_weak_auth"]], ["CRA", "Annex I Part I(2)(e)", "Annex I - Essential cybersecurity requirements", "Technical", ["telnet_enabled", "ftp_cleartext", "cleartext_mgmt_protocol", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_weak_algorithms", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep", "os_disk_unencrypted", "cfg_weak_password_storage", "secret_exposed"]], ["CRA", "Annex I Part I(2)(f)", "Annex I - Essential cybersecurity requirements", "Partial", ["drift_identity_changed", "cfg_firmware_download_path", "cfg_controller_unprotected", "cfg_cip_object_access", "os_secure_boot_off"]], ["CRA", "Annex I Part I(2)(g)", "Annex I - Essential cybersecurity requirements", "Procedural", []], ["CRA", "Annex I Part I(2)(h)", "Annex I - Essential cybersecurity requirements", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services"]], ["CRA", "Annex I Part I(2)(i)", "Annex I - Essential cybersecurity requirements", "Procedural", []], ["CRA", "Annex I Part I(2)(j)", "Annex I - Essential cybersecurity requirements", "Technical", ["unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed", "dns_open_resolver"]], ["CRA", "Annex I Part I(2)(k)", "Annex I - Essential cybersecurity requirements", "Partial", ["unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed", "dns_open_resolver"]], ["CRA", "Annex I Part I(2)(l)", "Annex I - Essential cybersecurity requirements", "Technical", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["CRA", "Annex I Part I(2)(m)", "Annex I - Essential cybersecurity requirements", "Procedural", []], ["CRA", "Annex I Part II(1)", "Annex I - Essential cybersecurity requirements", "Partial", ["unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["CRA", "Annex I Part II(2)", "Annex I - Essential cybersecurity requirements", "Procedural", []], ["CRA", "Annex I Part II(3)", "Annex I - Essential cybersecurity requirements", "Procedural", []], ["CRA", "Annex I Part II(4)", "Annex I - Essential cybersecurity requirements", "Procedural", []], ["CRA", "Annex I Part II(5)", "Annex I - Essential cybersecurity requirements", "Procedural", []], ["CRA", "Annex I Part II(6)", "Annex I - Essential cybersecurity requirements", "Procedural", []], ["CRA", "Annex I Part II(7)", "Annex I - Essential cybersecurity requirements", "Procedural", []], ["CRA", "Annex I Part II(8)", "Annex I - Essential cybersecurity requirements", "Procedural", []], ["CRA", "Art. 13(1)", "", "Procedural", []], ["CRA", "Art. 13(2)", "", "Procedural", []], ["CRA", "Art. 13(5)", "", "Procedural", []], ["CRA", "Art. 14(1)", "", "Procedural", []], ["CRA", "Art. 14(2)", "", "Procedural", []], ["CRA", "Art. 14(3)", "", "Procedural", []], ["CRA", "Art. 14(4)", "", "Procedural", []], ["CRA", "Art. 14(8)", "", "Procedural", []], ["CRA", "Annex II", "", "Procedural", []], ["CRA", "Annex VII", "", "Procedural", []], ["MR", "Annex III 1.1.9 \u00b61", "", "Procedural", []], ["MR", "Annex III 1.1.9 \u00b62", "", "Procedural", []], ["MR", "Annex III 1.1.9 \u00b63", "", "Procedural", []], ["MR", "Annex III 1.1.9 \u00b64", "", "Procedural", []], ["MR", "Annex III 1.1.9 \u00b65", "", "Partial", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed", "cfg_writable_parameters", "cfg_remote_settings_change", "cfg_controller_unprotected", "cfg_no_device_auth"]], ["MR", "Annex III 1.2.1(a)", "", "Procedural", []], ["MR", "Annex III 1.2.1(f)", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["MD", "Annex I 1.2.1", "", "Procedural", []], ["REDDA", "RED Art. 3(3)(d)", "", "Procedural", []], ["REDDA", "RED Art. 3(3)(e)", "", "Procedural", []], ["REDDA", "RED Art. 3(3)(f)", "", "Procedural", []], ["EN18031", "ACM", "Access control mechanism", "Technical", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["EN18031", "AUM", "Authentication mechanism", "Technical", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "os_password_policy_weak", "os_empty_password", "cfg_weak_password_storage", "secret_exposed", "vnc_weak_auth", "snmp_default_community", "ftp_anonymous", "os_no_lockout"]], ["EN18031", "SUM", "Secure update mechanism", "Partial", ["version_disclosed", "benchmark_rule_failed", "drift_identity_changed", "cfg_firmware_download_path", "cfg_controller_unprotected", "cfg_cip_object_access", "os_secure_boot_off"]], ["EN18031", "SSM", "Secure storage mechanism", "Partial", ["os_disk_unencrypted", "cfg_weak_password_storage", "secret_exposed"]], ["EN18031", "SCM", "Secure communication mechanism", "Technical", ["telnet_enabled", "ftp_cleartext", "cleartext_mgmt_protocol", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_weak_algorithms", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["EN18031", "RLM", "Resilience mechanism", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services"]], ["EN18031", "NMM", "Network monitoring mechanism", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["EN18031", "TCM", "Traffic control mechanism", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services"]], ["EN18031", "LGM", "Logging mechanism", "Technical", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["EN18031", "DLM", "Deletion mechanism", "Procedural", []], ["EN18031", "CCK", "Confidential cryptographic keys", "Partial", ["os_disk_unencrypted", "cfg_weak_password_storage", "secret_exposed"]], ["EN18031", "GEC", "General equipment capabilities", "Technical", ["unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed", "dns_open_resolver", "version_disclosed", "benchmark_rule_failed"]], ["EN18031", "CRY", "Cryptography", "Technical", ["telnet_enabled", "ftp_cleartext", "cleartext_mgmt_protocol", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_weak_algorithms", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["EN303645", "5.1", "No universal default passwords", "Technical", ["snmp_default_community", "ftp_anonymous", "anonymous_access", "mqtt_anonymous", "vnc_no_auth", "opcua_anonymous_token", "ipmi_null_auth", "os_password_policy_weak", "os_empty_password", "cfg_weak_password_storage", "secret_exposed", "vnc_weak_auth"]], ["EN303645", "5.2", "Manage reports of vulnerabilities", "Procedural", []], ["EN303645", "5.3", "Keep software updated", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["EN303645", "5.4", "Securely store sensitive security parameters", "Partial", ["os_disk_unencrypted", "cfg_weak_password_storage", "secret_exposed"]], ["EN303645", "5.5", "Communicate securely", "Technical", ["telnet_enabled", "ftp_cleartext", "cleartext_mgmt_protocol", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_weak_algorithms", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["EN303645", "5.6", "Minimize exposed attack surfaces", "Technical", ["unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed", "dns_open_resolver"]], ["EN303645", "5.7", "Ensure software integrity", "Partial", ["drift_identity_changed", "cfg_firmware_download_path", "cfg_controller_unprotected", "cfg_cip_object_access", "os_secure_boot_off"]], ["EN303645", "5.8", "Ensure that personal data is secure", "Partial", ["telnet_enabled", "ftp_cleartext", "cleartext_mgmt_protocol", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_weak_algorithms", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep", "os_disk_unencrypted", "cfg_weak_password_storage", "secret_exposed"]], ["EN303645", "5.9", "Make systems resilient to outages", "Procedural", []], ["EN303645", "5.10", "Examine system telemetry data", "Procedural", []], ["EN303645", "5.11", "Make it easy for users to delete user data", "Procedural", []], ["EN303645", "5.12", "Make installation and maintenance easy", "Procedural", []], ["EN303645", "5.13", "Validate input data", "Partial", []], ["EN303645", "6", "Data protection provisions", "Procedural", []], ["FDA524B", "524B(a)", "", "Procedural", []], ["FDA524B", "524B(b)(1)", "", "Procedural", []], ["FDA524B", "524B(b)(2)", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["FDA524B", "524B(b)(3)", "", "Procedural", []], ["FDA524B", "524B(b)(4)", "", "Procedural", []], ["FDA524B", "524B(c)", "", "Procedural", []], ["FDAPMC", "V.A.1", "", "Procedural", []], ["FDAPMC", "V.A.2", "", "Procedural", []], ["FDAPMC", "V.A.3", "", "Procedural", []], ["FDAPMC", "V.A.4", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["FDAPMC", "V.A.5", "", "Procedural", []], ["FDAPMC", "V.A.6", "", "Procedural", []], ["FDAPMC", "V.A.7", "", "Procedural", []], ["FDAPMC", "V.B.1", "", "Procedural", []], ["FDAPMC", "V.B.2", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["FDAPMC", "V.C", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["FDAPMC", "VI.A", "", "Partial", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed", "cfg_writable_parameters", "cfg_remote_settings_change", "cfg_controller_unprotected", "cfg_no_device_auth"]], ["FDAPMC", "VI.B", "", "Procedural", []], ["FDAPMC", "VII", "", "Procedural", []], ["FDAPMC", "App. 1 Authentication", "", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["FDAPMC", "App. 1 Authorization", "", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["FDAPMC", "App. 1 Cryptography", "", "Partial", ["telnet_enabled", "ftp_cleartext", "cleartext_mgmt_protocol", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_weak_algorithms", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["FDAPMC", "App. 1 Integrity", "", "Partial", ["drift_identity_changed", "cfg_firmware_download_path", "cfg_controller_unprotected", "cfg_cip_object_access", "os_secure_boot_off"]], ["FDAPMC", "App. 1 Confidentiality", "", "Procedural", []], ["FDAPMC", "App. 1 Logging", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["FDAPMC", "App. 1 Resiliency", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["FDAPMC", "App. 1 Updates", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["81001", "4.1.1", "", "Procedural", []], ["81001", "4.1.2", "", "Procedural", []], ["81001", "4.1.4", "", "Procedural", []], ["81001", "4.1.5", "", "Procedural", []], ["81001", "4.1.6", "", "Procedural", []], ["81001", "4.1.7", "", "Procedural", []], ["81001", "4.1.8", "", "Procedural", []], ["81001", "4.1.9", "", "Procedural", []], ["81001", "4.2", "", "Procedural", []], ["81001", "4.3", "", "Procedural", []], ["81001", "5.1.1", "", "Procedural", []], ["81001", "5.1.2", "", "Procedural", []], ["81001", "5.1.3", "", "Procedural", []], ["81001", "5.2.1", "", "Procedural", []], ["81001", "5.2.2", "", "Procedural", []], ["81001", "5.2.3", "", "Procedural", []], ["81001", "5.3.1", "", "Procedural", []], ["81001", "5.3.2", "", "Procedural", []], ["81001", "5.3.3", "", "Procedural", []], ["81001", "5.4.2", "", "Procedural", []], ["81001", "5.4.3", "", "Procedural", []], ["81001", "5.5.1", "", "Procedural", []], ["81001", "5.5.2", "", "Procedural", []], ["81001", "5.7.1", "", "Procedural", []], ["81001", "5.7.2", "", "Procedural", []], ["81001", "5.7.3", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["81001", "5.7.4", "", "Procedural", []], ["81001", "5.7.5", "", "Procedural", []], ["81001", "5.8.1", "", "Procedural", []], ["81001", "5.8.2", "", "Procedural", []], ["81001", "5.8.3", "", "Procedural", []], ["81001", "5.8.4", "", "Procedural", []], ["81001", "5.8.7", "", "Procedural", []], ["81001", "6.1.1", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["81001", "6.2.1", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["81001", "6.2.2", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["81001", "6.3.1", "", "Procedural", []], ["81001", "6.3.2", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["81001", "6.3.3", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["81001", "7.2", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["81001", "7.3", "", "Procedural", []], ["81001", "7.4", "", "Procedural", []], ["81001", "7.5", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["81001", "9.2", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["81001", "9.3", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["81001", "9.4", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["81001", "9.5", "", "Procedural", []], ["MDR", "Annex I 14.2(d)", "", "Procedural", []], ["MDR", "Annex I 17.1", "", "Procedural", []], ["MDR", "Annex I 17.2", "", "Procedural", []], ["MDR", "Annex I 17.4", "", "Procedural", []], ["MDR", "Annex I 18.8", "", "Procedural", []], ["MDR", "Annex I 23.4(ab)", "", "Procedural", []], ["UNR155", "7.2.1", "", "Procedural", []], ["UNR155", "7.2.2.1", "", "Procedural", []], ["UNR155", "7.2.2.2(a)", "", "Procedural", []], ["UNR155", "7.2.2.2(b)", "", "Procedural", []], ["UNR155", "7.2.2.2(c)", "", "Procedural", []], ["UNR155", "7.2.2.2(d)", "", "Procedural", []], ["UNR155", "7.2.2.2(e)", "", "Procedural", []], ["UNR155", "7.2.2.2(f)", "", "Procedural", []], ["UNR155", "7.2.2.2(g)", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["UNR155", "7.2.2.2(h)", "", "Procedural", []], ["UNR155", "7.2.2.3", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["UNR155", "7.2.2.4", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["UNR155", "7.2.2.5", "", "Procedural", []], ["UNR155", "7.3.1", "", "Procedural", []], ["UNR155", "7.3.2", "", "Procedural", []], ["UNR155", "7.3.3", "", "Procedural", []], ["UNR155", "7.3.4", "", "Procedural", []], ["UNR155", "7.3.5", "", "Procedural", []], ["UNR155", "7.3.6", "", "Procedural", []], ["UNR155", "7.3.7", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["UNR155", "7.3.8", "", "Partial", ["telnet_enabled", "ftp_cleartext", "cleartext_mgmt_protocol", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_weak_algorithms", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["UNR155", "7.4.1", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["UNR156", "7.1.1", "", "Procedural", []], ["UNR156", "7.1.2", "", "Procedural", []], ["UNR156", "7.1.3", "", "Procedural", []], ["UNR156", "7.2.1", "", "Procedural", []], ["UNR156", "7.2.2", "", "Procedural", []], ["21434", "5.4.1", "", "Procedural", []], ["21434", "5.4.2", "", "Procedural", []], ["21434", "5.4.3", "", "Procedural", []], ["21434", "5.4.4", "", "Procedural", []], ["21434", "5.4.5", "", "Procedural", []], ["21434", "5.4.6", "", "Procedural", []], ["21434", "5.4.7", "", "Procedural", []], ["21434", "6.4.1", "", "Procedural", []], ["21434", "6.4.2", "", "Procedural", []], ["21434", "6.4.6", "", "Procedural", []], ["21434", "6.4.7", "", "Procedural", []], ["21434", "6.4.8", "", "Procedural", []], ["21434", "6.4.9", "", "Procedural", []], ["21434", "7.4.1", "", "Procedural", []], ["21434", "7.4.3", "", "Procedural", []], ["21434", "8.3", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["21434", "8.4", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["21434", "8.5", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["21434", "8.6", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["21434", "9.3", "", "Procedural", []], ["21434", "9.4", "", "Procedural", []], ["21434", "9.5", "", "Procedural", []], ["21434", "10.4.1", "", "Procedural", []], ["21434", "10.4.2", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["21434", "11", "", "Procedural", []], ["21434", "12", "", "Procedural", []], ["21434", "13.3", "", "Procedural", []], ["21434", "13.4", "", "Procedural", []], ["21434", "14.3", "", "Procedural", []], ["21434", "14.4", "", "Procedural", []], ["21434", "15.3", "", "Procedural", []], ["21434", "15.4", "", "Procedural", []], ["21434", "15.5", "", "Procedural", []], ["21434", "15.6", "", "Procedural", []], ["21434", "15.7", "", "Procedural", []], ["21434", "15.8", "", "Procedural", []], ["21434", "15.9", "", "Procedural", []], ["62381", "4.1", "", "Procedural", []], ["62381", "4.2", "", "Procedural", []], ["62381", "4.3", "", "Procedural", []], ["62381", "4.4", "", "Procedural", []], ["62381", "5.2", "", "Procedural", []], ["62381", "5.3.2", "", "Procedural", []], ["62381", "5.3.3", "", "Procedural", []], ["62381", "5.3.4", "", "Procedural", []], ["62381", "5.3.5", "", "Procedural", []], ["62381", "5.4.1", "", "Procedural", []], ["62381", "5.4.2", "", "Procedural", []], ["62381", "5.4.3", "", "Procedural", []], ["62381", "5.5.2", "", "Procedural", []], ["62381", "5.5.3", "", "Procedural", []], ["62381", "5.6", "", "Procedural", []], ["62381", "6.2", "", "Procedural", []], ["62381", "7.1", "", "Procedural", []], ["62381", "7.2.2", "", "Procedural", []], ["62381", "7.3.1", "", "Procedural", []], ["62381", "7.3.3", "", "Procedural", []], ["62381", "7.4.2", "", "Procedural", []], ["62381", "7.4.3", "", "Procedural", []], ["62381", "7.5", "", "Procedural", []], ["62381", "8.1", "", "Procedural", []], ["62381", "8.2.2", "", "Procedural", []], ["62381", "8.3.1", "", "Procedural", []], ["62381", "8.4.2", "", "Procedural", []], ["62381", "8.5", "", "Procedural", []], ["TR84", "4.2", "", "Procedural", []], ["TR84", "5.1", "", "Procedural", []], ["TR84", "6.1", "", "Procedural", []], ["TR84", "6.2", "", "Procedural", []], ["TR84", "6.3", "", "Procedural", []], ["TR84", "6.4", "", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services"]], ["TR84", "6.5", "", "Procedural", []], ["TR84", "6.6", "", "Procedural", []], ["TR84", "7.1", "", "Procedural", []], ["TR84", "8", "", "Procedural", []], ["TR84", "9.2", "", "Procedural", []], ["TR84", "9.3.1", "", "Procedural", []], ["TR84", "9.4", "", "Procedural", []], ["TR84", "9.5", "", "Procedural", []], ["TR84", "9.6", "", "Procedural", []], ["TR84", "10", "", "Procedural", []], ["TR84", "11.2", "", "Procedural", []], ["TR84", "11.3", "", "Procedural", []], ["TR84", "11.4", "", "Procedural", []], ["TR84", "11.6", "", "Procedural", []], ["TR84", "11.7", "", "Procedural", []], ["TR84", "11.8", "", "Procedural", []], ["TR84", "11.9", "", "Procedural", []], ["TR84", "11.10", "", "Procedural", []], ["TR84", "12", "", "Procedural", []], ["TR84", "13.1", "", "Procedural", []], ["TR84", "13.2", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["TR84", "13.3", "", "Procedural", []], ["TR84", "13.4", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["TR84", "13.5", "", "Procedural", []], ["TR84", "14", "", "Procedural", []], ["TR84", "15.1", "", "Procedural", []], ["TR84", "15.2", "", "Procedural", []], ["TR84", "Annex A", "", "Procedural", []], ["TR84", "Annex C", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["TR84", "Annex D", "", "Procedural", []], ["TR84", "Annex E", "", "Procedural", []], ["TR84", "Annex F", "", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services"]], ["TR84", "Annex G", "", "Procedural", []], ["TR84", "Annex H", "", "Procedural", []], ["TR84", "Annex I", "", "Procedural", []], ["TR84", "Annex J", "", "Procedural", []], ["TR84", "Annex L", "", "Procedural", []], ["SW96", "4", "", "Procedural", []], ["SW96", "5", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["SW96", "6", "", "Procedural", []], ["SW96", "7", "", "Procedural", []], ["SW96", "8", "", "Procedural", []], ["SW96", "9", "", "Procedural", []], ["SW96", "10", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["60601-4-5", "4.2", "", "Procedural", []], ["60601-4-5", "4.3", "", "Procedural", []], ["60601-4-5", "4.4", "", "Procedural", []], ["60601-4-5", "4.5", "", "Procedural", []], ["60601-4-5", "4.6.2", "", "Procedural", []], ["60601-4-5", "4.6.3", "", "Procedural", []], ["60601-4-5", "5.1", "", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services"]], ["60601-4-5", "5.2", "", "Procedural", []], ["60601-4-5", "6", "", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["MDCG", "2.3", "", "Procedural", []], ["MDCG", "2.4", "", "Procedural", []], ["MDCG", "2.5", "", "Procedural", []], ["MDCG", "2.6", "", "Procedural", []], ["MDCG", "3.1", "", "Procedural", []], ["MDCG", "3.2", "", "Procedural", []], ["MDCG", "3.3", "", "Procedural", []], ["MDCG", "3.4", "", "Procedural", []], ["MDCG", "3.5", "", "Procedural", []], ["MDCG", "3.6", "", "Procedural", []], ["MDCG", "3.7", "", "Procedural", []], ["MDCG", "3.8", "", "Procedural", []], ["MDCG", "4.1", "", "Procedural", []], ["MDCG", "4.2", "", "Procedural", []], ["MDCG", "4.3", "", "Procedural", []], ["MDCG", "5.1", "", "Procedural", []], ["MDCG", "5.2", "", "Procedural", []], ["CSF2", "GV.OC-01", "GV.OC Organizational Context", "Procedural", []], ["CSF2", "GV.OC-02", "GV.OC Organizational Context", "Procedural", []], ["CSF2", "GV.OC-03", "GV.OC Organizational Context", "Procedural", []], ["CSF2", "GV.OC-04", "GV.OC Organizational Context", "Procedural", []], ["CSF2", "GV.OC-05", "GV.OC Organizational Context", "Procedural", []], ["CSF2", "GV.OV-01", "GV.OV Oversight", "Procedural", []], ["CSF2", "GV.OV-02", "GV.OV Oversight", "Procedural", []], ["CSF2", "GV.OV-03", "GV.OV Oversight", "Procedural", []], ["CSF2", "GV.PO-01", "GV.PO Policy", "Procedural", []], ["CSF2", "GV.PO-02", "GV.PO Policy", "Procedural", []], ["CSF2", "GV.RM-01", "GV.RM Risk Management Strategy", "Procedural", []], ["CSF2", "GV.RM-02", "GV.RM Risk Management Strategy", "Procedural", []], ["CSF2", "GV.RM-03", "GV.RM Risk Management Strategy", "Procedural", []], ["CSF2", "GV.RM-04", "GV.RM Risk Management Strategy", "Procedural", []], ["CSF2", "GV.RM-05", "GV.RM Risk Management Strategy", "Procedural", []], ["CSF2", "GV.RM-06", "GV.RM Risk Management Strategy", "Procedural", []], ["CSF2", "GV.RM-07", "GV.RM Risk Management Strategy", "Procedural", []], ["CSF2", "GV.RR-01", "GV.RR Roles, Responsibilities, and Authorities", "Procedural", []], ["CSF2", "GV.RR-02", "GV.RR Roles, Responsibilities, and Authorities", "Procedural", []], ["CSF2", "GV.RR-03", "GV.RR Roles, Responsibilities, and Authorities", "Procedural", []], ["CSF2", "GV.RR-04", "GV.RR Roles, Responsibilities, and Authorities", "Procedural", []], ["CSF2", "GV.SC-01", "GV.SC Cybersecurity Supply Chain Risk Management", "Procedural", []], ["CSF2", "GV.SC-02", "GV.SC Cybersecurity Supply Chain Risk Management", "Procedural", []], ["CSF2", "GV.SC-03", "GV.SC Cybersecurity Supply Chain Risk Management", "Procedural", []], ["CSF2", "GV.SC-04", "GV.SC Cybersecurity Supply Chain Risk Management", "Procedural", []], ["CSF2", "GV.SC-05", "GV.SC Cybersecurity Supply Chain Risk Management", "Procedural", []], ["CSF2", "GV.SC-06", "GV.SC Cybersecurity Supply Chain Risk Management", "Procedural", []], ["CSF2", "GV.SC-07", "GV.SC Cybersecurity Supply Chain Risk Management", "Procedural", []], ["CSF2", "GV.SC-08", "GV.SC Cybersecurity Supply Chain Risk Management", "Procedural", []], ["CSF2", "GV.SC-09", "GV.SC Cybersecurity Supply Chain Risk Management", "Procedural", []], ["CSF2", "GV.SC-10", "GV.SC Cybersecurity Supply Chain Risk Management", "Procedural", []], ["CSF2", "ID.AM-01", "ID.AM Asset Management", "Technical", ["unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["CSF2", "ID.AM-02", "ID.AM Asset Management", "Technical", ["unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["CSF2", "ID.AM-03", "ID.AM Asset Management", "Partial", ["unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["CSF2", "ID.AM-04", "ID.AM Asset Management", "Procedural", []], ["CSF2", "ID.AM-05", "ID.AM Asset Management", "Procedural", []], ["CSF2", "ID.AM-07", "ID.AM Asset Management", "Procedural", []], ["CSF2", "ID.AM-08", "ID.AM Asset Management", "Procedural", []], ["CSF2", "ID.IM-01", "ID.IM Improvement", "Procedural", []], ["CSF2", "ID.IM-02", "ID.IM Improvement", "Procedural", []], ["CSF2", "ID.IM-03", "ID.IM Improvement", "Procedural", []], ["CSF2", "ID.IM-04", "ID.IM Improvement", "Procedural", []], ["CSF2", "ID.RA-01", "ID.RA Risk Assessment", "Partial", ["version_disclosed", "benchmark_rule_failed", "identity_unauthenticated", "snmp_info_readable", "dns_zone_transfer", "nfs_exports_listed"]], ["CSF2", "ID.RA-02", "ID.RA Risk Assessment", "Procedural", []], ["CSF2", "ID.RA-03", "ID.RA Risk Assessment", "Procedural", []], ["CSF2", "ID.RA-04", "ID.RA Risk Assessment", "Procedural", []], ["CSF2", "ID.RA-05", "ID.RA Risk Assessment", "Procedural", []], ["CSF2", "ID.RA-06", "ID.RA Risk Assessment", "Procedural", []], ["CSF2", "ID.RA-07", "ID.RA Risk Assessment", "Procedural", []], ["CSF2", "ID.RA-08", "ID.RA Risk Assessment", "Procedural", []], ["CSF2", "ID.RA-09", "ID.RA Risk Assessment", "Procedural", []], ["CSF2", "ID.RA-10", "ID.RA Risk Assessment", "Procedural", []], ["CSF2", "PR.AA-01", "PR.AA Identity Management, Authentication, and Access Control", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["CSF2", "PR.AA-02", "PR.AA Identity Management, Authentication, and Access Control", "Procedural", []], ["CSF2", "PR.AA-03", "PR.AA Identity Management, Authentication, and Access Control", "Technical", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["CSF2", "PR.AA-04", "PR.AA Identity Management, Authentication, and Access Control", "Procedural", []], ["CSF2", "PR.AA-05", "PR.AA Identity Management, Authentication, and Access Control", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["CSF2", "PR.AA-06", "PR.AA Identity Management, Authentication, and Access Control", "Procedural", []], ["CSF2", "PR.AT-01", "PR.AT Awareness and Training", "Procedural", []], ["CSF2", "PR.AT-02", "PR.AT Awareness and Training", "Procedural", []], ["CSF2", "PR.DS-01", "PR.DS Data Security", "Technical", ["os_disk_unencrypted", "cfg_weak_password_storage", "secret_exposed"]], ["CSF2", "PR.DS-02", "PR.DS Data Security", "Technical", ["telnet_enabled", "ftp_cleartext", "cleartext_mgmt_protocol", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_weak_algorithms", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["CSF2", "PR.DS-10", "PR.DS Data Security", "Procedural", []], ["CSF2", "PR.DS-11", "PR.DS Data Security", "Procedural", []], ["CSF2", "PR.IR-01", "PR.IR Technology Infrastructure Resilience", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services"]], ["CSF2", "PR.IR-02", "PR.IR Technology Infrastructure Resilience", "Procedural", []], ["CSF2", "PR.IR-03", "PR.IR Technology Infrastructure Resilience", "Procedural", []], ["CSF2", "PR.IR-04", "PR.IR Technology Infrastructure Resilience", "Procedural", []], ["CSF2", "PR.PS-01", "PR.PS Platform Security", "Technical", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed", "cfg_writable_parameters", "cfg_remote_settings_change", "cfg_controller_unprotected", "cfg_no_device_auth"]], ["CSF2", "PR.PS-02", "PR.PS Platform Security", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["CSF2", "PR.PS-03", "PR.PS Platform Security", "Procedural", []], ["CSF2", "PR.PS-04", "PR.PS Platform Security", "Technical", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["CSF2", "PR.PS-05", "PR.PS Platform Security", "Partial", ["unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed", "dns_open_resolver", "os_malware_protection_off"]], ["CSF2", "PR.PS-06", "PR.PS Platform Security", "Procedural", []], ["CSF2", "DE.AE-02", "DE.AE Adverse Event Analysis", "Procedural", []], ["CSF2", "DE.AE-03", "DE.AE Adverse Event Analysis", "Procedural", []], ["CSF2", "DE.AE-04", "DE.AE Adverse Event Analysis", "Procedural", []], ["CSF2", "DE.AE-06", "DE.AE Adverse Event Analysis", "Procedural", []], ["CSF2", "DE.AE-07", "DE.AE Adverse Event Analysis", "Procedural", []], ["CSF2", "DE.AE-08", "DE.AE Adverse Event Analysis", "Procedural", []], ["CSF2", "DE.CM-01", "DE.CM Continuous Monitoring", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["CSF2", "DE.CM-02", "DE.CM Continuous Monitoring", "Procedural", []], ["CSF2", "DE.CM-03", "DE.CM Continuous Monitoring", "Procedural", []], ["CSF2", "DE.CM-06", "DE.CM Continuous Monitoring", "Procedural", []], ["CSF2", "DE.CM-09", "DE.CM Continuous Monitoring", "Partial", ["drift_identity_changed", "cfg_firmware_download_path", "cfg_controller_unprotected", "cfg_cip_object_access", "os_secure_boot_off", "os_malware_protection_off"]], ["CSF2", "RS.AN-03", "RS.AN Incident Analysis", "Procedural", []], ["CSF2", "RS.AN-06", "RS.AN Incident Analysis", "Procedural", []], ["CSF2", "RS.AN-07", "RS.AN Incident Analysis", "Procedural", []], ["CSF2", "RS.AN-08", "RS.AN Incident Analysis", "Procedural", []], ["CSF2", "RS.CO-02", "RS.CO Incident Response Reporting and Communication", "Procedural", []], ["CSF2", "RS.CO-03", "RS.CO Incident Response Reporting and Communication", "Procedural", []], ["CSF2", "RS.MA-01", "RS.MA Incident Management", "Procedural", []], ["CSF2", "RS.MA-02", "RS.MA Incident Management", "Procedural", []], ["CSF2", "RS.MA-03", "RS.MA Incident Management", "Procedural", []], ["CSF2", "RS.MA-04", "RS.MA Incident Management", "Procedural", []], ["CSF2", "RS.MA-05", "RS.MA Incident Management", "Procedural", []], ["CSF2", "RS.MI-01", "RS.MI Incident Mitigation", "Procedural", []], ["CSF2", "RS.MI-02", "RS.MI Incident Mitigation", "Procedural", []], ["CSF2", "RC.CO-03", "RC.CO Incident Recovery Communication", "Procedural", []], ["CSF2", "RC.CO-04", "RC.CO Incident Recovery Communication", "Procedural", []], ["CSF2", "RC.RP-01", "RC.RP Incident Recovery Plan Execution", "Procedural", []], ["CSF2", "RC.RP-02", "RC.RP Incident Recovery Plan Execution", "Procedural", []], ["CSF2", "RC.RP-03", "RC.RP Incident Recovery Plan Execution", "Procedural", []], ["CSF2", "RC.RP-04", "RC.RP Incident Recovery Plan Execution", "Procedural", []], ["CSF2", "RC.RP-05", "RC.RP Incident Recovery Plan Execution", "Procedural", []], ["CSF2", "RC.RP-06", "RC.RP Incident Recovery Plan Execution", "Procedural", []], ["SP80053", "AC-1", "Policy and Procedures", "Procedural", []], ["SP80053", "AC-2", "Account Management", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["SP80053", "AC-2(1)", "Account Management | Automated System Account Management", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["SP80053", "AC-2(2)", "Account Management | Automated Temporary and Emergency Account Management", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["SP80053", "AC-2(3)", "Account Management | Disable Accounts", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["SP80053", "AC-2(4)", "Account Management | Automated Audit Actions", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["SP80053", "AC-2(5)", "Account Management | Inactivity Logout", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["SP80053", "AC-2(11)", "Account Management | Usage Conditions", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["SP80053", "AC-2(12)", "Account Management | Account Monitoring for Atypical Usage", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["SP80053", "AC-2(13)", "Account Management | Disable Accounts for High-risk Individuals", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["SP80053", "AC-3", "Access Enforcement", "Technical", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["SP80053", "AC-3(11)", "Access Enforcement | Restrict Access to Specific Information Types", "Technical", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["SP80053", "AC-4", "Information Flow Enforcement", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services"]], ["SP80053", "AC-4(4)", "Information Flow Enforcement | Flow Control of Encrypted Information", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services"]], ["SP80053", "AC-5", "Separation of Duties", "Procedural", []], ["SP80053", "AC-6", "Least Privilege", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "benchmark_rule_failed", "cfg_writable_parameters", "cfg_remote_settings_change", "cfg_controller_unprotected"]], ["SP80053", "AC-6(1)", "Least Privilege | Authorize Access to Security Functions", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "benchmark_rule_failed", "cfg_writable_parameters", "cfg_remote_settings_change", "cfg_controller_unprotected"]], ["SP80053", "AC-6(2)", "Least Privilege | Non-privileged Access for Nonsecurity Functions", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "benchmark_rule_failed", "cfg_writable_parameters", "cfg_remote_settings_change", "cfg_controller_unprotected"]], ["SP80053", "AC-6(3)", "Least Privilege | Network Access to Privileged Commands", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "benchmark_rule_failed", "cfg_writable_parameters", "cfg_remote_settings_change", "cfg_controller_unprotected"]], ["SP80053", "AC-6(5)", "Least Privilege | Privileged Accounts", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "benchmark_rule_failed", "cfg_writable_parameters", "cfg_remote_settings_change", "cfg_controller_unprotected"]], ["SP80053", "AC-6(7)", "Least Privilege | Review of User Privileges", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "benchmark_rule_failed", "cfg_writable_parameters", "cfg_remote_settings_change", "cfg_controller_unprotected"]], ["SP80053", "AC-6(9)", "Least Privilege | Log Use of Privileged Functions", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "benchmark_rule_failed", "cfg_writable_parameters", "cfg_remote_settings_change", "cfg_controller_unprotected"]], ["SP80053", "AC-6(10)", "Least Privilege | Prohibit Non-privileged Users from Executing Privileged Functions", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "benchmark_rule_failed", "cfg_writable_parameters", "cfg_remote_settings_change", "cfg_controller_unprotected"]], ["SP80053", "AC-7", "Unsuccessful Logon Attempts", "Technical", ["os_no_lockout"]], ["SP80053", "AC-8", "System Use Notification", "Partial", []], ["SP80053", "AC-10", "Concurrent Session Control", "Procedural", []], ["SP80053", "AC-11", "Device Lock", "Partial", []], ["SP80053", "AC-11(1)", "Device Lock | Pattern-hiding Displays", "Partial", []], ["SP80053", "AC-12", "Session Termination", "Partial", []], ["SP80053", "AC-14", "Permitted Actions Without Identification or Authentication", "Technical", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["SP80053", "AC-17", "Remote Access", "Technical", ["rdp_no_nla", "telnet_enabled", "vnc_no_auth", "vnc_weak_auth", "cleartext_mgmt_protocol", "ssh_weak_algorithms", "ftp_cleartext", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["SP80053", "AC-17(1)", "Remote Access | Monitoring and Control", "Technical", ["rdp_no_nla", "telnet_enabled", "vnc_no_auth", "vnc_weak_auth", "cleartext_mgmt_protocol", "ssh_weak_algorithms", "ftp_cleartext", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["SP80053", "AC-17(2)", "Remote Access | Protection of Confidentiality and Integrity Using Encryption", "Technical", ["rdp_no_nla", "telnet_enabled", "vnc_no_auth", "vnc_weak_auth", "cleartext_mgmt_protocol", "ssh_weak_algorithms", "ftp_cleartext", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["SP80053", "AC-17(3)", "Remote Access | Managed Access Control Points", "Technical", ["rdp_no_nla", "telnet_enabled", "vnc_no_auth", "vnc_weak_auth", "cleartext_mgmt_protocol", "ssh_weak_algorithms", "ftp_cleartext", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["SP80053", "AC-17(4)", "Remote Access | Privileged Commands and Access", "Technical", ["rdp_no_nla", "telnet_enabled", "vnc_no_auth", "vnc_weak_auth", "cleartext_mgmt_protocol", "ssh_weak_algorithms", "ftp_cleartext", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["SP80053", "AC-17(9)", "Remote Access | Disconnect or Disable Access", "Technical", ["rdp_no_nla", "telnet_enabled", "vnc_no_auth", "vnc_weak_auth", "cleartext_mgmt_protocol", "ssh_weak_algorithms", "ftp_cleartext", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["SP80053", "AC-17(10)", "Remote Access | Authenticate Remote Commands", "Technical", ["rdp_no_nla", "telnet_enabled", "vnc_no_auth", "vnc_weak_auth", "cleartext_mgmt_protocol", "ssh_weak_algorithms", "ftp_cleartext", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["SP80053", "AC-18", "Wireless Access", "Technical", ["wifi_open_or_wep"]], ["SP80053", "AC-18(1)", "Wireless Access | Authentication and Encryption", "Technical", ["wifi_open_or_wep"]], ["SP80053", "AC-18(3)", "Wireless Access | Disable Wireless Networking", "Technical", ["wifi_open_or_wep"]], ["SP80053", "AC-18(4)", "Wireless Access | Restrict Configurations by Users", "Technical", ["wifi_open_or_wep"]], ["SP80053", "AC-18(5)", "Wireless Access | Antennas and Transmission Power Levels", "Technical", ["wifi_open_or_wep"]], ["SP80053", "AC-19", "Access Control for Mobile Devices", "Partial", []], ["SP80053", "AC-19(5)", "Access Control for Mobile Devices | Full Device or Container-based Encryption", "Partial", []], ["SP80053", "AC-20", "Use of External Systems", "Procedural", []], ["SP80053", "AC-20(1)", "Use of External Systems | Limits on Authorized Use", "Procedural", []], ["SP80053", "AC-20(2)", "Use of External Systems | Portable Storage Devices \u2014 Restricted Use", "Procedural", []], ["SP80053", "AC-21", "Information Sharing", "Procedural", []], ["SP80053", "AC-22", "Publicly Accessible Content", "Procedural", []], ["SP80053", "AT-1", "Policy and Procedures", "Procedural", []], ["SP80053", "AT-2", "Literacy Training and Awareness", "Procedural", []], ["SP80053", "AT-2(2)", "Literacy Training and Awareness | Insider Threat", "Procedural", []], ["SP80053", "AT-2(3)", "Literacy Training and Awareness | Social Engineering and Mining", "Procedural", []], ["SP80053", "AT-2(4)", "Literacy Training and Awareness | Suspicious Communications and Anomalous System Behavior", "Procedural", []], ["SP80053", "AT-3", "Role-based Training", "Procedural", []], ["SP80053", "AT-4", "Training Records", "Procedural", []], ["SP80053", "AU-1", "Policy and Procedures", "Procedural", []], ["SP80053", "AU-2", "Event Logging", "Technical", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80053", "AU-3", "Content of Audit Records", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80053", "AU-3(1)", "Content of Audit Records | Additional Audit Information", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80053", "AU-4", "Audit Log Storage Capacity", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80053", "AU-4(1)", "Audit Log Storage Capacity | Transfer to Alternate Storage", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80053", "AU-5", "Response to Audit Logging Process Failures", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80053", "AU-5(1)", "Response to Audit Logging Process Failures | Storage Capacity Warning", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80053", "AU-5(2)", "Response to Audit Logging Process Failures | Real-time Alerts", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80053", "AU-6", "Audit Record Review, Analysis, and Reporting", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80053", "AU-6(1)", "Audit Record Review, Analysis, and Reporting | Automated Process Integration", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80053", "AU-6(3)", "Audit Record Review, Analysis, and Reporting | Correlate Audit Record Repositories", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80053", "AU-6(5)", "Audit Record Review, Analysis, and Reporting | Integrated Analysis of Audit Records", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80053", "AU-6(6)", "Audit Record Review, Analysis, and Reporting | Correlation with Physical Monitoring", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80053", "AU-7", "Audit Record Reduction and Report Generation", "Procedural", []], ["SP80053", "AU-7(1)", "Audit Record Reduction and Report Generation | Automatic Processing", "Procedural", []], ["SP80053", "AU-8", "Time Stamps", "Technical", ["ntp_unsynchronized", "os_time_not_synced", "cfg_no_time_source"]], ["SP80053", "AU-9", "Protection of Audit Information", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80053", "AU-9(2)", "Protection of Audit Information | Store on Separate Physical Systems or Components", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80053", "AU-9(3)", "Protection of Audit Information | Cryptographic Protection", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80053", "AU-9(4)", "Protection of Audit Information | Access by Subset of Privileged Users", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80053", "AU-10", "Non-repudiation", "Procedural", []], ["SP80053", "AU-11", "Audit Record Retention", "Procedural", []], ["SP80053", "AU-12", "Audit Record Generation", "Technical", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80053", "AU-12(1)", "Audit Record Generation | System-wide and Time-correlated Audit Trail", "Technical", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80053", "AU-12(3)", "Audit Record Generation | Changes by Authorized Individuals", "Technical", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80053", "CA-1", "Policy and Procedures", "Procedural", []], ["SP80053", "CA-2", "Control Assessments", "Procedural", []], ["SP80053", "CA-2(1)", "Control Assessments | Independent Assessors", "Procedural", []], ["SP80053", "CA-2(2)", "Control Assessments | Specialized Assessments", "Procedural", []], ["SP80053", "CA-3", "Information Exchange", "Procedural", []], ["SP80053", "CA-3(6)", "Information Exchange | Transfer Authorizations", "Procedural", []], ["SP80053", "CA-5", "Plan of Action and Milestones", "Procedural", []], ["SP80053", "CA-6", "Authorization", "Procedural", []], ["SP80053", "CA-7", "Continuous Monitoring", "Procedural", []], ["SP80053", "CA-7(1)", "Continuous Monitoring | Independent Assessment", "Procedural", []], ["SP80053", "CA-7(4)", "Continuous Monitoring | Risk Monitoring", "Procedural", []], ["SP80053", "CA-8", "Penetration Testing", "Procedural", []], ["SP80053", "CA-8(1)", "Penetration Testing | Independent Penetration Testing Agent or Team", "Procedural", []], ["SP80053", "CA-9", "Internal System Connections", "Procedural", []], ["SP80053", "CM-1", "Policy and Procedures", "Procedural", []], ["SP80053", "CM-2", "Baseline Configuration", "Technical", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed"]], ["SP80053", "CM-2(2)", "Baseline Configuration | Automation Support for Accuracy and Currency", "Technical", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed"]], ["SP80053", "CM-2(3)", "Baseline Configuration | Retention of Previous Configurations", "Technical", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed"]], ["SP80053", "CM-2(7)", "Baseline Configuration | Configure Systems and Components for High-risk Areas", "Technical", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed"]], ["SP80053", "CM-3", "Configuration Change Control", "Partial", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed"]], ["SP80053", "CM-3(1)", "Configuration Change Control | Automated Documentation, Notification, and Prohibition of Changes", "Partial", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed"]], ["SP80053", "CM-3(2)", "Configuration Change Control | Testing, Validation, and Documentation of Changes", "Partial", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed"]], ["SP80053", "CM-3(4)", "Configuration Change Control | Security and Privacy Representatives", "Partial", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed"]], ["SP80053", "CM-3(6)", "Configuration Change Control | Cryptography Management", "Partial", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed"]], ["SP80053", "CM-3(7)", "Configuration Change Control | Review System Changes", "Partial", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed"]], ["SP80053", "CM-3(8)", "Configuration Change Control | Prevent or Restrict Configuration Changes", "Partial", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed"]], ["SP80053", "CM-4", "Impact Analyses", "Procedural", []], ["SP80053", "CM-4(1)", "Impact Analyses | Separate Test Environments", "Procedural", []], ["SP80053", "CM-4(2)", "Impact Analyses | Verification of Controls", "Procedural", []], ["SP80053", "CM-5", "Access Restrictions for Change", "Partial", ["drift_identity_changed", "cfg_firmware_download_path", "cfg_controller_unprotected", "cfg_cip_object_access", "os_secure_boot_off"]], ["SP80053", "CM-5(1)", "Access Restrictions for Change | Automated Access Enforcement and Audit Records", "Partial", ["drift_identity_changed", "cfg_firmware_download_path", "cfg_controller_unprotected", "cfg_cip_object_access", "os_secure_boot_off"]], ["SP80053", "CM-6", "Configuration Settings", "Technical", ["benchmark_rule_failed", "cfg_writable_parameters", "cfg_remote_settings_change", "cfg_controller_unprotected", "cfg_no_device_auth", "drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch"]], ["SP80053", "CM-6(1)", "Configuration Settings | Automated Management, Application, and Verification", "Technical", ["benchmark_rule_failed", "cfg_writable_parameters", "cfg_remote_settings_change", "cfg_controller_unprotected", "cfg_no_device_auth", "drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch"]], ["SP80053", "CM-6(2)", "Configuration Settings | Respond to Unauthorized Changes", "Technical", ["benchmark_rule_failed", "cfg_writable_parameters", "cfg_remote_settings_change", "cfg_controller_unprotected", "cfg_no_device_auth", "drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch"]], ["SP80053", "CM-7", "Least Functionality", "Technical", ["unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed", "dns_open_resolver"]], ["SP80053", "CM-7(1)", "Least Functionality | Periodic Review", "Technical", ["unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed", "dns_open_resolver"]], ["SP80053", "CM-7(2)", "Least Functionality | Prevent Program Execution", "Technical", ["unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed", "dns_open_resolver"]], ["SP80053", "CM-7(5)", "Least Functionality | Authorized Software \u2014 Allow-by-exception", "Technical", ["unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed", "dns_open_resolver"]], ["SP80053", "CM-8", "System Component Inventory", "Technical", ["unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["SP80053", "CM-8(1)", "System Component Inventory | Updates During Installation and Removal", "Technical", ["unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["SP80053", "CM-8(2)", "System Component Inventory | Automated Maintenance", "Technical", ["unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["SP80053", "CM-8(3)", "System Component Inventory | Automated Unauthorized Component Detection", "Technical", ["unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["SP80053", "CM-8(4)", "System Component Inventory | Accountability Information", "Technical", ["unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["SP80053", "CM-9", "Configuration Management Plan", "Procedural", []], ["SP80053", "CM-10", "Software Usage Restrictions", "Procedural", []], ["SP80053", "CM-11", "User-installed Software", "Partial", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed"]], ["SP80053", "CM-12", "Information Location", "Procedural", []], ["SP80053", "CM-12(1)", "Information Location | Automated Tools to Support Information Location", "Procedural", []], ["SP80053", "CP-1", "Policy and Procedures", "Procedural", []], ["SP80053", "CP-2", "Contingency Plan", "Procedural", []], ["SP80053", "CP-2(1)", "Contingency Plan | Coordinate with Related Plans", "Procedural", []], ["SP80053", "CP-2(2)", "Contingency Plan | Capacity Planning", "Procedural", []], ["SP80053", "CP-2(3)", "Contingency Plan | Resume Mission and Business Functions", "Procedural", []], ["SP80053", "CP-2(5)", "Contingency Plan | Continue Mission and Business Functions", "Procedural", []], ["SP80053", "CP-2(8)", "Contingency Plan | Identify Critical Assets", "Procedural", []], ["SP80053", "CP-3", "Contingency Training", "Procedural", []], ["SP80053", "CP-3(1)", "Contingency Training | Simulated Events", "Procedural", []], ["SP80053", "CP-4", "Contingency Plan Testing", "Procedural", []], ["SP80053", "CP-4(1)", "Contingency Plan Testing | Coordinate with Related Plans", "Procedural", []], ["SP80053", "CP-4(2)", "Contingency Plan Testing | Alternate Processing Site", "Procedural", []], ["SP80053", "CP-6", "Alternate Storage Site", "Procedural", []], ["SP80053", "CP-6(1)", "Alternate Storage Site | Separation from Primary Site", "Procedural", []], ["SP80053", "CP-6(2)", "Alternate Storage Site | Recovery Time and Recovery Point Objectives", "Procedural", []], ["SP80053", "CP-6(3)", "Alternate Storage Site | Accessibility", "Procedural", []], ["SP80053", "CP-7", "Alternate Processing Site", "Procedural", []], ["SP80053", "CP-7(1)", "Alternate Processing Site | Separation from Primary Site", "Procedural", []], ["SP80053", "CP-7(2)", "Alternate Processing Site | Accessibility", "Procedural", []], ["SP80053", "CP-7(3)", "Alternate Processing Site | Priority of Service", "Procedural", []], ["SP80053", "CP-7(4)", "Alternate Processing Site | Preparation for Use", "Procedural", []], ["SP80053", "CP-8", "Telecommunications Services", "Procedural", []], ["SP80053", "CP-8(1)", "Telecommunications Services | Priority of Service Provisions", "Procedural", []], ["SP80053", "CP-8(2)", "Telecommunications Services | Single Points of Failure", "Procedural", []], ["SP80053", "CP-8(3)", "Telecommunications Services | Separation of Primary and Alternate Providers", "Procedural", []], ["SP80053", "CP-8(4)", "Telecommunications Services | Provider Contingency Plan", "Procedural", []], ["SP80053", "CP-9", "System Backup", "Procedural", []], ["SP80053", "CP-9(1)", "System Backup | Testing for Reliability and Integrity", "Procedural", []], ["SP80053", "CP-9(2)", "System Backup | Test Restoration Using Sampling", "Procedural", []], ["SP80053", "CP-9(3)", "System Backup | Separate Storage for Critical Information", "Procedural", []], ["SP80053", "CP-9(5)", "System Backup | Transfer to Alternate Storage Site", "Procedural", []], ["SP80053", "CP-9(8)", "System Backup | Cryptographic Protection", "Procedural", []], ["SP80053", "CP-10", "System Recovery and Reconstitution", "Procedural", []], ["SP80053", "CP-10(2)", "System Recovery and Reconstitution | Transaction Recovery", "Procedural", []], ["SP80053", "CP-10(4)", "System Recovery and Reconstitution | Restore Within Time Period", "Procedural", []], ["SP80053", "CP-10(6)", "System Recovery and Reconstitution | Component Protection", "Procedural", []], ["SP80053", "CP-12", "Safe Mode", "Procedural", []], ["SP80053", "IA-1", "Policy and Procedures", "Procedural", []], ["SP80053", "IA-2", "Identification and Authentication (Organizational Users)", "Technical", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["SP80053", "IA-2(1)", "Identification and Authentication (Organizational Users) | Multi-factor Authentication to Privileged Accounts", "Technical", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["SP80053", "IA-2(2)", "Identification and Authentication (Organizational Users) | Multi-factor Authentication to Non-privileged Accounts", "Technical", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["SP80053", "IA-2(5)", "Identification and Authentication (Organizational Users) | Individual Authentication with Group Authentication", "Technical", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["SP80053", "IA-2(8)", "Identification and Authentication (Organizational Users) | Access to Accounts \u2014 Replay Resistant", "Technical", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["SP80053", "IA-2(12)", "Identification and Authentication (Organizational Users) | Acceptance of PIV Credentials", "Technical", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["SP80053", "IA-3", "Device Identification and Authentication", "Technical", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["SP80053", "IA-3(1)", "Device Identification and Authentication | Cryptographic Bidirectional Authentication", "Technical", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["SP80053", "IA-3(4)", "Device Identification and Authentication | Device Attestation", "Technical", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["SP80053", "IA-4", "Identifier Management", "Procedural", []], ["SP80053", "IA-4(4)", "Identifier Management | Identify User Status", "Procedural", []], ["SP80053", "IA-5", "Authenticator Management", "Technical", ["os_password_policy_weak", "os_empty_password", "cfg_weak_password_storage", "secret_exposed", "vnc_weak_auth", "snmp_default_community", "ftp_anonymous", "anonymous_access", "mqtt_anonymous", "vnc_no_auth", "opcua_anonymous_token", "ipmi_null_auth"]], ["SP80053", "IA-5(1)", "Authenticator Management | Password-based Authentication", "Technical", ["os_password_policy_weak", "os_empty_password", "cfg_weak_password_storage", "secret_exposed", "vnc_weak_auth", "snmp_default_community", "ftp_anonymous", "anonymous_access", "mqtt_anonymous", "vnc_no_auth", "opcua_anonymous_token", "ipmi_null_auth"]], ["SP80053", "IA-5(2)", "Authenticator Management | Public Key-based Authentication", "Technical", ["os_password_policy_weak", "os_empty_password", "cfg_weak_password_storage", "secret_exposed", "vnc_weak_auth", "snmp_default_community", "ftp_anonymous", "anonymous_access", "mqtt_anonymous", "vnc_no_auth", "opcua_anonymous_token", "ipmi_null_auth"]], ["SP80053", "IA-5(6)", "Authenticator Management | Protection of Authenticators", "Technical", ["os_password_policy_weak", "os_empty_password", "cfg_weak_password_storage", "secret_exposed", "vnc_weak_auth", "snmp_default_community", "ftp_anonymous", "anonymous_access", "mqtt_anonymous", "vnc_no_auth", "opcua_anonymous_token", "ipmi_null_auth"]], ["SP80053", "IA-6", "Authentication Feedback", "Partial", []], ["SP80053", "IA-7", "Cryptographic Module Authentication", "Technical", ["telnet_enabled", "ftp_cleartext", "cleartext_mgmt_protocol", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_weak_algorithms", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["SP80053", "IA-8", "Identification and Authentication (Non-organizational Users)", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["SP80053", "IA-8(1)", "Identification and Authentication (Non-organizational Users) | Acceptance of PIV Credentials from Other Agencies", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["SP80053", "IA-8(2)", "Identification and Authentication (Non-organizational Users) | Acceptance of External Authenticators", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["SP80053", "IA-8(4)", "Identification and Authentication (Non-organizational Users) | Use of Defined Profiles", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["SP80053", "IA-11", "Re-authentication", "Partial", []], ["SP80053", "IA-12", "Identity Proofing", "Procedural", []], ["SP80053", "IA-12(1)", "Identity Proofing | Supervisor Authorization", "Procedural", []], ["SP80053", "IA-12(2)", "Identity Proofing | Identity Evidence", "Procedural", []], ["SP80053", "IA-12(3)", "Identity Proofing | Identity Evidence Validation and Verification", "Procedural", []], ["SP80053", "IA-12(4)", "Identity Proofing | In-person Validation and Verification", "Procedural", []], ["SP80053", "IA-12(5)", "Identity Proofing | Address Confirmation", "Procedural", []], ["SP80053", "IR-1", "Policy and Procedures", "Procedural", []], ["SP80053", "IR-2", "Incident Response Training", "Procedural", []], ["SP80053", "IR-2(1)", "Incident Response Training | Simulated Events", "Procedural", []], ["SP80053", "IR-2(2)", "Incident Response Training | Automated Training Environments", "Procedural", []], ["SP80053", "IR-3", "Incident Response Testing", "Procedural", []], ["SP80053", "IR-3(2)", "Incident Response Testing | Coordination with Related Plans", "Procedural", []], ["SP80053", "IR-4", "Incident Handling", "Procedural", []], ["SP80053", "IR-4(1)", "Incident Handling | Automated Incident Handling Processes", "Procedural", []], ["SP80053", "IR-4(4)", "Incident Handling | Information Correlation", "Procedural", []], ["SP80053", "IR-4(11)", "Incident Handling | Integrated Incident Response Team", "Procedural", []], ["SP80053", "IR-5", "Incident Monitoring", "Procedural", []], ["SP80053", "IR-5(1)", "Incident Monitoring | Automated Tracking, Data Collection, and Analysis", "Procedural", []], ["SP80053", "IR-6", "Incident Reporting", "Procedural", []], ["SP80053", "IR-6(1)", "Incident Reporting | Automated Reporting", "Procedural", []], ["SP80053", "IR-6(3)", "Incident Reporting | Supply Chain Coordination", "Procedural", []], ["SP80053", "IR-7", "Incident Response Assistance", "Procedural", []], ["SP80053", "IR-7(1)", "Incident Response Assistance | Automation Support for Availability of Information and Support", "Procedural", []], ["SP80053", "IR-8", "Incident Response Plan", "Procedural", []], ["SP80053", "MA-1", "Policy and Procedures", "Procedural", []], ["SP80053", "MA-2", "Controlled Maintenance", "Procedural", []], ["SP80053", "MA-2(2)", "Controlled Maintenance | Automated Maintenance Activities", "Procedural", []], ["SP80053", "MA-3", "Maintenance Tools", "Procedural", []], ["SP80053", "MA-3(1)", "Maintenance Tools | Inspect Tools", "Procedural", []], ["SP80053", "MA-3(2)", "Maintenance Tools | Inspect Media", "Procedural", []], ["SP80053", "MA-3(3)", "Maintenance Tools | Prevent Unauthorized Removal", "Procedural", []], ["SP80053", "MA-4", "Nonlocal Maintenance", "Procedural", []], ["SP80053", "MA-4(1)", "Nonlocal Maintenance | Logging and Review", "Procedural", []], ["SP80053", "MA-4(3)", "Nonlocal Maintenance | Comparable Security and Sanitization", "Procedural", []], ["SP80053", "MA-5", "Maintenance Personnel", "Procedural", []], ["SP80053", "MA-5(1)", "Maintenance Personnel | Individuals Without Appropriate Access", "Procedural", []], ["SP80053", "MA-6", "Timely Maintenance", "Procedural", []], ["SP80053", "MA-7", "Field Maintenance", "Procedural", []], ["SP80053", "MP-1", "Policy and Procedures", "Procedural", []], ["SP80053", "MP-2", "Media Access", "Procedural", []], ["SP80053", "MP-3", "Media Marking", "Procedural", []], ["SP80053", "MP-4", "Media Storage", "Procedural", []], ["SP80053", "MP-5", "Media Transport", "Procedural", []], ["SP80053", "MP-6", "Media Sanitization", "Procedural", []], ["SP80053", "MP-6(1)", "Media Sanitization | Review, Approve, Track, Document, and Verify", "Procedural", []], ["SP80053", "MP-6(2)", "Media Sanitization | Equipment Testing", "Procedural", []], ["SP80053", "MP-6(3)", "Media Sanitization | Nondestructive Techniques", "Procedural", []], ["SP80053", "MP-7", "Media Use", "Procedural", []], ["SP80053", "PE-1", "Policy and Procedures", "Procedural", []], ["SP80053", "PE-2", "Physical Access Authorizations", "Procedural", []], ["SP80053", "PE-3", "Physical Access Control", "Procedural", []], ["SP80053", "PE-3(1)", "Physical Access Control | System Access", "Procedural", []], ["SP80053", "PE-4", "Access Control for Transmission", "Procedural", []], ["SP80053", "PE-5", "Access Control for Output Devices", "Procedural", []], ["SP80053", "PE-6", "Monitoring Physical Access", "Procedural", []], ["SP80053", "PE-6(1)", "Monitoring Physical Access | Intrusion Alarms and Surveillance Equipment", "Procedural", []], ["SP80053", "PE-6(4)", "Monitoring Physical Access | Monitoring Physical Access to Systems", "Procedural", []], ["SP80053", "PE-8", "Visitor Access Records", "Procedural", []], ["SP80053", "PE-8(1)", "Visitor Access Records | Automated Records Maintenance and Review", "Procedural", []], ["SP80053", "PE-9", "Power Equipment and Cabling", "Procedural", []], ["SP80053", "PE-10", "Emergency Shutoff", "Procedural", []], ["SP80053", "PE-11", "Emergency Power", "Procedural", []], ["SP80053", "PE-11(1)", "Emergency Power | Alternate Power Supply \u2014 Minimal Operational Capability", "Procedural", []], ["SP80053", "PE-11(2)", "Emergency Power | Alternate Power Supply \u2014 Self-contained", "Procedural", []], ["SP80053", "PE-12", "Emergency Lighting", "Procedural", []], ["SP80053", "PE-13", "Fire Protection", "Procedural", []], ["SP80053", "PE-13(1)", "Fire Protection | Detection Systems \u2014 Automatic Activation and Notification", "Procedural", []], ["SP80053", "PE-13(2)", "Fire Protection | Suppression Systems \u2014 Automatic Activation and Notification", "Procedural", []], ["SP80053", "PE-14", "Environmental Controls", "Procedural", []], ["SP80053", "PE-15", "Water Damage Protection", "Procedural", []], ["SP80053", "PE-15(1)", "Water Damage Protection | Automation Support", "Procedural", []], ["SP80053", "PE-16", "Delivery and Removal", "Procedural", []], ["SP80053", "PE-17", "Alternate Work Site", "Procedural", []], ["SP80053", "PE-18", "Location of System Components", "Procedural", []], ["SP80053", "PE-21", "Electromagnetic Pulse Protection", "Procedural", []], ["SP80053", "PE-22", "Component Marking", "Procedural", []], ["SP80053", "PL-1", "Policy and Procedures", "Procedural", []], ["SP80053", "PL-2", "System Security and Privacy Plans", "Procedural", []], ["SP80053", "PL-4", "Rules of Behavior", "Procedural", []], ["SP80053", "PL-4(1)", "Rules of Behavior | Social Media and External Site/Application Usage Restrictions", "Procedural", []], ["SP80053", "PL-7", "Concept of Operations", "Procedural", []], ["SP80053", "PL-8", "Security and Privacy Architectures", "Procedural", []], ["SP80053", "PL-8(1)", "Security and Privacy Architectures | Defense in Depth", "Procedural", []], ["SP80053", "PL-9", "Central Management", "Procedural", []], ["SP80053", "PL-10", "Baseline Selection", "Procedural", []], ["SP80053", "PL-11", "Baseline Tailoring", "Procedural", []], ["SP80053", "PM-1", "Information Security Program Plan", "Procedural", []], ["SP80053", "PM-2", "Information Security Program Leadership Role", "Procedural", []], ["SP80053", "PM-3", "Information Security and Privacy Resources", "Procedural", []], ["SP80053", "PM-4", "Plan of Action and Milestones Process", "Procedural", []], ["SP80053", "PM-5", "System Inventory", "Procedural", []], ["SP80053", "PM-6", "Measures of Performance", "Procedural", []], ["SP80053", "PM-7", "Enterprise Architecture", "Procedural", []], ["SP80053", "PM-8", "Critical Infrastructure Plan", "Procedural", []], ["SP80053", "PM-9", "Risk Management Strategy", "Procedural", []], ["SP80053", "PM-10", "Authorization Process", "Procedural", []], ["SP80053", "PM-11", "Mission and Business Process Definition", "Procedural", []], ["SP80053", "PM-12", "Insider Threat Program", "Procedural", []], ["SP80053", "PM-13", "Security and Privacy Workforce", "Procedural", []], ["SP80053", "PM-14", "Testing, Training, and Monitoring", "Procedural", []], ["SP80053", "PM-15", "Security and Privacy Groups and Associations", "Procedural", []], ["SP80053", "PM-16", "Threat Awareness Program", "Procedural", []], ["SP80053", "PM-17", "Protecting Controlled Unclassified Information on External Systems", "Procedural", []], ["SP80053", "PM-18", "Privacy Program Plan", "Procedural", []], ["SP80053", "PM-19", "Privacy Program Leadership Role", "Procedural", []], ["SP80053", "PM-20", "Dissemination of Privacy Program Information", "Procedural", []], ["SP80053", "PM-20(1)", "Dissemination of Privacy Program Information | Privacy Policies on Websites, Applications, and Digital Services", "Procedural", []], ["SP80053", "PM-21", "Accounting of Disclosures", "Procedural", []], ["SP80053", "PM-22", "Personally Identifiable Information Quality Management", "Procedural", []], ["SP80053", "PM-23", "Data Governance Body", "Procedural", []], ["SP80053", "PM-24", "Data Integrity Board", "Procedural", []], ["SP80053", "PM-25", "Minimization of Personally Identifiable Information Used in Testing, Training, and Research", "Procedural", []], ["SP80053", "PM-26", "Complaint Management", "Procedural", []], ["SP80053", "PM-27", "Privacy Reporting", "Procedural", []], ["SP80053", "PM-28", "Risk Framing", "Procedural", []], ["SP80053", "PM-29", "Risk Management Program Leadership Roles", "Procedural", []], ["SP80053", "PM-30", "Supply Chain Risk Management Strategy", "Procedural", []], ["SP80053", "PM-30(1)", "Supply Chain Risk Management Strategy | Suppliers of Critical or Mission-essential Items", "Procedural", []], ["SP80053", "PM-31", "Continuous Monitoring Strategy", "Procedural", []], ["SP80053", "PM-32", "Purposing", "Procedural", []], ["SP80053", "PS-1", "Policy and Procedures", "Procedural", []], ["SP80053", "PS-2", "Position Risk Designation", "Procedural", []], ["SP80053", "PS-3", "Personnel Screening", "Procedural", []], ["SP80053", "PS-4", "Personnel Termination", "Procedural", []], ["SP80053", "PS-4(2)", "Personnel Termination | Automated Actions", "Procedural", []], ["SP80053", "PS-5", "Personnel Transfer", "Procedural", []], ["SP80053", "PS-6", "Access Agreements", "Procedural", []], ["SP80053", "PS-7", "External Personnel Security", "Procedural", []], ["SP80053", "PS-8", "Personnel Sanctions", "Procedural", []], ["SP80053", "PS-9", "Position Descriptions", "Procedural", []], ["SP80053", "RA-1", "Policy and Procedures", "Procedural", []], ["SP80053", "RA-2", "Security Categorization", "Procedural", []], ["SP80053", "RA-3", "Risk Assessment", "Procedural", []], ["SP80053", "RA-3(1)", "Risk Assessment | Supply Chain Risk Assessment", "Procedural", []], ["SP80053", "RA-5", "Vulnerability Monitoring and Scanning", "Partial", ["version_disclosed", "benchmark_rule_failed", "identity_unauthenticated", "snmp_info_readable", "dns_zone_transfer", "nfs_exports_listed"]], ["SP80053", "RA-5(2)", "Vulnerability Monitoring and Scanning | Update Vulnerabilities to Be Scanned", "Partial", ["version_disclosed", "benchmark_rule_failed", "identity_unauthenticated", "snmp_info_readable", "dns_zone_transfer", "nfs_exports_listed"]], ["SP80053", "RA-5(4)", "Vulnerability Monitoring and Scanning | Discoverable Information", "Partial", ["version_disclosed", "benchmark_rule_failed", "identity_unauthenticated", "snmp_info_readable", "dns_zone_transfer", "nfs_exports_listed"]], ["SP80053", "RA-5(5)", "Vulnerability Monitoring and Scanning | Privileged Access", "Partial", ["version_disclosed", "benchmark_rule_failed", "identity_unauthenticated", "snmp_info_readable", "dns_zone_transfer", "nfs_exports_listed"]], ["SP80053", "RA-5(11)", "Vulnerability Monitoring and Scanning | Public Disclosure Program", "Partial", ["version_disclosed", "benchmark_rule_failed", "identity_unauthenticated", "snmp_info_readable", "dns_zone_transfer", "nfs_exports_listed"]], ["SP80053", "RA-7", "Risk Response", "Procedural", []], ["SP80053", "RA-9", "Criticality Analysis", "Procedural", []], ["SP80053", "SA-1", "Policy and Procedures", "Procedural", []], ["SP80053", "SA-2", "Allocation of Resources", "Procedural", []], ["SP80053", "SA-3", "System Development Life Cycle", "Procedural", []], ["SP80053", "SA-3(1)", "System Development Life Cycle | Manage Preproduction Environment", "Procedural", []], ["SP80053", "SA-3(3)", "System Development Life Cycle | Technology Refresh", "Procedural", []], ["SP80053", "SA-4", "Acquisition Process", "Procedural", []], ["SP80053", "SA-4(1)", "Acquisition Process | Functional Properties of Controls", "Procedural", []], ["SP80053", "SA-4(2)", "Acquisition Process | Design and Implementation Information for Controls", "Procedural", []], ["SP80053", "SA-4(5)", "Acquisition Process | System, Component, and Service Configurations", "Procedural", []], ["SP80053", "SA-4(9)", "Acquisition Process | Functions, Ports, Protocols, and Services in Use", "Procedural", []], ["SP80053", "SA-4(10)", "Acquisition Process | Use of Approved PIV Products", "Procedural", []], ["SP80053", "SA-4(12)", "Acquisition Process | Data Ownership", "Procedural", []], ["SP80053", "SA-5", "System Documentation", "Procedural", []], ["SP80053", "SA-8", "Security and Privacy Engineering Principles", "Procedural", []], ["SP80053", "SA-9", "External System Services", "Procedural", []], ["SP80053", "SA-9(2)", "External System Services | Identification of Functions, Ports, Protocols, and Services", "Procedural", []], ["SP80053", "SA-10", "Developer Configuration Management", "Procedural", []], ["SP80053", "SA-11", "Developer Testing and Evaluation", "Procedural", []], ["SP80053", "SA-15", "Development Process, Standards, and Tools", "Procedural", []], ["SP80053", "SA-15(3)", "Development Process, Standards, and Tools | Criticality Analysis", "Procedural", []], ["SP80053", "SA-16", "Developer-provided Training", "Procedural", []], ["SP80053", "SA-17", "Developer Security and Privacy Architecture and Design", "Procedural", []], ["SP80053", "SA-21", "Developer Screening", "Procedural", []], ["SP80053", "SA-22", "Unsupported System Components", "Procedural", []], ["SP80053", "SC-1", "Policy and Procedures", "Procedural", []], ["SP80053", "SC-2", "Separation of System and User Functionality", "Procedural", []], ["SP80053", "SC-3", "Security Function Isolation", "Procedural", []], ["SP80053", "SC-4", "Information in Shared System Resources", "Procedural", []], ["SP80053", "SC-5", "Denial-of-service Protection", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services"]], ["SP80053", "SC-7", "Boundary Protection", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed"]], ["SP80053", "SC-7(3)", "Boundary Protection | Access Points", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed"]], ["SP80053", "SC-7(4)", "Boundary Protection | External Telecommunications Services", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed"]], ["SP80053", "SC-7(5)", "Boundary Protection | Deny by Default \u2014 Allow by Exception", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed"]], ["SP80053", "SC-7(7)", "Boundary Protection | Split Tunneling for Remote Devices", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed"]], ["SP80053", "SC-7(8)", "Boundary Protection | Route Traffic to Authenticated Proxy Servers", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed"]], ["SP80053", "SC-7(18)", "Boundary Protection | Fail Secure", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed"]], ["SP80053", "SC-7(21)", "Boundary Protection | Isolation of System Components", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed"]], ["SP80053", "SC-7(28)", "Boundary Protection | Connections to Public Networks", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed"]], ["SP80053", "SC-7(29)", "Boundary Protection | Separate Subnets to Isolate Functions", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed"]], ["SP80053", "SC-8", "Transmission Confidentiality and Integrity", "Technical", ["telnet_enabled", "ftp_cleartext", "cleartext_mgmt_protocol", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_weak_algorithms", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["SP80053", "SC-8(1)", "Transmission Confidentiality and Integrity | Cryptographic Protection", "Technical", ["telnet_enabled", "ftp_cleartext", "cleartext_mgmt_protocol", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_weak_algorithms", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["SP80053", "SC-10", "Network Disconnect", "Partial", []], ["SP80053", "SC-12", "Cryptographic Key Establishment and Management", "Partial", ["telnet_enabled", "ftp_cleartext", "cleartext_mgmt_protocol", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_weak_algorithms", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["SP80053", "SC-12(1)", "Cryptographic Key Establishment and Management | Availability", "Partial", ["telnet_enabled", "ftp_cleartext", "cleartext_mgmt_protocol", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_weak_algorithms", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["SP80053", "SC-13", "Cryptographic Protection", "Technical", ["telnet_enabled", "ftp_cleartext", "cleartext_mgmt_protocol", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_weak_algorithms", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["SP80053", "SC-15", "Collaborative Computing Devices and Applications", "Procedural", []], ["SP80053", "SC-17", "Public Key Infrastructure Certificates", "Technical", ["telnet_enabled", "ftp_cleartext", "cleartext_mgmt_protocol", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_weak_algorithms", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["SP80053", "SC-18", "Mobile Code", "Procedural", []], ["SP80053", "SC-20", "Secure Name/Address Resolution Service (Authoritative Source)", "Partial", []], ["SP80053", "SC-21", "Secure Name/Address Resolution Service (Recursive or Caching Resolver)", "Partial", []], ["SP80053", "SC-22", "Architecture and Provisioning for Name/Address Resolution Service", "Procedural", []], ["SP80053", "SC-23", "Session Authenticity", "Partial", ["telnet_enabled", "ftp_cleartext", "cleartext_mgmt_protocol", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_weak_algorithms", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["SP80053", "SC-24", "Fail in Known State", "Procedural", []], ["SP80053", "SC-28", "Protection of Information at Rest", "Technical", ["os_disk_unencrypted", "cfg_weak_password_storage", "secret_exposed"]], ["SP80053", "SC-28(1)", "Protection of Information at Rest | Cryptographic Protection", "Technical", ["os_disk_unencrypted", "cfg_weak_password_storage", "secret_exposed"]], ["SP80053", "SC-32", "System Partitioning", "Procedural", []], ["SP80053", "SC-32(1)", "System Partitioning | Separate Physical Domains for Privileged Functions", "Procedural", []], ["SP80053", "SC-39", "Process Isolation", "Partial", []], ["SP80053", "SC-41", "Port and I/O Device Access", "Partial", ["unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed", "dns_open_resolver"]], ["SP80053", "SC-45", "System Time Synchronization", "Technical", ["ntp_unsynchronized", "os_time_not_synced", "cfg_no_time_source"]], ["SP80053", "SC-45(1)", "System Time Synchronization | Synchronization with Authoritative Time Source", "Technical", ["ntp_unsynchronized", "os_time_not_synced", "cfg_no_time_source"]], ["SP80053", "SC-47", "Alternate Communications Paths", "Procedural", []], ["SP80053", "SC-51", "Hardware-based Protection", "Procedural", []], ["SP80053", "SI-1", "Policy and Procedures", "Procedural", []], ["SP80053", "SI-2", "Flaw Remediation", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["SP80053", "SI-2(2)", "Flaw Remediation | Automated Flaw Remediation Status", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["SP80053", "SI-3", "Malicious Code Protection", "Technical", ["os_malware_protection_off"]], ["SP80053", "SI-4", "System Monitoring", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80053", "SI-4(2)", "System Monitoring | Automated Tools and Mechanisms for Real-time Analysis", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80053", "SI-4(4)", "System Monitoring | Inbound and Outbound Communications Traffic", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80053", "SI-4(5)", "System Monitoring | System-generated Alerts", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80053", "SI-4(10)", "System Monitoring | Visibility of Encrypted Communications", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80053", "SI-4(12)", "System Monitoring | Automated Organization-generated Alerts", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80053", "SI-4(14)", "System Monitoring | Wireless Intrusion Detection", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80053", "SI-4(20)", "System Monitoring | Privileged Users", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80053", "SI-4(22)", "System Monitoring | Unauthorized Network Services", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80053", "SI-5", "Security Alerts, Advisories, and Directives", "Procedural", []], ["SP80053", "SI-5(1)", "Security Alerts, Advisories, and Directives | Automated Alerts and Advisories", "Procedural", []], ["SP80053", "SI-6", "Security and Privacy Function Verification", "Procedural", []], ["SP80053", "SI-7", "Software, Firmware, and Information Integrity", "Partial", ["drift_identity_changed", "cfg_firmware_download_path", "cfg_controller_unprotected", "cfg_cip_object_access", "os_secure_boot_off"]], ["SP80053", "SI-7(1)", "Software, Firmware, and Information Integrity | Integrity Checks", "Partial", ["drift_identity_changed", "cfg_firmware_download_path", "cfg_controller_unprotected", "cfg_cip_object_access", "os_secure_boot_off"]], ["SP80053", "SI-7(2)", "Software, Firmware, and Information Integrity | Automated Notifications of Integrity Violations", "Partial", ["drift_identity_changed", "cfg_firmware_download_path", "cfg_controller_unprotected", "cfg_cip_object_access", "os_secure_boot_off"]], ["SP80053", "SI-7(5)", "Software, Firmware, and Information Integrity | Automated Response to Integrity Violations", "Partial", ["drift_identity_changed", "cfg_firmware_download_path", "cfg_controller_unprotected", "cfg_cip_object_access", "os_secure_boot_off"]], ["SP80053", "SI-7(7)", "Software, Firmware, and Information Integrity | Integration of Detection and Response", "Partial", ["drift_identity_changed", "cfg_firmware_download_path", "cfg_controller_unprotected", "cfg_cip_object_access", "os_secure_boot_off"]], ["SP80053", "SI-7(15)", "Software, Firmware, and Information Integrity | Code Authentication", "Partial", ["drift_identity_changed", "cfg_firmware_download_path", "cfg_controller_unprotected", "cfg_cip_object_access", "os_secure_boot_off"]], ["SP80053", "SI-8", "Spam Protection", "Procedural", []], ["SP80053", "SI-8(2)", "Spam Protection | Automatic Updates", "Procedural", []], ["SP80053", "SI-10", "Information Input Validation", "Partial", []], ["SP80053", "SI-11", "Error Handling", "Partial", ["version_disclosed", "identity_unauthenticated", "snmp_info_readable", "dns_zone_transfer", "nfs_exports_listed"]], ["SP80053", "SI-12", "Information Management and Retention", "Procedural", []], ["SP80053", "SI-13", "Predictable Failure Prevention", "Procedural", []], ["SP80053", "SI-16", "Memory Protection", "Partial", []], ["SP80053", "SI-17", "Fail-safe Procedures", "Procedural", []], ["SP80053", "SI-22", "Information Diversity", "Procedural", []], ["SP80053", "SR-1", "Policy and Procedures", "Procedural", []], ["SP80053", "SR-2", "Supply Chain Risk Management Plan", "Procedural", []], ["SP80053", "SR-2(1)", "Supply Chain Risk Management Plan | Establish SCRM Team", "Procedural", []], ["SP80053", "SR-3", "Supply Chain Controls and Processes", "Procedural", []], ["SP80053", "SR-3(1)", "Supply Chain Controls and Processes | Diverse Supply Base", "Procedural", []], ["SP80053", "SR-5", "Acquisition Strategies, Tools, and Methods", "Procedural", []], ["SP80053", "SR-5(1)", "Acquisition Strategies, Tools, and Methods | Adequate Supply", "Procedural", []], ["SP80053", "SR-6", "Supplier Assessments and Reviews", "Procedural", []], ["SP80053", "SR-8", "Notification Agreements", "Procedural", []], ["SP80053", "SR-9", "Tamper Resistance and Detection", "Procedural", []], ["SP80053", "SR-9(1)", "Tamper Resistance and Detection | Multiple Stages of System Development Life Cycle", "Procedural", []], ["SP80053", "SR-10", "Inspection of Systems or Components", "Procedural", []], ["SP80053", "SR-11", "Component Authenticity", "Partial", ["drift_identity_changed", "cfg_firmware_download_path", "cfg_controller_unprotected", "cfg_cip_object_access", "os_secure_boot_off"]], ["SP80053", "SR-11(1)", "Component Authenticity | Anti-counterfeit Training", "Partial", ["drift_identity_changed", "cfg_firmware_download_path", "cfg_controller_unprotected", "cfg_cip_object_access", "os_secure_boot_off"]], ["SP80053", "SR-11(2)", "Component Authenticity | Configuration Control for Component Service and Repair", "Partial", ["drift_identity_changed", "cfg_firmware_download_path", "cfg_controller_unprotected", "cfg_cip_object_access", "os_secure_boot_off"]], ["SP80053", "SR-12", "Component Disposal", "Procedural", []], ["SP80082", "Sec. 2", "OT overview", "Procedural", []], ["SP80082", "Sec. 3", "OT cybersecurity risk management", "Procedural", []], ["SP80082", "Sec. 4", "OT cybersecurity programme development", "Procedural", []], ["SP80082", "Sec. 5", "OT security architecture", "Procedural", []], ["SP80082", "Sec. 6", "Applying the Cybersecurity Framework to OT", "Procedural", []], ["NERCCIP", "CIP-002-5.1a R1", "BES Cyber System Categorization", "Partial", ["unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["NERCCIP", "CIP-002-5.1a R2", "BES Cyber System Categorization", "Partial", ["unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["NERCCIP", "CIP-003-9 R1", "Security Management Controls", "Procedural", []], ["NERCCIP", "CIP-003-9 R2", "Security Management Controls", "Procedural", []], ["NERCCIP", "CIP-003-9 R3", "Security Management Controls", "Procedural", []], ["NERCCIP", "CIP-003-9 R4", "Security Management Controls", "Procedural", []], ["NERCCIP", "CIP-004-7 R1", "Personnel & Training", "Procedural", []], ["NERCCIP", "CIP-004-7 R2", "Personnel & Training", "Procedural", []], ["NERCCIP", "CIP-004-7 R3", "Personnel & Training", "Procedural", []], ["NERCCIP", "CIP-004-7 R4", "Personnel & Training", "Procedural", []], ["NERCCIP", "CIP-004-7 R5", "Personnel & Training", "Procedural", []], ["NERCCIP", "CIP-004-7 R6", "Personnel & Training", "Procedural", []], ["NERCCIP", "CIP-005-7 R1", "Electronic Security Perimeter(s)", "Partial", ["rdp_no_nla", "telnet_enabled", "vnc_no_auth", "vnc_weak_auth", "cleartext_mgmt_protocol", "ssh_weak_algorithms", "safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services", "no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["NERCCIP", "CIP-005-7 R2", "Electronic Security Perimeter(s)", "Partial", ["rdp_no_nla", "telnet_enabled", "vnc_no_auth", "vnc_weak_auth", "cleartext_mgmt_protocol", "ssh_weak_algorithms", "safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services", "no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["NERCCIP", "CIP-005-7 R3", "Electronic Security Perimeter(s)", "Partial", ["rdp_no_nla", "telnet_enabled", "vnc_no_auth", "vnc_weak_auth", "cleartext_mgmt_protocol", "ssh_weak_algorithms", "safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services", "no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["NERCCIP", "CIP-006-6 R1", "Physical Security of BES Cyber Systems", "Procedural", []], ["NERCCIP", "CIP-006-6 R2", "Physical Security of BES Cyber Systems", "Procedural", []], ["NERCCIP", "CIP-006-6 R3", "Physical Security of BES Cyber Systems", "Procedural", []], ["NERCCIP", "CIP-007-6 R1", "System Security Management", "Technical", ["unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed", "dns_open_resolver"]], ["NERCCIP", "CIP-007-6 R2", "System Security Management", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["NERCCIP", "CIP-007-6 R3", "System Security Management", "Technical", ["os_malware_protection_off"]], ["NERCCIP", "CIP-007-6 R4", "System Security Management", "Technical", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["NERCCIP", "CIP-007-6 R5", "System Security Management", "Technical", ["os_password_policy_weak", "os_empty_password", "cfg_weak_password_storage", "secret_exposed", "vnc_weak_auth", "os_no_lockout", "snmp_default_community", "ftp_anonymous", "anonymous_access", "mqtt_anonymous", "vnc_no_auth", "opcua_anonymous_token", "ipmi_null_auth"]], ["NERCCIP", "CIP-008-6 R1", "Incident Reporting and Response Planning", "Procedural", []], ["NERCCIP", "CIP-008-6 R2", "Incident Reporting and Response Planning", "Procedural", []], ["NERCCIP", "CIP-008-6 R3", "Incident Reporting and Response Planning", "Procedural", []], ["NERCCIP", "CIP-008-6 R4", "Incident Reporting and Response Planning", "Procedural", []], ["NERCCIP", "CIP-009-6 R1", "Recovery Plans for BES Cyber Systems", "Procedural", []], ["NERCCIP", "CIP-009-6 R2", "Recovery Plans for BES Cyber Systems", "Procedural", []], ["NERCCIP", "CIP-009-6 R3", "Recovery Plans for BES Cyber Systems", "Procedural", []], ["NERCCIP", "CIP-010-4 R1", "Configuration Change Management and Vulnerability Assessments", "Technical", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed"]], ["NERCCIP", "CIP-010-4 R2", "Configuration Change Management and Vulnerability Assessments", "Technical", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed"]], ["NERCCIP", "CIP-010-4 R3", "Configuration Change Management and Vulnerability Assessments", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["NERCCIP", "CIP-010-4 R4", "Configuration Change Management and Vulnerability Assessments", "Partial", ["os_malware_protection_off"]], ["NERCCIP", "CIP-011-3 R1", "Information Protection", "Procedural", []], ["NERCCIP", "CIP-011-3 R2", "Information Protection", "Procedural", []], ["NERCCIP", "CIP-012-2 R1", "Communications between Control Centers", "Procedural", []], ["NERCCIP", "CIP-013-2 R1", "Supply Chain Risk Management", "Procedural", []], ["NERCCIP", "CIP-013-2 R2", "Supply Chain Risk Management", "Procedural", []], ["NERCCIP", "CIP-013-2 R3", "Supply Chain Risk Management", "Procedural", []], ["NERCCIP", "CIP-014-3 R1", "Physical Security (transmission stations and substations)", "Procedural", []], ["NERCCIP", "CIP-014-3 R2", "Physical Security (transmission stations and substations)", "Procedural", []], ["NERCCIP", "CIP-014-3 R3", "Physical Security (transmission stations and substations)", "Procedural", []], ["NERCCIP", "CIP-014-3 R4", "Physical Security (transmission stations and substations)", "Procedural", []], ["NERCCIP", "CIP-014-3 R5", "Physical Security (transmission stations and substations)", "Procedural", []], ["NERCCIP", "CIP-014-3 R6", "Physical Security (transmission stations and substations)", "Procedural", []], ["NERCCIP", "CIP-015-1 R1", "Internal Network Security Monitoring", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["NERCCIP", "CIP-015-1 R2", "Internal Network Security Monitoring", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["NERCCIP", "CIP-015-1 R3", "Internal Network Security Monitoring", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["TSAPL", "01 \u2014 Coordinator", "", "Procedural", []], ["TSAPL", "01 \u2014 Reporting", "", "Procedural", []], ["TSAPL", "01 \u2014 Assessment", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["TSAPL", "02 \u2014 Critical Cyber Systems", "", "Partial", ["unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["TSAPL", "02 \u2014 CIP: segmentation", "", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services"]], ["TSAPL", "02 \u2014 CIP: access control", "", "Technical", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "telnet_enabled", "vnc_weak_auth", "cleartext_mgmt_protocol", "ssh_weak_algorithms", "os_password_policy_weak", "os_empty_password", "cfg_weak_password_storage", "secret_exposed"]], ["TSAPL", "02 \u2014 CIP: monitoring", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["TSAPL", "02 \u2014 CIP: patching", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["TSAPL", "02 \u2014 Implementation Plan", "", "Procedural", []], ["TSAPL", "02 \u2014 CIRP", "", "Procedural", []], ["TSAPL", "02 \u2014 CAP", "", "Procedural", []], ["TSAPL", "02 \u2014 Records", "", "Procedural", []], ["TSARAIL", "1580/1582-21-01", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["TSARAIL", "2022-01 \u2014 CIP", "", "Procedural", []], ["TSARAIL", "2022-01 \u2014 CIRP", "", "Procedural", []], ["TSARAIL", "2022-01 \u2014 CAP", "", "Procedural", []], ["TSANPRM", "CRM program", "", "Procedural", []], ["TSANPRM", "Assessment", "", "Procedural", []], ["TSANPRM", "Reporting", "", "Procedural", []], ["TSAAVN", "Program amendment", "", "Procedural", []], ["USCG101F", "33 CFR 101.600", "Purpose", "Procedural", []], ["USCG101F", "33 CFR 101.605", "Applicability", "Procedural", []], ["USCG101F", "33 CFR 101.615", "Definitions", "Partial", ["rdp_no_nla", "telnet_enabled", "vnc_no_auth", "vnc_weak_auth", "cleartext_mgmt_protocol", "ssh_weak_algorithms", "no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["USCG101F", "33 CFR 101.620", "Owner or operator", "Procedural", []], ["USCG101F", "33 CFR 101.625", "Cybersecurity Officer", "Procedural", []], ["USCG101F", "33 CFR 101.630", "Cybersecurity Plan", "Procedural", []], ["USCG101F", "33 CFR 101.635", "Drills and exercises", "Procedural", []], ["USCG101F", "33 CFR 101.640", "Records and documentation", "Procedural", []], ["USCG101F", "33 CFR 101.645", "Communications", "Procedural", []], ["USCG101F", "33 CFR 101.650(a)", "Account security", "Technical", ["os_password_policy_weak", "os_empty_password", "cfg_weak_password_storage", "secret_exposed", "vnc_weak_auth", "os_no_lockout", "snmp_default_community", "ftp_anonymous", "anonymous_access", "mqtt_anonymous", "vnc_no_auth", "opcua_anonymous_token", "ipmi_null_auth", "no_authentication", "ics_protocol_unauthenticated", "ics_engineering_access", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["USCG101F", "33 CFR 101.650(b)", "Device security", "Technical", ["unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed", "dns_open_resolver", "snmp_default_community", "ftp_anonymous", "anonymous_access", "mqtt_anonymous", "vnc_no_auth", "opcua_anonymous_token", "ipmi_null_auth", "drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed", "version_disclosed"]], ["USCG101F", "33 CFR 101.650(c)", "Data security", "Technical", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated", "telnet_enabled", "ftp_cleartext", "cleartext_mgmt_protocol", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_weak_algorithms", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep", "os_disk_unencrypted", "cfg_weak_password_storage", "secret_exposed"]], ["USCG101F", "33 CFR 101.650(d)", "Cybersecurity training", "Procedural", []], ["USCG101F", "33 CFR 101.650(e)", "Risk management", "Procedural", []], ["USCG101F", "33 CFR 101.650(f)", "Supply chain", "Procedural", []], ["USCG101F", "33 CFR 101.650(g)", "Resilience", "Procedural", []], ["USCG101F", "33 CFR 101.650(h)", "Network segmentation", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services"]], ["USCG101F", "33 CFR 101.650(i)", "Physical security", "Procedural", []], ["USCG101F", "33 CFR 101.655", "Compliance dates", "Procedural", []], ["USCG101F", "33 CFR 101.665", "Noncompliance, waivers and equivalents", "Procedural", []], ["IMOCYB", "MSC.428(98)", "", "Procedural", []], ["IMOCYB", "Circ.3/Rev.3 \u2014 Govern", "", "Procedural", []], ["IMOCYB", "Circ.3/Rev.3 \u2014 Identify", "", "Procedural", []], ["IMOCYB", "Circ.3/Rev.3 \u2014 Protect", "", "Procedural", []], ["IMOCYB", "Circ.3/Rev.3 \u2014 Detect", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["IMOCYB", "Circ.3/Rev.3 \u2014 Respond", "", "Procedural", []], ["IMOCYB", "Circ.3/Rev.3 \u2014 Recover", "", "Procedural", []], ["IACSE26", "E26 Identify \u2014 Vessel asset inventory", "", "Technical", ["unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["IACSE26", "E26 Protect \u2014 Security zones and network segmentation", "", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services"]], ["IACSE26", "E26 Protect \u2014 Network protection safeguards", "", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed"]], ["IACSE26", "E26 Protect \u2014 Protection from malicious code", "", "Technical", ["os_malware_protection_off"]], ["IACSE26", "E26 Protect \u2014 Access control", "", "Technical", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "os_password_policy_weak", "os_empty_password", "cfg_weak_password_storage", "secret_exposed", "vnc_weak_auth"]], ["IACSE26", "E26 Protect \u2014 Wireless communication", "", "Technical", ["wifi_open_or_wep"]], ["IACSE26", "E26 Protect \u2014 Remote access and untrusted networks", "", "Technical", ["rdp_no_nla", "telnet_enabled", "vnc_no_auth", "vnc_weak_auth", "cleartext_mgmt_protocol", "ssh_weak_algorithms"]], ["IACSE26", "E26 Protect \u2014 Mobile and portable devices", "", "Procedural", []], ["IACSE26", "E26 Detect \u2014 Network operation monitoring", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["IACSE26", "E26 Detect \u2014 Verification and diagnostic functions", "", "Procedural", []], ["IACSE26", "E26 Respond \u2014 Incident response plan", "", "Procedural", []], ["IACSE26", "E26 Respond \u2014 Disconnection and isolation", "", "Procedural", []], ["IACSE26", "E26 Respond \u2014 Fallback and local controls", "", "Procedural", []], ["IACSE26", "E26 Recover \u2014 Recovery plan", "", "Procedural", []], ["IACSE26", "E26 Recover \u2014 Backup and restore", "", "Procedural", []], ["IACSE26", "E26 Recover \u2014 Controlled shutdown, reset, roll-back and restart", "", "Procedural", []], ["IACSE27", "E27 \u2014 Identification and authentication", "", "Technical", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "os_password_policy_weak", "os_empty_password", "cfg_weak_password_storage", "secret_exposed", "vnc_weak_auth", "os_no_lockout", "snmp_default_community", "ftp_anonymous"]], ["IACSE27", "E27 \u2014 Use control", "", "Technical", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["IACSE27", "E27 \u2014 System integrity", "", "Partial", ["drift_identity_changed", "cfg_firmware_download_path", "cfg_controller_unprotected", "cfg_cip_object_access", "os_secure_boot_off", "os_malware_protection_off"]], ["IACSE27", "E27 \u2014 Data confidentiality", "", "Technical", ["telnet_enabled", "ftp_cleartext", "cleartext_mgmt_protocol", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_weak_algorithms", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["IACSE27", "E27 \u2014 Restricted data flow", "", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services"]], ["IACSE27", "E27 \u2014 Timely response to events", "", "Technical", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["IACSE27", "E27 \u2014 Resource availability", "", "Partial", ["unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed", "dns_open_resolver"]], ["IACSE27", "E27 \u2014 Additional requirements for untrusted networks", "", "Partial", ["rdp_no_nla", "telnet_enabled", "vnc_no_auth", "vnc_weak_auth", "cleartext_mgmt_protocol", "ssh_weak_algorithms", "ftp_cleartext", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["IACSE27", "E27 \u2014 Secure development and documentation", "", "Procedural", []], ["IACSE27", "E27 \u2014 Demonstration of compliance", "", "Procedural", []], ["API1164", "API 1164 \u2014 Scope and IAC environment", "", "Procedural", []], ["API1164", "API 1164 \u2014 Cybersecurity programme", "", "Procedural", []], ["API1164", "API 1164 \u2014 Risk assessment", "", "Procedural", []], ["API1164", "API 1164 \u2014 Tailoring of requirements", "", "Procedural", []], ["API1164", "API 1164 \u2014 Identify", "", "Partial", ["unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["API1164", "API 1164 \u2014 Protect", "", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "telnet_enabled", "ftp_cleartext", "cleartext_mgmt_protocol", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_weak_algorithms", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep", "unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed", "dns_open_resolver"]], ["API1164", "API 1164 \u2014 Detect", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["API1164", "API 1164 \u2014 Respond", "", "Procedural", []], ["API1164", "API 1164 \u2014 Recover", "", "Procedural", []], ["EASAIS", "IS.I.OR.200", "", "Procedural", []], ["EASAIS", "IS.I.OR.205", "", "Procedural", []], ["EASAIS", "IS.I.OR.210", "", "Procedural", []], ["EASAIS", "IS.I.OR.215", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["EASAIS", "IS.I.OR.220", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["EASAIS", "IS.I.OR.225", "", "Procedural", []], ["EASAIS", "IS.I.OR.230", "", "Procedural", []], ["EASAIS", "IS.I.OR.235", "", "Procedural", []], ["EASAIS", "IS.I.OR.240", "", "Procedural", []], ["EASAIS", "IS.I.OR.245", "", "Procedural", []], ["EASAIS", "IS.I.OR.250", "", "Procedural", []], ["EASAIS", "IS.I.OR.255", "", "Procedural", []], ["EASAIS", "IS.I.OR.260", "", "Procedural", []], ["FAAESNISP", "Proposed 14 CFR 25.1319", "", "Procedural", []], ["DO326", "DO-326B \u2014 Security scope and context", "", "Procedural", []], ["DO326", "DO-326B \u2014 Threat condition and scenario identification", "", "Procedural", []], ["DO326", "DO-326B \u2014 Security risk assessment", "", "Procedural", []], ["DO326", "DO-326B \u2014 Security measures and assurance", "", "Procedural", []], ["DO326", "DO-326B \u2014 Change impact analysis", "", "Procedural", []], ["DO326", "DO-326B \u2014 Continuing airworthiness (DO-355A / ED-204A)", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["ICAOA17", "Annex 17 4.9", "", "Procedural", []], ["TS50701", "TS 50701 \u2014 System definition and zoning", "", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services"]], ["TS50701", "TS 50701 \u2014 Risk assessment", "", "Procedural", []], ["TS50701", "TS 50701 \u2014 Security requirements", "", "Procedural", []], ["TS50701", "TS 50701 \u2014 Cybersecurity assurance and acceptance", "", "Procedural", []], ["TS50701", "TS 50701 \u2014 Operation, maintenance and disposal", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["IEC63452", "IEC 63452 (draft)", "", "Procedural", []], ["ISO24089", "ISO 24089", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["NHTSA22", "General and technical practices", "", "Partial", ["telnet_enabled", "ftp_cleartext", "cleartext_mgmt_protocol", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_weak_algorithms", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["GB44495", "GB 44495-2024", "", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["CISACPG", "CPG 2.0", "", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "snmp_default_community", "ftp_anonymous", "os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated", "unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["NRC7354", "10 CFR 73.54", "", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80082", "AC-1", "Policy and Procedures", "Procedural", []], ["SP80082", "AC-10", "Concurrent Session Control", "Procedural", []], ["SP80082", "AC-11", "Device Lock", "Partial", []], ["SP80082", "AC-11(1)", "Device Lock | Pattern-hiding Displays", "Partial", []], ["SP80082", "AC-12", "Session Termination", "Partial", []], ["SP80082", "AC-14", "Permitted Actions Without Identification or Authentication", "Technical", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["SP80082", "AC-17", "Remote Access", "Technical", ["rdp_no_nla", "telnet_enabled", "vnc_no_auth", "vnc_weak_auth", "cleartext_mgmt_protocol", "ssh_weak_algorithms", "ftp_cleartext", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["SP80082", "AC-17(1)", "Remote Access | Monitoring and Control", "Technical", ["rdp_no_nla", "telnet_enabled", "vnc_no_auth", "vnc_weak_auth", "cleartext_mgmt_protocol", "ssh_weak_algorithms", "ftp_cleartext", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["SP80082", "AC-17(10)", "Remote Access | Authenticate Remote Commands", "Technical", ["rdp_no_nla", "telnet_enabled", "vnc_no_auth", "vnc_weak_auth", "cleartext_mgmt_protocol", "ssh_weak_algorithms", "ftp_cleartext", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["SP80082", "AC-17(2)", "Remote Access | Protection of Confidentiality and Integrity Using Encryption", "Technical", ["rdp_no_nla", "telnet_enabled", "vnc_no_auth", "vnc_weak_auth", "cleartext_mgmt_protocol", "ssh_weak_algorithms", "ftp_cleartext", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["SP80082", "AC-17(3)", "Remote Access | Managed Access Control Points", "Technical", ["rdp_no_nla", "telnet_enabled", "vnc_no_auth", "vnc_weak_auth", "cleartext_mgmt_protocol", "ssh_weak_algorithms", "ftp_cleartext", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["SP80082", "AC-17(4)", "Remote Access | Privileged Commands and Access", "Technical", ["rdp_no_nla", "telnet_enabled", "vnc_no_auth", "vnc_weak_auth", "cleartext_mgmt_protocol", "ssh_weak_algorithms", "ftp_cleartext", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["SP80082", "AC-17(9)", "Remote Access | Disconnect or Disable Access", "Technical", ["rdp_no_nla", "telnet_enabled", "vnc_no_auth", "vnc_weak_auth", "cleartext_mgmt_protocol", "ssh_weak_algorithms", "ftp_cleartext", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["SP80082", "AC-18", "Wireless Access", "Technical", ["wifi_open_or_wep"]], ["SP80082", "AC-18(1)", "Wireless Access | Authentication and Encryption", "Technical", ["wifi_open_or_wep"]], ["SP80082", "AC-18(3)", "Wireless Access | Disable Wireless Networking", "Technical", ["wifi_open_or_wep"]], ["SP80082", "AC-18(4)", "Wireless Access | Restrict Configurations by Users", "Technical", ["wifi_open_or_wep"]], ["SP80082", "AC-18(5)", "Wireless Access | Antennas and Transmission Power Levels", "Technical", ["wifi_open_or_wep"]], ["SP80082", "AC-19", "Access Control for Mobile Devices", "Partial", []], ["SP80082", "AC-19(5)", "Access Control for Mobile Devices | Full Device or Container-based Encryption", "Partial", []], ["SP80082", "AC-2", "Account Management", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["SP80082", "AC-2(1)", "Account Management | Automated System Account Management", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["SP80082", "AC-2(11)", "Account Management | Usage Conditions", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["SP80082", "AC-2(12)", "Account Management | Account Monitoring for Atypical Usage", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["SP80082", "AC-2(13)", "Account Management | Disable Accounts for High-risk Individuals", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["SP80082", "AC-2(2)", "Account Management | Automated Temporary and Emergency Account Management", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["SP80082", "AC-2(3)", "Account Management | Disable Accounts", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["SP80082", "AC-2(4)", "Account Management | Automated Audit Actions", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["SP80082", "AC-2(5)", "Account Management | Inactivity Logout", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["SP80082", "AC-20", "Use of External Systems", "Procedural", []], ["SP80082", "AC-20(1)", "Use of External Systems | Limits on Authorized Use", "Procedural", []], ["SP80082", "AC-20(2)", "Use of External Systems | Portable Storage Devices \u2014 Restricted Use", "Procedural", []], ["SP80082", "AC-21", "Information Sharing", "Procedural", []], ["SP80082", "AC-22", "Publicly Accessible Content", "Procedural", []], ["SP80082", "AC-3", "Access Enforcement", "Technical", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["SP80082", "AC-3(11)", "Access Enforcement | Restrict Access to Specific Information Types", "Technical", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["SP80082", "AC-4", "Information Flow Enforcement", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services"]], ["SP80082", "AC-4(4)", "Information Flow Enforcement | Flow Control of Encrypted Information", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services"]], ["SP80082", "AC-5", "Separation of Duties", "Procedural", []], ["SP80082", "AC-6", "Least Privilege", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "benchmark_rule_failed", "cfg_writable_parameters", "cfg_remote_settings_change", "cfg_controller_unprotected"]], ["SP80082", "AC-6(1)", "Least Privilege | Authorize Access to Security Functions", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "benchmark_rule_failed", "cfg_writable_parameters", "cfg_remote_settings_change", "cfg_controller_unprotected"]], ["SP80082", "AC-6(10)", "Least Privilege | Prohibit Non-privileged Users from Executing Privileged Functions", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "benchmark_rule_failed", "cfg_writable_parameters", "cfg_remote_settings_change", "cfg_controller_unprotected"]], ["SP80082", "AC-6(2)", "Least Privilege | Non-privileged Access for Nonsecurity Functions", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "benchmark_rule_failed", "cfg_writable_parameters", "cfg_remote_settings_change", "cfg_controller_unprotected"]], ["SP80082", "AC-6(3)", "Least Privilege | Network Access to Privileged Commands", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "benchmark_rule_failed", "cfg_writable_parameters", "cfg_remote_settings_change", "cfg_controller_unprotected"]], ["SP80082", "AC-6(5)", "Least Privilege | Privileged Accounts", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "benchmark_rule_failed", "cfg_writable_parameters", "cfg_remote_settings_change", "cfg_controller_unprotected"]], ["SP80082", "AC-6(7)", "Least Privilege | Review of User Privileges", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "benchmark_rule_failed", "cfg_writable_parameters", "cfg_remote_settings_change", "cfg_controller_unprotected"]], ["SP80082", "AC-6(9)", "Least Privilege | Log Use of Privileged Functions", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth", "benchmark_rule_failed", "cfg_writable_parameters", "cfg_remote_settings_change", "cfg_controller_unprotected"]], ["SP80082", "AC-7", "Unsuccessful Logon Attempts", "Technical", ["os_no_lockout"]], ["SP80082", "AC-8", "System Use Notification", "Partial", []], ["SP80082", "AT-1", "Policy and Procedures", "Procedural", []], ["SP80082", "AT-2", "Literacy Training and Awareness", "Procedural", []], ["SP80082", "AT-2(2)", "Literacy Training and Awareness | Insider Threat", "Procedural", []], ["SP80082", "AT-2(3)", "Literacy Training and Awareness | Social Engineering and Mining", "Procedural", []], ["SP80082", "AT-2(4)", "Literacy Training and Awareness | Suspicious Communications and Anomalous System Behavior", "Procedural", []], ["SP80082", "AT-3", "Role-based Training", "Procedural", []], ["SP80082", "AT-4", "Training Records", "Procedural", []], ["SP80082", "AU-1", "Policy and Procedures", "Procedural", []], ["SP80082", "AU-10", "Non-repudiation", "Procedural", []], ["SP80082", "AU-11", "Audit Record Retention", "Procedural", []], ["SP80082", "AU-12", "Audit Record Generation", "Technical", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80082", "AU-12(1)", "Audit Record Generation | System-wide and Time-correlated Audit Trail", "Technical", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80082", "AU-12(3)", "Audit Record Generation | Changes by Authorized Individuals", "Technical", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80082", "AU-2", "Event Logging", "Technical", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80082", "AU-3", "Content of Audit Records", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80082", "AU-3(1)", "Content of Audit Records | Additional Audit Information", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80082", "AU-4", "Audit Log Storage Capacity", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80082", "AU-4(1)", "Audit Log Storage Capacity | Transfer to Alternate Storage", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80082", "AU-5", "Response to Audit Logging Process Failures", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80082", "AU-5(1)", "Response to Audit Logging Process Failures | Storage Capacity Warning", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80082", "AU-5(2)", "Response to Audit Logging Process Failures | Real-time Alerts", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80082", "AU-6", "Audit Record Review, Analysis, and Reporting", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80082", "AU-6(1)", "Audit Record Review, Analysis, and Reporting | Automated Process Integration", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80082", "AU-6(3)", "Audit Record Review, Analysis, and Reporting | Correlate Audit Record Repositories", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80082", "AU-6(5)", "Audit Record Review, Analysis, and Reporting | Integrated Analysis of Audit Records", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80082", "AU-6(6)", "Audit Record Review, Analysis, and Reporting | Correlation with Physical Monitoring", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80082", "AU-7", "Audit Record Reduction and Report Generation", "Procedural", []], ["SP80082", "AU-7(1)", "Audit Record Reduction and Report Generation | Automatic Processing", "Procedural", []], ["SP80082", "AU-8", "Time Stamps", "Technical", ["ntp_unsynchronized", "os_time_not_synced", "cfg_no_time_source"]], ["SP80082", "AU-9", "Protection of Audit Information", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80082", "AU-9(2)", "Protection of Audit Information | Store on Separate Physical Systems or Components", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80082", "AU-9(3)", "Protection of Audit Information | Cryptographic Protection", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80082", "AU-9(4)", "Protection of Audit Information | Access by Subset of Privileged Users", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80082", "CA-1", "Policy and Procedures", "Procedural", []], ["SP80082", "CA-2", "Control Assessments", "Procedural", []], ["SP80082", "CA-2(1)", "Control Assessments | Independent Assessors", "Procedural", []], ["SP80082", "CA-2(2)", "Control Assessments | Specialized Assessments", "Procedural", []], ["SP80082", "CA-3", "Information Exchange", "Procedural", []], ["SP80082", "CA-3(6)", "Information Exchange | Transfer Authorizations", "Procedural", []], ["SP80082", "CA-5", "Plan of Action and Milestones", "Procedural", []], ["SP80082", "CA-6", "Authorization", "Procedural", []], ["SP80082", "CA-7", "Continuous Monitoring", "Procedural", []], ["SP80082", "CA-7(1)", "Continuous Monitoring | Independent Assessment", "Procedural", []], ["SP80082", "CA-7(4)", "Continuous Monitoring | Risk Monitoring", "Procedural", []], ["SP80082", "CA-8", "Penetration Testing", "Procedural", []], ["SP80082", "CA-8(1)", "Penetration Testing | Independent Penetration Testing Agent or Team", "Procedural", []], ["SP80082", "CA-9", "Internal System Connections", "Procedural", []], ["SP80082", "CM-1", "Policy and Procedures", "Procedural", []], ["SP80082", "CM-10", "Software Usage Restrictions", "Procedural", []], ["SP80082", "CM-11", "User-installed Software", "Partial", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed"]], ["SP80082", "CM-12", "Information Location", "Procedural", []], ["SP80082", "CM-12(1)", "Information Location | Automated Tools to Support Information Location", "Procedural", []], ["SP80082", "CM-2", "Baseline Configuration", "Technical", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed"]], ["SP80082", "CM-2(2)", "Baseline Configuration | Automation Support for Accuracy and Currency", "Technical", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed"]], ["SP80082", "CM-2(3)", "Baseline Configuration | Retention of Previous Configurations", "Technical", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed"]], ["SP80082", "CM-2(7)", "Baseline Configuration | Configure Systems and Components for High-risk Areas", "Technical", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed"]], ["SP80082", "CM-3", "Configuration Change Control", "Partial", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed"]], ["SP80082", "CM-3(1)", "Configuration Change Control | Automated Documentation, Notification, and Prohibition of Changes", "Partial", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed"]], ["SP80082", "CM-3(2)", "Configuration Change Control | Testing, Validation, and Documentation of Changes", "Partial", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed"]], ["SP80082", "CM-3(4)", "Configuration Change Control | Security and Privacy Representatives", "Partial", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed"]], ["SP80082", "CM-3(6)", "Configuration Change Control | Cryptography Management", "Partial", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed"]], ["SP80082", "CM-3(7)", "Configuration Change Control | Review System Changes", "Partial", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed"]], ["SP80082", "CM-3(8)", "Configuration Change Control | Prevent or Restrict Configuration Changes", "Partial", ["drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch", "benchmark_rule_failed"]], ["SP80082", "CM-4", "Impact Analyses", "Procedural", []], ["SP80082", "CM-4(1)", "Impact Analyses | Separate Test Environments", "Procedural", []], ["SP80082", "CM-4(2)", "Impact Analyses | Verification of Controls", "Procedural", []], ["SP80082", "CM-5", "Access Restrictions for Change", "Partial", ["drift_identity_changed", "cfg_firmware_download_path", "cfg_controller_unprotected", "cfg_cip_object_access", "os_secure_boot_off"]], ["SP80082", "CM-5(1)", "Access Restrictions for Change | Automated Access Enforcement and Audit Records", "Partial", ["drift_identity_changed", "cfg_firmware_download_path", "cfg_controller_unprotected", "cfg_cip_object_access", "os_secure_boot_off"]], ["SP80082", "CM-6", "Configuration Settings", "Technical", ["benchmark_rule_failed", "cfg_writable_parameters", "cfg_remote_settings_change", "cfg_controller_unprotected", "cfg_no_device_auth", "drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch"]], ["SP80082", "CM-6(1)", "Configuration Settings | Automated Management, Application, and Verification", "Technical", ["benchmark_rule_failed", "cfg_writable_parameters", "cfg_remote_settings_change", "cfg_controller_unprotected", "cfg_no_device_auth", "drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch"]], ["SP80082", "CM-6(2)", "Configuration Settings | Respond to Unauthorized Changes", "Technical", ["benchmark_rule_failed", "cfg_writable_parameters", "cfg_remote_settings_change", "cfg_controller_unprotected", "cfg_no_device_auth", "drift_new_service", "drift_service_removed", "drift_identity_changed", "expected_state_mismatch"]], ["SP80082", "CM-7", "Least Functionality", "Technical", ["unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed", "dns_open_resolver"]], ["SP80082", "CM-7(1)", "Least Functionality | Periodic Review", "Technical", ["unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed", "dns_open_resolver"]], ["SP80082", "CM-7(2)", "Least Functionality | Prevent Program Execution", "Technical", ["unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed", "dns_open_resolver"]], ["SP80082", "CM-7(5)", "Least Functionality | Authorized Software \u2014 Allow-by-exception", "Technical", ["unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed", "dns_open_resolver"]], ["SP80082", "CM-8", "System Component Inventory", "Technical", ["unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["SP80082", "CM-8(1)", "System Component Inventory | Updates During Installation and Removal", "Technical", ["unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["SP80082", "CM-8(2)", "System Component Inventory | Automated Maintenance", "Technical", ["unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["SP80082", "CM-8(3)", "System Component Inventory | Automated Unauthorized Component Detection", "Technical", ["unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["SP80082", "CM-8(4)", "System Component Inventory | Accountability Information", "Technical", ["unexpected_asset", "drift_new_asset", "drift_asset_missing", "expected_state_mismatch", "unidentified_service", "identity_unauthenticated"]], ["SP80082", "CM-9", "Configuration Management Plan", "Procedural", []], ["SP80082", "CP-1", "Policy and Procedures", "Procedural", []], ["SP80082", "CP-10", "System Recovery and Reconstitution", "Procedural", []], ["SP80082", "CP-10(2)", "System Recovery and Reconstitution | Transaction Recovery", "Procedural", []], ["SP80082", "CP-10(4)", "System Recovery and Reconstitution | Restore Within Time Period", "Procedural", []], ["SP80082", "CP-10(6)", "System Recovery and Reconstitution | Component Protection", "Procedural", []], ["SP80082", "CP-12", "Safe Mode", "Procedural", []], ["SP80082", "CP-2", "Contingency Plan", "Procedural", []], ["SP80082", "CP-2(1)", "Contingency Plan | Coordinate with Related Plans", "Procedural", []], ["SP80082", "CP-2(2)", "Contingency Plan | Capacity Planning", "Procedural", []], ["SP80082", "CP-2(3)", "Contingency Plan | Resume Mission and Business Functions", "Procedural", []], ["SP80082", "CP-2(5)", "Contingency Plan | Continue Mission and Business Functions", "Procedural", []], ["SP80082", "CP-2(8)", "Contingency Plan | Identify Critical Assets", "Procedural", []], ["SP80082", "CP-3", "Contingency Training", "Procedural", []], ["SP80082", "CP-3(1)", "Contingency Training | Simulated Events", "Procedural", []], ["SP80082", "CP-4", "Contingency Plan Testing", "Procedural", []], ["SP80082", "CP-4(1)", "Contingency Plan Testing | Coordinate with Related Plans", "Procedural", []], ["SP80082", "CP-4(2)", "Contingency Plan Testing | Alternate Processing Site", "Procedural", []], ["SP80082", "CP-6", "Alternate Storage Site", "Procedural", []], ["SP80082", "CP-6(1)", "Alternate Storage Site | Separation from Primary Site", "Procedural", []], ["SP80082", "CP-6(2)", "Alternate Storage Site | Recovery Time and Recovery Point Objectives", "Procedural", []], ["SP80082", "CP-6(3)", "Alternate Storage Site | Accessibility", "Procedural", []], ["SP80082", "CP-7", "Alternate Processing Site", "Procedural", []], ["SP80082", "CP-7(1)", "Alternate Processing Site | Separation from Primary Site", "Procedural", []], ["SP80082", "CP-7(2)", "Alternate Processing Site | Accessibility", "Procedural", []], ["SP80082", "CP-7(3)", "Alternate Processing Site | Priority of Service", "Procedural", []], ["SP80082", "CP-7(4)", "Alternate Processing Site | Preparation for Use", "Procedural", []], ["SP80082", "CP-8", "Telecommunications Services", "Procedural", []], ["SP80082", "CP-8(1)", "Telecommunications Services | Priority of Service Provisions", "Procedural", []], ["SP80082", "CP-8(2)", "Telecommunications Services | Single Points of Failure", "Procedural", []], ["SP80082", "CP-8(3)", "Telecommunications Services | Separation of Primary and Alternate Providers", "Procedural", []], ["SP80082", "CP-8(4)", "Telecommunications Services | Provider Contingency Plan", "Procedural", []], ["SP80082", "CP-9", "System Backup", "Procedural", []], ["SP80082", "CP-9(1)", "System Backup | Testing for Reliability and Integrity", "Procedural", []], ["SP80082", "CP-9(2)", "System Backup | Test Restoration Using Sampling", "Procedural", []], ["SP80082", "CP-9(3)", "System Backup | Separate Storage for Critical Information", "Procedural", []], ["SP80082", "CP-9(5)", "System Backup | Transfer to Alternate Storage Site", "Procedural", []], ["SP80082", "CP-9(8)", "System Backup | Cryptographic Protection", "Procedural", []], ["SP80082", "IA-1", "Policy and Procedures", "Procedural", []], ["SP80082", "IA-11", "Re-authentication", "Partial", []], ["SP80082", "IA-12", "Identity Proofing", "Procedural", []], ["SP80082", "IA-12(1)", "Identity Proofing | Supervisor Authorization", "Procedural", []], ["SP80082", "IA-12(2)", "Identity Proofing | Identity Evidence", "Procedural", []], ["SP80082", "IA-12(3)", "Identity Proofing | Identity Evidence Validation and Verification", "Procedural", []], ["SP80082", "IA-12(4)", "Identity Proofing | In-person Validation and Verification", "Procedural", []], ["SP80082", "IA-12(5)", "Identity Proofing | Address Confirmation", "Procedural", []], ["SP80082", "IA-2", "Identification and Authentication (Organizational Users)", "Technical", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["SP80082", "IA-2(1)", "Identification and Authentication (Organizational Users) | Multi-factor Authentication to Privileged Accounts", "Technical", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["SP80082", "IA-2(12)", "Identification and Authentication (Organizational Users) | Acceptance of PIV Credentials", "Technical", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["SP80082", "IA-2(2)", "Identification and Authentication (Organizational Users) | Multi-factor Authentication to Non-privileged Accounts", "Technical", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["SP80082", "IA-2(5)", "Identification and Authentication (Organizational Users) | Individual Authentication with Group Authentication", "Technical", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["SP80082", "IA-2(8)", "Identification and Authentication (Organizational Users) | Access to Accounts \u2014 Replay Resistant", "Technical", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["SP80082", "IA-3", "Device Identification and Authentication", "Technical", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["SP80082", "IA-3(1)", "Device Identification and Authentication | Cryptographic Bidirectional Authentication", "Technical", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["SP80082", "IA-3(4)", "Device Identification and Authentication | Device Attestation", "Technical", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["SP80082", "IA-4", "Identifier Management", "Procedural", []], ["SP80082", "IA-4(4)", "Identifier Management | Identify User Status", "Procedural", []], ["SP80082", "IA-5", "Authenticator Management", "Technical", ["os_password_policy_weak", "os_empty_password", "cfg_weak_password_storage", "secret_exposed", "vnc_weak_auth", "snmp_default_community", "ftp_anonymous", "anonymous_access", "mqtt_anonymous", "vnc_no_auth", "opcua_anonymous_token", "ipmi_null_auth"]], ["SP80082", "IA-5(1)", "Authenticator Management | Password-based Authentication", "Technical", ["os_password_policy_weak", "os_empty_password", "cfg_weak_password_storage", "secret_exposed", "vnc_weak_auth", "snmp_default_community", "ftp_anonymous", "anonymous_access", "mqtt_anonymous", "vnc_no_auth", "opcua_anonymous_token", "ipmi_null_auth"]], ["SP80082", "IA-5(2)", "Authenticator Management | Public Key-based Authentication", "Technical", ["os_password_policy_weak", "os_empty_password", "cfg_weak_password_storage", "secret_exposed", "vnc_weak_auth", "snmp_default_community", "ftp_anonymous", "anonymous_access", "mqtt_anonymous", "vnc_no_auth", "opcua_anonymous_token", "ipmi_null_auth"]], ["SP80082", "IA-5(6)", "Authenticator Management | Protection of Authenticators", "Technical", ["os_password_policy_weak", "os_empty_password", "cfg_weak_password_storage", "secret_exposed", "vnc_weak_auth", "snmp_default_community", "ftp_anonymous", "anonymous_access", "mqtt_anonymous", "vnc_no_auth", "opcua_anonymous_token", "ipmi_null_auth"]], ["SP80082", "IA-6", "Authentication Feedback", "Partial", []], ["SP80082", "IA-7", "Cryptographic Module Authentication", "Technical", ["telnet_enabled", "ftp_cleartext", "cleartext_mgmt_protocol", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_weak_algorithms", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["SP80082", "IA-8", "Identification and Authentication (Non-organizational Users)", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["SP80082", "IA-8(1)", "Identification and Authentication (Non-organizational Users) | Acceptance of PIV Credentials from Other Agencies", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["SP80082", "IA-8(2)", "Identification and Authentication (Non-organizational Users) | Acceptance of External Authenticators", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["SP80082", "IA-8(4)", "Identification and Authentication (Non-organizational Users) | Use of Defined Profiles", "Partial", ["no_authentication", "anonymous_access", "ics_protocol_unauthenticated", "ics_engineering_access", "opcua_anonymous_token", "mqtt_anonymous", "vnc_no_auth", "rdp_no_nla", "ldap_anonymous_bind", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "web_mgmt_unauthenticated", "redfish_unauthenticated", "mcp_unauthenticated", "cfg_no_device_auth", "cfg_no_aaa", "ipmi_null_auth", "coap_unauthenticated", "bacnet_sc_no_client_cert", "dnp3_no_secure_auth"]], ["SP80082", "IR-1", "Policy and Procedures", "Procedural", []], ["SP80082", "IR-2", "Incident Response Training", "Procedural", []], ["SP80082", "IR-2(1)", "Incident Response Training | Simulated Events", "Procedural", []], ["SP80082", "IR-2(2)", "Incident Response Training | Automated Training Environments", "Procedural", []], ["SP80082", "IR-3", "Incident Response Testing", "Procedural", []], ["SP80082", "IR-3(2)", "Incident Response Testing | Coordination with Related Plans", "Procedural", []], ["SP80082", "IR-4", "Incident Handling", "Procedural", []], ["SP80082", "IR-4(1)", "Incident Handling | Automated Incident Handling Processes", "Procedural", []], ["SP80082", "IR-4(11)", "Incident Handling | Integrated Incident Response Team", "Procedural", []], ["SP80082", "IR-4(4)", "Incident Handling | Information Correlation", "Procedural", []], ["SP80082", "IR-5", "Incident Monitoring", "Procedural", []], ["SP80082", "IR-5(1)", "Incident Monitoring | Automated Tracking, Data Collection, and Analysis", "Procedural", []], ["SP80082", "IR-6", "Incident Reporting", "Procedural", []], ["SP80082", "IR-6(1)", "Incident Reporting | Automated Reporting", "Procedural", []], ["SP80082", "IR-6(3)", "Incident Reporting | Supply Chain Coordination", "Procedural", []], ["SP80082", "IR-7", "Incident Response Assistance", "Procedural", []], ["SP80082", "IR-7(1)", "Incident Response Assistance | Automation Support for Availability of Information and Support", "Procedural", []], ["SP80082", "IR-8", "Incident Response Plan", "Procedural", []], ["SP80082", "MA-1", "Policy and Procedures", "Procedural", []], ["SP80082", "MA-2", "Controlled Maintenance", "Procedural", []], ["SP80082", "MA-2(2)", "Controlled Maintenance | Automated Maintenance Activities", "Procedural", []], ["SP80082", "MA-3", "Maintenance Tools", "Procedural", []], ["SP80082", "MA-3(1)", "Maintenance Tools | Inspect Tools", "Procedural", []], ["SP80082", "MA-3(2)", "Maintenance Tools | Inspect Media", "Procedural", []], ["SP80082", "MA-3(3)", "Maintenance Tools | Prevent Unauthorized Removal", "Procedural", []], ["SP80082", "MA-4", "Nonlocal Maintenance", "Procedural", []], ["SP80082", "MA-4(1)", "Nonlocal Maintenance | Logging and Review", "Procedural", []], ["SP80082", "MA-4(3)", "Nonlocal Maintenance | Comparable Security and Sanitization", "Procedural", []], ["SP80082", "MA-5", "Maintenance Personnel", "Procedural", []], ["SP80082", "MA-5(1)", "Maintenance Personnel | Individuals Without Appropriate Access", "Procedural", []], ["SP80082", "MA-6", "Timely Maintenance", "Procedural", []], ["SP80082", "MA-7", "Field Maintenance", "Procedural", []], ["SP80082", "MP-1", "Policy and Procedures", "Procedural", []], ["SP80082", "MP-2", "Media Access", "Procedural", []], ["SP80082", "MP-3", "Media Marking", "Procedural", []], ["SP80082", "MP-4", "Media Storage", "Procedural", []], ["SP80082", "MP-5", "Media Transport", "Procedural", []], ["SP80082", "MP-6", "Media Sanitization", "Procedural", []], ["SP80082", "MP-6(1)", "Media Sanitization | Review, Approve, Track, Document, and Verify", "Procedural", []], ["SP80082", "MP-6(2)", "Media Sanitization | Equipment Testing", "Procedural", []], ["SP80082", "MP-6(3)", "Media Sanitization | Nondestructive Techniques", "Procedural", []], ["SP80082", "MP-7", "Media Use", "Procedural", []], ["SP80082", "PE-1", "Policy and Procedures", "Procedural", []], ["SP80082", "PE-10", "Emergency Shutoff", "Procedural", []], ["SP80082", "PE-11", "Emergency Power", "Procedural", []], ["SP80082", "PE-11(1)", "Emergency Power | Alternate Power Supply \u2014 Minimal Operational Capability", "Procedural", []], ["SP80082", "PE-11(2)", "Emergency Power | Alternate Power Supply \u2014 Self-contained", "Procedural", []], ["SP80082", "PE-12", "Emergency Lighting", "Procedural", []], ["SP80082", "PE-13", "Fire Protection", "Procedural", []], ["SP80082", "PE-13(1)", "Fire Protection | Detection Systems \u2014 Automatic Activation and Notification", "Procedural", []], ["SP80082", "PE-13(2)", "Fire Protection | Suppression Systems \u2014 Automatic Activation and Notification", "Procedural", []], ["SP80082", "PE-14", "Environmental Controls", "Procedural", []], ["SP80082", "PE-15", "Water Damage Protection", "Procedural", []], ["SP80082", "PE-15(1)", "Water Damage Protection | Automation Support", "Procedural", []], ["SP80082", "PE-16", "Delivery and Removal", "Procedural", []], ["SP80082", "PE-17", "Alternate Work Site", "Procedural", []], ["SP80082", "PE-18", "Location of System Components", "Procedural", []], ["SP80082", "PE-2", "Physical Access Authorizations", "Procedural", []], ["SP80082", "PE-21", "Electromagnetic Pulse Protection", "Procedural", []], ["SP80082", "PE-22", "Component Marking", "Procedural", []], ["SP80082", "PE-3", "Physical Access Control", "Procedural", []], ["SP80082", "PE-3(1)", "Physical Access Control | System Access", "Procedural", []], ["SP80082", "PE-4", "Access Control for Transmission", "Procedural", []], ["SP80082", "PE-5", "Access Control for Output Devices", "Procedural", []], ["SP80082", "PE-6", "Monitoring Physical Access", "Procedural", []], ["SP80082", "PE-6(1)", "Monitoring Physical Access | Intrusion Alarms and Surveillance Equipment", "Procedural", []], ["SP80082", "PE-6(4)", "Monitoring Physical Access | Monitoring Physical Access to Systems", "Procedural", []], ["SP80082", "PE-8", "Visitor Access Records", "Procedural", []], ["SP80082", "PE-8(1)", "Visitor Access Records | Automated Records Maintenance and Review", "Procedural", []], ["SP80082", "PE-9", "Power Equipment and Cabling", "Procedural", []], ["SP80082", "PL-1", "Policy and Procedures", "Procedural", []], ["SP80082", "PL-10", "Baseline Selection", "Procedural", []], ["SP80082", "PL-11", "Baseline Tailoring", "Procedural", []], ["SP80082", "PL-2", "System Security and Privacy Plans", "Procedural", []], ["SP80082", "PL-4", "Rules of Behavior", "Procedural", []], ["SP80082", "PL-4(1)", "Rules of Behavior | Social Media and External Site/Application Usage Restrictions", "Procedural", []], ["SP80082", "PL-7", "Concept of Operations", "Procedural", []], ["SP80082", "PL-8", "Security and Privacy Architectures", "Procedural", []], ["SP80082", "PL-8(1)", "Security and Privacy Architectures | Defense in Depth", "Procedural", []], ["SP80082", "PL-9", "Central Management", "Procedural", []], ["SP80082", "PM-1", "Information Security Program Plan", "Procedural", []], ["SP80082", "PM-10", "Authorization Process", "Procedural", []], ["SP80082", "PM-11", "Mission and Business Process Definition", "Procedural", []], ["SP80082", "PM-12", "Insider Threat Program", "Procedural", []], ["SP80082", "PM-13", "Security and Privacy Workforce", "Procedural", []], ["SP80082", "PM-14", "Testing, Training, and Monitoring", "Procedural", []], ["SP80082", "PM-15", "Security and Privacy Groups and Associations", "Procedural", []], ["SP80082", "PM-16", "Threat Awareness Program", "Procedural", []], ["SP80082", "PM-17", "Protecting Controlled Unclassified Information on External Systems", "Procedural", []], ["SP80082", "PM-18", "Privacy Program Plan", "Procedural", []], ["SP80082", "PM-19", "Privacy Program Leadership Role", "Procedural", []], ["SP80082", "PM-2", "Information Security Program Leadership Role", "Procedural", []], ["SP80082", "PM-20", "Dissemination of Privacy Program Information", "Procedural", []], ["SP80082", "PM-20(1)", "Dissemination of Privacy Program Information | Privacy Policies on Websites, Applications, and Digital Services", "Procedural", []], ["SP80082", "PM-21", "Accounting of Disclosures", "Procedural", []], ["SP80082", "PM-22", "Personally Identifiable Information Quality Management", "Procedural", []], ["SP80082", "PM-23", "Data Governance Body", "Procedural", []], ["SP80082", "PM-24", "Data Integrity Board", "Procedural", []], ["SP80082", "PM-25", "Minimization of Personally Identifiable Information Used in Testing, Training, and Research", "Procedural", []], ["SP80082", "PM-26", "Complaint Management", "Procedural", []], ["SP80082", "PM-27", "Privacy Reporting", "Procedural", []], ["SP80082", "PM-28", "Risk Framing", "Procedural", []], ["SP80082", "PM-29", "Risk Management Program Leadership Roles", "Procedural", []], ["SP80082", "PM-3", "Information Security and Privacy Resources", "Procedural", []], ["SP80082", "PM-30", "Supply Chain Risk Management Strategy", "Procedural", []], ["SP80082", "PM-30(1)", "Supply Chain Risk Management Strategy | Suppliers of Critical or Mission-essential Items", "Procedural", []], ["SP80082", "PM-31", "Continuous Monitoring Strategy", "Procedural", []], ["SP80082", "PM-32", "Purposing", "Procedural", []], ["SP80082", "PM-4", "Plan of Action and Milestones Process", "Procedural", []], ["SP80082", "PM-5", "System Inventory", "Procedural", []], ["SP80082", "PM-6", "Measures of Performance", "Procedural", []], ["SP80082", "PM-7", "Enterprise Architecture", "Procedural", []], ["SP80082", "PM-8", "Critical Infrastructure Plan", "Procedural", []], ["SP80082", "PM-9", "Risk Management Strategy", "Procedural", []], ["SP80082", "PS-1", "Policy and Procedures", "Procedural", []], ["SP80082", "PS-2", "Position Risk Designation", "Procedural", []], ["SP80082", "PS-3", "Personnel Screening", "Procedural", []], ["SP80082", "PS-4", "Personnel Termination", "Procedural", []], ["SP80082", "PS-4(2)", "Personnel Termination | Automated Actions", "Procedural", []], ["SP80082", "PS-5", "Personnel Transfer", "Procedural", []], ["SP80082", "PS-6", "Access Agreements", "Procedural", []], ["SP80082", "PS-7", "External Personnel Security", "Procedural", []], ["SP80082", "PS-8", "Personnel Sanctions", "Procedural", []], ["SP80082", "PS-9", "Position Descriptions", "Procedural", []], ["SP80082", "RA-1", "Policy and Procedures", "Procedural", []], ["SP80082", "RA-2", "Security Categorization", "Procedural", []], ["SP80082", "RA-3", "Risk Assessment", "Procedural", []], ["SP80082", "RA-3(1)", "Risk Assessment | Supply Chain Risk Assessment", "Procedural", []], ["SP80082", "RA-5", "Vulnerability Monitoring and Scanning", "Partial", ["version_disclosed", "benchmark_rule_failed", "identity_unauthenticated", "snmp_info_readable", "dns_zone_transfer", "nfs_exports_listed"]], ["SP80082", "RA-5(11)", "Vulnerability Monitoring and Scanning | Public Disclosure Program", "Partial", ["version_disclosed", "benchmark_rule_failed", "identity_unauthenticated", "snmp_info_readable", "dns_zone_transfer", "nfs_exports_listed"]], ["SP80082", "RA-5(2)", "Vulnerability Monitoring and Scanning | Update Vulnerabilities to Be Scanned", "Partial", ["version_disclosed", "benchmark_rule_failed", "identity_unauthenticated", "snmp_info_readable", "dns_zone_transfer", "nfs_exports_listed"]], ["SP80082", "RA-5(4)", "Vulnerability Monitoring and Scanning | Discoverable Information", "Partial", ["version_disclosed", "benchmark_rule_failed", "identity_unauthenticated", "snmp_info_readable", "dns_zone_transfer", "nfs_exports_listed"]], ["SP80082", "RA-5(5)", "Vulnerability Monitoring and Scanning | Privileged Access", "Partial", ["version_disclosed", "benchmark_rule_failed", "identity_unauthenticated", "snmp_info_readable", "dns_zone_transfer", "nfs_exports_listed"]], ["SP80082", "RA-7", "Risk Response", "Procedural", []], ["SP80082", "RA-9", "Criticality Analysis", "Procedural", []], ["SP80082", "SA-1", "Policy and Procedures", "Procedural", []], ["SP80082", "SA-10", "Developer Configuration Management", "Procedural", []], ["SP80082", "SA-11", "Developer Testing and Evaluation", "Procedural", []], ["SP80082", "SA-15", "Development Process, Standards, and Tools", "Procedural", []], ["SP80082", "SA-15(3)", "Development Process, Standards, and Tools | Criticality Analysis", "Procedural", []], ["SP80082", "SA-16", "Developer-provided Training", "Procedural", []], ["SP80082", "SA-17", "Developer Security and Privacy Architecture and Design", "Procedural", []], ["SP80082", "SA-2", "Allocation of Resources", "Procedural", []], ["SP80082", "SA-21", "Developer Screening", "Procedural", []], ["SP80082", "SA-22", "Unsupported System Components", "Procedural", []], ["SP80082", "SA-3", "System Development Life Cycle", "Procedural", []], ["SP80082", "SA-3(1)", "System Development Life Cycle | Manage Preproduction Environment", "Procedural", []], ["SP80082", "SA-3(3)", "System Development Life Cycle | Technology Refresh", "Procedural", []], ["SP80082", "SA-4", "Acquisition Process", "Procedural", []], ["SP80082", "SA-4(1)", "Acquisition Process | Functional Properties of Controls", "Procedural", []], ["SP80082", "SA-4(10)", "Acquisition Process | Use of Approved PIV Products", "Procedural", []], ["SP80082", "SA-4(12)", "Acquisition Process | Data Ownership", "Procedural", []], ["SP80082", "SA-4(2)", "Acquisition Process | Design and Implementation Information for Controls", "Procedural", []], ["SP80082", "SA-4(5)", "Acquisition Process | System, Component, and Service Configurations", "Procedural", []], ["SP80082", "SA-4(9)", "Acquisition Process | Functions, Ports, Protocols, and Services in Use", "Procedural", []], ["SP80082", "SA-5", "System Documentation", "Procedural", []], ["SP80082", "SA-8", "Security and Privacy Engineering Principles", "Procedural", []], ["SP80082", "SA-9", "External System Services", "Procedural", []], ["SP80082", "SA-9(2)", "External System Services | Identification of Functions, Ports, Protocols, and Services", "Procedural", []], ["SP80082", "SC-1", "Policy and Procedures", "Procedural", []], ["SP80082", "SC-10", "Network Disconnect", "Partial", []], ["SP80082", "SC-12", "Cryptographic Key Establishment and Management", "Partial", ["telnet_enabled", "ftp_cleartext", "cleartext_mgmt_protocol", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_weak_algorithms", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["SP80082", "SC-12(1)", "Cryptographic Key Establishment and Management | Availability", "Partial", ["telnet_enabled", "ftp_cleartext", "cleartext_mgmt_protocol", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_weak_algorithms", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["SP80082", "SC-13", "Cryptographic Protection", "Technical", ["telnet_enabled", "ftp_cleartext", "cleartext_mgmt_protocol", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_weak_algorithms", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["SP80082", "SC-15", "Collaborative Computing Devices and Applications", "Procedural", []], ["SP80082", "SC-17", "Public Key Infrastructure Certificates", "Technical", ["telnet_enabled", "ftp_cleartext", "cleartext_mgmt_protocol", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_weak_algorithms", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["SP80082", "SC-18", "Mobile Code", "Procedural", []], ["SP80082", "SC-2", "Separation of System and User Functionality", "Procedural", []], ["SP80082", "SC-20", "Secure Name/Address Resolution Service (Authoritative Source)", "Partial", []], ["SP80082", "SC-21", "Secure Name/Address Resolution Service (Recursive or Caching Resolver)", "Partial", []], ["SP80082", "SC-22", "Architecture and Provisioning for Name/Address Resolution Service", "Procedural", []], ["SP80082", "SC-23", "Session Authenticity", "Partial", ["telnet_enabled", "ftp_cleartext", "cleartext_mgmt_protocol", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_weak_algorithms", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["SP80082", "SC-24", "Fail in Known State", "Procedural", []], ["SP80082", "SC-28", "Protection of Information at Rest", "Technical", ["os_disk_unencrypted", "cfg_weak_password_storage", "secret_exposed"]], ["SP80082", "SC-28(1)", "Protection of Information at Rest | Cryptographic Protection", "Technical", ["os_disk_unencrypted", "cfg_weak_password_storage", "secret_exposed"]], ["SP80082", "SC-3", "Security Function Isolation", "Procedural", []], ["SP80082", "SC-32", "System Partitioning", "Procedural", []], ["SP80082", "SC-32(1)", "System Partitioning | Separate Physical Domains for Privileged Functions", "Procedural", []], ["SP80082", "SC-39", "Process Isolation", "Partial", []], ["SP80082", "SC-4", "Information in Shared System Resources", "Procedural", []], ["SP80082", "SC-41", "Port and I/O Device Access", "Partial", ["unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed", "dns_open_resolver"]], ["SP80082", "SC-45", "System Time Synchronization", "Technical", ["ntp_unsynchronized", "os_time_not_synced", "cfg_no_time_source"]], ["SP80082", "SC-45(1)", "System Time Synchronization | Synchronization with Authoritative Time Source", "Technical", ["ntp_unsynchronized", "os_time_not_synced", "cfg_no_time_source"]], ["SP80082", "SC-47", "Alternate Communications Paths", "Procedural", []], ["SP80082", "SC-5", "Denial-of-service Protection", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services"]], ["SP80082", "SC-51", "Hardware-based Protection", "Procedural", []], ["SP80082", "SC-7", "Boundary Protection", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed"]], ["SP80082", "SC-7(18)", "Boundary Protection | Fail Secure", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed"]], ["SP80082", "SC-7(21)", "Boundary Protection | Isolation of System Components", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed"]], ["SP80082", "SC-7(28)", "Boundary Protection | Connections to Public Networks", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed"]], ["SP80082", "SC-7(29)", "Boundary Protection | Separate Subnets to Isolate Functions", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed"]], ["SP80082", "SC-7(3)", "Boundary Protection | Access Points", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed"]], ["SP80082", "SC-7(4)", "Boundary Protection | External Telecommunications Services", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed"]], ["SP80082", "SC-7(5)", "Boundary Protection | Deny by Default \u2014 Allow by Exception", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed"]], ["SP80082", "SC-7(7)", "Boundary Protection | Split Tunneling for Remote Devices", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed"]], ["SP80082", "SC-7(8)", "Boundary Protection | Route Traffic to Authenticated Proxy Servers", "Partial", ["safety_system_reachable", "bacnet_bbmd_exposed", "cloud_metadata_v1", "cloud_credentials_exposed", "dns_open_resolver", "unneeded_services", "service_not_in_product_profile", "protocol_nonstandard_port", "debug_service_exposed", "telnet_enabled", "ftp_cleartext", "tftp_readable", "smb1_enabled", "api_docs_exposed", "graphql_introspection", "source_control_exposed", "ipmi_exposed"]], ["SP80082", "SC-8", "Transmission Confidentiality and Integrity", "Technical", ["telnet_enabled", "ftp_cleartext", "cleartext_mgmt_protocol", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_weak_algorithms", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["SP80082", "SC-8(1)", "Transmission Confidentiality and Integrity | Cryptographic Protection", "Technical", ["telnet_enabled", "ftp_cleartext", "cleartext_mgmt_protocol", "http_cleartext_mgmt", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext", "opcua_security_none", "opcua_deprecated_policy", "cip_cleartext_alongside_security", "tls_legacy_version", "tls_weak_key", "tls_weak_signature", "tls_cert_expired", "tls_cert_self_signed", "ssh_weak_algorithms", "ssh_protocol_v1", "cfg_cleartext_service", "smb_signing_not_required", "wifi_open_or_wep"]], ["SP80082", "SI-1", "Policy and Procedures", "Procedural", []], ["SP80082", "SI-10", "Information Input Validation", "Partial", []], ["SP80082", "SI-11", "Error Handling", "Partial", ["version_disclosed", "identity_unauthenticated", "snmp_info_readable", "dns_zone_transfer", "nfs_exports_listed"]], ["SP80082", "SI-12", "Information Management and Retention", "Procedural", []], ["SP80082", "SI-13", "Predictable Failure Prevention", "Procedural", []], ["SP80082", "SI-16", "Memory Protection", "Partial", []], ["SP80082", "SI-17", "Fail-safe Procedures", "Procedural", []], ["SP80082", "SI-2", "Flaw Remediation", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["SP80082", "SI-2(2)", "Flaw Remediation | Automated Flaw Remediation Status", "Partial", ["version_disclosed", "benchmark_rule_failed"]], ["SP80082", "SI-22", "Information Diversity", "Procedural", []], ["SP80082", "SI-3", "Malicious Code Protection", "Technical", ["os_malware_protection_off"]], ["SP80082", "SI-4", "System Monitoring", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80082", "SI-4(10)", "System Monitoring | Visibility of Encrypted Communications", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80082", "SI-4(12)", "System Monitoring | Automated Organization-generated Alerts", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80082", "SI-4(14)", "System Monitoring | Wireless Intrusion Detection", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80082", "SI-4(2)", "System Monitoring | Automated Tools and Mechanisms for Real-time Analysis", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80082", "SI-4(20)", "System Monitoring | Privileged Users", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80082", "SI-4(22)", "System Monitoring | Unauthorized Network Services", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80082", "SI-4(4)", "System Monitoring | Inbound and Outbound Communications Traffic", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80082", "SI-4(5)", "System Monitoring | System-generated Alerts", "Partial", ["os_audit_disabled", "cfg_no_logging", "device_logs_unauthenticated"]], ["SP80082", "SI-5", "Security Alerts, Advisories, and Directives", "Procedural", []], ["SP80082", "SI-5(1)", "Security Alerts, Advisories, and Directives | Automated Alerts and Advisories", "Procedural", []], ["SP80082", "SI-6", "Security and Privacy Function Verification", "Procedural", []], ["SP80082", "SI-7", "Software, Firmware, and Information Integrity", "Partial", ["drift_identity_changed", "cfg_firmware_download_path", "cfg_controller_unprotected", "cfg_cip_object_access", "os_secure_boot_off"]], ["SP80082", "SI-7(1)", "Software, Firmware, and Information Integrity | Integrity Checks", "Partial", ["drift_identity_changed", "cfg_firmware_download_path", "cfg_controller_unprotected", "cfg_cip_object_access", "os_secure_boot_off"]], ["SP80082", "SI-7(15)", "Software, Firmware, and Information Integrity | Code Authentication", "Partial", ["drift_identity_changed", "cfg_firmware_download_path", "cfg_controller_unprotected", "cfg_cip_object_access", "os_secure_boot_off"]], ["SP80082", "SI-7(2)", "Software, Firmware, and Information Integrity | Automated Notifications of Integrity Violations", "Partial", ["drift_identity_changed", "cfg_firmware_download_path", "cfg_controller_unprotected", "cfg_cip_object_access", "os_secure_boot_off"]], ["SP80082", "SI-7(5)", "Software, Firmware, and Information Integrity | Automated Response to Integrity Violations", "Partial", ["drift_identity_changed", "cfg_firmware_download_path", "cfg_controller_unprotected", "cfg_cip_object_access", "os_secure_boot_off"]], ["SP80082", "SI-7(7)", "Software, Firmware, and Information Integrity | Integration of Detection and Response", "Partial", ["drift_identity_changed", "cfg_firmware_download_path", "cfg_controller_unprotected", "cfg_cip_object_access", "os_secure_boot_off"]], ["SP80082", "SI-8", "Spam Protection", "Procedural", []], ["SP80082", "SI-8(2)", "Spam Protection | Automatic Updates", "Procedural", []], ["SP80082", "SR-1", "Policy and Procedures", "Procedural", []], ["SP80082", "SR-10", "Inspection of Systems or Components", "Procedural", []], ["SP80082", "SR-11", "Component Authenticity", "Partial", ["drift_identity_changed", "cfg_firmware_download_path", "cfg_controller_unprotected", "cfg_cip_object_access", "os_secure_boot_off"]], ["SP80082", "SR-11(1)", "Component Authenticity | Anti-counterfeit Training", "Partial", ["drift_identity_changed", "cfg_firmware_download_path", "cfg_controller_unprotected", "cfg_cip_object_access", "os_secure_boot_off"]], ["SP80082", "SR-11(2)", "Component Authenticity | Configuration Control for Component Service and Repair", "Partial", ["drift_identity_changed", "cfg_firmware_download_path", "cfg_controller_unprotected", "cfg_cip_object_access", "os_secure_boot_off"]], ["SP80082", "SR-12", "Component Disposal", "Procedural", []], ["SP80082", "SR-2", "Supply Chain Risk Management Plan", "Procedural", []], ["SP80082", "SR-2(1)", "Supply Chain Risk Management Plan | Establish SCRM Team", "Procedural", []], ["SP80082", "SR-3", "Supply Chain Controls and Processes", "Procedural", []], ["SP80082", "SR-3(1)", "Supply Chain Controls and Processes | Diverse Supply Base", "Procedural", []], ["SP80082", "SR-5", "Acquisition Strategies, Tools, and Methods", "Procedural", []], ["SP80082", "SR-5(1)", "Acquisition Strategies, Tools, and Methods | Adequate Supply", "Procedural", []], ["SP80082", "SR-6", "Supplier Assessments and Reviews", "Procedural", []], ["SP80082", "SR-8", "Notification Agreements", "Procedural", []], ["SP80082", "SR-9", "Tamper Resistance and Detection", "Procedural", []], ["SP80082", "SR-9(1)", "Tamper Resistance and Detection | Multiple Stages of System Development Life Cycle", "Procedural", []], ["SP80082", "F.7 AC family", "Tailoring considerations for the Access Control family", "Procedural", []], ["SP80082", "F.7 AU family", "Tailoring considerations for the Audit family", "Procedural", []], ["SP80082", "F.7 CA family", "Tailoring considerations for the Security Assessment and Authorization family", "Procedural", []], ["SP80082", "F.7 CM family", "Tailoring considerations for the Configuration Management family", "Procedural", []], ["SP80082", "F.7 CP family", "Tailoring considerations for the Contingency Planning family", "Procedural", []], ["SP80082", "F.7 IA family", "Tailoring considerations for the Identification and Authentication family", "Procedural", []], ["SP80082", "F.7 IR family", "Tailoring considerations for the Incident Response family", "Procedural", []], ["SP80082", "F.7 MA family", "Tailoring considerations for the Maintenance family", "Procedural", []], ["SP80082", "F.7 PE family", "Tailoring considerations for the Physical and Environmental Protection family", "Procedural", []], ["SP80082", "F.7 PM family", "Characteristics of the Organization-Wide Information Security Program Management Control Family", "Procedural", []], ["SP80082", "F.7 PS family", "Tailoring considerations for the Personnel Security family", "Procedural", []], ["SP80082", "F.7 RA family", "Family considerations for the Risk Assessment family", "Procedural", []], ["SP80082", "F.7 SA family", "Tailoring considerations for the System and Services Acquisition family", "Procedural", []], ["SP80082", "F.7 SC family", "Tailoring considerations for the System and Communications Protection family", "Procedural", []], ["SP80082", "F.7 SI family", "Tailoring considerations for the System and Information Integrity family", "Procedural", []]]''')
+
+
 
 def product_matches(text="", ports=None, vendor_hint=""):
     """Return likely products for an identity string and/or open-port set (best first).
@@ -13962,6 +13991,8 @@ def _s7_szl_parse(resp):
     return szl_id, idx, rlen, recs
 
 
+S7_OP_STATE = {0: "not stated", 1: "STOP (update)", 2: "STOP (memory reset)", 3: "STOP (self initialization)", 4: "STOP", 5: "STARTUP (cold restart)",
+               6: "STARTUP (warm restart)", 7: "STARTUP (hot restart)", 8: "RUN", 9: "RUN (redundant)", 0xA: "HOLD", 0xD: "DEFECT"}
 S7_COMPONENT_NAMES = {1: "Automation system name", 2: "Module name", 3: "Plant identification", 4: "Copyright",
                       5: "Serial number", 7: "Module type name", 8: "Memory card serial number",
                       9: "Manufacturer and profile", 10: "OEM ID", 11: "Location designation"}
@@ -13972,11 +14003,12 @@ S7_MODE_SWITCH = {1: "RUN", 2: "RUN-P", 3: "STOP", 4: "MRES", 0: "undefined or n
 class S7commModule(BaseModule):
     name = "s7comm"
     category = ModuleCategory.ICS_OT_PROTOCOL
-    description = "Siemens S7comm: COTP connect, setup communication, read SZL 0x0011 (identification), 0x001C (component identification), 0x0232/4 (protection level)"
+    description = ("Siemens S7comm: COTP connect, setup communication, read SZL 0x0011 (identification), 0x001C (component identification), "
+                   "0x0232/4 (protection level and mode switch), 0x0424 (operating state)")
     default_ports = [102]
     protocol_label = "Siemens S7comm"
     asset_kind = "plc"
-    read_only_note = "Sends COTP connect, S7 setup communication and three SZL reads (0x0011, 0x001C, 0x0232 index 4). Never sends write, download, PLC stop/start, or block functions."
+    read_only_note = "Sends COTP connect, S7 setup communication and four SZL reads (0x0011, 0x001C, 0x0232 index 4, 0x0424). Never sends write, download, PLC stop/start, or block functions."
 
     @classmethod
     def identify(cls, host, port, timeout=3):
@@ -14102,6 +14134,17 @@ class S7commModule(BaseModule):
                         if bart == 2:
                             self._record("S7 mode switch in RUN-P", host, "The mode switch allows program changes while running (RUN-P).",
                                          "info", port=port, protocol=self.protocol_label)
+                    # SZL 0x0424: current operating mode transition. Record: ereig(2) ae(1) bzu-id(1) ...; bzu-id bits 0-3 = current
+                    # (requested) mode, bits 4-7 = previous mode (layout per the Wireshark S7comm dissector, packet-s7comm_szl_ids.c)
+                    self._pace()
+                    sess.send(_s7_szl_request(0x0424, 0x0000, 5))
+                    p = _s7_szl_parse(sess.read_tpkt())
+                    if p and p[3] and len(p[3][0]) >= 4:
+                        bzu = p[3][0][3]
+                        state, prev = S7_OP_STATE.get(bzu & 0x0F, f"unknown ({bzu & 0x0F})"), S7_OP_STATE.get(bzu >> 4, f"unknown ({bzu >> 4})")
+                        self._record(f"S7 operating state (SZL 0x0424, port {port})", host, f"Operating state: {state}\nPrevious state: {prev}\n"
+                                     f"Last transition event: 0x{struct.unpack('>H', p[3][0][:2])[0]:04X}", "success", port=port, protocol=self.protocol_label)
+                        ident["operating_state"] = state
                     if ident:
                         self._identity(host, "S7comm SZL", **ident)
                     self._finding("cleartext_mgmt_protocol", host, "S7comm on TCP 102 carries engineering traffic without encryption.",
@@ -14662,10 +14705,14 @@ def _ua_read_message(sess):
 class OPCUAModule(BaseModule):
     name = "opc_ua"
     category = ModuleCategory.ICS_OT_PROTOCOL
-    description = "OPC UA (opc.tcp): Hello, SecurityPolicy None secure channel, GetEndpoints (security modes, policies, user token types, server certificate), CloseSecureChannel"
+    description = ("OPC UA (opc.tcp): Hello, SecurityPolicy None secure channel, GetEndpoints (security modes, policies, user token types, server certificate); "
+                   "standard profile: anonymous session (only where offered) and Read of the Server object's configuration (build info, state, auditing, "
+                   "diagnostics, server profiles, redundancy, namespaces)")
     default_ports = [4840, 4843, 48010, 49320, 53530, 62541]
     protocol_label = "OPC UA"
-    read_only_note = "Sends Hello, OpenSecureChannel (SecurityPolicy None), GetEndpoints and CloseSecureChannel. Never creates a session, browses, reads values, writes or calls methods."
+    read_only_note = ("Sends Hello, OpenSecureChannel (SecurityPolicy None), GetEndpoints and CloseSecureChannel. Standard profile only, and only when the server "
+                      "offers the Anonymous token on a None endpoint: CreateSession, ActivateSession (anonymous), one Read of Server object attributes, CloseSession. "
+                      "Never logs in with credentials, browses the address space, reads process values, writes or calls methods.")
 
     @classmethod
     def identify(cls, host, port, timeout=3):
@@ -14722,12 +14769,19 @@ class OPCUAModule(BaseModule):
         r.u32()
         channel, token = r.u32(), r.u32()
         gep = _ua_nodeid(428) + _ua_req_header(2) + _ua_str(url) + struct.pack("<ii", -1, -1)
+        self._ua_seq = 2   # sequence numbers must increase by one per message on the channel
         msg = struct.pack("<IIII", channel, token, 2, 2) + gep
         self._pace()
         sess.send(b"MSGF" + struct.pack("<I", 8 + len(msg)) + msg)
         typ, body = _ua_read_message(sess)
-        clo = struct.pack("<IIII", channel, token, 3, 3) + _ua_nodeid(452) + _ua_req_header(3)
-        sess.send(b"CLOF" + struct.pack("<I", 8 + len(clo)) + clo)
+        try:
+            self._parse_endpoints(host, port, sess, url, channel, token, typ, body)
+        finally:
+            self._ua_seq += 1
+            clo = struct.pack("<IIII", channel, token, self._ua_seq, self._ua_seq) + _ua_nodeid(452) + _ua_req_header(self._ua_seq)
+            sess.send(b"CLOF" + struct.pack("<I", 8 + len(clo)) + clo)
+
+    def _parse_endpoints(self, host, port, sess, url, channel, token, typ, body):
         if typ != "MSG":
             self._record(f"OPC UA GetEndpoints (port {port})", host, "No GetEndpoints response", "info", port=port, protocol=self.protocol_label)
             return
@@ -14752,13 +14806,16 @@ class OPCUAModule(BaseModule):
             tokens = []
             for _t in range(max(0, r.i32())):
                 pid, ttype = r.string(), r.u32()
+                if ttype == 0 and (mode == 1 or policy == "None"):
+                    app["_anon_policy"] = app.get("_anon_policy") or pid or "anonymous"
                 r.string()
                 r.string()
                 tpol = (r.string() or "").replace(UA_POLICY, "")
                 tokens.append(UA_TOKENS.get(ttype, str(ttype)) + (f" ({tpol})" if tpol else ""))
             r.string()
             level = r.u8()
-            app = {"application_name": app_name, "application_uri": app_uri, "product_uri": prod_uri, "type": UA_APP_TYPES.get(app_type, app_type)}
+            app = {"application_name": app_name, "application_uri": app_uri, "product_uri": prod_uri, "type": UA_APP_TYPES.get(app_type, app_type),
+                   "_anon_policy": app.get("_anon_policy")}
             cert_der = cert_der or cert
             lines.append(f"Endpoint {i + 1}: {ep_url}\n  Security mode: {UA_MODES.get(mode, mode)} | Policy: {policy} | Security level: {level}\n  User tokens: {', '.join(tokens) or '(none)'}")
             if mode == 1 or policy == "None":
@@ -14778,6 +14835,12 @@ class OPCUAModule(BaseModule):
             self._finding("opcua_deprecated_policy", host, "Deprecated policies offered: " + ", ".join(dict.fromkeys(deprecated)), rec.check, port, rec)
         if anon:
             self._finding("opcua_anonymous_token", host, "Anonymous user token offered on: " + ", ".join(dict.fromkeys(anon)), rec.check, port, rec)
+        if self.config.profile == "standard" and app.get("_anon_policy"):
+            try:
+                self._server_config(host, port, sess, url, channel, token, app["_anon_policy"])
+            except ValueError:
+                self._record(f"OPC UA server configuration (port {port})", host, "Session reply ended early or could not be decoded", "info", port=port,
+                             protocol=self.protocol_label)
         if cert_der:
             c = cert_details(cert_der)
             if c:
@@ -14788,6 +14851,161 @@ class OPCUAModule(BaseModule):
                     self._finding("tls_weak_key", host, f"Application certificate RSA key {c['key_bits']} bits.", cr.check, port, cr)
                 if re.search(r"sha1With|md5With", c.get("signature", "")):
                     self._finding("tls_weak_signature", host, f"Application certificate signed with {c.get('signature')}.", cr.check, port, cr)
+
+
+    # Server object nodes (namespace 0, OPC UA Part 5 / NodeIds.csv): read with AttributeId 13 (Value)
+    UA_SERVER_NODES = [(2261, "Product name"), (2263, "Manufacturer"), (2264, "Software version"), (2265, "Build number"), (2266, "Build date"),
+                       (2259, "Server state"), (2257, "Start time"), (2267, "Service level"), (2994, "Auditing"), (2294, "Diagnostics enabled"),
+                       (3709, "Redundancy support"), (2269, "Server profiles"), (2255, "Namespaces")]
+    UA_STATES = {0: "Running", 1: "Failed", 2: "NoConfiguration", 3: "Suspended", 4: "Shutdown", 5: "Test", 6: "CommunicationFault", 7: "Unknown"}
+    UA_REDUNDANCY = {0: "None", 1: "Cold", 2: "Warm", 3: "Hot", 4: "Transparent", 5: "HotAndMirrored"}
+
+    def _ua_call(self, sess, channel, token, _seq, body):
+        self._ua_seq += 1
+        seq = self._ua_seq
+        msg = struct.pack("<IIII", channel, token, seq, seq) + body
+        sess.send(b"MSGF" + struct.pack("<I", 8 + len(msg)) + msg)
+        typ, resp = _ua_read_message(sess)
+        if typ != "MSG":
+            raise ValueError("no MSG reply")
+        r = _UaReader(resp)
+        r.nodeid()
+        return r, r.response_header()
+
+    @staticmethod
+    def _ua_hdr(auth, handle):
+        return auth + struct.pack("<qIIiI", _ua_now(), handle, 0, -1, 10000) + b"\x00\x00\x00"
+
+    def _server_config(self, host, port, sess, url, channel, token, anon_policy):
+        """Anonymous session (only offered-anonymous servers) and one Read of Server object attributes; then CloseSession."""
+        client = _ua_str("urn:readonlyenum:client") + _ua_str("urn:readonlyenum") + b"\x02" + _ua_str("ReadOnlyEnum") + struct.pack("<I", 1) + \
+            _ua_str(None) + _ua_str(None) + struct.pack("<i", -1)
+        cs = (_ua_nodeid(461) + _ua_req_header(4) + client + _ua_str(None) + _ua_str(url) + _ua_str("ReadOnlyEnum audit (read only)") +
+              _ua_str(os.urandom(32)) + _ua_str(None) + struct.pack("<dI", 60000.0, 4 * 1024 * 1024))
+        self._pace()
+        r, st = self._ua_call(sess, channel, token, 4, cs)
+        if st != 0:
+            self._record(f"OPC UA server configuration (port {port})", host, f"CreateSession refused: 0x{st:08X}", "info", port=port, protocol=self.protocol_label)
+            return
+        r.nodeid()
+        a0 = r.p
+        r.nodeid()
+        auth = r.d[a0:r.p]
+        act = (_ua_nodeid(467) + self._ua_hdr(auth, 5) + _ua_str(None) + _ua_str(None) + struct.pack("<ii", -1, -1) +
+               _ua_nodeid(321) + b"\x01" + struct.pack("<i", len(_ua_str(anon_policy))) + _ua_str(anon_policy) + _ua_str(None) + _ua_str(None))
+        self._pace()
+        r, st = self._ua_call(sess, channel, token, 5, act)
+        if st != 0:
+            self._record(f"OPC UA server configuration (port {port})", host, f"Anonymous ActivateSession refused: 0x{st:08X}", "info", port=port,
+                         protocol=self.protocol_label)
+            return
+        nodes = b"".join(_ua_nodeid(n) + struct.pack("<I", 13) + _ua_str(None) + struct.pack("<H", 0) + _ua_str(None) for n, _l in self.UA_SERVER_NODES)
+        rd = _ua_nodeid(631) + self._ua_hdr(auth, 6) + struct.pack("<dI", 0.0, 3) + struct.pack("<i", len(self.UA_SERVER_NODES)) + nodes
+        self._pace()
+        r, st = self._ua_call(sess, channel, token, 6, rd)
+        values = {}
+        if st == 0:
+            try:
+                for (nid, label), _i in zip(self.UA_SERVER_NODES, range(max(0, r.i32()))):
+                    values[label] = _ua_datavalue(r)
+            except ValueError as e:
+                values["(decoding stopped)"] = str(e)
+        cl = _ua_nodeid(473) + self._ua_hdr(auth, 7) + b"\x01"
+        try:
+            self._ua_call(sess, channel, token, 7, cl)
+        except ValueError:
+            pass
+        if not values:
+            return
+        if isinstance(values.get("Server state"), int):
+            values["Server state"] = self.UA_STATES.get(values["Server state"], values["Server state"])
+        if isinstance(values.get("Redundancy support"), int):
+            values["Redundancy support"] = self.UA_REDUNDANCY.get(values["Redundancy support"], values["Redundancy support"])
+        rec = self._record(f"OPC UA server configuration (port {port})", host,
+                           "Read through an anonymous session (the server offers the Anonymous token):\n" +
+                           "\n".join(f"{k}: {v}" for k, v in values.items()), "success", port=port, protocol=self.protocol_label)
+        self._identity(host, "OPC UA Read", product=values.get("Product name"), vendor=values.get("Manufacturer"), version=values.get("Software version"))
+        if values.get("Auditing") is False:
+            self._finding("cfg_no_logging", host, "OPC UA Server.Auditing is false: the server does not generate audit events.", rec.check, port, rec)
+
+
+def _ua_variant(r):
+    enc = r.u8()
+    t, is_arr = enc & 0x3F, bool(enc & 0x80)
+    def one():
+        if t == 0:
+            return None
+        if t == 1:
+            return bool(r.u8())
+        if t in (2, 3):
+            return r.u8()
+        if t in (4, 5):
+            return r.u16()
+        if t == 6:
+            return r.i32()
+        if t == 7:
+            return r.u32()
+        if t in (8, 9):
+            return r.i64()
+        if t == 10:
+            return round(struct.unpack("<f", r.take(4))[0], 4)
+        if t == 11:
+            return round(struct.unpack("<d", r.take(8))[0], 4)
+        if t == 12:
+            return r.string()
+        if t == 13:
+            v = r.i64()
+            try:
+                return (datetime.datetime(1601, 1, 1) + datetime.timedelta(microseconds=v // 10)).isoformat(timespec="seconds") + "Z"
+            except (OverflowError, ValueError):
+                return str(v)
+        if t == 15:
+            return r.bstr()
+        if t == 14:
+            return r.take(16).hex()
+        if t in (16,):
+            return r.bstr()
+        if t == 17:
+            return str(r.nodeid())
+        if t == 19:
+            return f"status 0x{r.u32():08X}"
+        if t == 20:
+            r.u16()
+            return r.string()
+        if t == 21:
+            return r.ltext()
+        if t == 22:
+            r.ext_object()
+            return "(structure)"
+        raise ValueError(f"variant type {t} not decoded")
+    if is_arr:
+        n = r.i32()
+        vals = [one() for _ in range(max(0, n))]
+        if enc & 0x40:
+            for _ in range(max(0, r.i32())):
+                r.i32()
+        return vals
+    return one()
+
+
+def _ua_datavalue(r):
+    mask = r.u8()
+    val = None
+    if mask & 0x01:
+        val = _ua_variant(r)
+    if mask & 0x02:
+        st = r.u32()
+        if val is None:
+            val = "(no value)" if st == 0 else f"status 0x{st:08X}"
+    if mask & 0x04:
+        r.i64()
+    if mask & 0x08:
+        r.i64()
+    if mask & 0x10:
+        r.u16()
+    if mask & 0x20:
+        r.u16()
+    return "(no value)" if val is None else val
 
 
 # ── OPC DA / DCE-RPC endpoint mapper ──────────────────────────────────────────
@@ -14894,7 +15112,26 @@ class OPCDAModule(BaseModule):
 
 BACNET_PROPS = [(77, "object_name"), (121, "vendor_name"), (120, "vendor_id"), (70, "model_name"), (44, "firmware_revision"),
                 (12, "application_software_version"), (28, "description"), (58, "location"), (139, "protocol_revision"),
-                (372, "serial_number")]
+                (372, "serial_number"),
+                # configuration properties of the Device object (ANSI/ASHRAE 135)
+                (112, "system_status"), (98, "protocol_version"), (155, "database_revision"), (62, "max_apdu_length_accepted"),
+                (107, "segmentation_supported"), (153, "backup_failure_timeout"), (97, "protocol_services_supported")]
+BACNET_SYSTEM_STATUS = {0: "operational", 1: "operational-read-only", 2: "download-required", 3: "download-in-progress", 4: "non-operational",
+                        5: "backup-in-progress"}
+# BACnetServicesSupported bit positions for services that change a device (ANSI/ASHRAE 135, clause 21)
+BACNET_CHANGE_SERVICES = {7: "atomicWriteFile", 8: "addListElement", 9: "removeListElement", 10: "createObject", 11: "deleteObject",
+                          15: "writeProperty", 16: "writePropertyMultiple", 17: "deviceCommunicationControl", 20: "reinitializeDevice",
+                          32: "timeSynchronization", 36: "utcTimeSynchronization", 40: "writeGroup"}
+
+
+def _bac_services(hexval):
+    """Decode a BACnetServicesSupported bit string (first octet = unused bits, then bits MSB first)."""
+    try:
+        raw = bytes.fromhex(str(hexval).replace(" ", ""))
+    except ValueError:
+        return []
+    bits = raw[1:]
+    return [name for pos, name in sorted(BACNET_CHANGE_SERVICES.items()) if pos // 8 < len(bits) and bits[pos // 8] & (0x80 >> (pos % 8))]
 BACNET_DEVICE_WILDCARD = (8 << 22) | 0x3FFFFF
 
 
@@ -14978,7 +15215,8 @@ def _bac_read_property(objid, prop, invoke, dnet=None, dadr=b""):
 class BACnetModule(BaseModule):
     name = "bacnet"
     category = ModuleCategory.ICS_OT_PROTOCOL
-    description = "BACnet/IP: Who-Is, ReadProperty of the Device object (name, vendor, model, firmware, location), BBMD Read-BDT and Read-FDT"
+    description = ("BACnet/IP: Who-Is, ReadProperty of the Device object (identity, location, system status, protocol revision, database revision, "
+                   "services supported), BBMD Read-BDT and Read-FDT")
     default_ports = [47808]
     transport = "udp"
     protocol_label = "BACnet/IP"
@@ -15040,6 +15278,11 @@ class BACnetModule(BaseModule):
                 self._record(f"BACnet/IP (UDP {port})", host, "No BACnet reply", "skipped", port=port)
                 continue
             self.ctx.note_service(self._host(host), port, self.protocol_label, "identified", "udp", self.name)
+            if isinstance(props.get("system_status"), int):
+                props["system_status"] = BACNET_SYSTEM_STATUS.get(props["system_status"], props["system_status"])
+            if "protocol_services_supported" in props:
+                chg = _bac_services(props["protocol_services_supported"])
+                props["protocol_services_supported"] = f"{props['protocol_services_supported']} (services that change the device: {', '.join(chg) or 'none'})"
             lines += [f"{k.replace('_', ' ').title()}: {v}" for k, v in props.items()]
             r = self._record(f"BACnet Device object (UDP {port})", host, "\n".join(lines), "success", port=port, protocol=self.protocol_label)
             self._identity(host, "BACnet ReadProperty", vendor=props.get("vendor_name"), model=props.get("model_name"),
@@ -15744,11 +15987,11 @@ def hart_cmd0(data):
 class HARTIPModule(BaseModule):
     name = "hart_ip"
     category = ModuleCategory.ICS_OT_PROTOCOL
-    description = "HART-IP: Session Initiate, Command 0 (identity), 13 (tag, descriptor, date), 20 (long tag), 48 (additional status), Session Close"
+    description = "HART-IP: Session Initiate, Command 0 (identity), 13 (tag, descriptor, date), 15 (range, damping, write protect), 20 (long tag), 48 (additional status), Session Close"
     default_ports = [5094]
     protocol_label = "HART-IP"
     asset_kind = "field_device"
-    read_only_note = "Sends Session Initiate, HART Commands 0, 13, 20 and 48, and Session Close. Never sends write, device-specific or calibration commands."
+    read_only_note = "Sends Session Initiate, HART Commands 0, 13, 15, 20 and 48, and Session Close. Never sends write, device-specific or calibration commands."
 
     @classmethod
     def identify(cls, host, port, timeout=3):
@@ -15766,7 +16009,7 @@ class HARTIPModule(BaseModule):
         if not info:
             return None
         addr = info.pop("_long_address")
-        for cmd in (13, 20, 48):
+        for cmd in (13, 15, 20, 48):
             self._pace()
             rc = c.command(cmd, addr)
             if not rc or rc[1] not in (0, 8):
@@ -15776,6 +16019,12 @@ class HARTIPModule(BaseModule):
                 info["tag"] = _packed_ascii(d[0:6])
                 info["descriptor"] = _packed_ascii(d[6:18])
                 info["date"] = f"{d[18]:02d}/{d[19]:02d}/{1900 + d[20]}"
+            elif cmd == 15 and len(d) >= 16:
+                # Universal Command 15: [0] PV alarm selection, [1] transfer function, [2] range units, [3:7] URV, [7:11] LRV, [11:15] damping (floats),
+                # [15] write-protect code (0 = not write protected, 1 = write protected, 250 = not used)
+                urv, lrv, damp = struct.unpack(">fff", d[3:15])
+                info["upper_range_value"], info["lower_range_value"], info["damping_s"] = round(urv, 4), round(lrv, 4), round(damp, 3)
+                info["write_protect"] = {0: "Not write protected", 1: "Write protected", 250: "Not used"}.get(d[15], str(d[15]))
             elif cmd == 20 and d:
                 info["long_tag"] = d[:32].decode("latin-1").strip("\x00 ")
             elif cmd == 48:
@@ -15800,6 +16049,9 @@ class HARTIPModule(BaseModule):
                                  "success", port=port, protocol=self.protocol_label)
                 self._identity(host, "HART Command 0", **{k: v for k, v in info.items() if k != "additional_status"})
                 self._finding("ics_protocol_unauthenticated", host, "A HART-IP session was opened and device commands answered with no authentication.", r.check, port, r)
+                if info.get("write_protect") == "Not write protected":
+                    self._finding("cfg_writable_parameters", host, "HART Command 15 reports the device is not write protected: any HART master on this path "
+                                  "can change its configuration (range, damping, tag).", r.check, port, r)
             finally:
                 c.close()
 
@@ -15809,7 +16061,7 @@ class WirelessHARTModule(HARTIPModule):
     description = "WirelessHART gateways over HART-IP: gateway identity, Command 74 (I/O system capabilities), Command 84 (sub-device identity summary)"
     protocol_label = "HART-IP"
     asset_kind = "gateway"
-    read_only_note = "HART-IP Session Initiate, Commands 0, 13, 20, 48, 74 and 84, Session Close. Never sends write or network-management commands."
+    read_only_note = "HART-IP Session Initiate, Commands 0, 13, 15, 20, 48, 74 and 84, Session Close. Never sends write or network-management commands."
 
     def run(self, host, ports=None):
         for port in ports or self.default_ports:
@@ -15853,8 +16105,26 @@ class WirelessHARTModule(HARTIPModule):
 
 # ── Omron FINS ────────────────────────────────────────────────────────────────
 
-def _fins_frame(da1=0, sa1=0x63, sid=0x01):
-    return bytes([0x80, 0x00, 0x02, 0x00, da1, 0x00, 0x00, sa1, 0x00, sid]) + b"\x05\x01\x00"
+def _fins_frame(da1=0, sa1=0x63, sid=0x01, cmd=b"\x05\x01\x00"):
+    return bytes([0x80, 0x00, 0x02, 0x00, da1, 0x00, 0x00, sa1, 0x00, sid]) + cmd
+
+
+FINS_STATUS_READ = b"\x06\x01"   # CONTROLLER STATUS READ (Omron FINS Commands Reference): read only
+FINS_RUN_STATUS = {0x00: "Stop (program not executing)", 0x01: "Run (program executing)", 0x80: "Standby"}
+FINS_MODE = {0x00: "PROGRAM", 0x02: "MONITOR", 0x04: "RUN"}
+
+
+def _fins_status_parse(fr):
+    """Parse a Controller Status Read (06 01) response: status, mode, fatal and non-fatal error flags."""
+    if not fr or len(fr) < 16 or fr[10:12] != FINS_STATUS_READ or fr[0] & 0x40 == 0:
+        return None
+    d = fr[14:]
+    out = {"end_code": f"0x{struct.unpack('>H', fr[12:14])[0]:04X}"}
+    if len(d) >= 2:
+        out.update(run_status=FINS_RUN_STATUS.get(d[0], f"0x{d[0]:02X}"), mode=FINS_MODE.get(d[1], f"0x{d[1]:02X}"))
+    if len(d) >= 6:
+        out.update(fatal_error_flags=f"0x{struct.unpack('>H', d[2:4])[0]:04X}", non_fatal_error_flags=f"0x{struct.unpack('>H', d[4:6])[0]:04X}")
+    return out
 
 
 def _fins_parse(fr):
@@ -15870,11 +16140,12 @@ def _fins_parse(fr):
 class FINSModule(BaseModule):
     name = "fins"
     category = ModuleCategory.ICS_OT_PROTOCOL
-    description = "Omron FINS: Controller Data Read (05 01) over UDP and FINS/TCP (node address handshake first)"
+    description = "Omron FINS: Controller Data Read (05 01) and Controller Status Read (06 01) over UDP and FINS/TCP (node address handshake first)"
     default_ports = [9600]
     protocol_label = "Omron FINS"
     asset_kind = "plc"
-    read_only_note = "Sends FINS command 05 01 (Controller Data Read) and, over TCP, the FINS node address request. Never sends memory area write (01 02), run/stop (04 01/04 02), or file commands."
+    read_only_note = ("Sends FINS commands 05 01 (Controller Data Read) and 06 01 (Controller Status Read) and, over TCP, the FINS node address request. "
+                      "Never sends memory area write (01 02), run/stop (04 01/04 02), or file commands.")
 
     @classmethod
     def identify(cls, host, port, timeout=3):
@@ -15889,6 +16160,10 @@ class FINSModule(BaseModule):
         for port in ports or self.default_ports:
             info = _fins_parse(self._udp(host, port, _fins_frame()))
             transport = "udp"
+            status = None
+            if info:
+                self._pace()
+                status = _fins_status_parse(self._udp(host, port, _fins_frame(sid=0x02, cmd=FINS_STATUS_READ)))
             if not info:
                 self._pace()
                 sess = _Session(host, port, self.config.timeout)
@@ -15907,6 +16182,13 @@ class FINSModule(BaseModule):
                                     body = sess.recv_exact(struct.unpack(">I", h2[4:8])[0] - 8)
                                     info = _fins_parse(body)
                                     transport = "tcp"
+                                    if info:
+                                        self._pace()
+                                        fr2 = _fins_frame(server & 0xFF, client & 0xFF, sid=0x02, cmd=FINS_STATUS_READ)
+                                        sess.send(b"FINS" + struct.pack(">III", 8 + len(fr2), 2, 0) + fr2)
+                                        h3 = sess.recv_exact(16)
+                                        if h3[:4] == b"FINS":
+                                            status = _fins_status_parse(sess.recv_exact(struct.unpack(">I", h3[4:8])[0] - 8))
                     finally:
                         sess.close()
             if not info:
@@ -15917,6 +16199,14 @@ class FINSModule(BaseModule):
                              f"Model: {info['controller_model']}\nVersion: {info['controller_version']}\nEnd code: {info['end_code']}",
                              "success", port=port, protocol=self.protocol_label)
             self._identity(host, "FINS 05 01", model=info["controller_model"], version=info["controller_version"])
+            if status:
+                self._record(f"FINS Controller Status Read ({transport.upper()} {port})", host,
+                             "\n".join(f"{k.replace('_', ' ').capitalize()}: {v}" for k, v in status.items()), "success", port=port, protocol=self.protocol_label)
+                if status.get("mode"):
+                    self._identity(host, "FINS 06 01", operating_mode=status["mode"])
+                if status.get("mode") in ("PROGRAM", "MONITOR"):
+                    self._record("FINS operating mode permits changes", host, f"The CPU is in {status['mode']} mode: online edits and memory writes are accepted "
+                                 "(RUN mode blocks online editing).", "info", port=port, protocol=self.protocol_label)
             self._finding("ics_protocol_unauthenticated", host, "FINS answered a controller read with no authentication; FINS has no authentication for write or run/stop commands either.", r.check, port, r)
 
 
@@ -16078,6 +16368,45 @@ DLMS_AARQ_PUBLIC = bytes.fromhex("601DA109060760857405080101BE10040E01000000065F
 DLMS_GET_LDN = bytes.fromhex("C001C100010000" "2A0000FF" "0200")
 
 
+def _dlms_get_req(class_id, obis, attr, invoke=0xC1):
+    """GET-Request-Normal (IEC 62056-5-3): C0 01 invoke class-id(2) OBIS(6) attribute(1) no access selection."""
+    return bytes([0xC0, 0x01, invoke]) + struct.pack(">H", class_id) + bytes(obis) + bytes([attr, 0x00])
+
+
+# Read-only configuration attributes readable by the public client where the meter allows it (OBIS per IEC 62056-6-1 / DLMS UA Blue Book)
+DLMS_CONFIG_READS = [("Clock (0.0.1.0.0.255)", 8, (0, 0, 1, 0, 0, 255), 2), ("Active firmware identifier (1.0.0.2.0.255)", 1, (1, 0, 0, 2, 0, 255), 2),
+                     ("Security setup: security policy (0.0.43.0.0.255)", 64, (0, 0, 43, 0, 0, 255), 2),
+                     ("Security setup: security suite (0.0.43.0.0.255)", 64, (0, 0, 43, 0, 0, 255), 3),
+                     ("Current association: authentication mechanism (0.0.40.0.0.255)", 15, (0, 0, 40, 0, 0, 255), 6)]
+DLMS_AUTH_MECH = {0: "Lowest (none)", 1: "Low (password)", 2: "High (manufacturer)", 3: "High (MD5)", 4: "High (SHA-1)", 5: "High (GMAC)",
+                  6: "High (SHA-256)", 7: "High (ECDSA)"}
+
+
+def _dlms_get_value(resp):
+    """Decode a Get-Response-Normal. Returns (ok, text)."""
+    i = (resp or b"").find(b"\xC4\x01")
+    if i < 0 or len(resp) < i + 5:
+        return False, "no response"
+    if resp[i + 3] != 0x00:
+        return False, f"access refused (data-access-result {resp[i + 4]})"
+    tag, d = resp[i + 4], resp[i + 5:]
+    if tag in (0x09, 0x0A) and d:
+        val = d[1:1 + d[0]]
+        if tag == 0x09 and len(val) == 12:
+            y = struct.unpack(">H", val[:2])[0]
+            return True, f"{y:04d}-{val[2]:02d}-{val[3]:02d} {val[5]:02d}:{val[6]:02d}:{val[7]:02d}"
+        return True, safe_decode(val) if tag == 0x0A or all(32 <= b < 127 for b in val) else val.hex()
+    if tag in (0x16, 0x11) and d:
+        return True, str(d[0])
+    if tag == 0x04 and d:   # bit-string (security policy in version 1 of the security setup class)
+        return True, "bits " + d[1:1 + (d[0] + 7) // 8].hex()
+    if tag == 0x09 or tag == 0x0A:
+        return True, ""
+    if tag == 0x02 and b"\x06\x07\x60\x85\x74\x05\x08\x02" in d:   # mechanism name as an OID inside a structure
+        return True, "mechanism id " + str(d[d.find(b"\x60\x85\x74\x05\x08\x02") + 6])
+    return True, f"tag 0x{tag:02X} {d[:32].hex()}"
+
+
 def _dlms_wrap(apdu, src=0x0010, dst=0x0001):
     return struct.pack(">HHHH", 1, src, dst, len(apdu)) + apdu
 
@@ -16085,11 +16414,13 @@ def _dlms_wrap(apdu, src=0x0010, dst=0x0001):
 class DLMSCOSEMModule(BaseModule):
     name = "dlms_cosem"
     category = ModuleCategory.ICS_OT_PROTOCOL
-    description = "DLMS/COSEM over TCP (IEC 62056-47 wrapper): public-client association (no security) and GET of the Logical Device Name"
+    description = ("DLMS/COSEM over TCP (IEC 62056-47 wrapper): public-client association (no security), GET of the Logical Device Name, clock, "
+                   "firmware identifier, security setup and association authentication mechanism")
     default_ports = [4059]
     protocol_label = "DLMS/COSEM"
     asset_kind = "meter"
-    read_only_note = "Sends AARQ as the public client (SAP 16, lowest security), GET of 0.0.42.0.0.255 attribute 2, and RLRQ. Never sends SET, ACTION, or any authenticated association."
+    read_only_note = ("Sends AARQ as the public client (SAP 16, lowest security), GET of 0.0.42.0.0.255/2, 0.0.1.0.0.255/2, 1.0.0.2.0.255/2, 0.0.43.0.0.255/2 and /3, "
+                      "0.0.40.0.0.255/6, and RLRQ. Never sends SET, ACTION, or any authenticated association.")
 
     def run(self, host, ports=None):
         for port in ports or self.default_ports:
@@ -16120,6 +16451,18 @@ class DLMSCOSEMModule(BaseModule):
                         r2 = self._record(f"DLMS Logical Device Name (port {port})", host, safe_decode(ldn), "success", port=port, protocol=self.protocol_label)
                         self._identity(host, "DLMS LDN", logical_device_name=safe_decode(ldn), manufacturer_flag=safe_decode(ldn[:3]))
                         self._finding("identity_unauthenticated", host, "The meter's Logical Device Name is readable through the public client.", r2.check, port, r2)
+                    lines = []
+                    for label, cls, obis, attr in DLMS_CONFIG_READS:
+                        self._pace()
+                        sess.send(_dlms_wrap(_dlms_get_req(cls, obis, attr)))
+                        ok, val = _dlms_get_value(sess.recv_all())
+                        if ok and "authentication mechanism" in label and val.startswith("mechanism id "):
+                            val = DLMS_AUTH_MECH.get(int(val.split()[-1]), val)
+                        lines.append(f"{label}: {val}")
+                        if ok and label.startswith("Security setup: security policy") and val == "0":
+                            self._finding("cleartext_mgmt_protocol", host, "DLMS security setup reports security policy 0 (no authenticated or encrypted APDUs).",
+                                          f"DLMS/COSEM configuration (port {port})", port)
+                    self._record(f"DLMS/COSEM configuration (port {port})", host, "\n".join(lines), "success", port=port, protocol=self.protocol_label)
                     sess.send(_dlms_wrap(b"\x62\x03\x80\x01\x00"))
             finally:
                 sess.close()
@@ -16538,7 +16881,82 @@ def _presence(name, label, ports, desc, kind="", why=None, finding=None, tls_por
 
 CrimsonV3Module = _presence("crimson_v3", "Red Lion Crimson v3", [789], "Red Lion Crimson v3 programming port: presence only", "hmi",
                             finding="ics_engineering_access")
-ROCModule = _presence("roc", "Emerson ROC Plus", [4000], "Emerson ROC/ROC Plus RTU protocol: presence only", "rtu")
+
+
+# ── Emerson ROC Plus ──────────────────────────────────────────────────────────
+# Frame per the ROC Plus Protocol Specification Manual: destination unit, destination group, source unit, source group, opcode, data length,
+# data, CRC (LSB first). Opcode 6 (System Configuration) and opcode 7 (Read Real-time Clock) take no request data and are reads.
+# CRC: CRC-16 x^16+x^15+x^2+1, initial value 0, reflected (CRC-16/ARC) as used by the ROC protocol family - confirm against the manual's CRC chapter.
+def _roc_crc(data):
+    crc = 0
+    for b in data:
+        crc ^= b
+        for _ in range(8):
+            crc = (crc >> 1) ^ 0xA001 if crc & 1 else crc >> 1
+    return crc
+
+
+def _roc_frame(opcode, dest=(240, 240), src=(3, 1)):
+    body = bytes([dest[0], dest[1], src[0], src[1], opcode, 0])
+    return body + struct.pack("<H", _roc_crc(body))
+
+
+def _roc_parse(resp, opcode):
+    if not resp or len(resp) < 8 or resp[4] not in (opcode, 255) or len(resp) < 8 + resp[5] or _roc_crc(resp[:6 + resp[5]]) != struct.unpack("<H", resp[6 + resp[5]:8 + resp[5]])[0]:
+        return None
+    return resp[4], resp[6:6 + resp[5]]
+
+
+class ROCModule(BaseModule):
+    name = "roc"
+    category = ModuleCategory.ICS_OT_PROTOCOL
+    description = "Emerson ROC Plus over TCP: opcode 6 (System Configuration: system mode, port security mode, ROC type, point counts) and opcode 7 (real-time clock)"
+    default_ports = [4000]
+    protocol_label = "Emerson ROC Plus"
+    asset_kind = "rtu"
+    read_only_note = ("Sends ROC Plus opcode 6 (System Configuration) and opcode 7 (Read Real-time Clock) to the direct-connect address. Never sends login (17), "
+                      "parameter writes (166, 181), set clock (8), event or history clears, or any other set opcode.")
+
+    def run(self, host, ports=None):
+        for port in ports or self.default_ports:
+            self._pace()
+            sess = _Session(host, port, self.config.timeout)
+            if not sess.ok:
+                self._record(f"ROC Plus (port {port})", host, "Port closed or filtered", "skipped", port=port)
+                continue
+            got = {}
+            try:
+                for op in (6, 7):
+                    self._pace()
+                    sess.send(_roc_frame(op))
+                    p = _roc_parse(sess.recv_all(), op)
+                    if p:
+                        got[op] = p
+            finally:
+                sess.close()
+            if not got:
+                self._presence_only(host, port, self.protocol_label, "no ROC Plus reply to opcode 6 at the direct-connect address")
+                continue
+            self._service(host, port, self.protocol_label)
+            lines = []
+            op6 = got.get(6)
+            if op6 and op6[0] == 6 and len(op6[1]) >= 19:
+                d = op6[1]
+                lines += [f"System mode: {'Run' if d[0] == 1 else 'Firmware update' if d[0] == 0 else d[0]}",
+                          f"Port the request arrived on: {struct.unpack('<H', d[1:3])[0]}",
+                          f"Security access mode on that port: {d[3]} (0 means no security on this port; see the ROC manual's opcode 6 table)",
+                          f"Type of ROC: {d[18]}" + (" (ROC800)" if d[18] == 6 else "")]
+                if d[3] == 0:
+                    self._finding("ics_protocol_unauthenticated", host, "ROC Plus opcode 6 reports security access mode 0 on the port used: opcodes are accepted "
+                                  "without an operator login.", f"ROC Plus system configuration (port {port})", port)
+            elif op6 and op6[0] == 255:
+                lines.append(f"Opcode 6 answered with error codes {list(op6[1][0::2])} (for example 20 = security error, 21 = invalid logon)")
+            op7 = got.get(7)
+            if op7 and op7[0] == 7 and len(op7[1]) >= 7:
+                d = op7[1]
+                lines.append(f"Device clock: {struct.unpack('<H', d[5:7])[0]:04d}-{d[4]:02d}-{d[3]:02d} {d[2]:02d}:{d[1]:02d}:{d[0]:02d}")
+            r = self._record(f"ROC Plus system configuration (port {port})", host, "\n".join(lines), "success", port=port, protocol=self.protocol_label)
+            self._finding("cleartext_mgmt_protocol", host, "ROC Plus carries configuration and data without encryption.", r.check, port, r)
 YokogawaModule = _presence("yokogawa", "Yokogawa CENTUM/ProSafe services", [34151, 34152, 20171], "Yokogawa CENTUM VP / ProSafe-RS service ports: presence only", "dcs")
 FoundationFieldbusModule = _presence("foundation_fieldbus", "FOUNDATION Fieldbus HSE", [1089, 1090, 1091], "FOUNDATION Fieldbus HSE: presence only", "field_device")
 SiemensP2Module = _presence("siemens_p2", "Siemens APOGEE P2", [5033], "Siemens APOGEE P2 (BMS field panels over TCP): presence only", "bms_controller")
@@ -16548,7 +16966,102 @@ SchneiderIONModule = _presence("schneider_ion", "Schneider ION", [7700], "Schnei
                                tls_ports=(7443,))
 SuiteLinkModule = _presence("suitelink", "AVEVA SuiteLink", [5413], "AVEVA (Wonderware) SuiteLink: presence only", "scada_server")
 FactoryTalkModule = _presence("factorytalk", "FactoryTalk services (RPC/DCOM)", [1330, 1331, 1332], "Rockwell FactoryTalk service ports: presence only", "scada_server")
-ADSModule = _presence("ads", "Beckhoff ADS/AMS", [48898], "Beckhoff TwinCAT ADS over TCP: presence only", "plc", finding="ics_engineering_access")
+
+
+# ── Beckhoff ADS/AMS ──────────────────────────────────────────────────────────
+# AMS/TCP and ADS per the Beckhoff Information System (TwinCAT ADS specification): AMS/TCP header (2 reserved, 4 length), 32-byte AMS header
+# (target NetId, target port, source NetId, source port, command id, state flags 0x0004 = request, data length, error code, invoke id).
+# Commands used: 0x0001 ADS Read Device Info, 0x0004 ADS Read State. Both are reads.
+ADS_STATES = {0: "Invalid", 1: "Idle", 2: "Reset", 3: "Init", 4: "Start", 5: "Run", 6: "Stop", 7: "SaveCfg", 8: "LoadCfg", 9: "PowerFailure",
+              10: "PowerGood", 11: "Error", 12: "Shutdown", 13: "Suspend", 14: "Resume", 15: "Config", 16: "Reconfig"}
+ADS_PORTS = {10000: "TwinCAT system service", 851: "TwinCAT 3 PLC runtime 1", 801: "TwinCAT 2 PLC runtime 1"}
+
+
+def _ams_netid(ip):
+    """TwinCAT's default AMS NetId is the IPv4 address followed by .1.1."""
+    try:
+        return bytes([int(x) for x in ip.split(".")] + [1, 1])
+    except ValueError:
+        return bytes([0, 0, 0, 0, 1, 1])
+
+
+def _ads_request(target_ip, source_ip, ams_port, cmd, invoke):
+    ams = _ams_netid(target_ip) + struct.pack("<H", ams_port) + _ams_netid(source_ip) + struct.pack("<HHHIII", 32905, cmd, 0x0004, 0, 0, invoke)
+    return struct.pack("<HI", 0, len(ams)) + ams
+
+
+def _ads_response(sess):
+    hdr = sess.recv_exact(6)
+    if len(hdr) < 6:
+        return None
+    body = sess.recv_exact(struct.unpack("<I", hdr[2:6])[0])
+    if len(body) < 32:
+        return None
+    cmd, flags, dlen, err = struct.unpack("<HHII", body[16:28])
+    return {"cmd": cmd, "error": err, "data": body[32:32 + dlen]}
+
+
+class ADSModule(BaseModule):
+    name = "ads"
+    category = ModuleCategory.ICS_OT_PROTOCOL
+    description = "Beckhoff TwinCAT ADS/AMS over TCP: ADS Read Device Info and Read State on the system service and PLC runtime ports"
+    default_ports = [48898]
+    protocol_label = "Beckhoff ADS/AMS"
+    asset_kind = "plc"
+    read_only_note = ("Sends ADS Read Device Info (0x0001) and ADS Read State (0x0004) to AMS ports 10000, 851 and 801. Never sends ADS Write, ReadWrite, "
+                      "Write Control (state changes), Add Notification or symbol access. Most controllers answer only clients with an ADS route.")
+
+    def run(self, host, ports=None):
+        for port in ports or self.default_ports:
+            self._pace()
+            sess = _Session(host, port, self.config.timeout)
+            if not sess.ok:
+                self._record(f"Beckhoff ADS (port {port})", host, "Port closed or filtered", "skipped", port=port)
+                continue
+            lines, ident = [], {}
+            try:
+                src = sess.sock.getsockname()[0]
+                for i, (ams_port, label) in enumerate(ADS_PORTS.items()):
+                    self._pace()
+                    sess.send(_ads_request(host, src, ams_port, 0x0001, 2 * i + 1))
+                    r = _ads_response(sess)
+                    if not r:
+                        break
+                    result = struct.unpack("<I", r["data"][:4])[0] if len(r["data"]) >= 4 else 0
+                    if r["error"] or result or len(r["data"]) < 24:
+                        lines.append(f"{label} (AMS port {ams_port}): ADS error 0x{(r['error'] or result):X}")
+                        continue
+                    d = r["data"]
+                    ver = f"{d[4]}.{d[5]}.{struct.unpack('<H', d[6:8])[0]}"
+                    name = safe_decode(d[8:24]).replace("\x00", "").strip()
+                    self._pace()
+                    sess.send(_ads_request(host, src, ams_port, 0x0004, 2 * i + 2))
+                    s = _ads_response(sess)
+                    state = ""
+                    if s and not s["error"] and len(s["data"]) >= 8 and not struct.unpack("<I", s["data"][:4])[0]:
+                        ads_state, dev_state = struct.unpack("<HH", s["data"][4:8])
+                        state = f"; ADS state {ADS_STATES.get(ads_state, ads_state)} (device state {dev_state})"
+                        ident.setdefault("operating_state", ADS_STATES.get(ads_state, str(ads_state)))
+                    lines.append(f"{label} (AMS port {ams_port}): {name} version {ver}{state}")
+                    ident.setdefault("product", name)
+                    ident.setdefault("version", ver)
+            except OSError:
+                pass
+            finally:
+                sess.close()
+            if not lines:
+                self._presence_only(host, port, self.protocol_label, "no ADS reply: the controller only answers clients with an ADS route", "ics_engineering_access")
+                continue
+            self._service(host, port, self.protocol_label)
+            r = self._record(f"Beckhoff ADS device info and state (port {port})", host, "\n".join(lines), "success", port=port, protocol=self.protocol_label)
+            if ident:
+                self._identity(host, "ADS Read Device Info", **ident)
+            if any("version" in x for x in lines):
+                self._finding("ics_engineering_access", host, "ADS answered device-info and state requests from this computer (an ADS route exists or is not required).",
+                              r.check, port, r)
+            if ident.get("operating_state") == "Config":
+                self._record("TwinCAT in Config mode", host, "The TwinCAT system service reports Config mode (engineering mode; the PLC runtime is not running).",
+                             "info", port=port, protocol=self.protocol_label)
 CANopenModule = _presence("canopen", "CANopen gateway (CiA 309)", [11898], "CANopen-to-Ethernet gateways: presence only", "gateway")
 TriStationModule = _presence("tristation", "Triconex TriStation", [], "Schneider Triconex TriStation (UDP 1502): never probed; found passively in PCAP imports", "sis",
                              safety=True)
@@ -16597,7 +17110,17 @@ SNMP_ENTERPRISES = {9: "Cisco", 11: "Hewlett-Packard", 311: "Microsoft", 2636: "
 SNMP_TABLES = {"lldp_neighbors": ("1.0.8802.1.1.2.1.4.1.1.9", "LLDP neighbor system names"),
                "lldp_ports": ("1.0.8802.1.1.2.1.4.1.1.7", "LLDP neighbor port IDs"),
                "arp": ("1.3.6.1.2.1.4.22.1.2", "ARP table (IP to MAC)"),
-               "interfaces": ("1.3.6.1.2.1.2.2.1.2", "Interface descriptions")}
+               "interfaces": ("1.3.6.1.2.1.2.2.1.2", "Interface descriptions"),
+               # configuration reads (standard MIBs): ENTITY-MIB (RFC 6933), TCP-MIB/UDP-MIB (RFC 4022/4113), HOST-RESOURCES-MIB (RFC 2790)
+               "entity_firmware": ("1.3.6.1.2.1.47.1.1.1.1.9", "Hardware entities: firmware revisions"),
+               "entity_software": ("1.3.6.1.2.1.47.1.1.1.1.10", "Hardware entities: software revisions"),
+               "entity_serial": ("1.3.6.1.2.1.47.1.1.1.1.11", "Hardware entities: serial numbers"),
+               "entity_model": ("1.3.6.1.2.1.47.1.1.1.1.13", "Hardware entities: model names"),
+               "tcp_listeners": ("1.3.6.1.2.1.6.20.1.4", "TCP listening ports (tcpListenerTable)"),
+               "tcp_conn_legacy": ("1.3.6.1.2.1.6.13.1.1", "TCP connection table (legacy tcpConnState)"),
+               "udp_endpoints": ("1.3.6.1.2.1.7.7.1.8", "UDP endpoints (udpEndpointTable)"),
+               "udp_legacy": ("1.3.6.1.2.1.7.5.1.2", "UDP listeners (legacy udpLocalPort)"),
+               "software": ("1.3.6.1.2.1.25.6.3.1.2", "Installed software (hrSWInstalledName)")}
 
 
 def snmp_request(community, oids, pdu_tag=0xA0, version=1, reqid=None):
@@ -16679,7 +17202,8 @@ class SNMPModule(BaseModule):
     default_ports = [161]
     transport = "udp"
     protocol_label = "SNMP"
-    read_only_note = "Sends SNMPv3 discovery, and v1/v2c GET and GETNEXT with community 'public' (standard profile also tries 'private'). Never sends SET."
+    read_only_note = ("Sends SNMPv3 discovery, and v1/v2c GET and GETNEXT with community 'public' (standard profile also tries 'private') over the system, interface, "
+                      "LLDP, ARP, ENTITY (firmware, software, serial, model), TCP/UDP listener and installed-software tables. Never sends SET.")
 
     @classmethod
     def identify(cls, host, port, timeout=3):
@@ -16753,7 +17277,40 @@ class SNMPModule(BaseModule):
                     if key == "lldp_neighbors":
                         a.setdefault("neighbors", [])
                         a["neighbors"] = sorted(set(a["neighbors"]) | {str(v) for _i, v in rows})
+                    elif key in ("tcp_listeners", "tcp_conn_legacy", "udp_endpoints", "udp_legacy"):
+                        listen = self._listen_ports(key, rows)
+                        if not listen:
+                            continue
+                        proto = "udp" if key.startswith("udp") else "tcp"
+                        a.setdefault("listening", {}).setdefault(proto, [])
+                        a["listening"][proto] = sorted(set(a["listening"][proto]) | listen)
+                        unseen = sorted(p for p in listen if f"{proto}/{p}" not in a["open"])
+                        out = (f"Listening {proto.upper()} ports reported by the device: {sorted(listen)}\n"
+                               f"Not seen open from this scanner (filtered, bound to another interface, or not scanned): {unseen or 'none'}")
                 self._record(f"SNMP {label} (UDP {port})", host, out, "success", port=port, protocol=self.protocol_label)
+
+    @staticmethod
+    def _listen_ports(key, rows):
+        """Ports from listener tables. New tables carry the port as the last index; legacy tcpConnState uses state 2 (listen)."""
+        ports = set()
+        for idx, val in rows:
+            parts = [int(x) for x in str(idx).split(".") if x.isdigit()]
+            try:
+                if key == "tcp_conn_legacy":
+                    if str(val) == "2" and len(parts) >= 5:
+                        ports.add(parts[4])
+                elif key == "udp_legacy":
+                    ports.add(int(str(val)))
+                elif key == "udp_endpoints":
+                    # index: localAddrType, localAddr(len-prefixed), localPort, remoteAddrType, remoteAddr, remotePort, instance
+                    n = parts[1] if len(parts) > 1 else 0
+                    if len(parts) > 2 + n:
+                        ports.add(parts[2 + n])
+                elif parts:
+                    ports.add(parts[-1])
+            except (ValueError, IndexError):
+                continue
+        return {p for p in ports if 0 < p < 65536}
 
 
 # ── SMB ───────────────────────────────────────────────────────────────────────
@@ -17338,10 +17895,12 @@ class IPMIModule(BaseModule):
 class RedfishModule(BaseModule):
     name = "redfish"
     category = ModuleCategory.IT_PROTOCOL
-    description = "DMTF Redfish (BMC REST API): service root and whether Systems is readable without authentication"
+    description = ("DMTF Redfish (BMC REST API): service root, Systems, and the configuration resources (manager network protocols, account policy, "
+                   "session timeout); records whether each needs authentication")
     default_ports = [443, 8443]
     protocol_label = "Redfish"
-    read_only_note = "Sends GET /redfish/v1/ and GET /redfish/v1/Systems. Never sends POST, PATCH or actions."
+    read_only_note = ("Sends GET /redfish/v1/, /Systems, /Managers, /Managers/<first>/NetworkProtocol, /AccountService and /SessionService. "
+                      "Never sends POST, PATCH, DELETE or actions.")
 
     def run(self, host, ports=None):
         for port in ports or self.default_ports:
@@ -17362,6 +17921,55 @@ class RedfishModule(BaseModule):
             if st2 == 200 and "Members" in sys_body:
                 r2 = self._record(f"Redfish Systems (port {port})", host, sys_body, "success", port=port, protocol=self.protocol_label)
                 self._finding("redfish_unauthenticated", host, "/redfish/v1/Systems returned members without authentication.", r2.check, port, r2)
+            self._config_reads(host, port)
+
+    def _get_json(self, host, port, path):
+        st, _h, body = self._http(host, port, path, True)
+        if st != 200:
+            return st, None
+        try:
+            return st, json.loads(body)
+        except ValueError:
+            return st, None
+
+    def _config_reads(self, host, port):
+        """DMTF Redfish schemas: ManagerNetworkProtocol, AccountService, SessionService. A 401/403 is the expected, protected answer."""
+        lines, protected = [], []
+        st, mgrs = self._get_json(host, port, "/redfish/v1/Managers")
+        first = ((mgrs or {}).get("Members") or [{}])[0].get("@odata.id", "")
+        if first.startswith("/redfish/v1/Managers/"):
+            stn, np = self._get_json(host, port, first + "/NetworkProtocol")
+            if np:
+                enabled = {k: (v.get("Port"), v.get("ProtocolEnabled")) for k, v in np.items() if isinstance(v, dict) and "ProtocolEnabled" in v}
+                lines.append("Manager network protocols:\n  " + "\n  ".join(f"{k}: {'enabled' if en else 'disabled'} (port {p})" for k, (p, en) in sorted(enabled.items())))
+                for k, code, txt in (("Telnet", "telnet_enabled", "Telnet"), ("IPMI", "ipmi_exposed", "IPMI over LAN"), ("HTTP", "http_cleartext_mgmt", "HTTP")):
+                    if enabled.get(k, (None, False))[1]:
+                        self._finding(code, host, f"Redfish ManagerNetworkProtocol shows {txt} enabled on the BMC.", f"Redfish configuration (port {port})", port)
+            else:
+                protected.append(f"NetworkProtocol (HTTP {stn})")
+        elif st:
+            protected.append(f"Managers (HTTP {st})")
+        sta, acct = self._get_json(host, port, "/redfish/v1/AccountService")
+        if acct:
+            pol = {k: acct.get(k) for k in ("MinPasswordLength", "MaxPasswordLength", "AccountLockoutThreshold", "AccountLockoutDuration",
+                                            "AccountLockoutCounterResetAfter", "ServiceEnabled") if k in acct}
+            lines.append("Account policy:\n  " + "\n  ".join(f"{k}: {v}" for k, v in pol.items()))
+            if isinstance(pol.get("MinPasswordLength"), int) and pol["MinPasswordLength"] < 8:
+                self._finding("os_password_policy_weak", host, f"Redfish AccountService MinPasswordLength is {pol['MinPasswordLength']}.", f"Redfish configuration (port {port})", port)
+            if pol.get("AccountLockoutThreshold") == 0:
+                self._finding("os_no_lockout", host, "Redfish AccountService AccountLockoutThreshold is 0 (no lockout).", f"Redfish configuration (port {port})", port)
+        else:
+            protected.append(f"AccountService (HTTP {sta})")
+        sts, sess = self._get_json(host, port, "/redfish/v1/SessionService")
+        if sess:
+            lines.append(f"Session timeout: {sess.get('SessionTimeout')} s")
+        else:
+            protected.append(f"SessionService (HTTP {sts})")
+        if lines or protected:
+            r = self._record(f"Redfish configuration (port {port})", host, "\n".join(lines) + (("\nNot readable without authentication: " + ", ".join(protected)) if protected else ""),
+                             "success", port=port, protocol=self.protocol_label)
+            if lines:
+                self._finding("redfish_unauthenticated", host, "Redfish configuration resources were readable without authentication.", r.check, port, r)
 
 
 # ── RDP, VNC ──────────────────────────────────────────────────────────────────
@@ -18349,7 +18957,8 @@ class ServiceIdentificationModule(BaseModule):
     category = ModuleCategory.ATTACK_SURFACE
     description = "Port-agnostic protocol identification: every open port is identified by its reply (banner, then each protocol's read-only identity request), not by its number"
     default_ports = []
-    read_only_note = "Waits for a banner, then sends each protocol's single read-only identification request in turn until one matches. Ports on assets classified as safety systems are skipped."
+    read_only_note = ("Waits for a banner, then sends each protocol's single read-only identification request in turn until one matches. "
+                      "Ports on assets classified as safety systems are skipped unless 'safety reads' is turned on.")
 
     def _identifiers(self, host, port):
         a = self.ctx.asset(host)
@@ -18366,8 +18975,9 @@ class ServiceIdentificationModule(BaseModule):
 
     def run(self, host, ports=None):
         a = self.ctx.asset(host)
-        if a.get("kind") == "sis":
-            self._record("Protocol identification", host, "Skipped: asset classified as a safety system (presence only).", "skipped")
+        if a.get("kind") == "sis" and not getattr(self.config, "safety_reads", False):
+            self._record("Protocol identification", host, "Skipped: asset classified as a safety system. Turn on 'safety reads' to send the "
+                         "read-only identification requests to it; its captures, configuration files and logs are analyzed either way.", "skipped")
             return
         tcp_open = sorted(int(k.split("/")[1]) for k in a["open"] if k.startswith("tcp/"))
         for port in (ports or tcp_open):
@@ -18574,6 +19184,10 @@ class ScanEngine:
         for name in POST_MODULES:
             if name in modules:
                 self.registry[name](self.config, ctx=self.ctx).run(host)
+        if any(self.registry.get(n) is not None and self.registry[n].category == ModuleCategory.OS_CONFIG for n in mods) and \
+                host in ("local", "127.0.0.1", "::1", "localhost") and not self.ctx.asset("local").get("stig_linked"):
+            self.ctx.asset("local")["stig_linked"] = True
+            evaluate_host_stigs(self.ctx, host_stig_family(), "local")
         emit_event("host_done", host=host)
 
     def run(self, hosts, modules, target_ports=None):
@@ -18738,6 +19352,53 @@ CIP_SERVICES = {0x02: ("Write", "Set_Attributes_All"), 0x05: ("Restart", "Reset"
 BACNET_CONFIRMED = {15: ("Write", "WriteProperty"), 16: ("Write", "WritePropertyMultiple"), 17: ("Control", "DeviceCommunicationControl"),
                     20: ("Restart", "ReinitializeDevice"), 7: ("File", "AtomicWriteFile"), 8: ("Write", "AddListElement"), 9: ("Write", "RemoveListElement"),
                     10: ("Write", "CreateObject"), 11: ("Write", "DeleteObject")}
+# Triconex TriStation (UDP 1502). The vendor publishes no specification; the field layout and command numbers below follow the
+# public TriStation Wireshark dissector by Nozomi Networks (github.com/NozomiNetworks/tricotools, BSD-3-Clause). Receive-only decoding:
+# ReadOnlyEnum never sends TriStation.
+#   TCM header: [0] opcode, [1] channel, [2:4] length (LE); TS data: [4] direction (0 workstation->controller, 1 controller->workstation),
+#   [5] connection id, [6] command, [7] sequence. CP status response (108): [21] key switch, [22] run state, [70:72] project minor,
+#   [72:74] project major, [80:90] project name.
+TS_PROGRAM = {0: "Start download all", 1: "Start download change", 2: "Update configuration", 4: "Set I/O addresses", 5: "Allocate network",
+              6: "Load vector table", 10: "End download all", 11: "End download change", 12: "Cancel download change", 14: "Set I/O address limits",
+              15: "Configure module", 26: "Set node number", 34: "Set SOE block", 44: "Configure system variables", 45: "Deconfigure module",
+              48: "Begin conversion table download", 49: "Continue conversion table download", 50: "End conversion table download",
+              55: "Allocate program", 56: "Allocate function", 59: "Start TS2 program download", 60: "Set TS2 data area", 63: "Set program information",
+              68: "Allocate symbol table", 72: "Allocate multiple functions", 80: "Go to DOWNLOAD mode"}
+TS_CONTROL = {9: "Set scan time", 20: "Run program", 21: "Halt program", 22: "Pause program", 23: "Do single scan", 52: "Set ICM status"}
+TS_WRITE = {7: "Set calendar", 16: "Set multiple point values", 17: "Enable all points", 27: "Set I/O point values", 30: "Set retentive values",
+            31: "Adjust clock calendar", 32: "Clear module alarms", 57: "Clear retentives", 58: "Set initial values", 62: "Set TS2 data"}
+TS_OVERRIDE = {37: "Enable OVD", 38: "Disable OVD", 39: "Enable all OVDs", 40: "Disable all OVDs"}
+TS_READ = {3: "Upload configuration", 8: "Get calendar", 13: "Attach TRICON", 18: "Upload vector table", 19: "Get CP status", 24: "Get chassis status",
+           25: "Get minimum scan time", 28: "Get I/O point values", 29: "Get MP status", 33: "Get event log", 35: "Record event log", 36: "Get SOE data",
+           41: "Process MODBUS", 42: "Upload network", 46: "Get system variables", 47: "Get module types", 51: "Get conversion table",
+           54: "Get module versions", 61: "Get TS2 data", 64: "Get program information", 65: "Upload program", 66: "Upload function",
+           67: "Get point groups", 69: "Get I/O address", 71: "Get program timing", 73: "Get node number", 74: "Get symbol table"}
+TS_KEY = {0: "STOP", 1: "PROGRAM", 2: "RUN", 3: "REMOTE"}
+TS_RUN = {0: "Running", 1: "Halted", 2: "Paused"}
+# CIP Safety objects (CIP Networks Library Vol. 5): Safety Supervisor 0x39, Safety Validator 0x3A. Get services are reads.
+CIP_SAFETY_CLASSES = {0x39: "Safety Supervisor", 0x3A: "Safety Validator"}
+CIP_READ_SERVICES = {0x01, 0x03, 0x0E}
+SAFETY_CHANGE_CATS = {"Program": "safety_program_change_observed", "Control": "safety_program_change_observed", "Restart": "safety_program_change_observed",
+                      "Write": "safety_write_observed", "File": "safety_write_observed"}
+
+
+def _is_safety_asset(ctx, ip):
+    a = ctx.assets.get(ip)
+    return bool(a and a.get("kind") == "sis") or (ctx.expected.get(ip, {}).get("kind") or "").lower() in ("sis", "safety", "safety instrumented system")
+
+
+def review_safety_flags(ctx=None):
+    """Raise safety findings for traffic flags (from any protocol) whose destination is a safety system. Runs after classification."""
+    ctx = ctx or CTX
+    mod = BaseModule(ScanConfig(), ctx=ctx)
+    mod.name, mod.category = "safety_review", ModuleCategory.ATTACK_SURFACE
+    for f in list(ctx.flags):
+        code = SAFETY_CHANGE_CATS.get(f.get("category"))
+        if code and f.get("dst") and _is_safety_asset(ctx, f["dst"]):
+            mod._finding(code, f["dst"], f"{f['protocol']}: {f['detail']} from {f['src'] or 'unknown'} (seen in traffic; see Traffic flags for counts and times).",
+                         "Safety traffic review", 0, quiet=True)
+
+
 FLAG_LEVEL = {"Write": "Warn", "Control": "Alert", "Program": "Alert", "Restart": "Alert", "File": "Warn", "Credential": "Alert",
               "Cleartext": "Warn", "Safety": "Alert", "Note": "Note", "Name": "Note"}
 
@@ -18919,8 +19580,9 @@ class PcapImporter:
             a["kind"] = "sis"
             a["protocols"].add("Triconex TriStation")
             self.ctx.add_flag("Alert", "Safety", src, dst, "TriStation", "Safety instrumented system engineering traffic (UDP 1502)", tstr)
-            self.flagged._finding("safety_system_reachable", server, f"TriStation traffic between {src} and {dst} (UDP 1502; port-based - the protocol has no public specification).",
-                                  "Capture analysis", 1502, quiet=True)
+            self.flagged._finding("safety_system_reachable", server, f"TriStation traffic between {src} and {dst} (UDP 1502; identified by port and "
+                                  "frame layout - the vendor publishes no specification).", "Capture analysis", 1502, quiet=True)
+            self._tristation(tstr, src, dst, server, p)
             return
         if 67 in (sp, dp) or 68 in (sp, dp):
             return self._dhcp(tstr, src, p)
@@ -18940,6 +19602,42 @@ class PcapImporter:
         self._payload(ts, src, sp, dst, dp, "udp", p)
 
     # -- protocol inspection and flags
+    def _tristation(self, ts, src, dst, server, p):
+        """Receive-only TriStation decoding: commands, key switch, run state and project identity."""
+        if len(p) < 8 or struct.unpack("<H", p[2:4])[0] == 0:
+            return
+        direction, cmd = p[4], p[6]
+        if direction == 0:
+            for table, cat, code in ((TS_PROGRAM, "Program", "safety_program_change_observed"), (TS_CONTROL, "Control", "safety_program_change_observed"),
+                                     (TS_WRITE, "Write", "safety_write_observed"), (TS_OVERRIDE, "Write", "safety_write_observed")):
+                if cmd in table:
+                    what = f"TriStation {table[cmd]} (command {cmd})" + (" - output voter diagnostics override" if table is TS_OVERRIDE else "")
+                    self.ctx.add_flag("Alert", "Safety", src, dst, "TriStation", what, ts)
+                    key = (code, server, cmd)
+                    if key not in self.seen:
+                        self.seen.add(key)
+                        self.flagged._finding(code, server, f"{what} sent from {src}.", "Capture analysis", 1502, quiet=True)
+                    return
+            if cmd in TS_READ:
+                self.ctx.add_flag("Note", "Safety", src, dst, "TriStation", f"TriStation {TS_READ[cmd]} (command {cmd}, read)", ts)
+            return
+        ident = self.ctx.asset(server)["identity"]
+        if cmd == 108 and len(p) >= 90:
+            keypos, run = TS_KEY.get(p[21], f"unknown ({p[21]})"), TS_RUN.get(p[22], f"unknown ({p[22]})")
+            ident.update({"tristation_key_switch": keypos, "tristation_run_state": run,
+                          "tristation_project": safe_decode(p[80:90]).strip("\x00 ").strip(),
+                          "tristation_project_version": f"{struct.unpack('>H', p[72:74])[0]}.{struct.unpack('>H', p[70:72])[0]}"})
+            if p[21] in (1, 3):
+                key = ("ts_key", server)
+                if key not in self.seen:
+                    self.seen.add(key)
+                    self.flagged._finding("safety_keyswitch_permits_changes", server, f"TriStation status reply reports the key switch in {keypos} "
+                                          f"(program state {run}).", "Capture analysis", 1502, quiet=True)
+        elif cmd == 212:
+            self.ctx.add_flag("Note", "Safety", src, dst, "TriStation", "Controller refused a command: key setting prohibits this operation", ts)
+        elif cmd == 100:
+            self.ctx.add_flag("Note", "Safety", src, dst, "TriStation", "Controller rejected a command", ts)
+
     def _flag(self, cat, src, dst, proto, detail, ts):
         self.ctx.add_flag(FLAG_LEVEL.get(cat, "Note"), cat, src, dst, proto, detail, ts)
 
@@ -18968,6 +19666,22 @@ class PcapImporter:
                     if typ in (0xB1, 0xB2):
                         cip = p[off + 4 + (2 if typ == 0xB1 else 0):off + 4 + ln]
                         svc = cip[0] & 0x7F if cip else None
+                        cls = None
+                        if len(cip) >= 4 and cip[2] == 0x20:
+                            cls = cip[3]
+                        elif len(cip) >= 6 and cip[2] == 0x21:
+                            cls = struct.unpack("<H", cip[4:6])[0]
+                        if cls in CIP_SAFETY_CLASSES and svc is not None:
+                            obj = CIP_SAFETY_CLASSES[cls]
+                            if svc in CIP_READ_SERVICES:
+                                self.ctx.add_flag("Note", "Safety", src, dst, label, f"CIP Safety: read of the {obj} object (class 0x{cls:02X}, service 0x{svc:02X})", ts)
+                            else:
+                                what = f"CIP Safety: service 0x{svc:02X} sent to the {obj} object (class 0x{cls:02X})"
+                                self.ctx.add_flag("Alert", "Safety", src, dst, label, what, ts)
+                                key = ("cipsafety", dst, svc, cls)
+                                if key not in self.seen:
+                                    self.seen.add(key)
+                                    self.flagged._finding("safety_program_change_observed", dst, f"{what} from {src}.", "Capture analysis", dp, quiet=True)
                         if svc in CIP_SERVICES:
                             cat, txt = CIP_SERVICES[svc]
                             self._flag(cat if cat != "Note" else "Note", src, dst, label, f"CIP {txt} (service 0x{svc:02X})", ts)
@@ -19270,6 +19984,7 @@ class ConfigImporter:
                 done.append(self.import_file(p, host_hint))
             except Exception as e:
                 self.mod._record(f"Import failed: {os.path.basename(p)}", host_hint or "offline", f"{type(e).__name__}: {e}", "error")
+        review_safety_flags(self.ctx)
         return done
 
     def import_file(self, path, host_hint=""):
@@ -19519,13 +20234,29 @@ class ConfigImporter:
                     cls = 0
                 msgs.append(f"service {mp.get('Service')} class 16#{cls:X}{' (' + sens[cls] + ' object)' if cls in sens else ''} instance {mp.get('Instance')} attribute {mp.get('Attribute')}")
         safety = _first(root, "SafetyInfo")
-        r = self._rec("l5x", path, host, "\n".join(f"{k}: {v}" for k, v in info.items() if v) +
-                      f"\nSafety signature: {safety.get('SafetySignature') if safety is not None else 'none'}\nSource-protected components: {protected}\n"
+        # GuardLogix: SafetyInfo carries SafetyLocked, SafetySignature and SignatureRunModeProtect (older exports may put them on Controller)
+        sattr = lambda k: safety.get(k) if safety is not None and safety.get(k) is not None else info.get(k)
+        is_safety = safety is not None or bool(re.search(r"(?i)S\d?$", info.get("ProcessorType") or ""))
+        safety_txt = (f"\nSafety controller: yes\nSafety locked: {sattr('SafetyLocked') or 'not stated'}\nSafety signature run-mode protect: "
+                      f"{sattr('SignatureRunModeProtect') or 'not stated'}\nSafety level: {sattr('SafetyLevel') or 'not stated'}") if is_safety else ""
+        r = self._rec("l5x", path, host, "\n".join(f"{k}: {v}" for k, v in info.items() if v) + safety_txt +
+                      f"\nSafety signature: {(sattr('SafetySignature') or 'none') if is_safety else 'not a safety controller'}\nSource-protected components: {protected}\n"
                       f"Modules ({len(modules)}):\n  " + "\n  ".join(modules) + f"\nCIP Generic messages ({len(msgs)}):\n  " + "\n  ".join(msgs), digest)
         target = host or "offline"
         if not info.get("SecurityAuthorityID") and not info.get("SecurityAuthorityURI") and not protected:
             self.mod._finding("cfg_controller_unprotected", target,
                               "The export has no FactoryTalk Security authority binding (SecurityAuthorityID/URI attributes absent) and no source-protected components.", r.check, 0, r)
+        if is_safety:
+            if (sattr("SafetyLocked") or "").lower() == "false":
+                self.mod._finding("safety_keyswitch_permits_changes", target, "The export shows the safety task unlocked (SafetyLocked=false): "
+                                  "safety logic and safety tags can be changed.", r.check, 0, r)
+            gaps = []
+            if not (sattr("SafetySignature") or "").strip():
+                gaps.append("no safety signature is recorded in the export")
+            if (sattr("SignatureRunModeProtect") or "").lower() == "false":
+                gaps.append("signature run-mode protection is off (SignatureRunModeProtect=false)")
+            if gaps:
+                self.mod._finding("safety_signature_missing", target, "Safety controller project: " + "; ".join(gaps) + ".", r.check, 0, r)
         if any("object" in m for m in msgs):
             self.mod._finding("cfg_cip_object_access", target, "Logic sends CIP Generic messages to controller configuration objects: " + "; ".join(m for m in msgs if "object" in m), r.check, 0, r)
         return r
@@ -19612,6 +20343,12 @@ class ConfigImporter:
                 self.mod._finding(code, target, f"Configuration review: {why}.", r.check, 0, r)
         self.ctx.config_texts = getattr(self.ctx, "config_texts", {})
         self.ctx.config_texts[target] = {"kind": kind, "text": masked, "sha256": digest, "file": os.path.basename(path)}
+        platform, counts = evaluate_config_stigs(self.ctx, target, kind, text, self.mod, r.check)
+        if counts:
+            self.mod._record(f"DISA STIG rules for {platform}: {os.path.basename(path)}", target,
+                             f"Pass {counts['pass']} | Fail {counts['fail']} | Manual (configuration review) {counts['manual']} | Procedural {counts['procedural']}\n"
+                             "Every rule is listed on the Benchmarks page and in the benchmarks report table. Built-in checks evaluate the rules they cover; "
+                             "import DISA SCAP content or review the configuration for the Manual rules.", "success")
         return r
 
     def _cisco(self, path, text, digest, host):
@@ -19688,7 +20425,9 @@ class ConfigImporter:
                   ("Configuration change", r"(?i)(configured from|config(uration)? (change|saved|download)|%SYS-5-CONFIG|commit complete|write memory)"),
                   ("Firmware or software change", r"(?i)(firmware|upgrade|software update|image (install|download)|flash)"),
                   ("Mode or state change", r"(?i)(run mode|program mode|stop mode|controller (stopped|started)|keyswitch|restart|reboot)"),
-                  ("Account change", r"(?i)(user (added|created|deleted)|password changed|useradd|4720\b|4726\b)")]
+                  ("Account change", r"(?i)(user (added|created|deleted)|password changed|useradd|4720\b|4726\b)"),
+                  ("Safety event", r"(?i)(\bbypass(ed|es)?\b|\boverrid(e|den|es)\b|\bforc(e|ed|es|ing)\b|maintenance override|safety (signature|lock|unlock|task|program|validator)|"
+                                   r"\bOVD\b|trip (reset|inhibit)|\bSIS\b|safety instrumented|key ?switch (to|in) (program|remote))")]
 
     def _log(self, path, text, digest, host):
         counts, samples = collections.Counter(), collections.defaultdict(list)
@@ -19701,6 +20440,9 @@ class ConfigImporter:
                         samples[label].append(mask_secrets(line.strip()))
         out = f"Lines: {len(lines)}\n" + "\n".join(f"{k}: {v}\n  " + "\n  ".join(samples[k]) for k, v in counts.most_common())
         r = self._rec("log", path, host, out, digest)
+        if counts["Safety event"]:
+            self.ctx.add_flag("Alert", "Safety", "", host or "offline", "log", f"{counts['Safety event']} safety-related event(s) (bypass, override, force, "
+                              f"safety lock or signature, key switch) in {os.path.basename(path)}", "", "log")
         if counts["Authentication failure"] >= 10:
             self.ctx.add_flag("Warn", "Credential", "", host or "offline", "log", f"{counts['Authentication failure']} authentication failures in {os.path.basename(path)}", "", "log")
         return r
@@ -19778,6 +20520,3750 @@ class ITConfigReaderModule(ConfigFileReaderModule):
 class DeviceLogReaderModule(ConfigFileReaderModule):
     name = "device_logs"
     description = "Offline import of device and system logs (syslog text, exported event logs) - use 'import <file>'"
+
+# ===============================================================================
+# SECTION 13B: DISA STIG MAP AND BUILT-IN CONFIGURATION CHECKS
+#   Every rule of the in-scope STIGs (data in STIG_LIBRARY_Z) is listed for the
+#   platform it applies to. Rules that ReadOnlyEnum can test from an imported
+#   configuration are evaluated (Pass / Fail); other technical rules are listed
+#   as Manual (configuration review or DISA SCAP content), procedural rules as
+#   Procedural. Host STIGs are linked to the local hardening checks as evidence.
+# ===============================================================================
+
+_STIG_CACHE = {}
+
+
+def stig_library():
+    if "lib" not in _STIG_CACHE:
+        _STIG_CACHE["lib"] = json.loads(zlib.decompress(base64.b64decode("".join(STIG_LIBRARY_Z))).decode())
+    return _STIG_CACHE["lib"]
+
+
+STIG_GROUP_CODES = {
+    "lockout": ["os_no_lockout"], "password": ["os_password_policy_weak", "os_empty_password", "cfg_weak_password_storage"],
+    "snmp": ["snmp_v1v2c", "snmp_default_community"], "time": ["ntp_unsynchronized", "os_time_not_synced", "cfg_no_time_source"],
+    "least": ["telnet_enabled", "ftp_cleartext", "cfg_cleartext_service", "http_cleartext_mgmt", "unneeded_services", "smb1_enabled", "tftp_readable"],
+    "crypto_comm": ["ssh_weak_algorithms", "ssh_protocol_v1", "tls_legacy_version", "tls_weak_key", "cleartext_mgmt_protocol", "smb_signing_not_required"],
+    "logging": ["os_audit_disabled", "cfg_no_logging"], "auth": ["cfg_no_aaa", "cfg_no_device_auth", "os_ssh_root_login", "rdp_no_nla", "anonymous_access"],
+    "malware": ["os_malware_protection_off"], "boundary": ["os_firewall_off", "unneeded_services"], "integrity": ["os_secure_boot_off"],
+    "vuln": ["version_disclosed"], "crypto_rest": ["os_disk_unencrypted"], "l2": [], "": [],
+}
+
+# Platform families: which STIG families apply to an imported configuration
+STIG_PLATFORM_FAMILIES = {
+    "ios_router": ["ios_router"], "ios_switch": ["ios_switch"], "iosxe_router": ["iosxe_router"], "iosxe_switch": ["iosxe_switch"],
+    "nxos": ["nxos"], "asa": ["asa"], "eos": ["eos"], "junos_ex": ["junos_ex"], "junos_srx": ["junos_srx"], "junos_router": ["junos_router"],
+    "fortios": ["fortios"], "iosxr": ["iosxr"], "dellos10": ["dellos10"], "icx": ["icx"], "comware": ["comware"],
+}
+STIG_HOST_FAMILIES = {"windows": ["windows11", "windows_firewall", "windows_defender"], "windows_server": ["winserver2025", "winserver2022", "windows_firewall", "windows_defender"],
+                      "rhel": ["rhel9", "rhel10"], "ubuntu": ["ubuntu2204", "ubuntu2404"], "macos": ["macos15", "macos26"], "sles": ["sles15"],
+                      "ol": ["ol8", "ol9"], "alma": ["alma9"], "amzn": ["al2023"],
+                      "rhel9": ["rhel9"], "rhel10": ["rhel10"], "ubuntu22": ["ubuntu2204"], "ubuntu24": ["ubuntu2404"], "ol8": ["ol8"], "ol9": ["ol9"],
+                      "macos15": ["macos15"], "macos26": ["macos26"]}
+
+
+def _ios_lines(text, header_rx):
+    """Yield (header, body) for each top-level block whose header matches."""
+    for m in re.finditer(r"(?m)^(%s)[^\n]*\n((?:[ \t]+[^\n]*\n?)*)" % header_rx, text):
+        yield m.group(0).split("\n", 1)[0], m.group(2)
+
+
+def _chk_exec_timeout(text, maxsec=600):
+    found = False
+    for hdr, body in _ios_lines(text, r"line (con|vty|aux)"):
+        m = re.search(r"exec-timeout (\d+)(?: (\d+))?", body)
+        if m:
+            found = True
+            sec = int(m.group(1)) * 60 + int(m.group(2) or 0)
+            if sec == 0 or sec > maxsec:
+                return False, f"{hdr.strip()}: exec-timeout {m.group(0).split(' ', 1)[1]}"
+    return True, "exec-timeout within 10 minutes" if found else "no exec-timeout set (IOS default is 10 minutes)"
+
+
+def _chk_l3_interfaces(text, needed):
+    bad = [hdr.strip() for hdr, body in _ios_lines(text, r"interface \S+") if re.search(r"(?m)^\s+ip address \d", body) and needed not in body]
+    return (not bad), (f"missing '{needed}' on: {', '.join(bad)}" if bad else f"'{needed}' on every layer 3 interface")
+
+
+def _chk_count(text, rx, n):
+    c = len(re.findall(rx, text))
+    return c >= n, f"{c} found (needs {n} or more)"
+
+
+def _chk_fortios_admintimeout(text):
+    m = re.search(r"set admintimeout (\d+)", text)
+    return (not m or 0 < int(m.group(1)) <= 10), (f"admintimeout {m.group(1)}" if m else "admintimeout not set (FortiOS default is 5 minutes)")
+
+
+def _chk_nxos_exec_timeout(text):
+    for hdr, body in _ios_lines(text, r"line (console|vty)"):
+        m = re.search(r"exec-timeout (\d+)", body)
+        if not m or not 0 < int(m.group(1)) <= 10:
+            return False, f"{hdr.strip()}: {m.group(0) if m else 'no exec-timeout (NX-OS default is no timeout)'}"
+    return True, "exec-timeout set to 10 minutes or less"
+
+
+def _chk_native_vlan(text):
+    bad = [hdr.strip() for hdr, body in _ios_lines(text, r"interface \S+") if "switchport mode trunk" in body and not re.search(r"switchport trunk native vlan (?!1\b)\d+", body)]
+    return (not bad), (f"trunks on the default native VLAN 1: {', '.join(bad)}" if bad else "trunk native VLANs are not VLAN 1")
+
+
+# Built-in checks. 'title' links a check to STIG rules by rule title; tests are per platform: ("present", rx), ("absent", rx) or a function.
+P_, A_ = "present", "absent"
+STIG_CONFIG_CHECKS = [
+    ("banner", r"(?i)^(?!.*(VPN|retain)).*Notice and Consent Banner",
+     {"ios": (P_, r"(?m)^banner (login|motd|exec) "), "nxos": (P_, r"(?m)^banner motd "), "eos": (P_, r"(?m)^banner (login|motd)"),
+      "junos": (P_, r"(?m)(^set system login message |^\s+message \")"), "fortios": (P_, r"set pre-login-banner enable"), "asa": (P_, r"(?m)^banner (login|motd) ")}),
+    ("login_lockout", r"(?i)consecutive invalid logon attempts",
+     {"ios": (P_, r"(?m)^login block-for \d+ attempts [1-3] within"), "nxos": (P_, r"(?m)^login block-for \d+ attempts [1-3] within"),
+      "eos": (P_, r"(?m)^aaa authentication policy lockout failure [1-3]\b"), "junos": (P_, r"tries-before-disconnect [1-3]\b"),
+      "fortios": (P_, r"set admin-lockout-threshold [1-3]\b"), "asa": (P_, r"(?m)^aaa local authentication attempts max-fail [1-3]\b")}),
+    ("session_timeout", r"(?i)(terminate|disconnect).{0,80}(inactiv|idle)|(inactiv|idle).{0,80}(terminate|disconnect)|connections associated with a device management session",
+     {"ios": _chk_exec_timeout, "nxos": _chk_nxos_exec_timeout, "eos": (P_, r"(?m)^\s+idle-timeout ([1-9]|10)\b"),
+      "junos": (P_, r"idle-timeout ([1-9]|10)\b"), "fortios": _chk_fortios_admintimeout, "asa": (P_, r"(?m)^ssh timeout ([1-9]|10)\b")}),
+    ("syslog_two", r"(?i)^(?!.*(queue|real-time alert|TCP|transit|denied|facility)).*at least two (syslog|central log) servers",
+     {"ios": lambda t: _chk_count(t, r"(?m)^logging (host |server )?(\d+\.\d+\.\d+\.\d+|[a-zA-Z][\w.-]*\.[a-zA-Z]\S*)\s*", 2),
+      "nxos": lambda t: _chk_count(t, r"(?m)^logging server \S+", 2), "eos": lambda t: _chk_count(t, r"(?m)^logging (vrf \S+ )?host \S+", 2),
+      "asa": lambda t: _chk_count(t, r"(?m)^logging host \S+ \S+", 2)}),
+    ("syslog", r"(?i)^(?!.*(queue|real-time alert|TCP|transit|denied|facility)).*\b(send|off-?load)\b.{0,40}\b(log|audit)\b.{0,60}(server|different system)",
+     {"ios": (P_, r"(?m)^logging (host |server )?\d+\.\d+|^logging host \S+"), "nxos": (P_, r"(?m)^logging server \S+"),
+      "eos": (P_, r"(?m)^logging (vrf \S+ )?host \S+"), "junos": (P_, r"(?m)(^set system syslog host |^\s+host \S+ \{)"),
+      "fortios": (P_, r"(?ms)^config log syslogd\d? setting.*?set status enable"), "asa": (P_, r"(?m)^logging host \S+ \S+")}),
+    ("ntp_auth", r"(?i)authenticate (Network Time Protocol|NTP)|(NTP|time) sources? .{0,40}authenticat|redundant authenticated time sources",
+     {"ios": (P_, r"(?ms)^ntp authenticate.*^ntp trusted-key"), "nxos": (P_, r"(?m)^ntp authenticate"), "eos": (P_, r"(?m)^ntp authenticate"),
+      "junos": (P_, r"(authentication-key|trusted-key)"), "fortios": (P_, r"(?ms)^config system ntp.*?set authentication enable"), "asa": (P_, r"(?m)^ntp authenticate")}),
+    ("ntp_redundant", r"(?i)synchroni[sz]e .{0,80}\b(primary and secondary|redundant)\b",
+     {"ios": lambda t: _chk_count(t, r"(?m)^ntp server ", 2), "nxos": lambda t: _chk_count(t, r"(?m)^ntp server ", 2),
+      "eos": lambda t: _chk_count(t, r"(?m)^ntp server ", 2), "junos": lambda t: _chk_count(t, r"(?m)(^set system ntp server |^\s+server \d+\.\d+\.\d+\.\d+)", 2),
+      "fortios": lambda t: _chk_count(t, r"(?m)^\s+set server \"?\S+", 2), "asa": lambda t: _chk_count(t, r"(?m)^ntp server ", 2)}),
+    ("aaa_two_servers", r"(?i)at least two authentication servers",
+     {"ios": lambda t: _chk_count(t, r"(?m)^(tacacs|radius) server \S+|^(tacacs|radius)-server host ", 2),
+      "nxos": lambda t: _chk_count(t, r"(?m)^(tacacs|radius)-server host ", 2), "eos": lambda t: _chk_count(t, r"(?m)^(tacacs|radius)-server host ", 2),
+      "asa": lambda t: _chk_count(t, r"(?m)^aaa-server \S+ \(\S+\) host ", 2), "junos": lambda t: _chk_count(t, r"(tacplus-server|radius-server) \d", 2)}),
+    ("aaa_server", r"(?i)use (an|a centralized) authentication server|authentication server to (centrally|authenticate)|specify the order in which authentication servers",
+     {"ios": (P_, r"(?m)^aaa authentication login \S+ group \S+"), "nxos": (P_, r"(?m)^aaa authentication login default group \S+"),
+      "eos": (P_, r"(?m)^aaa authentication login default group \S+"), "junos": (P_, r"authentication-order \[?\s*(radius|tacplus)"),
+      "fortios": (P_, r"(?m)^config user (radius|tacacs\+)"), "asa": (P_, r"(?m)^aaa authentication (ssh|http|serial) console (?!LOCAL)\S+")}),
+    ("snmp_v3", r"(?i)SNMP.{0,80}(authenticat|FIPS|encrypt|privacy|version 3|SNMPv3|HMAC|message)",
+     {"ios": (A_, r"(?m)^snmp-server community "), "nxos": (A_, r"(?m)^snmp-server community "), "eos": (A_, r"(?m)^snmp-server community "),
+      "junos": (A_, r"(?m)(^set snmp community |^\s+community \S+ \{)"), "fortios": (A_, r"(?ms)^config system snmp community\s*\n\s+edit"),
+      "asa": (A_, r"(?m)^snmp-server (community |host .* community )")}),
+    ("nonsecure_services", r"(?i)unnecessary and (non-?secure|insecure)|non-?secure (functions|ports|protocols|services)|prohibit the use of all unnecessary",
+     {"ios": (A_, r"(?m)^ip http server\s*$|^\s*transport input (telnet|all)\b|^service (tcp|udp)-small-servers|^ip finger|^service finger"),
+      "nxos": (A_, r"(?m)^feature (telnet|http-server)"), "eos": (A_, r"(?m)^management telnet\s*\n\s+no shutdown"),
+      "junos": (A_, r"(services (telnet|ftp)\b|web-management http\b|^\s+(telnet|ftp);)"), "fortios": (A_, r"set allowaccess .*\b(telnet|http)\b"),
+      "asa": (A_, r"(?m)^telnet \d")}),
+    ("ssh_fips", r"(?i)FIPS.{0,80}(SSH|nonlocal|remote maintenance)|(SSH|nonlocal maintenance).{0,80}FIPS",
+     {"ios": (P_, r"(?m)^ip ssh server algorithm encryption (?![^\n]*(cbc|3des))"), "junos": (P_, r"(macs|ciphers) \[?[^\n]*(hmac-sha2|aes\d+-(ctr|gcm))"),
+      "fortios": (P_, r"set strong-crypto enable"), "asa": (P_, r"(?m)^ssh cipher (encryption|integrity) (fips|high)")}),
+    ("password_storage", r"(?i)cryptographically.protected passwords|(encrypt|hash).{0,30}password|password.{0,40}(encrypt|hash)",
+     {"ios": (A_, r"(?m)^\s*enable password |^\s*(username \S+ (privilege \d+ )?)?password 0 |^no service password-encryption")}),
+    ("timestamps", r"(?i)time ?stamps?",
+     {"ios": (P_, r"(?m)^service timestamps log datetime")}),
+    ("log_buffer", r"(?i)allocate audit record storage",
+     {"ios": (P_, r"(?m)^logging buffered \d+"), "eos": (P_, r"(?m)^logging buffered \d+"), "nxos": (P_, r"(?m)^logging logfile ")}),
+    ("logon_logging", r"(?i)(audit|log) records when successful/unsuccessful logon attempts",
+     {"ios": (P_, r"(?ms)^login on-failure log.*^login on-success log|^login on-success log.*^login on-failure log")}),
+    ("config_change_log", r"(?i)(audit records|log records|log events?)\b.{0,80}(configuration change|account|privileg)|full-text recording of privileged commands",
+     {"ios": (P_, r"(?ms)^archive\s*\n(?:\s+.*\n)*?\s+log config"), "junos": (P_, r"(interactive-commands|change-log)")}),
+    ("source_route", r"(?i)source.?rout",
+     {"ios": (P_, r"(?m)^no ip source-route"), "junos": (A_, r"allow-source-route")}),
+    ("proxy_arp", r"(?i)^(?!.*external).*proxy ARP", {"ios": lambda t: _chk_l3_interfaces(t, "no ip proxy-arp")}),
+    ("icmp_redirects", r"(?i)ICMP redirect", {"ios": lambda t: _chk_l3_interfaces(t, "no ip redirects")}),
+    ("directed_broadcast", r"(?i)directed broadcast", {"ios": (A_, r"(?m)^\s+ip directed-broadcast")}),
+    ("mask_reply", r"(?i)^(?!.*external).*mask repl", {"ios": (A_, r"(?m)^\s+ip mask-reply")}),
+    ("pad", r"(?i)\bPAD\b", {"ios": (P_, r"(?m)^no service pad")}),
+    ("bootp", r"(?i)BOOTP", {"ios": (P_, r"(?m)^no ip bootp server")}),
+    ("small_servers", r"(?i)small servers", {"ios": (A_, r"(?m)^service (tcp|udp)-small-servers")}),
+    ("finger", r"(?i)finger", {"ios": (A_, r"(?m)^(ip finger|service finger)")}),
+    ("gratuitous_arp", r"(?i)^(?!.*external).*gratuitous ARP", {"ios": (P_, r"(?m)^no ip gratuitous-arps")}),
+    ("http_server", r"(?i)HTTP server", {"ios": (A_, r"(?m)^ip http server\s*$")}),
+    ("control_plane", r"(?i)employing control plane protection", {"ios": (P_, r"(?ms)^control-plane\s*\n(?:\s+.*\n)*?\s+service-policy input")}),
+    ("tcp_keepalive", r"(?i)keep-?alive", {"ios": (P_, r"(?m)^service tcp-keepalives-in")}),
+    ("bpdu_guard", r"(?i)BPDU Guard",
+     {"ios": (P_, r"spanning-tree (portfast bpduguard default|portfast edge bpduguard default|bpduguard enable)"),
+      "nxos": (P_, r"spanning-tree (port type edge bpduguard default|bpduguard enable)"), "eos": (P_, r"spanning-tree (edge-port bpduguard default|bpduguard enable)"),
+      "junos": (P_, r"(bpdu-block-on-edge|bpdu-protection)")}),
+    ("root_guard", r"(?i)Root Guard", {"ios": (P_, r"spanning-tree guard root"), "nxos": (P_, r"spanning-tree guard root"),
+                                        "eos": (P_, r"spanning-tree guard root"), "junos": (P_, r"no-root-port")}),
+    ("dhcp_snooping", r"(?i)DHCP snooping", {"ios": lambda t: (bool(re.search(r"(?m)^ip dhcp snooping\s*$", t) and re.search(r"(?m)^ip dhcp snooping vlan \S+", t)),
+                                                                     "'ip dhcp snooping' and 'ip dhcp snooping vlan' " + ("found" if re.search(r"(?m)^ip dhcp snooping\s*$", t) and re.search(r"(?m)^ip dhcp snooping vlan \S+", t) else "not both found")), "nxos": (P_, r"(?m)^ip dhcp snooping\s*$"),
+                                             "eos": (P_, r"(?m)^ip dhcp snooping\s*$"), "junos": (P_, r"(dhcp-security|examine-dhcp)")}),
+    ("arp_inspection", r"(?i)ARP Inspection|\bDAI\b", {"ios": (P_, r"ip arp inspection vlan"), "nxos": (P_, r"ip arp inspection vlan"),
+                                                       "eos": (P_, r"ip arp inspection vlan"), "junos": (P_, r"arp-inspection")}),
+    ("source_guard", r"(?i)IP Source Guard", {"ios": (P_, r"ip verify source"), "nxos": (P_, r"ip verify source"), "junos": (P_, r"ip-source-guard")}),
+    ("storm_control", r"(?i)^(?!.*VPLS).*storm control", {"ios": (P_, r"storm-control"), "nxos": (P_, r"storm-control"), "eos": (P_, r"storm-control"),
+                                             "junos": (P_, r"storm-control")}),
+    ("udld", r"(?i)UDLD|Unidirectional Link Detection", {"ios": (P_, r"(?m)^udld (enable|aggressive)"), "nxos": (P_, r"(?m)^feature udld")}),
+    ("dot1x", r"(?i)802\.1x|port-based authentication|MAC Authentication Bypass",
+     {"ios": (P_, r"(?m)^dot1x system-auth-control"), "nxos": (P_, r"(?m)^feature dot1x"), "eos": (P_, r"(?m)^dot1x system-auth-control"),
+      "junos": (P_, r"dot1x")}),
+    ("native_vlan", r"(?i)native VLAN assigned to an ID other than the default", {"ios": _chk_native_vlan}),
+]
+
+
+STIG_CHECK_TEXT = {
+    "banner": "a login banner", "login_lockout": "lockout after 3 or fewer failed logons", "session_timeout": "an idle timeout of 10 minutes or less",
+    "syslog_two": "two or more syslog servers", "syslog": "a remote syslog server", "ntp_auth": "NTP authentication",
+    "ntp_redundant": "two or more NTP servers", "aaa_two_servers": "two or more authentication servers", "aaa_server": "login authentication through an AAA server group",
+    "snmp_v3": "no SNMPv1/v2c community strings", "nonsecure_services": "no Telnet, cleartext HTTP or small services", "ssh_fips": "FIPS-approved SSH algorithms",
+    "password_storage": "no cleartext or type 7 passwords", "timestamps": "date and time stamps on log messages", "log_buffer": "a sized local log buffer",
+    "logon_logging": "logging of successful and failed logons", "config_change_log": "logging of configuration changes and privileged commands",
+    "source_route": "IP source routing disabled", "proxy_arp": "proxy ARP disabled on layer 3 interfaces", "icmp_redirects": "ICMP redirects disabled",
+    "directed_broadcast": "no IP directed broadcast", "mask_reply": "no ICMP mask replies", "pad": "PAD service disabled", "bootp": "BOOTP server disabled",
+    "small_servers": "TCP/UDP small servers disabled", "finger": "finger disabled", "gratuitous_arp": "gratuitous ARP disabled", "http_server": "HTTP server disabled",
+    "control_plane": "a control-plane input service policy", "tcp_keepalive": "TCP keepalives for incoming sessions", "bpdu_guard": "BPDU Guard",
+    "root_guard": "Root Guard", "dhcp_snooping": "DHCP snooping", "arp_inspection": "Dynamic ARP Inspection", "source_guard": "IP Source Guard",
+    "storm_control": "storm control", "udld": "UDLD", "dot1x": "802.1X port authentication", "native_vlan": "a native VLAN other than VLAN 1 on trunks",
+}
+
+
+def stig_platform(kind, text):
+    """Pick the STIG platform for an imported network configuration."""
+    if kind == "junos":
+        if re.search(r"(?m)(^set security |^security \{)", text):
+            return "junos_srx"
+        return "junos_ex" if "ethernet-switching" in text else "junos_router"
+    if kind == "fortios":
+        return "fortios"
+    if re.search(r"(?m)^ASA Version ", text):
+        return "asa"
+    if re.search(r"(?m)^!!\s*IOS XR", text):
+        return "iosxr"
+    if re.search(r"(?m)^! device: .*EOS-|^management api http-commands", text):
+        return "eos"
+    if re.search(r"(?m)^feature \S+|^!Command: show running-config", text) and re.search(r"(?m)^version \d+\.\d+\(", text) is None:
+        return "nxos"
+    switch = bool(re.search(r"(?m)^\s+switchport", text))
+    m = re.search(r"(?m)^version (\d+)\.", text)
+    xe = bool(m and int(m.group(1)) >= 16)
+    return ("iosxe_" if xe else "ios_") + ("switch" if switch else "router")
+
+
+def _test_family(platform):
+    if platform.startswith(("ios_", "iosxe_")):
+        return "ios"
+    if platform.startswith("junos"):
+        return "junos"
+    return platform
+
+
+def _stig_links(family_key):
+    """Map rule IDs of one STIG family to built-in checks by rule title (cached)."""
+    ck = ("links", family_key)
+    if ck not in _STIG_CACHE:
+        links = {}
+        for key, s in stig_library().items():
+            if s["family"] != family_key or re.search(r"_(VPN|IPS|IDPS|ALG|DNS)_", key):
+                continue      # VPN, IPS, ALG and DNS functions use other settings than the built-in device checks
+            for r in s["rules"]:
+                for cid, title_rx, _tests in STIG_CONFIG_CHECKS:
+                    if re.search(title_rx, r[4]):
+                        links[r[1]] = cid
+                        break
+        _STIG_CACHE[ck] = links
+    return _STIG_CACHE[ck]
+
+
+STIG_SEVERITY = {"high": "HIGH", "medium": "MEDIUM", "low": "LOW"}
+
+
+def evaluate_config_stigs(ctx, target, kind, text, module, check):
+    """List every rule of the STIGs that apply to this configuration; evaluate the ones a built-in check covers."""
+    platform = stig_platform(kind, text)
+    tfam = _test_family(platform)
+    tests = {cid: t.get(tfam) for cid, _rx, t in STIG_CONFIG_CHECKS}
+    counts = collections.Counter()
+    for fam in STIG_PLATFORM_FAMILIES.get(platform, []):
+        links = _stig_links(fam)
+        for key, s in stig_library().items():
+            if s["family"] != fam:
+                continue
+            for vid, rid, sid, sev, title, cls, grp in s["rules"]:
+                cid = links.get(rid)
+                test = tests.get(cid) if cid else None
+                detail = ""
+                if cls == "P":
+                    result = "procedural"
+                elif test is None:
+                    result = "manual"
+                else:
+                    if callable(test):
+                        ok, detail = test(text)
+                        detail = f"{'meets' if ok else 'not met'}: {STIG_CHECK_TEXT.get(cid, cid)} ({detail})"
+                    else:
+                        kind_, rx = test
+                        m = re.search(rx, text)
+                        ok = bool(m) if kind_ == P_ else not m
+                        if m:
+                            detail = "found: '" + mask_secrets(" / ".join(x.strip() for x in m.group(0).strip().splitlines())) + "'"
+                        else:
+                            detail = f"not configured: {STIG_CHECK_TEXT.get(cid, cid)}" if kind_ == P_ else f"meets: {STIG_CHECK_TEXT.get(cid, cid)}"
+                    result = "pass" if ok else "fail"
+                counts[result] += 1
+                ctx.benchmarks.append({"benchmark": s["title"], "benchmark_version": f"{s['version']} ({s['date']})" if s["date"] else s["version"],
+                                       "profile": f"Built-in checks ({platform})", "rule_id": rid, "stig_id": sid, "title": title,
+                                       "severity": STIG_SEVERITY.get(sev, sev.upper()), "result": result,
+                                       "idents": [vid] + ([f"Built-in check: {cid}"] if cid and test is not None else []),
+                                       "references": [detail] if detail else [], "host": target})
+                if result == "fail":
+                    f = Finding(code="benchmark_rule_failed", host=target, module=module.name, evidence=f"{s['title']} {sid}: {title} ({detail})", check=sid or rid)
+                    f.severity_override = STIG_SEVERITY.get(sev, "MEDIUM")
+                    f.refs_extra = [f"DISA {s['title']} {s['version']}: {sid} ({vid}) - {title}"]
+                    a = ctx.asset(target)
+                    f.asset_type, f.asset_kind = a.get("asset_type", ""), a.get("kind", "")
+                    ctx.add_finding(f)
+    return platform, counts
+
+
+# Host STIG rules linked to the built-in host checks by rule title (narrow on purpose: one check, one setting)
+HOST_STIG_LINKS = [
+    ("os_empty_password", r"(?i)blank or null passwords|blank passwords|empty password"),
+    ("os_password_policy_weak", r"(?i)minimum (of )?\d+[- ]character password|passwords must, at a minimum, be \d+ characters|minimum password length"),
+    ("os_no_lockout", r"(?i)(three|3) (consecutive )?(unsuccessful|invalid|bad) logon attempts|bad logon attempts|account lockout threshold"),
+    ("os_ssh_root_login", r"(?i)(direct|remote) log ?ons? to the root account.{0,60}SSH|root account using remote access via SSH|PermitRootLogin"),
+    ("os_audit_disabled", r"(?i)audit (service|daemon) must be (enabled|active|running)|must have the audit package installed|auditd service .{0,20}(enabled|active)"),
+    ("os_firewall_off", r"(?i)host-based firewall must be installed and enabled|enable and run the Uncomplicated Firewall|firewalld service .{0,20}(must be )?active|"
+                        r"application firewall enabled|Windows Defender Firewall with Advanced Security must be enabled"),
+    ("os_time_not_synced", r"(?i)(chronyd|timesyncd|chrony) service .{0,20}(enabled|active)|must (be configured to )?synchroni[sz]e .{0,40}clocks? .{0,80}(authoritative|time source|NTP)"),
+    ("os_secure_boot_off", r"(?i)Secure Boot must be enabled|UEFI Secure Boot"),
+    ("os_disk_unencrypted", r"(?i)BitLocker|full disk encryption|encrypt(ion)? .{0,30}(all )?(partitions|data at rest|system drive)"),
+    ("smb1_enabled", r"(?i)SMB ?v1|Server Message Block \(SMB\) v1"),
+    ("rdp_no_nla", r"(?i)Network Level Authentication"),
+    ("os_malware_protection_off", r"(?i)anti-?virus .{0,40}(installed|enabled|running)|real-time protection|antimalware .{0,30}(enabled|running)"),
+    ("smb_signing_not_required", r"(?i)SMB (client|server) .{0,40}sign|digitally sign communications \(always\)"),
+    ("secret_exposed", r"(?i)WDigest"),
+]
+
+
+def host_stig_family():
+    """The STIG family of the computer ReadOnlyEnum runs on (Windows client or server, Linux distribution, macOS)."""
+    if sys.platform == "win32":
+        try:
+            return "windows_server" if "server" in (platform.win32_edition() or "").lower() else "windows"
+        except Exception:
+            return "windows"
+    if sys.platform == "darwin":
+        major = (platform.mac_ver()[0] or "0").split(".")[0]
+        return f"macos{major}" if f"macos{major}" in STIG_HOST_FAMILIES else "macos"
+    try:
+        osr = open("/etc/os-release", encoding="utf-8", errors="replace").read()
+    except OSError:
+        return ""
+    ids = " ".join(re.findall(r'(?m)^(?:ID|ID_LIKE)="?([^"\n]+)', osr)).lower().split()
+    ver = (re.findall(r'(?m)^VERSION_ID="?([\d]+)', osr) or [""])[0]
+    for k in ("almalinux", "ol", "amzn", "sles", "ubuntu", "rhel"):
+        if k in ids:
+            exact = f"{k}{ver}" if k in ("rhel", "ol", "ubuntu") else ""
+            return exact if exact in STIG_HOST_FAMILIES else {"almalinux": "alma"}.get(k, k)
+    return ""
+
+
+def evaluate_host_stigs(ctx, os_family, host="local"):
+    """Link the OS STIG rules to the local hardening checks: evidence only (the built-in checks do not test every STIG value)."""
+    fams = STIG_HOST_FAMILIES.get(os_family, [])
+    if not fams:
+        return collections.Counter()
+    raised = {f.code for f in ctx.findings if f.host == host}
+    ran = {m for m, n in ctx.checks_run.items() if n}
+    tested = set().union(*[codes_by_module().get(m, set()) for m in ran]) if ran else set()
+    counts = collections.Counter()
+    for key, s in stig_library().items():
+        if s["family"] not in fams:
+            continue
+        for vid, rid, sid, sev, title, cls, grp in s["rules"]:
+            codes = {c for c, rx in HOST_STIG_LINKS if re.search(rx, title)} & set(FINDING_CATALOG)
+            if cls == "P":
+                result, why = "procedural", ""
+            elif codes & raised:
+                result, why = "evidence: gap", "related finding: " + ", ".join(FINDING_CATALOG[c]["title"] for c in sorted(codes & raised))
+            elif codes & tested:
+                result, why = "evidence: no gap observed", "related checks ran without a finding; confirm the exact STIG value"
+            else:
+                result, why = "manual", ""
+            counts[result] += 1
+            ctx.benchmarks.append({"benchmark": s["title"], "benchmark_version": f"{s['version']} ({s['date']})" if s["date"] else s["version"],
+                                   "profile": "Linked to built-in host checks", "rule_id": rid, "stig_id": sid, "title": title,
+                                   "severity": STIG_SEVERITY.get(sev, sev.upper()), "result": result, "idents": [vid],
+                                   "references": [why] if why else [], "host": host})
+    return counts
+
+# DISA STIG Library, October 2026 public release (U_SRG-STIG_Library_October_2026.zip): rule IDs, STIG IDs, severities and titles for
+# the STIGs and SRGs of products ReadOnlyEnum can read (network devices, operating systems, hypervisor hosts, web, database and
+# DNS servers). Check and fix text is not included. Each rule carries ReadOnlyEnum's class (T = technical configuration,
+# P = procedural) and evidence group. zlib-compressed JSON, base64-encoded, to keep the single file small.
+STIG_LIBRARY_Z = (
+    "eNrcve1yG0mOLnwrDP9Z6Q2pzfqumveX2p5xe9Z2ay27pyN2NhwUWZI4plg6LNK2ZuPc+8FHZhaqiEoWSdnTuyf2TNMUyQKQmQASeAD897OrX998CoJP3/L0"
+    "09WH168+/Ra9z5796b+frefrRfnsT8+uqsVkNa9HQTD6PU9HV+V0s5qvH0cfyundcj6dLEav7x8W5X25XE/W82o5erWZz8pnZ8++lKsa/g0/QT959mw2WeMP"
+    "RmP4kYdROA5TePNmcj9fPMLbNT8nCODN1WZR1s/+9J//+ey38zBIx/TmlX29KvI0Tsef8FP4/q9vzoPgp+B8HIzH8RjeuS9n8809vPhwV44mm9l8Paof63V5"
+    "P7rf1OvRw6qabablaFVOq9WsHk0rIH2+nC9vR/Xm5mY+nQMvo/nyplrdM0vralTW68n1Yl7fjdbwo8Dhco1SqG5Gk+XjaFOXq+f15vof5XQ9mtR1NZ0Ds7PR"
+    "1/mav1B+gS/8hCTB/19Ut7fwtGf/deYYjAWD8apI8jjSGcy3GKweyhWQidS3mfwCVNLDp5OHyfV8gfQCJ5PNukK+YOkWj/i5aVnXRkxWJMA6k1wjh/PlulyB"
+    "AEbXkxqY2jyASOpyAbyCSMoz/uRoCtuiXM0nHi4TwWVCXMahxiXwqS+jpa/FIuyrCVEMDPHnkCxL/6y8mS+B6smaZFGtbifL+T9pXWHvLuBTC/py94/n9oty"
+    "IxgJT6t7kAH+vIfZVDCbroIwKYooVbkNB67pbbnEt0tlsZB6XhKgGLbpmnZmVxaTRhzz5ehl9Tf3Uf6Ah5tccJPT0gX60rVP4MX2ss2X08UGlu3rHS7J40PZ"
+    "PH9UTUG7rMqZh5BCEFIwIbFKSDKckHI5OpmRYJez0Xp+X542h3YIUbSAV/Y1E6UvdboHUatyTyqElgwDpiJXqciGUkHbqtqsQEXgKgly1rh6A2gKBU0h0RSq"
+    "ii3I96Gp2qzhDJajk3ozJfUFR+BmMl9sVrB0hxEaCUIjILQAojRCw3CAibku0arczG+BoBkrXfzIzRzO4gyOKSoTz2kLhTkIyRxEqbqSYXQ4MZPptNqQ3i5J"
+    "uXnIEXo7JL0N0lHJSY4n576azcEG7yJJaNcwZZJUfRSmA5Vr2yy2aZrNazT+8I3JdNfSZYKwjAlT9VOYPQFhYHDv58tdshK6O8x9W7sYSFK5rGHxRpsl0HZX"
+    "reb/LGdnYH7YMzxfwQb/MsGdZZaZbef0brK8LdECrdlMTVDBrSbTz825lFQLRR8WHqqj8RGbDj2GGYgQzCCS+QW8mYfV/Auc01vkCe2B5Wv32kfCDERsBsaq"
+    "GYiCMf3A133phWfOl2f4H9CAlrwa3WxQj/P1fMdOiISSi3xKLooPJBCVMDlb8MEH1L4V7lXU0Kj7aqIY/Lbb1eTeJ0ih/yJ2h2OdzqRNZ68vvCbH/BbcfDxR"
+    "KK0ZrPJsAy7gzWQBntMj7MvlI37zbvIF/wO/hH4fMjN6mKzg/G3ggmI2wU+j10uwObNyhRzOKjCSbCt9EqpLYL7tuqF44B/3lXPq4CIBFyePaIQujhLfEqbK"
+    "EnYls6zWxiMEOkDv3oDTsVw3n23c4/qhnKJepquOb+mEsonYUQxV/ReRsrmb3975td+iXCGN9fx2SVeqjgNf0YUNlhA9Wmf2+V5mRGquOPjLxkfoJz8WPlQc"
+    "rIDMvEjVMxwP9drruw0wUH1djq5xk91MNos136GaI4Pa9GSzXNBN7Au8Ye9rczwyowq2xGo+w1+GLTUtV8tTDwvC5YrZ5YrUFYjj4XdJPj9Er7wP3ayq+5YZ"
+    "MKfdQ53Yv3H//g3H42CLuium6QFMxgQtiT1mmwc6hejAuwv3fVXTMcPNADtiBlt484AfqdtK/Wb+rSRyLzFksVksJa3Clsdky9MeWqODJLmuKti3B8hQnLE4"
+    "Z7pCla74Seka5prFwnDHBVMXq9QlT0qd9av7KUuEfU7IPqeRTln7MtK374R6d/uO99q5iU3M2OydoTW5n5Ohrtlsgz4APXo3f6gV3ycRWigJfIekaCt50OS3"
+    "YJNmEzApS0two+qBZjSA4PWIq1A5qdfy2UJ9JKHn2UqQBrymyfTRGrRluf5arT5bB2CzRpU2Rw+QyKv3pEv4LknkoyvoGJZ3r68OFIVwQ5LY98iwvQwP8xls"
+    "vdHrt6PpgoKJhz1eqMrEpyqDqMPxXz5c2j2gPnFkTM2q/D+b+cpDgbhlJamPgrhDwQckAX2Z+bR8GlKELk4yHylJh5R1uYCd+LTECAWc5D5iOk7Yx48vnlgs"
+    "QtkmhY+S7evm6mF6PSdbyPQoag09v0WFQf5qCS6y+WRtqWv7YuRDU3Sxj9pUKOB07KN2O8z927sXxjn2n6ahkkuFnkvZTcpyjZZwqKO35fDbADWQg+kCkKKL"
+    "xM9LTe+nQuGkPoXTufNewDV2tVlSJmNVLUY1xOLx9kVkwX0G3SGgY5wlCUbKSD7WIn0pNUKE6kl9qicK9iRkCamUb2swkiCiixdvVCkIrZP6tE7UXpn3yoPL"
+    "b+DocQy8Lier6R1snvWdIcgkfnhvC0+CPqIRJnRQ6tNBUbSTsMX8ejVZPT4FVUIZpT5lFMUDqKo55fMAQZxqMqNkAhI6Lw+lTiio1KegomQnde6886qCt1+t"
+    "FuB7rUyWwwYWcI+b7ygUZUIJZT4lFKVbe9scd1A1q/U5XDs4qGFPP/p0M7zlrapqrT1ZuHWZz62Lsj2ffLuqNg/nreef4VfOUBSg5DVihP7LfH5epDrDGiG0"
+    "J+zaNIthqZqI0Nro4+uXSBte0h8eFp1LhSRTuH2Zz+1LOioRsrK/j/4G9q36Wo/u8DZINOJmKUc//W62Lt0AF6oyzoQyznzKONnWgVu/v6WK0/F4mCrOhCrO"
+    "fKo42bZTPWTgESJSVE3cNZSZUMeZTx0n0g39HYPmD4vJY9vNL789VKs1m0e8LtEJ1rgWqjbzqdqkrdQkxyDe3/+/n3Dp69EJJrTBIfgC8aTl+pSkcVKfNiGE"
+    "mmnCNPdqPl3bS4sh8/dOXE5SKtRv5lO/SeJdH74ePYqTRNtCUiLULXGlUSPUbeZTt0lbudmjYmMsoHqXJce7OYOGwXpcQ+tWOclxbqTfz8qFus371W2kBXxA"
+    "gTzcEcaEAt/OUzWOVd1FN4DhMrd+xCy0QrIbiv+Buvn93CoFyj0TtuFmAj9KEQX6QWC6WpQQ473ZosAGs03K3XwUw3RWMGcmF9/2qeGr5Eef08qiCrAxp+0w"
+    "RS7MRB74JBY1t4tXiA2A8KzD51xZX/3k1dXV6fDlEmYhD30PFykC3jR1cz84cssInZ9HPho6RwouV3+DBYOD05jGcknPoqCLcM/hM6MaTcFDBdaHgDHs0iyA"
+    "JbvMaLQecLPZE2dih8xlL/lCYeaI/EDIRLFNf9zd8h9rutzU9dcm642XCkqcEYKFHoUhbvAc4Y4EV8hHR4b9oqREaNE8YwyKlkgBSsIhiZR2KtImH/GKDXgY"
+    "cmdNYrKmgBhs+iwEwW1WLsIqiROKM89XCI4I81glLhqcl4SDiacOkmH3m3snS3Bib0rEdTj9LhN5muCEGs0LQ1ui0hYPWUK3dEGCywlJzzXuUdQK5fJ2fech"
+    "pRDaoAgMKalKynaqWwrHHEOxjcBSryU5Yq9dQ+yuLDmjUi349CzLr4K1GagZ1KiNkPm7PlaEbilCw0qmspINYqWhBo6vvZk4/gChBTF/2ChTgK3BwX64mwBb"
+    "oCMdyz5ahQ4qIkNrrtKa77k7G4FViJz8htqaOcJvsOqUPMCpNDw4wtHgoMviY0C4r0VsGNC1UPFEwl5u7skGDZKvcGuLhMkrVNWkxJkPI49SmBiEGUKe0OFF"
+    "v9Mbm2hzozgHkwaBkPuKIF4TPGarkr0JvDzBRQC++1DyFmoOqI9eoemLzEdv6JWmuxo4Rd5NclwvJsvP6FsvN3DRcaz5aBOKvjCKvghU4iLlqmm0KJiYRfUI"
+    "aKXHh3Vl3DIgtb4r2R1rhMyuHmquq18uzsMRQ4wpJby4RWf7jkMEf3l9eTWCyDV8xFl5gyer/MIW1qGgDFekq4Yg9grb+EGNrCc3eLa3N8Nmaei62ThH1CAs"
+    "epwQPjRX9rVvQ2xbDcikTR6dCeDngXwI0HFToYPEmt+APVoEbZu8GJOt1XKmXFdgKwgqGbI41qkcZhAInMD3uHO8LWHYdUoeSoVx4WoK2Sjh08MV4vO6egDN"
+    "/GW+qpb3AqON35aEhoJQjhaPQ5XQtjV45XtWPXJpQvA0u/iRtrPFtNP+AB8CHJzNujTgbISkfAEjosk3EmRHvl3gtwEQDiRYBdIIMsbnztiLQqfvq4MhD1AH"
+    "wTgRNFnNr8oyHOr32eVvUD20CXAXik1gFFgb/SM+gPSv5hVBesx1kQNr7Q/5WEsFaz6roQAlHTLkflJ/ZsgNc4iuF+9re7QgIqKtdSYe7jMBYScptf1kTN71"
+    "PnJL0+TiubnvuVn7uRCL2YCvXta3o6WWQZnw/d6SV5drWniL9G8BkSQ9haDH+O5FpBKUb/vuThdbgvDgITF09KKErlw7z10g1EUQemTSyZ+8kWEOPlI11lSA"
+    "oYWwWT30Bh0E4twHvnMfbbsDy+q6mj3KSMf7yxegtsjyIujncwlpCzgImILrxjm6hLG5/gSe7r0kLxbkxT7y2hrgdyhCAoK+TlYzuxOurn7Z9+HikAa+Qxpt"
+    "H9IVRgHOuQxGKAWCQh1GjDi0ge/QdpIRL0HdQZQSA/0ODMx2WEZbOYK4NolcpK4NLeqhSRzowHegOU1hAr5vPE8nvYvewePzttdo6fLoVFHwEWDBRwZ3Q/U0"
+    "c55iVwhDBC3uGohKE+7cqt6a4DXtfrM061w7wK0pKEJQp6k4sH9BBcWWejzYUosSkiD0+WtR21L/4t2QtCXMn51W6duhHZdHlJMEYeChKN6+oBkfAe2IfZqN"
+    "vPQrLVErEoQ+pRl3ET7dG4wJ4oEDxWdCpt2bOO+rd7++/bP1y7QlEUo09CnRDhT0o0SlGUng87AOZQUXmKpDkHpmNHqE1gx9WjOOto2KS2W0VMb24ozaYXMb"
+    "4MbYqEaS8OWwMiTP8kAN4cU7gNpnpqqwdc2pAOpuL0qYSrK0oeVn10DWbFkxL/DSQd8enbC6O9UoF1YACkjYS9BJT48rucRz6O4lM9Lb4M8buH6jNMjBvy8x"
+    "iDav7zXHRpSWBFxaAsSpFA8oLdEfe8bFcKSnGG29RGB4STbeqEO7GJBhh+uhWSF4Z4oY8ocN1MlMgb8v8/IrJ+XxYrhCwIBZPaFgzU+dje4Y3EwlgV8nNd03"
+    "5tWmph+q59e0A3lf0lM16QirFfqsVpwPAp43emTB56dZRxEHGXLhEZUsgaeSBSgrBu80vo4ZoCWvj8m6cGLXVitT+cISqlnNR4Whc5BV88ukF4Wtg2dCkUmN"
+    "O9qcrJYhJMQH/whoD1MjCLoWc8orROYb26qE/gNRKBNwoUxUqAEUTurvsumLOeZJyZ5v7q9BNwC9iJPHkr/l2m51U9U8AbSNK5+qCF2vVf02v2S/ruy5SJjI"
+    "qN9EJibRo0cJbRSIVQPGAlaAvJmiFkOgG0AXG5e3z3RGwnRGoY+QsJ8QztXVoIfJCrx+8faSFCvspfsHumOXIumMf5EUCGPpKS1KWknLIRQ00hhOizCUUeyj"
+    "JT6UFtjcdFvuUiKpELbRU6mTaDh4DyENDUQSaO7KS4Wwc1HqoyIdLIt7uI7PiYSdTxcmK8p8T8/6nw6VPxgoJ3YhLsA3H9gKNYLxNe0iLEGU+x6aewVfI2qY"
+    "0SDE8V11b45g94FCwUeF74HFbjXQz6Z28GOhSeOx59HBePejMX+OlmUFPuvrS1P4DQ7jZu1RPaJiCl77KAh2Svt+8o3yto3yvZssbs5B6y+JuBYqpRrFkJpR"
+    "lkMUQAWxTxkGHmWokwM16LQJupRATDjWKBFKMfYpxSAalCiw11WzJAOhzkEs9GHs04eBRx/ObZeXkYRZKGdeVNnAa/Cs4yROMu1x4XZ65Brs8gxjyqbmRzTd"
+    "OLkBHr+CS3baA7fGAk4nIijnxcpAWXOHFwVTU4hunfLJ8tu05BjXyfyn8qcz/kn4+JkFY8kPuWuFJVoKQSi+xKf4Io/is24eI/AFTtJcYk0/EHKH6Kye48Yg"
+    "MC76DeriCN0IlQuMCIlUwgaFU9zNDD4B/UTOm0SahV0RBsiVjVmFRrjUCZwh+E95g+odsjLLNZfYS+SddU7h88yug8LSFU/lUahjqIlgHhOVx+IH8WjDb0Jt"
+    "KISL8gh4bQjPNcLjjj/JoYxWMPYHrYzGhrAIacBsJIHKRscXlEVD/2omhBHB8hBoOaUrscHhgSbyiNkLdylhZE03DFnzRRxubnz47ycIVFxOoPgXsR+MHNHD"
+    "RKkwOqnP6MTZntdNwkri1Y6vwaSDsKjdXBWt2gHS53jJMglhdBjhfvUA5fNrWhjwI8mUQv5nPkNHYzKbrbBGRj0Twnal3Aol0Y9E25n72xzbUMBCuyrE2eRh"
+    "LVNaMvx5qVhNUQMDr802VvKUqYZc1QWJ27UJ8XAmqx20pYYAbYwDgEXhkfC9cm1xDcbg39sGXcY0oItwU85ISS4mXwH9/+dvFkJAzQrgHfYr4R0sSkXo4xxf"
+    "rcpbXB4uT4U7FpqzmalUvYV+brTvKBu1wZVt0exPJgj8Prw2Uow0KQZDs72NJ9JSCSJDxbVXVDNsULo33LFtYmHCtucCK4PuFb+HFbEVPQUBqQb76N8PncVu"
+    "dodgApdBQabLSnwMyECK0EQSbqEiBpQGUDDZwZO4HmbcR0ff491KRn+ltiZ1ZAI1yO3KrIEkf0IXTIe+cJ+TpArXhYD2eZKlKqmDPJehsqd2f5LsrS4IfgkL"
+    "/Hvgwb9nmhap4Yx9BiTOvInU470E5QUmpFP9xCe7Ws3VS7EAlQceUHlmIkSOjMumcB2fS6H3O2y9JR7niMuSvqKWLjXCunpQ5lkX+qtR89PoBMLHsNFOO0VR"
+    "w6kROsqDN8+6YF+VGrA3q+nBlAgVk8c+SjpVzqsmBb+sDCUrhqy7+qbus4R9yxPfs9IOpAkgMdhLEFuy8M1LYEUAzkq92ujcPC/X0+cMoUEqLBHa6RageXjt"
+    "o0ZcmD42z2XQ4oh9itYGfTSkWnRXVwzippZnvgcLtXJh8CfbcJH2lRSVzKRLDoXpSU7qsgg1l+c+eoqtsrPeg+lq8Nh7QCQsAwuJB7GSpNl43SiTMfNpZIGS"
+    "h9eUkMpDjdQOhPflhm+yUA+Pz3/9EopUoB7QlmNxhSduo3bKxWwqGa5X5FcIfVtQbiHRsmRZNx4liEKCFEooCPiAYRjIE3TaEDkwUpcaoXYLn9rt4HIbaui4"
+    "sYxe9cnIUUZnTXOjBfQeXvvo6JQul1T4NmOhjM+LQhSo2bo52FcWq2aOgyYJoWQLn5LteE+NJGizLif3ZXd1tKcJRVr4FGmnTWjzNFZbQx8ndGnh06UdtO1H"
+    "3WS0HtVdSaEoC5+i3AGZbfKbLjntdNfoJ5Ny6iuODQTePCh8WrODh/0b+iznzmcZyrPQiYVPJwZFW0ezObiCzfv8Ck5PxyzPqukGrUJzB5TPFMqtKDzPDMcD"
+    "vX3b/2CzZHXcI9tQQLfDsc9jDIMhjq59LPPOUCxb9wt39NX8GgFK2xIIBTg7HPt0l9IhQ0WZkPamIjvzByIG1wXc6rEmiVBQQKjrRGvGlplI8i5JYBgDdDX0"
+    "UkOdaTIrTFG7uhYj2xiKWWg0xYImn2bp7TxKChuDW2b7kTNPrWENsRX1EZf5fLQ49lpuL4C2OwK1cDbg2Lo/JB0K3HWIuOsgSXLNMubmJrITIYHwaggIPJiK"
+    "boy3ANBM76UWCmh06IFG5937R38aAmUi2nuYfgMYvZh+Vo9VJijIfBSIqOQFh6ZGVw+Ib3kzecQ413tYCEgDsfEfnVxcvXl/2q031QjIBQG5j4DONcO0aJ9i"
+    "HHO2uX/YjmHZTNCyhPBPXx4oFMhoeO0lIPGtwXZnyzWSho3wH7ZpxdoQ1z7ybIQd+SBAxS3brE+sSCsQWjAY+4jdTp/LZ2xRxP3iG3d8YPeOUAwhCIPAR1D6"
+    "NASpTT2usf8rFwdoNAqF6cGd51qB5f40ys5CA9tZhAKZHnqQ6Xk3Of/vEHmGVqRHnwEBPQ890PNcq4r83KHh4J0kNHGQeGhQSh+H0qBsHo0SoZUDn1ZWkveD"
+    "KDloiwhFHfgUtczfm74VP7/+9WrU1M4YG7lAB9dYKurtaytwRZZZRBGahtBVc8N/3oDWG+XHEXJwrirwbeACODp5De7k4tTYwG0wYCjA9WHgMwK+XLwr5W4n"
+    "D0yqa2Ir9GS/Tovhu66o5S8DBskNWm6AbmobwR7aq/cffx69hbctMzo+PBTA/DDwWZMg2TuwD7Jf1txqmXolU8MDarrR/MHC2rlIVNlHAlIPr8HhKaCbhOrw"
+    "8K3MODxX7wCAYzEDBvK4fiQkEDhY3MEa1vXhbgXP3+7SQFkx03HW/IoHHBoKlH3oQdkX3fDwBXuMTWQapbHARs6OIOzrj1uUcocTRDWemUwCgnNlQwmo8/zM"
+    "TjA2Z8c0JfzyTbu9qm3fTkfkGgtD7yczKqyc31PmYekahPNNAxOXa5404nDnwsv1BANDgbwPPcj7ohseNlUxBrCr16KguwIV1SgMszxnElpBxtX24ukPZ4QC"
+    "jB96wPjFTowhqxycIYS5X7yUrNoP1qyYwN2HYeJ7+tCzhxW6mymO+Jl+xvAuqAuMC5xzB3CZqjEF7M3Kbv0g9lZRQbU3BBVccruV7hOx1AC0bmnvhe7cE7if"
+    "N65556GaY49vuiZhKlNbH2HZwtQnofRwCfGfh8hIGSJ0mJRcZ50nFpewuWHmE1d2uLi2PmhvwCwXHvBCfxajJLhQoPXBIyQ3f/J9Jux5yFnJONYEF4z3RFtQ"
+    "cRnn79l8g7NyN4dcIHXivkZNOjV9pFQVIcxzaFBQSapSFiQDG5hwC4bLf38NeLPFhnEqWLGBMP+1gw9QpzRuPejovH9gxKLzPJat+jtcLjJXaK2WEJZBoEJt"
+    "YlNnqInO+JLpLFj1uclzQ0N8AwFqlqjjrAikfhj5zOxgFIIRxv0EMRRQqkKL0XIom3TyU8mIR6eQCICkGQeqOxSQh2RCMohWxJlgUHKG+W1o13DWfQNDgFAS"
+    "QVASqP4pr014iVEh99UXCq4QkoCoJUeX3CJicbJ0Egc6IGRcSqELM041AZCxV8/G8Ba7cJZHVJAvp2h0GmPVeH5MnfaSADXNZAsbYVttjXKzjVhK8Znmj9cl"
+    "YcfwsQIx1G3dForKA3gN2NeiAKdTZTluR6ph22M7gtIM3miMi5umw14V+C7waQpeY3sj1+rk4Qa/SgsD2+PMYLCAwtp5btZfW9+V7dizwocwBxFPMQp1NoY2"
+    "P+JjTeBZjCtAedwUFPwZovRmX+ez9Z3YXeCcYfTS6PGmuqeEVZzakYRiCMWiqshsYEM/+iuAAeY0G8ShCWmXa7VIoagWCPurBUB7d2t4KEn6T1iFurn0snqa"
+    "c9ucNZ+p5mLZzAdw9wsaA3DGt3X+spgU4AnmipKDsL/kAKnuYNxJmtiHdYSkw2I1l1+DLjE7pEto781doU5UJYT9VQlIXR/uHR5091ibximibNm48zJljXHg"
+    "20V1DR+l1fDRJaxAf60C0rVz/hEjm26wkNOcNZInqBAzgGbXxLlQlCmE/WUKSEyyixh7w0PsIEfx7KyMFap42zGjJR6FIKGu+6sVIOgSD8U7go2YYwyF8vit"
+    "y6QAusIpNSbQ1TFW3Sk/2+7z9oW/KBroBL5GrZXpY/MUn39bqCZe1MwRQrXEpr2p7u2TJhBQCGIIHJFl6hgexaNuEdMagoh7Hw0yd7ex2XecIUW02oqAgTQ2"
+    "WAl87RvIOtQrskLbHjuLthQXuTO7FKMlDr7QzFWVgA/z+3O25cYsfsW61BO86dN0gpXTF6etrW+dfvTtz+GR9kIBP2WeoF4k+EaHITMofl8h+tUjxEAIMfAI"
+    "MQqPG1QHHjE4ybbpUicL2JiNVtiv9tAdCrpDH91HDJmkgnwoWOTmuxSjN/9CM/0I8ArwQ00kmYHOPoojQTEoqCxIeijOBlDMk8WoTdwFo+3XzedMe5svcM3B"
+    "SyFijMFLxgrndeO9eCiNBaWEWs8SVRNF3WJ0L5387kUrPn1ydXGKwbo1gQBpXtijG6vbmjDmITcR5CZMrirYeOglFmPQ0+6oYidWKcBLnaJUUIQ9dKH1eK7P"
+    "YRuWrG6wLW64HbWJo0ngtEvnnyF+egeuJPmNHUrNBQDdV5td6iE8E4Rnpq9Eqs5u8ie64SqD7gUpMDvwxE0wW7nLL05lIVeoH6gHhAjDWLBhLNTBV0Gx3+3X"
+    "9KjDiIS77Z4NiM+cidssnboZrgmHOTqOgrUIz6134Dp7dylTPIJCGGHu1KhCHsLhreY8jDNqnN0/i0ZoAjjcPBxOAdVSuOYLqpxstrxR4fLSAlvHQYToNUed"
+    "crVD9tDopi0xVQKVN5slt/pjU04bsqcBu6lo4b6F7egVBSfIOrV8PRQEYioI3GeKU8QMNxnUQl4DwTfZ2ixUeyGHu5rGmmIK2nxN93gHhYMLBip+vq4iUtaN"
+    "rqA/35dYEcy1N26kuukVSBNOeRdsOp2AbNEU226yia3hszzbrruPkddI8B1hn51M66CaDl9vs4+xB+o5oeRMcda7q4umpEbURzyaTI9J0NnQG4/lBLXqq51B"
+    "omPBABlENS6SDo8v99ZnUADMJHuUKo0t/YgUJYI6hEYFWZjp8s33k6+vwgSN4i2c/dJFaDo1PabFtmGInTs7eQvN/dd57SKO5iKwoAo92kvuAg1RunrACqVC"
+    "BlQJVAR6tVsxOORjbqVbS6QwObm9hSI0k4Jjewdvc0iEBNB8g7rRljCTt+lzJkXUm1hExjLBZObZhntE6711Zjs2oyQtF6Tlvj0YBE+3B1VNhReNRUUjvvXF"
+    "esodedm/IwshkcKzI4PwkB2prNYP2ZeCw0CY8WBsvNxCZTEZ5OUOWnHesJJX7DnKDq9/RRy8jF77jk/xL9DigTCSBC3Ls0gtRwmTA6hrxy1g82LQApuQokHH"
+    "GKTp0mCyJyxqN+6qafGN+2Y7s+c+aJ2tvmsw8iZsKUDYOLNXqMnawTOqH5fTO0wK/bNsqrwVV3CK7eJq2wnOjGO0MRbxIzOep+I6h9mI/nr0cUkJzKs1XWTe"
+    "wbDrxejXa/ylCaHGTj5evfv1lHOxJktG/TTlO3IcuJ3EQz4LyBHdGCgLdlmzk3evL9+/K9fPr/i/p3R0n5tvveK48WVV0/UDxWIu2SevLq9Otf5SKHThLgSm"
+    "MjwN1fTI0J3mbnuol1aEYjEf5B3SzKu2+0O7UKiXCcyDz9eu18DQrzW59BOILgAtcwgrTZlQczM53VJpcerGytHrXg+9GK60rYnCMyYOinCnp/MVwAPwQ4R6"
+    "683IdqdvKllLpDoSHJiK9TRRV3eor+qSBQ/Vmg0ODVNtQA6c4ePChGa9uuKNIBJnL0D02ts5Odi6ANV3M3uCOGY3N8qo01fZnuvKhO+qB8q7mjYNje/yX//3"
+    "7Nnbanlbvfz5059Ra8Dy1OWni9kX3FuzT9n5t09XH16/+vRb8D589qf/hnO0BkL/ZL80ar40sl8aZT99a4ZYfQDTtSSX4bW9evCReAVNCZBl1A/wb/hNesbZ"
+    "M7zHwL/Gweiv0EQULvbo1vIECHj7Hh88u4a3UGT1sz/9Jwk2BTHaM02vsWtRFDTl5W9fZr+fj8fnlE8TltgywqtMNslNoe92FuSYchuy+dxEcZ2JNjdr06iE"
+    "q2coc8qFIsuZu14bD8N1QjdJREzbVzRynD4MsUDOqYKUl9P5w6S5XkqEBDKdCgFAxA36taVJrAgg6hWAHXDj7o/Wp7RNi0xH4sZOdm88NF7Lpj1EU8muxhIN"
+    "L7pxcNPTont2kKtMcIihORg+FGQKh50oZ4tH2+S1FdcUaRfk8eWvL50apc8RoaTFXGID1+3lz2+vniNq+pqG+7hQV4/pR7JzwUJuWMi3WQjH454IuJQ28ILh"
+    "T/LTW0xeSyeeVGzrftBuIq5QWQgqC0NloVAZ+QXNfio6TRzGLjnScABFztGm10xRMxNAUJR6KGIgQjsQxDd3gEPdrNGM2BzGGW9sxLOVDFwyNRUzZOBMWHG+"
+    "R8xvb+kI478AxPuZftv9qGupCm8airoXSOQrEDwGzGMYKDxm2gF2DzODtM159PaJ7ga3NKJCQVRIRCVhqBCVd0rE7amwdJ0JeCCeGxfQN8duTlJ3OAYWOZwz"
+    "CNab4R+iLp6wJi8vrl6CuoCAG+Kx6NomhkDSxFioJcAVYQ0q+68p2sXdPui14TRROC16OLVVfycNo4B+I8QD7TzTmxt1SY3SmMEVoj6zF7cz7zY7E3ts0P4C"
+    "nNh6+tPpdkmLVVfPaREaqyI3A+pAArbUd/MHbVPEQlSxEZWixSJFi6Fxg8Gt3FUCJ7jaya2U9WzoQ7w+ZOsxhnGoQFkCdCTRaNmzPTr5rpLe/4gJzwVvIyjN"
+    "SDn3UScm/nFJolPsTwMydi4NnSWrK2iUJnRXYywOlEewyhg64RPpFM5GgN3XE4h3KYcl8uljeDDcULCXunWvjX/UjH3SujTQLGBT4Ia5tCkD7rB8BruNElBZ"
+    "+dppj98UCK8iMF5FoTiOUS7VLoyWbeqJJisD5dhuCHbWNsxcaEkVyzT6DIB+NUbYEBIL96Ta+sc8w31Xb3KkWDgUgXEoCsUnioonoN7GdMygcO7XdQTtws0I"
+    "2M1IYsWox8Fuj7XrStDZAxcNsc5o8XEzwdyb2mjZ5xZ50zHHnb0RCrcjHBsKlb0Rh55tfj95IIsEpJy3x1nxvmd4zaQ1uUT2pumjTbgLoXEXCkUJx/3+fnVd"
+    "U9XYDeTE6YZIiINWSZoWPL7bKlyz5aZbbbcEyBMN80NV8zAAGCO+qOa8X3AtcClaDqGYBKYhwpFn4ZmEoeFfcVLjuJd/fPC711cf5CRBOAP4IhrZpNpMbefH"
+    "l6H2X1zAx5epQWqFpxGyp5E3U/ME5clxyhMCLgfqz55vnvYthfAHoJaKr56KNYh91sC5cLT32zlr4QHQX5uh33YozilvMGcMxaW79VOK/Q2F/Q1N5CBX7G9c"
+    "eA+5yEy4VTCxcH0AEY2nvt2YmM3kdoJmGAk/h5E/8APn99AVbeGgz2zUbzd4zuDFlZn/Ac03aA6b5lmEwkrTjBTcaIrznvTHRPZqCIgKd5+mgEiWsL5Qt8Rb"
+    "R9GwSdzjdVuc9rCLLyHYqBPrrJ2XMLkg7Df7aK0K7R5GCMDTzt0neOK4coUIhTEOc8OMYoyTxHtvVjJ6Qwj/Mp+YysitEIy2N4TxDQuzN5RwUZJ5aAVEHViN"
+    "Nc8ChKhXsw2olny+hIqY2jTcho9VddlAYxaN7po3vc26zcE6VEfCIEdjQ7WiaZJcp5p0ZGNmWy25LbAEg6etQZkG5UjR6CbtQ91U5+uN+TadTjfHcq3RLgx2"
+    "FBjald2RjgeEr0BDb8XSuTVQuzmORPu0tk1Tq0qGjHMWcxocbPoXG2APN91BFdXadfi74J4sZtQzhc25yRjPMKg7sX0su1IQZjsKjRQUtyUNPFIwjYAAgMYT"
+    "bHs6AvUUbrpcTIV94+HknLy+uvr19Mz7WTYo/Nm38FnbMG0Ly8lBIGeIOh94+fPFqSYV4RJEkbFBiqZOFVwUXeSVibOiXzVbTTf4jmbb7co1UfabbsI28tnM"
+    "OLe/hEADrgTQeBJeQUReATjPipuT+sK17rDq9LqKIbdOC5gRv6Aqd/JqVHRe67PGfPLp6U+qd5kTTkOETkMEI720BfOpT3t78QLDT15evDgVrZ5hupZlxOhM"
+    "0rWmEKni9KphdGNCUhQE49caL8JNiIybECj3sDQfYLY0xUSG2GhO7N6hZMtbAVeOPhBMo5UapLAfAVJIHdmMklzSenJTkk9VP6fLE5yBDnpKMi7sdcSX51Rz"
+    "xDPf9W4YUlpLgoD16PmW7A/eHxSPhAmPCkO+sm5ZNCQfAnPbVksDq5bJeFsRAiGimxszXm5he0Oo1BvQ/apkxH2WYPZ5apwpO5NlJ65c5zkWDkBsHAAt8JQN"
+    "ygHBIb+n0tg1kbs45xJyBuz7xGC8HGYCqLQQ/boHWI7UCvMfB2a1lPtqlvkppxJyew0SoX4g6cAwJ3YTqW0Y05p9NOl4gZGnFeufN3VfTDAWlj02ll1Lz2X5"
+    "AJVolKANpnKqpTPZVaAu3fXEJRRAHPaHsQrSmOOTWrO+sbC+MV/IU21T5WOf9e0O+RGypuHPZ3Q1qaaUsKBEqR3oOivhqKsusKkTA6VKGo6yKEaPNBD0S/71"
+    "y/avX9lff9tchU8uL8F5cRMBeldSGLeY4bRBrlzK8sgfWvFBke3FcrrAWlC6AnSMr4a2b0zdv9WqltQjLrGwcDHmxsH1DBVFn/u0hu18iXcZHBpsYneyeQGg"
+    "qOoNryTkkCn4aNLJTg743gv3FWT1gq95NEr25MUFhjIMuslNgXQ3UdA5Tdh1wNQD5FfcsGO4YUPvu7GWzM2TfmCEg43vDUXttrBSHTIlZjA6afyBM3xzgpOY"
+    "0XLARn/9mlMY6tY5HVXL3Y/pdg/YJUThKcTGU4i0DZQPjRHtNV3BRF53oVP7giyxcBRi4yhEiqOQF9+TerD1PHfLR2oi7Hti7buyW4uOKv4b+iV2JI2JO2Bi"
+    "Ax8Kt9rZWRcgQQX9VHH9gMP6pozxoKub6yqMl76lBUiuypsFdy9oR0YF5KXdaKZjZBJh/xNj/yONs0DhTBaOUdCCs4vd5P8ZAYZctrKbEWxaf8FGwoG/M+pf"
+    "gm0lZPOqJpN5jyqrz0okwt4nobnfKbuqUK0EY1dE3E62ojWoME2KwlQnxlTH26Ya5mv7NPnNzTmWsRr/jYwK1ybbGDS6dDKEDF4p7vP/H+Q4b80KgGvJBqGK"
+    "Bpm5LCcr8iQZ7nrj+pQ4zK0ysd6OsjJOsH0Y/abp7EZtZgjODxFA/lnqJrxAjG6noH7b9UzETTyJjdByRWi+uGS7QLjHPrt7WNsZs92NR9zyD95B89jzYRJl"
+    "Gy1oHRYJIkFgIrg64GR0vo8fRl/3xYdf4X9ffnhrHKLXF7+91Q5mJvZxFnLUNlX81qJzC7zawn+6g2ePqziiVoZNrl1UyNNmYYiuGCP8yK0L2DvgCgwz0vOk"
+    "/OkWphsiR9t8kmBOtTbOyKA4P1lkoF2Kq9tt+qgAqYjwCovI1KnNnQmb1nu7Ni2m5SIg3sEuAr1mL0XDGUVRMnSLUoWWKBM04dyt7qA2W9w4LfpIM0TL/hWC"
+    "8LBOn97jnMbVp3cv3xqAbNQGyJrPjfhzI/jcYZjYSGJio/Hor7AjABObSEzsP6Afff2JJkeuusBYGNnVtA3H1wjVAC/FBfr/+vHd6/N3L3HFlflFlg3+8R4h"
+    "75jeLdSoS3ztnNu9VQoMtKeCD6hvS+GmnGlsFIex0Q6emq4NBj5Hvc1kWWunbBwoygR1GVGXjxXqlLq0o6mTPraHwlxQmDOFkUZh8PQUuoCezS54yCwEmQWT"
+    "mWpkhk9PJvdLW+wmsultjq9X0Dak0Fc7PozIIUBs2xrZQjJucBQIBdjceZNOuLA2XLrd2GINet05fE3vdHyNq5LHKsPJcQyvbYcrLjxaldwn0w5BtA4+jY61"
+    "Ayprk9DgLk5kSrHKiSZaGr3vsDTd8m0hDpRpkOAt047T4LWffoYfkqIIhShCFoV6jtLDRCFHpl7ZkRFv8b9UX/Wyejl6BxNTp3xZeYHSAb5+HjIslTnVljcS"
+    "PEXEU6qZiPBA3eDmIBqQAwZeHcAHHN5FjUgWHNaMRJvcDfwqbl+6pCiGYtL4FvQ8sJrsNGGdEdxvNhjWVS4RyKIwidi/HdjNE43dA3ezKSfo1hxS7BwGcOKS"
+    "3GwWzzfL5h/NZkaLStubLwy8gAK0To3JPKpJmMmAzGTRRJkFb0pToGN4Mw1znTLaLCCYDmhZ8wHTMEjEkk2jQ5+SFSY1IJNaRNpBi/IjN+VWXcU2cGSYiQ2E"
+    "iQ1yplizXVHx/SmewaVkB7XC0gZkaeH/FGrj9Bi/UC23oKuivSyBn02hJGui3B8W8+uVCiMAgkNhgQmZCV5tosmahySLwuuhkuY8i7w4YKWW7PFNkwNMYL5T"
+    "EWJD+3pzXyBZ2FMCb7bw05L8Q7YKF4ViuBrDA66umQygaDw34fYv9i+YQJowBAYTXcZZaHoZdzCfpsgQwiGw775A+gsDaOqoAWBR2MyQbGZRaEc5OVApNQFq"
+    "CmzhlRxbROOdvEN1Z3qzGy49bfCrWzXffUwJo0kwzgC644YaV0c6RS70Df7JOZC/AtOHMDQ7BGNRLm/Xd70zCoC6WFAaG0pV+WfHUepI4vnm36jx1qMAjnBh"
+    "gm33Sx1wHzA5TEg+x5nZoD6OhAUnzCZypHksSf7DOQI//BCOhN0mrCZypGmEpPjhHMGdHGJT0/34EdY7zAw/moJOxz+cH8IgYt/xffgRth37xAM+relNKtjJ"
+    "gkPsjcBqgZXZjhFvJ7/NrUUWF9Mt6AbvSeYSw4kYdJS/KNBnZES4ACG6AAFUtylM5dnTX7ZpztqgkEAkbD2APoHKKNX0bBEdSqXtdHloUw8kTJi4KCQiC5XI"
+    "Q0V5MMxIvz0dCDtC7oTdw67wEPxoeplJTotjbxhLA8WxdfKtbpgGleihU1i9yFo9JWIYjA8MJbWarmBbUQo7uFwI7J976yeCk1hRM2vTBsVUxnP796a5SjvY"
+    "Lz+qdTJBvoQdjPAmG8SaYQ/GBx4Ns0GYkvUEx7aZJgDu5sdI4AmWj2Cp0wN/8UVFtz7SV9AyhhDBi9EH/J2Tjx8A0Ai/8grCO8uvGLR5C3MIzB9fvf1w2ses"
+    "MJGRNZG5xm168P2Kvf4usMpdSQ5ERyHBwh5iR34AGI0VcxgcEddsKn9oBJaDQ/Mum7R7Bc5G/14+lrPzX6AMEeRPHyUoinCWXyDi/eSXtwBAtWzVy/sHyZWw"
+    "ilHu4So61MgTHsPDkCnbaiKli1s8QXf3fRQLkxcVHorjJ1iHdx8uO2e9cx1xM20kroaMJUVnew5CLAxiTAYxSWKNh+IQXwSvu8dsle0qQIELwRA7zTyhWhYy"
+    "UgNgTMinuDFj63/kWVPmrVKmAy6QQ1qv9XSfO5w34TvE5Duk4Vjj7YnCr59xgHWDnX/ppm0YzCBgzqurU1d4hhVR1JduN6K+gV8r3mYsHAecT5AGouxRsnls"
+    "aFKaJwYst3K+IiRlWn4QiKzfk4iFJxHHRHgQaoTHP5RwCvF56RbeQUzeQR5qeuJHxrk7qZtONLubbImFyY9T5kA99ekTSv5GipoTDV9cz7EeSQvrHpN1z7VY"
+    "dRDmT71DRKadRGuqLZqJSXJw1a7kQSzMeUzmPNdCwkF04J3dAa8kG30znrrznLZGOPXwIAw8gR0xMlxoTMRPvGcmHGqlTBa0CqvQFabh7raRv2gj1U9/Iox7"
+    "MuY10LZSlB5q3F0sBKIMelS3dhDkh83qoTLxb/FJU4hNiamKOs01Kcd2R+x2Z6dOCDURRj0J+nmND9xvtmijA9mU91xt0qBpetmGlfFpMyUHrXMkGRKWHDCR"
+    "dDdONIYONHHVNUFw8bb5sIHwCc7e6EDQOcO9bBWviA+Y6mVMrleb2zv3yS+ly1rY+pjVdpfjIG4auAexb8XiQ3ZnXXKzngaSKbcq6AH8m2eLih6IFDlwme+W"
+    "HW2auL4WKTTTN9TBtH7l4tDaVIf2tnMN4lCIJPSIJD00lQMJAJCBDPnbe4NtnuR0UlMdQN1OCClqasJLrDHs7ceCxEeCkcjDyMCU2gqyZXxR+ytC1EaIk8Sw"
+    "uLv0sN3CVpoO+Qu+pv21dxwF9SPw3n94PwiBB5/7VyHwxgI8A69XKTS0idpK4f2HYwB4x6CFeiBCNgLtMEI7CyroB3cjicYCPkMtqOMEaq00YYTHpgJNuKBr"
+    "4Www0dG6mCzLpjRLt1RjgZCh3tRIdqSRfaBiR7tMJ9Yc+Jk1O9iki6fW4NLBjYkHY3Z7NWEYsbLltcyKi5f0sRQLlmLPtowPZ8moIyv3LRLba+O9JY8Fage7"
+    "NvfTmzxB5AZ3SK9ATSwHWweJIImIRvVsPeogsRWg6uE2FdymHm7T9nDBQazyzHLq1jKZGmSd6ahT+3u/ITWZoCzzUJYdQxmiuBCATQGWVufn3QTmgsCcnbBM"
+    "IfDQUGs3nIIBcW3GKU8xPa9uzuvdcZVtddSepCP5KwR/Rf8CcNB1Xx+swcyvJugCYbP29dzM6gTHs1zcKDQJPA689tB0oDKZgS9L++IGMlWmOus1NbqHiacv"
+    "jOxsbNJWwoLr9uLt5SmNfQDXZyAnwloDNCdPYOZUoXFyoJqhHf4KtPsGRmtC5dDF+0u3o9HSUo3nN9fC3x7Lvs0uoDXwmsjtpHANudkR5A6W9GZJVf9m5rTR"
+    "lsdwJ8wuYGyIO81bCPIfwR144Z8JYfT4NMwJAwywHGIu1JgrfgRzWAVJcwuehDVhq0OPreZo/Z42Ai+BSI891p3aRlQVD54I0VhAbeC1h7jDw+00lbAXIdtq"
+    "pFQ1Zd4YY1iVDeyu3jmFGBgQ1jj0WOMw/NHMMMiT6tVMQGVH6GssMDbw2sNLdMCuse0ZGMr4DZwJTMdTeMhMQJrzrZRBN8Yn5NQGI4BL2d1feLadxos7HVmB"
+    "uoHXHjb7YihYKXhfrndyDHh6d5Oz1hxbQJuR4ET3Au9tyoe4aZvugAhADrz2MNBvIgey8FRX22tgsKQKcXhWs8KG710jCpqGf11BCF8hYl+h0G6FnvTEQEFw"
+    "8wlaLCiBre7ZZWy1leTAX4MAt4lnRvzSr3dbUrND1O5ZKtkTvkVkfItYYy87lr1rgs7MlzTz3Sl27pLEKuRnyhs1lZlYtn8z/6bGGARCaUzd1CAF0MEeGsLz"
+    "406YuwksUR8s0AS11YcIrsIMsvLrhLCJBgqwdAxD9/u17TNAK03ToDHIKyUhVqupT20N2obMCPRFsRKq4dsOkU0PAo0nxST8DwJIoZg0VzcsjhOTaTQ+gUVc"
+    "QVh59MqIonFBfn6FbnrJQ2s0qe0KTSMLwueIPD5H1ONz7MEM+kp4S4J29ISLwmGp9CVb2mqn5pW9DPAYXOCbeprBzoZXKADcGQ5CZmZfjTjFYsYYAKZyWd3j"
+    "1aFT+C9lIVwcgEphuCrJNVkEx62suyzORWndAzcU3qx5c8OZbXlqxneg/Q+F8DCHdH5PIRezbe1m5nNv34UMPfSaxB6nACbhNxbcxpA7thow6UfUh0Dp+xJj"
+    "uODlTkCUf2nSAieb95d/OfUdCuFPRR5/KgqP1Xn20CvXbHKWjELp6bRAXQ6A5dI5Y9yVAesDXy95eAIqClDaMFHKx7BwuiKP0+UpGNuPYVgGWkDL+MRib7u3"
+    "C7p3NEpya7iwxoxwrSKPa+XJ/e7HTKnyIkbwHc6LQHmNEeWFZ1jTzlHyNNZXXqnMAKxHPLzVQ59/IDBZ8Jr9A83MRulRGpeudm9gFsfozeQRPvUSu47C8ZYG"
+    "5M2bl2BBjrixCgwWvGZetKBhdLSvQ+wA5d8ej439CEDVODZ+TqJFEDwlkntvEafXRemB2f7aFhE+Rmx8jEQ9kf1BDngiBlGvJ+2Hnvz668/YzM4YWH99BXbK"
+    "orveNtVW4Zp84+hX18YfGrXhGsAMyl8B1oi2p5lGRI1J52voK3X55ur5b5fvrIWnJqWvL+HeOFpjueBCk4pwVWKPq+LBPTyBUEy23NwtRLHroSLSOBWOSOyJ"
+    "tcTB9+SUjpxr7oSuFiG8l9OygRHwT8+aksD248zbGovCY4g9HkMcfk8Wt9xS44/am2/DomTH5bhm1T37ZDNVGO2PaUIQXkTs8SI8wJcnEILRUmC3+pMXDn6A"
+    "EmMnc9aMDcOHOa7NzoCtrXEsXI3Y42rEB2Y8xD1QPZHEBbtSJSNaSvsPx4gzIQr9AmcGrz3078xzNEExW7D2xQy1MdLboX84Ebm18JZT1Lt4QfKrVAElg9ds"
+    "v7UbT9zji+BNbEcoyoUPXxHaZkHK8sOHNw2w5K0bA3ry6gN0WtXoFH5GYvAPmsmO+/2MnaQSyM9MiCGAGOo4zMtsXx5HJxeQkeTNtKYLKDt/GuXC24DWe/0b"
+    "Jj+c8lX5D55tzi4GfZYHCqxhyCwD9gj6AEecI0KeMFAifI/EA3Dw1Ng/KcGWVPgV6Nt3a3pt84heKtFXF0djTLgPicd9SMbfmTG68QOOCwoI7/EyNIO80smL"
+    "P592NQQjqg33bjgdKuCmlTiJAsMD5tc0voUzkXiciSQ4mm/n5Q5bUaJ8ZiNduLocCHp07NTWmuy71sK7SDzeRRL+aJ63djHcFSFOodoa4R0kOV9ltUByEh2o"
+    "nA0H/bv0ZxNeay8VobOB9PmqTzOalnamVcbNfAVfuLiyMaqLq0+XFx9+QUQHe10a78JPSArmXV1Ail9+D95f/Nn8QC0GW89vKZQMq+dhxwqrrDs7e9dJTYVz"
+    "kY7RGhdjDZWQxMdZOfZVeaKA25hmzrAG1WEhMRAf8kQVQ4Ux5UBfBnfxfHILbtStbUZNSB2NQeFupAEzqAETuPfHAavaIIoMaTWWGVMU6dGnlfG7z8PYaRtC"
+    "T9fz2yXhv5frRkymV7ntnu9ZTOGypAhqh6y9yuuhrhWuJGY7upPq7bHrhoKBt/nPIl7erbKTtAunJY2Yds3dSnrAani7f3LiIVY1iHbhv6Qe/4V7nBxCu6xg"
+    "x1sxngQkDsfxYssZfJ9DgsBebWvSOFkxmf0DLhZLKCWAu5TL+tO8CVMSYtmsTWsO0jY8cweyy1RJoXEtnJvU59wUu7kmdff+6rfL8w9/Ng78zO/ew+GAZbqj"
+    "mnwOoNup5Rqpwh9JPf6Ip8XJ7jWi2AXeMiBk+DAximkXBDIVXkOa8bbXEtNpX/7n8s8DqKIrxW/z1Rq7+L03IQLcQzLh8tv7v5y6cMuI9ZatyhAlKjAWoiZI"
+    "PrcXoJcClIo70jWgNxfDuumGb6MceJUkkb6JICSnrplwRdKcJaO5Imn4gyXjMjtSKlS9MPowWd3CETx5/0HzEFPhYKQFc6Tuwv7Qyx48vf+Lj1IIzSOrG9QE"
+    "EBR8/1IjOBPOQQbOAXTKVT2iNB5AcBN84HWnDEHoZH9pZv/ayOXJmxA2xmkze2UAFnxN4oc/vCHd9dLG2HDjiQwEJiBch2NbmGMVHUQxmCATN4bVf3Hagqi0"
+    "ujS4/PcTIMkz4apkAe8PLUuTJjt3fEfYXSH/DWcfuhry3y7/dnXq21DdLdQVkZ0OaXgGicG001MRzEDvjGejmK9om004L5lxXrS8TpruwX2X8TcX75p5O8D4"
+    "Gz/j1Mtmi/hmrptRjzbouq0ibhfVNRWamhgPPhEnweI8lNulGeVNMnJ389+Axt7BGygb4ShlnuhOmu91KI+UlFP1ULZ37zDy2Bi4vqsWVDwM15tzHJlAgtrK"
+    "mIWSReFPZTH77KpR7PEsdmnJpvTIaYXXMK71AWe2wptvAXPH4ISTy9cQ0a6X4DEi2c1qDZHW9WqOYZbeSHwm/KfM4z9l44PNgdbxHTp/CFDSnFsCgVuyWj4x"
+    "e8Lnyjw+V3aoZ7OdQ7AJA5lLMLEO1OCrCaMtNmroIxOeWOaJ32ThYctBOmEY6gWvKDX1uyidM2ySzr4zJJkRzlPGcZxUu9Znh7saoL9o0MnqYFRCJvyhzJOY"
+    "yeLDjnnTlvM/NtT7BbNWzur9B1b4mBrrHugOfGT06vUrUYYK+gLwJNr2yYWvlHuyNFlPnOHyj8SLcERyTx1slh28e4bz01JjomjLXHddcGhHEZfGpvA48tDD"
+    "Zr8lvXemYhCkfZC5MSdd3qlkIN70RGi1TWiTAdLou27mwnnIPc5DVhzL8vUcQevDOF6WoP2vq5VD2lVb3DMW5/Vbqw89cKxceA+5JxqT98BLGwYpTeLfxq6I"
+    "whAyN0CFdnMNrJyfUpuR5sf7oTi5cAzyhK9dmiecB7sYeI8C/+cXjJVfVnPM0b/HAqJhLkPzM6JbwxRHxUKozGYi62Z2vduhNcZhJqZJAOWJDYoasWAQmVoQ"
+    "KL7xSAbtEbyTN+9dcaxOA5i9vaL7HX3g3BTNwg/K9uSd+upceCq5x1PJw+8gb7PlB8ngPWBwqb2Eq/yyU/MaXMTLEm8WJH3TUeHk5ftTlxSCTQofWHHdn/v5"
+    "WyDxwTREb7ex1M6XcJRyj6OUR/9icf0VfnOgqDpp0MEi84lJuGB5zpcY7TafxwNUrS6pnjQTtTxSPP/D9pimoITjlhesoDQIR57s2gE9u9WPw74TxZKvcBnk"
+    "5FxRLfkKqyXbeuMN8rZsQVNP3r55iWyzIbW7xTTy/Tq6q2ruTvMP3E2E9dk6N526RhcTUuYEezZMITzIwkTbNBhxng7YMP/TBDvpSpVFTWfV1Uc9jZiFc1uY"
+    "hKAq5uypxaydyXvODGJpCumoGn8arCMx/uSL8QvIHLBP+PD6bv5gFkc74oXwjQtGPyWq9sqfWkowgpLTcXfYaKhenz/gHXmNE6ZOri4/nDZBJfYTIRJnQGyU"
+    "CSO0lzX/vJNOrs5Gr05ZxrIKS/hiFVw2qttHU9d7AVrfeBhCPV7gRG6KLmAriMYFlVIT7nVBVfBFoCVg8373eg8fZ0AdIg/Bxo+7uzntLG4syu9j4k/jRbjR"
+    "BQfhAi0hW4y/Oy/bDV+sLZec9Xh3hfCmC/Cmod2bmkcqerzpp2LCKFlHettDbfZiD5rnCRy3Qvi5RbqCcc1Bqmm+IvwhkhgoAMrNmEqLZsPStvhSwYg5DrFD"
+    "TqKeX89th1/Cbp13rLW7p4C0drpvhfByC4+XW0TfV1iN0Zjc2+k/HclZ08ozG0rq1rpERPI5FWpCa7C5esCFg1qYBKvmxRXx9+VwT1wGQRskLIo2Rc9tGiY8"
+    "OEtGrz2VZhT1Oqb0BqMxRKIxchftjdwtG3p9+SU9t+Hd/mgukh0JFiJfu4VkCILdVPlurwJSNLqaY8CfsI82Wq3M2G1oiwVtMXutamkZRdsOFi+1FSL62jFm"
+    "l7P/pZxgsS72yh6Nz0YBVffAyKFEozkRNCds2mKV5ujILbFNtmjIMQF/7OH8+vEc/jO6Y/qJKzs9k0PnzBO8s9EXIBXMpMyMvr/j78vMS1H1/itTfjhTmWAq"
+    "Y6b0XZV8V6aWdFyXdZcZ1Et/Xs4e6C7+up3+rtRuHMhILpjiiECgVi5SQOq7MUW1HlcXTYMGsyLGM+5dRo2jQnBUMEdq9TrFjH7MQYJjr7CgLyOsL/pVnMwX"
+    "G7PdyfTFxbtPH6/B9m4+heE5OI9vPlyZXqbhe/AaRTPTFxNoh0fZFf7CKAx/Gscj+MJhTU3p92VX06vyAbuaprKr6YYeBX2D4m5PU7AUDnREr2Fee5qHibuT"
+    "fPz5w0doI3uOU9ypbaPJw25RT6siO/N8y9PRi/VqcX6xWJ+/pAb3VMFSQ3oCwIalmoFITbXMlX3N9ITpNj3hWOaFu/ScsRtwXQFqeHbG1JnESBeBs3mo+IMm"
+    "aQp2Gl4tynMeN0ylTM0cCMy5qjcJJDcQpMMsSBhsETZ2o0V6SyvpwsRrK6FpDBSJGzfVWJlucO1wYYU0/ENPGyYkIhQEhSzLppt9Q1A0FncbnRrXH6I9iPgz"
+    "xh9cP83R9QZbv3cVAT49EpRELJoGvdOiZIBo7D4zT6f8/WyDM42axAPBFnDClOz+ZO748xsrQhbywkSF6PP1GYQWNusZXoDp39TX4xrjIPTv3o0bCxZhtgT2"
+    "gMs1Dtv4gJ7FdwiUVg8YAN0+4tQiKIIGXIWlWsDjcYPcw/SS1aMySZawZm4ymrZKiWAh8bGQ7MMCqDx+Ki2a7Qj+RCSnguSUt3isqK949xZv2xS7k6icYvaF"
+    "Dv8lmBbc5h8qvLpcYLAJHHpu8MbdItrTpiAyBdkw3FC2Zwxmms/syL/ZisZpkSdacSE24sh5ZyLSGuS2NJ4srjp8uPEi4HmPslce3HfWhCQzwDGLQpQd4y3+"
+    "BZu/3S5JwNQ6bECgdAtphvLOhOxxMmQM/4lU2Q/YLweJHyf1fMErO1yc3GwvIToepbh54Ma+xnDWQm5myXoA2MhYLpikHrRJriiupNPzW+fRoSX//gxmIj9M"
+    "7s8fvv4fxjf8/RntDuRviyZJjjDXmcdcJyxz334XxFDtwFAScmGh87GPhHDXkcObpiCDt/7sHKdkYUXDzEdRd6FyYX0BlOIjK9mPrOX6wUeInOmFzxZGF1Aj"
+    "oERh32hkRONd/lSHDojJn/PMhL3kIkwvQDqKPMuKVKUn2ZOedbmA5MNetAgbCdALWCMYtLB9mqCZVbBTOEMnffHc6/ZIdQhEQRkMOgTk34mZ8HY+eKsZJioi"
+    "4z3WoqPzaMJ+kQe1jXwKowpoDVQgTdquYTkcrkC451BFWJJWI67GdACqAjC1lCpB74eQgsDZ359lSQILhqUZ1HoPuxKAd/ml1M65MK0Ae0DCG4xgi/BkIOFP"
+    "TJ8wP4AzgBtKFjYV+JLAHR4Xj6d/xLizrSMgcomq/UgSxgJy+gUmxVKVogEic9bQHLfnXyar5+DkAzF2Bzw6fPVAWrfvCLkwKJCrhwGPsaYfInOp3EFzM75k"
+    "taoEDoW2qemY1zpb0GUCP7N6NB1AV9ROi8YNcVsa6/zgOZ4stvrU8vbfQLLvuqRhntXcAIsoTVBPVsr0itR0Criyr8F3SSG/k6hsZ3uwbXb4PyAkjSFcgyv6"
+    "bkwIkwep6v7tFo332W7NVnvOk3pgS+HZ4JiI2WlQ07PnTiuEYSxCVoSZSu1eh8MMfQaf0MV8h6sThUphLovIo67jJ1fXcOPkVQdTD/GIvz/TllxYUAine8hL"
+    "npo8SomdDyJSmLwi8ViOZHyg5diigi7p9mNmMrlGmbBphc+mJYfatB4pDaVP2LQi89CXDjNpcnHtLWvQCgpDVuQ+OpKD6dhjPwkbVRTG0scaOdneln6YQLgB"
+    "y5V9bUhQdW2WHEDCYFnAvU4QgkFGwAcmqteTj/f1MeQqUd2jCQh0rBr3oR5EbCiIDQ2x6sLlyXcldku+9qppPqZTHwnqI0O9uubF3qLm5X8aIceCzNiQmatk"
+    "Jt+JzMPEmwi6k37vJRiPj4ke/f2ZIWK6BjqsosYw2CDhpoLI1Edk8n2I3EMzZIJUug8FWai5tEEwPtTB2rErt9wpaBIqiPLciIJw/HQ3oj1JLASJhY/E5ElJ"
+    "1A4NfbKf1EBYoWDsIfWJHP4tWQ4gUdinIPCReIQ0VTK35Ak1Nl5KhXEKQqZUs01B/J30D7VNo3TaHBMjOE9ARqloLq9yzgNhlmCCYV9WDwkfIGKMwYBjCunQ"
+    "zzDSYL62MCQzlbZ1O+gJpyE7kK3HHOmsM0yS2vVCShCFgu0f7QhTNiKuNEjjUli1IDZcblu1JBgeN+NxBAs3PxJY+8qxPhO2xNpIHmzAs4SpRh1TDGs7/hgi"
+    "GsD2rBcYiMQKswbTDX2ED1ge080GRQxTWGlDfVxSFx7TvvgvlouTzc3XUx9dwpLBHEJyE9JAoys8VqA7avCQAGGrYPQgZhrHoUrL3lrCJx5b/nLOqEkIIU/k"
+    "+BgFZafRLkxaQCYN0iAa7dHeeoPTondzOocrMcEP+NqYycibJUfGzmjkEf7HTjw9w23yHAcFm1L8M4RINjNe6WcuL6/ejl5cvKEt9WWzwMCVwcVOEMJX37dG"
+    "O7UD+EkgbGVQcAA/VjZ3uDPdekYBPyN4pxKAZFy9yarVer/RJ/a2jRXldTNUuiRUKTRLgyiba45n5kvL3lgG+e7mWGFzKFheUGgAZcSNcMV1Fu8mgDwb/XqN"
+    "vzAhk33y8erdr7B/INdj51af8Z1evIWNBWwhg+1GLfuivKz+5rbaiRkJ8vyK/3vqVo8a0zJo+bKCSTDAN0YMzVjrk1eXTXvJduopCYV7EI5NQjZVV2dXCkw2"
+    "FBuwErYPFBuFNU+MZ8kwOpfgOPgRehPyLWAUEAbELi505uKpOUtaHQBrwCD3PiaFgxGSg5Hl6g4Md2NapjSCm8hcTxA/wtN45YA0DolNsDMVAIFwHh0y+6Kq"
+    "sN6VVhq2DgVpF6MP+EsnHz+86F0g4XLAjEeMOo+L7RhoEg0yaipG98OLS1q8qvqsBo2TULgPMImRVK8iv2RACo6MwNXVL9uJPzUVloTCpoex79E7U5HIKj5Z"
+    "AEmo+SHKY8azZkmlLRk6TdAFOvXokIDuX7cdlR10C5MeGpMeJBrhQ0wnZB9hNizfpkHfoHmZYe3WjDUNKol3gEabstWHaY84O3f082SJFVvX5Q2inSDZuTSt"
+    "yB5NI1qyF+Sq2ObdDA1qLu3aZhBOQYjwGagezNQlCQdlh7l0D7zDtXEGebp1dU+TlbAd3JL8QFi6HSIXDgJMQyTC8kAjLDrYO6fpxEYdNzLDuoK6ms7pbJMl"
+    "oX1mW8hgCoHmQTG05Lo0M9xwYCoMpljK7EIPa8J/gOGIyFo+jlTWkh/JGhpdx97M8BeMsWyOBhDA6TmEW+ExhP2AFeA23qlvdF7Nrv+9zShCAk1vxTM7FxJr"
+    "izYLuDIuoC3RdGOmD5Mj5IZ/U4IITo7J93u9oUjY22js5c2/krgMswnwsWRG7TXLsMalsISOszw2zZofaACNUSr+tYiE6YwMRCYMNXqTvaMxggVjibD/3d83"
+    "4/EEZ0WfR00rvOn84c6UaFlGycHtgWh0JkAaL2lWktLnpny1KfV0H5ptqCer0fa0ojtEIyxzZKGymSqa5HjR2NG9F20o8gsEF0NN1MWL+lRMFHfz6KUMW5iX"
+    "uwm0afyDCVS4GVHk22s7UlkoPeNe93s9VMlHDRebk4xoc9e10bVYrHeQLVwUHKVIyjlWyR6wD5A0uMJhr22BOq9WNBvP9YahbifAAZlxCTaf0ICxCTTSwvjM"
+    "VofhB9DmoOFnknzhqUT9nko2LGoiJmWYnQYEEix+QSMbrtkn4QZGT+fTmMb6LaC5uW7QCBGVGMW5iYRzE6VeYSQ/2G17MhaFmxRlBsYSaCwO8UxXJc9zpGf+"
+    "W+0qD6h/G3wBwfRocYkkKLh3vaJrywqjjmUT6U7vz+0Ry2jAYHKP7MzcrqtIIuEwRewwpYW6juE+dRVSyC1ONc8HnCIzDkdbBeHjRP0+ThYMwHzuU0ODhQxb"
+    "W6WZVDivdyIyk1i4MDibEGbYKBGDYpi+sLQ3Hj+VJNMQ0RtxT4Y+bnA/G/0M3WogrvIzdHqYYIUDnCM0igyL7yVY+DCxhfnGKsV7VJKgv/wV3D1yE93gsNnk"
+    "YS1i8FukCJ8hxts8gGjHW8KLg2HCs5abI+7mrkT1SNxClpMFOm4kiYW1jSOOSYYqJUOsFvWiBYNqzu4j7ylTTt6XloiF6YFReCyNTKMhHBT35v5/Nqb3HONC"
+    "s8mjLfqmXh44K8LYQMBV3JQYbfkJygT4rdpEGL8yyTJuvf2zvb/ngrDC41EMbyxsTYy2JovSKNC4H3hfZSUgGyEG+ficSLVjMg4lVdiMOOMYbhqppO5zgnhv"
+    "On2PEj+BHn+gM2dQ4QDRUm6pcAZbeVFyrNoUwoCzyyo3SnAtevTt1ukTViHOjXVX9/yQ/J1TWVRDAxjMOd2GoZCE0DqGOzekOwt5/2jnQBiDmNLJ0XZ8ksja"
+    "FYNt02S62TpBW3tMg4gwgu5WAAt8UFoGQrqUzQbhRJhQLDbM2SzrDRluuBYbnw4jN/fYIqKpkbmHgtgmjTr9DEhWwW8iLAiMn6MCGYXf3RkBsdVhIPKEwnUu"
+    "wn8D0jZx4WYU4sIMDquI4JsKg09c9YSFesB+iyVlrRKhwRNKAUeFSvvOWLLWuwmIhaLDFSp1104e1XnJnZSpebjdV+YSZtcQi4y1zZUIPZ9ErGSDsUrxgLNr"
+    "onW1uYyz5UG937hILcfIUi0DjH2EintUQqHeNEo1OqMDDiem7oRFsil18DcXxgly8ja+XDLYl0uEGUsYu1qoAt6hHCHtNoEGKIygYs/ewo+RLqvmRXYOjiJm"
+    "rb7SHcPE8GRnI4MIoGQEZExmTe3KI99/ef4V1a3iQ3u86URYqoQQTdl26jWOgn0L2iA0MVlBGeewKrIkEVYooQywcs8mMpIDMyEXDw8XSJD2cGE7Enuj2N6e"
+    "A4tybGG5O0iwOrIjFQ/Ngw23KEEoZQ3b2NQaGWVMMQpUXGQa+9ZN2JWEYUpBrpK8M1IPnQ4oDoSbhon+egdz1Eo2IuZKWtt+BC7jTEFVWGTuMbSB0Wtk0hX5"
+    "psImpGOjprY2WRoMDUOwXXAOD08h+obEgYFj8ZPet9YCvTpotlOuoD1NieJFVUHXcMIyepyjVFwvYBwYUx6plCffi3JQyodQLmxZam4j290HkPLwKWXOqkqS"
+    "DwYQ7nfT/YgXdi21di1RiU++K/H1QznFu+lexAtbl8Y9JcLpQNe/FcBlyMeMXXr0Q5t7jaXDFw1MhS1LzZUsSFXK9pDqxF2WguS8kVNzHSmXt83cWY0sYYFg"
+    "2haTpQos3kP7UvqXg73SccTW4etmOU1/MCc90mn8Ne8SC2uVZp4ljg9O2fXTNTLX2PYfRZANMEC2jNw9YdeeFdYkLRgsHKlbY0i+A0M3xp5AXAoD60D1qsRu"
+    "Z7Z7jenJv3vTigYwSdabVEPK0vHwlLRztLsTN64XkyUNCF9uaEDFAAKFicgCL4HDK6qfkj5hCFzXF9X4ZoMMAa0nd1jAZZ6JfWiAVsMSVGTnupOuNPqFLchM"
+    "5ihW6B/mnDVl4tToEQKja8YkyBD0TQOeaBwg57LNmtVR3HQBJ+Mfx4GcttaVb+C24YeZc1c2LcbNzeDWNqqih/c4gKLBDLw2colUuQy5+3HrV/CR6oqwXRS3"
+    "AQXS6jICPb9/O4W1LA2mRrvqia4x8Npk+nKNrv0639T36GpOMc1CwVC2eztW0SRWlg2mU19Q/EC1VJa4T/jCZrk+M7HK5BBTuoDr84o7gS2MyB+fZC2EncpM"
+    "PihQz47fF2F05uW/vz6/pjhSW9KmoZZNtcoeMzVueNBhPEmp24KG0j3YrvnkK2gF7Pk3XWww5419mTa1zDif8txts0/xVreibQuwxOZK110kca2DXi3kWISB"
+    "yr1/kQYwLzo0mU3Hoy9AFYAHVxlmqdkRKA3y5o2WgPCDAdwih7w7xVdk1h1zgRRT4r3cx7aw5RndDONEXfPdCBtAODogZxN3cPvRJCMoxAIi4vbZNmblE1oP"
+    "5aKVTGJbycTbftXAYAS6y5iGRSJkClK2QLIIVTuHpXXCzAK579LyotvCCEN01jop+C4/wjXITQe47YxQaqMae3SjQqND5uZysbm9pYh7BzzytprBY0BLXLw9"
+    "dSjyWt4jaIN2V8aGyEwipI8x4VNwU5tC0X7J8HWacOVOg83E+jLcX0YXmk4Qti9W05hlOyzhaVGViOY38NosSK4Svhesx7SkmmELftBLSN/L0raF+fMSBmBW"
+    "S9o9JxevX/6ZdBkwgge7yzcsyfQzZUiXruKyg9dUGRPOQE7x1axQF2SIzQUvFGUu0OtsirC5HqSY8UBD04pmQ06acJC9osyX3CxTII7uCfrw0+iD5aqz2PLR"
+    "whdSkhUCk4Qf1OkhqOmywgb/ZW2rHdrbZ/nYF9WamdbUzZ1JFbrwdHLujxenqtCPKgatp6v5w9qAGyFFwzMXobknJ8dMMwssUcK905XtnM+8iT972RE+TZ4a"
+    "8Eim8RMNPNX+TkwNTLsFyRb1pX5slmj4A69B/MVYP8vRoNZn4JissNXFtRU4yJq8cMgtfV6QsatuYHwcRtqJRNPpD4OfhP9ZUMCI61b6ywxFT6AkN60Utq1z"
+    "Eh4G+acrNoDj0EV2NQt0vcAUGKoqptpDn/AecgNeCQqVwAG7GkCO8/XWbapTNSeeLvrwJIWJFIeKeKK90xG4ZP4GcluiEP104DVnxjOdmGRIJA8s8rTs1JNQ"
+    "JR+PVZEtiltFk3JuHCrAM547gv+ZcG7wTHS+51Q6abvNGo5M6fJ04Ayd2wQTUUF+g9nGhMQyKnCOjZgmuGpY0o8oin4ZCU+gCDlwNC40GflypuJA8Y0Ow7NV"
+    "76yS1jEEmrBZPjUOs4VEridu92Z9XdIdBL/oXXnhJxSMnwljlamdSfsFeJtGyW1VSznrUyHiHufcvL66+pXH86jm7+Tq4tTaMpYW2TEjCULO1QS5M6fdw6Fw"
+    "GKBxECjJvEhTjcUhyh475I6oRe71o0t1Uidlpmw3OcKUFmRKs0Q9adFugeP1a90+Zw5MNp3A+TdXF45StsL9qOrrf8OwOlxKnS0yZ9U0ke6cXzPEcH6PIoLn"
+    "YstVCthXdNUFfxADEBotOJh3IREt21IRFhnbE2VBEqtSiXfhESR5u3ws2mRcKTV4x7p6PpXTL9ViQ3gkvHHUozBBh3JqKhqMxjOXLbt8M7dUHvEIB6CgnHEc"
+    "qaf08Ci8UzGm9UkzVXUyO6eELUgDR6sMK9tXeBDuQJF7eEgOcgcQYrA2w506NFEfB57rZWXfZtZDtPARisJH9BC7qNNoRhUdTGQqWjTBayYy14hMj+rn0NDT"
+    "NPQwzRyO3Bup6O0Er4mDWBVzeuT+bl+c2jv9aCZCwUToYWJI9qFnr7h4PDoHX6UiUjjzkBoJUiMfqUdv6yMJjQWhMROq2O54kJPsmlW2DRs6jQ0a8HkLGghL"
+    "XrvzaHA+n+A/GAc06CsP8YkgPvERn3x34uFCOl0MIDkVJKceksPxjyD5thxAciZIznwk/wgpw+4eQHIuSM49JEc/Qso3QyguBMWFj+IfIWS4He6kWHSMSrlj"
+    "VA/F8Q+QsQm37CZa2EHsIYVoC53o7yNmh4E2SEKKy0KI8PMA0oX1C0KPvJPvL+9bSq7PBhAt7GAQeeSd/Dh5fwZk6wDKhWEMYg/l6fiHUA5Ew6X8eoC+Fm2i"
+    "4LVno6TfX5Xw4MjdJAurGPisYvb99zbgoW5XDwNoFmYx8JnF7PuLGeZ9fKLRFthr5hMH7zsMtPvFpKLVVBr4LGQ+/gHUD1QmwkYGPhuZf3+JQ3O7m0EOn+ic"
+    "BK89RBffX9A1jPkAl2/7RKpZkVT0Q0rDwEd68kNIhwJVTCMOJF6Yy9BjLgf1gD2W+M2AfSIsZRj56P0BwkYE/m6KhYUMPVfHIBj/EIpLvvzuolpYxzDxUf39"
+    "5bwZaB5FLyV47aH5B1waoYT32yceezWAcGEjw8xH+A8QNoQUBnl+oosSvKbSvTTXiD7y8iiq9BB7NzG9F+XMIJzoRlWwQKFJxpk2SjRZ1M6Hw+gbZKsgBf68"
+    "XE+ft2pnFP6EGQ0LH3/JH5Q/6PUKGaJ+DkX3JHjt4TD+g65gxS6Rh0NhmqPAx+EfdA13MijMdxR6GEz+oEu4c48Kex/57H3yIwI+wC8Ac81/kUV+3UyERTix"
+    "J4wsmhvBaw836Y8IuEE8nLgR/52sma8F/WsoV8JXiHy+wg+4SdPmPEPY2ZL/1/7r0/XjJwBDzRblJ3wLQINLzHqaZbT/HMqx8DQin6fxAy7iM2pL8+me0aeC"
+    "fg/5wt+IfP7GD7iTY6m7JZ6WQr4xcDWEJxJ5LunBkZd0hC9uGhg53G2/QfhpBWenebloXvJoVPuR1r/oiIl3hjIqXBJoc4TBtixTGU2OZtSzdigAaOg4X34+"
+    "M//FEwUgoMl9af9rFcnqHpK0A9kTrZDgdW9dF/BXHG/NFIPU4DNmbrzKjrygaIYErzn8qVN83IogaW72wvX6/oEI89Al/II47KcrPPJa36Lr6wC6hDmPIx9d"
+    "TyQv0OvPNwPoEoY59hjmMDheXoS+V6aeImTLoiw8lApjGyc+SpPvRin1vAEE1wBqhaGMedxblmjUHnElJyTUkPyAadVBe4N8T4yGACyH8NvVFHBWHkaEyYwz"
+    "HyPJv4yRn2YCEbOLH2EzY7KZWTTW+NmnZL41BJyAoGZyPDdYwMKnUnbiWMDXFjW3nWeEVPN5htea37L4WpaXsSY6AMuA2e/E1HquIHKFhlt1K4p0hKHFFlLQ"
+    "lK/IVekcd8ha5Y/UEWeOnbm0XqRnWiNSEky1viutiT0nkXbKWLf5Ey2jUmwZhSOpt9Vwtt8U6Hevrz50W8CKeoRHWYMwBfVRY5OyWbcTrlM+rpvUn2DePJfz"
+    "UpnPbH4LOGrYaFQqg10rz/CXnZS1xrzmPto8H7aATkHTmkLrZN/+bTGIes5twVYzahvLVdk8mAUBXDdQMYqg1MXkK5DyZ96XAJT/FUfd0L3ZDN2lmSLwLdoF"
+    "q/J2s7BXawIom6anviqNDCZF28Wl11xypbSowkY1wQG9dewQ4UnTcKKvv05fjTkSFggiA4Nij1WFGksiPzQ1RbBGUhO4WS2CEjgNDtEvIGGuuKpbD4HEhIKw"
+    "kEsQokTFPgRDGmfhkSd/mktcQFKsl2hjTHnqEVbsrnD719xmEj5EfeMepYLABeg50UhqLMg2g93j7bm0AxFqoozj6urq5ZCOUvjcRNCQmJYWgUbDEKPyIyth"
+    "keBUEJ+yAJOxKsCBfadV+e2ooLeDg/qIzASRZuJ6phI5rMUQdaFCCm1xZN2q1aVKcaPMqfCay8WpUVZTL20LKEFJYRsF3PVcK05l/lgtvv965EXiFAS+7m3p"
+    "CyIYDxlbMIG61uWsWp3X0JYKig2oPQr1aLTPx1FM7vlF4WIk9NoM5thuzBskg4Bbrs0IQSduakjSrkD/nJu+6v0lUrLnZp7nDrRCr412itRUUfpDUkWT2a5U"
+    "EVKaCqrN2YpUf0qXZdyuWpJa3xp0+gttzA1iqcn5bIGmuYTVQ2MmaDRNWeNA6zs4dL3Rv7ilqlzZK5HbCnOnRBJ0ayK1qND7r/979uyvkEaEk/np6v3vn65e"
+    "fXr98vLq09WH168+/Ra+D5796b8BrrIG+v5kPziCD2JzZ9Iho1ewtNglBb8G75o6kg9QFEp9L0avrevG5/jVBpQrHgSwjvBv+FV6ytkzdOXgX9Cy96+wA6DB"
+    "Btqam8n9fPEIb/9jA07pp3r1Dd4k4T/703+SUKGprQM/0utVlIdQMWpl+tePV7+fv748H+P/C7pG3nL0jjsv1Ja1eZcxuw3YKZHFMGZ7k46C0hbT8+HGjVqg"
+    "TukcBmLFhI5cWyZ4c0CHjMZFr8lZIx6NQ+Zc0J59hWwHQgQBiiBregG1RBAeJwLXHcw2ALKb3xSLU981054Yq3/Ax8CeovaudYNNmoBd6NN1jweddED9AL5o"
+    "tanpiG+WrmOBnVhjmvGKDhlHD7yToguF6EIWXaKKLjpOdM51tELZTwq2Gy4dc9OatZlpKDYXhnrn19AF9ZxvExVe7tbGKoLufzC3CRtgNtWl0BZgbfJoZ6M7"
+    "qIOifWga1pofcfkPlURNuJEQbuQ7mvH3PZqmhZUrx0C/uMZ5gvbSJfp18u22OcyeYxcL9hCXmqVFpLKXHMce7xco/KVBlW5PiMriz0tMpfGMVn79srrCvTDB"
+    "wX3Xj+yHuW6IbMAo6oE3SFOAa3/fv76d5tDIeyLkkLAcYlUO6R9MDk65mvNRXf8DjscTSiYVkknhAEA/50CVTPYHkww32Xi03jR97OnFkwnxZCCeSMw1aYkn"
+    "P048bIvPMEDoGlsisuAao7JTGMjETEOFHziisCe4HWP5jdrr8Ci0TQ29F0ENg4c9ryC9BkEf8sCA73J1i2XGk9EKqwcae0OzQ7lNHP2QGRiK97ZGXXe/pHrl"
+    "KJ9cyCpnWemHrHiKrcSBAUe3FJUpkSwxvIXd483wXA4tz0mKLO+eKwYyUAhmCtYYqtWVscH9WTFXnRFj5Gw4tLS+gzv9dmOfyUnHdSv6Rz9q3DQMki/wB+V8"
+    "gyaQTHLAVp7m8mfOyxdIvZDhUeJ41eoWeqiwFzVZdMoG4d4D9zYKfxoC8KnbA3W2ur+AcEPhHAPkGYafQ1tpVdBt57iJYtr7dnvOGHY8uyfFwk0q9jXXHMun"
+    "7TRf/sO4JFYZLSYQOqUmVubZ9Dhbdu7WygUKuucaP44HrG5eNtX+MPRkNbdLB6HZBYc6L9ueSyg8asBbo9xS1XMJwj+w3OTc7t1ik5/++P6NaR4i3sTHarIS"
+    "LjTAu0lWqhYPon+BrK7+482P3mKkFOy7/VtMOMeAMiexqZe2IP6BYrMDAv+4J1M43QB1J7GpTnc7hPrHEtsPOpjCLwd8PYlKdRmC9MeL6o97LoXPjgh/9E1S"
+    "VWrZ0ZfWlpCx55sbMFMSXIjCoNueO81jwT+9LJfYxx5emYDc6AS8+tOWW+8mjGIUtu3PGx2JC2AdW3gOuP31XIuVhMJdxxIClEymSib/nyWZ9mVnZns8aiIQ"
+    "XjgWJKAIclUExY8UwWFsb4cWVRdS+OpYowDtiiJV4YZbEbKGHWieNKOWVtw4q+qeW+QKew7RYsKLt+Y24RpvukVxnc2woaO5ZpjbG8wh4x5RNAoCovNzxBGC"
+    "y1+tOcVOF4Dmb8r6RsJfxnKFfmaPjFg1aZG9hYLpW4PBaOQjoYY2GtbS2u0u2NivT0pQE4VwgbGuoV8UyZOvO4YmQMdTInY3ocL/xPoEPJPqHSc8MvzUnlDV"
+    "vVxi7zF3oaQr5tzfuRbJFT4gVh4UWaYHSMNjbY3pS4u9/85pjKDp4WiadHF3IAOngggz3kI5NFzjitnAOzY+e3xOs7keqrmJqHfsZyQcNKg/wECFHvMKjw3q"
+    "rKoHymqWa2qYSu1dKTBuotRufhntKewZa0Pss1KLUsAn8AIveREeFFQdeHg5Ut3bc+I6unlPjMuzwQBi6DC/gC7Rszk3eXtxcTqU3e2AdiRcn4jDlfpNro2t"
+    "2J9dSlNzEyXOWG59HYiHgGSpuSGRcEMgax5B6ryHyiMTfuWcUG9wcL7ifAKUvA2s0kmZL23Y0+400gLXeLhIB5QPrCce2EoRLqO9LKj23kwe4SkZTWucoHdr"
+    "wGkXS0TrgX6nT8FgXQKSfaBP4UxqGxQ6+fgBmoEbgTkwgkvznxkZs/9roV8MnKc0QINttKfZHQQlP3zx5pVJD0fvo8HpYfjWYdlhfIjLDkN35L/CITHjF4Zk"
+    "hxMRNk0CctiSuL1ZLl4pDttfYA0+IuznPQxrG/0FwGlfsa6gfd9RObWfNVuInC1GEDWZOfYzXddFtyZyEmxPhpXHX9zO25PFu/hGk/AHz451uD1FNlbbnKZE"
+    "hGLh9QrG9EHPUE1AUa/1VOXQ9nJk42JSTzdWTC7n7cQBKDbIdPIO3ZYROgPz5ZfqsxnwIU8lKbnlnKP3NuHqUXiJCI/Cax/z2V7MtzeBD4rdi782i+sE8E9I"
+    "MdRexDXyEAh+At7tocZPcgw/W3hog3eyjVFtY3iroEweWnZx73R99HAUCo5C09F2rLGUtq4fr2U7XfKKO8kpiruTMX2scXcalBRsoQXgnwccdDssAPJDGxri"
+    "DPGrTbMX5Y4noPXi0cNlJLiMPPswj45YNzvF2XTuxjHfaLhgm2H6xvp4Fh7IYTjXQJ+zgqZ95IaCCLWbE4kzKHCspYVjTFbTuzl6G6I9sKJ7RCwPXvvYjo9g"
+    "Gwlub9kJMjd69+HSrjp0V8ZJgnRv4hTovO4KhLODkNMhjKib2I4lhTVNuuBnak1+kL1EsJr4WE2enNXRy3dXyNy3x6dg9C8dRrV1TQWzqY/Z9Dsw+8uLp1zX"
+    "Iexmgt3Mx+6Tal2bnpXGTk6CaV3/3UFG9P8KvUyMMFXTatHAfOzJP/MArM52o6s0CQkvDMNmGEvQlHgwPmb3214ApZlf3dL3TTlLXVfTOS022QDyzazW3p4k"
+    "bQZxqBOlNU6FOxUWbIFjjdOwJ7Pt57PZyhaTxf4TvqPGDT0h0hnFCs+rm/O6L1bokIoULkQvHUuDauvAsqPmkYYIpyUYTkNppKo0giPWvSkPogEC14DkgthR"
+    "M20HfgaUMS6sVdJbl+pq7wDzLulVS22olyYj4bNFxmfLVRmFh+wYz644fCd0YFMDNoJw4zhGl8SFyuQxlv4QFNQu3tfb2TChYwmOSdP8trrq01c5n0VoGgm3"
+    "clF9CjA4ECdijpazJrKmoqYSETRMOGiYJKoyDY+xrhydobGqTZyjpVEpBiKRK2IMibM7NogIpTPGvO76hkCieneU8B0jj+8YhE9qdLGAmi9lJcV2toZ2uGFU"
+    "mG4w03ns5ND2ndcipC1+SpT6WWvt4184lFHi4z8/5spQLpubQR80uRkOQolp2jO7v1N+w5mPNPNy/lP50xk/i5Sz6bIuP3TqE4VwNyOPuxlE4RGiaObCvX7x"
+    "9pJKpMtyDcf6pa1fdF7QZQ+dwk/Ech/Ik6ZxphFKrQIOU/XmRgoRRtifdlAT/rXnFLuIJiITGeX4vOU5NkXDI4aCz+Y7z6Zw9yIc0QngqSxRGU2eltEdUNSn"
+    "5VK4epGaGLVMpk8SPNo7i7YXo+2E6mxj65ONjDv5oh7xwr0BnajVBCO4NKCPV0OuDFCwquq6MZ0uxGVkPPfGK2PhUsZjn9Szp5U6xZAmiJSwGQGyCAPXwgT3"
+    "TW0pRfKv3QgJdKy/lE3CTcl3apIQjmMceCSRjP9Iktid2214VfIP716+PSD/AN/6F+Qfwihww2/p9Qpil936opdvm+o0HvY0LLbeXFiWm/trrFDGY7kEHnlU"
+    "mr3v0siq+8k3XBT8TDB2l9rtiegbmjN2dfWLp/wfOQkEVwFxlWUaV20Q3l+a2d12tgv1UmMoPDcaQ06HRl/bCXk12UCtmDpNBcW0xMvtcCyyFAr2QmIvH6vs"
+    "pX8g9loddHayGAkWI2YxUlnM/kAsuuaPu/mLBX8x85eq/OV/IP4oLD9Z7OYuEdxBxRWULhbqBg2j/ZN2PTRPiGq+6vDIPCsh1OHQQOa6f+wmkpkKklNakCJU"
+    "SU72J9lmTSn3UJsKnk4PIBI0DdltD8ajO8t2krVJrtpgInyQQiH8AJ56z5XW1OfFfvTi4uK83U+iNUtLtiBAUWRCLBmuZJTqYin2tA/9CyegYI4vWkNqGuJd"
+    "xFxQm5sbjGrOomZ24VOfKbnYbATpfg0hKLR/tW18A0li7CqBzDPAmFOruIAc8zU+7gTCvecc7qWpqBQurGY98RdkvBBCKHAnwww6VQbhnksG6g0Ki7jp1pVp"
+    "xINIj9mE2m3hVfMdjHmcMm7kBTILa/ozjeAGb+wGUSfQOIiDdO3+TIL+Qhjvgox3nqtrKOZPHpvu70lyN3fqZhtwdK4um73pS3ojD8JaF2itwdFSlWEcPBk/"
+    "dlg5Hpv7yYzyv2214g5Z7aFcGGEcSAuUB+rhj8Mno7yPSuOJY59XjwIohFktYqI4jFWKoyejmA+wncu9Yy8Iw1gkTJ/qmFKE5WnoO1ydFsIm4iRYoDZSNQlF"
+    "EJ5o5zZXBBKsieM2M5YpFL02lnCXuIX1wlmtMC9tXGgMJMlTMCAC+RRP3SwAzAp4VfMBE5tQ1sPDgbBoOKkV7K/uliQ9rr6bWTrYJbSjjAl10p1gvKM41AXM"
+    "G7G435BRyNYw02bQLcwSwaw5NLL6yvfCGmJC9kLPbXdE+Hpe1xuv+hKGEAfGQhOETvm2lV1xBHSshYq1nWwoEHGPyJXb0ubsBeII/QDM4LPGIwFsj9EegIkN"
+    "sYGdYzLEca3Yskc9o+kBfqtZQXI7aGCUA/i5Pc838hcV7W9ymgAJigEKWKAP+D2Af7441VAnSHAoiEf0FHYUVW1jlu1Pvcy7oopG0IQBMVLTr+6UVP47FUNj"
+    "joATKhZG3+rDaTD1Wtss5CQSXLHZTNUlacOGXpumslX1cI3VTxSAhBZpjACpESk77ATbfGDPr9Gh7eIbaV1N9tFmFvHY3U8wyQEgUYrlzOvmd/oif8h0LAQQ"
+    "+wSQ7al2m/5hLqYEq7a4JoKh7TiuWILxI0Q4b/uW4TgRlCVmw6k6oYj333DbwMNHyK5CV0PUYp5ULFzQKmTAYf7ARNxjys1ATCtOwDWAsKY9cSd/3z1fqWCX"
+    "agWTVHU3iuQJuOVWyVo7P0SwVBZ+iekQUoXdT1JHeDqpsJJ4R2hHAOGvrils+/LQvrOG40xwTXWASabZzH3RPK6r4ctfX547ADT09MPSRUyUUxNfeBuWr1zj"
+    "ihFoaQGpe77xmwuEaC/Yy0IuWMCLbBwFagQzGOdPsHIOqtWCZzXYSwPAWvL1FRsbPxFca1g/rFZ7DpRIIaRTeKWzhZrX+gq7YPRQDWvgqdSDBcucIcT/yPlh"
+    "IcBGWk42fQwFwohDgzRMSELbUI0h+uTQhKTbsA6qjqCA5lJ79e7t5ZdoNL+hV2hmOmGyenn/IMkU5joIfXIPwkOCZKYV5y/k+TAYmKtSqCMsBUVYP9CW5YiR"
+    "lh9ghCS2H+SAjjdZEAbCXEMXMB9X0cFcNeE6cCdWmIf6+O7176ZMkjshAtNNTQAhUdA/6eNFMiDMLfT58jEQH8zAB0Ctmmwairi7QrhqYlU6KV2prHsWQRhm"
+    "bOrp4eFoU8W3FhQutkVibcAVMCbMzUVSFkROQVvzFzjW2PSfKldWaxsA7yjvQFjdgELJRaEe5jA+xqldlRiMOwdS5tgVe901p/clRoHm9T2bUdec0O3Edslt"
+    "q/VmlyNhUYPMuE2qSQ13pSv4hLq22R2aDdSmu+mb5vfqOpzuG5p1WWCMrYKUsDEptaA1VC3K5e36rq91NwpB2OcgNwLR17j4nyAQ93isPl9gAe0jRqKNH9aM"
+    "3qWPUGyR0Jnk1Tnxwadrn8yE1Q4KIzMtONeZlvg/TGZN93y4PpGhJzUDJUjQGBM7ezQCM0rGI7OwSc/DayOzRJVZ8L9PZngJP0BmwpkKAyOzVJVZ+L9PZnAx"
+    "hvzQdD+JCb8utGEY1fhG0f8+iWH5Mzbf2EtiwmcMI+Ow67osPcRhpwzbLxdhkhIYZkLWydwiuE1gj4RvftCS+GQj3NEwNrLJNdnEQjY772YW+wM3laH7YffV"
+    "h1zBRtBmOo/A1PN4PtMZA4UgSaOGTc1EmjbosOcOFQpHN0xYOmp6kwGCe+0cjc+rX76ENJFmBNHv8/A5/m80aqbT/Hv5WM7Of4ERMaO3Jl590d4hL7ARwMkv"
+    "by9enD6NZNgd9a21/64QCv8ayvdIhGpaJ6AZRkeLUGwVdJkn0OGyenDtFKQ8uvNyOAqwzadfPM1G79tDwh0PM3PCVH2djA/RPrxpDmT4CbfBQLhfGApvPKQk"
+    "WaKbryT8LuEgmU/gOnhI7KxaGR8bMGMxUWannuNllCLadyCfcwNGPrdgZTPNytU7b/fBUELvkXB+IkoHjVNV9yYHtEsQBYw2lilYNFKzNYrjpkZR1iaemZoJ"
+    "KlbZLCD9sIC033SDP2FaJjTKCbpg1c1EqlJtko+MCv8lCn1MZ9+L6Tknbz5DT5VzIP8LHg00mxhTA36hp+9MI1y4ERFliqALrkZ4ekA8rQ1emZpWPBAzWJZa"
+    "1VhfBzc8a9UeLdxamCmsvIcAOE13MuSQ/9XMBTMZEKtfcP05U1Kuz82bmuCEjxHFPsEdELLTkMtOJeFXLRqrooIqLf1tvtiKjLG42/FKqSG2xrUMiZtFwp2I"
+    "Ep8g9gWUNIEmW3gImgf1zXL6+KP3T7eNFzIrnIAo7c8xBmn6RKmtvyKMfhSEPwWj32Phl9tKK8rxm7CSUVigyxiqTzsB8HHaVhbGnKqueiOfabaHuzzYdvUn"
+    "MP56/rfyekv0xbiJN+NrT3p3nB2L7pXK1wUwWwixttVRD6MoIsKs6Wp+ewsfNYCt5lJof6np06bxngjeEw/vwY6439D12a5v2Q0rQSWqwmstnqOnQqZdEoMe"
+    "yi1DOiysRUreod9al01ESBj0bB9mpRg3AXJ87RFiOD4OmPNHFBijMlpCE3dw/bo9sjkw8+dTBnZSQYVX0JkQdOYTdPC/T9CtPWmTVR5Z5UJWuU9W4TGyQkHV"
+    "+0noD70Jd0Byi3ET9sfXPrnGT4XCG7obZWkLZb4Zl647ncW4CSzjaxMmzVVk/b7FEFyU7hK+CkTIVaEyH9BLE0sWT0cnyENrhZ8bHNsDNWrgQk6zRd5SBAc8"
+    "KnTcvsL83jvucUaeuGhczAlQK9yZnUnc3nI1NyYzaA+HNq37t0ITZ8bXRoAqHjfVyjPMD+5vObtbwQ5P3BeQSWhjH3+R4C9i/lIVzpgGhzWDM2v0VM3ghjeB"
+    "Q46E2xf63L4i/aFgMrxMPh6NJTMzETv3ezUfXoxD4QWGBkaY6jDCvYO4uiRavQt7hSLrurpzk59WAMKDC30eHOHX99GElI25YY1V4WxwhIxZVaWwzQpLpmu6"
+    "pAofKPT5QMW+SttMiiCLOeMbhrnwPkAQkHQpRjMQpY6TwqFqixR44PokOLVMH7y6aFeoaxZI+Cihx0cJxumx/hwMf2T4omyQPhjR7mTgA7NLxoSTEBa+2/xB"
+    "KPYvpamEMAzQRVBzvtg7YzvcOFZntEhnZpUYJ366pSiVZgC/Xb5zzQDCwc0A4FuHNgMIj2lGnKZiekTKzYg74Ojf3u0YVdvL0F49AcwYulXjnRIcDkJFwSkX"
+    "xDYeD8Za5ce40vIkOj3j/bveHadTmninYqpEWtBsmg6G2IoiPEwUwHB5C8WSeOBon12Ch9d4ef+PvTdtbhtN8ge/CqNjI0aKlcrEDcT/lUo+StOWrTFdVT2x"
+    "veGgJMriFEVqefjoT795PQ8SYAIEIcllV8+L7qLFA5nPkXf+0qEAlqGNHLIEYH04cASD5kwNh8h4mFotJ+1ojh6J5r+/aKMYhiXvJFkNcch4MnANycCRHO9N"
+    "smvXnK18pmFVgmfCySMkdQMR9kgHIN2gvnsn6vGnPaDznEsMpmU3FDbB0g9boEuaczUVIgsFg6gwWd8Hg8jvFVoNJy9GmNh2vQJ8xLA+fYHdObtTedVYdT05"
+    "q5lRcyIyLocY5vZ1SR/IDIx1xEC4i6kSX5IvwFz24MUXqU87gNN5+HjcGuF3ZFYNk8hcrYO9i1kfxk1j8Dn0Qk4nx79A0TDoMAif/3KILXObewQG9VUM1jap"
+    "cRFZItuUm9Tm/SSESS+fu1qpxUcKEpLVWgoVGFp6S/WGLWUG7dtkTTHJ1NiILLVmaDuui35cS/7XoUmhgtoCeZyutkqQxzX4+K+WPNGhAJpP7hN5gjhv7bOa"
+    "QJFl1pwMYTgY9r2NbXcO7yXvecWSOSkVBESbRielCaVJVyZIli8BviFIzftUHQh65qW5HyA+XbmpMjTLAKDAgQ+w6yjPtu6uQI681GcdiECRVfSiOT8b2S6f"
+    "b4l8ZVNkRdu2hH22Zc6hOcyt6w4jDihQmcElTmgHa5iGEzAEG8U3sIWJYmEVB8vyp4DyXFkZgBjVwkVPK8N5gBeweygBXsp8EzhIEKv4Oji4eDmyjk6ubIk8"
+    "aCMs7kcYnvsXc2iFXm1wFjtWprizfTH+Sti+By9GF4dkU2D71AxD9NYYr1wpfwBwosHzkUlqD3fnz4XRr49SzpVpkAsarCl8g7T/roDYgYKlqtyxDFNLWOZK"
+    "hec4DwrgjVOTwOyRdOIuYPQ/sbkO10AZCXnC62FL4J42AnwIoo+ITstYg189xJEPXdXmTXP46oDwQCgoi8f2ai0Q2jgaEkpMYOGsrx02iTFlFCDeEwwiCUzP"
+    "Iyj66sg7gJydQqv0eku0Dg4mP32EZAs6CyB8DxsadCBCd9yxSQe5UKozz0n+BebGhcGTbRxS3HPzmr7auIFKm+aFFNKa7m7Y00Wv4vWXiMHlNK06Vv+4AdW/"
+    "nEl/7cCW5R1DIBVKwRZDttILm7Foz6PZZrW1h+Fdt/Mp8Ac9GVjBM1rMNt4PO0WIMcYNPTgd3ZzKlDewfsEiAiFGaK3lZzwgK2OtjhEMVr1d62rXi6OUfBHI"
+    "4mTm4uyv5TGe4W/vm7PReyqcPi7rEdkJBAir+1sKEJY1Usot9ZqVwXwVWyp00O5WFso+KEKa6ze0mewVG1BQ0S0HwjlsQc1d056Zv/zinDUMtbA2UtkFBY8X"
+    "z2wWe9oFCiBe6VaRuANQu5jvXeEsZ2Ute8TbqewfRFdL0Eq5uv67dwKrLitCfkaV4ZrMKpStUfBw8Mz0v8PswUwDhi1MkYVrh2/+edD4mntlWRQ879uOlYQ9"
+    "LQtn+QJK3XR9zCY45W/LxNfVbEqZGfhOowVUKNOgSDm7F5uERkF/mxVh8I65h7feqrvDdMVEw8vkw89nr2CS5If3529HKtEQVBMNL5MBf26An+ufWghqqYXR"
+    "5B5TC6lOLVxOP07v62mFFEZxu3AEvYb1DOMi8J7Zy+TnM1zPyEV5lTgrqaeKYYqKtCVJrcjYK4qMIbBwJe5EzkKL9Lu4xb7DoH6MkYVcsQO9v2E2TEv0+Ao7"
+    "yW52Sodlqw1DIp5lX9IjxD4fI+6JfBdqDQpZg9Rcg3SfNTB4dxtmMV8JaLdT7MMW9HoJWA75sIQGrFBc7E3xYwUAjdPmoxr0mi6P6mbVdIfBg07bk0T0kOhQ"
+    "MRAKA5nJwJbFxs+0RcCD/H6kJVJ0RUJXbtK1FYTZY2ntPJ9Il7bs2QR2cr2dQLuocRErLmLhojC5SPfjojHjx7SHj0B7omhPRIiYJyOKqpXv3XpbOXJrcbmC"
+    "qNXxenGM/227E2D9HodGB25bfqKClVBz+8UDbmqexXVI1ZqkLKYic03iYS/BqlwY9L9mH9Havb1blS4elAu+gSoHxeOb0egx3bkGAa2sBECa5tNg3sc42Jtz"
+    "016oOXd+s0Xb7rAQdnCjjARCogabJzRtnjh+gHTpFCt3SNJtEt5d80pIwjA0y/EWQXW8Rc3Q7D3QIqgNtNjD0BympTCE17ToSVG1zKCMKDILWLqbmnsMtsAP"
+    "nVYmC/+65kAsvMmDLvarTEHGEsVkIkymJpNRZybLUNcKUBAm1884n6wmU4jNKPXjdxOkboUoCgLISF+wyE0VudSsDRhm9p4UPffEwnPaF8qpOiqtEtqoFFnS"
+    "MNbxJyhqQ0/TcvORz0zxnKEQz/IstngOhn0dHkb5Z6kNMWLcOqqY4uLvckAAIYyt6sWhLaD/SHOu6CfhVSQ1k83RH/a/RzxdmxadkKglwqIC3mVaCvDZb2ne"
+    "re/puPZzoeYOkqipMhu5KBRHBV2atARhr3AU9efoQcj/R2I7ca0rQe7CD6i5kTikkec5yFc4Z+ugTMqhsA2jAYD1rHSC4DXr2Nw+mHH/Zdg5JuD3ljEBm/vF"
+    "XKVA8DdIofyKh/usDj6reVPCP4tli01BE1Wx3xsZE5RSESh0WnvjYfPXWxCxG4apIDNK4GeJMGbexqhr+KQs9VVkrQQrBf7P/QE2wDX9rl0Fuuv7cOXXPmPs"
+    "aizKCgv/1OaLqWJDQ4kNpcPCZC7rfCIbYKurzOp2qjv4AT67fYCskXQlMV1MKLcPX9H/Yjl0RfY5CJfaB6bvx+urW8wHu27te+ymphpY6banT6ridDysIB6q"
+    "IW5KTTmo67KKG1w+rh65BtNrTW0XgmnLHti4EkSnpSU4y6vFxzm3LGBYRHkYXN5fXpTG+i1cUCW8OdgUZMPQWtx4+KD4oROl4K00NRvUmyxqhchtWlVFoIYY"
+    "gQJs4iw2hW8XB8exsYQoN+2AH+2Krczc4ARANpPxqtwPMVFx8wCODqyeci/gXF0vLHNThUmGEiZJbfst7q4yFpc4J4HqSe43kEq5AuCMr9WqJRIi46qBo8+Y"
+    "VMyBdl1sPt5WcpT+BtAwctOIVmGTYb4FmVrhKul7pCxQZUwkPxqwslcZOn+BDCmFwXEVqKHLTebSh9yXtvqG85cnh1IRByqbwF8mbL00Xg/lKGDkgzxm+6Dl"
+    "nQ9a5a6+kQw+SfMLF8s5AFj1Q5/sEnFW5cbfHx07ISFI88UbdIIKaAxzVm15EZgMddcJj4NgihQpjSUBirwwpdH2eM6d1O0E4GOj4YH4mEi5Ug252PWhqRqS"
+    "4Ftw0QOxMsWhNCUXVPGBXEQmF+G34GJvDEmkO1A8BMKDfZ6ib8HD3qiOSHeoeBB889w0RpN4D2OUjHwmUdrjPD8oVMh3leEenlpB0uD3yMtwzHFs3QWaF6tp"
+    "2SIsMQz3622cKq1eRHL7bU6TzpxaCu8KBhpWO1YRg2BnlsAiWalsqJ1gK9B04ZMHaTV0T70p8fZ0dIERIjCDrydM5um712QGusBx1WyhSBPqPSgyOSbt0KGq"
+    "GjlSOrtgJ68Y2tcn68jdSjCJptczmRwoI/g8xA5FIDYMxYb62QRse2y8NmRQqfqCVX0amVuZdtc9iPKzgRA4zoLZ3K/cDbmqhF+pv/bzZPLHjIZzmK76DVI/"
+    "QZQr8ofXC4L2o2StOLjcGLDNWBCVZxReyxk1d7HI/6T4ioNGEWiDT9OxxlfUvCSKFwk7pKaIKB7g0vr65zGFyMCTQlpdIv3swuf68QYtLei91nTFyetXPl0R"
+    "t6Qr4HN90xVx33RFEGVqhTHjFeA3Kyt8crFHuoL9HdxV1zuLQTTXL0SGOCGkLL+WNYq1ttx//u18/AWYkBQGpJUo8PbPv7kG3J0ZCzXGlp8PVOFwN+uE5Yp/"
+    "MUGjxOQ/3I9/m9ftceK1sjiXxtynpgOw7aYoIljq17u36rU1utrD6N3ChSjUokhlTc0ud4sS7VYE+y+JTxQ3l75W8sZHWGg429Az3r8GlOGfQhPFwEyTBnFp"
+    "+cJrOQK5yW21fGEbfxDI5Ic6hJj29cBrQfgENP8M/yI2DIfYrhD0eDr/H2kmc+CEFJW4nODHZ2Nw1cm20QS40O7iEr+qV6cK7nBEH0cDYVW+dLHJI4RngRlS"
+    "7PIDiZNZOSOyDvqKKxeoVQxkFQtzFbPvYRW3lk5HKGXlmhdOf/hXNMYktqhinNeTttUK1WpxQVKU2mcu/6arNfqv110W6zHPGSGGub/uPmeRWrlIZJMpsOsd"
+    "jI+qrnwMxFnpxnh0DDUpbBsa5Fg20pJh52KkLvQDDiVk1WaLryQuKd+9/so2/BGlVd1rCcPBBi2nl2Awi53fRbrHykCMY8oMJ7G9gtETrmDZt1AywYlUPqHC"
+    "keqmdV0rtFZHutL7aHA7GaNz5BfGHXNvgVtK1locZXHGUg9WmBczSJ7UHtptYJfj//YdeO6Smg0tLsh6qpaBvaM8Dsxl6O5E+IwfixoN/NWKK6hhpwR8DL7b"
+    "mM/joQWOeA56RplpvsSdbFoiTgL5qxYjZnQOwzErWB2m4UYfw7+8+AJHFPmkvzTYgTcLVfOnTDv8Af/38Ryc6VnDdVcWbpxTNV8S26sRdl6N5kV42WkNXj42"
+    "w7X8A09dcFwXcoBtrqPHPAO/vO/EP33scTlOlBmbSF1FYRpgj5BOauga1mklZoo+rstoOvUTl+Y8KNXVpH9z8YW1UMr2SkI5Gqb+i7P99V81a9Mi4Dt0snLb"
+    "KqeDyhqIJgg6+PaubJgd+AsSZVMlHImN8qG1IknY8eiU7X1laJKqj2FKrQvWTXmKpji5DhPiDvx22OxKvd+YB5j6w4QekO+Ak8yzm5ddC8ls7b6yfpJYeDU1"
+    "W7f4ep/994gXYuNY36zbSFICRLFs7pj5tJCPkjGOmKqcUOc1JgRxOBhfdXiUSRpQckgsI7CgLn05qJgH6re1xYpxOsNsqB8mZUEliSxwaC5w1xj5t2iCpqgS"
+    "Tw1J7CC0oVsTZSYlzkwyrcWk2O8wNbhp7BzgrGdn8bOL5vy3qbSzf5pSkGw8+wrhzBZvKlGmUiKmUm6G/9LgURjoOrFBxsDjnPs5v/bDG65peMPx4saNpakN"
+    "b6j4UPdYp7icuzIg6YCYHEsXxGLZujrKdEpyWZ3MXJ3uuTi4v7BfVO+Cl1I6NvBg0z2ezu8365VPeJD64wp7SfeLupi21zBpLpQplBTChXlI0+RR9rg6PmFz"
+    "TxkqNF6upovNigMycg6qM2KdxobPYu2X4iFVxk06FB5M4ybNH4UHwVV1Y7TrgDUlnhFi1FBVmupB5nq3Sp3ZHmjaPH6m+eMLNBrl428Pt/FaL+zDnKoAXcoB"
+    "uqgwFV/6OLLKRpBnyCc9YmYbDYgg3as4rdteXqrMuFRCaIWlZwIqu+Ba298d8PwJa7oLTgwM3uMgWYikv35//n+fXDAW7pTqbRiDiG2Mr17nUFKyDNscuNpw"
+    "V97DP380uAB9DFrb/XOyvvrp0Fmxv128aA7YNRV3U285fok8iLfYcHAzG39ssnZSZdmlYtkVkblIYbeC5DaapH7sarH4Yzqp0KVJUgaYNMhEZgCPzdI+JLke"
+    "fCpEwDwZZ/QMurbWSxkv0tgSFalJXPwAS3jSwQ4mo/CJjGDVEBNgQwz4itkwMNnsXnohaF206m8xJXdHASnEbMZpjnjeQe2TMVvCedFdhAt3waWUch+tOIZq"
+    "aAlSMVVM/9YYK/fn5IJL0pUdwb0scTwcmqRnPY88G1HV9hrGmag0g03RBML6eTF6WYABXw3GvGrWCLIhx4pT+6AUDyl46dsRup07RC9msGffZ5Ap3ZgFskGm"
+    "mGwrBrHZa3bv0eYDR4RGZEg9B1X33E/Qn5fQbfWGK6enaceUWsxCYSU2WdnToq+uc3vouiMEyn80Y6Ag+Up5ZZFIKVPDp+ETsbItH/aA3qxJAdUcFGSxsGMf"
+    "sq2QpI3NAVby1xXIWoHXKd1hvdIQT9xg7N+iSGk76erJE1MV1yb3db/crgCMizpgyAhIeEDTgFUf6WmGpyyqzi6gygO0Is8HMZtTwfPbbk+9aKq9ef5m1AmT"
+    "Bj73rTFpkqJsxsDXErGtldxyf3bQclWR9GmVzmol5BL54hCH91LW3CoyH2N3EgcQ7XApUBYoKkU21pxgR+XWLfQeLuzxdHHtlee7d6OzV+gJfmJ/YUwja/9j"
+    "hcz8/cV/4/uTtT9R8wXVZaLTNae+mGs89jw+BGpfuK51TqVBWFbX6AMB/aHiBYQjmAoAumjyUrmCJy0L124WA0OjF6eDd+IqwAtKeG1dRqAnUrSxqQ7llyZt"
+    "lWDDxXJ6R20cjTvbQCF1K8PhmODncf0ZWuEGG3ix+nC1lloTCT9wenlBa7p1ct43LHismIpFwuQmU0n7EfdSj/tWaQhYhcmpnihGbxNPuu7LIjBRBCZyIgqT"
+    "wC2rEvKza3TT8V5Jx+xt9Wj4LjZwJHG+Moa3m8xOLO/Fl8isywzhFllHJVVES9gxtY9KLYMhrXMDns+G7oa3tcqyYT6zx3yCr2WatKNbhlngTrwbnTwrwdTl"
+    "XwkMJ21Z7kxRLv0oaWhRHg7bz4PrhTckn6+Kxu24nM5J5YuvsVgjrEb5AyBzXJmFSzeTQNWI56iE5OME2CKjjvCy8KA2B6VauUSHbcuQq2UQh6COnyDLUAln"
+    "nXRcAUlU+g71sQQXYaepd3vJWSIQorMFrI0f7VWVIZxXKGeVLSdwYuZ00/i8rkhNT75ghBUegSf/GTxyyTmElcPmlEIy6yAXah0KWQdTPETDvrqFtnQEf5aN"
+    "5OOMIwM/spd0O50ByfMnUDeFUvDUU4MdfjZ7jamQFvW+LwImLUDljLaJ7kLpfWmmSWoxAkd80fuqSns7RruxLEY62o+ggH5+/Xl6vb6l5mG+tNXRz2bWoDao"
+    "YMEp5I6Jg9Yi7pe/d7IjX0JM4DP6dd8c4FDlNcMkFmOyqhNe/r5HITdFuDmiq2ozXFc9Ohyuthrd11UzJorZ3uAjxcSGtE7RDD031otLmkVy11z8snrLjnWH"
+    "KgcZYg4SwhZ1jAm3GOFDwhZ+fZB+/AM2vIOClGo0ruDgP/kit0p5g1iFMjTVlbNhnEnkqIDjS81Erf+eZnFQ2UU1+bDarO4l2eJ27hLCIJilIF9XXMUyOiLT"
+    "HWGULwgFjhnV6gg10Shw7yYEYCnH3cE20D3/7fXJm1Xb5iiQrURAtmqJCNmcoIxJ7xhPWaowhxAhWBnGkMq2SG1tNqVbve4zKpEnBbslWcM8i0z+HoDzgqft"
+    "/ekF51MQMIPqwXVJ3aJxPVpoV5iakivMa5iajvbkEYKs0Hw/AeR17rOnsSF04V2VFF8dVx0Iu4MN+zhldwbKGwybO0Y/YINjOlfVof6vVE9MlQvwvclH+duM"
+    "57RTqtjN3P0VzxJQ+26CEhmKjDBCL1hm+P7B5t3Fy2ajLg1VjjKUHGVe0/Zu7bq2z0m6vyJmnABoypyj9vEqDy8J+XmcQ9+hAfUld+rzyAmwFciPeynXrggc"
+    "qjlZQfHmXEWZrPVRKKKYgCShbJ6tsCuEBvDzVdWDmPWEsMegdsZQGcURWAKm3v0dTsCTcc9DqelZ8O0jlH+47vpDhwa0pEpQhpigJDkXmvwG3aJr29POm+pm"
+    "6wX4u1LQ1ZzyzhR0LWNNMqjpbMGRIg/Lzuvq9VJgqJKrzLPCXK8HNC66sky8Jq19VVIppJs6oB7bQvIIVUozdJh/ub3TD2hTFLHliC5jBJxIcF7Y1OFTrdru"
+    "ojKQHIBfbuqoaPhgireWVkgmSruTrFBJ01RINm266AHAigJzBtR5qlWKr7FvIFTZyVCyk0kNfMlRt6X0txMVWwZW+wK7dWUTsiycnyAAKoG9bQGEkaqUsiL/"
+    "fYcxUja1EA7XR8yCLlX5LRujF5UC3hJp/rxcrwOs1D0cnILM+ohdCwDWDF3QSMRr+E2Y0nHy+rDbhKD6gciLUp/Qa2p0Dmowtc7IT/bvUdCmH5pQOIxBTBBu"
+    "ZSylI8ZAXJZOxnbCx2a+/Zv0dcXq37AjAyrcj3W/2ZI28id/BJAxc+DvyT0WhX54v7iDb344KX/iw4jMvQ+FHwCcaN+Vvzfg7w3U9wb8vUHRdwRwstONXdND"
+    "634sjF4up3rja9jVNFYjhN6fnrw/PhmVgwNLrVkCofoiiCnWQ4/nE3SE6pCoToXpFXeXjOwqY0Y0UJQr6nKmLhxa1EUldVSqM2KL971DLy6X9uCX0ftROftG"
+    "wq5mUhSeGg1LCqKhUBBYFFQxc7gE6fXi42/j2SdT+pVN05U+RpDNX9bGUkSBIiQQQkKLkFSZc8/FFPPoI/hUAN5iiANPFWOONIGH4BND9fRQnh5ZT88qy3BK"
+    "NUASrqACPgd6BVVBGNy2OI3UsyJ5Vmw9K9/xrNv1+v544Yq29OO2tjlWz4zlmYn1zKLyTFlfvMAzlUKTqD2MMbjmxyM6yK/vSfY+f/H6xfsXFt+JoiERGlKD"
+    "hmBY45vCC4ulzhrgIls3ygMQ0Gt5SGY9pLqRIrVc9geKnqdoyWFc9As1n9AsxEsYIj+/ckk6lOVXLtPc4AQjGeqSR+6S5xZJ+Z5XDFPddMU+TZfrDQhTTApZ"
+    "i1IoCgqhwBKCYVzdfXYOBHYSRKG0y3nBBryauxArqRKLVIksuRZWpco7DswhG5T32v0gJTVikRqRJb7YnVYCFDTs2lUP24+p36FYyYhYZERkSagw2zJyQesS"
+    "KMVcmi0oH9qBPSUqYhEVkSWWomoh0f8F75y8Pntz8uHnk9GLZ/D7GK2fXSOcGnqbortq1zlLhs2nOFYSJBYJEsUmKRV7+SXW3zlTz6DrmSOsFGvwyWmVUCEw"
+    "jdsIVOIlFvESWSIuqm5PG4F413oSqClTNkgsNkiUmpQFLbuIxOy3i5oGJRdjkYuRJRejqhD6z/GSct7GCv3y9vzFM8iHPsICKQkZi4SMLAkZFQ3H3NHSf32U"
+    "iIxFREaWiIwTS29Qde2v5yejv9cfh+LAeF6iJGQiEjK2JGRcPa0jas8Bb+LKF8ZfTlyJXKPoSpSYTERMxpaYjIst0bW63ayvMdpHZmbnJyphmYiwjC1hmVSV"
+    "/a9z7y1ebev9nU9V8jIReRlb8jJR1n7NxrmeXG6w0Wc5Zp+587OVgExEQMaWgEzC5meDc3ZFDfng/GHwetWHECUIExGEsSUIk+1gzPUEI8T/OH9dJpjqB/oG"
+    "iscpBiAVKJM5WB+LuQmMhhQo4ZeI8Ist4ZdUbQ+o8V4wNd0ZVzIuERkXWzIuScod+HKP+JaT65+/GizvfKISXIkIrtgSXIkyP158GaPPq/2i8oTzeOvmByox"
+    "lYiYii0xlWTKnWUZ5cLW796+fQ+lBpemr7rj+akSW6mIrcQSW0muDrlg6+33JCWyUhFZiSWykqrIOtGrOp3r2Qt32tard1RhpNo4vqmSY6nIscSSY+nQ0gsq"
+    "2Le93Zhze/38BNEYx7O7DqCKSIOScKlIuMSScGlQ1ePn/zBbgredqfoDlVhLRawlljRJI51meT2qRyAwTAtUtFTO4xOU7EpFdiWWtOCRwvI0WsR+3CnplIp0"
+    "SiyRkVW3FwEJqSjw9KQKlukeK1j2HOWUw7BeEoYlhiask6akVyrSK7FkSVbd2b+7aAd1nrnn+/mt1pOU1EpFaiWWEMkSvaVyopvA1Kb3twQnOndLrhT4jk1X"
+    "Qi0VoZZaQiWzHGTUSXi61VXzCQAlbDhFbK5HpoRaJkIttURNVjQ8v3Lblw2CtY0CJewyEXapdavzYVvUgmugNhgKmH2tNoc0xDFUlX/DDcmUwKGuiTQZmrZ5"
+    "Hm5pnLbeIqoGnID2pS41V0+ihaS1TkoYZSKMUksY5VV/+HS2Wa39CvFQAUFApUvZPJ8bH6RkUiYyKbVkUlEtMn2xXC6W7yZoNnMEZ3W7+Myh8DMI95t2lfV4"
+    "JaIyEVGpJaKKaMuuHEyQBrAhPwqeTNsJvYL/wnjlf9knVEmnTKRTah2DIt69CPzvzgugxEPmxIMlroqqq3TmQIIRD9iVc9oKuU4KtIrUBg8penIlLnIRF5kh"
+    "roJa0fFrSAW+3azfobIvFYUvk1aUQYiIb1DD2CN8sJIYuUiMLLCIiFqIkHTRKU0Pa7T4E/rc5FqGHXDhKw4Jqc4GMYhUxlMuxlMWWkTG5dGtUjjjf9F8g0YC"
+    "wfaSXgLonS737nAPSpWUy8WsyiKL0mb3301hqxE3X9CyWQdJSbNcpFkWWw9NOz90jIM3jpXRi5+ynq2EWi5CLUusZytDXuf06OndgrS5kmC5SLDMEKCAFdwS"
+    "3qlEmeBxEJIorXeyxZCkI57aN1hX7o8mRgmyXARZllnEhMMdwbhnjSQhOUeDnaQoOywXOyzLLVKSXdHdZlLW5WGx12Y7kporgZuLwM0Kiy7l1daIwmluDyBK"
+    "UVMocVuIuM0tcRtmrdT0Dg0WStQWImpzS9SGeds2oXXxSCuihFUhwiq3xGpUPcLnCs5LOS2C/LMGmACceX16cnpY1U41fPWaGp3WB9jVDMhCSblCpFxuida4"
+    "qqlOtVslwWflQZWeFhSBwHRPmd11+bUyN+n0pHEKF5KjhGAhQjC3BHC83aetrQe2v494oa64OoVHhEHxC83eHch8TS5Ikfo3mW/x7vzlkfIb5RvHlW8c/AKz"
+    "h67YirVOhJKwhUjY3JLmcUvWs/Qdae4aWyW+Rk+X1KjuG/yzJkRJ10Kka26J+iTtUU4AhT/gb87Bb5iDyLJsxUKJ1EJEam5J91rU6JSnbaIQ2JXgaNN0hZKc"
+    "hUjOPDcfH+x8fLOeaXg+1ia55+NreX5hPj/sxv5sernH4wP1eJGUhSWq09g2KiqOLAYZ3pyN3pfAtHAEALSh/DdOWNPldFhUhNbWV4d1eUUtDxaloaJULNPC"
+    "kumpUnGj9+/OTt9/GL149xuUOHw4fXt+8frs5M3pi7oeATE1sR4aqYeK3C4suZ0qTfbuxel/n75+8eHlyenJ8xejro+K1aNE6BaWQEhrIZXXr9/+Difv9O+j"
+    "1yejX7q5aBFXxLnHiSAtrGuXVq/dizcv3747ffHhxZvTt8/P3rz6cPbmwytY2t/fnb1/8a4rr6l6uAi/wrp02bDJjF6x3FVnCcGxd8aKL2qEZIoQFn7p0Nrf"
+    "TGWffuEsipkMUENpXDtCrXIaeobnFiW5oiQXSiydm6mgjVFn0ylIHvGYa/e4Qh5n6dEsMh7nmytM/854XKCkXDCUx6Xm44LdaltA5qT+3S+xmoIJJB6MTjoh"
+    "qTXgqB1VZ3FjUSFVD4mIogYJdsXNiszfzn//8GmE8dXJh+x4+OHF6B9T3z9YqcH87Zz6w+XDg+yn4QA/3Ld/cHfh5WT1ZVovu4TQpY+Z0eslJMei8koCRWfH"
+    "2ZDKzardgycVPHGiHLOM9UrKSqMNOvOUn75TMxLcacHHp4oUAqcKs1IUVmjZApyoUUBjZfkmPD/99ewnIRdztdaDM/XgrPXBUfcHl40kLLjw4TIeYMc65Iqc"
+    "nMkpow0VcmKjJksOJD3KU2f1aTb4lfjUQlFQ0KHI7UOR7FiPB00lJx+hEhepxYOAPB/jo9dIalZW7FRITTuSOkaYQuoGcCFJIFlhwzJY7Lga1ZlyAGxC/STG"
+    "nvooIL3GPY3S1KYz20HngyZwtc8FEDnp8H6fU5ED/QQq2eoUdOjygZt1aPEaKl5D4dU+Pvl3weuIK4FHtxOotj+AiWQmV5HiKhKuCpOropkr+HFIqMBFnTc2"
+    "TtPKA2N8Fy6JF4ueWNETi5QwhVYwbKFni/UKeS59OIABScfhoGkiEwgybudeVOAJiDOBMRSEgvpMKg7vtGQdkTulonikcJiVUZQKp2FvTiEogYfln3/7aUny"
+    "EvCoKoCEDaQplZW3qqwg6k0a4ity9yJ+unWwYwOVSr/lrfqNmnvL1ooeJNaS+w5BFTta0QreMR0UCVTaL89biU0ftKTSzUliXJVGoSlLBV071lSpSAq9NpIZ"
+    "9r9+QCLhDEnXNJXFEIy0wCPcLu4mqhStOm6yw/EtlPKkiG0zE8EjHF+EpFuWqOuc4sWuhO23WclKvxSM/tzrvBdK2VIcuJmtsN9530qVl0x+FLQ+Qm7YQadS"
+    "lEXYSmd/6dFC6j+CwDUPqw7uBlqV+qNQdjOtyWNcS0aP3LWASgcWcStRab+NxoDG2BuCbOvhdATMWHfTXoXSXkXSSmP2GDRSlB8U9b5kKk0GgWmwo+PA1LHR"
+    "cIfNBhYAzMKdCPCEQ6Xo0kL5GdtQEcJAdbAsroD3VmelUNoNItmQoA3KAGGF8mAH5YYxBvhfG2wHxd6h2Vc3ArzsYiOYlK8t6qxQ6gzi3EBdODR9uSjcva7l"
+    "hOvlRBDq3SP9EG4apgy+97Jam2ORplRYQV5enJlmehTvNtM97jZ3AcP0ahoOOPh5ufiMGvbg/O3Ph2YJaQIx5lIPwes2SpK9tlBBgs8R/WvFtijhTbn8COFE"
+    "0IfwbDa7Aua1iYeBojxoozztuIYcBaLngxuKVvJ8MrmWvApA1YKdCgXnV9REDLPkNvAdqNRZaKTXreUNFZEhEWnbz1GTBCqhZ6/IX3/ubQ4JaMCiGsNsrEQj"
+    "0hApeqI2eir+oQpmsFmJEVmPHO6GSWE5+uC5qkd30OQu1HZStVAvqN5OeS7qRlE69VrmUU3uALPmE3s59WVovmXxMFbMxm3MFtUAW22h4aODE6qQ4aTz3QTb"
+    "ngEe+r7UndU8MBOuVq2FcE1wogiGiGAFrVgTHO+Sp1XFhJDJlQEh7sSzlqIT75u12f5DEL5aedfW2U4VtWkbtbvkazlsyNHixlLwdKDGSjN8cqaoyNqo2BVA"
+    "xGCzxJzEhebYy1nLktRVYjzMFTk5BcUS88zFu+N3tEVjPU4BSZy5OVFUuAWrJehYnPKnQF4bfYWir+BYSmYTuEtsllMW3uBkPaw+W32FmbXgzdUm4+B7ioZA"
+    "6ZzA+T5Dk4YaahNRcHaH+IVujAhBWYh8OeOCcl6enwG9At4/+O3s50NBuiLMiRmYN7MyKEth4+l2qhZpUxomIA1TDE0NE+e7DYjG0AxnTKTwgg4f4hWAIc4p"
+    "rdJgA205hRM5pojap/MFW3FVeJStCg4kXemgIGxjo/hGbLhJRE5GNsO9mPwoHRZELfwkw2++LWcXbiqwDGruwo9SU0GrK5VURNiI0D39/BuFAeNgYsCMenN+"
+    "cWi2xS+xwhukxmJezSM5Slfzu3tNpFJNQasvlcTdBNvllMMnjJUL1RXQCQIFFse/wMqvbsd/WOaCcHX6ywlwVYt3oTikEDlUqQ9GdygZTwmIH0T3iCLOKx1C"
+    "n45OR2eH9f2pmUuBUnFBa5AxSdrsN6dv6fnHvwkSwbmMXTz4DQB7GKVkTFCQF3hyRrfjZYtlGSi9F7RGFpPugrwCflMZzeID+F43LzeEPucOkD47deQgJFHp"
+    "xaA1tphkvcllJCkHNLeNRtdGn9KLQWtQMcm7ne+fl9Nr1lN8ap9jMwcgHoI1ePDzxfNfDz1WV7mAGm30cuIyt5zaIpfzFoYLosW/ApcTMC0o0sXuMiJE3SCY"
+    "Igou/H3IVmPKpoZtY7AeKnUctoYiqxMVT2DRqUeBrGLuanKJIqaveaTHhDxUuLLorzrJapl3odLBYWtAUUPePJy0jwQ+cY4TStzgslOZIH5wjtWfriCDcXNM"
+    "0pXeDVtjjFU0iMciHkQ8FPFebRCKieLXbsSARavSqWFrjLE69+XXcqrp9aeXfJ7d/dNlJPc4gmR8d8dBKAc9Nzg4uThbHbb0f1nHVanLsFVdVme6PGBZxzIg"
+    "hUGxGaQcA2bC+Zyx2x3ADPvkIMnHfikOEKC3jMGEmh2lWMNWxVodeNmdHXFPqyztJHYA7kHi4iBOY72ig/V+zGUOB7+9en+I+Xc8WFMdKawwqHRo2KpDq7Mw"
+    "n5xB2lNCzccaJyqYgees4ZN3dUGrPL4Ka0oHh606ONtlilL8XUYIYGfEs0pt1TE5LUoLnxLI7OBM2aHncMXRNjo7PxQbFAyIayp1Usje68VitioB3iFuubw+"
+    "xslwX1v7CpFBpcHDVg2ehYbXVrJK6CdjcvNdhd6Yd5Nwbml26apsDraqqJEEpbDDVoWdxa3kQLEQ1IzDBZ59daq7RIx7jfCjCjcOerYPB8FPoXe+3TCx9hh/"
+    "HCkdG7Xq2CztZl5IuPRnOCttzkWk9Gck1S92rUK2y67BaB5UR5Slxbqp2zgwkdJ/Uav+y4oOtwNHbZPGhSM9J9gPksHlAJpyAFc9orXcgvjTZCrVF7Wqvjzo"
+    "Reb4Eq23zRwsnCnPv7iFRMsSS7HGFCdsaBvQNCqdF7XqvLx/HYZzUujgd0xOxpFSX1Gr+spb4m9v7yfz0esL51x0wxbBJyrdErXqlryjV8qpM4mbNYfRIiX5"
+    "o1bJn3eM84mj9SUZFhKTUn7taPQaq6YYGLWbwFHSOmqV1nnarbCyAuHQkygls6NWmZ1n3VbtEwVe4AW2OSAW73JjzgKEB8ZKBMetIjjPO3ugYz/Ws95E7XMe"
+    "F2cWMUosx61uTW7LRkrAyAi/lgxqlTiLECWk47Ctlq1oMWGWiLLJ8AnfWw1bHCv5HrvqQTMPXPTJUksjHXQT88j1L1jLXmapIZLTkqGKlVyPW+V6EXbQPdvz"
+    "5uDuLtGkdNbwnQ45VYqWLLUTK+Eetwr3Inp88qiFarlVFKbpU+I/bhX/xS7xLy7M4P3FuVjP1ZIuwPXG07WrACqOlWKIWxVDsUsx+OFN2tZztdL49za7L1by"
+    "P26V/4Utats9jL01daxEP2IHBlAyPrRqeMMs7lvD6wYsNosdxt8xdxB7SE4hXLL4cPZ2dPyPFx/e4djZ5Yc3z889lHem20jowwP48OAfLwb84QF8uC9+d1a2"
+    "kQwDQAZfbrWRTBerL5MPNA13WW8nCaDd2508eg0rnKdR4PMip2ej0+M3zxuqkpkX/ulWRJp1BfUbPkElQvO1MZTbTeo1p1GVc2T1lUbKc8VFzlyUaN+ai6IP"
+    "F9U0OBt7rpEABr9XspY1qw8JKhRxhRAXGsTV0JkfgTjQkd4kbCbQZ1bptRAYWwQGj01gWcgzrmIlGVQGispAqEwtKsPHppIA9TAetJPGUNEY0uScvLSLNI1x"
+    "Hxp9x4sf+yDDfcblNOkrjjfPHJ6AGz1WwRUopbMUofEwBJLNrMcEUR4j126ymHHvfFKVXi8BuDCPrWsXJA9ht1cv0pHUX8i8V6wzmPqSDcj3UIXL7aTaFeTn"
+    "W5V4DLIquLRlT1FDexOuQqxWJOYViawVSfusyM72mue922uYT2uPE8VRIvfO0hBhk3SQJWy6d3TTILZQ7QvFu/YJFGLLZVOqC3KZuNSFJbVq4CH2Uj+kCBZq"
+    "tw6uNaD7YdmRurMgFolX2guynMRIZjFSPDUjkh01KL+wKVeqLRDVFlkCIIr6HPdyjFYTMyThNrPZMc6+kA9Ir4VCakJbDesDmrcgVCoQspmwBUVkXdso78OH"
+    "80+ZjcrsUxQ4lSFt3VR2qJQhJDiJXksXRsVT04vzeXfQqpQiZDSR1tQ6I3Ha38L0m03yjLOrMmVQBntDdJXCAk7j+TcAh2M5Xtr6LVT6DROcNBfYupqM/qLS"
+    "Bd1WuawPl+rwMVURQ/c+SGaaFU/DjOdu9MlmzhaIn+I5vWqotESClSrClCdAc8PUdIv4/Q8JT4ydUyWQi6Q7JYolFVLXOl7xsCR5BxicjcltXmG0eFodFTqp"
+    "1+aUM0HhxDFmz8zEQkIGU8UsDh0LYBKIpaWSB5kiHncAjIFjOGaAFo9f8oEbLEZa3zbFbpA2pbQw+Ud0Fhad2UPo9ARJAwR6loieRvEKFpyIogC2EB4a2kTI"
+    "QMDAWTD+BiVfso9t/Cjdhfk95KewbneSf2N+cLRUD36URsMEIfETWPwU35gfcH4hpH61FzeRUmuYQCRuLNczHX5jbmikHXZ27MONUnqYlURpbN6dtJef6oJ5"
+    "RCxX5JecTV3NzjXP6PR0c6JQ3iOwG8fmBLSBr/YANN4pi27lce3qrkU+lfLEdCjtoGXlpuFODUTymiHeqqH05QSTjy7StKq0KbXRprRjhN4fwGlaIjcL91eO"
+    "ZXE/qsRyCqwHVcbZg4urKUXoeCa2eBkKhvaGJzMi7JlgQdDo+bproVlSOhNTpmTQWhcmzx87yOBhV3ZGGSKl6yB/CesemZe66EfjjHoFqka3r0zGTqwrvN/G"
+    "qEozZmf+ily1ymQLg0+lKyFdChCReW4YucFw+DDnws3oddUZTLIb+MjOUAuVSgNGTgMmFpm9fKCyOQIDGCCFKHrhgSfA8L1zhiID9eK/uK2CBmy73iv4OSyK"
+    "w2vBxvua68/0R63OiwAbS0sOMe0Y4I02rGAId/W8FCWaOpaeQ6sUWL8fPenjOiI+APNPrqHkG5zWc/5over7FCsXD37BmkurNB0ZUYI1Rq8EYlTW4eobqSMJ"
+    "28KOpBnKUN4MoS3Xt3dN9CphiwlJ6FPI09AiOHnwJrjmAMKGLgvooWHnsHaqaha7m0tbUS8k6yiq2HS+lNCNY9qKxFBxAmK8nx4x5insdXrq6eVKc4cklu/G"
+    "+Nc5CcIO2WXkUsXUIEVKHFsXikNq+3FcJgBr+fIJGinT1d0eKfMenClpGEsmJjI3M3mQ0Mb6ERcPku5JHT1U8QAeZg5BirYQXKzMfkg0wobkoUl1+ohxLKK7"
+    "hMx4tpkr/IwashbF4prDzoky9BNJ4VgBoSDMHm3Zb/Q6X7uA7XTSoisTddNxkldAfUEGmVHW76p74xvbLs1wwsrX2txvlmCVc9hFfRKkGuO/AW/4yYWKmJdn"
+    "DFUnB9AbAhKJuuI4Kwzm6iRDw5EM4l7OyiUOq0Mo69tJreaAoZIFdrZybDR1yoSE2WFkWhUWcb203+IS47NkrtxDvzsIHyy0qpaCUaalWgajPiA4DZjtWWw+"
+    "3laQp10RgRQ+b6M2w/HxsJn4mvNwVlQiiJP9zxk4SpRs4kErqDv1oZPatpbDVhZJst3pUzAVEcYxPlY5rcCY0ysPjdkEPC/pxpF7TfItjaz16HTvXBMX7ApW"
+    "MiwnyP6k1P6c3UdnE4JKEOnjMnn+KWmqKzetqYTi3ft39jR0q4QCPvwII9ChhOIt6MSQIXG6lVBAVZg3j/E1HDbAfq3J3nfv+5dQPCTp25Dpde60T/Wanlsl"
+    "7s94TzsSwsB/otYCpR4UiIeFtRY9w7BUv4mfQVbvnWlqgpixlV3kx0FpXEvbG84xp+IyxPyc0FWEEdFwob9SiGA2vZmgjdpm6gB/qeI1lX3PLF4V0nVHRn23"
+    "g0QrJrr/qbVqCokpFGHFEtRPHoQWXV1CmGYJHpM3/zr412S5OF4vNle3MuCSDM8bKInZlOXzopI4diPuxlxmRXEfb8OIKKC/NGzwtfie1oEKwl4ZGM5zfRxj"
+    "4wgN8fIFSxPAHL5a03kA2xhM4+PFzbHTPQfPF9DSAdYZqGFCpAErDbjHg+RvCQBI+2lxRnExMhQp5iLeqNjirddloU16BWu8gTYe6OY7eXfhjw5N6MJGlC/Y"
+    "+jyeqePVdKpK2w1fM7GJRWzP0352Ich4qC2WMEvtaly2F3iCO9CpRBAYXkSnJY2DrPei+oZx19zp/MjSVz47xRb6zXyJU+RJaPkowEP2QIkcMNuIN0viBPnT"
+    "83Y3Xv2BkWNQ84/CWqZYy5i13GKteHrW4EuMpPsojOWKsXyZRDD4yTqPHN3Y696goYnUQEj2j8laWpuI1Usc+XcNlvU9GgxrrT0QQPfk9HWTkwZEKvUBk3Cb"
+    "CQ561hY8RX2KzUqqtAcM1W1mJfy2rHBlAgbSXH6oPcoM1CsjMw1ajI0w2vsYaTS48eYLNJRhDJkauqSTd8p2fUWD+2Gk2CV+J94Ycl0WvZML0xkIFDkLFZch"
+    "cxkHFpexqe3BpJjySO92hidgujQDPjDZhLhpfMjDxBsKPVUKHWcIN+9Sk0bvyMFjOQVuOijJh3J/he2VleWRhl/u+dNginodlK2Qiq1gGW2N4bSOy6DAaKdz"
+    "OEtsf93dbeZ+4gcHGsp6JRe/5ioV+nUfAPclTTgh3u5vQYaUgQGTlKkMeWgxlz2MOcYlmc4JzcDLeNoDkR0/U4wQDCcHKwFp3JvpF9MzS5XpkLZ5K1wu2fdq"
+    "eZOaml9mqIvqhv94RroTgjwOehd76B3utONXYE4YMQG3mXFmV9WFUFvlFmFSSbFD1h1jwLI+AJVT1rjWUSJwYZQRgpOimxepeMgiiU81hg1c4vinV7IOpR3y"
+    "8yswQ+4nk2Xjmu2KgiEHyvLAadSN3ESm6bEHM2gwrdyImRVGW674S6vO9KMIWgyAb/TCMLCEEgkDsNuLc+YWB4+Mz4S+Obt4B4mrAcdsGagA8+3zxR16P6t6"
+    "3MkvU6aMBBxSTTELc5nCh11od6RFl/DZlXIHNAHkvhgyF9/+iMErEOYTb2JwvQkWfSOEnfSwDkDYBj8FLYc8U6YEjMRuNIoaa3b3Yxc2ie6eY1u677ctaLKt"
+    "SwHgcb7aWFH2Qha2sBI/CisTkxNi4MGcKI2ZscYMLcMnSh9wVck1eD2d/yEIFc/xyxAM1Zfr9evncLse4O9kSj1m7H+HVvQpyh7KCX/DYuL0oTwoZZmxnx1G"
+    "Fg/5w84VscGAtg+MzmRKc8FIpAKnVJoyrHgMowSJg0/x8W7GYdT0KV0EM5Iw4VRYpyJuquWBx2EA7nJcfeLB27c/Q2Op0yrtNWUeoGWbZCeEXenDWxedBAQv"
+    "nBMHKZY3b6EcAL1nAHemJBW2hi6vILp2NIB5haNnv128cWrtCNXQ2QW4SAKMby2J8rOzFj+7MUH4CEsiuSgxpFUXQt8FMvjMlX7Fqe6NZkgcPh2jdNNWE8As"
+    "QiNkl3FBMELzq8mqNt3+uoQpq5LSHMDOlbbN2xz3OHo67rdsNDHOnPtXGzzsmHR5lusFFoL4hGR9Laofs9ZAqem8RU03ZpsfYQlEcIHjb9lf4FhMZjc+g0mQ"
+    "PORjXbMDiWzjwzzPcix63AYVIoCxVM1r0Svmrzwl8w4Tf2yQCXLWxP0D2Wlf56151JotZb/AdKtmtnYU0JRhJFfri5W6XaVzu5Dj/MEWd25xULSj49EutXOl"
+    "aPOsJdvb2FWDPs6OQnTCY3TmI30WXNhPWB6x4qJZrlWFw8whgBa/P1eKN89b6E2G34JeRyn8ymwx/8jgcgqOa8tjA7THkXmPlPbEeU7NfAVPyheFl6DkAUqb"
+    "79BFQPTWg9MXh+6nuUpKmOY+iOXEz/RhM4JWAN5xv2KwWyglWgzb2A0fyK6367rtIxF+7WIauKfs8n/13KycsNxzhwulOWEqVAExl8TKCCXRt+V46+RCAA7c"
+    "dUsqFkrxFWHbrsWWM9SVgeaTib+AkZLqPtFkU6B8umzYDYfWIf17gJYMXzgZuY69k9GHi5P3v5RjhS3WlZ4rojbWk6dhHYaH8w+sPOYSGLcfKVoIe9fCjVur"
+    "yap2qndeUqUEC3HirXx+kvY9sW42ikeMcofSlVwYVQ28RGuK2EMOYMGVZzTGHb8MdtAxQLMuJx8ljMpFDRZ7yrMvxLO3KgCSrNeOlqUXQtgKex4olPK1TQjj"
+    "d5+F8ZEXM1SLt4IBkVRMOF+XqzRdrTZlwK1tJ1UAoOD6yMIKAHBX496s4jZiLBt2454qOf2g7pXODbq/ogiauquMu1evxdaUK/uk4KaZwjyDhUU5+rGPTjpE"
+    "lDpRriyVoiVRng77Ua47aXY5gHg9kOz1ght+8TuceADGV67kHIzFV5h8+R+wiedXONGhzPHStAQpIHYLsJIGSRJA0M08wRAPl+pa66EsnKIlPpAG1fXQK0GS"
+    "793ot4vj9y98OVZTP7dUOyCjot2ANfyskzaXm6VAxbu/lKhO+JCyXkJKvDZrmKQwAPzwjcKVYTgXCEJCDyhmLmlkRvk5vvU3blnXpFudKN9epmxYWkbwumWZ"
+    "mgyj3SeHggfv37/GU3I/Fjm5owovGwaKroAvoiUt08hMJV286EATFhd5mO134objgr4sa4wPfnv3soxoDFiMuopjVX3twatpQNhHeqnKRvAmYDcIBgKcxyTx"
+    "FJ1IRh+LFvR1BOEwc79CtS4hr4sVD0njb7ouPs+i14SqiwG5HAYOgBf87v2hxU+k+ImYHyvXnTY59Htw9O5lG50QCUdGNyh9wCN+99wkN1bkgo2CI0oszZam"
+    "O8ktfXXeccophH7dL6A3RHeTHbwO4UgclrNAOnSirWnp4Y3XJC2fuwhWdbILpSw8gBwhT2CNhIhWjxMp0VrY+dPDShVEpc3Ql1Q4cVgrLr7C5rCtbj2zniUb"
+    "JmqxEzwbxdAqFUizHWe9ttT1Jf4d+9ZHrjb1t4vfR4dth6l+fOoLxM1gHksY1mtw9vyQdDmdQzIRb7nHjL9iHbRU8Z62yOW8M+91tgGQ33G9QrZft7NNvb1b"
+    "pK8GruBdhKJbDdWn4aXEwW8vYfxPmZOdLS6pvREKTkB7DTADcPYcW9PB+pQRkLRiPj6AQwQaEThxpTK1alnLqpnm2y5RohHVAElsuj6mgD/sMT7BN0Dfryab"
+    "68VnOFS+lmLcafEveXpNUyA4K3Ea8XUzd9lwD+HzwFPhldkaJ3e76m2EmYMxnbNrGiFx+uL4ho0iIxMXagYLxSCX3pulBFnQZ/vK1k5fyvqKZkuaU7zOXmEt"
+    "K2zpOdS0Tama+jVNBKxkfg/OX8PVXs3BnEf+/Il9jO0OlGkWtJhmWdhTNVrwotC1q0qB4G1wAdEnXM4fmTll3wUtZRRZP/tuO1/hkhM6byGhJ9RmyzHXgGys"
+    "SFQWKKsraEnBZHGfrSCB+OucD9m7CfZXQV57DH/UBtfm3cVLBGjGPjgaLeQcEkl3t90yzYqyYBBiMcjiyLJgsvQhInI8+K8NtUNjQsSr1v/Ctg/Xm7jws1cw"
+    "wDBZ0i8gHCw3wcBhg0lKaJMcX4GUJ4O6bVoKsqPsBcBaJNbMXTIjLBffM2fKGgharIEs7ykK9uLO7PIR/96HyLjrB98xu34sJpXyDtrKB7Om3NCdF9WdKra9"
+    "sD+bQ/sV9KXi9pTi/uACQbe3OmeqaQg3holCJNyvWSOjaZ4gcqkUetBWYpgPH8bx5RRrsrsxPEfkpcvF0hfcLbaY58Kbs/Ndg+6QLaXSg6KNRVOnl/xRaqj9"
+    "DPsGAaFjKhUI1cZzbKy9WtxTJMf9eGPlTRYqJQzQluTwWQFBxsBsJv8drva/PmGm4AKndoCDeXHYVT2XP6Os6itQxRgwFM22pqlaUp7tTucKw9pj6SCmpK3U"
+    "CaP1AlG4GdV8l9q/0wHBSED5txFHLK06svPRcw95ciyNmPCDGi2y0vYPK6ysgrCt3COPHn255bh3WoJ3k49oCy7LkB3UKE6mn3TBw/MJujG0+NJmffD83aFP"
+    "iMEJhQ8subnN/7zMXSM8oiqqkHG3QmWVhGHbasV/6mr9J/zmE61U2+qoyFLI7aFmL3We7JSt9vo0ZNYI6MOwrPsdLEskKQsulBiUFRrN0/Zdb1j29urr28ke"
+    "3lNVUjS6T+8mrDZ1+Ju6UnD+BP3zf/AEUXXO1lWpde35+NMl43zr3vy2w6JMxzDhNbUMrDzbeVh+tGUd19eUF5pup2/3eZxFVlZsyHXBkVXF2ogO2HORrdt4"
+    "x6lQ7LbgeZT40+jBI9uPvhU0Oep8gg9f3U7vZWvMy62M4FAqkc2DWDzuGsHEH45r3SLiyGoN8ykxSofTAg5GF+8Py5AOG4QQ85PKMsrwgc/wL5e9POZTdDA6"
+    "Grw65BXWPUXK6lqAT7H4+FV6U09A1os1ocTiyej8kP12hAjYniaI66TMaEDRpXNl2WhFkxW9hzXToaHuCjscB/hx321Fp+qP+eLzXP4+sbNxobKWQw6ARZZo"
+    "L4In5qSSRkD/x2ttzVeDFRcpmzlqq7YqTKP5sXgQ2eoprxqi5TFsqFh6BAMtUuZs1IZtU0TfYCE68k+5H+mcKA8rHYpPCxgUwlF7iPOvpjQ9kxDvqDjtuKah"
+    "vTcCi7XTXIuUMRu1FXsV8VOuVakrxncOdb22cE6fMvrshPDlCO14sjympkPI1U+t2x0pizSKOJ9ldSkVyVNySEBvXQtQqFJDF37RiWh0lwtVP1MUor6sqsMo"
+    "eEgHqJtZjlvgh87cE32+GvHsogrsIF1/1FkGI44/QuDtjoSbcOo6XmsFONMJaDysbZbuNblLICMuv5agw92Ct82nv1DVO/Ca181yVqLksRqQKo3AKO9gwRb3"
+    "DQHIQlXTwGtSTLHZgNSveE2QqXADXhFY4oz6aLBoxOOSnTsEzsHBq/dgFGxRmQ3LYhZ8TauYmlTmD6kgHLt8JcLylVlduxRUgjMiRHGxLboDRXfAdFuJ7qxv"
+    "EQTYgZjnAFoR1WTf/YfSYa/J6PUyzwATy8bPSPriy/DnXnzhSc7q8jSMkY6wHU+ootfLNM7iJDapSvdF9fBKEbb7FpbMT9DycIVRiDJDLOuTSkmlVxE31Mf2"
+    "KWUrmMBA8JwcVzEnS+yvlcGkh1qm18xkYjKZ9cQjw0NNVI6mmM2jOnMn0Xwu0KIsUZQlRFk0NLsmgwcJLT/e21rs1Va7J7Jy7JJjzbkwJDpXDIDUhTnQhdk2"
+    "vD0Jdj/EFLx0tMJoVDI4P+WEXEdlzZ5WJCZBSWISsOA1e7S3p8F2J7GkryoVfPHXLzA1HcMUMEN9MDwaBFQtHP1zgwChYZJs0x14eD96jRii8Dl7beNHWltH"
+    "u4IQGoPnfX98+fUY/jO4ZSaINTf1jiUeMwZ/2VjHJPAoevSaeRmaDc1F8pS8PFdwHW+Z8P48RYqnSHiyD1b6hDzN6drOV3Ve0BJ4IQPOB2fVgqqFiR+EfKgz"
+    "l8iZM9EOoyJ7Op6o0250UsLKyH5ICKRxEy2GCsVQwQyZWJRRkX+jSwT33uDA3kTYXZR3XB6mTmUVvfYtTIKZTT6cfx391+sP+fFQYGvDd5GGreVPDehTg/yn"
+    "YT+8WvxRj1cb4Y/cb438vfu6+v9mdaBasLt9/wa9lmlm/sac//cIaB+Wg2jFt2GCnwPWMVZwU5kMLA8ywPOmqYjNRci2RvfOwJ+o47M+k8mTHpFeFXP5ybVq"
+    "jAuDiC0cFK0UqRFI95G45UdwOoDZI/4w2IKM/wL1jXMY3zyemYEeXIZULQmOUoFyncRYkbAaeGteE5kw2j72uPusYzz+PKLUDyfhBaKYxLNFOboUj+W2mEyG"
+    "3p+l1zxcMjA4jPbjcCf23WqDDva0Pm+2hug3ZsJxfbqB+iEXueKIxmUWpYxUHBklBzvP8tVsc02+85SRaY+gUInmBwBbM5z9pPeKKj8ttGTxxKtrQxtIfxFO"
+    "XZWtZCFgGY4oCoU/QebJanOJPW4tK1GolSh4CuRweyWCcHsltkc7yo76lMiOtbr02LYuEVoZCwnFQtc1gPwt+gPv7dLr2tRNRX/07envMIYTiQ4UA/UxnIqB"
+    "+NszsGMuJxIcKuJpLmdeFoYo4pO971G9A3EsIgzkMBavAGgsMM/ROHCcCckbXBxYCNSy5hCpK9OtR8IjxQRYgWGaJ6EhwYN0by4sbDuqiauMtJLRGNQZALOx"
+    "JKCMl/354vfqFCyKEMnld2XVINGvHQHYHAaz8ZpxQJHHWPHL86Xz0GA325tdzqxSAJyTueXJZMx+Fcgi5cxTByC3dYDtifNrQGq4htI7avcmbYxZVjR/yyPN"
+    "n6dk3QwPCA/n3lqcMTeyXspStyiDYJio9Uh4Paztz/tsP4f02ue3lJNmnhHuhmh2HjmLlUKfWslPFflpM/nFU5FfmTnjp81QhJqJb2KwNpBmi7FMMYZmR5BZ"
+    "Zkc4fCrGyhEZpER5R1ghtW5IrujOm+kO9qa71y6IpbzFzK7VLxQXBXORGVyEj8oFplqxLcrNWSwFyMHkp48/HcHsOuyM8W4w+QarZ545/vdhx50KlPEQDJt5"
+    "jL7pTj3WGuzY4EAZHkFA81yGhuUXxo/KfIusA5O5dbOUrRGEzfQm32izrq97yrVA2RtB1MxI+q0Wng3V1rVXJkMQN5OcfZu1J4K/9l1+pe6DhHkxPIYwf1Re"
+    "TF3SYeGVcg/SZmKLb7rw++qSQGnyIGMuDHc7Gn63uqTDTimtH+TNPAbfdKe+lS5RxkLAsw8Dw6WIwm8l0tqnNQKVoVL94bCZ4m+k+pnenhItVJo8ZE1ezj1R"
+    "vMRPL9F2r7vS4mHYTGvyTdd9X4EWKhUesgoPDRM/Sr9bgbZ7o5TKD+NmFrNvulHfSJ6FykYIk9osV8X8I9sItdGtFAbR8+p3Ua2MhTBtpvoJjQWL7m4TaJFm"
+    "ZSaEbCaEhjsWP5qZ4MEKrBG0yASngLiUyeWhdgSkQ2UHhHkzE9/IDph8gaOvNUtnFneeNqXzQ9b5VuYgfjSdD4X3nyktBIguHo0HWogo34xjxnE7KUosDAgY"
+    "hwuOHqwOm7mJlD0QsT1g5RHix7UHVEKPb84zfd0l4rkaA28c/cYQPdh10E6NX6H5Outqv7TBmbIOIrYOrARDHD9ZGE2dTA7JrHjCbydVGymDIQqbyX9Kg6EH"
+    "1cpAiNhAiAxvIE4fW5TJ1Lk+N0Ap/CiWNIhhmsX7aPwjWc415DT+hRf14u9nxwzjVk3oHzF3VLxTG+RMF0GyO/gT716eDoCy4TEh4U0RnbH8NGXBsPBYfkml"
+    "r6p5+yBSOj5KhF9rj/JhrUx7xw55GIEyk1ZuB+4RrAHJY+STxsgibszk+hmvUofsXRNHSv9HKXNkiuT9DYC7Mc8Jx+3TbTHXkoLmLiic0rNaLa6m9I4TxVhb"
+    "0ESx0vhRJntgiN1kqPfg7KYkVLWlSYrp4PnP5wixYM3zvQfyPtN9QZzFO26mOuL+W/hWdf/or4vfUd9gpbobVy8/ITiMX5B1VET1gb/uc5pbZRpEueyPYVMn"
+    "Ndvg7EYRjsY7wZNxMUD1DnXI+dJZ4xzd7RgxJo9AwczWlG/HAlNXOSR4FvLYNq6UHYCD0okrw+xMwtoePh5PVENKpcnIlgwP7M9RrGwBmHTOHBkptSTaUzIs"
+    "Llc47xCQdifX1HeCpdTVc6pdmuvN0tXS1T4FaWQnUFyivD7mnWwFmBcPDUqYFf0CZ33K6/AMS51xXprO9avkK67MxfZdjZUdgTPKaVUMTZzEfeVlyyBChyZZ"
+    "ClLNKzWi8e0v4R/a5w66XMuOeeTIqzJAoPSc+Tb0YpI8sDygYWiX912r9fLQq4pG8KoERSVZZX+YAFKrhYE4CwwfdCQlS3jSsOgQCuCgcLP2fRocBu+cvn8L"
+    "///8/bmUyZ2d/HZurpkyf+KIilpSS6zXzJ/nMjwThoEu5gxV4nZ3jNR7QwYe70sexCKTuj0FIeTXeAk/96kBZRUJVIZPHDcTW7N7fp2TyDJKL45a9n21uFlD"
+    "T8eEya0z0ZlkZbvESTPJeVeSXRnFclJWY167IrRmbpAHwEaThgroCEKQw5kGCG6FuEXqlc2CJfJUUGr4y+nwUYpvbqFdk+b7+e45ZBAFIohis27oZjNnd+yI"
+    "xtnif6TRkI8cFlA6ONIjbCAsq/nYYroYnQ9OT17TWn3azNB6lwqfMToVq0rLy9byKAMpBgNpiLlaQxWl+4cTuH8L9KUUEX6tj9qd1CoVuVyWSnVE/2B9zhV3"
+    "HCJ87+0Y5t/U1tF97bDBAoyVTRRTuASMPYO/cE+lglv65mz0ngBZB6DGj0PcdnwReS8DDi9hrsJxv4fzj0kTrHfm0beVdxZ+WkwLWiuyoIyhuGB2jIuZRk+x"
+    "XXM4tj23rOmrTduWKBOJu0GyNLHO5f5RBT9hi0Mecv0Ij21wUOoqerccl+iu4KEESdyvqyLwyk8ZSitRBk5CgZLAss7T/fX8dLWYjXWawQsVphZXf/s9i0Rl"
+    "iyShLLthg6V1xVpKfFixuVI0bfWfeMBQpq8Rp6dankwW981EGoDJfqM1RoOWFv/Yf6Kc8HxRY0YZCdx9A8wYhlVa02In3gb0uwwNyQoMmkrnXZM0hDR5foM/"
+    "/vPasOajGjYan3xr9ZWhkMSsq3LjhGTDHv61w0XXxr7gCtTGUfvSf1j7jxvpD3V1snDej2FAFfzA8d30+hotXcYa5CbcjxtqvwRnmX8EoYYb2qOAR2VlJJQF"
+    "CayAULavbNYuC2lokmh8wxnKX0CN6TgR7qCy9dekuxsBkJFWZVMklAcJrHOV7S+EAWwOvDZCeEYVokjEo8gzCFYy3h0+hiilMKHgikJTs1J2T5tRg+p3ROn/"
+    "JGtmZS8xS4qjjNNs28zoNC8F5Ftso+uvc+gNumLock4quE4amI+9kW/TGRM0yAFDetcZUvo+yZsZSh6JIQlA3o3/EKXRzIyEIFdXNHcXp0nQptLkFOkq5KvC"
+    "bN6Nv5LXzOgw/FvT+f+UOS+4ddalUhZCUnC5rrUAfVpPIKnDaobvNkWIie17dBgxbbK5bw4Ap0qnp9JKYcRD82HvYn7EZ+SwtcwaWllaZ0eCLVVqOuWGidio"
+    "3MiDRyCz6gX3bfFIldZOQ6bYsJXy8GkXlnzK8ayFTqWQU/HaDVs8319ucjNbWd2CClgmKziH2BnfRxzc4S4qDoyz8r5Gto6U6USKHFBZPlITH8dg53/Qb/sf"
+    "9f3wkgnZGVLXy6HUfRo3L8destdTJq6yKDXXsujdf/ZOJzVTpTRNamI1Vao6TZppTRrswjIsUVrYzUzUrsWUts3RLns2nashx5yVoroNakt7fjJ6DoYh+NCD"
+    "Aw51HB6Vhr/HxESMvsHbEe0t56ktiOi6z5wq9Z+mzWth5LGw5wSSZM+oIxRe+EEgUk7nDU6Pk65dEhgqQtgSkMBF7IsltNJqW5T6U1a4wtegc+AFrhQ4J0eD"
+    "yfrqJ4bRozin90MP2s7/kTr8Dzj47undj179migTJSUTBTKE28td7K82HES1G5i7KxRTjoW5nkzubBtLmoLA4yKHiw68hF3LkOsF//pF9dc9ur/KOR1geOfQ"
+    "B1Mbj6SyelLI/EAzESyTsUi9lBYHtcQhVlKFIMl6nadP08nnlTsZuCxQqEM5BPRJdC0Jlh9smm+isnVSiobEqeEvFfsrPp8zYF/QHVrWC6UlSDvKisYnw6vC"
+    "a3GzI8SJcEHb6XPFZKbMpmwoe2uo9yLqs7dGhzQWvqGXUXO7/6SV2DYjMmVGZFT7ANAxxnqkvfoLr+q1D06MUu8kucxGIsVuCbV+RbyXu/YeykzZBhlXR1o6"
+    "pti/OnJxc3M8W4wddeSCoCAu1SNQUwlrAdPoOv8f2L5pZSIW2P4bhOJinxrE6Bjj3qgTXLUUJ8080o0TtKp2T46KWx33MPpNmNb2B6g4HOVAOeUbCBTxz2LG"
+    "/HgMM08n7hEtS6lMlyzh42I4REXe5/pws+0AVOLczSNUQ6vcrAKg9+ZGBjL6icrm6fi0mG3u8JAg7vxqkCVYmHIlV9BNNGw9nc54MxZC2S0ZhS3ioSUti/4L"
+    "AY7tHX4RmceTcEwnYTyD8pn2tZEoB3OGB/AGwAxQgbSwo+yCjOyCxCggDoZRf5Wn4hM0CKASD19A4Ht8g3AvTfgYxDyCwyyuW6oBMqW7M1e1URiM7B/qdpES"
+    "jtJTuLIS0BfgSYN0Gjx2xxPFqIxTBWHcr1Z+rLkOKlNKOiMlDRk4g72kt5IGO+5qSUgCgPfYlHmv5M7EcCPhB3jBk+URDWvw7wusBYs2yZ0aqjlXqjmnos4o"
+    "sXaupole+PAW4Z5W/dPBQUf/9KjioMrENwpHrye6dbDB8nZOBPbwYNgaS1sMxy9X0ZA8YBYjg8Wsxy2jVnpKTiiLj88quWgSOcO6qvJ9bU+WC8WmPHz0SI4u"
+    "/jT9k+oW1zzZ15co4Ba7fMhqfDOhMDcWx24w4XMHZqaWPXo5VKglpwRJDvUoxnrsr028MdUgTBA8hyf9uF4DnDe5cvAU5peqn3XhRQEyq4DBiBqxWFbmVh4J"
+    "y5agLX4wliVlY7GsrK88Fpa3TUzo6f7BWJZCNgrfWnwrUykX9K3c4nt/N9KhY3GegtEZObBNfqUPKd8w8K+lkhZzhjwifSRyz8FxsE5S07tJKbCZaQluZQrl"
+    "ZAqlRslVEEQPS7TtTD4Z1XggFv3E4htitLplTUmpXJlDuZS6mmd2fz1LtQ6jk3LsrKpd+KprBF1z1DbWlFV4Vmrf/1iZbpFdApEreynPOa1r+EZBDzidcnhl"
+    "79IOh8EjZxAQsMEf4hERTqW0sKZMpbwQ1gxRK9A53TOij8NY2Rowv1aV9JWPU83vDjYLZTYVUtxhwDoFPRBxHm0H6TyDqWGf6FLcWFe8+rvyY5QAfNybUCjb"
+    "rJCKWSPxE/SA5tFDNibUBkU1+JWuCZBJG7alsTIUmw4EUcrLCfzbaaV14oTjvdQcdnB6suIBVDTl0EHu+YATwg37UmtXlLBjRZR5VoQUK0ss2RAOe1+g2qFx"
+    "+JBybtikbczhNVYBGhUI2hE4wj+OeQrM5g4ix2dnfNLM40nzFHc+RgqatxG9GpZWmYFFJEtryKYwePyllXV1xepVEDnQ87MF2ut7Le5TrJCyGotYxJrh6dbh"
+    "fhxm2bEvJvI+4eb+mq7ariSL9/HKAlk1DEjFISRTxtcW22nkPnJhksxlkFZnLL7eLsmmGm4fncWCU70EyoAsKNZmlY8FdQyd3zEO4WogpMiF0cl4qsxRN+4J"
+    "4Z6GbcGBgdQgA7ZRHfQCXEL2+yCyOadhYHQSbmbcbVctTVT1/uz8AxFb/j/UkvmIGr0WP8HwjgVqp4JW61N9HIRXJXPjgYDpuhhZGbCAW3C9WFahfd9wUPXD"
+    "7zAh+sPPNBH6wwVkaPAcC8xvVoX5lW8M8BsD/sbAfaMf5G/WAfL382w8ryP+xlHom7Lp9TJDtHN/ZJDC4ze/l/C2PF6ACB+Nzp6rcDSlHtS8Q9jnDUST0epC"
+    "rXotpf8U6ubh8TBFEFbzbkDdVnQerhdw1zDD6mtgWdxM10fUBlHFVuX8Vc2LQi5yxREH9OIkNFiqBfSIK1Uy71j7fXr8cjo4mWEr4pXvXHQ5l98vTiKLiEIR"
+    "UQgRkUFE2o2IqiXl/xUpckghVUd13bO9CHeSvoETtR2thgwFUn2bNL2m01BaNCXVdQf09+lSBj9w8I8wHTl6xzPSVUHqbHxVLx+AcN8c8bghC7nCODbZI2j7"
+    "fZrA0fHw3sYy++Znes305ga9RgbSJUOuJzS4uWXYGUG1VPCmq/PW5x+XZenpxP2DMtObNc6YvsQ31NcP3r79GQe+uermumhDZkLFWAgjEcARCQzGom6MmSMx"
+    "SF4jErYUFflh6zxLCPQYxD0WdxOn/rpKv/OPd+vukk93eH5b2Rdk5emB18sCSn2KmqB4bkB7Ny1yOV9cDMVBkByDYARUd4yq+M7S2WT+sRyRU09JIC2hoisk"
+    "uvLcoGuPzfd77QSxls+qVZNSEvUxhBaJkSKRQXXj2KIx7kYjmJEgGVjgj6QhF4/GNSZ62MN5s1jjx/EunWJ5BxyYn9mYuJzcYIISLFc2Umvd8fSY7TtWJnnp"
+    "NTVzpBYLSd2ithhQITVwnLYzrdvZ+rH/fnkDfBxORs9j+uNG2gTpHQqoq397ueWffy1BvGCIx3CzdlA6Agvy1Zcvw8y8zQyKu2baPNOhBZBZHPcyfWK9kIla"
+    "yITvUWAsZNpTCleSZjyIqqzop96X6WKpy5kqOQvVQone2se583BlECxDEVvZMxp+oFhL5ZwXBm9Zl0OiW8+ZFp0qYvQiNW2rwqRrB6p1zlahB1CdwwcxijFj"
+    "n0IuQf0h7d2z3NPhYwPVG7QV/aSWPrVMnAxOMmOV8i6rtD3Za7eLyv3/Y20nlf3GM4SUWt/e1fup68EjOBNYrbiecBgZ1OH8atIl9IFc52oF8ho4k1qBotsd"
+    "6Aa48mwbnKkbGhMSWSiC0UIdZllsUBwMO+7ZcjN3826knQ7TAa5tG2vHJmIwQXaYUXHAuGrxsaq2Xpntpdfk3+e5cciCoNcho6l383on/oq93LoQ4iyplzul"
+    "5ql2GlVr3WuiJVfWB6d21XAixU74GFJz9Ob8ohzZpm/LcSnu/z4BpX/8C4SQYRAhfZQChmo5TrEL4uCX85NTH4JYze/uNVfKdsEMbbWjVbEV9WGLi73QKMfa"
+    "IxrIWo43ocpPquiVOZ/uHSyUHHPfC5a8SFiGY4UG+oLsORxTiHR9gkIYlIlNm6jsoJxq6vMyH624jXtuotYYfjwfjqmmD64oQU9RFw7eVEXAkZgC3PxNYaip"
+    "K0LnGZlgEGIJqf8KifwgcZZDs/TIle2Ux/W+bsV40usyWiVANNFnXtZNSHO2L/Xdq5XbLGlFXpQpkyfNl7KjKVO5g877eY8bUY6zffMeptk6VAu5mdUD6aWm"
+    "1n6UyCXLxvGCG6xZUaZLznXyRWSwknVjpVTCkCEFUx3CpTABeI3x0hq5Si3jcXI/VloqFbA6nlXUdL2UXZEzZGBq8ZD3FiaXCx5JJV688uEHJ6evm6bZIjlK"
+    "4ecuzGRd/aLn1V99nV/dLhdzHDpPoQIMjVrxcbyd7uTAd5FS2ZQytEyXvzbMm8/Llhd/cnH85uzi3XYQM2505eUrD45ixn2jmEF51uE1bEYGEikzwm1G5cQK"
+    "B4Jy+yeUOGyu1rq29rOLbJ1BOduGnKHnE8knekSqs+cASIV9hWj/GFGqQMVYA46xDn/sGGugYqyAhp2DEMmt5TaUPDEm7ujk2RRbmJ0viwcSOxF8q9GEFVKk"
+    "XFnAClImlSZJRVyDgo9AlH/rsK+Kn4ZDOYdDg4jEIMIXe7yA+/T+9ajV4QhDFfoMA3lU+N1HmEMV2AxDITs2yM4MsmVh6lhHfuFUflxQCDEFXtemCxeWwZcY"
+    "WRJxvNpBeaQoj4RyIzguTq66xlR/MltVQrEk0TEQg5EJiXtDzm280j1ZePjpF0pHon7gYkVUTKIlzL7jgH2YKHoTTjcN/woB+1BpIABnJsai7z1g71R9x4i9"
+    "U/N/Ysg+Uf4WgIp8NyH7RPlDgB3yPYbsE+XaJAnLr3D4Y4XsE+XTMPTH/4bse4XsE+VYIfDIXyhknyjHLBHHzAps/puH7BMV/yWgkn+7kH2qAsrp8AcI2acq"
+    "YpwGP0DIPlXB4DT88UP2qbI+CEHlLxGyT5XtksZ/+ZB9quwgxlL59wjZp8p2StO/Tsg+VaYMA5T8sCH7VJkuaf5jhuxTZVcwKMh3E7LPlMLPhmIZJn+NkD34"
+    "7vsF7M9e/Xnh+qEKiA8pID7MfuyA+FAFxIcSEI//3ID4UAXEh1KCbIWknjQgHqiAeCBXLsq++yh1oILrQSBk539yrDdQofMgFKKsa1M0HDId7LUkGJFQ3WXc"
+    "Vt/gbGVdVFA8cHWgVkC31qqN0aHTcnsZwQSlISLYrivkHrAknfipR2hMHpZBfw+cQ19SwyRWk4+lAJOYDIZMlqDMVvJx6bXxvyHGBt00j+a6HPw/KHj+Xw61"
+    "TAFmE34dvn0oHXdOOTSrnjBQcfqA4vTDIvsrxL0DFdCHcctYqD4sfoC4N2jI7lFv0JV/Ysw7Uv6ZTO6KQ8NssZLbapyRX9EFO1PbIgHvPwyscpEMN5zjajZF"
+    "tuWjWheRYq1EzOn6zREZQOYnlRSMfW8tBQ5+HZ3+988v3p2+Pccet8EwOwYn5t3kU+AknxHCjpTrFiXfT/Q/Uq4VTOb6HqP/kfKSZBRXHP5gBfuRco+i/H+j"
+    "/72j/5Hy0WCm118p+h8rH0+Ge8Xh/xbs16P/sQolx8G/Y/Q/VrHpOPwBov+xCj7H0Q8Q/Y+V3RLHP370P1bWR5z8VaL/sbJdaELXXzv6Hys7KM7+faL/sbKd"
+    "4vyvE/2PlSnDE7l+2Oh/okyXZPhjRv8TZVfwkK3vJvqfKIWfuPDZX6Fg/5ShVgHlt2tIo/zGnxnXyNXVzYvvx5sv1D0EfLTv0Zsv1DUT6LE4SX8sb75Q97EI"
+    "/9eb7+3NF8oxKKK/lDdfKBeikNCn6af+e3vzhfJMGPfr382bL5QXU6Q/gDdfKD+kyH4Ab75QDkSR//jefKGsj6L4i3jzTKxL+g//6t48NNkodoN/G28eDGzF"
+    "d/iX8ebDoSonGEY/sjcfDlXGfxj/kN58OFTJ/WHyPXnz4VD12w0FmCnJ/1re/B4Ffcqj/9Oq+iJ1eaOIauCK4Z9bA6dKJ0JXOpE+TT+2qk2A1/Ko4PtH/FT3"
+    "KJJ7lEZP14+9AZDxKzR1AFHhZjlWgzahVfvwsXq1VbUDvKZu3DT9S+CCqjpTKIEgXNDvsc349PWHk9nd+DXc0C8f3o4+FCLDgne5lmGns8XmekCfGvjP40jY"
+    "op/0wp/fJb3G8JyiLr5SGM3pbCp6jTZVUZQ1vCevz0+OhwV5ZEFZ81kjWk1DxpWZb+4usSjqBldYnC7v0NLyyUQ9Gr4mutjZSt6wxpk0W+jXQGOk6KV8MExu"
+    "tugNwspZsEiujoch49TbOZUJMasd4S2LzljRGcu6pgadjD7cSicuI8y1wwmm40ocDkk+qqhnBK2fAoQL8IPjQDCuIoVvLtgpYcB7Ekn0sclnir9M72QUU52T"
+    "RHECIh5B+MsOasVJFO/kxM0qkAE8VMKOM9CWXAareUN1CAD5SDIoP3J0XWiotkmNkgMJThXxqWxDbhAfJzuJ96Pox5UNILKaSJLoCTEG4+Im89VY3Dw6O+gB"
+    "W1RniupMqC4MqpP0MZccuXmEJc8V8TkTX1jnJS/2vKGTL9M1P5pNJhd5HMD0l9nDb2yh6C6E7mCb7rBW1G3RjYD6eKdA2PHsg9nX1uPDYdRyPikN5GLjenU3"
+    "XqL+wVHO/iiVf5uuBjxr/Nr0LoEX34xAr4Wv0OCLP/nQw+SH4rkkQl2klrQT4RRM0ZMcNemBIp0SPnDijXsQZtlO0nG+52j0i15mH7XEM+Rmf/rhsBSQabF+"
+    "kSalPLk3AWAFjKMe5nmNvlld8UsM2JUbT8CPui7N4jvwyGgqo7VISiNyMwIQYZ3bolBRkbrdgSvDFc/NkUqy/2Q6Dq7f1fT+FkOSsIiQusMtLw3246aJRzir"
+    "qYyOrzqExxVtKrW1Y2eU0goSWRTj0EuvzkMXpSVyCa0cELmEmUMPWaUdzColRzhwyGxkMBuFtbhYyTBzK1HIHdxWxi39OedBCO1+HpRSCnJZIsNsjOLd5lgZ"
+    "lKosBEdGPmObU20WlwyDfSrWlN4iCDhkLTFYS+LG3ffHvdsBeOrj/kQrFSpNSDh1uFKGTR6lu41BV3Vxg2lqnUXHVhLweCYfF6jt3UDFqubZS8mESskgdlyA"
+    "lRmZQXWeNYuys4vBGuPYrkcPt1JFV6whi7AtXQVQqKRtSC5CBkOYtkmEeH0ziZ4uXJj3my+nOIzpxehXDP0uVqj+LKstVLIvTOXRmfXocM9H0/LAePM/KHuF"
+    "JgLGDTg1zeUsSvS5z+1YJ2XXh5kcQIvYeBexHJyohrtanqukHw4HwsBfYNgpcZbsbZLf41RutKNglC8PwmZ/XkaBZSFETTZLy5UPleDCaUFElWG4xMVu664h"
+    "dV2LMsDxnowlW6Mn5ME/1SxnmnAtlS24tzLtleJAEOlCofQM+qGfraCzerJU+arKsHhgKlLyJhoKg4YRkgzz75JBqlVpYU9Z5zCGiNkzzA6Zvfn9sbe6HV8v"
+    "PrcwqCRvFAqDhtGQRMPv84BKMPHZgorprls4VT5EFAmnhg0BM7i/S0538qeicVEs/BkKKinS73Mnd51UpYAxDUP8GYolHX53ohQVKhQETrzGqMjW62fNPCvN"
+    "H6U8+dKK16TBbukqtYZGIkYccrD3l7AwUJ+mta1OHCMVSr1Hot5TQ96nYU0gwjs7KNlAogzSxgsKykEIDDK18AoipBRT4YxKWT2GNK6aiFS2QJS3LFs87L5s"
+    "iBwCZjAWVk2WSBLgkMzHd5OH0K1pVpZCVLTQnAQP32pNYMtmx0q5x6LcQ2uz07rTzY4iFBSvl7Pjk9n6+DkUqsF9uwQzaU3+w4p8iivKaDaEF/mSNUf9YqWc"
+    "odWRovaJtWRZVCOvTlaFoPrjMbtQpbCRIKVMY1GmoaFMIRO7cw8pV0f+E4LbiO1djqE1TlCsFFwsCi40FFxaJFspxBoF15PLzcdjDjm7rXQAGp13R+mjWPRR"
+    "aOijbLhbH4kr8AeihcwGiOhBMNQrXcmF84qXExo0yzY6HvQrrp7ALYR+gWuQ2H9Yly9WuiUW3RIauiULsqen9eA5VAEOqA7lrpFgpRi4tw8jsAbBYd7B20Ed"
+    "uFlx/gCP3D//Nvkyufo0+efffC0MHLpm1RwrpRBnQo0Rw86SYZ+E5XjuNbKkB7BMr2+JLtKo9EMsvmJk+IrgZvehF5dwCfrAUw3/m862/0x5Darf9VOjK5Xp"
+    "+zA7uAYzmGpPoTeG00F6PHXLWii9ExccerH0TpaF33DverOTKJWViMqKDJWV5Z1y0hwZ1NWSVPQ/vvuAuRR8/E+rBarQzWzi6l/FWr8Dw45vzzGqVTIAjZuc"
+    "KCWWiIcZGR5mVsTfgGDXkbRNcr1XCclV6i4RdRcZ6i4fJp1SV2iOkEWls/10ah5w1xOlFRPRipGhFfNgtxoiO26MVb3lqaZTXl5w/GdZfolXHBvC6D603fX/"
+    "44Nv1TvEGd4xY/LA+bcOkNKziejZyNCzedhFd63w9GjeaOoDFqTCX5eLFYostHUtpZQoLZqIFo0MLZpH+Z5HmWK3UN1KFfcv+LOoLidf1q72A8qVXczSnfTB"
+    "mtaQs9N2aDVRejRxaSVDj+Zx0TlxzD0MlDcuE8W9+u9aqy4sbpQeTsQ5yw1Znqe79fCjNg5yQwF2hFVSwC5DwDYGVv6M6/zSZbdYVSo8kWSXVdOVZ8F3y6or"
+    "7YADMtnBrVLSieS/rPxInoffK7dzyg+1cpkq3Z2K7o4N3V2E6R7u0/EcxEEnBypVqjgVVRwbqriIWiUp8nk9hvWYl6WY8MjF58ErDDtBzslXQI7EpzrhFkFS"
+    "eNDAAMt7h3PJ+KYPDl6NRicXWzW07fmQVCnnVJRzbFyQIs77MfP3yRJKIBer/ahS2jiVQg6rVq1Iih3ZoavbiZjary5eMTgnlbSCxbNa3Kw/Y3rLZ7Ygw/eR"
+    "4nNY7oWCGRQH1/37z/oMHGax5ZjLYanwtdWliZwoFZzGwpXh/xSVZtYWBVxNUUL61McekT8uy91mc8fSK+2cSrmIVbNW5EH/pSd5QIVgcs2Mzdh3cZWKTkVF"
+    "Ww4KFHz1p7vMv2Jd0hhk4djRWZMcu+lVSjgVJWzUogXocrbTSzKsSmrlKLjqbRe2Ns9yK6lKiaYYJ02SMM0MUoPuZa9sBI+vpTpuDNXpn10wBAmFBQQVgPGF"
+    "TUNFXKqUXVpI+XNhUBW2uhUucuE6t13cijJ+x4vPc7bEySNfkI3NXxDj1yAsU/opE/2UWDsbpX0Iq5BkPV6pp0zUUxIZj4+zvR9PRw0jwYMsSVzbDfdBQMnH"
+    "J8vvyJSCyUTBJLFBTtKqYGbTS0qqOyt9OnmUrVJ6JhOvL0kM4tKiL3E7t0sphUz8siQ1SMiHvUjos2VKBWRS5j4cGiQVQReSOKX1CJulJHyWClnGwcapZnuT"
+    "tXOblLjOMnm4sU1BEO358D4bpARyRgI5jYPcICaMu9j5FIi+QiV2vbm7L/Ob5KE2xe0zJX4zKVlJA4OGKOlMw/gKE1KULoXmAJ82Bace3QVUFSWVTXTlSvrm"
+    "In2NzGMA8fDOdK3wQnV7uhK+uQjf1DqjSbb/zkC78dUfEAhq6p/GZyppm4u0TQ1pC3q88/NRVbNm/glJ+XCPMbXlvJEEJVNzkampIVPh1LSRAFGkuQ/vSPUg"
+    "XRofp2kTKcalyZWgzUXQptYNLoaPRNdOipSczSUQZtlV4TDYkyJbC4xZzIC5hc2c3URNroRuLhmk1BA1YXuTGcWOkdD1+JLWqy77sCvWerwSu7mkjIy2B6gG"
+    "jfY6z+PLqSuflQYOznpTaS25JvfUg64zwNxuOyagEqetMIt/u8EhIp/nHN+4VHu9dTWU3MaR8ZREMaRD+Dj9YxXifd5a+plWfRqaciX0cxH6RoMF6J1kV5cH"
+    "h4T46uDCNh1ZBtYQrCi4UEuDrELJ/EJkvtHiAAW56eOS1UiQUgOFqIHM2ug023lrWLqpS+Mk3k75UihlUIgyMCr9of4270XFzucrTVCIJjDK8aEOt9j/+Vp0"
+    "xLEhzLhyXmLtczVopYoKpOlVGqIQDWEUxWNvdTd6e22aUgqFKAWjMBrKTIM+ROx8vJL3hch7I9MRyKj7vR7/FFum9EMh+iEz9EMURVvFLM9QVAORm8uQ/v+n"
+    "q5uPxo7tNCwKJdULLhPITBriuAcNO5+uRHIhItlI5oAZnvTVkK60B5Xd/fjznPFayt5T5MEZ6Q2qr8SlotdCpiGiozTdfa64BvS4x2aVgFH0WugwJHOUZT3p"
+    "2ElBqCgQqWykpKAiMe9DgbpkQ9PI2/uShQpoAEGZmGJDjkdF0ZXiXlsXKzJEPBs4AlDjN+xHxk4CEkWAiGYjvQY1fUEPAp5i41JFsAhzI40SSEdQRTKVVqHL"
+    "BDJQybICHKJ7gNZjqAteb5dBArHEieussgjNFKEixo3MCBQI7mfmcx6RqhLWUhDSKVm+Jb1yRZ9UghlJESgKjLsZmFp8cv2vaxbyTfMOn3TMWCule0mFxK7m"
+    "vCVuH6o2fhoASFQbqiFOk55UVyhDExnOwhSJrpYMYUeCOukAXrCy7pdqz6dZgUSvoSPiLH0sehskENJeW3Uy9f+DQCfvMIJX6QjSTCgFE4iCsXy8OM86+3hX"
+    "KBXIw7ucoHPHaREuOaZlZQ0t3QRY8YLVRybHFsVKIQWikApDIcVFTSGVU/MUEX5JCQkSb5u98gdQqnWLSJHP6C1C2B1gQTp4VsDzoUWo0kOB6KHC0EPJsOh3"
+    "PqouXu0A+AvZcLbbbmKgVFcgqqswVFdSw6N6QRvNMcjJeAkLBsG3W98fgmQwlsZMQInFcxW4xm0u65K5ZJq6md3R4afQaULQzlkJZCyb7GS+hBD4d6oLZm2g"
+    "UqCBKNDCUKBJFDzqBVeqFWqLOwW+QoUkEAaiOwtDdyY7G1TLWgjQ2hA6hQK0azrvroRPNJODNOoejwkDpTcD0ZuFoTchP9ChqM81cjPuDZ4hUJqoCeEabxBP"
+    "Bo7HNSbm158BvkeoBp1O9ZU3C2SRi3Gxsm5SQ0O1qFdaNWCtGlh5pqRDL265yJcATvgHru98M5uV0PrNBaqhgg0Ig0LoMPRkkqed6GD54RT6FuLl3vSpZv0w"
+    "HAp9hl5Mit0+CwusXq5TqDRbGAgZhmZLh3k/MnYSoBRVGAoBhqJKg6IHAY8fnYCgtCI4EoINhZVGw44E99o3pXzCWKgwlE8aB72o2Pl8JfXDRJ5vSP00Cfd/"
+    "/lPsmpL8YSr0GpI/TaOd9D4gUqEQEsIwEzIM2Z5mcT8ydhKgxLNAJQQGVAKkEpMeBDyBu6tQFEJBUQgMFAWoFko7Etxn3xTUQShQB4EBdQClQVkvKnY+X4lp"
+    "wSIIDCwCqA3K939+bdf23iKFIxAijgAhKBqyKAuLDu2r0BUxvVqr4RrQOvGpbGIt6cHeBIScmVkkKSEtDf+B0fAPxTm7q+EdcArgwS/+QFtIGoD97KEbHpfi"
+    "yF2Blaf7V6jG4Z9/w17Of/6txSJQTfyhNPEHgbWMHbqAqWcEbfi78eoPzGtt6OpBDNsXguyIWViLqmS+dOEHRhc+1PF0qESnmIJ3OZyE8BNYsBNf4bxfizcy"
+    "pUkdCPD5mcrYx+syJHSFQzLm1GwzZhhlatwnx3+6xCvGjpTd8ByqfnvCTCbuDA2RZdFDubs4Oa/W4WgylIaIREMEhobIOvQR7yBDTHlqPprzP6jt1yRL6Y1I"
+    "9IaBkgr1H0l3c7ouXioHrx6uU03yYSSKIDQUQd6hp7gK/bValCeJpKL39uHOQFMuF96C33nCHQ4Cyw4IxytwBQ4A0n512ARqD8SqTvpQOukDo5M+yDs0GHOd"
+    "gkWkn2ewBWmm8MkacLAQnmzCZ0IQzKhYfkp1SohesN7Km7fWm4eqOz+MRV2FhrrKO7Qo99wrrPInpxxc1eX0Uk/esII5qn0/lPb9wGjfh+KnYq9yaGnEvJ5e"
+    "uY7vzx5upIubqBr7Q2nsD4zGfig1GnZzp69oUBkYPdRceP0JwdxXPIWMpnmB4D27+JS2NpuFqr8/lP7+wNL4eYcmaoi/YS0ctbwAmrm/XQ6ErxzqcXZ6DlM9"
+    "4BTQMfSTdyz6lKaKXb+Ddf6y7RzJDfz6Z1iGEvVg0YhSwYqz7e4rpRK7BgZr+9pbkh1NEtQh6EGK6cy/HsOfjzhKcnz59ZgH0RFkWzlvbOyiODWIPhjTgYi1"
+    "HGdu40LpJOnxD4wef6ge2q2TLBz1y8XHzWqfE7C6x9a0ARRGLcAoANXVjFIWqob/UBr+A6PhH8IL3TQXP52ka2eKAex+ATKJuunQiB1cLqFN4gqjcOPr66Vt"
+    "Vqvu/DAWhRcZCq8IukWwBJwCoBKxrYUHbkDLCFWWSTZPBYMRwlvEhEGbarUPpdU+MFrtoUIp62kOKETHUvw32QaqkT6URvrAaKSHgqW8Uzc6LxCH5BEPFXqf"
+    "CWteNmvSctxUY3wojfGB0RgPtUjFnqqv4pc5P2lCCEMzmk2IaKTWXikVgl3wAZkaBkUdOoN9a+V8tTpGhbvq0l0Zqj71UPrUA6NPHap9WvWFG3ah4Od13nrK"
+    "gWvAV9nAiIAKuJGmRekG6VQPIms5OvTTonbHLVmuJpReQZMESKP+J6dLDU1qiFjVjB4m4n1EhvcB46Y6XagVjjndW6daYkg1loeJCP9oW/iHOJa2pkuXZYBj"
+    "vhj8tLpdoMEs2awmYCX9aCW6ExHd8dB4dJC0P5qf/BNlIvd5vpLA2HpN4KsW60ZT8qDF+gIDK5bBUcckYq+9xLn004QNelSTcihNyoHRpAyFNPkulKcqvnCt"
+    "7r1LcMw2/FXncSidx4HReQyVNsXjULgPbUoOpmJKx4lBWzbc1RXdSNfKKoFvyU02UKrEZSriMk4NSvNgjxzaGN18NbwJBhvBB2D18HIQWxwDqCSFdxCqZCn1"
+    "FUPZnREWhUKVcNeSYgANiSJiEJPtEZdTydZUZGu8LVuhPCXaSSVPutpFpJm02EGkErOpiNnYkDVBez9uc8/+H3OMgLEI3qNtP1SNwmEqQjgxhHDQ3pJbJ0xD"
+    "UVwTHCfa1AjzJLhFNF1UQf+UwDQfHWCkAEtUMCUamFCSPBVb2oALhAqUtN/qLvdfWNVSHEpLcWC0FENtSbbnwpKdL6gc/6g4fegNbhXI7CBTKR1pPQ6M1mOo"
+    "/dgLTMKZskKmmAZYDuXoxYYXN2h78eWrOzE7qFUKSDqTA6MzGao/qgrojA/dewzjQ1j8JeqY94B0srrB4YveXHr/kgaL+mG2grZ5fcTfhncrTG6PmCtH+cmA"
+    "VW2l1t0a1ckcSidzYHQyh0E+7ApNiEiIk7keffTzZPkHpFi+Di7YK3xJJuzg4OeLl4eD/4GvHk/nx3QxD/7z7P0hTTWE1Vm2GLOq/TmU9ufAaH+GuoxW/TUh"
+    "BF08pte4ii6iIXBcaxy/e+vnqoM0rkT3NTlKS2Vi8SfbFj+UYYQ9o5Fjj5XpBvFJs9GSOj1lQhLMPJ7M6o6ccnk1zrDFhlJjmaixxFBj4Va3cmOhlVFltlVb"
+    "FXesrVLN1GEmCiwxFFgY7gGA+hHQ/2arY4CL6Ohpqi7qMBNtlRraKoy2gVD/oH7c3VG/HeinoeqiDqWLOjC6qGEh0of3N2IgACdOqdANSVHG4sAx1DyYrYlY"
+    "1VodSmt1YLRWQ5FH9njjsybHQvYxBObXqJj2Hci2xYbSUtKjHRg92lD7kXdmY3U/uUJlwFd6ZRfm4hWnqliKFfHIL9wwfMLYOKCqmTuUZu7AaOaG6pDiiUqJ"
+    "96ZYaSHp/Q6M3m+ozhh2prhERJc5MWsY+0kmILz8CC9xTjkNBX4yrpSOws5xiooZByYaBvt2J+AFpVOLgJbQXNXSg6C6xUPpFg+MbnGo+Qgf/9hiYHOJC4pF"
+    "qm7wNFk+IxYkB29ejqyabdU/Hkr/eGD0j0MxSLTfGfbQQE9BtNJP0nUeGF3nUHqR/MnHuD+LSvnlovyMeX2g+9I9QDjHg+dvRhqvgwwD5Ap0oSPvnPuILKKU"
+    "NpT28sBoL4eaiw7QRW5q5PMF4rEO3iBi7IiscUjEA5mHXNq+KSdWc92uq3kGYhm4fyVf2s4tKNJVC3qILejU2m9Ivih7kFKBsAwh5rBVBt0XMEhZT/vSFCk1"
+    "Jz3oQWZJrXw7vlbBn3a2DA2uxqIZ98YtYbRUMwwlsuN4yyiqhok0qUrRSaN6YDSqgzU4fEANgFnI4NtbnU1LzoJA51Ex1A6fVzW5h9LkHhhN7lDbsFs5XMHJ"
+    "WwoSMxivGC64Iohv7QasJscE93t8gxDZULIApq65/0pfSCN5YDSSQ6lAq+R1k3MwaXF1K6gIm3uMw5TtUyWOH79L017hE46sT5vZXJOmlII0mQdGkznUC7Ta"
+    "/+zOISYNGf3H91/BP5rXPIAtEq2lUvJeusgDo4Mb6gOSrs4zdZCBA81Ae7AqINQliy1TZWBbJ5hquYdesjFm12lkLzkUFolKXkuTObjyBonpHqCny/nHPTJz"
+    "qtM8lE7zwOg0h7R/tiVQtkI6YKIDdvdAKjhJTRDuouAB1nqvjOh5662MVLt5NJT5hpYhGre3LFcxyVb1Fo9qG7y4UFgW12DDRar7PJLu88DoPofE9LBjfZfZ"
+    "goee0bP1ndGeGKle7kh6uQOjlxuyv+GDKfg0Xj6DRWlMgEeqozuSju7A6OiGPHD0GMRYy5EoCkRIGi3dkP2NH2U5GjYlVVSIPDT6tCHb2x3D4dN0ud6MZ3oy"
+    "x6rxWGbq+W5ak/X8LO20CoRIJdvdsvu5eqpDQ7LWvkOnbLPWX8ICYJ2GSJ9rLK5R+VV8y1WHSRSCK53E6NPVLj6Uy9a5b3DF3xh//P/Je9PlNrIkXfBVYPnn"
+    "UmZEJmI5sdQ/lZSZralceJPKqprpbpOBAEiiBAK8CEAS+9p99/HtRHgEPDaQyk6bsTLLorjg+Nnc/bj79/ndfnVXi8cZM87VjEWDGoBsSCBn/43vipH44UjB"
+    "tiOBbQcGbBsS38PDFLXQqJKc9C380ssJrzRy2VfdsKtJ+MdFLA4lMQwUZXcBaiMF3Y4Euh0Y0G3IYfc7nw/k09O4lexbMMyfIBVhx5kjhciOBJEdWK+eJA7/"
+    "+NXrXjllegSRHRiIbEhVR0NXDlYKADMPwxdP2R5BQweW/ksGgHfbRcCl6ZBBWR5BOQcGyhnSzO4ZMhS4g+0yKOsjIObAADFDODYZKgOY2eHboMyQoJDDmaUB"
+    "BvTetYfv2QJlFAR9HBroY8j7ZmeO3738Cl0cCbo4NNDFkNDNh44vjt933DKscyNOjaSCGUcCMw4NmDFkOWfPlsfYGUMgpWQFdhwasGNIXwbPFsjYKkMgpXUF"
+    "VhwasGJIYIYjBRq9V0qLCrQ4NKDFkIOMniHJsF1S2lRQxqGBMoZ8Y/wMUYbtj1KqAiAODQAxJB3dCFEGKzQFHI4EOBwawGHIGiVjVmKMTlXQ4Uigw6EBHYYs"
+    "YvoMEbr1qkIDR4IGDg00MKQAs2fI0K1bFRY4EixwaBW9Zd1w19u5r2fghmz+ySOdHayBlRIVEHBopayyblBr28AdYaJIQXwjaRUeGq3CIYc1PFsmlT/MQIYA"
+    "JF/5tbiHp+aTPO7anrcK4RsJwjc0EL6QnwpHAbZqg7M7OudipHlBkQB8L1orpLSmoHdDA70LqadoOCKCYMeP+57yh5OlUVpTcLqhUfAPKaJ4nCj/6wgv4vkI"
+    "QZTOFEhtaEBqIS3kxgmC1e0Pna2dTkRRykvwq6GBXw3zYARgZT6wXmyxWePxGi6s0nICdQ0NqCukJvJx67Y4Po44Rwq4GsWc/rIodCARMRsnxl1RcEnfcFGU"
+    "6hNAaWgASiHxMC5b/7p42tKNR8BIuX8/Y+T64vX7n1/57jWsKlulU9oRwaOE8jPufp6G4zE/Xty/QtoK4vqH+1YplEYUqGhoQEUh0zCOb1HAI1DyN3kN0Poy"
+    "5Xvx5vUvQxdIKUfBi4ahtUD58N4WZL4ls7CApmm3rZFQhQaNpMNzaHR4hqfHODbd6wMsx0MJrqHjIwB7pQKu36AKGLZMSl9KZ+fQ6OwczYLkrGUqQIEX9x0L"
+    "pZxMwXmGBs4zmoXpqIWilYEIOipBwiTh8giU/uHhuPVNrS7ev7t6M3StlEIXWGdowDohH5KdtVbH5W3r0Eo9CzAzNMCPkP2oq+c3UHiwnxdGk3mEkoBbgdVL"
+    "SBmCypLDnW0iKPxlJPjL0AA8RrNkpGre3vZWW57IonSzgC9DA/EISYhgnCz74n6EFEoHI+4SQJeZeXYHwPp4/WnAqnVdWVX5/Rdo10LV0vx92L3vOYINQHqB"
+    "fV18f/X9T69UaznDY1S4zEi6E4cGKBKSCiM9RsDNCqJs2Mop5SzgzNAAREK0uaGcB9IJV3UEg1mET0RUGhwxm9iszsAgQLB/pCP59IgO/Yi1UhpaYJqhAYaE"
+    "uH0yTpD5p/n9eoQcSlMLKDM0kJEQv0/P9zh+v/4rbChsD7ZKArFahVGq2Pfjza0DlI4AGFc0DK2Lcoo8iBRiM2LEJnCMGLooyMMBVFSE7RDmIarW2X2CXjIN"
+    "kE8r/ZPNMxSpTrcRdrolEQ3rEc6iZ4jYz07VTjoSKZxpJDjT0EBxQiR32APy5ITdPOGolYwyD2YhOUdgpfwTcsDBEhnXMgzd4DUF366+z4rNCw+oZ/Ty3RTb"
+    "tltpeUGdhgaWEyKt6XByNFVo7EU5FUQLoVS8AEphPEOIBiDnR8T/akwI+GrQcWhC35+8ewtFlz/Cf19ZQyqVnYjTbYAuIYJWv4lvj9wOGdQPZntpjN9xDEVk"
+    "gVTj3VA2LYhS2YL+DA1gJUTUemEz3dTSNRJxTlyTpKZQSn+XjWKt1Qn70J5vWQapfBB8KkJTbShi83Qq1Z141W0tzoCGf6XqBpDbtlgMKT+LFC4zKvu9Ggcz"
+    "akBlsPzscVEssCyEUGtDOXrU2Ap/GaVcTpYYOUKYejp87ijUFFA6q0HTV9jKKA1EhMAQYQBqBarGNxxG1RhvGPsAoY2yDA9vzQOwC6wBTHNgvur+U6JAlVEa"
+    "ipiGyYoGYFaklFLLeDPHopviAWFMC+xIP0wopVjTSIQyfMJ4AICjfnSLzfTx46IIgmF7qHSrgB1DA10IYatw2FVusl4PoAmLFMQxEohjaGADIS4UD+a7fPP6"
+    "jd6UJZjkKvLd3AylZAWbGBrgP4gqZIM8BkIa+mIPBngXHg1cq2NneyypBKlTR9gELGd3MamCK0YCVwyNGiF4ReajYh1twDVmhieZb49bgmP7148HEbf51wrT"
+    "GAmmMTTwhKCiZy8H0ZMwyMgpWfdDqXhBQ4YGwBActuCPl35/3HbJrsCRkYAjQwNVCAGHEToGnlU/HvFGDdEuCtcYCa4xNOCCIEH4DAnac44KrhgJXDE0aq4h"
+    "cNCvWG4A+fCxDnmGe75+hNLM+QYLMG+RCBCBobCBxT23HajYCyzplA0QaGJotH+FmMHIuACejdsRMTCFJoykD21o4PggZpCMaJzMKo7alyKpJWKc1tslvIyW"
+    "UARcXLKnCf8P0edVwW2VBVb0akJwkknkIJP5RIiY9ZY8IUB9tE5CGREBI4ZGxTD4Q+ngxhPlEw9pAzbgDwPoBNl6VtIUWlBvHp+122LJ/efVHrjxMBc7R3cb"
+    "5iGtZzosoMIkRoJJDA14HwQosgHCFwh8Y8zOqfySN4eaYbk3vnuM/+UpnvBa/xhLYGWABI8YGmA9CGPkLyXwVqHEKxkbrLGMwEYYElTkUrsVgf93zUVZKOqB"
+    "C/E5o1crBBNmzzo5+IFVj1vtCHQJpwyQABBt4QYo8Wcc6+Pj4xnHWkEQI4Ig4soa+j8ZAO14hvAetThKdGU6BAAYGiA6iA50A8K8+1tFK7FNmkd6Q/9r4LF4"
+    "OD6gjgtcJWHXeVX4vkjwfaHRFBbiBe5rripgx8D+LcatqrI00s82NBCAEFVIBoe6uO5lvr1bnTYIqmRbACNTgVXcGAerdoU4TuiPO8VWtkWAi6GBDoSHbjpK"
+    "7If5F9r8ikwWci4rJrCujgKuKxHPcviR1dt581BmRlCOoYEqhGBG9jXmIT5tgRDmxs405kibd94UlWES4GRooBIhZpI/94StoMHWQc/vPIGV9REYZWhgGCF0"
+    "MWvv6oWc/HY6RCBgx1sIV1AdT7VH5Z1H4DE9RDEl0al5lDESvGVotMyFiEbQ04HMRkdtgOq8YEBTfRaYwxGoN3SMxyfxCuPu8KJCVuI504OpKXVMIlZAzFj6"
+    "/oYG4hHCIeFZk6i8FGizoduVfN1ZBWpW8tQyevhCfCU6e1ZXmyNU0KF3/7qeXPi59Cm/4gRDNUExyAZMFAI48VkTbOsl0rjQHLKBTMZue1e/QatO6SMlvdhs"
+    "A1cKwRw3oHefYH2fWiv3qHCvTP73PQBjhXqNBfUaGphTiN8kY6Q7rDbI3ztCDqfkcJwJCy1d2AC+XJVbhN415S18q5t6lgMKq6dLyvSzwSo3cLO+XRFNnM9S"
+    "4bGGJ4fqOdS1u4mSOxG5DaOTNQAzdbm3q88ismqvIBbkJaZBaPBvgaC386CmaipiP3NrKg3szeAtCOPpPVp37/i+1BZkSm4xowaQFQItsxfZgvOmMWwLcjUV"
+    "sbIGehUCBUMIinb365t1Lem6mENCpZanwD4EHHJBx35Z0VQa0ilsbSzY2tDoTgEv6frr4wdsHfS3d1POl9STJJeTzvafzS5ePpZO5ITUzwCPmufghfShHeeP"
+    "FbI2lkbIoYFNhXf2ABjK/NHH2lSfJ452UTuXqrUTtffGrKq3KLcdS9EmurJ+gU9iGfYj74SvXHYOfckzkyY6tSwXUXuD0YQTfRQ8gfoxNexAAvmLzxCrhp4D"
+    "28XmuMSWEZy/W+NGPtDvvRIeHs74opewpwQw1DHv9m1zV1YBUalYc2LVT+UN+AamWcGjhCPyeb4dw74SKwxqLBjU0Eos58mIuHVpBn3GhDUl+0Uc8r/dQGMN"
+    "2hcE4WFnkFMxzYRQrCCbsUA2IyPJGc+C9Bksob6FgSblBQ2xg+hKGdJAXhUoMcT3BjlMB0yGbennrGKCGSpNbGlE3VOghe9DydmEnVH6yKZjBQ+NBR4aGbnT"
+    "eMbxpw5vRTHj9Pm2F/DEeqXyL7h3mPVsObMKMhqHAuI3yG/j2QD0QbmCoF42olOKFbdCMw6vAofGCA7FXhDOWp4B9fwqmi961x+Bm8dbTeTB2SzgAitrn5ae"
+    "dK2VPzBWqNEYUaOtkmbR8Oqi1ReoWoXRpQ77cUd7VjU/ae0EGSvoaIzQ0VZxBtT5l+IcqWUFvnHgUiyojyFoxgVAgObbw+kSaXGU2kP4aJs4wcwNF6duQH2t"
+    "ujTWuIEogQUPixV8NEb4aKsoA0r7fRbU789+B49jVABgYernp6UmKlZo0jhMxRbmhjQDCv2ZPY7qFZSH9Hb3D7KSZTYPm86pmg/xSA5riec3au0kVVH+tYcH"
+    "wlwPK+Kk89fXbwQza9PLssZI19QqyskVEGtkAEjjIB7AIbWc/gsc2O1c9QrrRXHGCsIaC4TV6pkQB0lHtIqpAkG3fFR8gSd1QDVuvIcVOuHr4qFoJaCGz1ts"
+    "dpRKwjIhRUdNUbvNRvshbNPEEheTOV8Rv0N97PexQtHGgqKNAutC5ENpovi7157aTqxOPZziHWIKlBL5omhg2T/rsijYbSyw28jAvoIhHUFs3aC5G1ILECsQ"
+    "bkx9diFSYxCzgLVsqDMIJDSEAQO0WU4/w0KRcVJ0OnZnlUtcp0tgaQEXF2/rFkv2N/5woJqx5FXGKZIKLQMwDia2ofPA610vPj4RKYwXp+Aiv/lpVabUPHZS"
+    "AsUKnhsLPDcyMLFgRIfQXNMRB3qoOW4X5UfLrnZMWk+OGRLtzzfT3e3Ua4eLtzugKBV6R1xbStxS4BiU4pQ+hRhWwcwf98wOCvd5ThrP6H4lbLF83+0zo0yg"
+    "YIEjA4IL1jobDxTAe/f+zdUEQZQ76I1sr7yyfAgCph4x1qlN6/ruZJ9l/qj7hRyqfqV+hdo9dJ370LZaNmUHsdkutDMODW5asBRBX21wi3SVNiavflceHn59"
+    "w2rSe3dOxO5YwFH1M8VcD0MKDwch4YQTvlp/ooKDUg9fymORmbQq9cwkSqDnEXgnaX2FUOzRzspMIly6dWFOcBRnb5tnYuvaLmU6BRcdGdAJsCfRiL5IJXhC"
+    "KsmY2HK1BbK93Za2Digi1qgnu/kpYwVSjmOp5rV8i6gbhfAZFBnVBfoLP1/OHw9lELC/AUGs8MixNLONDCQw7OwwdCC0T4NiVKy2gBBMe9vVWCGQY0EgRwbM"
+    "F/aus9Ki5GipuEIHNCQ7oWyJFeo4FtRxZOB+oXItHCLOdxWl4MAeaYZISh0LFDkyEL5wfKJniDRUGKWZBW4cGZBJOELxucLUmmJ1NRIxpFO6WcDIkQHwhYPm"
+    "zjxMQ5dJ6UJBGkdGH1Y4Ysk5guheK86NWyKlDwWInITWEg1AMFSGCp6QTL3HruH8MNd2C93mByi3BvEpYFF7QNRJ/A0NoXDLseCWIwO3DEuZDUUSoMt0J4lQ"
+    "75FJUGC3lygtUlXD85D6p9heigIxxwRiJioHQ7ABEAdm/JZFooqGNbVmR27v5Tm037ECN8cIbiYfylIbA1pwVBstAZ0JtaiA7kRP0IpSaK19T6CL19c//fbq"
+    "BfdfWQjBPEcG5hm2YAg+E3p8rLj30u728JmbLUHvhC03rKdQKZOaL7EvPIcL6LrdrHBT+nKpChgdIzCa+E9SU1jXmy/HCpJH6euA9n1etBCpxwrsHEuD2sho"
+    "BQsHIRpDXH79Pf8Q2u7cEdUqP0GtTVJ2QUDOkQFyhg0c8eB9vfwEKYoVNaWFhAUerrcriRQAfr5yti5ev3v7/atB7rtCQceCgo4MFDRs3oD4Hhz+NYTTnhgr"
+    "RTKj8oDA2qpJVQ46un7sJbuJLjr4S+vbJ92Oab7EDCdED4kenvTBfAv9KzZrSujr6JUEWuC9XjL0e3QCP/YwQsNMEdZyKEMl7XIBdWQsR3enDU6diPAMLpRk"
+    "CsacSHO197+OFQI7duKjW4rUdSOBKNdL4/J/l99SC7iGZ9HiVLQGuOqB61PhFTY7TsQ8GQ12YXX7rQA/Lig6SjRe6mlWxpxkjz1rwsW762tIkVwQsrWs88cJ"
+    "UoU/xlwoFk9OC34o/z6WCYFGAeXMyUNaMLr3vFmcRNqRFsIfKY13ugLKDgr0OzKg37A6dUtzXTbq/O64VV07j8WqrFrEfnMepIwH31o16aNAPPx87MBZgvR5"
+    "h8TKNkrL4cho6ws/6zcp1ehqaAlQw6WsQa4fEaYACcdT4LUhozJ7AgKPDBA4/Cx6URn3K3y1DZJQ2TpBiEcGQhx+1qbzRwtX3B8PUJGyHSSesomCJo8MNDn8"
+    "bHAzD/52mSe+093nSoBUg4PwVC5lKgVcHhngcvhZf1qHRUF3Rl+aJdzsw+oDQzgu6Q7JP8jc3OpvmG0BTmVWVlM6DUdGQ1/4Wfqsw7ipevZSxT4asctaVgH+"
+    "WcL1GL7kE7WoJUV5ceqcoqrVUxNdgqeuNhSxQrbH0rY4Mjr+ws+G0PLD+i6akxRW+mbcDbMMPm3Fas9XtIhpr1Q7lUgJE1azCIBiybgCHVNUplaaGkdGA+E4"
+    "baBu3t/7qbRWdJzi6dvFUDj6WPoYR1ZqMx3QbuO/6zxhs+nO46SQ+rF0QY6MvsJxOgAxMkZJErx2iIZUGP1YGh9HVrlEOgAXMkbA43AJlRGUbsaR0RUYIOLp"
+    "aNeCpQhr9RQv5mEohH8sCP/IQPhDaGBw0IIGFpByWcHAR5PbuUISn1uEHcrL2meLFAdAjBwAyIBm8LBBoic/0xbBw22L2Xsogqu+pLt4ScwJ/F/8F949/PrD"
+    "zdMHeBxB0c2H+WGgfVJcArFwCUQGlwDQu81e9CTDK26xGXSQlQEV6oDIoA6A1Q9eWsC71SABle0TwoDIIAyIszh8YQHBJg4SUFku4QSIDE6AOBvQqMM+qot7"
+    "MAxwTuX/yVWirwcfQ4X9jwX7HxnY/zgb0MmjTUbwfklG9f/+9mzoX0NlVdZJWAKixLr6qXvhDS/uh+y3YhGIhUUgMlgE4ix7WeOEPavAFRskorJOSCVA2tOw"
+    "TtmAjiH2dgP9KcD2LpH1Y739CKj9B8gEXMq3/bbzD4cfUmWahHcgMngHIC6c/Wl9r1sg8kZmiI5ZKssmxASRQUwQ5wO6mYw5PndUvL8cdHyU0RL6gcigH4jz"
+    "AQ1O7OPzEVZ7gBzKNgmrQGSwCsR5/LK2CWAfd/vHQSuljJM0KY6s0oLcvXC8ZvheKuskhAGRQRgQ50n0whGl4rCE3qFDZFS8AHEu1sloBBznafziMgID4HGQ"
+    "H6K6FcfSrTgyyAviPHtZs2SxIRrSKaMk/ASRwU8A3USTF5bOoo005FMWSUgKIoOkAMrf05eVb8Xx6EEyKvsjbASRwUZAfW1fVsbD7UBvXTEPxMI8EBnMAwTS"
+    "e2kRsevdIBmV9RBWgchgFXCzePbSMhYYIh62kMq0CC9AZPACuJl7WdNSFPdTOI5WkMGuw1J8AHHu2WgsQZPwxQUF6FyxvtsOFlWZGqEDiAw6ADdLoxfXQfBZ"
+    "Q+I2TqH9naD9IwPt72bZC5ua+cMHhIFCQOTh8QNlZU/FxV/QsgZKVrE4BobfzfKXtTjAi/sFRPz4OMjDcAqJ7wSJHxlIfLhIycuLySURg8SMlJhigQzIPTD3"
+    "vawFwopM6LgNCd1BUsZKSrFBBvQeqjSyF5cSfPJBIjolotggoxe0C6JzQ3Ogyb9A/RC8J2+rLzfVl1ws43+l9i+KNqjvDHt6OoXYd4jYR0zpzJoTQ88gGd6R"
+    "KF/ogOyHG0hLwIAfuKoeG5dU5CsFJPIxLrqAmlgEqrxQ9NQp1L4T1H5koPaBVjzunk5Px3BdGCKCHeaE/e2QLVOyyZPJQObDg8kNKktYNE+4Z/jHVZ0vBH3N"
+    "1CM1wqrPq9VHoGSBqmTIUGE6S9+SDvlzJb9YOQOOD0QVSV9hSvG4nD4C0BQyVWPwyE5h7p1g7iMDcw80mv2qbDO/Adgd3kATbyw8ltijTEhJH0q4PZxg4Lqk"
+    "5uL1TnKni6ag9k6g9pEBtYcqsH61dph/XHGTDbgZtPmLitKeSzMgWrP15T0TeuFRyeJxs7FWU9kvaVEdGUgkF8b5eFSJLGpDBUMgD2DvEGNCgCUpArlTvi2L"
+    "/JthD1LnQlTA3Cu+Y6GVlZN+15HRvcuFyZDQTcVlIEE/Yib2BQYCckBFINMspeXDgwLveyVWFk/6XEdGww3weocwGpJnKvkdocFpXm110Nv2AQGDMM58wIY0"
+    "5md6xk5RFjhppB0ZDPkuzMKhc7yk0YkT+ABlVUxoffnnm7kyrEKdEBnUCS4cgIxUvZRo5A5G29NTpiyitPCODX58SNH0WMSTGw7H/zPzvOuVxgVCNNlLr7Ix"
+    "M2VPpTt4bNDuu6gBpHyvFtJD+oY2HjCkUFZRCCdig3DCRQN6CbGCV0rdm/mlbec/7TZHIthBIptikjusnlyoHqyd3kH7nBSxhBNiidgglnDRAJjli8+p6sZV"
+    "0j6dO01lm5Gbgnr4GFc0irOvPc30a05TmXlpkp4YTdIdpOeH4Mg666Ivrl+/EgBke6HsDp8BUij7KxTKYjbJ80e9eubqEc1Ex1ooL0H6s8cGfZCLsk6be80z"
+    "em3O/Tsq/D13+qXegU6dOH8qN/OFXvxKohpHSLfhw6m7uMwpKg8nXeBjA/zgonwggQ/164Wi9zm91Xb6QIyYM56Q9vPTWBHPIvFJbkfHcnQshHJEpAd9bL1z"
+    "427Q6WlVfadTDqICGBXxAnsuFKo9ZhunebeAxep4fynyESe962OD7sPF3f28Rk6hVdzGu8KQV3ke0uw+NogDXDygnVf3KkM2e32g5hCt96R3cZUzIYwisYH6"
+    "dXGUjFvcB5QcF0qHneoLSsitDtGUhyFUI7FBNQK9G9Kvsu+U/+Dbzwp3WVokDOO0C67IQZyQg8QGOQjgerJxggOlPZTs4u3aAWMYYHAUme/AYIaiA3FCBxIb"
+    "dCAOSnL7C4uB/htqKDDSBkifzbG4b/jE3I3xowa04PICSUsxRmRlx6NQRDae63Ee2IXCrfw2I+qEnaIDcZFY0MCwoK6BfX5PpVJQyfM0gmbHKcIPJ4QfsUH4"
+    "AamhESA2FmMINs0p4g0XOSEDMI6wG9BZjYwhQdMA3kicHz5cY1jOBdbSFIpjGx65T0C2OUGyzcKSVFmHSKyD0TzRuWTAZRuAtG5FZ4GO6IVoOUXZ4SKxDQbm"
+    "2bluoG6rtIwrAy6SEk8mJFPPEFlZiEgshMHJ61w3eldFiU7WtWyHIc0HnyWushrCshEbLBsu6W6s1iXu849BrCxELBYiNK5X0g0kbgopqMKX3H3FCuJisRdG"
+    "S1qXhAP8xwPk6ouzqCecIgVxQgoSG6QgLonisXIMlUAZAKEHiQ16EJe4ZJQEwidMHApgFMfSKDjFE+KEJyQ2eEIANjvS2/CYeepfN8EuphZmnsDDHdIpQyKU"
+    "IbFBGQLaOR9ElNbNCleRE9WIiNSadwcvFaeIE06R2IqMpEFw3lqWyAnpBTRuPdOwKialr7k6xKhFniUZrfxQOrcCqn2+9HsGKVRl+uNGXwsZb2IWQ3cJUMsG"
+    "I2IcnjKPREam2DsWjOZC6uE9sqcVrHrhl26e6K8aZJEtywY4kpK5gb5GMgQo2rMohEObMjZvHDxmH6j1iBb+JYDLdZwxHD5WosQiisXknPX1MagcOxpoSkIh"
+    "LL93H3Fop8RgD89ZkNnZrI/yX1FyTH54d3U9gXf4NJpSI6H1vIyBf0ZuKmsVe5YrUXIm4okaVZhREA+WE+g9p/T+QzIyT8Bc8XYCT2DZXLBTuCStFjFJvZts"
+    "3MYomD1buAW1Giz6WNhA3RGNXMXQ3DOFRE3Br29iTIHhYS+xvsyZ9tOQJc6yMiZPX8s5jc36GPfS9TFAMdNRH/Of/wdI7cH9/gxX7MP1bz9++Hv0W/zNX/43"
+    "VHUdQLi/lD+sWD1/053ifzzCviGBCpO7wB/QB1x+gwVO8K9ZMPm/ACgYzigAdjt/WG+e4NvF/u7DrXwyfJ8MyTd/+Xdar1mSlPqZvmaazaqGDMSc/vL9e9jP"
+    "2SzIpz/8g76iSinZWXyv+o/vIE6E4AiRulHZCn4DNxNILu/BqcTvz+UKrbBpGFAP3yDftyb7K+A9t1hJ10fsFcHPwHdXmqkZPwSqNeAPGyGEW2KnuK3bTtjG"
+    "4lg8gg7cAem85yC/AR46JswBgeVaVHyUBeOVVcLO71WpTS8qoTHi8bBCZh6/RCykJMb//tPrX6p28jfYTQlaqvvDjBvi1OagvgDzWZFxtWxO3Awn1Ldn/UCZ"
+    "xQO+sHEjuEAOnEvYCFo2NlXCHUv3U7lNgEi9R8Nafiadp8vTZbiUicq3/wsKakizXLXMNFEzTfYJRsAia6JJUE40aJ0onbLyyMnGlqnUv1/94nmtiWGksM4t"
+    "bfNufwfzZnaoKXThWKPnz59bOWUM8wGC2LKLA5ReYUZKEK/1ds0iTdemZ2opso6lSONyKfLuPS8VmV8LDAVgdQ6e1yHI/s/U0unpkRSewJsoVLxvzamj9Lma"
+    "Sd41E+dnchqSe/GZwN2+WHIFHqgnuJ+vqrzJkFmVUEn6umtWSTmr4CvPisOknr2azaYn1IQZS0+64VMM1BSDrimm5RTDsiriK81PLIBYXJ7LZamQ1G9UNmGi"
+    "M2Qd0w3VdMOu6WbldKM/YEeBpAucibYpX9Zmx5U9QhiApq3M6EgqRTFYy7dqOrxjdZQRgidk++rk5eqEPee9lVuZbqevJcQlU6kBXVIoL+auokKUNlWSp12S"
+    "e+sZJD2Sa1dab+3py7xJKM+EYmpOHXIrC5B1WAB4JZQrHr2U3ETBcyIzJ7eoeHrIDHKlI/MOHRlEpTkPXfcMfGsR5AdjLsQj+mbIwgrRbK/sPLM9Y+BLNjm2"
+    "0XAb8PF9pFZGBfUSoF7hh4Iox/x7Y75f3K9xtSRT3uKy5Epr5B1aI8jDco49dpp7xsO1p+HKjVL6oo9lXb32PD2o6lPRkUmhP93MYcXu6XEDn1p+aEn9Dh+1"
+    "rzxh6ka0ZBeqOgqLjyC/XqZILVPUtUyRX6ao3QkoH40su6SOEcAHgSBSfTew8xA7QFKhnc1UL+8MeBPsuGYZ/JohFPZdZ0G9onL/ikqMWcLrrJxl3vWKAlme"
+    "VP+khwdAswj2vHqqPMGv3c6PmwMdd+bg6/8bXCh+YF+sv119e8ljwV9fcgD5UPulV13TVqYh7zANUKrvZx2f7O3pI4lXgP3sUnB+9fmWxrqIG55bGNlaU5cw"
+    "0EvIvFnRSlEzb/wA/0HcvbOYlBEH5pq/g+IapJr0WuCKH5K+R6Y8aK69fvmZDh1zeF5dITHhGzD3d5hZe11AOwMS4if4zMnFm9c/vbqc/F2x8tLvwGHlh/3F"
+    "318XrwQuIZ1TZU5dS68eTHnHgymM/NIHUY+NQI+B61E5BUvt2PCBKA5lw6O43eF5gwv0Fx+6RnY2DCv9l1D1e8476qLh65huYF275qVsX551zav0rqmAppzX"
+    "u2YZVFk73xDfz91bicv6t21HpcCTBs/nu+0O23bUWxNQpaxE8YUdXABHWOHPL0NkTEbv2wodXPrXND2dAVg5P1BfDPKKsN/MfH/octtz9d4CfCUmNCt4pVo7"
+    "IKEu/dh4pKeGzpnp1NLBsfwzOtkP1XXBydUpZkvCpZNPbZ1rOqs8jBRxmhQasSdbPS7rB+W2riMrlWHOAjQGFKIcrFNSxQkxSbqZUjtPKkyEVTHddDG5zy4K"
+    "7VifQK1PsM+cyxIrrAdMROU9yroM0gos7+6pHsjzIba2njAUi/HWFRebCGI/bpHrp8fY6tift9SX3nQXEKF7LDyHjHJeMfoHuaH5Fp2ldi2TziK1OhGvjjNX"
+    "p4yxRD0vA44AwbD08CyXaXdid9Zb8e52tWf6AaptjnfsfElb6dWX0l2TJjjtYaN0FqspxTylpGdK4ZAprXpnVDqsZYjNmpRyPgfMJlWzSXk2ac9sTh4QcDwh"
+    "Ha5mdeGrpW9W95i0OahfQkrs1f6VdsQJ9ObnpjRYbwwvnWVK/IzFz3rET7o3o2zJ51cfmyDtBXNHMc0DPog25VtZCVxux66iaNZP1eo3+YIVE+4ksNvWgu0S"
+    "Vem4V4HSOgDjy9PAmdY7qt5E8aDAERYzs0LFMwcXHC2TIGvIMFlqFlUk6QhkjmYr2qZ1QNlQVkyIx1fcd69jhwOlQYKOZ01czXSWnBEz8gEQLjaVH8Cdw4ms"
+    "lpflscCvQQ0jZTotSbtlCJSiADxdh+SllzBLnys5aHUwILK8PtVAvkR54iTvUk8Z1F/u6swiKLq03m3RKygyKk8kfd0+W3UT49lInwgex4/04iYeTlYXxAnZ"
+    "fMiLd69jcdCIogphNc8Zyhwq+cNh8gcvLf+7q09JlUehhgBsxBHZeTzgdYKtXu3JYm2p3YEk9rpmFqmZRcNmFo6cWak0sT4bjRP3kabMjJ+cP4CsWTjUgvoG"
+    "eNrgUYh106h/JKAsj0OfjZTv3q5XG0bjIZJB20spPqHKXRz1dzyvIOlvWKgKVucK22D/wHoMf35x/O3qh9aUYAJrUVaE4td7cPCDmeXXpeWTOwjGnmdx9czs"
+    "Fy7QHovRsA5TEkJtShWfBBBKW0nZCYaUdjf/WtWQgtYUMzXFTIIplvEH6+LnGI6+s2X1weM9kNhwUTr6sbs7+UdJalAcb8qYF/5lsdvgt+3l8QgLX5+sWrTo"
+    "iGTX9HM1/Rx32Dkr5wvUxmXUevQOl3kGcxbzDblqh1UzioTMDVwA4YGqvpVHUfskWADf+kCee3ho2iadAs2kV3P0tXT7nFnaIBxslSjoaU2vNDFVqcEJI7n5"
+    "h7XXPuuAy5OSBD7ihW7A2vdhXJ8gq1RVEkCMeo6e2JqXvPZLS4hqFfZJwkKT14+IQPlwTW/XD+E0/vD7L+/+6f99/f4dlZ9EuvyE/2TCvzIJv40n+Cf+32VN"
+    "ynsoBtjSEX9Xj8Wa9SlRb33KnIZtVqYEUITt1QB9vQdeujSqaqWuw3j6e9CSM5apfF7d+Nc7U1mUb1SFg8EgFp4JcBs3h/l2hbUg0m6Z+v3Czp7gCFCiXEmX"
+    "d0gXDpUObhIeCPnetMD6Ny9I5aEbopT4IfoaQyGQ0JpZskRDZWmUzj51lstKgUOzxbxRn4UCBkpYeCEkQaZ4hpWsiRsoK5U1ijryzBMNpEzDLcShQyVGiNuX"
+    "KQo6JUY6dMm8D9x8iGhXWClOCuYBeIFCfWWc1AdJKYt7WcN/1luGdzYmwjlFan4Rzi+fWUei2Xlxezq9S/9annMc82a+weD2Xvo5fHkqf6/WPkLPWyWwKL7G"
+    "PWshT691YD2J39Sq0m1KKh1MMRqfR2ocgXid4F9cn1itVUxrpXCDaq2SMddnXh7GsnyqDJjUjbF/2MKDVYkv2OlS7/56Cg1uh1efYIGHg4BxEZxaEEcLEpmH"
+    "JxuwIFX2mJaG4g83vhxqjRndm5PC7K6DnSjZEpbN0h8NcuT393wia0bXR6tadvFm5XXeatmb4N+XifMO2VMle0qyq7Y+lexhYMpO3FnSGJnVSf8EkFwMF/Wx"
+    "l9DFR3UMsZUhRkRXCP/LAkvuujL5/svjnB+D3LGnqrNDnC/gZ1af1qvPGLgAB4wCGD7vQRE64pWC2T1RuGf1ZV1wT3TRMLTsJxP3i18aKD0PZbIjMtm5aXrC"
+    "eOg9R4XkzTaeWx1JQ11/vyuIm6F671uuRKzsN6C72uVyQ+WiS+afsi0lEVXtBPEzeT++PAa6PSQKpuw2A7uQYdCSMhmzetQrUlsRa32UrY7DjvVJZ/UERpuj"
+    "BWlfdK4E7kDgaAG+QdYbcg4r8XHox2WKarlbHEtvF0z1HN1fagJ6CX/H/9I7LbzwR6wEnW/MjVdGOo7aJxbNZmN8IQg/sA19AHHgKqM/exBwddkgk04FF6iC"
+    "VaGDQuR9lK4xe4SikMpSxnGHwINdcq5Z4HC1CIvlYFuu0dlWzWyRV5AwP4U09+MioGWrqMqGxa5D1GjU2v4DvvkWbS09G5eT12wPMHIDP3r7+u+vuvuVozTK"
+    "ghFoDLAoikVaiTb4Jpn1dHNf+oBtSFVJpBTJW+dR2SdsQh0A2V5qeUJxw2s8kUraJxTezIvjV6GPD9ACWHKhwH26odg1lxeJJtqWqXTVExTTfQdpa9xwJyof"
+    "CDNnfnxrksqacXQJJmmdjLgGEDqdogri+nlRDh+emTf7+b6sgW+0U+10heiZdeoKXTWmoAwZdsKmKcTWFAZbjDLYhVtimC32NeQHxmcouyfbRfAiY/2dsnbU"
+    "FBuPv/X0igcf//X2E4xGNd3+wcwQJzj7kLGkApbTObHFRrTq8VAdP/8Bqp+HNQllDamBNkzCtIYNrpE3u91HPLtgZwi4uSzTHrYbR+eHXktVpbOXcMGfdalf"
+    "wf6xAAr/wMoUXxyokTYcPMI/8VAEmDcFGajUeL++o+nCvbPFOF1Aa12UqcbW3bQulqvogrHvaipL4pm/ewvbRq98Si7zq4qyguJS3B0RELQs0883++OB0oVV"
+    "zlkLrcwwteluFToc5mDYIh9JDc7x8i/uq65IcO0WBzp4BypK3VWqAJQ5vqSJ7gB5UeBvemai7LND+xwEoaW/nRthWW6OkMkgIsOyPoyTP8X81teIrW/tGjD6"
+    "m6KqBPP/RgQdFoIV9A1DxTllvrktOLiblpZ2+YipQIac7SN3aas3o4aI5l7j7WSHhp17ZdNdQgufWCa9wcH/j/megiJ4v5gAy9eN4Z19xNwgZzpJBVTvJ356"
+    "8s8o0EQ00Y3um6ZGwRKaA5LBXU6E6FPeZhLHLg00Rfqtnu04Q+UnuLRjtnU34e3q5sgRkTnnRBd1MjTy+chNpfK6Vc/Tts/PcsrQU4NwvNbWbUhGWMkDZQa3"
+    "UqCDhV5oPSiu1wh/akmUvXb48AzC1Hr3J4ODjVVeU9K1Cr/LpnoLX3EVZwm9s1IvIFGiDHIyI+lM7ZdkZ7ujGnNITd1JWKlXIN++AZLbtfkhbZudKIOcUFhZ"
+    "d2VVk6iri18gH6McrtJtlYpXFEB5opXXJnKezt9b4CkwGK0+IZq9FuJsgBKkOApXAcbBDLzpxhr6MVGGNglpvrl1ttPga8UshVi9CvOe0qpv5nusyxcrvaPp"
+    "PFBXwpXEcXkwS+22RnZO41OJst9JxGthpWLScExkAhLEK3GOfNE2TAEJClfqYaWmj/EWqg7bVdSLvdTnKLIy2kncIX50/v2jaBguOwXFkRBOZSSLym+Ew7qH"
+    "i7U/luCXhipLlF1O8FkdxLF1z1I32r+rwb1UlRcGBnga4D1jlQQlaaGQAhONYLTfY7Xtxe/v37xChfIjPCy3n9fgYf28gr/nH/7483skTMXvzrmuHTe3lqgB"
+    "eqH59ggnVqwnNgCAZdltO5JIibKD2FucEm/W1mXhiK1rxJyZ8RnuFq0CEpmgbm9hMtHCKfOXYPo0SCJLQ2TPf6FUOZ1BrxR5hSCfIkSecDCJT8F37tc36MnT"
+    "h0kKVKI+tBjIQVVmkfhjMCreahWU4U3y9jXIZ8MNL0HPMGy4+kLVxgN5NriuW2VNiYQd8tGHeilAd/Y0VbYau4/jy998d+bR8MczR0FPLVexuz18xvviKQJQ"
+    "eUhmSesXvGLM7Sj+o5zTra/XO7A1k6jkxerbOwAdvXv9958vJ2/e/wpn4+37nz2+BioTihJy1PA7U2Xk047ccR433mm+m6f3MKGdc5dziepfaLYosEBFQVuO"
+    "VAlTBXRXRJ0vtRx+0/z3tczKOKVRh8xJ79uy3I+S+3gC+b3lDmoFjo94FpERnosvWhz3VJkaJPugTI4pzRBP9P7AXSYlpnWxxu7eKyjqPLzyl+V2g/eBbzoR"
+    "p+2L+zUnvRXlXKW9ukpXwPBK4Ur4WzqkcAUt9VllK/j5Z5etZOqKZnY2J/xDskwNjzFTHmMWtss1Nnb/wnH7TB3RLO4Qs+5g/F54Fhk/Gtxxelvv0Im4n29u"
+    "if+Ffk05SZj4qDCFPsVT8obdI/y+HrXudVD1ZFRYgPvkwtsqt2aTja0S+u2HNxNgYJ4p3izM41QZaXzATyQuqvJ6WjrlvmT0jIcSXEu4+pvpV3oAqdYvNkc5"
+    "4YNpUVcMZYPfu/rbu8k1RGOL3b5sD9WVbak/B09+s6BgOfqO0IjQLz9Kpiep3KAsY5xYYM3y/2eR2ky5RlluhgppWdxgNTU/3vHdWU1912xBkzI7H4rGgUME"
+    "l0A19Mo4k7nSnjkFI4LI2i035MKU1/mUoxdLvKukBzIBrHtqQooyH4XWzljRXCnYPDSjYqERA+xYUYkBYoBAYN5GFgP/6BHMwSUjJNRcNxRVANScsL9LNSNW"
+    "uMrfqJD5LQaGrFkpFZYndhSNp5V85ShartRVnppRtHBcnOolo2i50jN5ZgagQq7L//9EACqaVRc14j6pQdh8+9KEs2BU1QoDNHyJYGXSQBWDt3jkp8XbX9+S"
+    "LYED83b3tuIOxO+9qVlByc/TKxOA+BXbWt1MRLNATScwX4qh8Vq2Z1Pq+1ZDUEigSFVDcnoIeA6/e//Tda1ABi08MdwtOx+H0SxSc4g65pD/aV78XB4vjAee"
+    "9pGwwvQZPfON1XxjMe3WneO3VYUxbK8L4vADUcx4tGXFnlIpA0JAVQVUwjn4WFFF6KTKd6TWuAarUV1FlJDuwy8/vvvln/K2CX4La5yQbkI/Pe8hgx9WPmSi"
+    "GXzI48lDZgvexJfmOybNovIdQ19DqCGFJ2N5wX/58Zd/Tl9fXRkF+Cxva8E96NiKAKGiHG/EJEuUhPwhcW7i67ssLOGF9S/7WtlShSuJSiYz+hrOiMuzJDRn"
+    "oYMGag5ETQU3Mvg2PMGYViEfqs1sxnz4StdSGx0nGiUMlbShSBtZ0ganbhnL7BFYfmHsgHAZ4ZCYRk02LVCkBEIe5BTqagNTIPcyApEBEmL/drFiJVYs62Se"
+    "zUaJstpX71zh6bwG4McSe/T9jP9PzhNw0k5+gaZNUor+Bu8+SP9XcJjgOEp1KsaMyT7XHyodnjcK7JTwjoVPE0v4RohACe9LGE+JaZFLt4Rx4U/J9+6EC6Ac"
+    "iZIp4X2uehDVZHJtMvHDpcSXd5FYcACDa9mBOeeCOoEtwQtaHqFSkvTvjvjGHoldqur6wL9P0GGKLElMvzFPCvJztEE6JXbMPFUzT1nN2Se80cSvthsV0yzT"
+    "kYsZg3px75qIRbDOQ6YkyGTtzfMQzzrOQ8UXf1rkXqtb72zhgDLkSp5cViS25HGtiv/kfpu2lfXjqfU0jOZJqAiEy5WFymeiBcyFaxSJKEErGCg0EgR1AG4z"
+    "wO0O6Dc3EDeKBBfvmadUqK+m9ipRKmV9cm99UkvCRm6yayk5UVu5uSsEE3vuT2Gc+u0nJpRS/nMzICRIAv+X304uILADaqP2yaAYD4CH8yRYk3//9c311X9i"
+    "OlioMwBLsF81ahy/fXV6yHNl2fKQD3nV16G2EtHpSsgTls8LOPlTpqeo79Clb3/LTuXJiS/97R2IXEAUiimauyNIKK6ygUBgx5toip616kYpR3wq7wFphJu1"
+    "FJC3nnBl54hWDlYtsq5iMIvahq55sj6TTVyAlcKtqP/6+AXrVIAGjaCh4HJl8HInnmRmzqJVxZZZ4kaZlNAQ+YL+Spw6vIH2fCFPWn78YjILow6ou+ebEy5W"
+    "JgM4bpbUeOsLAOLXPq+1pMSzpqfSk1WWNCdLCpnH3JpsPLMdTmB4mhotwWv8Wr11BTi6smx5yocntpzJoF09loenukJGObO1DMqo5WLUYks3B0k0TPNx5QJx"
+    "FU4VV+H05mlaERoKebkUqHw+tchKK5TpNDg+4MjZR1fZQmBUY19tZk4jHqzApdwF3/q1JxAETXVD9e2OqlxXRAu4nQQOHx6IVe98Q8SzyirGM7GKaWCK3O7K"
+    "cRDmCs451UW+82WFf4c0bxlbubh6B3AHiPXKk8dYwHgWKGkCPgfOmdLkgxcQriOu34KbLKpFw6zD/PZAQQr7OamS1W1JW5Q0VFKLtXKmxsqGbzuOY1IPsHv0"
+    "xdQn8SxSooj1SU0TkLd6hxxYowvBJrTWcEP7CHMVLkO9CbbWtorxLFZyiWlKbLniXq9VjMoA/tXm6jglhRMpUlOKZJSDhY1pqiWab+5wVe4f/ogyD5xKoqYl"
+    "zzFT7YTJOL9xgIt3gS7eOd4j/Nl4xzCepWqq8v5ysTnVZKSLTHvokSHLZisweo+Jc9Cxhz0blSnpxcyZb/lo9ryADfHRcXy2dGS94upSZLmSLxf5clO+1tUt"
+    "s2Svr95hX2usciR229J20RuzRg5d/UzVDEkUAFyoU5Kdpck0Y9z4QJm3YCb+lXVeojDscyYvJRDBpUf+WtNssEoZ6D4x2Is/g0qVY6GbZ/ljBM+GygllZeY9"
+    "pY+rbY+pDpRxDAI5++bpiTrc+0+7j6v6qBYVsk1BIyipRXWnG6/eessttgEYtf7ru1/efsinX0oqmVonI/wpNMf9ci5rTNwbtcaeWydBayAEKK0Sfg0rCiG0"
+    "qiEfijXN/0kvjUZDvkkpMjwIH4hRfv6w6mWPUcFsTBCytr/FZLHPoWiHk8pJG5/dmlPEGTg1G8ezqbLhejanKeVyPuao7TNi1r0qVcysaRN0GzYra3G65E+U"
+    "/InIH1nyR8+U/7A71Lpbe+7AVe2PsKBYZkaRfCAlpU0Dn7BrFqmaBVooIA+oEs96FnHXLJhE2KCvH5YkKTOip43atKyZkjUjWbOqrEPLehquh73FmlskpsMb"
+    "+wleuBRT9YU6J5zNzcnVut+ehP8IylZ/0n6lzkM491ytQy7r4Kx1SFrWgR4KL7oGL9aDCOZU1gHT1zQ/1RBYzy9tmd/Cs9W/6BwFCqF3E+NMCy5X4mi9MNGU"
+    "Vnippt4x40DNGEOpCeB8LM0etGr2jjt4MhF+Lb395bpZ1IY/4y6kkDfDn5c5/5Lor+TO5SRFlZggdkC4XXPvbxh3Qvyl9k+v0VTWIv3S9EcT3H3S73VkWSFe"
+    "7QEth6iS0my4xFTOVqANoXsrxk3j41yy5sI2xD5W5x/vVwA6IZkUqyA5L9zbHXyy/fHRyy3Fw/44rbrOTqjOTsjawFm3JejX4Cpe3Igki1eOpmeKFY/4Pfyt"
+    "i//n+m+vwJ9dKxwqrjQ+ymGLr79/Q7/2ESMuxG+jTRbttpR3Ayj0CX4GXqcU5HcYrbLsnL6GKUO0vXqe6ym73imXnQj8lWWwpsdhoPC1+f4N51uiNNHCQkgT"
+    "352X6q/gl6Z6LRE8hreGf9PXSZzQ+OB0lFeUOtlNyx4b9FTcwxwOIuO4qqjmfPL++t2PJAnRoFAdM4FtmqvhJ1YRL9dptX1BAm4c1CCfeiE+7miY71Q5TNhc"
+    "NXCJqn7WU2t0v4YM3xr8mmoS/fJX6hcVB/Gk0Rnd1doiwG5hDZrla6TKL0oR/QRFmaHlnYan6BovZ8GClp0XSmFblHTZe30+Oa2as2RU/lAq/pB5DQzKrXNl"
+    "5NqF0ZIqjyXNxVe2PJbGs/bX7ekeX9KWsg8MRQ7Y0EdVdJVdBXycg/6B9cXcs8G/4Zme5bffitIzKP+SjkQ54TJAUBbP6j8qR6idI0NlZcqnoYIjXIHUWoGo"
+    "dwWkvpfmjma05tNcSkvEUm79HKPaAb49vWvmWYEv6xM9eaeY1S6kQuDWse9FERSp8kb+po1+GupFUm4Q1jPRIlluUKN25M+ySOXvnLtIECjuXSNl7rOQ1yg2"
+    "FZNrcxUbV7viJOpasgqX5ePGUrWiYy//oyhDAky/Be4ZxB0nF69/fdUss0X5lR2nAiyci2URGrRrv27ruqp0J2rtMQk9RD3oy5d9HbJX2/SyJhUBufO9J5ms"
+    "/Q7Wdcr3KSCCdXHoD3fdexWzwWIuNHrOerOGaY9n/wv4UlG5C3Q+fd1geRxx1zpruVEK5WFghRaZYfMAZQMW/VJC4qWvU5w6jjc7MS60aKfeo6+57fC15Lp4"
+    "N7ImCLuZ07mkO3t2WnpNNNyW5Q7sAw4i3ugIZzRTbg1Vl0EEJTNt2ymZCygPwRdWDotcq+b2L7fwDFhMYV3u6EBTVvfUdSAvrUaZ6n02T+JJr7eFkE9SVeIN"
+    "6rjF7nFdYcVKV/H0Glg6STlLGQeRssw6UgbX34stQcMz8TSAmC79w9dDOWZU9AZ6rSo41OtRd8yuKtQoUrYzV6hH79UmP9Zz83VD+ESYaoyFmh8hWIWaeKt/"
+    "gWgkKQFSo6+1ni+ZcvQyCU2ZlyEKe9QdpbaofxyDr73H9dtv4LmikvnE/YHm4gqCFvjb9/83/nhVpZmwyoAmgTUGeNKW86dC2JYhSUYUrJhM32K9/OpjW+8f"
+    "mEyu/DcsxyOtaW5pfI7WbH9tn+rLy/I5uW34LWX7j4b2ujzVE/iHyw6tlitXDIv72ufr/szzbSiF3lkr5woL+TAOZ776DPbKIZG4slCUW0yWjVHgZQIPXN9p"
+    "0M9PuiFsWPY6qYl3pyV+9fu3199O7vBObDWPfr3kLlTVfiFV+5HDZUUXotPIqp3gYZ+x79XYJGxBFrWD7DfvGRrfMphHq8Aap27H6Q8G5pdy5XlheSHtpeVc"
+    "NuDJr8ft5B6jkYV0pm/3L1t3RHljuWTBTP8wyq1YN/k6w7eCFvmpP23HThKttvTGLokyOq+PcoWoPBDjcokxmUatt/3Mp+btCFWvSYa4z6qPLffwpt8qpfU4"
+    "0l3tU9sdQn9ImQ2j7FSLn9dlEJTPQwWIuHHmXIM/4VyxXdlT1W28c1OVSc8ldmNGJOPoLJ1YFan7Z8x35TuaGpfLI93Cm4SqIDCkgkD0vnPrljcQ8N+DOE/w"
+    "pqqSOuJJ8LLutm3BRcJseBqsxckC81tmfjBXvb4v3qNZ7h6Iybyk3VpLhS6L1r41qv4w5PpDfFyak88GnsGOBzI9NnmJ/Hx8w0kiCfbM+1WRDCHmiy75QyW/"
+    "xDJMJyPOhzsZwGlOHBKIHqeUXFuIGuu55Pp0dAMGQ3u3o7JCOCxlZbYUDkBBBOyeyTiNU4rU9CLZHivm52bnZfWqyA2d1zecVJ9ec1ZOik4QvepLYsCNeHf9"
+    "5jQSowoeQy54RFGtyJtBbYtrWBKS9Bggrl0DZk7h1lBkL2XjVF56CcydNibltYfdmDabn1tb4NS8XNe8wufPa6vnYBIL+uywT491SZ4oyZMuyU/V7vl3gARD"
+    "Aqky8cjJUt9lYbtaLeVySKCk4+lpdlvA6aRqaqlMzTKdBj3HAh9tzeuhaMetFAV/QzG1EJSwnv1mB27zZO1EpsTNusR154hbi1h4ah5VsMUnpjW3omoGQ64Z"
+    "xPNivVlc+vJGgOIlFGrB3/IaR2qUrJJgwwoEyooF/qlpucBuWEDyzS+vf/6+LDmoSKZKw83CSe69KBSvBHdzL+MCxfoL/GurajUt8ZURC7wRs7JwbpgR025I"
+    "xde55dYdZfeLGpek5At4ctx+5n8B9Im9CXEvaBsR/7f0kf4tv7C8n9s2PWXEAm/ELPcvmbW7f6bq4QrPo/SyUhnnMqVYWMddWapAnnWBdRuToF2elreRmCfK"
+    "jbKK8PUL9XOB+/MESQJLPGVwAtehLAyinMeO8N8ARSKsE76Ul8tKyrUsudc7wndxoIxO0GV0kuhZ5rLy+eckNlbS+O6WVPVanut6V3AJ/aPu7u2zjlNQhiYQ"
+    "QxNbDhiDhXw3jEHuF9WKz+VpVoEiyp4YquQeZscSq/Zt9xRMJheBOVABVQAujxgnwVXQWbik90DtG5yCFKdjWadOq0SplUdRWBdpHJhhq/5Dn0dqSNl5UpRR"
+    "DMQompGkBrDhXbN321ZAjxRx8BAMKaPBOmgJj7GuqorGiv9R0cHLFalOnG5kyvRQW1CCGwyvyYaVNVg+gCa3rVHnTO3SkdIbRsQWXv7JBqwwC99uRkrA8IOo"
+    "7SE7TMBo6z+6pvwED4HJhzk8vWUzez4X90Z/SlmtNuikqoYNiKxEkOVTazlZHORqYzmC71LrTWYwUZ1VjEiVdJSR8IllLgfzqAWCzbeEz+JQ+Q6hVAyYhZPp"
+    "7CxpUbjyLeJrZqZYSiQxMvYcth6wOj3spj4bjado3lbMDH1VleTSEzi1vJ40PO9x6FUxRTYW9+hZXqyWrxSFWisVNoqkzH4YcVwlto5BGg8sM1C7Tq1/EeCI"
+    "8p0ESkqtL6FVcGxUcLysRasy/fJIUan/PUOJ4OpIM4+SQlaaTZi4P5ipci5CQViYAczUnbEp/JZFKiqU0RPJQwdSkP7zenm4V42isDvKFhEupN6qKvoVhFkW"
+    "TCTfaLG840wKUgV1tS1vgxvChJXrEjrZcsuRTftKFWosLsIqhbnWu4o3ETQabP9m2VeuEIfKJQkFZmGmZNJ+fTQ0p0g+xjV8W5Waifx4hFBuCLS8fJYReIvV"
+    "ZCWobCIcsmhw4rjyYv+MGeM4VI5EyEWMqfl8zU6DAWdObXypZRwqqxjmIqW5Me4FpTyr2DKOVEAgkpC46fVm+Vk2sfR8wUPnRwZQLa7kxSohgLLTBSctfJvc"
+    "drcjUoY8IkMOKVZL8+azF3A7hG4BIafb1aaM9RqcFCx/j+zKlEdcgZ87y1bmQYMG/StKXu7N513Zw/ypQHRLx0SU0Y/Y6CeBdcrz8KxNKCkfR08HmldsOuRW"
+    "liuSJGpiPEbC2TkbwNXnoABLnpsGlFQgD40XiqdRq5c5zDsdxcv6A6Qki6rXN5QwPwYc1DC7hDtmjM7Nml097v7VgL52tbxvEpz59+f60IX4haVXphq6V3No"
+    "xtwGN8SBqIIEv7y7ft8BeOfwDPkbqHuoIAQeuQcq/BZ0B9tjD/ForhrEMYErsBPQ7PLqlOHXYpyN2qYwPg8qSbHU/0nBS2l7JtxDHNf5j2/YLf6Pb050PsiT"
+    "KNk6Ajdh7M6X7XZFzdWm4D1N6ZwCVF73KDtxaECWVMmVdsmVvIxc/oVcl0xLlCmJsi6J0meFuEgyrqIWBtp2kXIlUt4lUvZMDK4C4RIGEMPDddXSeB9xiw3E"
+    "xP8KHe02qw8/AUvPlw95yeda61XBvzOh35nk57K6pr34+N0mP4HHB8qFCMiFmOU6MvzrT7Mc1pDIUClvXlvGX38CeU+a8zbUUINjo6LMI2XKIa0aGSF3MlyU"
+    "gSau1VaE1fzY7VI7gfIuAvIuZuBFzDJzWmFJBEzzURnXCsWCTprnevdRJ2lwQEaXgoTIT9FmbgPlJgTkJqBEVdeBmkRRLeNRClV3Aoodh3tbxDwpeac2IbXm"
+    "FUSA7amav6Mf7YgmCcmowGZg15aTiwfCx2oisUwkNicS2xPpWd3vDg+P1rhOjetk3NQc143f0u8+GZmJQFnngKwzDhrOzEGT8wb9Do5Kx6lJ1fipjB+Z46fn"
+    "LTaK0LLgmRqblL6LYvPEagexdl59OyIVS0ISeoX+0O2IcJxcjZnLfHNzTHcyXxkLIkQf53dVD5IyTyl9TrlpuDSwqro/UM8raVUDD0iELsNvtMgZzyo54xmp"
+    "zbh62mo5G9i8ntuMmqV0SktCYk+Ou2a4BbdQ4fYPB2yoiBqUgik+GmzsZqwUfUxoeYjH2RI7W2JPUnfqFEsMAxQ+CIPRtwfFYFmLFsLYSjPHochhnuhodqYc"
+    "zEwy5cZIHZIojRxHsoemJPGgPaQ+tdy7lGjyi6ctRpCh12UxeS+Pk8nPIA8gu94DZ/FHKNeD5xvTTtmxehBMadtYtG1sats4OEPIN75aej95DUGryS9ShwaN"
+    "EX4ZKqHSy7Ho5djUy7T1YyX8Abb6H7jdw4RR+joml96Fub2nLVZWj30N3Z0ALCOLxJvoSQYqdrTrN++vhq6VUudxKuI5U7y4XzySB/Of4EK9w8wuCkU34I1m"
+    "zppcvH939WaohErpx5lIaO+mZWW9eA8YZpMs5AIAR7dF64BK48e56AP7gCcnS/LXzXF12CFSblALaBjCKcXtvOI2/d04HXlaf7/+K2hq1D/c9bZVBKWJXcBJ"
+    "rNy0q860q6X+8xB/MK6rPWo7QJJSYuj4iC3OYF04lYUBIqUSKfutSNtQRRaGxXBKUzvxoRPTh05MOdnz4HdN+ar5mUn2Gjw4EjanNxd1uilNd53vW0untLcT"
+    "fzo1VzFpsWf8tuSL/j2LydaUsqma5EwPq/Sxi/n8OHNRUnNRZFCMy9Rsk/2McUq3Ys97uhzmbcxnrfri5XoacFxXCuBPenPLnn1CMhsijMBPJHJJOnbg3BrF"
+    "6DAvpbKduNiZ5WIHs5Y5lp0iqHDgtpgCt++m8H5g5dq1XkillR3RVmRpGJgSuHYJfNdUGbaouA++/wKRwMlV+X1YwO9RXUNiovAP/4vvr74HhnaoZ9lByHC3"
+    "N8+e0s3Uvh5XytJdDcKjlpWC3utQdu6DP8NXSylsh4EXYCpMbCncACnuigKpbp+GC5AoFZ7MeBlyy5MNwiHLsH7cjzwviVLgSSACOFOAIStwOGKqavjoSi0n"
+    "oay/9UQKIlMDqVa2P+BjsHRNK4/mB3Roxp6LRCnkJGK5UnNb6CXfJdd7zNiBpmmT7/15AiplmrCjCibDEjDu27Z51yOtfEm2PMpO5FIKMGEFGASmAnRDzjPm"
+    "gsC8b0YsjNJ/SSoCWE5z2KaBaXC2mVhz2XOf9NBKpSWZDG0pk9BQaY0Bp49PEETcNrT/yQPfkkKptMT7oJZRD8OuBSB8qlRkdlzok4i/wKyu/dciQG4KEIwN"
+    "J1QS+ZqWdSEgrC6JlI5LWccFoTMlGvqq62umVnYhvOxvAHOpATpSnnjFf3RV+yPqAU0ojJ8rUMzF1RU2DXrjCQ9fU/UHAa98u5TXP72qNS3mJhlzrJsqagit"
+    "5mVKlXpOQ1k4+yy1vEAFwdxwsh5WcLiXliecKsWLxG54eJKZOWJ87uFB7ONmhwU6qt0CZUPMbgtSG7v7TElD1UKzhCg3eoNYJ1B52ilHPoLIehiGUd+lLI7L"
+    "3SB1lCoTkYqJiFJzzKA93MqpYCBhxtnLu6zsD89ZV19fvirAhPjq5rKfDcrbSuENkimDkYrBiM0Nj8K2EJpcPyUJ9gYtA2lVOuaROj5A4MBaLmU4kO8N6kyA"
+    "t9oSJDZdkXKD+PUzpdODaYlBe6VMBxG54eDmXlFk7GRwXU5PzzFYw2k0qZpn8xH9jOV49SRW/XFov9xSZVJS8ZLNV01IUTHTG6oalljjSzszLL/bE2FTt0CZ"
+    "MjEZe82BGf8N42islrDKAqi0W7VHBv8Iou8+Rg/ppWN36QBIqTRpJprUtsqGXySA2jILUKgTd339b6cnq0UGpVszjjIESWDKEIySgdAI5QlEiZ7TRoJbLyxW"
+    "60/1nhJkJj9TP8eilkRdcv014ycqPINGTPQsjNKUmUQmWhYmbpxvnGwnzVtZ3L5YP94jooCNDwqsLmpbGwc8fiPac8BKKoEMLu2W+SsdnCUyf/M6OXf2/H9m"
+    "5DS1LFaZjjcYsJtc/Pz6TfHqT7k2yiwgsxWtjek7uuTPFbXC2bbFqTJlbzJ5qqTmUyXp80egZgKIqe6nUjcyyNxlyqBk8kZJ7OED48AJV3zPgat1AVL9l//A"
+    "i9hOam8ftlzZtVyeTonpBiThy6zLn+RWjl4o9aLLJQFshvMbpIqt53czffy4KIJg0PHNlSHN/SPFfOFmrmf06+vrt8PGVC8IJjNCFIY5ZtLtzdeGJFgr5N7X"
+    "AKQkbrz6OWjmLBpZ51wZzlyeGGaCLcx7nzXTbWecR4+qzFXOTwYI5hijRrO+UV8vP2HaaIkpR8g64ZTfrg58BCGu/WkNKW9+Zb9+9/b7V8PEUxYjTzmrYiZz"
+    "olnLuwuK/kHZY8ExlHhAYyRCQkKdCeUfGg0KqVe7euL4JkoMPqFiZV3hVSNCvLh+/WoIPBJp7SuAvI9sNLCR1kooK5NnslGJuRJhV8GP8C56fxGSpJsWeg3f"
+    "24yVlGoCZzn1t7u9xpvecrtSTCUK+FAVl/WoI2XP8lwmmpsTjYxEc1fI4nTmDNwF+V8vJD/OIRYM9oDOfv3mp+JVeyjCVXxJ+DXLGoSmrPHLyYqETlskDqka"
+    "A7ZjgkCwQAkZiJCW1xUFfVecylaehtxcV7ER4dcyamaOGvSmYXncMlBpDRep4fg9Fpqpuqg3Ugvp+h+P6FcOmmasxo1l3Ngct3+azZGt8RI1nujryNTXcW9E"
+    "ei7xAulv1znNVA2byrCROWz/NBsDW8NlajhRdpGp7FzfLPeM0+lIejRrK13VCQ+/ltFNDeRGB929OK0h91NxAqVkAlEysalkXJ+HVKagpVREGjqIP88c49hP"
+    "eOVBQ9S/Z1hIxAVKzwSiZ2JTz9A7qKkM1QG5hztApCbCCCZ19oI3IYlBSz8+TQBCiszz+w7FECg9FIgeik091Ovd7rd3U9TEg95lLlAaKRCN5EyNlPUNDD71"
+    "mIGVSgpEJZmFU1GvI/m4KBbTzfqwGjawUwNL6Md01uLZoIfEYtioSiMiywoVaYTmqKNvK84fv7P4uDqcXlUthNKPxI0CeNDMOvtxr43drG8gCv8Zyu0HzV5p"
+    "ykA0pfn6j3uTIXfQMXrTWyOjx1Z6MhA9aT7d4l5bxNpmhI4OlVIMRSmaRQWxYZB4NK+CSxbPOqTIGFMpuFAUXGpushsy3+JxOX3cHGGQYcsdKk0WiiZLLU3G"
+    "T8mmfmVuUkLNlKRRqlcY98IWVtoKeFxRuPdVC7hQKbxQFF5mXn96dJ5kNqr32Y9XP6pOUvBookgdYkbLEoqqI7s3aRLdk1/podwBCZWWDEVLmikqfoOOkfZU"
+    "NqYJkqcRVn+VnKzl75YFXusz5qIUb+hkLqk5l6w13VafRo3RSG5GyWxkCt0poNLRYSLFtTNTwLzNfaQGu/W3Z01IWHiPKWmuf7ffEirdHfoYg3USXJvZqjiB"
+    "akhrv1y+R8ICisaljkFj2eCfXCkMp4NLE7gxnqz9p6qV35zoSibfAULzO0wFaybsU22lLEOYybQSc1ruzzet5XcVtU7HHJUFCnOZo6USXfAn2joiomifVKRM"
+    "WySV6GaG2AV/oo27K+7ny93njmkp6ymAUsjeWtMK/0R7taMyiw6nQAFKHQNKYVqm9gj/RLvVOytlyyOBQJkVxS76M+nEviOobH4kNfqZqS6ilr2q+rkei1VJ"
+    "ywJwiy8fPOSb69s7hFDGmuGqIeSnLCHavGZbiOI4YGxlhyOxw2aFtItHLQCQKnzBYCRw+lVfbqov2ff0v1L7F2EB1Hd8dB0dvg7rpvCvLhKjnZvXzo1aRQj5"
+    "3w3ZRGVcIzGuuXk/nBs3/ILI3fqGV3YvEruXmwc5mY3cR8hdbfoFUDBXJzBXZ6aNXDJy/pDx7B9dmZI4kNHNY5yO2/w99kq+GSCAUvpxKAKYpy8dNf071ssD"
+    "BFD6WSCqzswGuWzUCmxXn+/2jwPGV5qU0acwvnkAs1EL8Dh/+IA9zuHd8/D4gd9YDWHwx1oSpU4ZZQpRNvMk5rNxkgzcCaVS40TGN89iPm4lgB1lCUHOARIo"
+    "VRinIoF1GJPZbKwEgCI8DlCHChzq4kxESEwRxtkVqIUBfUzVDDUR7Jecgoy6OBcxrFOZBLOxYiDhHLyOhwmiwKROwKTOZIdIgnHrga8j/EHvjigsqXOiIs2o"
+    "aBLORrs6i/uPj0PuhgKKOidq0kyOJeE4fwtCd/erzSN3u++RQWlKJ5oyNI9mNGohHth97R1eKUqBhTqz6j8Z53JChcUWydLAnaq+JGf6koLn/F/8FzpY+PWH"
+    "m6cPUM+wBNqh+WGgl6Vgps6JcjWzjUk80ssCZx9El/8ngmb6erhkSu06UbuReb7jkQ4IEESSZOr//TJu6F9DJVRq2YlaNmEKiRvpownzbf/ZU1rZiVY2s6iJ"
+    "G+vtc+V2vwRKITtRyJF5+kf7qcXqBosiekVQoFCXiCo2MRHJWE91kKOsIKEuET1sJm+TdDbWEgwYXSngRBSwSRKSpKMVMNzWAQIo7ZuI9o3NIzjOTwVqC+Az"
+    "uEQk5XoL7ef3DxAtvJRv++vKPxysUhKlqhNR1WamOBnn03Jf3A9SZaFk6RBF6d1E9K4zD+04pxZ7RXpBSOnqbwxcJaV4E1G8JlwkGefvfhx2npRSTUSpmrnt"
+    "9M8Sqxcmr+82kCzrYvRyCvHqEtHWLjGnNnhhj+ylDNxZpaw92NXUlGmb94wVg920fi0cqSw5lTh0O9YKD+tS0eYm9Cftdqz1yVt9WS0+DbyYCv3qUlHnZiIr"
+    "Df9k5w8bYEAa9WPH3JSxSMVYmMiV9M8SyfZzwyTpU+flUlBYl4odSky9EY2iZZMWI9Al6rvjtvrHidItaU+qJdrWVqlDdGWWUjFLZoVH2vaCOF/0RyA13UNN"
+    "2HPEV6YsFVNmogvS+MVXfo8+4rPWXhm7VIydCRRI4xdf++L+eFjic+MZ4itrmXLVJhDaWeK7joo8Gksou6pGhjwPatEDWGGECO5UJQ+34+mQTBm7VIydWb6T"
+    "tj1NNvMb4Cyj1ghWzaJUUCDnhfSgeCibf2H1oNDoM4KtQ05lE9NcVtAqcUqNB4yUGSne1cP844ppP2DNaCsXFcS7at605/Wurahwh00+7TZHJGRdYDeXdsEV"
+    "qtcJqjc23bTUePaMFLxVSKiYuz12mdNMmdMsECmtiqo0nb2clPx4paIXsEQQZEbasy/rhyPwigHuo0NcZSEzsZBmpUja9pziVilCLH+7OSK+q8nOD0bwoyZB"
+    "5sYPRVE5SvLLHYIqcyfo5NgE4aZZ2+7TLaq1zpiWrTN8X03qoqFaDYog0mmjjccZe6AI1rJjBsrqZbHMwFzqfNY+A9We6aRXCU3ieTIq05Y5kTE1Zexc5ao5"
+    "JZ1JZH+bYLAel5iIgnwrQ25KaQpcx66WH94hvDJtmTdtlluRzYZcPT8iImrZVesYWpklDwM2Y3dZ60uHCBDK5lUawN7k9vXsSxfvrpHa5WKHRExLILdYQk/P"
+    "gtC/O1QHoDawpWnVPJZ/n3pobNDb5Na/NE8yi+KQYp0ZEy7Qj7rqRxVQ2AlQ2K7IyowHFhU40BD83+W36Fc0zw4GYscfmw6Rlf3LxP6luSlyy1bBznxGSAsx"
+    "T1HtI+aVgA4Ty03luNJV9K8DZjqZ06/dQstYAJXNDXYbp/C9LhcLZ9YTZW1PsW5rDM+U9YGIvKQ4mV0fKuH0zQR7jLBC1rpcXotmeVpWf1GVHPrtSEOhPeo6"
+    "+Tts8ikn/1c4+cQJT70wjg+vKiZuoPilrvO3lV9pTJXOTsdMlWXMQ9kMc6aR5WnifV5o1/bDDZRuwjAfuNsCFtUecTqEbEYjjUcHer5RrepLOaUKiuxyeSSa"
+    "hXdZ20sLJFkeF833L+IggVaVOVer/UJ+0wJ1ybrgBlZlC06BiVZ6asIdWbibZQF4hDVVaZetr/p2RxlTwjsjRMIyptnLv8FOQ1BnPGQUNtrljhnnzfxy9vLv"
+    "MJ5A+NwZKHMrOGu7YCZrzQaVd0QNWHrcvv8hGawDPn3KnlW+Ux6QTQHrDJyY4X6kgl87gV87swwwc24g2Zu81hpXZLelbk4QDAJCx1V1XkqqVPk3d/cVS0vc"
+    "HIyn65iCMrq5vDRtzZScYyZ8KJOK+dnAcs1E4+2jJVI2FQHOQF6WmYHerC0jxRJpYyVnY2kfDnmO8WOnmKQOXYOF9AzmQIlnly1fQp2nrHW5E4WIThARTZMz"
+    "lztt56zsB9oz6dG5tu95a4YAKekm1bEOgVoHftk6E3SdpV9nk/OTTT53R0M1E3n0mvWqWVsKD+MZK/ud2zFspIYVY2yWqmat2Thy2l9g4V7wdsRqUp54xDLE"
+    "+emji/tlX/3t3ZQb0tXZRS55zp5JBoJc+wNH1hFO9IRKmBsUs3Nd/ZjIGQFGO7ngB856u9gckbAGXJPDsUYORq8htHgLZHVEdb6ndYZuFru9zWrC9V5+xvxG"
+    "BpCNOWN31ow9RXzrWxi2SDUNRF5DXB8o52qTOFESi6U2a17ytjTYw/xRLlzV1HB50mCduM9hfhws8a+frhm3CZwqgeU5bcIS87Cb8F6dGRm/eEBXeoHvt2Gi"
+    "ZEqUTEQxd7stzaL6g1XS+LNI9aD0Kulm2rn4+YfXr9pEzJWIuWxvborY7uQzXa2iqF1wGFHJsdt7TCX6X9DDuJ23M1EI/0QQ/naRSB7PuvmI3rx+ozdtCad9"
+    "1XY1FV4/Eby+s/D6QK8/6wTlleWyqAyJJnP1hUIvwitRduvzhDhsracoT60ZrLU0yvoIfN8syghms+BZQtqSNVhxuMcbtufdrw6E1JRYS9cMlCETHgBn8QAE"
+    "s1nr9WQVZ4mPgUzicuAsB/o52u+H7lpgy+YF1StBP8ED0eBR87cukZWZEgYBs8oimAUvfDL8Lw87G8q2BGJbrCYYwSx4+ZXFfo9nrKwyLoEYF6t+IGhtD/YM"
+    "kYFGA9IPi3ECK+MSpCJwZArc0x1MiuaAUIseoF6wFYCRD5VIBbtsXhKOr/KfdYqpDI/QIJhJ8qC3eRjV9oqXV/X3BBdwJZ1uK0l9ohY761Rruthgq58baVrD"
+    "j97b3XF/5sSUuRKOBWdxLMDE3ItNrC48K7yzpFcsDYmwNJhp3qC1k1rP6aGFbaz96swzpOgdEqF3cKlpD+Mz1An1Vy2bhOqId5dIyvoJ5YMZQA5mblTgrmz3"
+    "VHc+1UMb3Sh66B7QyjFXhA7jcIyJMjBCH0RZM0gyFL4fLV2QchO6ZqkspBBHuMy0kIOjTN4fYkQom/KXlloZydC/5cy9MQJLiHNCKMW3sCNiDI2JtBpFP8Ua"
+    "QXkHQR89+jyPKB3Cskut5dVbs1W2VigmXGbaWiNoVZ9A+47NdZS/0lF+Bnsk4OvcEmVdQ7GuuWldjeCTdv1eSEQtmrKjodjR3LSjRjxITnGpVoojBlS+4joq"
+    "a4rUEZQvMDVhW8iHaW7POZ1VuSBd1uWwu6isZChWMjetZNZ+OnlkQECSeiTXvlLkwgSqeNonYTy9R/MjYcXqlzdr6KG+ppASl0agMoW7TClcCAqtt99Ch5Ku"
+    "+SgKiIQpIDD2Zs0nn3XM5/nS1hH1lqTKaEZCHhyautuogWAzJMbn3G2A7gnT5bwKzb3kNijzG0lLWitvFlgd6Fomd7boXXIqAxoJh7KVpQ+sPnUN0VChYH2u"
+    "Ty+WYXPUIIFTbmKXQMo2SivwJDAXLph1N7m42cy3H/EMbI/UQq9fFyh+hSQSFjozrNHahq6lj/Azmmc2Ii+KhiGR5uGJBQ8Ngq/wCiweVwvsoTbmFajYFhLp"
+    "Np5Y3caD1sZ2uphNYmZLPtfAqDup7v2gHVbmickX0Nxb0kR9fdHkftaCPHTszzh3ygZFAp+w8H5hI5xWFnvoDuxwYHaUd1a9IHo62CaKFSFhVgS8AJYAbYy7"
+    "fpP8EVmuuEMWcmNXwvkifCQoe5Dm7ZiJ9S2iqTnfNc/j4pcfrl8Z7pAiUEg8gYLlDoGsYbesC6yWozQx54YRzXGkgpaXF1qpWSZdwIU2hY66heYK1LJ8A+CM"
+    "xzU3a4Ev7+DLG+InPPxRE1PqWnqJJ7F5dNv00fm7gZqHV4JIYLhJNAwwt+RUql06iidWR3GQ86VO+CjxlFqPRa1bqD0QL/zvOB+j5qI0fiwa35kXtE3Hct3P"
+    "d4TAKGeyhfPxCeDo2qHRoyrNHotmt0ojYNTg664g/hHLfkJDp+VVOp96lONDKTPlDf8geb+D3oedMituisTJ28KCeYWtMTnZWdhJeB88DN5cRUmROLFPiWmf"
+    "2jjE2wfGpegYWVkb5qEAsibzWMXh2JEL3Kf2kZXJkGbkSWqaDNe92IeHx+ELrdS5E3WemurcBWMG7VlkpZydKOfUVM4uHDNqzwIrnStNwpPM1LlJ9wIDlnD4"
+    "Aivl6EQ5ZqZyTIK+QfEl2j3waRmJInZIpN93kpnnOQnHjm9ssiGA0nvM6wAC5KYA0VgBjP0+FUCxOiTS6jvJTSWWxEME4Jr6sfugyB0S6fed5KZGa6vk65Ni"
+    "0G4oloeEWR5ADNMKJcl5YgzbE6XrmOshSGemriMUf7cYY/SdIm5ImLgBBjb1HWHsRw3crfMUT0MincPTmanzknzsyN16T9EwJNIbPA1MvZf2uOzsAosDorwL"
+    "qmqFX2p1KaWsnQNd97uHldXjR4ustKZ0E08DU2umwR/tHo+ei9LA0p48DUwNnL7o+3W0nEpRJ9xt1mzvFbZG8jteTNvdlvKYjPqCfqFQ3qbbzSk5FG9DwrwN"
+    "gdmkIQzaao0k+sE0iZw8mG94HeikQiXYqgqblJ21kAQGiwF9w5O24IkidkikrbmZ8gABg2cKCHRd48VTKl64GSDcbooX9otHQm2wn/n8wG0tKfbWJnXRKpXS"
+    "+Klo/BapWtwA5EbgmvoJNlDHFUGSim5xqsr7AkLVUGo0xy6kvj3H/GB1T0gUjUKSegxMbsoatzGHwOGaHwS8S2I2RJQp+MK/YIaxc2zPheFOILJA8VR9sJZO"
+    "qXPp3G1yr4B0SWtz+MVqDs3XMfjDWrFaz8tasTxe6fXuWMAsPq2LNZ4KeUH69qoS+X88AjhpQb8Gzd7x99YPZluqRDENJMI0kFpMAyB/2n8+5zdr39ByziuL"
+    "hceLBZXQ0upjxh66tR32m+nrzWH6FqkAQP0v5pL+5HgXhuiBRWFCNArU5xVfyK2nWen0VHS6xVUVBn1RMBGatLq04RYSgorhpKR8Ha7LrHVX+l34CdLYPNV9"
+    "EbEXk1mrN0NiRUyQCDFB6kxL0Bck65D4hhr+Th+4IetU6pvBIzj46uGuaVhSK/MgRAWpM81DGJ0ttdZmeGunvjjyOYIrwyG90lMLjwOCx+cLLqpmDeSSU6A7"
+    "mz89S2RlVYS8wOwgHvYmmwaITOv8fJGVcRG2gtRiKwCRk692DVXdN8d3NwIfsgRWDxehLjCbI4PA5+prTF2jQArIVaL5KPsu571NHSuCgiQTk5iaJjHMnrmm"
+    "q6kIO4Vmmgc04GPPwonwyh5mYg9T0x6G+dnC18xfAR7kChPPInpx1jlWJjAT/EZmXr1h9YYIca7a+nnvQo7vH9m/vbEGLa3cE0V3kPhe6pl5j13w52pQP3CC"
+    "ijQhYdIEeEeYE0zaN5g3dCdPT2rL1e7FYyVX1Yp8cnh6BHeYOR6Uwqo8+up760L6RrS+ihS/QpKLVc5Mq0yRuo4yEyDFOEhTXYYTsacvjyPvUo+4SYoQIRFC"
+    "hDQz7a4Rol0Rvx3ydiyJ5MO3S2Vw2WFxL+Rs9F1AslE8xBJCWdJcLGluXefW7tlQIIV9suH/5gC3KhlFUEV69XKDTeqhB7SFdU4U80CSi2G02nSErV2rB0iw"
+    "aB9emTnpqZ5aPdXDqO2BOmB4uYflrwBh3npjngll0YQDIDODMVHbE7RHGiJZrIEOuYQObe0RyWsmn0k1zQ9VGGABgE4qiGbKI6xiQk5G0mDrPdIlTWrHq1HK"
+    "pBgCEmQIoACT5c5z3+Um8Yf2IqS5NLN0sMGbC161IM1So2prqgJluaQ9emY1xAi5D3ObHFupmmDWoAcFAq5J1yqFsh+5tx+2FC3njRDs1K0eCrqoqMOTCxhw"
+    "9wVq2UJhaWCBnqDSc4KVnoZCSBU6P0V0Psln3oeogxDwJwhqfKk4pu60o1S2sO4hW0kVQD4VgHxmAeRBlLa2rWRjanRGSK/2CB2BkdlJjGlJsSLA59IUWcsT"
+    "KZlYX2ahqS/bUuOYy7q+/jdt8dCwPDwiUxQSLjOdTmXDa4fa5LxNFWg8lRbjWWjqUCNvjsLIjWqYvB+RwwRM3LXnTLiWfqivHx83vubxao+V2g+Td+UT/+LH"
+    "6+vXV+9etUAHWqbg1BScTME8d20JeAF5Y/Mo9HMPpaMB5g9pv1d3O3RB1hLKrO/BuOVOlKyipSNTS1M9mHYqYNS3dgHrgALCVOG4U+mxnlk91mHg2PJmlKd9"
+    "BW1l7+hfr+s1rD8z1uTi6jVwm1VxG1myt7aSTxWsO50Jh4ptxduQUbgeZK18PQ17VkUHA1jd50UXDCTs2bpcyZnLCuamnMkYuBTaVW8Z9KlqUjHhqQPwFEIv"
+    "Su7ilQSDb4Ar4gHnddwyHUGhOknb01Gw8DQQsuvctCZx+rWnQzR3fkpLM8B9zgyVERAIehabRiDORqi2/T1wxxWjNJTCmaeCM88snDlIko+Q5OMWHagzxFGW"
+    "SEDjmTMtkfEQb4rjnRu5Uf+sbfrtTh4y3NucPcYe4ZRBEnh45kx14PoNEmgF9GsmjHNg8suS5wFBSzrJ+VQeZ1H12jNtEVaZHgGJZ840PUZZkrGS5et+yfxf"
+    "EORAoIZ4icjyr1jFSpXG70hCEIC/jR9be6G3iK4skYDFs8S0RC7uX2eJJ8kh4CNJTrY/DRXjMDxhvjz5yfbIqEyDAK8zs7QucsmIe/O31R5Aa7uRl0apf8FK"
+    "Z4mp/l3abqZYgDlmtzUFCXHdgObDhas2sB6L6RZPgaFTAUNnqflUclmfePyuQzo1DgmuSKTV9tMaXin0bIGKkjXe+p7roUDPaSj4LTNOETlT7731XEtICSQJ"
+    "Q/LJhvDFpArfnIYEsIL+QKaaS3rw4fB6rXs6FFFiTwI36D++wY45//FNs8VIUyCldwWKnGW2QEGbQKLJFNLFbs+qh1UaVZrRZ2bcMWor6PPrUB6M2oKwh4fc"
+    "R6Aw7/BRBEGszo1RWjP0hIvmsWgr8DsRCOGfeFDnFWipTyjDSVYQ31Qgvllu6sS2wj+8RCdR6psnHKuSTKR/IIrfc8RUvrzAfTMT3xKls0H1GtTNBeM12OCo"
+    "eOyoykgVejcNRSXbbmM2YOyPEH1YbYBseL/68Ihv2f22dWClfxGFi4fGrKGJsp4aGhxtsjxCQRzywIIP2jFdhZVNEStLo5oGPuspjUHAMTFh+NHbx1RaE1Gv"
+    "OKYd9cqigTOtIng1D+xkZKUxEZJKszVtXBZ3jzxfCEbwEhhMPpU9VxT374B1UOoy8iR9pprIRvGy0sGj/S8kKAHJgB78W6pAp6mATvPAVKJtTbMW8JHwEP7p"
+    "979+d/3T679Odjf/AseoqLFnF6spPX6mt8iKAhcCDqgValMw1JTbfIM05rHMg/ZQGzyY13fCSzG/g8q/omRn3u2FpO3TcYNstDdC1mHJopSm4E3z0FSaeTgq"
+    "28tuDxOCPM4/k3OrHxMEoBF5W7dNqUrGlgI4w16onrsEzs8ByZLNdlfNUZWSlAbeiR2Lz+Ouw8L8HHcrTzLJnNPjT4tSndzQG3bIutbxrI25Yjn9F0R9IVK8"
+    "LC+Nv2FSR2KMq/p4p9zHO8gtKn4YN+jkDmQzgUWgYJ8OYvI9Shk2CFL9HuwrER0sZQXqfSw9AyTyElv1WSujUK2poFpzE9Uat2WQXkLC4umhVUClkRnKCgJm"
+    "poCn53e5ujneTSl9VV6m5u716T0FS00RlkopmNgUoBk3fHc1ORzh9bcpKhrBTrqOiqaj+1mhEKWpIErz2JapxTBwKwxsGkANADhkrriBR7D/UmF4K5VwgxtY"
+    "OHf4/naT4rcnNxRQNY2FgyCzr3PS84yo5/zlEEth2+TmiHzZ1qFUGh+hqCiA6SbHbfWYXoX5a0NZTZw80AvA07j0h5d1f0XLoBQ7QkiDHNocRKYMWc8irL4A"
+    "Ay8M5YWhTh3gLS2Xeyb+r/ex0EIoPY+I0g4h8j5/yW+Ej53ePN7WWOEpmlJfm7I1QevlVYofEaTt8gWznkU60pFA9ipymKlCAx4rUNUw3x5OJVFCKEhoKpDQ"
+    "3ISExm3MAfXaaOShqPkBvoUZKzqzVtoNrZVOFY40dRKyiO0lC608SbvL6TWwLqwCUwHXbF8cKKpRVlkN8EcV6jR1YhgS0zAE0Tg5v2TJiYyjpVNWQ5CpuYlM"
+    "jSmC2vRPuS8HIZVKfiksQT/u9yo7x3prtW22gCx8/xIfH6WyIGuvlR1BKCvZNnsNk8FV+0xhTeNK3RE6Z7UGEBzcK1O31OgFnkJ7TiIHbsqHlWO/3NSrsgaL"
+    "j7tjbamVNRBkbG4iY+OgDRiHxDKI+1GiS/YbOPqkpHLxkbmv6adUPIV7zg2N8O+06bOWWpkMQdLmJpI2ppivPq5cp0Z9yyoU0Amfc2djWKM3Efpk0PeMGu3s"
+    "a51CyS5v6iURdDkkbEMlEagXfcfZ3tCxQvSm0qw9sX0oCjLryddAWmWEyQO1Cgq0f4tyfZq01GmlCs+bCp43N8tG4nA2avRvC4nztw2srI+TehWzQCwOzQK6"
+    "anehsHFa+ozCrSh8W1QktsbQAjx+FHzE3gmF7E0F2ZubyN64DR9QCQW2mOF0ZMAhYTPXXYjXsDAPkHwAh58sd+3wESyP/9iuFVHY3xSxv4gnsl9ObaU+lZzi"
+    "x0worgc5pCfQHxMoAl1CPvW/hNL89fVPv716QfGV+pfG7LOZvfNDOTerS6xaApIHv8f6elCdlhxKwUvT9Zl98YzK+ffoaIHmIY6b97BgBXjDWLNy2C3g3Xbx"
+    "/of3V69qGabTdjSP3MgHryqVXnEGcs1Be/wAKRphjdqJ0ksVKDeV3ugzE5Qb95Wss0afLyUJOic+PPF+0ZZCABpE6txgpVOknfjMRKjG0azz3YyP89VW13j9"
+    "dbX/CLblaXIFFxpQtrD8KM3FX69+eDX5F/zpdL2dkmXEIjbYm9Lc3CDzJLywtZxKBSW5yGk9ldxsNrbIoazMVAhnprLdS+UydZFtHl91j7TVMRZZwVpTaUc+"
+    "M2Gtri18UjKRNdvykZvUdtAUWjVNvfKJzHHtpLZvg0HZTHQdeXGGNaHsVuAKqpoKVHVmcuI4Ix5CsnESsU+0OB4vmlJ6iFeF4HmY22ctbomy+adMb2/UEoTY"
+    "YHnW4ijdJ529Z2YxvjOCJG3i1ASxBlXOqPTjnkWpOWgybNBqU8C77dgTLYRSlNJXe2bCXZ0RnsAzIjr5tBqka1t6DodyARnCCjLZdyo7U6Yx0ij1LQ2yZyYY"
+    "1c3yc6R57iVXWjv1jqOp+IJxWhuScOvFxydicPC/h0wOO2rj5HVDJ+lBqiCmaSZa2dnCnWplfsuIrdgu9VA17lbqtCT86biv1pNKoUZTRo2CIM4UJHymIK0i"
+    "KG2M+E98QJukG87gLGQRGN3jW561qOM0ng27+grdmWYSrTb9EhfErQLVy9VOiDDalAA6L416Mlo36IwIBvEBQ//0F5bYSldnEoiw3RSDVXaU2HpR3dBFVUo9"
+    "c2LYTH1qhEkglrlZTrFJGz+TjHWsKa5LNAOX+KS7JEO3xWRBWTGOM7MkVBpf2k3PTDSnM8D1m/XNHjdnwBaPML8Ko5lmovBNjKYzsPNdIvWZYIWyTBFlSdUD"
+    "plownritA59hhhXcMc2kE2Vir0DUKojSB347Judsh4Imprl0jjQrCZ2BVLeF6dsIhR9MET8IQ9oxUGc8go0ha1d34B4ooGCae25C01023mnM+Hi3P96E9N9v"
+    "F7d3g90gLYRSytL5OLFPpAHG6Reid3ilXHNxhE18gTNoNInOnY/dOTNXmjMXd9hECLoo6hh6etbYSicyHhDpj8yx48HT7h1UaT1p6QvsPOagbviEe0dVKk+6"
+    "8AYmPM9FybCp9j4FB/a810IqdZjnIqRp46N04NK8vJSZwvBlM/ZugXbdlDJrkVJ3xRl1ZDOF2ssYtQeD24oi7xx8etbooRo9lNFNXWng89qn3jtspIZl7RiY"
+    "sEBnAPA6Jt07bqzGjWVcUy3G4dDpqgM5M999ZxxIp8R0IqapQuNo8PJ8DTkTJaeoWxPY5+IWdUuFvsuzTm6qxhatawfsYtc19nnXJlODi/KNTOUbJ8Mn3jtq"
+    "rkYVbWqC8Vycjphy37AKNJcJaC6ITfUYZwMn+xWUuAK+ZYHoURP45uJ86OJ8DTGVwg1E4ZqoOOdaFO75pkZB4LJAtK4JgXMu6Br7rCujIG5ZIKrXhLg5Fw6f"
+    "eO+oSpMGoklNrJpz0Ygp9w6rFGMgitHEmTkXDx32K+hv1Yo0C0SH2q9V5wbuSUPK8SIpzRqIZrXfrAZ+qSS/rqJRAw7pSbFhpmBvWSCK1oS9OQOz1CHEwOEV"
+    "rC0LReGasDZnYJfahh/8kjbkUao1FNWamqrVgC6VFNhSYVkMVh6GIEp5hqI8U1N5GlClHkGGiqB0aCg61ISzOYOgvEuEmq2ZjdsfpVpDUa0m1s0Z0CguxT3s"
+    "dpvizE1RKjYUFWsyoDiDhNoafei4SseGomPtCK1BGH0yroT+aQOgPGD8HVGqNBRVasLTnAERWwDEtJFXastNVALOhkWyMwVey0LRqCZ4zRkYMkMyjs6N0rBa"
+    "GqVaQ1GtdsLYwJaNkKZPDoVxy7gfZGizLLmsxTFAYSC+35oBtAZVijQKZFBDkUbc0GxE/WqN7WNd0PeIg8p/754AafVKIov8zpJaad0oFKkzU+rTA7Q8ciID"
+    "eIwwQfPubTG5+B3++6oq1oDaZqajaWdN0NIoBRz5wGpqShMOTBvVb1gjnQWPgvXdtmod3HzQeBHxQ+8QK6FlVYo5EoZsqxwBZD01Ft1S1rJrfA5oHc0lUxqa"
+    "gXNhGNhLdvpapQH02NBkGWqiJz/SwO/eAn3Ru7evrFGVfmaIHBAjmqO2JbTLsz65/p4ZsrAKc/WFi5uJwZqg+wrQSyQDnswNQSVU08sM1x0tnDIFmcsYMheG"
+    "VjvGqLXTXyVsA6aOjam9JKo5df04PXy7/E63S7b57jKFscsEYxdafRqj1iZ/zxfztHd2O2o7Uyi8jFF4IHBuCdzGAP5y1eat5eSZwuxlsRgDq/I0au2CZ0h5"
+    "SsJUVpY3tXVXXfkfUlCfKUxgFotlikzL1FYjjE8OVFOIpq+VkTNtxDM2R5kfaWwZRqb5aSsLBgZwPPC6zB+GILepgGXuGFrZGm5PCZlE8/RGs2Eonsc1sT5h"
+    "W0mBRTJ4A9mh4KqlYRvRYKbwf1ks5RKheUaNwNHQcglmw2y1dbKcX9SiaQmVmfEQvdjcKCO8VE9mF82msnUQtJBda4rSRj1npuB6GXeODEOrc2Rk9U5rWa66"
+    "cEjb632DE6+BeImo67Mqc7VcBAXpy2IxPM40PC4aU/alqvQLQFUDVSlQTdyXB43xnkYVkuBAOh0lciw9III/VrAixW7DcSiDxVVKnflz6stlHSZl6QhliMfd"
+    "dJ3aeGywxo0GfJgDigZquo4k2SxNS+xUzz5bYil7Fos9c6ZGaOtPpsCPrP6xAwdUROOqXACmA+rvlwC5h3Ig9rwuwVrAxjCVhLQKeiUQv8hBKf5TC76veSMU"
+    "JDFzYuQSU4GkPS2y5xOm98ez4olSb0FtYb3/DotYbwDOCTz0ougBXkF6/naH3hqbJ/Q04LTWLIGx3AqYmDkxS1aDSzczStnrdIeAUL/fqapeADCs4exZGP5M"
+    "4QwzJyV+Vv7NzWZDoRywcp+RxJUDD3DuqT83cjC+f3NFriycDIQeE9aPbw5itLCZbMXyLz/gvlb0UdKbeA8/gcVsj08ocGLmpKG9Fft3rd44+or0AJcP7xhL"
+    "mSrulgmrF5tjuVazWREtkcfEe+m5caUUF+8xINM9rKPkzy0GrokyWE7eRam5ze1N46mYl0Q8eLQMXovaLouI1IHspXfaLCbOFPIwc2L9LOQhzMx1z6wkaj9A"
+    "pGwJGIfV/s83W2VDnTBmW48M1+qmdQRWWAAPeVruwEZudyU9G/6oCuZSRwn4q70c0MI3I6uYctHd52lS72hCHsFnzO/u9qu7eWc7yEyBGjMnrz8L1JjMZq3t"
+    "lBjp5olvcPQSdswc+WRNEJ4030x3t1NPnXHxdnf9ytOt4DuFnGpilYU7OqVPwX89gDUgOmZEKgLfNgWaPLxfNRyT7uoM17OVsDK1JZIyMmd76k5+XuObClbe"
+    "Dz1fzh8PpQfTzwGSKdRkloi5tOrxk9ms96k9n7z95VrTXVCQEB0UEMS3lf+ZCNKNSt9MASOzRKyg1RQVRIlaHGvfIOLtDoHPk1/wkXYtZ/QChHvFzhtB33Sc"
+    "yZt3EJF40sqDXV0XS2BlPxN5slkkViDwaZ7GOCyaZW7NDgUgmY/QcI1W0pJAmTsBYyZWqUTSau5sGJmidzldgZMjpOygIDEjC4mZtNoXeF0gYxhxhcO6VEBM"
+    "3APcqhgYWa4+xa+qX3kjFDs/C6FJhd189+bnK9xnoYv2astaPWUYuQkrCJ6agneA8LzLM0D6ArzHBfQM2lGfzkcCQZqCKbsmcNDIgoMmnWEKHNMPwrzMoIl2"
+    "BfftKxlQ2vWwaruacdtVkMLUTG0RieFSoKqVF1SHQMowIDIVWQpjU0G0tSRD5w7z9PtiRS86fA3CrhFYlnFCJO5pA8tT/Gmm8KeZ4E+jwLx7fd3GaMzzT7Zu"
+    "Asv22tRWCnKaCeQ0Ck1N39ZqrHbaUWbzPBtbqaVQSh4BqLSH9qFK2/dw7ndxqnaRvAySy+tW4SC/5OCcP3WXhoTG/io4aiZw1Cg0tXvYwborWGh1C/wScp6q"
+    "8pvYN8RmpBNaUMtEKhxqxn1TscuFJVPUoe+ZZJ3ea4NPHbBuoE9ITafI3b3Zg/e7QKMpl9gSV1kGwakmgXnk2lp1WGwxN7s7sIgj7gtRyoPjt9/vwKTjw6ld"
+    "xyiUayYo1ygybUIUtq8wLNNy/I02l1CZAgG8JrG941Ef97NyNbBgSfjTx4vZc8OV2RA4bGTf8LjjjMrDg28CHLFPyKhdCK9upasTQ1drWZTFEDBsFJtPiTjo"
+    "dk1wqBd1PhQQNkvFfMSm+YjDQeo4GexeKJhrJjDXyJnXMo6GaLbkBTSbQrxmgniNnGnb4/hFT033YVYo2CwTI+BMIxD3G/nk6xt5BZLNMjEQiaku4uQ5p6pn"
+    "1ZTez3xBgLmZg7tBotXHEGLxtF3sdh9N/Ham0KxZJsrbYoTNrMgBh3fksNbCCBy+xXIOizAH2KjuOiqmFH41E/xqZOFXMyvI2i4T/YTiEsfN6gy5cgXIyWdC"
+    "hndaL5VD1KFNTXPhTbM0ARtVXv3t3bRsn4WyqHYIIiISDk8u3ryGIP8tN07UHPyeS9N/hu+nJrOnzsYVTxyKZNLRZ3kV4savEagJCB+zai9rbd6OWzCHDm5A"
+    "9Lp+pGCSyjphxpMz2hQ0hoZzHrlKSe6nSYPvsm1D8rwqX8GveUNCk309bbm6Vecg7KdcZ0ts3hZI65S5Q/pabqmxNnBPWwaE2NMnH7pu1q6Qy32S5SdqZWlr"
+    "sNy1NTbIsqrckr7m1TARW3FY46Ydyy/26+Nqe3390wCKMRQkUUIJOaoVgZ1xx8b208RcloUvSsGdAi+6uRzlGfnP/3P5zW//9v1PHyAIcP3+3Y8f/h78Fn3z"
+    "l//9DTDmwdB/+eY3mNu/QRTre7QvcOIK32sPGi2Vbdregw+/pSak7/zq8G378QjZORhP4hXwefT5l99gpxr4V4Qf8jgJ+WF4O39Yb57g23tITFNYiVTQN3/5"
+    "d16m2axE5dLXFKhWtWs4kWkwm0JlZ15PweFPqDVUkzj8/6XuXXvbSJN0wb8iFBYYeSF1Me+Z/U2W7Cqdtl1CydW9g1MHBiVSMscUqeXFtvbg/PeN25sZmYx8"
+    "M5Oi3DUDTJdsS+IT7y3uT3jIjs2gFLQNlTWI9DVuFdQMB00M8Lo1glI1DFJRUScghFWq8QmCdp/AyV4v7zbfMNwrJ8nHc4yYQoUPB5gA02di4otUjWQNHQ07"
+    "ovX55cMfYEEAMRNMdeUhise/XP0C8SawXscb4kG82wUIj9TsHt8LouhCBQL3lkdGlt+7moLXPJOyCRmMiCF1OMH+nD+KFSkRIxExtESMDyQiJbpprDAhpBxH"
+    "U+ihQsRKiFiESCwhkjYhKLzajb92roR4vUzhmxvixZ0o3AndwSwzcI+YZ8fC/cMYOHnqs0EE2qTmPO1PzYlip2oJUl6CSqHqJVATZmsrwKGm9RSp3zdTTZnZ"
+    "nOHL7zoRRWJEqkXLI5BMgcoEVGaBitrfpQ5cdtHTMU/yXcNEo5/xH2GkEZOwEMXoeA6buFPfiiBzBTgXwLkFON4bMCDaPDz++ZP18YX6+EI+vrA+PnnOx0PH"
+    "ivnxZckkfc0fX7X+6o9Pn/nx2DBTQdg9OLFSaFi6SEgCC0n2XCRtexErnRU7nbVzFEK0GNsh8GT2+qOGbI/AuEr0zlTxs32c0LRIsUjW/IbeYLFN+ba3af5Y"
+    "qR2aapAmqk1IowzaUZZpMR4Btrhbn0LScL6GSyOapAcQpTqklDGLCwtI2PYEN2BspjCwZXPKyclBUJQ2iEUbJCMLStR7Te7Xaxr3NwiHepJjeZJ3rR7EEffE"
+    "AWnK6WQAAPWaMas/DK8zj3DaE8B2QbmDARDUi8bE/cAQY0LI+h6Lu83jkF1I1KOGJXJwQ1R/jkaQ9z8Nk4dBENRrRlT8EB9KzQNZdC7CuJXGl1h8pSClPzT1"
+    "yiVhm+cQUllc6+qolVlvbzhyAA/ZKY+H995dDUU9ZVjNhkclDi0oQS8oi/X6lJoB+36+esGIRB8/33pKk7DfUpwuoCCy74erNwvL1uiImPsQ9frwO7CFvsGH"
+    "TXyf38wD4merNwuLzAiHuQn1JFYfHK7siIp4IatG1bk+LMp6xBIwwhKZWMJ2rxbs+uUTlbcunk4ByQlH8U5vnk6n3zG0jEb54xIa2p6cA8IFrY3B6FIDxpU3"
+    "1g6qxzbJ5fhYL53PdFQrd/sZQmxPfY+PemaxrgofucjctjjwBADKGAR/+E7cQX1iqp7VVJ7VKDE/MewV9uCPdDV55KGPedzueE1mnJ5J33zGUvXCYjUVobEX"
+    "P+pE4xLq/Hy5aOwOxlYs6knFQik8CKb54bOiy4Pwx/Vr9qD7HINUPaEpW4Oh/YSlwR4f3TIgDT9MvZ1YFUUfnJkf3H4abmRWh3KtscXpEe4d1M67WEYZJuei"
+    "8+qWWrDUq5q6V9Vej6jrWpSFyPea5L1co8aZ2PFoUvWwYpUTnQrzhma9ngd+sXD2ZKeprlGoJzXNBIW5IPk+KE4fn2DrFqeDIKl3M5V3M0ktSEVPC4QGGPf6"
+    "aPVqpmKcmi5e2s/4uRvzesDHl52W7Z+eqRc0kxc0TcxP7/VmG59vfap6KTPxrPOR+amem9pMWBpalvgLNqaarTX5ltMZuOq8vPpVMHOFwThT52bqqc2c9Wpd"
+    "qrSfyfh4u76FsufNtOcBytR7m0Xezw/6fj5ZSkuqMDANJf3x6tXFiiPPx4eDxD+9vZ1N+q6BemMz98aax7if2QyjRhbr274frl5VLBjCO5RH5ocH3jgRaXeI"
+    "qC4X5VhLClufn52DUwVd+Rv+C+6WsPKviEC9rpm8rqn1lKV9jPizydcxTCmj0qrVlmprL6YSC4bcVzXD/vjs8uLNq37rpR5bLBGi9SpMhEGLJ8otQ74QOefs"
+    "uRtRYvVVRwl5ZP5Qdqae5UyM2cI81h67n4N/FPOrUOCHc5x9tjZKLt5eXl3zYM/TlsGen8eQl+MZ1EQoL+mkGY2oho+RmW0W874ta66UQC5KoDBvT9RuoWC1"
+    "CrT4YgNnmULCoccwiHLapFbBiPlu5QSjVnNDzUGgkuWGdoM5xtglqcyzgdwDjqUDLgd7t12I/4TvOKZJYElX5sHMlVrKxYAvTFVcJ/n1qCXd8WOdA05BgRxn"
+    "fOFdldI7ZNyAS3X+bv3K453mSvfQyIAUXPPARJwcGjGmLhfYjQW9O6vZDc6D9KXHcqWm8kieaPNd6ueaSv+UNwS2YwDnSlnlsaxXZoLooStdC5c3pmCAUMqK"
+    "JgCA2RCamxYPsH48faAYpiMaJ7ge7oCpyVvnV69euk8UJVVaMpdAdG4+qB7v+L9BOx2Kp1RwLio4sze4/R0Z1ql62tKqqu6JB69SyLl4P1ls4k08TkDPjtXT"
+    "H9nEiRIpTU6TE/C62Qcv7ZLuxGpbPfnryVwojY4DGtAoD0wTq07oW5NZGtkpcWi2vBsqtFAqtHBZBvuBzb1mU4+GcPwIpf8K8b3MkGOa9FAqZcWKGx5It8tV"
+    "sNF4v3In1T3b0Tste6IUYCF+WmhaWWkvBUgIhqk/VSZWFLEXQi9vX4plG3Vhux+rFF6R8PtiO0gUmDPKQhpirx8np4/zLXxM3wBPobRPkfoOSr+YE04Uma6/"
+    "jRd9P1+phEJUQm7ei8KbAETTGCaFUwkThybXGHuc4xRM29qWMYpkYRP/znjRmJs4XhjzqBCnUgs4CAKrVQtTLRQdxhJNFgV7fbzmRhhl4+uqJHnzStN9ia1k"
+    "OK3y8vr6t1fkHZguwfH12aujYxpJhn/9sH14xW6AHFDVH430IGA7eM6q0hYF+312iDQtBhhnw+etAiF6OT2CvpYzYz3iWb/IID6ps35RpWBUFqvT1/zhhWXD"
+    "ZF0RlTHXw0K9MlWTHsPEuzJFXJUNurI7yXtMJ80sl/WoBqNyzAR9zYWvsQ2z9YyetH/4iWOJmqjaPEOcRsiBNp/od+DQb57453UYYsMm+YbIMuEfwVSYzr7S"
+    "/SyvQ4fgkRJcEtVFZAoe9o54rT+f3oJXDQGEvqckUShc3M3ymLN+GePHL7frIDjFsAes36ovilShkLRGYT2uWT/X8h7o7ebrAQkE+NhMQZD3vdi5q5Er1Got"
+    "WnU3Fbf8lCLV4Gr3xZArDLlo99DC0KMAdawDUVgtBq93aa9+g81pBKU4qt5xZgsFsGgDOHJ1HhZAMT4Im2ZosD8wUC8oDpig42nuSmvJt+1xGk+AXBxuysE+"
+    "nbY2iFtKJq4lXYFKSa20BPTMmB88UffYx/N5N8bZfHDgicHBooxJFxF0rJd69AOx3rORtV7xs9er9Lz/QutVDWLtuV5K+wShrFdgrVfywufLdTWe1bu6zuGK"
+    "QBjx/dk5dH39FQ+c0mKBBAUz88lKX/jA/UUWcPAJjNUCxr43v7W0sV/SQUnCpA+OrqYDnzIQAjEQssjCl3frpI7GMphyOunTVQZIlMEQSIFZllmorFpIS/HV"
+    "mIQwwbCaTWB3O2AoowGnpNDm7YTEY391d3tIFGrLy0F3YEJwMH/tJ7BHJMqMCHIvquRwqBok/xC3BHRGTTxgUlZEUPjwBc9dtVNr2TzQQmVvhCMvtOSA0Pqv"
+    "XagUfBj4AIbPWTse3jN08ZQyDUMvtuSQ2AasntJWYeRDGD1/9QafPaUJwtgLLjkouAHrp5QBdxi3QYyfsX5MKz109ZRGCFMvtOSA0AasndIVoVdXJM9eu8FH"
+    "T2mM0KsxkuSQ2AasntIZoVdnpM9Yvb2evUjpjMirM9LkgND6r12kdEbk1RnZs9du6MmLlM6IvDojSw6JbcDqKZ0RcTV0vFvsGvs7f7wIy05GxRLvW75mzBtw"
+    "KdURxYIxMzEmB8XYsYwGUqVBqMcakO42McXOcN8f6c9//lQfpdZmOBsYlSqJUsEYmRift5rlsLf+B9NAq/QKdUcjWusGBYN9EMnVCMUG56F6XRmlTqT/Oc0j"
+    "E1JyAEjGeDFq025MjrCAKq0Sca4o3o1eINDBngjmF3GOB89O6LtysdIlZe90bAJKng2o5aj1XLtYaZU4kLXLLajhvmunW/F7r6BSKLHkkzLzOoTJgWA9cx2V"
+    "fqHeawAcWG93MNgnaRmK176uLQGFWKmX2OeZBIM9k865fS2L3IZUqZdYHJTIfHkGOyiQV5xPTr9BCI0SGN41PMFtP8F41okQRkDUa+5CkprTSmNXaif2eTDB"
+    "YA9mXJIAyZwQ9QpAiRNKgrOpxjfTeTPdresMFCeJhV8potjn4AR7OTjtOWjjhHcrUjugFyvNFedeGZIfIMNQ9EqdxT4nKUg7CZzKc9N3QJRxSVHkxvQj/LfV"
+    "f6zrQwqNw5QoRZiMxIRITFF8FY08lYYnIdJHQ8PfY1XgR9VfjScbOeiOVJGHK9eUcYotdwPmOTVHV++aaolSmQmrzGRkqsxs1ClUhVnLVRV11Qc9Pw+30qkJ"
+    "F6knQWDiTvbErfaj32BwA6VSpEkkKE3bKR8NPjI7er31hDA1o9sBfmf3FkkpXiYTyNSoq5pI7QuPRe00VeLPn7AFkQVoDoh3nahqH+gR8iN387zKn/KIojRz"
+    "wo4fMCBYohTdu+M55Y1hyCAzsLbYMj/vTihtnaQij2lpFN13gl2W5j2W4AUJ+rP2vD2olA5OMkFlaYBwNOqHyng798WmdGuSC7bCxNa9YnKgYRZ3+3lu+IqW"
+    "llEKUwgPksjy/8Jg9GxIWA6960EYqFKl+4QUIYkSE9VhFqrmGlqAlN4SXoQksvRWGPZeppEXUXvUqf18pUpLpaKl4sBE2XvZsJepL8pmNMeDVGmqlEv/4pH1"
+    "doS9XT4uTvg8u5ltdrgDHWosJUbYrT5Xo+ew6mWQ5jxsWqlNblzb7BUglVJcqc9jDKP+e5H59sKZqbuDK60DrZRR6stjhfGQA90DXocVbWFViiZNvViHHOu4"
+    "81jvJPn7WTEautJGqc8jDJPRy0A/3R+70lZp7sXef9lHo1E/7PVsz3DwSq+lPkcwTEcvBX7/pc+U/stGXvSHP/H1DO9w7EpVZr5cW5gd6MjbydXhwJX2zEIv"
+    "8AOddzs3Nxy4UqaZq0A0jZPB+TmI3kId4ZenI9SqszV5UjIR43EL7EG3HU93prRg5tWC+T4RPdYptuoWN4hqG7UNb6FUyjDzKsPBKbkulLrHhKG2glRaMPNq"
+    "wWLo8dw5i/B3w0+hUnWZOF65hS8anIVTjBf+LMiuoZkpJSZEHUlemKiSZ6IanLfMlI7KfDoq8vheLZO80RrLZGv3mOYNiHKlg/KRF137yoGVjN18bsx50w4X"
+    "go3P9XH1GoRSJrlPmUQev6sHiNt2BEor5KEXwd7LgBuke+UnMggeioKZfvvo2/ipiqHTzt1CSoXDNAvJSzxxSTh8x2yFV6Ru+9codkAUpTNyXx1gFD1rYRtz"
+    "7sFD046hBqQ0RR57ASU9omON0P2uT6RvNNxWGRBxCizW/M/c9NkRNLTkULok9+mSaIBj5Q1aGikVHB+DnAufl/DLvkwbcQ07dZIr/ZKnXuADQtztwbMb+AZw"
+    "UbY3If3v327v7hthAw1OKZfc50dFyXPyBoNhKe2Ss3ZJA1O7eFwkp2ZreUk1uGvG41mmGyJf0PTrMusAGZNwcHFffzpXeifnmF8aWjG/yOMbOdQMl0a0Cm/g"
+    "dLMl0jN8mOiP9/THmxkrKyUZU9YdSqxCKazCq7DS7s24xZv3clCVWisC2QHLYo89ttIDam4dfXNsCmozFiDGVzzpjz66FxwvpgBx5DCNAhNQ8kxAuJJ9ECkF"
+    "VUSCyEr8xMFzl2jN57UTkdJQRSyIrDKVuMcb1MjPeALBBt2bgU1pnSKRmh/rQPnox8vwqUdrysQfopqEa9EoCWlSTDaDooXSMQWnjNJ4J+yb+LuFFHmH09r/"
+    "BdMGYQJRO88yfJzSIEWrBkn8LUGawpbJVBwxw1ReAmhtXuFKztD+0alBP68tYFKqpMjbeE0Sf0uQywji9tE75jsySgsIS0S6yxKR+Bt9cOenDa4gEBtH8rR+"
+    "cqBIIYLRSD7ZFNVj1GPaE5/bxfihzsBB5HpbKOEgR/Vui0bgPXKGAFPBwyNO9LwFe8mDLlDomDUi3k31J/4eHqZldfa4lyFEyP2JIeQ9cIAskVJiAuP/Jltk"
+    "a4Y/AtcZRg4eH5doCpR1Jfz9sNpAmYItmd+gle8z7wWdUj4A5JrCN91MHQWTR/RQiR6K6LEluscpQNF5ZuPCMfx8uoGORvi4TzSYGZ86GCy2RWYUarVdQ2AB"
+    "Id6OH2mm1YGuVKD4JQLilwBuntTcSY9LsRl/mR5RxyYgILFuq2MGtNk4lBKvWxtNCx+3tQdlrFDGEr0rLJQeh4FRamSyC3UyPVjL5QpbhL8u59sH5GMb3yIP"
+    "Z5ag1rlVDO3mT8EGjW/hzHqESZQwiSx5ZgrTvuRUhUfum01WJQTmOC4bFxrgPriDgSIAyfmRozSc+i56qrCmjHWXKSBxZeMGpVN11H2rRVd0g4ixghY1IjwM"
+    "06Nv0+kXKAMDDQqmSJNwzYM6U6hlmENuo05e6rgUBzsuuRImly2wlLKv+vzgwpTT8vBx/o5cTHvLVyj5eA5ZWgSmfHu+QI4dmAYwsuvy/26nW6qdBN1nRLQC"
+    "xSgSBCNe9NxS/L6ydUAz2d42Vb/4Qey1VioPic3dtAFGTKwBQme8eFIKD/WdPKIwrwL4u2e0kaW9TiK2L7hi/wiCQGRLTNk8PiDQw0JAjadC3s2368+2hUNy"
+    "6VrR2jeh3sVmepho6AOsdFQQybgv6wb4SoK6+IaJXIwJnHozlTW4yAZcLKVMkH5I/AfPEigFGMS8Z4VldYTB6NlL8DOZV/uuwn6MbEGgKCSCIGnjskz89Uyo"
+    "0yxSlZJnozJxca8FVFmhWFeHZgwwUKQSQcAqEbI1Bk5fDud+upiuxjtuAdWjVUY5QqxZ6Xq08Z8/oYv5FYneXAnbuHrLjPVVSjHIpFbaxB28MG6IcH1HMuk/"
+    "fzrBQRL1P87rf+ShhvrbG3/DEbR57W/1gnjMBMWAEQS57KT1rvgSJ89ckT9/2lIApj9opS6DQkBb18SXlDjINgLX5C2OHGubrV1CVnQZQcjKNAosZeoL9x/q"
+    "5N31Ba20ZBgIaEtL+qLpB1pneL56QVauaRgK5NyCnL74OrPH3gu10u4he6BRaNl/UfYDTgcG8HqhVgo5jAW1pZCj/OVRr6eQkel3qpWSDR0nvXmqixeGDWNG"
+    "Fmgnyate/+MtOB4b/hIJK6uv+G/5zcc/f7p5+gSUt5P59NO4/xuqWECCUFR4ZKnC+KVV+ATCUpvpJ56g1FeTK46QgDhCkLDX0lvxS2tyDH9X4Hlb7up/2XNH"
+    "lCoORRVHpkjhy2u1nu+WUsShKOLIUsTxyyvi9ec+iBUFSRCJHo4tPRy/tB7G2nLwdXuBVno4Eq7K3FIP8Uvr4fuy6LMbtNLEkWji2NLE8Utr4i9wEXshVlo4"
+    "Ei2cmMv80lp4Mf12v3rshVnp4Eh0cGLp4PildfDj+OHTZvaAAZyHx080GGlXAPwGjV6p4kgoE80QU1y8OPre51opzkgUZ2opzuSlFSdEHzcTiPb1Qq30JXGf"
+    "oNFjKZck+AGoKfTYC7bSiZFMVA+tPEHysjoR6cJBJ1LBRw2yHR9RbClB5OawWG9f8tJ6EYFDYRdOUdhdbxu8YlYJiFkFwVtKPXlxV3Xb54woepWA6FUAr2nJ"
+    "JsmL46VRqN2IlWok5hVEbCmaJP0BiKdc6tKNWqlHol9B1NZjnby0etwuZt9Bw3x57PdiK1KWIBYdmVs6Msl/BPDt44ScvB7AlXqMxVONrDKY5KXVI1ZQQCz5"
+    "keYUdONWKjJOBbflYaejH4C7p/WnSFmC2CVMrVOSvrSGdMHQbshKO8biMZpOcBr+ACe4F2KlGGNxGAtLt6TRi5sh36ZQZH7XB7WiWAkSdhrjkfXypS+tEVcY"
+    "5eq10opBJWAGFQBn3sGX1Yrrz9vNBLsMuhErrcjcKYDYMprSl9aKVjrCg1vpRWZTSe1CsDT7IbjD3sCVXkykoshMgqf76UVqV+HGoSOKZmLHx0mt6R7+CBly"
+    "zPgv7jmmucGq1gUnXaUyjZPmMEbwdlO2n6Hdslp7uqYCRaMSJM63NB/H4i8jnSZiZQn/NunHGRIolpWAWVZgpKplBWejv9pmSuu8RzalmpmrBWSz7KAs+MvJ"
+    "5holPdIpLY5sL3RQLR83C/9y11DKIX5euviJR0yl+plBBjbRUv1Z9FcTs1s4RUQTpELCVlhPaRb/5faw84AqUpsgFVPCNOez5K8knOvlwAIXqEf64hVR2R6p"
+    "2B6RZXtk6V9RxDkUi3oHH4NAykpJxUqJLSsl21/ZN1My5HlRanPna53EdH8jhktHmkwR5gRpLIJYflpWHEwQsF9L8I2vtSBz+dc+UijrJE1ECuvRz4MDSQEz"
+    "mKEFgqHDCPDZ4otUFz2AdeEKjfBbXNbZ/SmsBOSfG5BlVpQ8QSrTh/Kde5X6G3lkRLFufSZy2Ef4H3SHpPkRqqfhq/n0lDvWFzR1FEpeF+OFtMi2NDkHin0n"
+    "aGffSf09NSVKsNBnEOAGux3CJdygTc0nz8CrsSprIXXWQmFhDb1VkFg1C0FhrFPU3f7cA0NN7poZrr3/P1AMOgEx6ACgYmQAamFV1/wCR6Rpy0MMaTDpcMdq"
+    "X/knme9bp8QAosrTybiqwy6/eT67m2LSqWShlCFapPpI2L9Bz3kpl/s5JZ/i2AkyGay4W5udemvPeeyqLenJXjJ48CptnYm2ThMLr+eAuMPRJKX1EHS5I8Ln"
+    "3Ck548Ao/pwgE12bWm+Cj8abTjA1T022zBctMC4vYIbdH/C/1PI0/Q6VvYS6idc6yoogJ8hER2bmVse+3rrNEouGuSx8+v0RHwWst10Sc2C5TFiqDgcxC2GN"
+    "tzYcpeky0XRZbMFJeuxkjUcY1wZVRK9VUaoqc1Foc788thGbNtPy+HNl/90ML/ex6mM7YXzwX+pmY8XDHe+wo+M7gHsUJdDS9USqDcwjBK+bK+qtpIGiwwky"
+    "8Ytz83nK9ufs2bkMRk+sdMPSKqyn4xX04D2OoVsB8uUbmvkHTO40LrzsElf/wrzqYMfCG3A3Bc1MrcE4wBmViSKNBg2JhBrj3j3mgeLjCbJMOgvM7c2Hvxdy"
+    "zOxVWrtphhahmIVUqT7i6MG2QxNpcXjSbuYwmfggywfgk2OhV3oyE//XVNx9CGfHgAeGqVOjgWsWu4NnBBsUljjt4wbGe0+hFYP1OfQgUL3/3RKfTDwyY6r7"
+    "Z0rmqunVgK3ofYJcYt9FaMEO+sAO41N67lyvRIemvlOKv49NMFu4nal0e+UVGdpSEQcFuZRW2eKFo350MhVcfDVQDbq+pLJBBLctSBA0njn16loAlbbMpdc2"
+    "tJSAjwHVAazWC6dcw0mFThYcxECmKx0L3Xm4fpxCW9W8win9wbD8Ex9ipUVz4WzdrdlI+1GGdiLmi6xhzzGzczuGUa8V8B6olbLNhUA8Mq9n8iKot4+P+6BW"
+    "ujlPeK13M8Spn77SeS7UGEsXqfauTGEk7EYdVu7xqo45jcagH/MiVXoYaYMwQhaaFy0bfNHEgA5jNqV+Do7IjpbL1uYCtMS/LOxKReaZrLLlH/qIE/UqOxN/"
+    "sX24gX2G1YZe0inzBquFdik09B6rU3EL0Z61XEVqlGdSY3r+99sapVdz0av20S/6iCfsYz1lrAux+byaTveUQulXYisCKWLrgEWjva8CrXFjJ6Z7XghFQxQU"
+    "I8Fr+WlR8CIPDuwL9K/eDnpuFB9RUAjnhWkrRmE3I5RQ1OECT/hWontSafpyQX2AlHYsQk/kxtfF0CDhIDJ/56e4OQnbhRpjUR/pwCESw3RS1EQBUxOlSRSY"
+    "4JK9dhh/01rR8gpdWWOClrVsStkxRREgs4yKOOjr6GKEnZpeZeGk6xyvc2+SFY1QKbYiEYSZiTAZgnBng+H/Z/Pdv4a2+NUULwvzqKBgtT7hIeJBiIKNKzD6"
+    "TuGXAD/YESkkbiC3pFfKkvmPYGSc5bT6WkEOtz97CKA0ZpGJAJEpgIcnDMOh6Agr2CRGtWf4R76QfXbNAqp0X5ELUPMBiTp9So1xud0QQ9d6prv66e/1pyud"
+    "VRS+5yvxh8Lkjarz79Yito24SKjIlUImV8IhI+ZHJz2icDfz8eILumSLLXI+dz/doeJPCkeBALD0n68/pJS9DKupOA05XXsACxWwUIBZSs7XBiImqaQCOOZ2"
+    "eXF0/MvlxSt6sZFVRP6+skUblRAaVKRAiS5JTV1C4TqDhIasLLo0lUUGiwXXe0XkSlNhZAWtBj/SSFquHSdCqRefHq1oUqhYisKRuFH2y5Un3TEaW+1xX52L"
+    "xLD6PcWjX06DU4eAtSM+c/DF3RRcQ3giNjoWZh2BREkh2ie1tE/itSXZYNCGTntdu/70VH26vP6ZtYZJMGDoCV6VmycUtlpUMXc5xkg2FxDCwhqC2TvFDGYt"
+    "hG+tU6aQyjOfWc+8rz2jXCf14fPp15ISRj1q+KAijcXcWrVcYZGXPLPeUl/PhbP/OcIEHw7xG0W43LlG9cRiqHh9wlEhmCzPytdK4TDVoFQMdmvhtmrtP2hg"
+    "UrQ+odD6GD1Xqb9dAo8zUwp9XVIIGhfsP9TJalsoDdoB9hwwxdMTCk+PUaKYuk6JzxCq6NxSCIZCsgFf5060PmRKSwSiJczMtq/GvbyhzTcCm+lc3crfIN9Q"
+    "f/LK4PMDlAeq9681dB4q+qAwEPVhJjF9xe2HQOtW0sJrrbJSJ8L5kxSWo5KGo+eqk7XQdqoY/1C0Sm0EojYKS22k0UugbT8JFlalZITCJx1ZSoZr2q2bpQhW"
+    "r+bb+3v601n9jXrPcI+vzoCDkrIsQD4ifOTXv160vVFKrwTSi1FYeiVN+mV63CnFBhx9QmumgixkbdPLUSt43MdHby+vro8g+3sanRLT2lf4Me6iAz7bRyDW"
+    "BMMPiMLRV5rfg9LafH6olVHUFse3O0qZCS1POrKUWTYaYAKwDIpRs7IEHWwwQBcTRctPwdHqIAIF8sZ7qpTCC1wxiHVfs2Aw7oOuPbqHdEDK4NiQI+K7a2ZT"
+    "Zaj4f0Lh/0kDS+tmg2fA188rFX312mTPNirinxCJf4hdw3rIuFbXfBzgxVo+7bNpVQEbsWFOejltivcnRN4fOHh2eiFrfc7MY6cugXsJmKOTwoWQh0dZaBIq"
+    "hDWBaXTDtZzE+NwHttLLoYxkKsx7nvSD7Q5FWVPGLqZz21Q4hErokHdvMyvnm2vpDyqmUuOhdJrsnqfMX2AHJSSP8zHHaK83INsYHqT3+F8qNbhY/uvoAxTX"
+    "YZoZ5D4HeHj6X4/BX1g5Llg4dAvKQHDaH0mTgTSNuDJ3Q7pHX2djuEoGlx4nl3fNLEUtFIbSc1LklpzhX09OuZDjOR+eVhmV4RDK/I9dUrDMT/7scgBj/ixi"
+    "i4e3YbWaOapemPeDAp3KqNBTMTaA6YnkcgqqAbq0MCzgyqgInVFRWMDjv97miE8HUZzFtGN/lOkQto5jzFrrMWv740oApALLnmqBb8cM69vwhUC4H6D4BEqT"
+    "jt7it16zGMcf3l6/suAqiyEsvHAPPY3jWbgVkVAYjXy4g3/ncJTnyajMgCjwyjh0KBqK2QqlYXSJKv796vz6zfmnX66vLahK/wvbUBpbL6+v6rUcAyJNtp0D"
+    "UjQApcmFPCjdJQ/KOhiFD3we1Kwiq4tQw1caOop9Wx2N/h3wf4byuy4RlPKNEtmBzBShx2wa2G4oDXkYegqUchRyoHSXHCjzVxB3YTAn42gQStFFmYCITBD7"
+    "L4Q5DEeDUGooEg82NQ9U0mMlYNza0J1QeiUq5PML8/OTvT6/axcUjU4Yi8eXhRaAdL8F6NoBxYsTxoEASEwA/WY1DdwBxXITxvIkZ+aTnPWfzLTX2KpQUdeE"
+    "sTzOufk4Z8neUPoNrAoVG00obDTpLs9I5q+37sLSb1RVqAhmwliezNx8MvOe6zL8oiqymDCWJ7Mwn8xitDeGzsuqnsxYnszCfDKL/Rei88KqJ1PoXNLCejLD"
+    "/Sz3xXJBNS7sdjzCtJwZefEWFPV6xkJgFluPV9xvANf1m3dQNvIdZlSs7mlA4eMSmnYsLa64VsKEO6mzkXU9fKVJnD+sfzR2VUy/S+HLTj0P9TGy2wU5KU9y"
+    "VvGqhMKrko2sV9VXmsMBTcZ17UYKSKi8bvi68i/K3tMulpMIaIKZtXmKSCUUIpVsZD28vpqWKtnTXEBM/UtjB0TFVCpojCfMTXB1+SDYciw/8hluikAlTHi2"
+    "RZpYW54MnghtzTzleeT1kaeNMa4tU+T9IV5FpxIinQqeXFuMYLSHt2SIwoOtoG0IBKhKcX7BrmCQsDxY13xUjs4euVMOI39XPIHv6LJMyRyDY3V2dfmqJUnR"
+    "IrNSIEkiMlu3IQlfVOZ/TFcQ416uh4FXmidJBbz13voqBg4AfoVncSB0pa8SadoyfR1fYcEBoH9ZILXTHviVqkPOE8JvPVG+IoS98HMf4tqF3P4fNRdl7W8U"
+    "bZFEacqkEEksP8PH5biPJPAs4Xia9ZFUz9DjRbS7MnGy0YrnPkBN6fRLpjhNQuE0yUxfNskOvkcYY2V1POERgRMuOJWCA+S7qPFilZWXWLxKDcig4eF31qOk"
+    "LXIqjU70Jiin5Rz46CH32sGVsHrIWeRrRLEQdygxFs7RYMidfX9yS9MhkNL/aeiJ5fhoI3vrU54XZB2v/6hNendzrpjzZDrpkEHZBCknxozyhMxfXtMiA9Qd"
+    "UKgd65vFGkBDwH6/GpUJin0kTF2czLruabAXrsb7ytWrfVJsilAkTEUTp5YmTjt4IWjPNvJw8P0pUxL1ynkq4qqnLjDCvHtGOrZaqeE09RzXtBcfAFmhMJpr"
+    "w8w6YKoCCQe6HGTxtSXz7GaOFsBK+aaifFNL+baXzlRwy7I0SX+ZD8Z08XUG4wKwTvMInMsZqbAOkErDpqJhU0vDpq2ZZdeze4cldKpGmG4LFA1P7yHTNS77"
+    "dL0zx4aMFwsVpUiYik41Y3dpuk/P/kLyDhpdc4agIQx4ilhTUdIyTYWO4AZarh+oBhJ7hED3dLsKilMkzDg2mKWWe+2jjIQ1/4bZR2iTmLPWQGr1B1CN05Xn"
+    "wo7p2+5m32EtZmPLf1QMImHmS/v4eCGrynwM+JNq+xtWYn51zfLLhXHhml0KiiskzHyqzEfiWEGBEZJQbspoBMe6JxCljzLxUc3kcTZ6Vta7pABzpk5bgpvb"
+    "e2hf72BsUEtISVGIhJkrx7e0Qhb8QNgw58gLWqmyLPFsOtdKdbyvC+xlWuBoYKwqcj1R8uqjvhpYRqAIRUIhFMlyyzLJohdd0vUDjru+HVMZPwz+w9nSrSuq"
+    "NFaWCWYrvOmjJ+yBeQ18B1BVN/5K9Qm3X05djeozyjYU60eIrB9Ui2bevGRQL1xzOV3/Cz/q+IPU6NZCM6MBKm0lxB5ZbgJMn7e4on1nMOnrlOk/nrGsitcj"
+    "FF6PrLBUUOZRQUxzs6GqUkFHa4t42rCsq4HE+rhAyp/WeKwmz2u4SiflEnYtzIcsP8gi0+l9/iIr9ZVLJNasB/NxFWKT1nQ8PykfK43xpDalFgWcLbdrOONf"
+    "Z+vZTaVmXd2SEJGw20PfNv1GUXogh7o3RVCKD9k8Wh/jfNRZij0l4koMrEzQNJMkABgwG5qwTW4u/xVYmLUIhQakVJoj6ogt6zs/hEqbnmJ7Ery0pzfbzQbf"
+    "h6HHoWlJKMqOMBc6rdh6LvLwWfjPN6v56dl8c3oxhUpasuBvy/q59V6nWWm+nDUfrLGFPOomAqNp8DdYfsosRvzxmFa4vSVyMHqpsdp0XRcFY0G3Yyll51wI"
+    "VqsCzfwR8cxTOR2WjLRugFKGeSZiWMowj/uJweV4SDQ3diEo7wPYCkxpujwXYOZVSwYUzzukf1y/hpu2Xrsx3K0olDrLC4m8WOGwvAfd2+v5drqBvfjc9mmK"
+    "BSMsRvJplhrKs+5P+zbD7m8Q0Xl448n4UfMr7Xy60ioFa5U8tLRKnvc7Ct3WOvwtsKgiSGlMm7SCU8qjCAWcpTxyWkSj5bc3MjDIFwOAKZUgvBZ5ZJ2QwqMS"
+    "ZtjRRAENCNcoajyI946lS2+DASjMej6AfYvkk/jK1Zrcqd6Tf9g2fBWNRFgkcrysu16E/RkdZ5taksCV5jJp6jONScX8EBZCk5RZb2zROyclKh/j58A+wNDR"
+    "W3AaoDVA7Y9hKIqHUCge8thc2tjvmruMsYQsqoPqbBaeo1weT9dHYq2eekGLXLbbSsEWrUEvfWdYvUxq+geqF45ugGSKk8dOr7ZeFfWYFoUskqXsi7QPoO95"
+    "ugOmB4xIkT1ETPYANQvmqcoHa263SKiEH8ffdhiFURXjbcb4cCu+QOGTFIwZ7S+KbnwQKt0AlajNUN384FB9cCgLY6jcwMdPfQu/dSX9Y9A+jHGHWyoqoWeM"
+    "DTV4Fk7pMTi9Qy4CiEmMb78Y5m2kiB4iJnoARIWFKOhCJM8muVszIkfBz57sBytWsGKGZUUsg1HYWRAE6YXZvTQQje+B4GVdHpDl6vSG2Fu+bufIbX4j/UkW"
+    "okQhck97YiGKenAP1FsvvkxXQDJwJL0ncN/BcVlZGFKFIRUM5vHpEVeRD4WVANcHrXhoUQTdWPalT9oYeiNFwxCNhL88DiwYrc+eJuWaL8cTiTuNiW9TkBH5"
+    "8xgVmkflRoqHIWIehmyUxRaYtMe+AH/yEs+DW5wlPS1g2E3IM+Bts1AUCgWnENLIXJKs87y6zwaetIfpRtI1rjALXh2IYjj2MjlGWCoF/MVHxxdn56/QBQeO"
+    "tQlS51tQFSFDFMjjbAUUg1H+I6Cunx5akapnmtkYAGlkIS36qRGYzUyA/waDC6afHjFSu1qoKRaN11pxLkSBvNa5dd2C0R4OEjnNvBpzOGJnwLdRtqgcn599"
+    "eFU+C1So1wpSPeABZwoyy4ILgqDfIl1vAMmDg3b0EbrH1pJVxzKuzfIWt+/6/ONVX4TqLQ+kUC2z7kYQ9kNIkODM4QNCBWWIi07XOdiM0FAtRWfHHy+vzvuC"
+    "VM87cimE6INZCsfXkFI5Ge7BAJhYTTl+QlMYYE8gdSck3cdn1+9+f3Uw3yNSDAsRMyxkIyv4FwRxj4dwS5oI+20hD3lLBZgwIOIWMhvjRak+TUWpyBSigAx1"
+    "SPaY2510bzdeVKCDe3iE/szbLwSl1bhSJAYRkxjAB1uaoA9xPEYtiDrUAWj/WPX0B+7pt16pIBsgb22sSmtEIVJ9/lEog6AiyyoJ8j5k+ULfeQIcsF/LuUCy"
+    "2f1WQ7XyRyG/2UFgrkbxb3bWI9XDH4WhQLWed1/9u36XvtBBlUrp1gVS73XoKo0y61N7vNeqAdOToN2BoB5kaY9PrYLtIOw2rlXli5jSKlHYp8QpUk3sUegM"
+    "a8sDCXu9vLoUBycabNdVlSJeqQfw/WcQidpwerYHPvWuhhIiicwNizsGslz941LWqP7BJxVhfY1QUXkIcPG42IMsZbTRx+yLt4FWj7A0n6dW7Dzw0Yu3DELi"
+    "oDmCgxWH/orFLdEETdugqGc5lCBJYOmDPpzhrVD0bCMfGPVYhxJtNp8nDy1412ZCsGtGZaTqKK7RuwI7ELTrlussx+qfKZeGwzmOv0Eo6jPEM27nW1C37gCr"
+    "nBsZDExQOiWKDCo3g7+BWWCrFqFV73gUscUfxOZh8LWAjR85FKP46SYyV2Xz5M4prT8lIzQNCPGdVZWPIM5qzCuBkcBjWMpX5lq2yaN0TCQ6JjY3sfC5wcvP"
+    "s5tZjS7xFkgy6yCWKxdURQ7rSVUKu1sSGame8CgSfbLL7Zr7h485/6he5wjO1eflxLK2VB94xH3g8KGF9aFDGJDKxaHs1i6vpNMwMDAHe/3xP+IZ8AgdpO50"
+    "HUPwFzvjTK74h65qP+QaR9ZIcAHWJz3nx1dX10DldQ6n7R71/BlNfmEGyXeYAwNX6d0r+nEdw3k6Iqr0NX1jmx5UTehRxEGmYJeTNvfTp9RmBLhEkKo+IB5M"
+    "IqfDqSjgEm8hYV57ojQipQu5pxwQJRaiqNfsI6VBHLSbxzsdqmTDqR732bHudxZOqcRI4lBBbMH0uBo0zHU6fyK2OeKNwEVb0HScqsTAQcXig7UaEgHJ56dy"
+    "AoO1kkoBRuKF7FbZI8Sk08bBaMp0oZPwr6erLxAOfzq6Aq8ECAWAUgLfiOPXV29fHf0X/OjpbHFKHQQoHCxr+TTfIBcWxEM0VKUgI/FbUnM10y4CYLc8sNU8"
+    "BJDLX3cYah1nB5doXiyR+vroA/7ANZfXH198AF4MuPrLeZv5rDreo6iVSQVhZ0PJpC+vjjaYIpxr4G2HUTW+R7Fot90ACOLIB3LA1UIfLh5ShUA+nkMEZP20"
+    "uF0CJ6npCquW+CgWRbXLV4vQfM7Q/QK9Lgp0wCWuAODGIrL46Pjy6mv8qvoWh/W9BJQrzJfn769wX6XcXiLOJnalzWLRZpm1vb7gF26vqxvuIcAaLvMtlMAs"
+    "iZHjke6WiU0pvViUXmYpPV/MCyon+mASFJzWRGqbNRc6SYRn2j6NNFKt91Es+iW39Isv8HUomGiASurTg1jpn1j0T27pH18UDK8OhvdX6ylbtXf0OlKIf0Eh"
+    "jR7y7JavGC+n6uWPqJcfapsS65EPeuRDXvSCacoZZ7pbB1tprVi0VmEKlLzspTNOi4apNFYsGquwNJYv0sYlVXJQTtVBIQ3VA7izaFyjBI/FcQd/VwDrACkd"
+    "RrwDKEhmCdKhw8Q5R83R+5BMwWVDH2/Kc1/GRzcryITdov6WW2ssveIriBLWduHI0na+gJ/FzX+zvAe7dMAJp9YTiLCtVugkwVvieQkVi0GUBNLOkFuoO/oq"
+    "YLEmw6+huZBKvxFrAdYAWPotHPVpA1MWP/pP3Cy7B1L/xVPUBVESye5bis8XPETQYtn2VizuQeG+I6qLUZyBWEx9RA+IlbVWRAVRwmowDCw1GHaNkKaHUz4I"
+    "7shXDKCsZZxAp2pJSaLUUi0arNKASSJgLQ3ojUaKyQYfd1ijTFEIREkq6Kx7FMbP1Q/lcvU1yhRHQJSw7gIyXwtb8syzWUI7wNlUmizJBbSlycL0B5/NjodA"
+    "Ka6kENyW4vKNN+y2fEpcL275qO7/KBW9Fll6Lcxf9mT7110170dpIDAtj64j9EjpK1eMhHUupUbmpgWq3MSgw3h+urw7lVgauOVLcMulbGqXU3yFWRj6VfhX"
+    "D+AogztLxw88gjHNkjMiVMLZyfkTe3OUrkxDkdrSlVGv4RPjI4gu6LQicUlgBELAvZcKTLSKvi5nE/pZiB47/4bHTreGLaSAc808DjyKBqIGX+hjoXKRBiyj"
+    "j79wvdqyKtazppgBolTGyybWCxENCbAuwULAFAGO3eZ6WF6DOylwgFgcBMKIqZSiEHdc5OAiD2+x+EKYENzZmHVWUkeKTSBKRRPv0mwV/gi1C3hW7EUjxV5U"
+    "TQekKRzj7WS24f+d/A2XwLXj6qLAxU7aq92SVLwDUSr6ebfDtOhHN1zPF8tMZ4mXEuZml24DDpRMl3Dwa/FAd1Z05Ao6WwjVx/A2QWnI6nQNY3mZO1fmyrlP"
+    "xth2+bF5XqX38Gvmlt4NzkQY80paPrbKmAKJdEWWL9zrMrMWF+K3x+ni+vodvY+qj8Oq0gYwuQLGyb5kt2QrwVBmO7HdPTJKUZsf7QGok3JIpyZhgctdGyVI"
+    "owjKoVeYiQI3anc+UbmJ/+v/nPz0/vrTv2aw9N/Wn/gJ+QQz2MJP1x8vf/n0z/B3qED7+//+CRJcAP/vP72f3QLn0/JucyQ/454d/JmK/+ojOHYLqii/dGvM"
+    "sexfgJAPl0EUEfxG/oiTnzBdCH+MRvBbHvHXoZ13N36YzZ/gr2GCOt91/Bz4B5rD+dPf/yctOgy7LgPI9PWqKIKkagj914cwhAN4OtpJAVlCMD0EPbJnirv/"
+    "67SaV7RWAef1FEv/NmoeHlWt1H9ysmXKf9ivBcb15/L6YWEgjFUcr3ffXRSkUEJReBnDOJZUYadU9ZHuxPa+hVADBOm1lGrcXPlo81jdZt4BfGvMBbbyo+DI"
+    "9FEFH6PS4JAB2ZwFX4+0sMA3VrNc6dLikTm60nhRka45Sm5JA312GZYpZLDh2nzGvNy36Q2GHb7htp/gI06/5BHsE8h/UipGrCi2ldbVT06RBwIX4Kq+b2XM"
+    "m772HMa4c9ugtOdGzaV+DQ8QJJV/o8ODMQdOMnedxhv+sf1OYRkFp69XAZLpVYylWpykW5zxYkstPWyfTPRelSevOqqlcnBnL4j1IGs4u/Pp4p5b3a5aDmGk"
+    "0EeevUhfCvzOBYLJBPx73FDbsquyMfAWzyHSvUE7/72a/CWDgeCXfZUW3uXqfryQokrfhYzVWsSrIsnjKhav1yLrXAsY0LKS8nj7OjKnkWFL42cnCkeCOPKq"
+    "9krjyLv3RA2+GaO38HQKS3siH39683Q6/Y4OF5WXcKNzjUezLI6j0vvKEkIV9w29gkdmbTQvRqrESOV9Sy05iu71lGyknmT6USzzK+gAoFCam+z18er9q3IW"
+    "Gd5mqFaePNFN366nFtJMIc1EkVhXuGExtq74zbQcFcwnG8cfObuNrXGatgG6wnwglbaOPdo6CPrBoTg6tkFhkx+smts1txTw1OFmagRKtVLUO08j81ELwn4Q"
+    "ZM+Q50bqeGbkWuHRmkw3THoktaRkeVNm3/kt4ALDmTQvS6K0KEW7IyBmCiykXVqUSYi/Qjr7wVkwnIDgUgNWlbKN66MPH99eo5u9mt1gG6WFTKm5JOBTFY4s"
+    "ZN16TtPWlZPQ+FGcrFDnE61SRa14vF3zG3r+9z//fFV513hN4ILjM/qwfahNW7UkUKoNAuDwEGUj60EMksECyAlkT8/hnrl13wOq0mMQ9m6Hmu611u775CSy"
+    "TquWe1/QSuFg2BteyDizLMCgW+O4nlUL/a//ePOfn979BmVQn96fnf96+eENILtHRfp09BlPz+6jZaFVaoni3q03La+6vy2oUErUZrG6ukA5BzTri54O8C0W"
+    "deGIXIR7r0jbmgusVFCSyhU0j0W3CoIQ4IQKGlGNLMicrmv2mynTHvG3SInVxD3vtUALwlE6B2LhrcZG2K1y6jBcHWwnRSN+sFI0GNsm29XSNGEwwIOy41nQ"
+    "NwewfGCUzoGANV7hwvLmwrCnuSBsauXhXgI30NLVN1mBHUMVp0q9pE69JBaqqBMVnHsZ0ghNb3SUuDifTq9Ou1ZleXIZOHQrGzvbGCc9VcoGo85obKXmeYoH"
+    "KOzSzNMl87U3kJdYzr0ZVERASo8Q/SuCMxcx6dDRzg7ktUAbChs+TscbIsVxYXN6H7TpW5/v+DDF/Z6tH9atMUZsTJwviSIIbRJmiBVXRhwNXYI45rYod36M"
+    "wBdKrlRUSiqqCMwdSvvtUBWeq8R2ZcClD/7x3fWJmpb4z6sP7MRfXkFQ2QWTqWkGmGrg18PsSzRWuZxXqS+6M2UqgX4A3957CmcRAQ5e9gnHBPDvINZcN4E5"
+    "LgLb9+hWkHt1XOwafwlsy2TO7Qu17vyWBVXqk2LVaKSar1c24MwzSeVcAgF3cFEpQ+IC55hS0dbX8nZrJ0UQlNKYEPpttePDfF8j+g4gfcPEYWkiE2pxftrK"
+    "WhCOUj/IGAvqMc0t5yzq6fLUKUn4QVB6EDhKceYbtvnWnWIunc/CqkzX0papUlTAHQt3JzFd4ig4DNqqbaUBlDptVsBktuZsClS/isLHcAREXDolUVouJS0X"
+    "Z6YkPR2rsjwWkb0df3ffgUd413FqosmUegPaV7JCLBclivZAUwXDIRm168w1yX3czbKiNTu4lboDQtj2VYz3wH01hX+jnOHvZXVzlVrrXlOl7bLQgy0ZiO2a"
+    "XvwjKCr+Gcqfy1aIbkBK8WSRZ5PTPRbr43ROSf85TXbuxqLe7Cz2LE62DxY8Z72RqMc5SzxI8v5ImLyI/sFVP7wm+snj6/evXx19DcomGG9MI1NuCxC6tkMr"
+    "Buq1ntic7+KoGuEbGizZO4up1EmWtSOORz8O8S0dhFbESqNkuQdxMPAguu+4Wn6brpjCKvzbqMd5VIoBSFtbjYW4WzG45xaTAG3dW8LWCD7J0wO2G0HOUw3e"
+    "aoLLlZ4AbtZ2cNEhwVnDhync1QpTqQXkZCWrxsQZVyGKjyq+o4FSc47TWtyPBJ0cn4H1HlwESaUtmPsLAhHoGeGsZf4pSoU5lPhXGqTSD0DB2r6WyYC7slw9"
+    "gvFM0WXJMbMxDnMtYJ2Pry8v1q/K8AR3wqMZtgJXa9O+60px5J7kUJzuEcD/Y0FDN47efIdMIhdkv52tHsjdVDOg/njzFiZA3bl/Qet258AgezeYXvitVHNy"
+    "Qrfx3fR+DAbc68vfyvG8pcuihVQaCdhb24Uc4kQIg93rZVmsOPFiULooJ12URXVj/Oy8Z3q+Gjxz+wUZRSZuAIp914KkIgLE2BvGJapXnn+HBqo0U06aKcpz"
+    "C2g48J2vqswp+YTW4HjCjxJG2cF52DQnMG8+I0GYVBUZWjRXOinPPFijgVghCjlbTsiLxcsuM9R5QrzDfCvMmuwkTDdDll3LoLQUErDig1aMLCHi3gE6CPmu"
+    "q6j1zomAjskqlIfOP25MdXyNwF2uNFcudRhhYoHskwH/TpHzEixq/ZajKyUWzSNgICyU+kJOV4xzFqGFsIcJLLH9HgjLlHZHZziiUpoLeV8JYWQhzIYj5CqA"
+    "tmXUNQM+hEptFVLn0IjPCsJ84H0qK23ct5bAsTV2jvSmTy473XhMLZxKaSEXLOE0T2PREWzkxiPSTCUiVfzmllNH+tswKR1TkNej5jAypD/6vu+1gjeHAStY"
+    "0KN+5DYhiFZCSI0G5LDVhKwm8FuRrX2sh4u4qmv8pSpXUS9iRNBKQRWooKB8MrcE6Pfun3BOXA4qBCTv7pDiryEcMdPCqZSpOGjciBUBZwWezDm/v2gSuF8A"
+    "NjZEuuZ430BkHP5JFcCn/7WkMKT7+W/T6Zf5k0dcpeYKdsAic7+ivbKJeuwlm7rYwlmnUWfbd4dw0YWjPNiV2isyD/b9ss5lDePhgStdV+Qe4Ml+wPnAHx62"
+    "0n4F+22JeTW6VcsbgvJPGICAFDVytSW4X5rtOk1Ry0vgPZggA6/EzeqZrIpxl74mnJmJM+td49LQdnR5z8T+fEdm0OnROfyrVAr+k1lvqLKDa3JbW6MRY6Dw"
+    "Bh68+Q/Ai7ODtysv3FDB5VqJKLTgFgeBq/hPTo9+o2YH45/e8DTHPqsdKfgUI4xSa7UHVED1hl8+Kb9Qtab6tz7AYwU89gAPDg/8j7W97H1gJwp24oEd/jjY"
+    "PQ55qlCn7CtHFuroWagvppA2xGgeNLYwLdspVPlt7+mJu0IC9gEHO1OQs/Z7GcSHh+woR9G96/vqFQquaBMTbvosuPTa/Yz/e3cHSKtHkIMGuyehEQioKILp"
+    "6/bXOcgOiVMeCC76/jx77LOigdIjgVSbBxbS5+mROWPsA0hpioDzQ6PUAlQ8G1CvIxeopz+I2vGEowPg6X5jAvWgB3H7yQqDQ56s68fpLer8d71XTT3gQeKB"
+    "+bwH/Leb/8I+0DM2T52qr/9t/8cwUO93kHpARz8KdI/zoB5wIAtu1TlhfFDMv9MEQ/T9r3k6Ua/1zRXW3IM1eWGsPZZVKZqgaNeL4fMUzRWHbc6pwA41jfG3"
+    "PRY2VOomHHnQZi+OtntpQ6VxwsADNj8w2Brx6fA1Vnop9HgwYXFw2OjO7otaaa8wakcdPU97XbmQAFrP5LNAzopql+v/0gexUnBh7EEc/BDEPc6zUnVh4gH8"
+    "PFUnAZpTqU28wETvqteCKq0Wph580Qvg67F8SoGFHg8kig8Dj7Wt/LG/bRAq3RXmHpjJy8HssZhKbYUetRWlh0FZxiauN5jh7/8uRUpjRR6NFWWHBiorymn1"
+    "fsZspDRW5NFYUX4gsPzFZVlB3AejUk+RRz1FxQth7D6ckdJFUWTVFJ33TePvjEByo+dwvhmEJbFtAH9G6p2oLIqHF+9mkSsWY/rag2tI1v5fF7N7rLlvmB3N"
+    "bJgm5saPV7okMkuiz1VSvr2HqDd3D/EtEYOMuem4eJgCrHcPcGemrkWCgsv677OWWemhKPXIFvtlOyzwnYWC5XnVQxiltaLMI0ziF8Zf4rUH+11zsjCSj8Co"
+    "SOythU+6QpJIqCNC2u/froFr+dRRhUyYeWttyapUX0Sqr2g0D56r6oChsgrVGzAXYSkSky4LdwvVPgNs4EqgNmwW7l+XQEIkJXIWWqUCo8KzM92aBVlDqFCJ"
+    "q/9kcEBV7tma425UikWKywIZltsxdSsQptKGpYMCMVwBCMpALTbuNJwR1xl8/MeH81dEHVvlwB2BPBaESavUw5bmLjZGQmAUuWpeITqSkhUbiWHg//7vP/+8"
+    "/s/rf/72jr5Z/ubDm4/vfvvltw+NfsPGC6fYLZDRGR/b0DxM3XrKzXGFlhjplnGyyviHiZDG89w0F2amq2WdHEVVgYTNrbu0d5JHePl+58kE2KfC5VxrSkze"
+    "l/1TNLMH+6h5QEyZcjNBK6VqM1QI6G6lKnM4xdd0w2ic4eREcswBVOFJ9V6OYKD8Vn5l67Lrkj84UvqP9Jsu3p/RqzatDd4xqgEjxUOBpNDtEnf7M2/GK+hv"
+    "eTeGYQxA1wNrLK3+JwTs9BrnyDtP5hLaI2fl6jhPvGaI0ORUqsBFehFXYDrBRjMofWulE4gUowWTRgM1qWmB9MjCMKWLlAMtKRKmG3DdZIIJXQPpcJMmYqwK"
+    "FboR66Ap9R2n7VZSj253HPvuZlZy5zIvmmPIWpMCO/r1I9RCO+jQZoavF4SjWx9ZpZLjzAOwR487giK67X1wKHUZ5x4c3QrIcQ2u4XlgA6YxC/z4j8tXNeIU"
+    "sYOrUn/Jc7TZvorJAvmb2y9T3pP5StVlPPB4nWVt4g1z1qgSq2/jL47jcj2fQvvjMeC9ocmST69alIhitUAO53bUxY9D/QgZ2HtSOa2olepLgvaDwZmkdjtK"
+    "10ed4+iPzUxGtlwJbcQlWQK6iFWeKFcmc4sjM3mMEilOGoc+5dlYze5dWIqyVc04QYoFI2IWjHwUW1IFHfWE4CkteXz4zlUjKwS0IrOPgLak1i4LjNKGzHPR"
+    "AibsAOP4IhDU71A/fzOFJ3K2XHUY7O7bxTQxISr1lcQeiFGP9brS61V2+bjBh/SqtrUvRIqwAomasWk0MI9jt9IZWxxwdUanKZSwi6Mx4S5peNO+jq3RKIhH"
+    "KZvE4yv2yBRdzMbgYazhHh9daBuxvoFEi/7nT2Wz5aT6KbwgzM/550/LR6E72/l3SwilkBKPjxh2+E3u7/54pKFo5aoub7B9HKpaJzQfjT0/ChtenZehD8c/"
+    "Z/FgIi6lrBIOayaWOd4jc2SXba6xG8hecwj3pvnRP16brRXN4JGivyC+ZiJJMI9rXVO1tS+tdws1PVDHOJNuKzOqPi/nk3W9eh0rZv8DCmfBZv/MXGCqUrdd"
+    "KEWfgZzN7avfrcd26jcPtfCKOgMJm1u1Vo8MUtXxfDG9gwtHtAaOdOsap15ek53S9DXaLWdFnYG8yhiaCE1w3d7Pm+/AhbFCVmR8Jd6UzG5XFeFWCyyNR+mf"
+    "1OONcS6o/cp/BNXHE93vmMO4RPd5imMEsYB3If7igmZbbv1V983HX5FDIJFxO9AeHYs1fGtq6Sw7T5lzhxvQqlJda3gbAlEaCbmAqTchtVAN6FtfEz9S2bIj"
+    "nLzig19M11/A6pCu6PYWhShVCilNTaIbgdatkRqfXXaq13xJ4S2TuJ6tJRVLRYQsFbRemQUqfR4ovHdPa7GOcfAmN5ETU1m5sttHOorUjOBlkowUXUXEdBXx"
+    "yLy12fNguziXRPHke6nucIJ/cY5G0vHvOOL8Vs89t8w2RUwRCTGFjTl/Hub6Y10GWWTFq+XVrTbYQAfP+q9gK0Jbp5AmthLDRIrVIso83lPfVFHZJICs+p95"
+    "YIOaWeC8fed7/H59DbwxU9M4VsQVUeZRNn0b5R1hyevxGiy1RqATj28JpnL1255MRVwR2cQVgm1g+uoSFOF3fuwVFRExR3Xso1I2mWvlMhGFwxCxT8yOIsaD"
+    "EFyN1orNYHMDlV4BAgvGZB2uuMu92RkO7r7pUqgCoEibnyWBxpeFvQqawVnSbTPc1n1VWifz5NzieGAwAbQPx/8gyjZGomgJqTpyx7JxF7MgIoOjFLOWVqmg"
+    "jH2iBr+g4EyG3Y062Q8Oh+X95vARWrjkQ0AHJGokpicish9HPAy9iRgaZdL9NcZMW5daKSzhwTCD/z065hV/BAS3ZqCWbijLKwZsm622a98qpouImS6SYGRh"
+    "yjoOrPs7ed71CF74p9+BdFce8dI0Qf5U62VqiR8pCowoIxUETDUW0m4VNBwrkx5vF9ULJVPj2vZacWJE+cizrsULoMWVlQR8r6VVzBjwdTvYZPTsQ1CjzNjj"
+    "FCh+jCgP209BEhxgXXfADj8GSknlrKSCkbm04UvgxVZ+sPy2i7N1RyJNEV3A19Kmby7sEEIE9UzRGBp6qth8a/MhFdtFJGwXYd0JulBlMl0alDhieddqUbq1"
+    "G0BIDdyuC5T7gd0M9TlPECJB6mMemBjFxZiqGS+NpkrFhwFfy+YHlizdm/+P6QraWpZr1kCc1nCT1StGS3rxabyOubRK/+SZ4AktPFF/PO7Mwb3FWWqOomE+"
+    "u5tSA7bDReSlHICBo6UJLmyGjkixW0R5LmgjC208cPUEqg8ijJIhoj4fPqWPkNiC8MUWvqQ/PslcapjQqY8sjr1Wdk1pTYv3QgFXfBeR8F3A/1vA0z5FCI80"
+    "se6Wi8xKDiSXPIFLNF7cmmDviFy68xwo8gv42vMgdFkoDX5o6rVnq+6i5OqmdJBiBlbvh4QYMVd0Vn9K6jOnNHSlrIrQAz3vSnY0cUr9SYNkvCKhWeFwEte3"
+    "Lu+ZXgALrFJVRI2RB6PMvG/FULTcmXdlZOWFvnsPtEpfCWmGubTBaChYGQt3XiqB9dFvinQSbiLUHmEB2R+vRJZDLL7SeoVH6wVdWk/zYx45JukdGTsEevbm"
+    "KMVX2OFCEadb8akbiSTERARadzSxaEuRmoBupOFZMMsHBm9RpANdeS6TdQsgFWzVL7ekUOqyMCsqLvpW2uwYFusqNEzwHyB0RHVc8FtuxxtXxQlZljuozmkJ"
+    "gCpOjAg5MfIsKyzzom/3MpribgbSydGH67NqrNvxx6fH6VHwSpNlP3Hql2dR1pdXKKCZv3nGodL64hPZa2282ZppX27B515z4KDJGs2FVVSLAKU8ZbbNMUXT"
+    "IHAkqHZ1I7dgjZcZLOQNW7kKWMdzgz/q5eWOFIFHVJgVIheq7seXUq8vzjGUm66xUpsZpcFWv7h+84qSZ0Qysr2ZY3K1/r73YGps00WxYviIkeEjA31pve5B"
+    "Rzp2dxtbSpAlSTM9endxdiWxn3JnykBuyeC4czc5ylI3EpDzhyIxcBwsGQMlo9mpcNG39miADjNi1u7R5BmQ0w2WmrQnQmNFDxLb9CAXfcuQ2tSZ1lQHABwp"
+    "wBGnozPz6SmGI75c3K3Ai15tb5Fc/dDIY4U8bl/qHv3sB7McDiBVoqRKZD8sX6RHX/yOWGTtXl/8Cnl/JGE8LPBUAU892xEOx/375YWbBPx/HRp2pmBnFkHL"
+    "xfkBWuVNgpZz53LtxS0DaTsFPfes+DMpT66rDnTltojKkH/qA7dQcAsP3OTl4Xb2eMWK+CQORh606QuiPZdBxD1WV7GNxMI2EpvnON/bxJWxFFf/uHSKXY2L"
+    "sYO8sSIdga+F2NQyVsIuV3Q3oodAFIJKh4M7s63mDCBbM34rFvQJj/NX4SNe4Ut+rmbeSJM6WKjHb87PXrUJpTRPEItQ1hsddbmsOyKAxby85RQUvWbGZMma"
+    "gOOXEE+poMCpIMvni/ZQQTWBTqTBhbgpa5GYk5Zb4yohcGPRySErG95RGPrkLtI5NBYdHZ+fnb86gREPqzWp60tyPkDwfwKpb0mld3x1+c9Xp8Q+OoMCLupJ"
+    "IvrpzfLLdEEDdM7mtI5o/FKk9iP+y9Hx2buPr9ykyVWvfEesSFniIOXuM+uG9mivb3VCZXXQTnd+vuRBDRtbMa7EQdbuEEX7e8W7rx4F4JgqGfbOOcs7Y2Pb"
+    "i25iRb4CX5vz6S76FleduYnIs3UVAC2DDM7HqSjUVSgR5/GucXGrPs2zxhFWLbPY58aTlanRbPEGM9GQ2cf03q6tKePA0CPeWdi206W0q/C8mGGnHmVdZ5MJ"
+    "FoB+WTtvHsQTHPuthPTyeMUxGqRixQYDX/t2ulsJn9HBw3pSChgDIKgxaitgejkxdxW3YpGBr31Cdru6FzD4tzZOoe+xNjF3RCqYobQ63/V4ReN4KtIZ+Non"
+    "Zd5PStlJGmMGTTbQ9vZfy5uXFcnYO2XdACmNR6piuFQuKNM8jLuNx9wkCsEma8Dm8c18vPjyavCxVDZOGHtE61HBpkWj6bvzpx++U8qmYW6bNLPM+R41b1qa"
+    "AQ/JD5FSmRhhKoapZbn1KKR7wz2+5fOBeqtujQJQbG6S8dwUGK66f3+wplCmTOgxZRpzaz7qQfKudODL6mZzvylNEs5JMJqq/RTtl7JxgkceujkFHtNFce/E"
+    "wr3TUNLvr1+qIoIHPDjPDf6yF4f6s8omYsXiEzOLT7MzS+TtPo48tdvXn+WydrPVkSL2JkseE0ObaeNyWQWWqtqXJv9SLa3WmeXJdMtUW9Z1+yTGWBEFxUwU"
+    "1MxByVpEPdeCU2cdgFpa1wxvQHEDxcgNlAVJnFj4ekaTXEnLziPmrV6n8jdXsiupBWzl5McCvqc8wB1yUyNorykBLRaL4iGKI5NEQdajZ7iKR/5SCTw5PVQm"
+    "LUNkqnouqqaAchVXRdH3wDXBK8MkQsNklCaNAlVBnw7czRXvHirxMuFTclLV45grmEd1BrVs8F2NV/7wm6dlV5ZLZFsuInv2b/UPuf5k10Xc8f5e7IQrmyhK"
+    "fAuV/wDPw/d+dY2Oow9AdQnrrt5+0drVaFfkWGE9ov9KzVtomlqk/bEy27+QyuyKUt9CFod2bn7Qqg1fol3jVDFNwdeeVQpGB3GWfuAa/e3ow1I6lt3lNaK2"
+    "1XOAt4NAelZLmYpR7lut4GD+13+nw6Qsy6iw/DlZnfDF/bkftGq4LAd5vHYXU7F6xfGo3S3pQ0R0WK9RDFetSMewW8YlO7y2tPxMRfoFX3NtfWTeyriPB4eu"
+    "5HZBbUpqHs0vW8xg9DT8NDhlsQLtF3v/dRfj6h9DeCnLOkjMMf2OlU0tySTIJdXTWNXwb2m/+ij7Tb8F2cunlgDKao05WZg1quxFgHAPAYiDEGsDxkIy0ykR"
+    "lHGvT/1y/bFwJ/lcfx9JiFsIJX9VFVy7zaqowOD/RPLYknzoEMs/rkn48/M3r9tW4MyW9KDyKVMzZoqWhnjXv+11MsuZgvdb6pESB6SDNSBWHGBxbNKyCJ6w"
+    "zzV2j3rjeaYELkVfVXN5M8LQtI090SPFCxbHmQd09xkpl80MqKg4F7JYWtECxQ0Wx7kHS9wfS30Le2BQNkDMnexxaGHo6aFTt43UZUj3xnp7gwf+nosZuZYI"
+    "lZDwkja+e+db21WuIv6Kk5GVDBbsPUYu84e5PCKrib9j1+BsQ6aetLhRzA/UqGMRwI7oBZTQchErMyO8ajFb3tSbvMwC21jRgsVMC9YiU3Y4mUxZqK74EZ40"
+    "DIA+TySlUpkTrEWk/Pkite/NPvJoIZRaRS6x3cieCFH0bxJqJuxr5lqDo41fO4qZe143RScWJ3H7i9KHtFT6q2hCClKdtVUZtNEK9R04HCvqsZipx+zzsfdU"
+    "OlfRAR4u5EFgGaEIjOivv0ytsmlFNxYnzG3Z6FEVPD0MKFm0qkxbQpgOqJB11Edc43qdEE25Y+BzPIOOAIQZHInNZmVJoJRcwvWYhSlBt5IrOdDQvZgTi0Fr"
+    "jbujXZch3/CPa2h44/ishVKpnqTwHNZu1UN0UVy0tKL5PnOheWhB+pa0lAy0ghXHWW5H/6rKNQy0ip0rTj3KJuivbCoGrKpFA0P3Ow9anY9moJ7RMijlknqU"
+    "S5C9vAxAg+E6G4B1bLqPNEqvIN0X9vukljQ92EpVC3vjYZPneE2zBSgou5qcYjPVk/sNjob9NfV8HgMj+Kumg2m8eoocLE4jz14Uz9gLhvFy50mpmzRul6FH"
+    "98CzZYDzJLwPe58npYfSpP09Cnsllit+hKob6fry4ucPSGlPjWDz1qdGKaDU41iF4b5AXBJTKMY7ck96rnMTqtI0aWa2NgrW6EBY63zyGoryplKPN7V3Jf9u"
+    "d5miRkJCWKescYd1d/V4TX//BiscMG5GkTdLAqUQgVXMs5hJn8Us043NdjgUBo8hzIedPU45rHfdtqyKHyy2+cEEUx+9V0aAca3ekacvfeTU3InFyB/A+yP+"
+    "INfZ+BVjJpy+/vDx3fsmb1fZqklZYWdaz1ypMgabpuMJ03BWP4i10m5V5k8tKSnFPxZngUf0bBijFolBp+YODjtiuQGqc+7L/LDFYDPbp9ZuKJ2XhR5I+TBI"
+    "V//4I/yjubS8TZCIJROWV3TWNsshVgRk8DV5SJF5eIv+/A+K1m7z9DjtSgiogvaLN9d0rn8/j2vkeNvZpoNJLVasZbGwlkHrvyFJZ2dCN9q1zKBcEvX+0buz"
+    "D+Xb+3m8JvbYPuXcirUszjyqK+pSXRpA4zRwr7CHMBmP9dfQ1U1NpbRqIS7YHW4MXl/5zrZTpHRf5tF9+8/PcwVni/KhcSxn6OZS1b8YEu1V/4q6LM48UcQe"
+    "Vf/OFy0piBEFvRDX165P2FX0+N1bWf+dX4grHoT56Q34ndVV6LgDSplmHmXaoz2gj4D+fN+LCKh0LdOnQQjREjAZyPNXOsw04oWZ8coAz2bpVDAmKvHsQQhi"
+    "zbxU5ZAGp8Q8913RqcHXYimY+7NvZx3e1reXV9eqsWc8v8fEzueHNW1htdIn9FbBTeHGjMa1sddfcazFuUe3csG+p/9eqPlrbDZ3R/fz5c3YZW13+tPBLpou"
+    "7vF1Mx0BRaoGX4sCsPyaHnX2WI1UmtVucNfxH9BYJW1mSGUEBMhliWkZya8Xi3ayTceKWw2+tupEBXS3/v3jUmq2xhWLe90dJiPdqTPiAaYj4Uj8KVIFlA5i"
+    "QpCm46DshKsBLPxK7eZxO/4etfKeRUchTphaA5cXIpwnJZNxvbIMBcIQ1pTrl/vJoPRwnsjJsY51jxL5DiEaTJ0TLMDg3PxKqgXKeWm1rbFQK52bp56VD58N"
+    "ejdmOCW+FHXQauSy7JxYR8ySQ2nlPPPIET1bDrJtpPi55bqQR4N9kLV8dzlDrpVcOlZMb7Fjegss3dSDg7ZLDmTcwfKWxtl3zw+OceA36j28USf8+uCNht9g"
+    "IVdKNS88G5A8G3g5nmxKhEV0TFbTexTh6egbqKlqWDM9UtPVqVAFti+8YoKLkQmOClPqLswfQ2eSkmVz9P8tF/UxOuTbrjlmoJiyPaXvivcttnnf/vi9JzbX"
+    "41tVy5QmP5YBumKFW+ZV3rucyFcDpKjgYpsKTqQJu/nKEDUGZJ0TRcUZ5OKL+n8ZCZS6Ley2NREhGtZXaRQXDm7+ac+ZK6K42CaKE9Q9ag4waAGNRsxGhhfQ"
+    "kRbNntn+6V13pWJtajgRoPuNYT44ss/vp/SKvBhopWGL1AM67TjuJWRuyREal5c54EqbMt9bC+as70KLUe6s8T6L3ewGlyLSExc8dH+kqIIkDOQvvbIpFVvk"
+    "HtnyvrKh/zFeUNTgM7GstUl5mL1RirYoPPiLvvjXTw83WICD81O/vNjtTRTtWjIatQPv5KmcTG+29448/wXxBgqvR+v2qE3gyqj15+0GZ2Bw/HfsWoFaNNXB"
+    "xAiVGB5126OkwY2IVuEXLN/qtwW1W+u7tDuKK1Eca/C1R4RudQtEi0xpQi+pyxryFINmBPyHPFH1GGiiSNmSkUdH9yCyhLb2FQ3PXt9+hkbBuQxZpQLdv7/c"
+    "cUuUAB4d3aOyA2fFcAE8jY2RaY/lXN0XkyBVEngUdo9qD6oKeKRBtlyyVjL4HFgrJIqGLWEaNujds0D3yFeRQ8BXm5NlavgzGqovYp0mio0tGXn0co+SDgiq"
+    "ze4g2DxbPRAb0XQBLuNyQbxwNL7vBQ9PoaTwaOcepR3wUNE0bZl1ilWPG3DCkUJ8M16/oKJW1G1J4FHUPUo7QEmTcY2hwPm0HMH+YsiVyg48KrsH9yNm0LGS"
+    "7Yd6OIlioUsCj7LuQQK5gcHExBO9gvj8IzrIQh29kk67Ibb4YFmyoOKUoK+9DCjpHokKmgQMlQwujcTlnQ8Qh6MicwrhqpaLZswny4uyaYS+5mnraR3g2R80"
+    "6IPi63tzFEIt8mSOF3gxe9zK4KwOAkVElCp0qaDLTHTJc9CVkbMekDIFKZPx9CMTUnoQSF28jYgjV5iwzxPYuxrTWhym7DmYIBcA9N0zooGXPkNmCe8BsVAQ"
+    "C4YY2ecsfwmIrRv7v/7PyU/ns/Xt8tPZ9dmnf159+HT98fKXT/8Mfw9/+vv//glKPgDh3/lbjuBbjuBbqoKxj9Pbzwvil7+ssZdD/x0UjOCEYXh64M/wG+g3"
+    "nvyE44nhT2F89BtELkAevIB344fZ/An+erwewx9xVdY//f1/0uIBz3jZ+URfr9I0DeNy7c4B1Ok/P1SxT04WIi1NBdpestKXQYtG5vMSWw6oWR57Vht8juPM"
+    "IPwNZRnfMLaPFSn4pOKCUEUHvKu3sC6r1gFjCD9VoqQsSmyJEv4wUWSWfX8RMiUCzs0BtzExZdgdvtwlBmSstnUZXDh0plByboVy5fCnFfaLyeGnSwKN4eRi"
+    "U38qviQQXsesqUekXImUr/IsD8LCkqgYLFG5MUgsCvF0AX87xjHyqKHAOsVpmBh6L79jWRtccQpJbupeZbcVe1pAm/y8RDr4FQ7DaXL6YLEbdTrfu3svu+tZ"
+    "gUKtQEHnMomMFWhECPqsAFjbM5pVXuuN/Dobu1zDI/TmyrJwldndjAYXXCwvcA/hP9XkBfU7yFknT7ap10GGso+KvmZ5rB2tDSroIw0+ppcyRh0K1Z6AJJbG"
+    "Yk6Pji//8Yb5THHxL6/AX1JBEuGktVJPCDFUcEOCm4YW3HTw8rcDhloaxPw13Bt1pFBDTCZIg9BEne2F+sPl9UcuQnFHaFIfuIGofXtx9RlDH4GnEgWBx0qI"
+    "GIUII/PkD3/N1o/TW3RCgUH3DuP0b/m2o/qE5w06pK/eXr8qKz947ata7GrtsQ771RHwPOFLDpKJYGFZw2bkw1EapTaxsQq3J7EkK/banrFnbyCQDA74Foe1"
+    "qiew/g1YNOStxUTYSl1iLxaKkBsiNNzQg4tQzmaRXarNW+aq5g5BlNLEliwQJLbeo1pzQX8xLmDez2x6+iuMFgQX4+j44tdXMqIDdEGQMpUlBvpXQy+NlkFp"
+    "ySQnGSJL74fRXpvR2IrrX89OQ6zUgQGMRzcz5uPEhRkuQ8uWKJWX4MS6EQy1GVnyxHvsiSnNUAlCvwRlTxp9TVojTw0BIt/tQPMVmEPAjnhqrb+URgI2e3nE"
+    "J1pZ1MbyuFyhgKjPq1dss2Uz5RaNOKnev8MkdzkxC5NNs6mlVVKlulNW3bl1VRrM6UOlElOD2B/BssJosjQulsYxRT6NKfYarFLc0ISGlqN5J6L2M7QDFY9P"
+    "/SFSpZelJQTE9TCTSg+d+gDjy9mcd/uCAihuCbd1Y+KqQHuzRj3RYE9oOXNK56c4Fy9IwtTSl43K2eGHrirQ7tCOnLqZUvTKO6YSISttn8YC39yw9LDwQWtb"
+    "ZpWAB3e4E7nS5ik5wdHIcoIjnzaXdKMUIaMY4jP5lIsbgtbMjsmPyvgw7t/hmJxyRzAU0c5qjbIoFZ+m4k5aVmQ8OqxgVOpP5KTX1+9cLSJO6So9C5kbeEfa"
+    "E0qg6T1Q/HzTnldG6X5okqOdyywBg8MJWL1uSHuliK2kXF2eun5iNXdM2QHYaZcA57qlN+P2N2+gNDLFV3t/EvJtHMlniaXsAWi/K6BRKbBehjg53DZBqFrG"
+    "va0R7xaUDj7E2EF4fPHhVcVsw1nqP7chWOvrmhfMfQaUkZAYScs1bT/gVVtC9yplyubIyOaIAsvmiNPDrZIjFiCeVFfj/B7/K4PGLoA7cONKCs6laPs10n+s"
+    "hh0JLagyQ7KABbXMkOSAz9KgKB6+uKWpMuW9K/seMQS0wKjZBKLAky2WXa3K1FtzQE4ZWGuPD2XKzskoQBGZrn4S/JtWoxHTlPE2vYOamTJroHuR5LN85aQ1"
+    "LvujhKNGBLAVbsuuwa7YXqZsHmhoJNksJzqJDrd3cNQm29v9pIPGEdCg/cVThlHGhlFkGUZJcih1hNbDx3fX4GBql64x/rU5rhWkqX+Mmvrptx8yZSFBTyRk"
+    "UO3YbJIe2vJrOLGlG0LvLDWounm8TenLZDDKjWtV/3zp4esSXBlOGRtOkWU4pS/x6AC5BGQjym7DMjK9cv3rO8vz+xjJMKGFmzgmf+FfBOfj+PcPv7w6YntF"
+    "OokuRBOj2r91P/gaUhjlTwGlxcXvr+HnykXvWCtllGUcnIktvZxGhz0kZphGx5qkN9B7QNi58x+RnfICFFSZbNjFCRQwsXlAbEsUBWx+aIe4Z2+ugVdSy6hC"
+    "gWUktzs0pZej86Xod1tyZZlBUyiegMR65tPEG4p4kQVpTSsMfjV7roUy3qC9NE/SILPUedr2ZA5cCfyex03rED01nUAPKmgxsXNla1H/KQYmLWMr64rrDZBA"
+    "2D4hZwHrfsrxO9cU7+YVcBu6m1FS4wNFqMqEytmESqw1z8LDoTatKG6u4pqMu22ZLN0u1N/h51QKGHuwptBiKJZiu62RK1MqZ1PKvGNZdDgZ7fxpGWv56IJ9"
+    "R+/GTxjMcLfsGNTuq1JBrzFgKOWEuK+/vz0/SoAmRDV4V78fl+RxDJ6BfLa/nR7XQtlg0PjaGgbN0kO+PXpW56/wOzEquF1RdSTexOnqFi/cNdROlq/ReRXu"
+    "PD6/vqOraUZa9cGvXMbx0aB4aZpH5ZxT+poCjsBdYWXhooFZBiJL4nendjLIMSRy35spM+hAr9CEbwVbLjjqlMJ0npGb9bqgDxfvy7qgxK4Lgm/Zty4oqeqC"
+    "RsHR/4DrCXVBaWddUF5UhnGObVUp3Lv6i/PhwuiJ7LO41aSZBZtzoIjgO8iNRGJdNWRaFBLXbNuFG/w7doMMeZEpCTKSIMssCYanaOv94Vwg48g7qelHbfnO"
+    "Q5cXuQKWE7B8ZAALRgcFRlXbjfNogCsUuILBRRa44JDgTllFcgyp5rbt6omRssWwzwkRphbC8KDL58gvu/Ep+2jEAzPzzLo6jR6TPgBdsLZ8mmvBxpJYgUbS"
+    "OXYIyg3SLNvyXtXapeFFluBm9emlQ6W/s2+ScaRsLOyISkfQLGHJP7zg5gWjldz9YomjbC/sjgJxGlktFiccfiOcdT6+HyOTAb5xKqp4rMOKPGeMwvCfx/M7"
+    "DkKq736FhGfrqdBV4PcKbZ7YJbid1vMpx1nGXtxizoYToEDhdrqaPsIdaKuBGSmDDXupYGFy65yH8TMq+6Rg2bQ+f66ZnaWdWWcCksl5HcbnSBlZ2FYFshSB"
+    "JUu6zyZTuI5FaQnarbeYPZ41L2d7ZSwXa3YHX0cqwDVKWTDz9GbPFGxwYezxhEs34XfNHoA2fFBMeaTCV6OMxbKUe5j/WLGGxsZHKrQ0IlugGFm2QFi8zLnr"
+    "GQrvihOPVLBoVLAY1pMfjQ60HVzoy3IMj3i3CxIo4yIYsSCFJUh4qDdNbQZpayCpPN1Mv7tvkEGMavgSOkFwazy7ESgLBNq0AmDlCUzTNx7qF8FmfJ7dzGp0"
+    "kFjjgyENfHGBV8WFBFB/CCNP6ScDHxQ402uihdosb5dznjeP394s9WtGQAJlVARCHBZY2sabQjakoiwd9WQhkUxtRIooRQoHCNFsOXUXZmOOmQgWwwONCvq2"
+    "PDHUdcEorK9QN65r5hshqkDZGwHZG0Vh3aV4+ItdlVqCZgc7ChT8eobMVpsd6tcpRlZnayGkc4TRlcmkDmSzf7YpjzITxEuHqKYlULG/PewYx4Du/xSQr8Cs"
+    "gfUuyQHnxEnXxvqHwJT+DxIBaV2ZJNwbZImGwkLT7+jMg6HFrIZ8/8dqajMex+0jmG+3GNWuhJIT6RNG6fwgFWFyS5joRwqDtHZ7CKM0fZCJMNaTnCQ/Uhhi"
+    "zoag1iBRlLIPcimQs7R9kv1IUaiUHqPnQ0RRCj8oWMXk5q4MN8AcJykhJVNR0Xzi3FbK+UxOOKnhQK+JEE7+DR/kavw5z0Nk/Q9jambs8SjH1/12j8ChMgxC"
+    "NAxgZLF1pdJioErlZCXZBaBIy0kPVQJ7p6Rk7JgadiNlR9K7hZzBIrD8y8mR5Ivcdzo05edPpF7yDssKy5Epd3rAyvQ7hUSx4Hg7h3ZnGAC0vN0+8CwdtOSr"
+    "hK0whrrNrFGw6WVVpkoY4LJGjeYcXtZin3DTRAyV6XewQxzJvVJcpV3SbkqFyuwIQ8JXmPj2CDbNiTCvbg+WrNW348fxLbOsS6k3xd7ZWjEdeeu3WKtvCKks"
+    "jjBCwljo0bOEjJ7Vojd7wB/FP0CIFIxc8PqkKU+sSBah3lanXq7GT/kEUiZH6CqRTYmGhybWT4tbmMK6QHpETMnfEglJWesFx+tBrGBMyi6Ja5A8XHGnXIkD"
+    "/DokIhTTCxMjXNCrv9VJiH+nxVPGSojBiiCOLYOqyPZ4e+n8MIjN+OFxLdmMHefrYTpFpleMpkHTvas2IH1CYvPPlXbZZIqjQ/gCgrrRHPxN6ZTCD9G1hz5C"
+    "Q7pglOwT362Kda/JGi55g95Xj+mVeCfQG/bh/RWwYvIUmtbiFChFmE5Of8WaHTew5qxuTp8jDfHxr+8hX+2kXi8eHrXUyjYIc4/U+5gGPIvumQIfQbway1HK"
+    "0HOzeKYpkTIRQmzLhwnIcWGJlD9vI51AH/HQVqJ8+AiS1O9cw8mhS9vKxN1yPCNlCERkCCSJEVALggN0Ng06WN4qIPTG2bfVPDdMuzK+XyypVqo+98eflY6U"
+    "4o4CXobMWoahTcCVj9poGKw80l6nsn/1i16RfiUwkbIKIrIK0nBkCZ8/OyXwZYHt9jyhAyCDAID/dHl36ibKH18soRSBiG6/UCFCSSRMc40/YzqSauK4GuMO"
+    "/rhdWXmOSFkBEcYdAL0l1B79oM8N5wvhVL0Tv39wP1LmQBSTZJZ9E+yRwXmuZDhbHH96X8mUJRCRJZCH1mMUhj9EMhpH2Frwc/sFYrEavApTRCmDt56QMDoU"
+    "+Du9uJz7+kpzdyrWJmaLPOWJLPXmKmP5lakSkamSR+aVOVgGbP15+Y3yRZvxqmSPA2+P7jvqv0aLGNPbqTQny+cRSdkhUc4iRZZIyUFPlKr/oEMko7/g2t9N"
+    "6W+/VRMkO29FrFR0zCM88tw6WdFeHeEurgBWhx3nXe+YKNwYRuyQtBJlCnpAM1+sNG4MUf0QYivmZY+Gbw0a7FvQOsg7TayId/WLoDMskrCoZszrf3TTVGlP"
+    "KRbT2C0tkNKicchup2XyRsNN3uUNJ4bgEXrc3iD3LgyDqZdyMUmsVLnBzjSqAN3M7A34elsof9P1cE714h/BpDBlU8o0ZgrzvLCehnjoEaR5UJjNo9nLeuoS"
+    "nkdH2oPf4A6jqxR+3K4g+kU+mHDj0BEkX7o/Lw4lqUxuHM+FVAo4ZgWcWo9KHHYuBkxVWPC7t0tGv5rOiZCV6W7ANecXBcdaQiCde+nBQOJfysPxVEyqXpX3"
+    "VkQsS/MCuzTPfd++9XlBjbdL6vO6ebtyxWqTE6sNMJLWbZq3/6rq8wacLwjrYRQQVDVNSnCN7Sc8l0am1j2VhUd4RDCnJwGPehKvOWsBsUYKd8S4Ewt3p8VS"
+    "hpOY0B9yJRO62A/jCXVuygWWwDh5FMqHAKvlMyb1yqNMC3xSFdK7AqeTOkErjpvwyhcr+WKWL7fki/aIzQhXBJbzVnwDigbCvMG8oRRyQhF92BOFPSHsSWBh"
+    "f4Y543DjA+V6awfTwvUtr8gVxw18zRLFlkTJv0OiZxbB5Ir4Br5m6TJLuuK/CVlcrmhw4OtVHkAGPDUkCvbjJPp4fiUOjJjMWkAxkC1JPIBVuWxS0BY0NJsA"
+    "jvapdaSuEamV/zqtVVnoEc40+BXPUNWQUE5IwoV3BQxukguaRSscH++a2le3n2cYIFCBgUb9Ra74cPKUZtWqieBa0H2ysCTnhkMVkzJUgY4/eGf3lDGYISNz"
+    "dwDEqANXnDc5cd4kUK1oIfeZmWBqwP3k9JgoDK/6dI8CzDPbzBTJ7xRJYb5OrawOeWfEagY/537emTJVfKscxkSFmrKDV1xWc1Urq3FU+Gsd6j2+urqGudPQ"
+    "QAXRQayZrfo63sEvxZ6qd684l7ed4wt3M5tLXxmcPO8kJVxfZZXg3PgE/mtZJXvEkOp2r5wERbzDHSTWM0Qu8WI8f4Jal/abrMh34Gtoa4PMtWWYPCtItJP5"
+    "OoDZXX+RazHc6mC1vc9ziPx61kQZM8DoAyWxze52WZNw7yDvGtg6pfitfv2tm6zsE54inxWWvtsjYCTXdraoGb1Yb43rDeV40HQ6nlNMfXU39pu4inUn5xnz"
+    "WWGuWrwvzKZx7nASvP44lfkA3Dm4u5Fl7nlDPb0fxhvKk+K/l+hV/YII4kOrTAOeQd8MTwva4RXa4g0beNyz7VJMv7HLiRr2nCfQHn/4DVIvxLi6qBG0WedX"
+    "GQspGwuFZSzsUYsNuYJHShvQKeDlxUd856SIvaaHQs6xt9GAq+hocqKjAbiWyt+jxroT7uXV17TEfEcdppwJWdLpR/0PyhM7ouFqLqjS5DPMoodX0xJEWQBE"
+    "NwOCFJYgxf4+GRYuUESJugbJTXayQCHHl+mmUbOM9RAwA/AeDJwHUg2TyQrDtPKYS+m1+1voiZxP3CnDTDr9Hb8Fq1rS5w98+wHp71MMM4BlgK2mb6twz/H2"
+    "96u3rzz3TLHRwNc8a946pNHoxfiaD6EUycxvMxZhdA+lArlmjFVO5WhVi1IPCUG2sSsahAnJHxwIUuw6ObHrJEWjof3yak+nvbMT4qW6VnJFq5MjrU4OVzO3"
+    "hEp+dNfKIAdd0efkRJ8De2OKkf77ulSOvoFn2LwChijKqMkoklI05gSIKD+yj6iFr8kjhTJ5iPUGpIgtKfIfLIXqUpHT1az6dFsEfX2rB0y2Yi4TagWooAHi"
+    "Mu6vG5aUsQbKkAI2G1qDzFqD4dqQQmAMv+wglTBsRcxE7aMu2goTcKgeQTzW8QL6bzG63OmuKXoa+JpYSBqMGCzFHn3Ky7u7UxqI1ogOle4lRb2rDEs7SEUb"
+    "A1/TUjfYpQRkuL873AhfQSqkQkaWUxlTAH9AfHkKaMO/08QxTPB5RFC2U87Rk0bzhogQHTDGePmSMUZFAQNfsyNhKcw9infYx9mxudUj0Kt+Z81s9NTfi1Mc"
+    "iDJkRasxq24UkB0xCwXZ8nJ03UfXS7l2H4VGLUauCGbynK2I1FyU/fjszyZfMcSEvdpzGhl3xWVORMB/hiWHUpe01oPrQQ5eUdx9Il52VeXUzo75meUWUjnL"
+    "uw390jH5lPQBTlL5o5ZUmRZEMwOSWg9HjxAVe7RABena4rDufXmDA9lusS6vLMbnmJ+zK9mQmFFcb0fxNsKuivwFvsZKZiAYtDTWHsEErC+j5j1JnNFj4R7k"
+    "IzK6pVWCwoHw4CxXp5LzntSTSQaBWJ4riyFniyGzLIY9HHZe+eoE4Gp7dlwp/ZyVfmYuYbYnkNJPRQfw8sp5bTW+mLFU8t2MMX77uBVXoMZcN8dt2Oh/xnUF"
+    "JgdwnCxqgjxXqjxnVZ5ZqnwPD530y/CpOV0eWX3PrBtg7J9S9Xkhd8C8ss9lcmneCFyHw12IQlkDxYhNFkuVJqM9z2Ezeqn0DrSdVgn7et0b1v7MWsbQQExQ"
+    "YWayt8Q6YUnwAspyEOhdnVYoRV+YkQzBHv5Vbkel7p0T4A1PVJIq7V1EHkmjv4qkHO3vL6BS2kXsETD9qwgIVl3vMFMlptL2ReIRs1NTGaG2Q0lGF5GK32Dy"
+    "8nhTmWNkg8F3DXjjMcD2/vqTTGL8xJMYP0HgK5FIW/B7rCNt72c4XgPsvaPd4Y3JfpE3/IQy8haN4Jc87lCkQdkTuxv4Mc0YXJZVrJL0NVT7QeFCrMdDJ7Br"
+    "5FMTOZRnAmUitU2iiFzZ0SmWtn3F/pTS2HU6StpYAflk/IT8AnNHNk9pRszPLKltlufrcgkcnopa15lEUY6nf7v/28nR5dk/358cnX/8Ddzyi4/vcfI67Ma6"
+    "DBtjargcwJlV7JT0NYoPRKiJKX7YS/xdmomVZpSE41ZTDRD6mNCaYBsP1Ge1EWkivERBBXsaqAPDJLCgdo0wTqSol1ty63W8qoCf5CELsBr1IXwJ1jiPyZY0"
+    "HNoXC4wWzV2V4xLTejSXemfSLkiSKqlSliowpQo7pXK9z1Xd6M0WMg2ncMbOmnXlzCvnnlVpva76ruF3Ph3BYaCT2dZbjZAzBT/zbYrmK7HA79ZT80rrQfBU"
+    "DcO7ViXBXMVMNaphJkTDJ2Wp4LfpzdHNCj4Stp3aqemXlDG48idc01n1k1NoMZq7I6kFz5XguU/wuHPfHqbIg7h2gdDXVMktCctynnTnceQC8H2PYaHEKeQZ"
+    "zCxxkm5xoK2UbHJOyk5qGUt39Kqz6g5hefiCRFMDwOGtKECu7FNYmuf0tW8z0pdCv3OFoDaCf0+pfF2tc0Mx40lEB3M+ndyXwXBFfwI7zsda2wCeK1na/fQ1"
+    "bWWW5dZiZJ2LsYZ9AKFoDrp5Ix+RgmCj7AMNRKnWglQrjGlJLSD5qJdugdak+fKJSBQWT6ewuCfy+ac3T6dMcKCCbNKn/22XR0Dpn1Ing96C1o4H624USkeC"
+    "iQ69ZmGQmaer6F5QLl1Xl3kMVMXwB8ByBUEEzDMcvecBi8cfr6Dci0vsXPXYeMLzPWFHLKRKRRY+FRkE/Vbc0Qkv0IEDmG6ZWjx+/Filz4rUByHsB0EW6TNU"
+    "O8lwo8rVqgoOcXVUnLWM0F5eXFHSmGwy+5QqDVaIBgutUxp0aTBu0v0KvMoPznrgeRGcPGI1Je0Ma6hL+cbG7hLi3E/QjAA7zo0N2P/8lgPLq9kNcnlYsJX+"
+    "KUj/AIG9ZbcG3fqHLpHQ9TrLQd6qyQqV8WoJt52NUKw7PN6u+Wk7//uff75iSdEzw7NLlZ/MG+DjD0HUSuUUpHLgQYosCZLBEsgxxUKLaQl85nZlKFaoVioV"
+    "DH5NT5maxqaxpnuttvs+OaisbKoF3xd1oFBj2xnwrsXmCndrAvA5x9v5xkT/6z/e/Oend79B+ekn6Gb/9fLDG6lzBeifiZJGlCS1a1MDmoU2VGhD30XMq2FD"
+    "FlRomG8zJmkewxLb5AgStcPQAwNm/6IuHCVuyC5kLWgucKQgR3IJTch1zfDbdsMsAVQdxTXeJcTFUetbiE1UVE9OPylV5hPbYQJEsUIXy6G10DXyJaZ1XlP+"
+    "juapNINazRH45EShSDwOThgMcHBaytG/P86qBJIFJlVgUl6SyDJzw7CnKqcnpsIDcy5mcGVlCEHN1ZWeyh1fApBkCpWooMi6p43q2JbDL+2fxGbOTURTOcIM"
+    "k0ncq95iuRGkntzOzjbWcc8VTp/PE8YDdHtpgukWztpDyEssJ99MtyGgQoEr5LErLHBJhx53NlpFX4R166fjDXIubhzNAz0S2ixt5bygChNOiNcOBNxfYCBa"
+    "b136U5G8OzdAF57Q7nDJ95VNbwGSB0pRBSNWqpF559N+W1SVe1dyg3AgxKTqxIORGieOqwYEgyY39rK5qHbGsnDx/zek88b8N7hDXH6plBhdmjKJTj9QUaGM"
+    "KTdeZwKZrZVOwRXiwAXs36NbQu61xQz0HToxNKFrMaGCS2Ho9hCG4CoqJRoE8mSY5yobcOgRGfbxSPOPy6DLWlCgT1thJVWbcSsDpTeD0Hcr830t7jKmXBrS"
+    "Ql5Q6h8rKo54lIIMInn8LbspGvXDVk/6SXNVpQuPkL4C+NNWTw2flfnxspDnCbdpzEBpzEA0Zmo9xFFwGLhw6leYIX5qIqWiGeicggM+WxNV7Vy0vgSNO0VR"
+    "ahdZUfEhME9F1NMPQ4e/PLpvx9/dd0g3WsPB2oGjFG+QclCisOLMUbQHnCq38PbjVen8VYdVIuvN22UFVHaAK92MHKZgQWWm+RJF4TDg/5qdvp2V7v1zICq1"
+    "jNykuNUVN2kNYjQM4uv5droB3+/zUJjmiVQKOhB/z75c8R5H4ApG1R99wAnBv+Nl4VhPySjWeT5DpTdD0ZuppTejZCA4oW6D/tWfob6k7OvrRqT0ThgIIkvv"
+    "ROkey/VxOsdw9/lcKsC7wCgdE4YMJjPf8WwfMHhre0NRKiWMOKoYWYGPKN8Divyro2x7TYUOx9fvX0OjUFByn/dAqTRJGAtK8zwVA62Gngidc+gKlOAbmjWv"
+    "TchKY4SJQLbixvHox0Hm4XqtkJVWCVM+lrl1FuJgNPRx5u+4QuLr689QyXUU/m3UY9+Vugh9+bC4W+06XYZZkLbCdXYroPZ68fSAaXtmYGpFpzRF6HPg4uiQ"
+    "6AwWKw4stuJUqgL5J0npmvsa1+dOW0CZEFVsAkKqeWA5m1jnErpY/ktzuVpskgAsUioj8iWd4mTAfVmuHsE/mSraEj1i9/j68mL9qgwCUdUiGborJMpu3fdI"
+    "6ZIo8EFN98hgQN8aDf57w/18aNcCtc4D+fSXrpv16PiPN28vX6Er8VBW/O725G2xkuoIvxX94ekJ3ch30/sxmMivL3+7bi3SQ8mUkop8jlA8xFO75kEYrzEE"
+    "3nB4TBBKPUVcUKGa0QnE2XnPKgWXbZT6OEjtrmTEg3nfIG9acn+Xc2dbauwQnVJRUSxIcwtpOPC9r2YDUgIOzURuydAMgw0q9c9EMbw6miuHXINVyilidyZv"
+    "mOECNhoIVqpsMFqAV14mjVHxRAmatoE7FsAVm26GLLwWQqmrKJVnzTwbce9QKATY11WOYOdMQD9iFTTFIAvuTPt4AASmNFiUmfFaAdmnEuA75SlKsKj+Ww6v"
+    "1Jo0z4CFUGmxiP2dPBxZCHtYxpJJ6YGwNngBoPoQKv0VFYIwshDmA09rWdDjvtUaGlHSZ9VeKwNnrFRYPBKcqYWz6IiZrqhnmd7+EpGaeO1W9P/n7s2b28iS"
+    "PMGvQkvbtSHXyErEHVH/MSllJrd0cEQpa8emxmQgAVJogQANh5Tstfnu69d74RHweAiAoLJ6u607QySIcH+H3/5znbLooknpqjQSmpp+z/mnvgK00dDniMBC"
+    "GXRlH7kzrAaqFNME6yARngwj4jNts9yMGYl6NFmprEuzSwmpVnoo5boHiA1aHPQTrKd49Dwc+2nd5NZkj+Y9gOCRajs0IURVT2YEXsICjnr13TfgAKERVFLg"
+    "kebBT6M5BlTP/mNOEVX3Dd/H46/TpwDLSuulovWSzGI52Ss/eq5qcNioxN4zKThsWJk8/rBjxFEH8UoRpuKrtewGIX6/VLqvbT085UorpqIVU5PybD/K+dwf"
+    "nm6lCNOcczX2im+X4K+Jlj8m4+9qKLbkKryJrNMujTwLwagjkLMKXGlClTJMC1ngwiK0p0nZMerkXCy9N2RunB1dwG+lNPEPP2vcYTePu3prkUilG1PRjZkp"
+    "e8ofQLDMAwnRqzRlKpoySyx6q4PQq+C0zo7eE2y08avX3MLRY70zpUEz0aCtHDvTHw0OT78XLL9Rgaj6XR/KlZ7NRM9mlp7tWyu2C+WflvbC96FbadeMQ5Fl"
+    "Hlt0xz+O7u0HPVMaMhMNmVsaMkqeRTaMCwBa4CcfoYD2K9orZ1BYuGa08SscwLzD4VaKMRMPMS8tmtPD0yzTky9kJnsvepU6zEQdFpZaibJn0UtC72f8/3d3"
+    "QGotC9lNNyht+96ZUoBZLpSmFqX5S1K6eWw3CFUKMBMFWFgKMCoOSagINK6L/zJ57LX7SvVlovpKS/VFz1N9UyayD0VKuWWVuNKmiK2eTVGvC5IrbZUPAgTF"
+    "gwMQtF0o5koH5aKDSpOe6JCn61qmJr7pvW5K5+SicypL58TP0znvb/4D0RPO2bB2Bkrzp/3Fd65UTi4qp7JUTpz8KKp7HAmlc3LROZWlc+L0oER/wJA61WRc"
+    "ywC+PiusFE7OCqcaWAonzl6Y2B4Lq1ROngutlsqJn6dyrjj4dEHVjqhzjJ/2WVqlePJCyLUUT1y8OLk9Flfpnpx1D4y9tKgtD0xtY4bJ7qusNFReCd2JSXd0"
+    "aLrRHd+T7ELpsWIgZFteV/I8PXblghpo+JPDNcMRtN/Grd/0IVmpuiISki1Vl0Q/hOTtZ7pQSq9gpQdzVC2Kn6f0JMh0JtWirzAxvOi1pEq/FYkQaOm3JHkB"
+    "AnssoFJlRSr0WaosSQ9DHyte+Wd/O6FQWqwQLZZYWizJXo7OHsupFFghCiyxFFiSH4ZMH165XmFVwA7iSemuQnRXYumupDg0pbKmHlm3D7VKdxWiu1JLdyXl"
+    "gajlh0tf2d2HSKWoClFUqaWokuqFiNx+QEullUrRSmlTK130Tf03Au1Uxj5ZPmL0Bsd7QXx1TOPklh5+CiuqltDxMZ4ZeedSSfLSLoy4UMnz7s6qS9cm7wsr"
+    "BY3jKIdWS8B9dlNboSp4TUjKHYPTgWRMJjbbKRjPUFcOQcFk8/ss5pQWKJMQc2mYucNSvrFSsD4nPbhROgMg7gLcZGFuwiVZnrwLAfV0tXmK3AvE9oO/oy5E"
+    "GboGVUeLxYTQqAGeYHZ0/QVHc8GbGKt6ssAxFO+vAab6zMHYjIhbs32uVIqnFMWTm8zm+zAL8F9YygEA8Fg5dDTD4mA3ZwwLmIFuwHegtnHm7p+X765dTZtF"
+    "rlJAZR7am+1iHVFpqK5IRiaiAJqpIs3OjHm7tKtUuqYDgOOib6kBgrGMMe0LFV24BhAigYpq3Gw4Jq61+vjTO0DNf4T9rjPqDpCIUNW5gexhvVoT4GfDQcEg"
+    "dN3RQyAqfgQe3Kx/wf/8X//61/X/uP7j/Rv6sPzk3euPb97/9v5dqxVTj1lE/pUmK0WTtRLvFxc9k0nYBYQEQKOQ9BA5ZgEaaroe8QAX6SA6unVRagb/sg6P"
+    "UmBlFdinvRNFMovnA09Gxu4dLr9aUoKzhnuCZC30ScK9pY/f+sSdRXWlVFoHsIZQvV2lAYAAHgkHYsWdRb7K0fHkGg38+JNHh4rgP8rCtsm8rtKDU6X/Sd/0"
+    "6u25Ai4NFfBVylGrohDL272K18MFtP28GcJspy9H5zOcF0B4CadE2dk1ToJ1/sQlAhT65XE+ccMOuKE2fPr4si4LpflQUKvWhcmAXodiKaT/e+RxGItGKozm"
+    "FJdaquZkuRBAFJIsrX/SY42lnAKTYh01pccr8ebKzCJyuxeCsMJY38JNftjZzatG8xyGNNgU//X7R6hhdrRDAx6KMIgQd4naSunmSvy5srQo7AECgFTRqIl9"
+    "CFF6sxK9WZn7uV0R1cPIpmLLUD3xRNXtXp40IF/EElXYpxxG77I+K6U2q5Da7JGXYdwuVeXxQA2n7Zm9Hu7fzbQdfnVjY5fTMfSGHhN+K5SiLp5OOpRJpRRr"
+    "FVKsPZI3ByP7ETK596R6OslWOrAiHQgKxdKBnOLptql0ydUFEAxPMk/sSsA1Lskm0LWnIqhc2Q3YkXSoXC8vg5fLxOtWdzOshe/isw6RUp8MFgJsJRZb0ZZK"
+    "RQg9zikPvnnfyCAB9cgQLqA2GxNRa2oiBQcSMRwI/Mfy9BrTtUKwGkjVhzUOUwFRiaOmw/a7+7hYKSaNkaIxEhori8Zk1xXzjTpkwEFrDEnXru6DSAF7RAOG"
+    "WBy0moCFku3qZ2jh2DUhqcZQfi6ex4gbyQmA0RpMhgQliriQ+9gjhQNNdVAOsuosxmbgBagsBccEZgve8q1YkosfPP6RgvKIBiG3MN7iKbmffSIIynrdZOq2"
+    "xxMnZ4/CdFcXPsrgUPJMLEkgLFNEklqC/zX3ebtasgs+l9ixY69tEhd5efSPX8zWh1akJlIwINHA1R+mFqXbVZJR3Rkgc3j0bQhNtYIuPp9C3W6jrhwLbRmi"
+    "TJX2BhgpFCOFLLkpiLYrqY1iz4OtdqmILIVIy27qka2pO71fje9AlRCkgwMnu34Ae/qa7JC2P9FpHEcKNyQaVFz9awYheiRmXv8JSCAL+NcrvNivPebcVY1M"
+    "1kGXIkhBeERRyOfivEv3Xf8Iio1MTNBsBC/myYN5a1D8jgW/M3ELUZUsFutwtX5bsCtojCgKuUo9EjBNApfUcek7Qxl0iHvD6tLeBzU6QFOl1E0k6ia1xNAu"
+    "feZLAonynTQy6k187Vfj5dfV/FFamLt7GyIFhxE5OIzEsmJ6ZFpa7/aN5Q2PUeDbJIhna0AFehEx6AWsl3k98+cRhVfvaSnmL47k4Y5vwmvzK7t+pLPoAIND"
+    "i6nUTSTAUrG5z8Xz6HYhLYnYyWepQHGEP7hAE+j4wxWExZqzW6zFVponykNEl88juimy62GyvOYKkVl16WBnGwj338EUhJ5LNVvIRMaJFDRGFIU8pL45Gd9Y"
+    "gBN1vjxwXhAtEW68cV69cy8+XF8Dcs7YtH4VJkbEmBgg1QuDtr7N7A6x5ZfhEkdxNsOaeIQ9NbVL3yk3lcqJxJnJLTGQ7pgougSF+CeLfAXHRPBZ4a1U8BdR"
+    "LA5NbtkRabwbRez5sjeIoR+epqawveaPXVdFAWBEsTgwueXApNscmMYGarjFS2nnh5pulk0OvJ3uC7sNiLNfY4IzuV0bq2AyojgUaEvTHWMGoIM41gcRtSHC"
+    "WUv81AFd+rZaNRzIAatZa6sUEYNogPloBdv69q671W0CHuEEFt5xGZJD+PhgeMggAsZoIsAjh458RoNaOG+Ec/YWq87FVnorFr1VWHqrR1O7gnmAONbk0U2I"
+    "EmO2y2rbtHUViEbEIBpg8ponoNhyaN3PRMrrOfDwqw+ADCyy3NsoCDZriSc7UhQp8IyIwTOAVMsJSrerot2JZWjm9awWU+1BZ+3tVtomLoRcU6JXL0Auru0r"
+    "GObEmF49Flfpn1jCcJUVhuOJQc86Bw1si30OglJHsaijylJHWXSAld2gdueToIA3ooSVVbvuS+iNX4JebLcHK3A9O1+Gs2eRgt2IGHYjz8yASLYLaIGSVR8R"
+    "1pDkFVtyXS6lQsaIEnaJokGTkFeqMmWbKiXYXN62RjyO0BHAfuc+cNdEyh3FbnwoKlvQUcRJcygFQ5i4WBNrg82WzEgBbESJ4D+1mnxe9YWt+Md4AQ0m8yUr"
+    "Is5juLHgNb4nyX3g5tZeW6WGEukeLhKLnqQ/Pe7Qwc2F+eMeR2E6uRtTE7ejiyKKHJLJBwONQmHjaEQKRyNKBOSppfhf9YWgaK6ekBoiMRowZmGIPqWUklzo"
+    "Kyz6sv70SbZSkwn9/oho2Wtll5TKtMApNOFKPSWFEF5ZhOd9ag9gjCD865brujxckUuVwCXCmZwWsXeEt739HCj9lIh/VJq3aJud0sLMpm59tu5eefxyinMr"
+    "oGQlQKyZGIhzdA4wR9xgblGvNFYiMbvSvHPlttxGm1SpPWlhr9doMQucptIeiazWwKBWoWxEjLIB1OYWtdWu1B6fvzqRZjkpGHgvKfnj367eL08U9XtRrhQY"
+    "Y3EA5aVBeTTYlfJXrBUuvFZYHr1XIJJwNaEICYvJPp1ImcEhdkLpQUHmaFtlr1Q5S4AfDXh55JC2N5jcwtHyudujVGFqhxOFne2qUF1RxGgmZM+mC4rlWwos"
+    "BbQljWmDUUSrCUdB0MvnWlW3AFLMVn+5xYVSoA5+o0otLpIehR8tW2NZx46J/gcILFFFF3zL7XDlijohB3MHRTodEVIFsxGlojQr6wL37YNGA90NcTo9egfD"
+    "AQl+DiHdjj8+PY6PohMNJ/4kQ+pptHJzgQUjmwGuJxxMbS4/IeE2RuktGU8GJhvDyaKgQhtWmyusqBwBSnp8Is5BaWP9ESJX++KRWzDRfYILEb8WriLWIejg"
+    "nwaRyyOFCRKldpnIK1X/E8qpN1fnGMpPl1gxzZjbYMG/un59Qkk2Ai5Z30wxFdsU+D2gFju1kwINiQg0pAIQaVPKbEnWbm5kR1GyZHLGR29enV9JZMjvjQ/1"
+    "egjGjfvJIZim6YBoQjK49cliUhkQBDSCTFouRY8apA25uVWjGdFtJ0BlwvwKy04CmVMFPBIx8AhUjphSp9ydflLLouG08no+2QpvJEK8EcpcW/Zxj6okm+zL"
+    "2d0C/O3F+pZGJx+YfGVQMOgIrLplUPRoQA+u+s52xQF4U8YFApPg1uTWte/RzG7zRv7y9avfoWwA4RUPS72yJRifBOi37nOPFneb+g+XryS+svg/Dk28MiEY"
+    "qASIty7zMzvdTUyYC+et7YVnEynQkohBS4B2y7h4ZsP7q+u6f1y5O6JY5Fd96FV6mqFLgF7zCmcvT+/WpqxIAZhEDGACAyjMW5m/ILncO9hvfZViZRgTINi8"
+    "iMUPILjHAitFmokijc27V+5tvstEkqt/XDqLRc0K6ohqK6yTiLBOEGzVPKfbvO5RW6UQIYqC2kcCX21dT0VAHGn8KFYqCsL0N8FJXqAmulADj6QjHozv49cX"
+    "5yddTCn9iYApxJQVZUq2OeQbLIAzML/lxBuJYGPmZ4PB4Uuwp1Ro7kbAWXuW7KtCG1ydSi8PoXo2AlCnHVfHlYL44dboRKAjw7NhyXWHJqqj44vzi5NTGEqB"
+    "A9pxljk5V8D9H4A27MEHj68u/zg5I+DWCQ4I98OwV/Ov4xlNUDqf0mKiaU/R6Y/4G2DlzccTNwd00S/Lo9Bgolxm1UVW5LdHO3+nmy3Lg26IWw/JARsuhIJ6"
+    "ifI04PEl+zv+m8KPoo6M4gy75+IBG4N9A4VHCvUlyjNzUOErq8CsC6D+Xz+du9nVk2Ud/PXhFPHk/vWTgnpXcVQcnbzEVa47VM9bh1nBhGB3H0/Bxmr815iM"
+    "h/IGzG5uGs4yGA49/43l7TplyjrIxTpIzBuc9V2bEQgkYH/pghfAI5Oz94JIE1OQL6M1LFKYNFFehDY+78scnUYstqXQOZAFpVcddV0vyu6mXleQNlFehpgt"
+    "ejL7CqY2N4ZB9D/tJu1bIjUM+lof+2a8pn1ulRWTVyFuy124lZ2lcXfQbwRdgP8xv3lp1jb3UuHlRMUgxF21L3cSoTIO6WZfNjfQQvDNGsx6fDMdzr6e7Hpc"
+    "Fb5OVEQBFlsFf/1YpNHO06e/YOeU1i6SIFv5Ht4ANTxBX7zrxgUusNoJbDl0uOnX2kg0lLgCuYkKUeKmwG/VMvZb951E4g/ZD6X7C/HWU5PduCe7r7lt2wtC"
+    "VMtN2xvIxTY1mRJPEX7f0P3DdaBC4YmKUJi+NUIIF8BPBnClIV8XN6v7lTe+OMPE5NQtxWip+R4Znu/phkUEjDSFwRMxBg94Ek2//+31S5W88JgN56vCD/vh"
+    "7D+vMEbh+ESM4wMcxxbH2w18HmUfarZzedjJ4khBv5Pjgpm+1bh10axiWlXbTTOwqXBa2QD16XTr1FjYZffg0UjhBUWMFwSLkVqLkfRcDE6GbqGooxHRkJsK"
+    "LCgqZaJ8qyhACOwZ9nN1SxsiLdivQGWOrkBbMkXYncsiAz7jD/EWxqm3t980iQ4TrFQavLS7iWRFegYWud2Suh7Iy6OyeBnoU9ftUdEMVCW5Ypm+h65NvQpd"
+    "lDL0ozLlTb7jfi54/9AA8Rk833TYjDkvsHAGahbhUy1p/wLbp5lXVkppWynC/PaY5Ut7w8Sq4RBveLsvd9CVyeQwnuzVKn+gZxUSaNtG+9ErUIXCBihtIKq8"
+    "Hm2MeDqsWfSP1IiOtiFGJgEW5YcXVBllZRZa0O1J0W637a9ctd2XaNN0VfBVkYOvMlcpGhzUCfyBa/W3o3dzaVt3t9mIYdfyAe8JERlYNWVHlkVo1aKD+5X/"
+    "lQ6XMj7L0nQDZZniH+YG/qDlw/U5iFQzVlVZsSVbsUlrmKSsavJXeZti62qdO4SNM67fCyhWy0FVkGVRB2SZrFnax/FDF3Q9oy42NePotzVmeXpaipo4ZSUS"
+    "Ehfk71qDAa/+sQtEqC+HxWTcByxu68i6QdKtme/zo4xdd95H2XL6FsSVtxoHFUpXhChdxEBuMRDvwQDBUmLlx1CghrZyBOX9y7MwX59m7jBf6M8Rh7iFUPdZ"
+    "V0J227gK/StC9C/ivLI433UC6adrYv7i4vUvXStwbnN6UP6UEcWgYtAM1rw31+/3Opp+ZuX9mvrnxGXZhi6hcMOiDtwwISjuc5GdgG+Jasp1U8hZgRC0AxNt"
+    "EzoQd1KwYVEHbJhQ3U9k+8UzgzEqTIZhXCvQoADBoqoMEZTuRlBzN3sQopRZ5VIsmUVIT/+eWrKkmkVafJbrGzz991zbymVjqJIEt7b16Y2PdmriWCF+xYL4"
+    "lbQQv4T4fqk/eaPLurLi+Du2mE5W1Dot3ZAUPATN6sAnsIl+BoXVXNnMiBonHSbN62Y/oFl2HSuYsFhgwpIWTJgwtt11782UyQyVmz+ClMNQ6vN4ihVP3O6Y"
+    "tGoZhafyMJvVvUP7MKU5SRQniXBi3pmqf1dZu9ahYci1IPxYCFIQvlvoxQqeLO6AJ2My+4DbSkceTbVBILyuCo0uaKq+c6RjhVcWC15ZEptU7zuSw9XDDF1m"
+    "DSr/CC796/jJ2u1cEZQLQalFUA/jSpatLuKXeKijVMBemrPLccVOCU3eYTQ6KEoHIMMwn4SHtLBYKBQLbnq4dWB7eiyyghA3AhdkSjAYnW0QDiJfRrjDL5fQ"
+    "KckRX4vUSpFahQ5tv1IVQh+D4PpiRCFbwHkTtJAOcn8l9SVDyWDtcSjf0T/rSheDZAUNFkeihRJLC0W7aaEaVa3u6MHEwIaMa+Ib7aiANCNK60SidRJL60TF"
+    "j2EEYFVcLwzg2Y33YUkpHYEdS1JL6fSBuVVgCC15J2LagUZCCGsxOsMevCf3DQ7K/xdqHj4GTPmTtkdqCEMFTRZHomlS8+JWz9wRpuXljpbSRQJnlrQy9MxI"
+    "PPgxjMDREjSRvY+WUlQO6cyUVHGvXHYNulE3s11fvvr5HQ5IoEbCaacAUhoqCvlkcbwvJS5rKmj1WzJdetZ4m1alihw8Was7VmhNDkRrcziBJqVUpIR8sL17"
+    "PDbbExXyFkIKO3WOe6xb9odL+vlrrKvAqBsF7iwWlLaMqtBqZn1W02c32/2UyAweRBhWPHkcc1TwumtdFWxZHA9C65r3cF4EPm+9xMV6Q2ECwUSlBmGs934H"
+    "/iKhU7nm2G8YcuGE+buPb962geF8ty9loZ0BPnHV4BirGg9HDPha/yGWo7tlmT7ZSa9YwaPFcRTivdgNso34oHNzB+cdibkB1Hzu7X23xrA1G7HWfigd2IF/"
+    "JjSVu9F09Y9P8af24vJGQdaX7Fxe00nXcJBYQZ7FsWuWt/RzD6hcjyyiwBNXT4/jbckF1Tbw6vU1ne0PF2kDgnE9WW0B64sVxlgch9RBsk0dvDl/5+Vpa3G5"
+    "f9tmBzHc6Zh8i13501gqpGbi99whm3gf5JNdm6L0SRzSJ/vPGHSVYzN/dR0qHXqX1Kkg6rmzUyFW2GNxHArq9ehUcC6gH2eCZNCdu752vduuLCfsVcoObHwh"
+    "rjmAjp3dgLdXH60tZ0ppqDikoXqA5vbhMJyMexEOlQITlLOkshRYD+zdJjCG91FpCA+DGfrYymruFBumEfH4ge+/ZBAxP0HDaYaAfa5Az2IBPUsqy/Xbe/oh"
+    "3thfL6+uVUPScHqPyZYvD1wKXC/1KdgUSyyp4jaS1s2xN0ChocVJSGFxQ0EAFkFmJjSQh+6O7qfzm6FLqm6MpgFzYzy7RxFnmtgKIS1mhDSwckzitmsuLCfy"
+    "5qobsHb8CTrCpEkOcacAu9qXi/qQerPucytUeKyw0GLBQovsM71dp326lLqrYQ293/Q5yfp1Co0wnOlQuOEKFCMCrA3Ry2Rtckh0xPl6iwHlrAl4WlRZXmcP"
+    "mN7AsiMXp4x6ggsM4cVTD0PdLA6jinfUZ1yO3I8JpY8FUw1SPxYT0XOZaOGrjrBGgnLmGHXi1LwbbNfYG4tqpXoFaQ3SMhbV8bOp3gzVjQnLRh21Biowm/3W"
+    "IbMYUcpZkNfigXV10+TZjJCRI6XMHTeGfAVs4mwkov20v05o8FhBssUCyRYPrMvcAzx4Gx+Ih4QVKK3T70QQjt9gOfUW5NQpSyC81PANFuVKtQocWzwwb3H2"
+    "bMr9FLkxAUrRQVmM75GHp6PvoKzq0dYkqMaLMwF37F55BdAWp7Yb+WnXwa1k4Bz953zWHHNEbuOS/XEFc95dyR4rDLZYMNjiFmTKpw8GcVu7TVU5i/cBsIjP"
+    "VRPcEjL2c0p+AmU6sYJiiwWKLW7lHYUtHUkKMbVC8jESisYACm4qoyBvmm2CF2NFaeHUrn4WVpJ92kLNGsGdO326U9sKfy0W/DWIyVvk921n/gXjBdBcxHBy"
+    "eEMd4tTk2W2swY1Qilhw2uJW3lc46dt8fEHIfmTP34+RnZekXinkNBfqE4v6vNeN8LRzUw4bxC92B5QSTkUJtxB4hPhit6UXq17M+Z7L3+5/l0LRUxfVc/+k"
+    "6IRE8+WHQSaVhk5FQ7eSm8JkuRuT6MkMZxSD+EJAet3sHma3lMIW8DMIkVuMVLsxsnx6uMHaGhyb+/Ulr7rCQYszaZ+KLK3YQCYNVRvfrO/dNIUXJVypc0FA"
+    "iyNL7/WuJ+c88vLLeoUDUjhyO3RdQ52a72D8KD2eiR5v4SsJP30Lv3+TweEq3INFW303pXHFQzd8UxMqDLRYMNDi2NKEvcutLx8eGQKGBLFLA/LAi0a89ccJ"
+    "tlYEVkGnxQKd1h5IJDz31f6XM8TDRYTT2y/QcDiVIbxUtfuSB1Epf8FRi2NLfUZ9lf8bmDXEBfI0dkjmgboBzC/JirIEBGItji1lGuW9Wbn9SjYM+XhQwAZV"
+    "jy+lXBTiWiyIa+06T6G+rynA7gmLAU6OqcHhcI1fzDRWWGyxYLHZln3UV+GDPz25g4j4ZPFASE/jGTi08xmBBdJkyBc9V0rtC1QbpDMsdvqqfQC4otnsMjEX"
+    "yyNXECxAbPrVcPmiFoDCd4tzsQBiywKI+7azQYc0hRQwfDklRG70k1+SBWUL5GILxJYtEPe1BT6MeTrJj/a8FHBbnIsVkFhWQNzXCvgIs68JiXwBeYZHdOkF"
+    "nHwhDX67eQS7MwUT1f3tx2ezYP38E41vof7nvZEYoWB4NMXLM5s8rmUs2jbcxaqqax/wOUhd9hzqfHCtB0mRIikKkpQfhKStcJpAR6xoioM0Fc+hCTIGgL8+"
+    "ISR/aRdkmPceJCaKxCRIYvkSJG7Z2DJLfHEgPQu0cSvD8XvPAKlUz9W9SBriEwSWx6o/ev84nl1f/94Gv2+D1dMfuetLsT8sYYNSZ2q4pPDw7XjyjeLwPhB7"
+    "isHC7zhDabhsBGhlZDhEcAme3013lO9sFL5syAxcnVStVGrXP//esz/O8e8G7FFxM6E/uIzPW/yvjNP4J/Q+r5zLcyEprF+wF2HhKqLBt52tuJ6fnEONGOAr"
+    "vb9Nhgjn6V5uVk8jc5liNDOhOoXRZDdGkSjI+ggsPyTLe8BbIg25osd1t1cWPdvaPhvU1FV/rR6xrlQ9vr5QpBR8WwqTlGy3pZGGJ3DxMcmH0aK6nYAmGnGF"
+    "izuz+HcG+j+XXgRy9Uh2qVgomYUWlpCwkO/GQlM0LWX2BqairHkFbUxakgY8HE4NPWB/+gZmpT9Qx97MQTJ9G2/hslJcYk0j/G+RWlwWfxWXhAbrOB0Jq9FA"
+    "j2nYg3FvO9CzXYrx+w6BTMe8Y1rOIBrTtB74c3QT4ARK/t0VzTSyX5rCSFEYhSisem+NK8D5MgeS8MqoiVR7UBgrCuMAhT16njyFLPQORKBS2rEo7cpS2j3a"
+    "mzpk4m/X1+dXl30EdFU7n/QM5BQwSqp52QaDnuNG3SUjf3NIrfdU3LFcPz7OFyupL5vc4q2YukHWDJf2v/736U8Xk+Xt/PPl++vPH+ZYdvX5w8cPn68/Xv72"
+    "+Y/kQ/bT3//fn6CSFMj6O3/yCD55xJ88gk/WJekfx7dfZjQE6bIxYAfgAcBAgddhnAj+DV9EX3z6E2hr/FroUbsePyIvqLXuhg+T6RP8eDJffl7Qe+CnuDDL"
+    "n/7+P2n9AGfYB47pGVyspCjrWp+Ly+uLsw8fO/LAzAZ/dYeJKBMOaxjvIXfa/6eUNUhhDEEEuvKeOzwDNChGJbhBgkljupN1XPGHJfJqEMcZVHHRxuk/pi/0"
+    "s68wkTDZrPtG/jO1FmB8gIAu6wCZXotsv7UgkAz8DNuC89X8Figy64+xZO4IOqvPIl0uR4KcKv3wtoz/vIXJ4Phph1xIUGQyczAgq5G/XPGa075XkbnvappQ"
+    "T0bZ6Aa1JF2CY57OfDfEOvhgfz4SUynCqkWZ5VENsKjpqnrsgUQeLfIgAPmfUGx9tpqvAYhpBPOo5k/kH9xBymm98PVxXFshitUFL10RAKGwt7r3FS8+mETP"
+    "C/T3k8zgJWoXI/RYZOe7DO+HWBJEbZYemW4M49SwTBGOA7g04NGcze/O3LSn41fz6xMuE/m6RMx9GPENzOM58pcErNKxe4VRH4X8JIq3hPcptnjb667QHv0G"
+    "SwyF69jFcf7hyp8ch3MzdhMB6tPVdag8Jjw9M7HWYY/2POyXVxIRwyEGC4jq3w7r6eWe4B50KgkEGPBEpyWAjBh3b1KRCDiyvgrKNfZdOXl0fHnx9uqE7D4o"
+    "JCKZ9cCfWT5rD5TEAQx34s28DOXL8/YAUWSaQfd0GNYKxVrBrOUWa9XLswZ/RCfxMIyVirFyAf7MwNwzDobvdG+wDAmpeRzi5FwpcCRWb7ATfARwNY9sgCnl"
+    "IVGE84s3HVElpFMpEMBc76Z5L4MGZOJo7fFBYKGphxblJohhFKHa8EClD9WaYH0vv6AekREf1LUDwvkWDL6F0oQbrBRKfwDAejcr8Y9lhfx9ADe9HbuiOGYp"
+    "wIkyMws2M6uBdUW4I2GnkyTnm+gYrv8EgCModTxCix1TrBiKAvYIulLrcKmdHVHN/AMuxrcJ2VKqbYpw2EwvxDaqilhxGTOXpsKPU1Phg1EBhhtyGmYY67Od"
+    "Gexc+psn38Eg8HFg9BofQqPxsUOnF0qnIyw87VJh0d+l1HtycCi34Ab4Q2lBIqLeX2GbstKYW16MKHdI1rNUVeOBYbweax2UuVCIuWAuQ/68ZVDw3zC9gMMt"
+    "rT5vrruR1aGoD147h6dH3y6xeP8RaClYYWDHKktGhpSNAVjzJczXTEzmiucxd0NAAZMZFR97MU97ILLjFwJNBttpOBotuJcJvLc/Td+sUNYDA8RXSWWSXT7n"
+    "anmreoZyYIrqqG36+zML4IUw7P2JRxpzAYFnl7HKWanRLlNX0WrZXAe1U24Nxkvt6y4nNENLlmcJfzzuqunGdVFmCIHTo09XWWtUPWeNXDkH7N8CJ0b+JutQ"
+    "WyK//AaGyOMYF8BeMueKsNTdhHxBBpTpQbjzwExsORiJaXvswAtaTNg2frPG6jCMtdzyHy37ko/yZ34EXGOJ1NHlb1fEPB4JD3Dz7vLqA5ROndaZZuy5mc2p"
+    "R70DPg84L5UFUFJItYKeJWsV4ufdVndgRVHwyayT3O4yGAIVf32PkSlsmPb2A/enMPoij33FQ15CjOlvUeAIl8pOALT2TosnSQ7CLmwR3SwfFxf3ecNCJtu5"
+    "vt5sYislarGijAGAbu9mJT0IK2OTE2Lg2ZwodViKOrTESpI/4yaS6f8G6nuP3gyf4FOv8I9pLEctV968eQWC5Rn+TKl0X8n+dWXepuK5nPBfWExcPJcHpQlL"
+    "9qPrllLNQ/m8c0VsANl/Pj03+lIqvQRg11UKa2+p7qQ6hMWBxMGn+Hg/1ENz5WZYQlapGkCZpjBdadBnzHhi+uB1GGC7GTbfePz+/S8AJuO0RpB2qgQgn2WT"
+    "ZCeEXentexd8hG4r7gw/fvceOtnQOx4BdQwKfTtZ3EL07PTo7dWb65//uHrn1BbpoMsr8H+OVmsEFbSWRDnRZcCJTqOXWxIw878zHvL0Sdu3ey+QwWel9CvC"
+    "OpOVYTIavxyjdNOWXBkyJvOBmjxnaOf72T/01d61OWq9rjsGXSmNWonnHZunO3k5DjfMLLGvnP9Wc6i58akSh4+OMCDGWjQ/Zq2BUsVVQBWn6cstgQgn8Nwt"
+    "Gwtcg/H0jv2FCWd32ElSKMH4snqG0WLfE698fIDa7l6LveL2ytcx7ynxx0aXVJKO3T+otzK4zl7TWGwpGwVwtLvZysNs1XEgV0tBIJc9JXBYkHEOYIM7tzgS"
+    "3NwimSulTKtCErZWjiDt0qbgp4Q3cTHGGlhvItJnwQklUKolFwaQXMLDzD58wHGvlHKtSqHX2pls8CPodZTCt8A4gHs1lUoQvNteGUxFvjbvkdKQiDtNfFkR"
+    "zSx6Ub64L+sWvmD+gG7ACHICxxevT9xXI+OeaY8i4Iot2FRYSSmR+5ZNdvNBrSjzwUDYtYy4LH4mu95267ePRPjIRSVwT11/ieNm6YTlbjucDyLFcsAXzZIf"
+    "y/HGyYUI2q0xVwHJjhULseyapfyz1HJ4+jLQfTJ/kVhIc58gibCSKX/2bhwBAuINIwdQ6HeygD84v3azCc6vP1+df/wdc9hsT1isJ4p1F8s2ty97GdYvXssX"
+    "SLAPqwagnYDifbB3AW7cWo2XrVO99ZKmimd21CsrZJbl+55YBzro4LT9oXRVE0ZlAi/RikLuEMSfj1yzFf8x2EFnw3uwAu4lEMqFCRZ7mWJPvHcri58Ve+1o"
+    "XT4hhC0RDoTCJU8hIYx/+3OceilDuHCEXYVDM2arepGg0Htdx9RCG5krTnP2SK2IC8cHd+YUdxGD0bAZj4TC6CLMct8kPu9+ihJo8ouKakqBsLlHhaK8IMpT"
+    "K8LCnlebcnRVD046BI16UV4qygO57nywH+XLp9ktDJya4aFCHw9vAJLmSi/x55wdAOaAdKo7knDycPQfYPbOYLgEOAc+D8tjT+cUZXdM8oS+6ZhkzHQIsgMz"
+    "ftALdG8KyUrxHHDz86jJs+aWhNuH6z+uzj6+9kVTxhLQ56QoARkVBQas4WedQLlZo6hnC5l/IqoAMn/4krqsQQqx1ivAuDuCwvX1uC4JpHuIscQlrMlIejnq"
+    "z/HFvnPLuiL16aS1sUyRMn6iQB4+77J9tp8OigF8/PgGI27QUStdI+FauTxSFgrgndNls0KBeWLme65e96AJa4CO/mB4JCpXddL7V/Zq8J/Hf3z49cQHLY5Y"
+    "UoqUo+QJHFMCpPjytKTCVixWm9/To6ruwJsgpbfeKVrWDTMuWIBuFC3omwSiWuZ+KbMHQNNpXSw9mKc/dF18ukSvCVUAH30cLu7h4h9/+GhZopGyZaBRivix"
+    "XL68y2ffgaMPv4bohIA2MrpG6QNO74dXJrnKDIFupTJPo8y8LvlWcmt3nHecUgOxX/crqb13fvnxmxiOxEmNutzVuFZPzwPDBJcefvGGpOUrF6TCI6dSDxi1"
+    "d9qDxzdhHYOIVocf5oKusPMXJ41KBckQMxSmTyg6cdgqAb5FGEdf9husOckjZRRBxxSdDXOxiy1nvbXU7SX+JyKnOvyL4z+u/nl9EjpM7ePTXiButbtzHMN6"
+    "HV2+OmFUPjyHNYqZ+xProCkzCbqzOuVysZ/82wzZuficDt2J94W7vRhyqnNtOmORMo2ggaub2nSfW0yX9hMWjsCvPiCCOFhKV0P4oRZI6w9XIJHAeIJfElio"
+    "U9iS1bl4fXbHqnkzraNZUXYDtDhV0N8UWcGAwswIblt3Xx109N/X1IyJMUF/9P47Vi/LqC32NjAHT0b2eEHfgKBBXMqNcKfcXXl2C3eJFI6GVTRYi5WuhyYm"
+    "ZC22DNjCdDKu/p05U9ZCHIhnFOWeWmQn7sxidbF/vZe4pXjdYlKpfu6fgoIJyyYqusKjD1BCx7eoV9WhVxGXM2giAAhz3J63/juOry4hcr1RAN6MxGmoZ2k2"
+    "apGhYJDbRmCsjINYAh2RxXE5eB7HNxOsK+zH8GwMwvYGDqmrK5lvMM/55cu3bSDizQKEPFYGRZwKi5ZBV0bWpaz5o+ho+Az7IlehYyJJOIVpCh0tOJXldv5I"
+    "no778s4Ecx4rHR1nbBBZoeIyDpP/AVf7P79hsOwKRsOivXh10jeoUX/NXa0QbkHJjn0rKTrW4DZLiaE7nUuM7FCcGCrdKG8hxW5Y2QBe6pTqFms3rdcBQUu5"
+    "/tk1e+1WucTba7K86ANn0k4EX7joGMmAK6ysglhamxJLhJfJwZdbjnuvJfhAeBP4Vc6l9ZACPucHM6khkDTkAbr03uNXH058TBhOKHxgwT0a/usFWInwjHgv"
+    "Q3dLWSWxFA0m5t1K/9LV+r/nBDH1EisVWh0VFIIBBhRyNG9utlW22uvTEVxGk7m+ujverY2DZYkkZcHB3AISSZYFV+bhXe9Y9nCR4RfVz/IbboFABZNpoxpa"
+    "fsOGlqakeIOczRr1Ycdv37xCpllt6vAQVVZj2zP9E6dpc4J646q0mk+8f3bDyBi6wzRwWBJlOsIwBVpTK9lSFlsPy3+1ZR2215QXmm6nL1k/zCIrKxbmPdCN"
+    "tELjZXnYRbZu4wNnA7BmmGTSEr8aR8Ag2wffit+xf/8tTYkl8CreGutyJ8oIhrETVHBnSq3qsGtEwz/RnviC7fLLFUwQxEgSjKeDuWpXH0/gl7BIX+ZTrnmB"
+    "P51JcQVFwBl/XVQ9n6Lj69Oj3054hXVhvLK65uBTzO+fpL/qHGS9WBNKLJ5fY/nIUtp8N4de4DopMzqhftbY9BuqLit6B2umR1MIw9Xgx33LAJ2qrzNEY+Wf"
+    "j+1odaKs5SRlTiyFXkUvzEkjzIb+j9famq8OKy5RNjONv8D8rWXFVabRfCgeRLZ6ypuGaH0MO5L2BzDQEmXOJmLO2vuZ/ICF6Mk/xUalQLg+rHQovs0nI4e/"
+    "/W0CE6wnU0HYovqMs5aG9t4ILNZWcy1RxmwixuzAShFX6UuuVa0rhg80cQKnODYXzunTiYOmWlKQgCZLUOcM5LIm5u1WFmnCxcqpJdur7CU5xDTssG8SljKZ"
+    "uvaBTkSnu1yp4mN4ZvVl2VGNQXQ7V4v7WZGwBVxFRftAw/9cQc7lVbM/WZpbqIECxljAgFbQWquaU9e21UpCT8ag8bC8T5o05C6BjMCGTD8FpVfwtvv0V6qY"
+    "GZ553cw+jexQdfaNbjaUd7BgPJ3aOLqVKkWGZ1ZMZiXyfvUbgq+CG8Bg31MqF8ekqsfWeTvGhM1kCWVGv30Eo8CiMlZUsvGUW+I2LZ9TRDME1TCBbDQDMvms"
+    "h10NJcEZEaK42BbdiaI7YbrNwPW+SUJsyd9116HT0HtF9LwoizKKzcbNJNsXHIE/9/rPR7pd6sp0zDhLsDtGqKJnDIYnpd2Pnu/aj+5VIWzyF1gy1gZYbuCG"
+    "RiYxSgqxp88btUReMdxRk8a3nG1famPH03HWBEOrcWuWBpN+yA89A5NxZVb/8bCrfbB08CgTldc4Ionh4p0c8x2tFmWpogzLteG/ZnMcyYz9RRVG0+lQWIu9"
+    "3OhlQlbOXEqsOwOGRBeKAahzygaV3YVF4mR/BujS0QqjKcmYfZQJcu1CLStakeiHWdAzits8t9c42Z/Emr6mVPAlEb/DJGIMTsAc26PB6VFE3UfJv9bgXSWA"
+    "qL9Jd+Tn7dAzGnHwOXtt0wOtraNdgV8Mwd9+PLt5OoP/HH1hJoi1yQwQ1cGEndcDegVj3eKlUrxUzMsgNXnJXpKXV6rT/D0TvjdPfjYHPQtPdj9f/oI8zeja"
+    "zpZtXmju+Gz0SDHWy2aZwdxEvkA+1JnL5MxFZmdoVbwcT9RiAtiH3nKU/ZDAR+cmWgyViqFSGEpMhsofdIng3hsc2JsIu4vyjrH81KmsOTURF9+9eusRF6sg"
+    "4iJ8cl/Exeo5iIsghL19ic+MZNHKw797tT/iohWnhE8Q1NCs0ZTlq5mkktKCUeTv2LA2gfJCcSFtSIXFRZT+aNxIxWIHhKSMXPHloluxIYHHUvELbnc+aNc1"
+    "C7vZc9jlulUxFzFYOuaxsbdrgVFkMU3o2VgEAch9K5jXw/i9379MwIVA6Ef0FehF5Kjh8FwZEe9HrdQe79KP1ZVVwaWNMgcFXEM63X6FL9IrUqkVqeQcl9aS"
+    "5PssyUGRyZuQ5Myosck13hY+A0s4gyExWOrEDpM1DOHlbwxIPRpKl2EXfBYQo2QGAEvh6Wv1/AldfbDzngVhBqV6I4p4YIUvHLWTXRDNgPhEMZIwI4XFSPXS"
+    "jHRjsV3ZlGeK8gwpr8yjkZR7YrFxzwyx0gCvxYu6nun+dxz208IjM+jNFb0505tb9FYvTS8gw4y30KqUCQAXIa25JVzTfH+N6IdTkBiQsl0O1t2taGgSWFxU"
+    "leo0hf/FdHKzGC5svVAovYAwRdBGHxXWiU6LvTBev0B83ItvCiKA+MDeYBRoiHOHF3HGOgIn9Kxnt/Woa1cGbZeOAcFKhBcgwqFXNYosJZ7ufkjIjKNYPg4r"
+    "ltZLUT4MXkZF1BIxdr/BLAAVokEV0mLl4ql0SQXfr1EozUMHMLMHJ+4bDBxBz91MKAF8ZVQzW3KzRGwdsuxZGtyPggcdeganbAHCHYurZZ4DBIBm93X4rj3m"
+    "AUlTor7k3oXYkjNZ8RwyPT3cLfQnWsE3T1KIyAYB1ie6gBVuIURSAGMPJ/DVbMkuhthRAr/k1oXYEkNZ+YPZAWNxH3ZSxU7K7Fi3Pat+MDtgqIO/drsbM0ql"
+    "ldw6EFsGXD74wcxA19YtDhDfiRml7wAWiQRxC6VKuNnLrZISXSaWW/NqzhBclBTK6JQ7Ox3dXEQpvyPwNMfmmAaLCXrq4xwnKKHUVk6K+/YQz0pvltxsmVgi"
+    "Ld+OL06Smqe8cZ8J2M6PXxAJb0xj58UjlirtLdNqkBylFxFTCVY9t85WsQf0uZrR0nP2iTPLa8+QXaY7ysXWQ08EsF7Z4oqlSikQSF8BS0mru5pZqvYSZQ6N"
+    "oWHN0o5gg9DtEDsmV08WAJ/puJvfYo322LTGKqWBKtZASbTJJ4xH2IfPezeHF4EVpxCM51oJdIqIZBkbtgVRGChTiqVKxP2sLDKTfcjU3bpYFn1LrrQPMII1"
+    "+eCsLzC95pSKZd/bFSxwxxd8HeZp8cSxRbyi+vHGRx2T+DPNoZJoFVrwEFswVGcU7cVgozjn+t1b1Vnb6FWjiAPdpH+MoXLq7Pch+E8OfPy8aY5dYEfR8e9v"
+    "z2vkoeXs4VHzpCRWVQR42jNqRLIrwM4RfPFZrMJK7Sa7Nr1KjBF6DUizQWkRnD17E1wT40c8GnU1xruPvv7d89JcdjqVtFmkYid02vzQkK7TpWz/SsI3lXXN"
+    "48HuEhp9leecnvZwvsYgPhkzp6fCttv6rVZJMJjr8A480+HLCovjaHeO6/mCTfX54AoOltsGDj6Ls0hxFslmxhZr8bO8fUH04CJEjMfvPmLE1FZ+7PJyeDe+"
+    "Xw+VbaG5TBWXKe5fezyPMJk/TzE1wklk68m4zbv19Of1rP5HKxDLUaTOiGlRoy3gM4cXLe8hSor9rpy3LkGQ2K5yDSj4uF48ziWkoD6JA9+W+DmPLFEHURsd"
+    "UBJTtZ3tIlJXDRATwPirssTaq3Qva5yKzqA82N8jXxDB03rI4G7th6ZOXZfIXReTur3U0PyGisQI7rueN3mLhQcUtxs72K5Zo0VafcD3SYIJsr7/0gCh3oad"
+    "jYl1ZznQs8A+DSz+st0PGvgClIGAgVOrISkxfeqgbAl/FzhtqvuM7D8flh82Byk7tMfL6+v3HWYgslcoVnEqJjTmpuZW9rpTCwitSXYZk4WLMXI29n3fkkVD"
+    "V8nPhAPpxl913UbxxhTl2+vPMmru8yto44Wc5uLzr2CDfweLV1KV8YdYpyrfTm4Xc4w9+pmI7g+P3B+yxodaFlQRozqPuVdCE1/vE5qDCrIq3zChmeiE5ndh"
+    "4U4IaKc106gu2qTnBWC1V3pw66//PKec5iCypvD15tDtU2A4VwsGFLoKMIjrjgxQ58sk6Zko1UPFPaXxi1PqRke20FsNkiNFcsQkxwbJycuTzAJtO8Wxojhm"
+    "ilOD4nRzau6O9JJjBlqZcrcrCrNw8a4OCOx1ThLFQsIs5AYL2fMXnVuqfNmxovzUzbAZHuGboVzikfjEWfTI+dLpQPmD/ThNFacpc2rd3cqXQu7MJikFdKYN"
+    "pYJKQiB+FecdMh9JzBS5GZGbGhdY9YLvtyuk5GQOla9u27q8Br25ojdneo3bS1bJc+lVxulu598gu1BkF0y2cYUJbOkvusL9BWipeCmZF+MuR8m//V3uz7JS"
+    "yBUr5NS41IRK80KXukVrn9sdD7yXTs9Ed2bd7vIH3e6OBTcIjxThrKQz65pXP/aa96c/VvSzys6M+x4P/sL73sv6iAce/JWemRXjusfRv/9178txqjhmFZ4Z"
+    "tz1On8Uxp/GdF0BsLRvdAZCEvHdJF+57vmJPFlqDMYjwzG3NFJOs+HNDNMTZAZhU+/LD2cwVm2wv5IYgiV9ScjdI7Sm4C0U22wu5JT9+mOA2l9ugu1R0s22Q"
+    "W8LiR8vtvuRXinzW83mxQX7UTNZdisD10yB9FMZfbuwuYqOcZim6/G+dLWbJpwq9fPjaZ1kJJMLV1NUdixgYeQ8Z8un4M0x8Wv/5ufShEDDaVSyEP3REHzoq"
+    "941vkCMQrtieT8uNmEaZeZg7eoYoJmR56ojz+zeDEpb2DBKMxszi92+AYA4l4yHFfIe7awQIOp121knC2zwKHT3LmzPzzQ0dpt7qAtj0Vte4GqiIxIlh2PcB"
+    "IbpWUeRpa+Ar//pUqig3PuwCd6ATIU2h/iLAbqTYpYAsTlXYYBdTzsr6IGbdog6P4B2j+eKsjsxJ9M699tt6OtPvTNQ7ETcNsHMH5jubIWp6q7xLdnbkujV9"
+    "HgOALwBYi4OY68cRxXw3tl9+S9XOw1UnnamiM+W1qdWBpjM216bOTL27vP7YTsupbNWTj9bezfFqwxb9/eij4BAuGY8YOp7h0jEkCCgLOAQ6c9JMfX2BXB9+"
+    "YjhrJJEobFxX/+A/z4arM2zHVhPnt81uvRuPsMMXqgW/wyte/+lK5N/jSEr4icy1+4YEuLL+U3jt/Xo6FOuMcvdSWR7Kr+G6Z2oPMryOeVrjQOk90Eij5yBF"
+    "aR/YooCK9q9wMCDIryRp37whl0A262oh6gxI4VgsgWiQqirY1Yk2bjtecCkAgXO5seBbFiBXC5DLIcysBUg3LwsxetB6fl7Q+cKpnGZ9v1xGmadzff075+na"
+    "iRJkpVBsYRcnwOwPTK6qMFdDSEk9k9Ij2Xr4OHVqdNJcKppL2YrSIjr799qK3gwqrRtXzGARWQzm/2YM4qXBb8RJqGEeE6Xfk4HwaAr1ZpmvFylNYqBP78t8"
+    "VKuYByhcwlq+kfVqpWsT0bWFeZWrjeU9JRVx9Y/LM+6dauaYT/n9Trk0M56QJsNWJh4FS/U49a9RPhFU1DH3MMEw7OkagHOo93291HLsxM3kJbAO6oQmLxyq"
+    "teYLKxmNXMaK4xhveZpZt7xlI9cMK0ZCjPsa8FpGNw8LaDOQuo9QLYYr4AIzkBzuIlyZKEkiW2WpnSjquAmuIgq1AVV3jurqTdepbdVFbWpyzte2qqXahZ9I"
+    "pzJXEjRXEO4usWiOu2imWpGarOSsL1lLX0vY5jVEsNLtCDQFeARFaS5yYhv5yy9D8AbrauDlGrEQQtAfyzUi30xo1KFv0nTcLNBNChKslJaAHOWVJR+jtG0Q"
+    "znluHQ5C4WQ1oNzOVwo9HJ9fc0cuWlng1z5QC8ylHx98/On1r5cCAOeKolulJutHnNYAXyw44lAVAE/T8RmJRIId5wEfvsyp6/wrVZeUQU43vaAD80pAIx61"
+    "ZTZ8GHtz+X6xvsGCgPGCS2dcMwt59Xutg69304uh1GJSBRej2nExYJQ7Vju8DJ8tFonvpaGXUqUS00GIv2y3Y6252+vEBjloHdlUadc0CnLR58juRjQol9s1"
+    "09dFnlKFaRwkLz44eWMKm+IUoxCFSuelTucVJoWVKY7/BTLz4TOc3z//tpz/6yd813pqymOH1kXMnCEdiMw1ruX0HpqRLosYhc0FCTtYqVKbqXj5hWXVG93U"
+    "+7HtNMsPY9xQZanSvQj1QlxXJteRbSw4z1jePBqCXTyT+joulv7HeAEadi62gUlZ+wgqZzcVZ7c0DcZ8A9zn6+ImO1MB02bwT9IHdQQIcTCAF7NBE9+uVH1a"
+    "CCXmdc0TkxJpkHweEUoLpyWaz1lknsyiw6DjM8VB3BqJjc+n3TNGLbsEz+QDa81OVk2e0osAsRMgr66vqGnzw2rg/lAKB2e5QChpuoQ75JZtI2CrXp8pgZ+J"
+    "O1VanlzUdKfOwUad3H6FXKADa7gZE4CuYFIRiZID4GDWnGYRdEWDKJY4IyU1okuuQj8IFiUjRNBRBYN1UccsPeC/xZxSFwD1U5UAJ2xdz3jQsfVNyePmDPRt"
+    "28LQjR+9Uzd93XFHIEhQKleesU+1hGBfWMZmSrVkCXGTDExuopfmBu1Mz9FIWIoGuhdtHwaVEslSugq55ckY8BWiQ37+Nlz8DEGLn133DNwCUg31ZSG7FUen"
+    "0RQ39G5p3vdSk7cZ4c+UpAeApW7S4v1Ig62BngQux12A0RGgREn3LA9QkuxNCeHUnvWlR8n4rAjQk26jB8hwkuJpY8OKLNttw5TUz8oAWdnuZO2wWUq4Z1WA"
+    "inwvKnbaqFyJj5xa2bPKCmzEVPtaQ0YSIXj5RRl3RwYgOjYn1Er47+NT+K7n6tjk1Pub5ZYwSwzRLJJfwpXL9lkJHxVNgzojeRmgIepJQ9fB0O9UJwJgh7rf"
+    "Gfd/p3EMcAGG3p5lR9egplBOKyIGgZovzeRckmySw7giTyQ79t+EQhkgRSQkWPHcJO1FQo89KJRZUMTySsvmSrK+rwzcRP1idQULmnWVlqnlHCYd8oDEdN1N"
+    "uJpDh6Uziid3Tzqk38RoOr4+P2k2F0lMF+PBFO9v9iER/vscRxqMPSy0+M+Sn5s91eliBdsChsFIMLnFcGC8ad03BxbH05HrnbtD/xu96lDwqFCWQSHuZWkJ"
+    "r0br2f/49LazI7DGZBHr2HMmue/TulMJuwBPXRP+CMLelKKFJWrdSjByGD3eTwphX2XsU8/YeQPJZyDCdfXqrinXpoOlD/czbxb3mTRiLpqyWQrxTsvUXLTI"
+    "yryHFsmBC53uslztAIxeM4ef75wWDu8j9hv8eZ1mAVqe1BCWnZZVxpffYLrzQv3+XDrbYVDJxfnJwXdB2WtFTi3YMPLF3IU4HCMgdL35kJIveAPBav8O2RcY"
+    "0jKl4ADsDqjnMdcSmGm7QindomBaYlP7FElXQobKF+StONuYMDaX2vtFTP4FQWahnDznFNKFYBQev8L+aPKMH3DEteW2FUovF6WQGZlkpi9NJviao046lS4v"
+    "JNNbmqqLrmLbd/cI/s0smxDtZuveQLJls0sS3lgq3V1KDtZM/CRFbrzdnSq3Ros5KBc8WnC+AZDL442NuKHWIkBp7lI0d2GeprLDvXahV47Hq5mhCpzGFeIT"
+    "MVDxBTJiW1iuVPq9FP1uZqeTMupJGEwu1VgHXUSRpCANy6mwaWegvVSmQJkIjaZwLuMuGuX4KEKm42++OE4FV0DuLtGzn1q7qFQrQ0JlpSmeyqQ7PMYq4tv8"
+    "q2vA/m/L7TvI9ghL7H/9tFyPIO4b2lWlzkpSZ0ma2iuWhne1sZktQjiWxsQ4S7trC5VkL12c1bTmqkEodOfCdH6MKk3HxUknkMVbbUR9N8N5bbqUlC9d1NUy"
+    "b9OusJeq6lJ6UqoZQNvf0j6HyewiTsn2Usp/zPOWdtUEyGypKzrTWEJLIBSgvf/QhgKMEvzjBIL+Y4GoMAWYkt8leeeq51eTEm9dJ5CYZ6x5SfG43nJXNIjR"
+    "4AcI7S+eDIBJGpceUtuVkvTY8dsVIk7jDnEGRchDaWSnce2M1cT4CD4au4TpPhjHO7tD3N6OEcVIgRL72MzbTU3cWd5Ei+RmqoMxCCJhuuwK4FdKnEMvLoIx"
+    "QI7YfGMS4l82gC77hEw85HS03yIo8Y3wTUhTZtPUIYzQNQBgUUCTma5GiEeCquMakONWC+61mU+wqFJmY2NRLRjPNGxKXDJ0sxczPGJoPcxNFV0p4V65ahZz"
+    "s5KtR9yBui8fsbYA6tPQOIfQPFTZixmM017efDg54MFXIr+iqKtqYdbUq3FY3unDErNvjLHmoVCVw8Exay5uHh1Jwf1S+Ra9E0yV0gMVRWQrUy+l2SBorVK5"
+    "32vOM62GkGpGwjirY62NkvJV0a23GXS2Bo5Y1HHe2RxVHTc5oO75JoFgylytXMyh7bVZtCihXpUBWoowLX9jYvYkI69bL/E5REbcQx8vG3PNnZWD/gDD7dLJ"
+    "dwVQUkOOg5A4+nl0DwWBwODC+cUWvZGiNwrQ29GegUFZSbHhuvEsJisY96+fIOGRwrJ2R+TMKG1e91TiM8uPyPLEDITdmkQpFNxO42CwD42JojHpXsVs0E0i"
+    "593FMYLqKcg9Hol1TcR5mwcL3bAppI7FN+NmxNoWejNFbxagN+5HLyqSupdJV7CQQctgV7j2/225S0lHXrfx4XOIzmhHOn1JQ7sMldu5aFzjegpLCU0H89s1"
+    "ah8JwtSNH3Q0sLnRwITs4KdQ/BQhfuId+fntGoaeXP5gbkrFTUDkZqnle0gd5xgjI+jOYlhZYnJo1XPaqfbG9Hsr9d4q9N5o3/dyuqszkZVHSsxHgxAJ8e4k"
+    "6Ag69aGRKY/V3QGClByPohBBSajCJLQsq4dHczsiJaCjOPTqdK9X037Ay61XK7kbJdzjl5jv7rJ78AaRlF+JPOV+Ax8Jo0SWq9J0eKS6bwCrQeBahm9KpORt"
+    "JGFws0sm6yrS8pbBQsGDYXDbIQ1RfJjatQKHRInTKCROu8qQnI/C2tNDuULNDTSNCpLr6h4esSIHK3HI4L4Z0yBBMrLZlFVb3BoLStWiDfU2scpq8khJ0igk"
+    "SYvoZVnBP/oZazRrfWyRq0RlVHKnZFSY9MY/iN6fIfkVplmJWWzdJZrNNS63HBcHRs75GLKpIVhBV8slXFxLn0GHauSF58BWbzbb7HrQapkgSwarOfOZVos2"
+    "JXbjgNjNB1to8y+mkYmwcCsF3Y5Tbgnwo72Q4s9SAw8G7dQ3WsQqQR0HBHUe9SXWWqUjsiHA7+WJ3fAtQ4sWJbnjgMWcxz9cFA0XMliDvrQHK6liJeVUUW45"
+    "33nyrHX1xEE8hLuzUfc4yONf8YuuZeLtu1+vTyxKlRrCHtyoMc9SU5q+yHE9AAdKg8WSyTSrmfLsLzk3+zOmFEQsdUBWuigvBuGIpuTSRuuHx6VDz5lBiFFB"
+    "JTRjR7lqFs2xWZRSneaadulS925OXDAFf8Mq4M+PCOy7mClTuvVy1cWZYxcnzcIbmC/fEsod3ko/PJQBDL/Rf3E3JTaJ24cU8cJ0UqPEOTZ20qQ684J0Jacd"
+    "NfW7fENdI4e58WYlm5NY1iEy35yG34x9ez25VTIYeyPpnfahy3pyS7DCUO/TNTEJ36TEZRJI9uVNq+LXZq2Lw3F/xfgq77DJ6loQc49fvQPobCzKnq7ZDW7g"
+    "61JDlkPX3azNMS6n6m+E5wDJTQvkdZ2MWULwH7py0YdrTCiB8igCL/9PFbpx0ANsGpGAZcOe+ed8cI0h4wwa/m7BKADWv41bDdZQ7TSEVNmReJiSIm2Gkizm"
+    "lchNRORm1p0oBnafNcjA6ejsO85toLxU29xqV8udIsGnqPtOuQbMgVZIRMmqRMhVRyc8d29REe1NpFFfFyaV/sCiVcn6JBA3KWKb1s2Doc6ENB+2IoSQyubi"
+    "JDl34M6PV7c/U4p7JLHuQAVRrjon4TlAcrILyR32dyMgW2ThgKwiUrU/wnOIyGhvIrsjx7sQqtRMGvAaivQAq7l5cimH0GQKf0cFEzKUpevoquZHeA5RvnP/"
+    "B68rqmzNgkg3Prl9+R4uNnge8g9QtsqQ145FwJzsEPOFN6acUb2V8BxYgOx5W+dKUwP3VRJ3f0KBrUWoUrNpQM0W+U6ESiisPltesmzIHOpeheqHbeWJuWph"
+    "hOcAqUWYVEOVGtc07X9NleZLA+GyorTpsk+0ltIyMh7PnfV+pdPSkE6rnvd+uRldVChtlQa0VTloN+e5gG5NDBsi7uiQk43WsX0FjgHp7wtOt4TDj7/kbcOh"
+    "9ZgnhsEHs5XlSalmxjxlVWW2Z5ca6+vTDB0VavvjKqI5Nv7dynQSdOZ8ErgFwTPxUAe6M5SSMqYtmSkllQ0C5CUmFFmd8fF1gVjnvsCKRcwOjWdQ0jKfUbUE"
+    "xM0naM1sSeOo9svctV8aJMWDgRHEwrEtc2pGsMWDRz7zUAI4r/5xIrlKmuEFMrmIYf/XwI9cTGvhlOrJYg5HxiaZna0yAGowxqWTSgsop4ilnsttONVxU+yC"
+    "AXJqcAYeJb7v6BqkWWkObJ2EkkujIi4WEHOT/NO6RgRJp5D/DWz/6Q/kQqmVLJVdSEw24r9uF8AXXXARPoyQ5YZQPmog7yfzUYA9pYq4x7Jrk5K/fJP2Z1Lp"
+    "tSyXPcxMLtPD7iH832QqTQSAOjvyv6BeB4KaZGtt1uod+jHrovQtt5F2bX72Ipv/b746yg7IJIUVF+by5LueGgAQQgxGx6+8nMyzpTJvDaKUsufm1q4tK/bc"
+    "sr1Jy5WizweyXpVJW7nrerUgO/ycRhWrlpGzbgbNswV/rqyEPAqtdLXnSv8VTCmbIhebIjFtinhnmwKT9GQTUbxRg0lwqf8zqFaWRB6yJOJ9LYkXpF3ZD7nY"
+    "D4lpP8Q72w+Cecg1GzxgekPeymSy/xoiN1fWSB6yRuJ9rZH//y2Zsm3ynOFo7SVLjcIsAs0h3mpQQYhAycw6P0kUvS5AGvFTl53TA6v789w7QTzd0/BkFO5A"
+    "nofsjLgj7eIjaC6Q76egA34VTn/GdQEMK4dgJUEkCSE9/G30cxuwy6JS6fu8DFGZvxSVm/ha3b1ZuUI1yPOQKRDvawrUDLkSeYxOjv8U1HeZQP5dszukrhyX"
+    "eXFMH3G/cCjrolAR4DnEzc7Gww9lQ1kNiKyABXrpwOIjCTcmDFkfyQ08kvE3LImGK/4lSBYHxj9euvo8ThPWv4CQKrVj+S4t2uVm1TLljEcIzk53vBXxac8T"
+    "bnaX5QrZAZ4JKncQmxx3hMg5kLnimkjFrkGKDz4tnXSFbB+EXMFoHX6TWDYGb7HA19odZUgUncFsJDXenvhnsOYJejlSRBmmuCs/rDqvc+y8piNjeqdp8m97"
+    "ZBow1tsOjBJchYzISHOL4awbIoy3YV4fHr6VOGNk8xSh0lLDeXgKNXO9hPTP6hbBvusD5X9EGh47mjprSVRDeE4N4disYZ7+LuBxw0XuuH8m5BcUTOGBhwSD"
+    "cd5VUzY8B67mtoJGOVrkmUj41TXu6sUGiYkY6jLRSIHA2lfColjd0DIJURw9m+LJCNBan0+xMvDLNERxfJg1dgXQz6FZ2dllxujmJs1Vx7l4GPIgbd2g76QG"
+    "YeTUEpJEIuZbnJUYgoPvkBiq6xueAYUvjipLQkaDTqW6dHaZb5HHvsQpZBNXT94gW/rq8k7A04BBpnrAc+wBJ7lmBYyiyOoPcRgZFoFYfuHHn3AG2VX4zHFu"
+    "AAy2Wtzi1Om6KFHyTSF6leIpneKxbC6GXT8gvZgr2oNepTdKpzcs9c2o6wekF5wjcMNud6JWNZDDM1ObWZZglG5B6sCD+DD8c/KwflBu2mL8OObeTE/V0jkc"
+    "S4xi1MTeToE8JJncPe6tvIPsE6u8GtyfunUJqirImDJxKzFxMyuGFGWHY6xJPDvV+1GvVCI1tiP1luyL8h7U8/vIY3DnhRa2tfbOXN2ZWKUNK2n3yazgEePo"
+    "boLdBCkdQ651pRd5PxqV/sN2d6IxtWg0jIz6ZagVEFuJs7yIXuKvqYCn6Tx+nHL69Ge8nSNQ4Bh3wWPk/2o6uRtTAMVBtjCKhyss4QEMIeyTXDXCw7MwZmqd"
+    "6t+IMXBEYEAzeK7LMHNKo1aCo2IGgi2YXp35VpxqPmCzz4h8ud5B8kN0Kp1aCa5KYp2uONqNTrsui4qLKPDeuAWOVjdnsc2dYyrEiFJelSivzFK2cRI6TXqN"
+    "3dGAOx1l6h53U1Go7vdiQEkNQAyxiDB00mjNlZ7jo0+4rpevoGLlE/z/E93GMVmygbdRrLlphRaq0b2gRneswzCpybYCZQSge+44QiloX5owF8e0rc5CNbnD"
+    "s9Bnnr0O5MiNKQGt+n1jKNSdCqc6J5xKvGF8KHh5I8BugagdGdQ4mw7BrrjsX1pOTrjoJMlQeHQ4iC0ftqjnAOOz8JmbfNpd58ZYgH8PTq0bkCtmO6GckdfE"
+    "5BXU+QqzRS7g0RP/tFCd8MWgCL033em9vUBQC9W5XgwYmXlgCp+iV5SCCprGqhbKZwSk1N+VN1mkVIoUEYS5ZdPEZW3T+BK/liR0vQANa911YXmJGDgOqq+9"
+    "iCjsXMbmwlSdEZL5l8mNJFEkenw7vP2y4dq68I0o9g6Zo9raC9fWbrmQyWCwHbhSyBmxlsV9qk2SHmOuCtXoDs8iGExqumeJyXizI46zbBjKAGc7R1jlG2gd"
+    "QwAgjqPColJqzA8VhS/AIDwsaiN5Zhwv1SEPz90h3iQONMiTgl1jvBBz8up8d4nQSInQKA28dVuRo79IyjghOXczHc6+ovk4W0+n/XYvUzRlIZqiME0dr+6a"
+    "hRMiSQnf7n58JCl+Fkm7hG0K1aoOzwGi+szGpCGGNL1WCj0pb4zHXSWA69qaezf0yBo6alavFqpLHZ65nnZgkrsZIXUJLVcF7kfKgiJRBfhch3z0nXiSboVm"
+    "pI+dmdshdj4PuYuUhsk+cYsWfHSyQJXY7CNvyTrV515In3sHJx2RU+xWJTn3MIQxuVAhvaaUANTN+6j/lqp+Q4CoDvdCOtw7qOrqiKSFNNeaEINZgMGKYYqR"
+    "/wU5l+nUJEZJ4NhhQVnTxAeD0DTxVh16E5ebP4Lr6GHhCJK7BqNVUOPUYCrxag3yRlFr+XsU1yBD4faONQgp4KSOp9SwN5PzU3+eh4Xzd3XCeRSqh76IxSA3"
+    "fKikXRF9saDYOX1dPVLb+Q585htgc5tvVvI95iC/OdR90IUfxRtwvokPjyt6qeqN5JN+5tF7nP0C63h8eX39/uToGK+j8/xO6mzYdExd2AQS70bI143AqDvX"
+    "bu56gEulMeIswGXHmJMd+CDgxc5FsbjkphZgBJidDJeMpk8gduQ5bOM9wLVSSthiD1i2lWGaJ+051e3NJSpXw69jhi2Hg0+64LYuIwttDVUBLQNUKi2FI5y7"
+    "qcz7SoIgrZzdoT+BbUEE02/QXfxASRLQYdMApUpBxZ2tk0ho1JNQ/gmLcjrCgXVS/fXwjGe4yMwznHcolekQykhIuM3v7hD6nSx5JuB+6UY9Q1Wmy849+FG9"
+    "CEM4pPouabcOkKm0TBKFFinpRKKmlmcmTVcsCoXY2ksUzmmKfIAUpWNk1HFirpjhG6qFaUSmsPcM7mMAX7BzKBkbFGQrBWhWmiBJAjSX22luO+/PpExpiiQN"
+    "UFb1oswaM/M8+pSMT7Ju+qKgQYFHfMuApmeSqYRykgfIjHYn8/BrqmI7SREgNt6R2NZ1QsSBw18lpViSMkR8X3HtcIjpNwQgt57W2E0ai5gSIAHSlCZJqhBp"
+    "8Y6ksdmN0es9yFJt90Uqmd3cpKurxk+Qa530xqknLi6j6mt9L7EoPXHGYDQFcNCRxzKoVZomlXStgYGUdOehD0itWIM/z11jd4BupZZSSdSaBk9nmvlwdPeg"
+    "VimkVDK1eWFRm784tfc9DoXSUqkkbXPLk+oc0HpAclEcB4lVKiuVRGxemcRGByEWEg0UzXCR21PJZHiMJTeGc8tph4EW4OYGWVNqDscGI2sGGhSyFv8bsgYl"
+    "60HulF5MWS8atZGJmUDfytzsSZfY4/iQzeEhBklK2/FgYpuk+LnxlE36xqs/IWwNCL+n8K+75j+nzX9y0an+eOsnuFPwV42f+gFfjbkOGyug2rILbsvuWIHs"
+    "AJsCqvR+3GdfVJt1wWNoO6jK96ZqqcmCLetFlrqfPPi1g6zyECd4+eUMlmu22qTMDgWr/t0iC9yv+BD3y0OxbF80dceywB3rzGHtQtYDirdeVCljkjtnu6iK"
+    "nk/VujdZqmsWnkNkxYdbLJn+EqBKGY3c/NpBVXSALYQR5H9+5qEgvVZMGYZ5HKLtABv5CBj+IwiQ9SJMSdY8CREWH4YwmOG57rdkSrrmLF1Tm7LkAGJsDMT0"
+    "FPuq4bPghs8uwtJDELaidFQvwpTg57bKLsKyA1wAiBZCBgg8+l6kKamfF6Fjlh9kzZZjQM+e9qJMCf48JPgNcIL9pMbtl6+P/ZSS6pYs8pD4jw+kyWHoCgKF"
+    "9dXlqv+xKEJ6IBkc5iYMb3vtqWpohOcAXelBbIyHz5g4h060h8fPNABmk0b8gCZQqYMipA4OYc9CIe/9opcyUK2GRRFSBvkByMImuM/cxAK0sXNw1/xhP+dA"
+    "zXwucOYzjX0bmGQfQLlCj/kQYc5O6TrjxFdxfx4gDuo8IfzIcFU7PfzB4ao/T+rmF6GbXxxgJ+77m8lqlCs8B+h6vvUOxVcw2EwOw3brT7UNFmXgSqWHMOBv"
+    "F1jDd9NrxdSdKgN3Ko0O4rouv/QiSl2ZMuC5podQLDD4YHZLdjJFBZr/pBgPP8Lgtln9pK8P/vvzzdNniHFD++PnHe6RamgqqoCGSsuDrD7kZ4TLjWfNz1R+"
+    "25cJdemqwKVLq4MwATfOEy7PIp3p37usvrL6qoDVl2UHiaVZo3gNopTBVwUMvuwQSg6tZFrDHnQpkV8FRH5WHCbG1cuUKtWoRHiWclor6J4d4gZ97bdWpWoJ"
+    "gWehyoquZ3teCanVHY+akWdXNQF3QeA1gFrMgepyTYPcWJHLNcmQFTXIzQcvRK5U4rdAxA1KE0VpIpRGJqVRGNfB5VGpKo8qh9xsETCUFzSMnOcK10U7PDQv"
+    "QFyqiAtoLZ5G2W4slGHGWOkKC0Jv/IyDEOA9n6lNE0s+7qCOFIu+JoQkBJlVpPB2+LjCcqeD8ZEpPrjIuahMPsLYGYwL4xPx97qx/tP1L7+tEQ5iKzG5Ikaa"
+    "6lIr1Zp3ztmm6mZXQ9so6xE14VKoRxxk4YK6t1AyR01XvnMGywSoZwYLvOYTqnIUJHT+PKzyEqzC25XAgxPrtBSS9cGqTq6wo1+NQyKkUHwzbnNm5T6t2UZS"
+    "fQoRhs4SoiLLggjWBkGlIqgMEJT0IKirucd4baVeWwVem/Z7baC3Z/PlqpOllAmNZgK6c1AQag+OTQiSBCASYinEZPmw1OOl+WAKqjlVXdakB2McpWpuKaOI"
+    "a/NMoZMHrsdtW3T7AkWQLcNbgZ/An42bbUHQX/K1JteJfcGA0z/Ck0+jnh5oAtZqPEWAkNmKez9dlZ9JAkRVcFr4U2CblP7qHh6ZdM89CoxMRoElRYtUhF2X"
+    "k/m52gHClLrqbpxJ2mNqehM2ntGhYD1mFFZukNhxhpTiitLu+s68CiVw3Vb7C+4pAmcUdxk0/914odA5gQO3yXQquG5I9TMyYOdWWam6csoo66a/6DJftlbt"
+    "UrPDzJXKHlGSoF21qwlSSivKAwR193jRTtG74WbMlneM49Bc6V4rvMPKdpwOpYmiguNXpggu4u5GR9/nwvNHefqpMwq4sLf7qgV2XiklGokJZkCaWLQlwa3X"
+    "BeUiD0e2NJKKbQgL3CLaV5Gh8kT55bwEgNqYLydcbyit7EHJGmBOqT7sSoKOMzNfUnSBwFEZPxsoL9UsscOSqaWCBhU3Y6ObfdXKBM9i65v8d4XJEYyGBuq5"
+    "22vYfrfoJS0VgAecxCcPGSHjBtwJXT7Nbr9AbI1KGvHGEdQp1jiuhtQIRR1qS/jLW8B7dKMnyN6dEc7KNXwOTs27ITRWHb2/wa8d0lE5/nT9DlaX/57HivE0"
+    "KP0jiDli+oNW2hnSWmq9mv8TYDF4XuDxu8urDzA88Odr/u/JqUMWxb/6bTq/AQqu8KTCYuB1c7MFf7uqZws20wKlauOCZ9kR87aZQ7M10B8t45ObQ07SCS8h"
+    "XvulX++OztBSdXCVsfNXTflqTs52dLilYqv/Qd3hBnWdVCjlHnPktNiMPKTSRmY2Xnr1DvYQUHMm2yzK3rAw2iQoxS0tVB0kRFsac8lL5350NIzX9yTHFtLt"
+    "gAb0dmKUFpZOpw5i4i3EMDzbbESdSf0XQyndOA+9PzWRrHg+K9yHe9dbfj/Elzq/er4QeLVv6ylGO27QKjUHS5exUplxIS2GuUVL1Hk2hN/a8vMq/PWfIL+P"
+    "rvzP4U6/5gmqk6Xzuo9fX71+c6KUkUWlUp5xGViwuFO+fmMwOn2zb9aT6eoMuv9Qeq1W3LZ/CwknoJm0BTOHrlHnTirF193tlJrY5Jsnaeik9ny9rI0p8oWP"
+    "zz+C2y7TTj2CsJyzo8kdfVHTFXgc89QZkJ5LgIiDK9LFheqaKpNBiIs+9+ECTDwIPkBP4tE5GB9+Luzxxfm7l2NBCfzujqrUxA43rvQKCH8gfAnghLdC2njJ"
+    "EZ7fwk+Pry8+Xr0cQ0pzSF9Wx5FPtygwoh6ti5nMLz4TMUHRYSikEKSc44+XVxcnnr9OwpQySULKhKRsF2FUiyZRzdvF8OFu2fk+pTmSkOYgqdr1vsvXr18f"
+    "RUmVHh3/CtvxT/i/k6PrLVug1IQ0S5UD683JoM/0Pw6iMFwIxucEVUpjdfhW69MjJAz/I7ux9EYRal4aLz3cGJt3xX9z1fgbmhNLf/C2th6Or64wDHgBOvQe"
+    "jbpzGmv3QKG/N4jiBJf1DVvcWofQZE04OQ/jbjSMUjVvlYmLg5o7VthOupo1zZoezwoKQodVwHvaqV5VQ1aJDVk4dtRUaWXffdPXya0E/Bh3DcLDYJbBZXI+"
+    "hAAUdRKnNAZ0NbFFmFnUtcbczdziLMbfUduyLQBt7PMnAliZPZ3Bj085iHx283Q2/vN2/MhozXOA7npyXQEMqVIDIvNUtdUX8hoISt3RfgMLPwIAFEW+6n4q"
+    "U+fqWIsbtefjNQm/0aJy3mzAt16rxHvq7PnCfG205bUCBNHjnUoCp852t85xZMRGvk9wOAQNI2ftNxxB7kOPYN52ilVPUZm6BFJlvn7TtvgFwDDAGAaPsPfr"
+    "lJhNScyWhqOStrsYFSgwdZpAhwhcAGhMe4CgvR83D6VTYMR8wzj+o3al9fuVsE2z0Puj/d6/hIH3QQKU2ErzEAHxfgQg3kWQACW2uF+mi4BkCwGrh8ddV18Z"
+    "2NwY0/XudPd3b115JRLTKvTybPeXb1t1NaCyzAahl+dbXg7zJ3/mzPDWld8MIamplPAcIqPYjwxzEww6lNDL4hAd5X50mPth0KGkH/cpddFR9aPjZwr47bk5"
+    "SjZmIdmYDJ5DTN8tUpIyC0nKJHoONX03SonNLCQ2k7gHNbtLLtUFVWYhqZkk+71/m/RS/U5lFhKdSbofAVslmBKfWUh8JplpbmMJDluI8BZxYzdsNOO9qnep"
+    "zEOSM8l3fq8A8VtvVYIyDwnKpLCdC3ln+41Ng9+wq6nyYGUa1o0ZQg0YLYUr4MGywKWDFPuDFY1TzU0lNjeh52JauUm1JQvrq1aCO6iELLcsQfrCel1X2uJG"
+    "pswoNnFi2SP4EliFIlg0frQMQznWnodFkhK12KuEK2Da3Gm4akqvgfUaJUO58yiLzddk27wYN4nGw15IKBYLVvx4tTG1T1MLKhwoQCc9m9+diSN/dPxqfn3C"
+    "AUhI70ClB42rwLUirhBmr0Y6xtK1M/piQjMDI56G8MzpM0PCqHYex+bsIcPJUZ1OJXc6VbaPk1Xm0HV5GZ5vGcNVn0OENOyZ11ddTSV3NXWQkQ92JgODGPUC"
+    "IlGtcha6+oRBPOQYB/6BLnGR+N+K8oYzRFa5HYMPOdJZulOMx3wfY9P9spG9k9F+ANFC8+EdJrWOKW5ZG6VgoK+KHMHIvKZdXRkOhfUOg5Fqsh/ELnHyxQxi"
+    "QDhFyZGGS9QKD3CeQ2e6OmhVuigPxMMZWEKyCSib/yzzo4vVYnp2DiH5V9SwQNQtieLb8YYf23bg2/6s6qgqi0GIkmhHSgQucJOiCU6O65rDgzUYWxNDqt2q"
+    "LKQaNzO1W9FjRBlfhdEGNzeQLl41eOqkR+mjIg4sYjnYEoQejSFTd0ZIl54uEYCdL1faqXtcWyr4EWoHPyLoJGzArxhH/OjSKFc+bv/xV4zbtzKYPglwsy2I"
+    "TwzuEMlXXVXw3M1HPGjxQdBUDsLDnTZcTKoQdb8AGYfyZT1TYwqakOsKjd5QhYVShQXgq0DhYB4XJn1VGHT68upbCgUaWMEA0KySBjp6y4ON1fpfXry9woQf"
+    "w12Zk4+RgUdzih/0byp6c6HX0hVxNNhKb/4D6FWqrSiEXnP/Q5jUmGTenVbLxlQDB0scOIj0JJY6iZMAPXDYALiYbOXeVEE96RyWrS6mvFlAAdUt1rIMR6OF"
+    "winT5CqNguMCidzIJLfqJhfu7Xe0humIctXLGZTX4l1BATA2V0pN9ytxuh+9OrZenQ56vTrv/2qlCKA7kF+dmK9+FtdobgpUsUWFEv9lLFRY6qgTLabfAmyh"
+    "QukB6PtjKqyUQyc6DA0nYb+AiODXOsJYelKwXpUd4izRIyJzYdGkZHqZCk2m0MwDiX+WGvIWuAOgj1ZQGMFpuDlVqzHBm6a8pkUJ8FIEeGIKxDw+KC1btk3J"
+    "6VLkdGLKvSKwbexXq3ei7Q7PYF7vIQ63UKwkdSmSOjUlY9Fx6SCHig7vMxWhRZoS2qUI7dSUgl05zZq0/MCkKQFdUkIztoo/kbQobLM2rRbnxv7rp5vHuxq1"
+    "xiE2KoBy303UZYGp3tWyEkGemhKka0qnlawHwAJw4m6xvR5TxOMlFIyOhrPVJj2aFCXYKxHsZnI8LpMtpMAYljkWeUkBCvf5LJwq9fN9LSKUXK9ErmfmQS/T"
+    "XpOQcTnI3cF2fag1CeS/1VC7shJpntnHJevuVEELbrHEZgOe8ACMUzGJl1Npv/CHGl9XViLHTYcrLvNgvAmGzWBkR/WN/TKGeMQUnKwr1ja/EpVH/zf8EdSc"
+    "nVGxLJb9wiFehChU0r3KAt5D1b8IxYHFKo+BChgXOKUFeLCOjJLmVd5NBqN6sSfYLOioIypYpdlBG+wq1oHDdHa4S+jIALbd5AanHTua/Ndo4pTgrooAcdEh"
+    "iDtnMeVkJ5bLwNyq84s3y5PQPioJXpUBGjdRguuQgps14rr/bKdVIiPOqKG66+4h1qVqly6rQMzGwp7ZjDW2aKJhPpPl7RpLGrGScfNsVaozGp4DBBhmtvRn"
+    "/D+NgJU5gm4zXuOMvjk2x8AxgPWd365lKASVPkE8cERlxq74TwIBofqnSrVUV4MoxI4NqYzhN6k2b7irwuqXOZ430oKOZ8Z5p+arxfzPJ3dMgqG6SrVSV9hK"
+    "TQ0pllJsQedccuH5TkGWSd0NdlqHJPAjDU43bhxHWegcUefruHGENhY+URwFAkYMuiOBlvNODvpHieQguUOC2peCyVtilJVqw65w9F4EtU2mwZkUgx5Vq4A/"
+    "s1zSCQCTZKMY/ZkFqZXqta4GAUWUlP1onTwusLlm+SK05orWkLaq+tG6WkOV5YsQWihCKe8BQ0gMQtNtA99gmpCyiFngtabyWCN9ToGV2+mafGAFBXw7WYAg"
+    "xC+mf1LdoJhYenCO70ZfDu/G95hqW/58y8WaLjPVFvdZnPuKG3ru2pxIKr1UPFQHXrEXT8Hw1t0hB5qghrRFik6W4/nAoDMx6iymkxuajOgQ/SeNQb9U0Q99"
+    "7YGudk1HrOiIA3SkO9CxbWYlvitR700C7812e681gIH6x1zJL2+hRVGqKKI6nCpNTYoqU7PaZwf9iaFpBtY2H3QJkh/srzYl9zGX4a6Av1KdhioSnSkGsu6j"
+    "n3QFGGi4pTRKuhFjCACHdxgd0XqChHNDNGB3A7JEk5UrshCHHGDIbbrKbIeFFT3ZVOk3T3jV6onQ2qLi0ZR+ZNgYHf5haEQ00lso2ovu+X1RN8wKCqrG4EDy"
+    "y6Ywznjly0TAgpGalF0HHyJdpaKxDNG4GX5w+WwYSwSBMPR68fSVf0t3ot4mGblSu8NHZjFG93pFV1bkU4i1SrFWhVhLXpQ1Ywjx85nLlabKByHm0i7mTht8"
+    "oVMxvAFn7HTHs/dcRpQKyV0gPzMD+VWfEHr63BA60qHUSx6y1jcnz/RziLWMBICh+/Fqm2fsqYM5t/7K4rOMZkgMkTiIqqBcaWKqkDpxDVegQsDEGmFPj68N"
+    "k1bJgOuGBFWKOKr4KypbD5Y9Y0IcZndjzcYUDeLReg4ACyN8jTE58vfMCg/NWUog1HV+g1ZYoou6ATyRFXEtOPBZuoSs8e+DpCMO6GZVwAUBLEOOP0phy4bZ"
+    "WaR13pie+Q6YQ0/ydPOFehIdNiAvb6HKjcwWtq/pYtyySwA2DaJaYh2Qs21unuivWhZ6R1EtYNb5njd6JlqTLLMWJ+05sXuyakRE3BxxLshoLJ0Mqo4GCJ2A"
+    "kTd7uLqjFnryfOsIPaMba1bTRVImstFD7B0tPu1nVFWJgq2zoVq/PFcvp26zODXiyfhyc6pwXRn27vL649Gvl1fXZ3XcR93e2qTyc6n/fvSRKsm+TUjCjyb3"
+    "gK4ANiGdf/R+TvFCeMS5pij4MoTFlxY9VZAG7x2KUUROGfzzbLg6w1Ct+wztEo49v0XwiiHWJDH4w+MjLBwdxbvxaEzDCIff4RWv2QeEVX4PUeoFjX1BOxF+"
+    "Qp2GvNyn8Nr79dRNhqHjsRpiHHMUkke47oXag4IPQJKYe5C09qC5Jq40V0lxbNxeTEYQXN9CQ6locFVykUlDariVVPM2JbA6W0JSlgPrbgC64swpDg9rhCKQ"
+    "yl6XUjqMe4dn6QgCOmeJfaLkEIDwvUdcji+bQFvtykS4iYpQFfLcsjaVWhvpOYzsO5Idbm1cUvG8xtTBdboA5xfi5W/PL5Yn/46L5cMT9MyHObUPUt46zJdX"
+    "RyucG+9A3HBdFF9+ZZps1RxtISxShEkPZGTfsiIs6bqOsNjSN5PZyMneLSSpi58VQpJlicTtGj1/sCTAuuVg7XuWjg57loTY/mdJCaXMCaXMXJ/oWeuzj1D6"
+    "q9dGCSU0AMlqiAwbp1W24ldHkFi9LdOJHzkI4kd6ktLK96DSs4ChWCGvtBXyArPKo4iy8Q/jzh2E2PVr/gWiSUBisx4G3UC4IgBo9p4gWNMG7vVEKmij0kMb"
+    "5VFlnqnkWWLgPWCFX1+/6SMJFNBR6YGO8thSMbEWTp05L/Oks1v5Hc6eHFhvumyhLVG0yeD4ODOBqg80zgVqMLaCL5cKFImehTDTcK6yjgBDHfBuoyQ17H14"
+    "N+bQ0NpvpSL+1/8+/en3q8+/Qsjh1+ENVAN8vgZj8vbL53ev3n6+/nj52+c/og/ZT3//fwFiawV0/R0+fVR/+og/fQSfroHYPkKl54z880t32Fhe/wa9dMia"
+    "xETgy+jLT39CMQT/SgbwJY9HMWN53A0fJtMn+DEsJHrH8COaJfvT3/8nrWAEoFnO+qfnRZWDk+539vdff70+e/fqDHGtBlEj82/ywAPAfdPObP1ww1iGcBSB"
+    "s4XqnFgKptp8cQ8QqYwPd+bQOOQPCfZyiMBqjYvu6rYFzsP+5erpcUNAIYuFYrcgdovCZHcjAN7NcdNVFB+3NTgSabnaPMNIRqlIKomkGiRFk7Q5qnk/kjQu"
+    "d4CsSpFVMVmJSVZ0GLJ89kwgGpfdtHm4JXpm2nKTtvgwtNGgSASt3UpZpCgj3QKgYLFJWtKU4t2EjWfcfsQAV+gbU8meC/KDooTita67gvFSiTkN69qOulAQ"
+    "UzAiZpdUvrSSidhcDNF8SdhlViApHDnUvSkbyRxcoFgtFgZVkwIaKMzFSvvvo1sur5gN/gWXik4bBSQINvxOwwPqDjTkVHS6+V7GiiPFX/8RfacDwGrrWb0K"
+    "iVqFBA9zmdr3P9t9EZBkFsikXjHoDSQtXTRjMiMTVuZ5C3Q/FfkOOaYlvXfDoyg742gWg1Rik+pcKebbrxCl1kyliqlU7oG9tXl/rlywmoxCiawgKNOIgTUR"
+    "E/MdxFxvuWXxAhmFnfxlCAb1wvXSgo3OuFnNYtnmadWcZIqTTDgpTU6K/pxA5mEoJ2pnRuaSiwLVAnYwooBNWTa0FOHX2fw7hPwoqkxVpgRFCz0nE8E8xLgZ"
+    "QOIusRAWj+fKyTdcFHQMpJ3xbr0gcKO6HPaqtUbKiEjIiCjrge56ieK+RkS7GZisMYfOT2D9DoJNoESB1Jvxl+H0jvLK+tMn0LEO84GnT9SKjp+Vhi+pgseb"
+    "axkhai3ImAaTi2PTUCkC0cTH9WgytHqwcQ2USk9IpYNrZq7HDnKtw4QmZwjgZ3ExoArv5/Ws/kd9o1HS83n3Mh3C0rdglHUY10i5sgCSirkwD77CqQuzgCPV"
+    "CL3Wtc/60RzrR4TpxSkW68du7ZoqvZ+S3ocScJOivP85G61vxzUAtV9XlNxw9iglX8/h0AIeUQ5cYz5sw5CNTjx/XFFEy7vgmHsHP8paAFAu4se+N8Ve/Bi8"
+    "BBiAc3Q84qkkI5LyJ9x6z/MsenCj1DnAfRE3pm1NFu+LcyNp4f7kKz2ckh6uBqYeJsv4YIerkwWS8dTs5Y9UwPBMlcJF9DGk3jTXk8GzFp/GzQj5YdrBIADD"
+    "0vv1xECAfqVmEb0M6TdN+qSvCumQl11Lj3x5BkRlcpBOpnRAmEKpIK2BAC/4dkJhQA8747m1RWuqFGaaM7eVyW18MG7JzoXSvTOKofEH/FQkn1Z1vkCAduVC"
+    "p+RCV7F5zZMd7FUMAHno9iZcu04AMkA6TjcVP0YzayGZI41KGaekjKvEvhk72G/ePiECGmY/d1epRH/b3+5YVqVt04rJtC9A+TJk0pDLIImZUleYPxmAi2tH"
+    "T9IdjPpujFfVG4VuKiaG8MJhWaTEfmbsyyzGOwG/nlrIrwDnegSQrXsgtuJqKNWXxewkZObuZckenqybwYBeGBSKYEySSuql4Gk6nt2vvnRVLyFJSrVlCZOX"
+    "m7oty1qdCg9Q/DOBvhRyKZq5I6hOosZ6LtCWjg9fF+w3F3ZQeha2c2rVcGGFq8/mk5hujCWCt8OkiSEOX/IrI28NrYhSl5n4p7kZp8ny/2orAupinxVRCjgT"
+    "P9d24rLiv9qKQDx5jF+303ooFZ3lsh72lS7/q60HFUGDot1pPZTaxzJhmMGXm95gvkPkvK5AQwHveuF0J1rbuBpKpEaH6rw3KVhhsKRidMpvqAFD/bvGgnHv"
+    "H20p2jpiyLpnt7rpBVV2CdY054CLa963Zku1GwYgKNlez3/DrN6QInl3dzRxSNTXXTtHcubc8FELv76r9g8JVNYJVikDsZWpQMrsMBF3KpXtlQzIVVAAa4xz"
+    "gO00jZKyNLrwTOrW2PwNwUaIsFEX0uLJRU8kntv3bpqBpdAX+0AxlW15I2W5vvkPgl/AkzbnZ2OXcmWg5ZEE1M1LWlY7rQWOwpSJKAdciM5vfeYqKGsH66Lh"
+    "QFSmaq92Oav9RicaGRI7uGh9S1tgdJx3ZbogwCM0nQ7MIFhV7BNcnNVzG3Hy2ZT77IfQY79yhjgTj2OH0fKWAEutb1p/FXAlc2Vz5C62bvnBLSz8HR0KNcqr"
+    "z3ww78SDW/wgzga2Kc2pI13P/VoeuWFok5kayHc/9pVAUBBKamy95JUZrRnhonOUWJcXmytzBGEmYdfTxFypaJcsBJ2/oFctEZ8hxtdB6YK1TWt6MafwATEP"
+    "A8+wHgEW9SN+0/GnjzAFBb7nN0xQfMfpuG/H8Pf8y9/efjxxh7vNozIx8oJ5zE0e45fg8WE8XjH+IHQ4Dh10JdlLtPn8d94XG0E+czzm8AmYU0uVTW/zpTR9"
+    "Tpo+yyxNHzVzYeecWl3JAZLOFXB58dBNEXACzvKMBI0vqmgVKO01j9Z8A94BEAqAgbNcoSWtDYdQ9RCyrGyHvGL2C5P94i9i3yjIO/QiFMpKKQYs6swyjyja"
+    "J76zBTMXpTamA2eUoqAfvSIYXao9NGF054F8t7K9nc2OqLu+RNJUeUavs6G8C2XCAIBnBYh/kakRot0smAefXD2gAdP1pS37hdpc+9kuhQokIV5oDh0f5imJ"
+    "Bz8uc0gBzKdWfrl/HrFQ9lhB9lgZxSZP0Y/jacRIrnvzpIywgoyw0nTeWrNODs9Tq3KjRXa7LKNQBleRMdmmKI6TZ5PdaEXmdPo3GqKIUkpPSzrj4qIm2Jax"
+    "5MoCKsgCKhP7ajw/qb78wjOeKCNNXugMC3wpX0KWxJ1VeKjKSZpgsQYzytQpCmbGNOfi7DDnR1Vg0pERcIvaaEUpvly5XsUtp18ZNAUZNGVub8UOLgiELc5w"
+    "HnR78PW2cddgu812HSSOdCurBGFRY6gEtS3qZH+xhDlf8Y/YeCSbgkpR4MjP0ZaeTpYrP+6b6ujqVK9NealMiXLAq28THu+Ra+Bj7IDNzBic6lVV647hRzCW"
+    "7WBXqdR6GYVo7lvpICHUhmIeTptoCKs51TutwUK6AaNm/UiWj9DrShprN1CSpXVSyPAR+TLJAtA1wZP4fTz+On06hd+CtzMWwKblHJZjYS2GUvJlHFqMHUKp"
+    "8xtOyQPbj2sInd0SPvktgpBS8tHBLWPfhJojrT7gh3GAr7y+/+I/+W3skcZdoHFhFIGVSs2XSYCrdNC38lV6UdgQ95Xd6Kt9xwgsNe5I5JpmSc/8h2CbsbsF"
+    "zzEeEjq2mPzugMhsVv+hc64ZU7q+TEOMbREUy1CQguekj92ccZUzkL4gV1f7uF4gbKUbjuI+qPGJGL7olO10qXWkHgffLIuj2RckiQSfZeOdK/xKNlevqAsd"
+    "mxFcPcQfugv/+OryjxMsdBcPatm1jsr4KLPQOsbPWEfC+Ua5S33ApDvg6uIPutdRgTBwyMqdj4aKl4pJ+PHl9fX7gHxWhkqZh/hMnsvn9bu3VzgI45FpawIO"
+    "CA/0GQfvYDDvMAsAKWbxoL6HPDktKjwYATXmO7wucPwYUwcIbmqu5ezh0S1LIrM1rt1z97JAcLqnCmjmDxQILvfzcEZneJRkZyMoGuaSZbo2IiQ2e/IbeX2k"
+    "M1Y0ByT1oOm0f6JqxpaRvs3T5EU3Knkll9UozXM/JCFHX9/WM0hxoqhPQtRXL0593QsUcl8gSuqK1oek45sf7HBskL1UsSr5fLtdJY77179xTk2H6sW+I2uh"
+    "mWLDXsBGdF/ZctsaCDqC/chLpvgKyMxBkh+sKggr3Vwla6NCCAL7o7CbhlTmiuKA9Btk8U6F/7ScHKS7m2BH7nFdjQd6jTDREIEBckqi5iRDeiKCIMngCj11"
+    "gHFsXPxCcVFIQY+ZScvSnRaeK5sUeBcWODUDy6iQMCtQnzWfDWrn5ZG6UlFaSp2CnZjfwx2IU4BLhWk3P0e4eCj48Qw7SusKpMndGMVSV/0A0lYpOivJ9Zh5"
+    "q3yvEikIlJGYfxj+adOmfZoAnT5QS8+B85v32vhT9hjYukONevWPS5fzbJhcAmjlygialjsi4sAxWC3W3O0wVL+mMXqI4n1M3ofgUeKYEPDm141RWifSdOmG"
+    "rYDpQHoU0mNzb9Jrqy2R6U5uPUJqO98hUgF5JFYV9RKg1+XMS7FcqAPJKWu8I11r10W60t5FSHuX+XMzpZwfvVMNqFYBQ0s/F0o/FyH9XO3dxkjjBWmlhay6"
+    "XQh/xZl3Noao/W9Mq0toSy09TseYO8hCGhy0XJT5GhpE5MLKGXANVOV9W3kXSnkXaWgddpAMXQbJqfSatDk4ZsV2cupNq3mNMlabWUfHUjNEJeCAVyLTAk4o"
+    "9T/i3irfVBY22fw7rbOhFH8RUvzVgc4ugypMXULbLFD4Np+uSZBCoynsbpH9n8gU9ELNlxNKgzjhGyyS6LYdCmU7FCHbodohR4ZxKTyHPTL/vkgOQzhPXvlJ"
+    "5dnMzNr7mX7txC/yoKwIifJ28LNDoGfHagbnyXYVHLiLLT90cVaet3eP3evjRR1jNdNgrY5QayGUkeICxqZLHCW7leR8bxSJH6EQmhNurlf/KJNdxI8D3243"
+    "6xvA8TwOFiC+yRDDmP4rAsZXoYyaogrwFecHyacMp9MNZAGM86gOA8Im8zjUJHykyJGQ1UOx5UTw5a7dc4ih6vmieNM33JLYYkA3aUme9TqMLbFaKmsmHIfe"
+    "QcK4WceseTEv3Kg0wJ59an7kWwYVt1+l78anxMFmI+NHNdd2woq8ia89rEi6FVYEPr0vrEi6N6wIlN357Ao+L5IybrejvYlrWJF9C7ucW4gdufXMAO+YTzqG"
+    "6ABNdScpPi9g8HrWKjNw9CnMw6DR5e1YXcp8JqXMBA80ogFDvnDXnO08ezKmOzfiqEBvpGiPYG2zLElN2vNdLHIMEJKxBuHxG5AbABOEdXBzu6LEwddO53PO"
+    "irq6kpGvKzHHM28kDoCHWPEDzTNQ8JykkcnQbqUxFL6h+p5WNXQd0mCcfwqnTikk0oDypEj58BGRKC26E0V3InTHJt3Vi9HNM00wjj8Zf8dhBFR+SVLwVMA9"
+    "sHxpxdgeglU7U52OoybHHAGqk3nwi/+Pu3dtbuNI0oX/CsJfloogLHT1ffYTLdkevWPJDFGe2YgzGwoQaFJYgQAXF0ncE+e/n7xUdWc3sgrdIOnReefDGOKt"
+    "n6yuyszK20OsyxV/51gESy5PIpYnoSNm1NUZMteGMkLvcSgsk7O7keKWt4pav0TzL42PhT8CQxAwp79fzpkTD6oYp4eZuSRrulDxM2NW1daQoTeE+afL13/o"
+    "mHH5x9AtImZSkBi16jISYCYAZgxQPftDJt8w1zhQyfy2Xt8TfwvrnxopaTSysfVkYvxxm59ooZVYc4E1Z6ypijUeiHW/4mI2vFncjTkygslPi1fDUggsBWPJ"
+    "VCzJQCyv//oKVmIFK+e4y9xLHf39t4t3dEjroA79cJv+Flw5DMJgjtXWFAsa9Iasnn8VxMRRBPrWECYXGkhJxFwVMR0oItxyr/iucHQDg/iNQHY3a9ukhTwV"
+    "xjhlY2wKFXk29OU8AJ8efOPi/SVwNmKeijOWry/evNDE4FemgxRWN2Wrm6lGakhlXlOq+n56v+BTxdqL9w4wAa64nQx+zi5kZW8wTTE5uPqfPaCFacW+VBgR"
+    "GReqnzOk9s6OsX/NjVgwm/EzfHY6o6F/ev3b68sXstS2rlJdVeOv0wdt0qXELswrNq0i9k7PkcM+VNfh64ZNCrhp6eqdQPVPFDjTV1NYNGgaDWyB5ARANaua"
+    "PC/NwK8pjvqhSgfcGj6/NhUGDLo4AxDTQfe3ZsS4IwRAFA068ioeiFrNqQL12HfhCnMGTZYBuENP/gFUIMtCoOzf1O+fF5lKSmBmqCCigkIafQ8IowZtkAHE"
+    "+bAFxhjGAWg0J6LYOqT+U2HhoJ0wAKw4YXN6dTwvoLiWTbchvS8BC3sFLYVpXKaZqvWHhBrqd7/iQNfhLuUvvXltS1DryFZr3eHbzpIXE/Nj9N9SXfhH2iUN"
+    "4Ql9DryFeHLC+cMjpixuS8CO8H2Hlb7/8L6OKsRHowrw06dGFczpw0rTSVOJlRLdH9A8RW3//P2HR4YVtmuXHvb8jmDqxLCyU9ue0RDpJBWYU8bccYMdZjNs"
+    "SyC39Nayu1rTxWQxdrAjhYbhW7fwf2huuzV8KAldBn/+htR02LBlf7K24ZjiWPm+aTfbuzeX799V1HuChJN0qmDK+Hq1vkPK0qtWJbRcmEwsjG2wLxJ1YXqP"
+    "yqw9DbwLzJZTIupwERgW9qJeFyfQ9YNtz6OxccQ8axmR2TBQmSGNvd5tbdzDumBwH9q5yGrDGi2KPSAtgtuEvzUiXmcfwy2uQi5WJLdbxagrknSaX35aIy/F"
+    "4Ts6++lX8MEE91agradHiQ+elekI/iasBzzOduSrv+KKTQ+2ArFVrW4t5yqqtMNXcnbx6wttyxRigQotqujWJ/sXRBUBUynwlaT9o0zDFw3ytqmjjIzRXQUR"
+    "oPnWjlSuTW67dhMtF+oBLgm1Q3BcgEbtTkujpqQcPoeAm2EznZASRtBR1LPzTZsYBla9uQp1xBFz1UVc3SvkB7+QkRAysserUKVMTpm0CqrCryzP3tBBRB6e"
+    "FZoO8frskQRhxuub8TVN4m98Pqe9rRZypw5+Y7FBBsp6FeZrbFVUTk1khNw8ZrfsdM44udMT5aaiIMI8b2qqCU9dM6v0DLqf2FRNlLEtjSi57b2y+Oe65nFO"
+    "/JjzL1g0s+VTTsOSyVppSxaLJYvtkqmaeEhIorVkPE/OuhJNf6tnF1jPv8Nkx6NJMS+J3oqr7T22VPR4+EO24txuwOmuPf3YItMWR3hhkQ3sltraDImE9O1k"
+    "PZJeaPeh1u2YQF1bCfInTSjhpkUc+dXPyJBACZ1ZTlNDhg9o3Fe3naZhayabwL4LAvKrJXeOPRc5qK32OraaJMKvijLeu5NcFcX8OVO1ZXHCNZx9HFtMG6zx"
+    "zaxK2PYaMa4JLVynyNZrFqqXPSQ24zyB+gC9Wc0rIPXAVO3oLYblZlgtAg0Qb1+4MKK4HvA5r9WRLZjHZJPtXbqr/4RVez7HIhKOT1TYi0+kijdAhRNN0bSf"
+    "dKsK/O9rHAZtPeP1gaR0RYUflmH4S93TjYSjFJVWHlW/Dgn8NPNH7SOx2fSGyrS+ZKMLLD0Y/4a9ROf8lSvwzltf+F0WFNA3YMo2dOlxHQXRdtJXx1f4VfH6"
+    "RGCm3RWVGuFZGSiogFFPmfrihmTBbAC2fieKA+hSf2311/KS2u05qRHuEdDiINJU947yRzjXrgh3hBNkSPdRLSrFlfY7vnxBvsFds1rjZvF+BiSGwBG4uKNE"
+    "u71XucsW5yjcV6FKHNJ9X6BDFAd10Bdo5zKbZF2e+ceKX+F7rPkCj/USS2l/qRuCAtc1I/wqYOwhk6Hv4UEFzUR6iq+vvpZ7L3cV3e60P2b9oEMKoF+puIjt"
+    "/ocPvzVRnLfOt4YRLR+u3h5cv4ztJ71ynzFil0z0HVJ8/4UHKEMi5ElInkj3i8sh5YZ2ya3XywWRnyCxyuLAZWjPpWau2DA2zVpjfO5ve6iGAoNYbW1EzrzP"
+    "ZESu+f5pMTj8c3UMbhKNLu43BzG4z/UzumG4xMR1mSZ9JvqVtHYAX7378H78t4KKqNIDnSawv7LeAuzst5J8GHfph9/gmvijOcdFqhsjznuMbYHbOsRc0Bum"
+    "9j9bK0a1HVgyOUOTvq1cOVzgvoii5ULMPCBmFhLzCg4jklB/d9IVQroiIF0eku7i8g3Nj/n+xCuFeGVAvCIkXrWbzduC/blS1OWY9DkgRfldSxEJKdzc6EwR"
+    "w5hOa3gPdUFlsFgSsvjvfVWr/roJtOZFoojD/fQBR0x0bRviMgIjB0myuNAwDjoP1lN7B2yK5+9/unjlOqhatyciW9QwxQITRyGypjBOYpLkoH9gqs4FY7D/"
+    "nS+UtTtG68UT60AIrvaHKomKotNbDUYiYCSBpYknAxQh3Rbs8G68iAhfSz47Fc9OQ8+OTrE1PUEIQ1DkFoR2DOPYv3/xI4wc6qQp//kDNlX+DnGCS7gQAuXh"
+    "zXJ6G84pIQih3IrSboyJBig9tlklO2qNyq4I3VFhEoCyJKVQTOUkhCDzL4n6/CmE3R8oXdC51XQXRV5fEIVQMmUU2in5kJd0MhyhT0oT2jOFH85nCceqkoar"
+    "SaoQ7RUJ7VHGAQRJ+9iK5/8DdCa8nHdEEtxORW+3n5qpIJAbX/miF/h0oUDKJIQkOgEJbViJplMFeIBGqJQyDaExPjRz4Pe9XmMpnEyMeaoP8THCYS6zwN5M"
+    "Yt8j8eNsB3f6+zZd7y2aaNgTHEazxQH4XdD8EJ7Q9Hkp1FmZh9Akx7cm550v13O6N9fLYTerzUrfr+cqEOGClkVAiSSpb1lsgd+F45Hq+T6E/izL0BbIjjzY"
+    "KoxXdOnr93Q+blfuc2j988Ha+2J5/2mK39oeMyLJxAgYpkPvJVBk0RCHx3HnNvOvqDdZWJFO0xE+PRZIoA8WImQNB61AknsVVReFp4WKMx88Q+BBo+wC4u6a"
+    "Keq8+ck2FVPN73NeR6bqL7ljJ37Z8htv7FSC1tfdxKnNcBYhXKtErBtzPmXa8SnSkFapDQzS41EFH3qDNLkSCucrbQOn4rlp4LnBizHoMOjM3+4a1xSymdx8"
+    "jGX72nMz8dws8Nzgna51ZPd2mAfEBqv+OHKBIw/gKE/CsRUniXA5ynXMs8BBwtsbdFTQBDzsIKrnGnxRX1YhwBZ+sOWkz8s6AMghrGZwpoagFAiY2ajpuZMI"
+    "vNbf5767/AzcZQGX3wNJIqFyob6hw1wkMZhhtztLwaExDtV0Q5BBubyyadfpnHtTuHTqkn/vsv17V+733jb52FegGG6xw/piC/Fhyo39tqDkjOUteqEsfBQJ"
+    "qaOQ1PGAi9v3LrQwa1jt4Bc66Xdj3P6/IbawoVix4Bc77Rcq+t7lFbYPihAC8gaNEIxK2e5k8BKLvsTUWjSHtsgWI0nUI6J7s0kkrCJUEAA9TplkSpQriuSV"
+    "GCL4m4rnZkh1KxxJbHLiuupq9WUBwTdatC+Q3UTdpyIR9imyDn6iaNwo9rq3PGnAFeWQ2I5hjUKE2lOFocEcNb0RxaGMkskQtxZfSl10MFvc09zgPdZVBoOO"
+    "SSSsDqaY/XCivl5lfd28uvpt9EoMzrywwxUepJ+rwzLCEplJCJbp5bQ9CSZhJ0wUwhQPtdBPAk9odGNC8JJBb3LaGn7KBSyiNkfZ4kYoWROHkHg9bqlgyXeZ"
+    "LRdK0SN1JFMQzmpaPcyUGKEGTRJClPXaThbUbrm9BCUI6/K36uEX9EFpeR4HVehHk4ag5gOh4r56KpDiimGyEMjiz3rDQpmbPISoPI7I7nucDHzjFsyiOLr3"
+    "hXo3IfWeTnrjGHz+hE43IZ2eRj0xPFI1xUKbxyFtnppnW5RYaO84pL3T+Fk3SCzUdBxS02nSEwdWO49xOcaEBa++Q/AIZR2HlHWa9l4XQgSLcxogoatjGnMG"
+    "o+UVPJnMgh7Rfp/xm8tAaSs+S+i0mKZqxVoS2UwmA1M1eHj+zrX9cPfG+joKUvyjuv60Xn8OREBjodPiPIAo0lei9UrWglrGTjBXc1ZJLDRYTEOoYKWVp2a9"
+    "w4yi1gfmbUD92rYpW+KyI3BV1TJqgJCI85Jwb7YpFS/d+MOeluDqDnzj0Xo5FyP47czT/T33Xdjqny0v2jUX4EJwfhmIDyfi/CQu+6y9pdwE8ckYKY4gQZ+e"
+    "YNGkA1HXDAG3Nxd/fws3xVcffof/f/3hrbs1QhlU7e4jObOEKU5V0h0e2KCMo2AYu5l3MjwsmQjHJkkDCEw/BI3WkQ/Hr2oPF4c7yQIPj8MPX93I0F4fqcUZ"
+    "TvLAg5NjQVCMEXx7oIzSTORRnij+mYhTnxQBnOmJOPuslfBbkjKAIesRMG45CNPaV2ki2E+0cKnwbdJJAHR+Oui+C5gKHyeNAliKfkcMBsmGn91xwlOhq1MT"
+    "eH4w4u9ypvilV0+/01OhsNPYD9JMBoIclBxJhT5OA/rYRMdQwKzAH0kx9X60UMRpQBEbM+zRT/V+hKpOA6raxH3ezzOoylSo9DSg0k0yFGCflyd0ZBrQkSbr"
+    "F79+ojXJhBbMAlowXBZIYy+fy8JlQjlmAeVoih5+bZ23bzyBbj3NQR46E9oxC2hHUw5Jrl1XbimaWgIop4ee+v+pAliEEswCSjCePAEWKu1nZqkAIqEQs4BC"
+    "jPvWWTQQIHOAESVBaB+ss8iEfswC+jE2g5Hc19U/R0EILZgFtGAc1IJowF+9//D4c9Qx9JlQgVlABcbJMXQQJeiVyJ9MesMD1uD6qONnm2MqtczOpFcMFVNM"
+    "LonurrD6fRCeZ8Sz6ZRnTbuTvD57whfdM+WeCwP9oUTsMDrqCtRl9yheIyFDuF3sfAsUC5BxAGQ8DORu/blaPRnIRIBMAiATHaQbJbtVMmQdOryW2w03aQzs"
+    "3U8Xm/7YHe4UIt7OFtLnUNgmOha2+ed+MplOoGywbmHir9RBpLp5kQ5O08emwYoErCgU3wrAsvE0QFT3VE27WDC7hfPVm6JGWlN7og4yscD+VXcV0Gd/hWPE"
+    "TFOH2Fx6uLHFFIjGfDDVmoXi0/jMWDwfYziT3GiFjhGzc9U5adf7IbdGrd05H80jcxSo2HwKUzu+2cn0/GX+rRZ9YHepEgE1YahJqkKNQ+Emjr7Zp9p6WGzN"
+    "hm7Zaj7ercc4OpSUzrbddvfu9duPV++h3S59n8p2u3d2WoUddygKF+qd8l6STiodd/gXZcfd/wfzzbsdd9vN7cfV/K7bboenyb1E+kxNQE2lAyAeX1xe2l5p"
+    "mF7+lhpCDiclt6kONa4Qtubd8fIeS45YEoGLyg/zhtG8hStvcJWPxSVn3Xt4sxBPKrCljC1WsRU1tkP/ayi2evC+JH3xAMwEQO6hLDIVYNkAjB4LkGLFxKV5"
+    "DF4u4HEJSZEnGr44bvCZdv5AQ3fQEM6z61pEg1RuQkReo4ZYmehat24URkMaRKW1mqFF5IWQorBSpKoUYhvEfVb5MfMwWnNWGgUr5oZ1nsicR2SeBVcb/rUu"
+    "4XxXsaLgpVgEKr8sEvWYZmmzBkmfNTh4l82Am8rqYSqXRs4gHNIM6tJaFZoI1aF4OLc5C2axIhqHhXVTr4nGCAum4VcW9a/QIjdsQx52wImZ1EU39JmXQNUG"
+    "mdgGaZ8lgBMP0xW4QvwKBhDNsSnkLf6X+HBer19Dz8qOOhLBU3iFiwBv/acpzD3ZOAYAmIG12onp3448qMVJK6WJhDQRS6OqjkyojqyPNGAyXaZmsDB2itUW"
+    "7AbyndU0U12WdDS/EE0g/miibiFqIGBpXliyaRz4NP2Mbm7d6TSrCU3xrmknXNzsNzRrsCEkvOysk7ABhmxAkakqDJjj3DqZXjagO6yIBgc6MsLRGRHfr7kT"
+    "h/naaPDNp+nyhmhq5E+/GN0Af2FFlOArGloEDjINNYPZKnDWOy59QzHZrAkdQ/A2OLyGBYzAyLRHZhslH4xrIbSiKbjxQ1WKZdSsSy+lGCKgb6hdXrb4w2qG"
+    "F9Tsdvx9XU0eJKJH+EK3mbLTw9ISxTSi9NJtsGd3ZIwcMcLUtRgxfdhuutlx1Ec3oLFQOTGrnDJSkTVa16Q9Nx8wmletMBCvs8200vDlPc6jWXRNDOroekiO"
+    "0v/iel8CcgnlE7PyKdVDVTbOqMmGy6XIFBAE9tdZi2ztRdM/s+0jlRFScS9UqbrYZePKHg54fnKp7BCR/mKIm0JMNwXo6lDFaOycKZ5s03lFafdPNRxUHinE"
+    "vSLmtqaJaq3Lxr6Z8vSX0ZoxFJQBvAq4YLebwAJyCPsTc5vURLPT0aSxP/HkEXrW9ypQvobwhe1uzbVJBulB2i9pvgY2paGk4mITc5PWpFSlbqxLHD2N1ORk"
+    "75fL8Q7CD/YHLNWWqOm3/bPbgAzCrMTcsWQ0dQCxiEaGXmYFY3U1ad8BUV8tIfPz7aZ395b3TUrscEuOPQCaCIuTkMUp41gF3RybOBvk7uh80S2O6O71XF/g"
+    "RFiRJGKs6tEw4mjkT411jmG7ME5hFyjmDTjVzWzEZi6G49ytoUNGQRgk20ZMQuEnrPAbBqoWvsb/icunw9fzbQuFnrBCT1IVZRNLSCZPh7LHexbhDixmghty"
+    "ob7nuHnPSdwPIXtWpHO55K5mlYWkGU5qO28ms+OgsnMKevDMSyaab6r6UAmDEcJ6vob8ma3rze4rT3xzNS7Yy0yVfvMFTMyjYJBlCbDTzlvJATcUFnXM7Yo3"
+    "H06HdOGN64cD/k9n+Q54EHARxR0j6XadthZUvPJeGpTjCuKKgBxtlr9TLgQEx8nGubBK/Y3l4npDoyGVq1EiFH9SdrvKJO6kOVBU/zc07FVTwUv+UiTawImo"
+    "SBC1wQ7x+UvYCysOnWyqugUL+/G0tryXVIzMHXZaFg+kSoXmTTGDCKOwI/UwJrWPGCfZ8HAQ+Qs0ABe2I5EpN9SlfGmlmcduHpL9juNaxrlFm5ozszlCnQyc"
+    "LUnGYcar6ZfpYolJHE8wMBVaCAuT4IyrNzKok29ebXlSHKxFB0nTp9pRkHsa6yim+vIU83pL1/E+Do5SpBBW5hamxN6P1hwb9UkpnM6Unc5S9QLSxnVJe+na"
+    "ZkA7hBcg5jXGE4ZDtw9aWzpj2t0fa8Jbwhlzg7p84gjFnLJiLlUDlyWNOGZQANdNqINI4hhwAz0rRiFr/uBltbrdfXLwuhzACEvoDCxcQojqgcrEiidDINZY"
+    "ULnD1El027GQirJO7Pdi+62bJ4nnDQYMw3hl2EajRiR75AKiZMKFxGInFKVQRWmuwWn6zKJAmPsUUYSew6IoFEW16CLkm2bPLAoQHVc4L3SQIMIFxeKqAvpV"
+    "VUsqor1p/syCIJMekWIMEUT4qpntx9GdrLx2+uN+93rH2UVAmci+kQpH5pN/MGeCkxqzHZHL36PB4zX9OxjznbvlE7n9whGHW4t0jBscZRT2Jkv4xamaOG98"
+    "SiLxGupK2NS6RbBtyGxq522LZEBc/AHJd+zrpAuR9SbQi6iA9B1sZ82Egz+L7e8w6Ip0uPvrYzZNbYUfeunCHHHJ2cTo77zxp0ihHlkEKlKhBBN6GE1VBJgm"
+    "MEtu+q0dGGwXJvCucqEtciohgWuACrPRFvR+j8BcX2/ZcYPaA6wTJC+vbSzlFdVO2VQcHReQ6QzuPLjfwmbdLtyYuPWCl+El+pfIciQvRU3Ap16Yju3NhebJ"
+    "qeBrkqqaJ280T9bDF0Y0ggimyaAub7Er4NPdtmY7bhdbTSVpDKhRuH3uG0dIqYBB4OIU5lRrNclUk1Y2kQYqAjy2AbGUb9Wh+5aMlgexs2n9+036t04u2DHX"
+    "cOOyWsd+hy6D4t+1CqifP7dp0xvMrNpMKJMuEIkZKnOcrX1PXjcEx6CeCrgm17M9ArC3vIagx1U8bURFi3JPysWxzl0vt3aujQjgZEW/xEvNlutktiOzFqiy"
+    "KfvS9qYxjbwnxhAmH6vJu+0SiauqFEHEKXPb6a2WrxgRlch6miN7h2btxGG+sQvuzTW5NIDC9c1t43cRqQAb3zcfFj+up+YqC20NgXZSQfkCPw+6M1B75f7a"
+    "enPkJIqQAA2cjiKjnUQjYix51EPHNiQrMnImtwiTMANBOm4SESywf2YmR3Cdu7AstcNx/yHvK+6Ps+Vv1YK+tljJP7SmNDgX2aASxhcxHZ1BtvMT9TridFcw"
+    "qHMwwdUL5ZUX4lgVZC2N0ZJrRiTXislJV1RHMz91x6e+tLHylcs3dsnQebvH2e0bTUMU4ngVGYuSq6I0V4kiGlJyQUWGtkKgloGYtclWtN8/WrsZtSkzL3y1"
+    "XHBdb6MjOra5K+z2QNqOuSzEeS1y9vc0iUFTNhL3uqo2tmYLvms1f8mBAFGpZ2d321T7XYXnEkumXJc2/YL2lsSZLOhMmnKiYm5MfBE/tgqt5t44WoZWCr+s"
+    "5NLeSF1TUcZXZB1uRKWgao88jbCRsEgUC6U3Na+qLag6136rdWtSqzJCf7Ku0aLRiiP3K9v99X8RtwUpGv6svKlSOGN2nnCRF+pSiFeV91wKDCg51/4p1sH7"
+    "9x65COIKWcZc6a1dqaA7o1mDHlcqF6TvDP+i0kL2q6tvVLwmw3TzJhzLbEgwS2xeNTWgMB10sQE3C/8y/ZNYeZDSBfOzLphWiekF2+lNdbuHoqvtSzoocOzh"
+    "OgoaW3MPSuHYluTYxplR16JxX4qe1bdzR7vCUttshSJ44OQKzVKSZonVwF2cNtqw7KdZlhhM7qSBySxTJRnQdM5wMRUiMb2QSvsrXfdXlTGaNOGyiPshkonm"
+    "oMGYtUbGdFiqG5yyO3IjkBuxAuopSg1PoRVh51IGLMENRL/xqmmLRZroTee3/NnEaGKEPHThS9QyyThvHM6yt0e8mYfT2rYOY4qlcnBHggAmOSqv1pTEJ4MM"
+    "XE1YVQ+Bpw/4l87++PDqBR6rX7Hm8CuWjb6t4Pf5m7++/VD7WO1UeTSJhaAxC5qpgtbFWUq/4OMEvauwP4GKP/fL6caWYlBwDZtEmQ2yCU7PkcSq4nMIsbet"
+    "uNR0hUuFcCn5IZFq05tYRjwxPbOtnLPqJjLr3JrLT9aOmVAa2Dazb05TOy8VTTKBmvzFJFPPUlOsGU8GRdGtIaqb7LQ7Ot8NSJ9rd4NDkxRNcoGbvb5Ixx01"
+    "uNOBapglYHJci3y/7fCpudHvfonaRcW6Sosahws+42tI1ZqluClbjKPJ45NkV+/eXjr3vX33FOzBf8OY5PiveIV6az39i3aQ6BXwA4zO/vr24lU9M3S7uruX"
+    "AgodF5l+AiZ5T4+3kcc1DZEqqgnbHBeLla8T4LIZ+FaMi7xncqSCl+tI9LtE1O8CE8e0bZg0tWZxFA869CJRPZviSGApAN6xOA4F+le1s6QS75HQLpAkiERb"
+    "TERtMTAtLFXlaJRXu1nhXUuGraujJnKAKZYqrMghaHw3q7ftMbISgmDbqu3gieAC/M0tRvqWFHw4dM4i0T4Dn0mMVLvIg7Koxehyx6w6grRip6eeisMAsq3d"
+    "QKHB/eU8vVwo9MjB/bhdwSRcTF217sRHNmUhVqHgVcjVVTDNKkQnZECa1HQnQNwkokPhrDrw3IMXC4M7u6q1Qi4uEF6LUqxF2Rk+JtciFoo1PTW00+pOwI6L"
+    "VZcnEUmmezAoq0dZubAollE03UTYdFPkeaSFiJOmzSCO+t7d7+qulCe5r/r+XOe6it52v6tqJJp0IsNDOdS0bSINafFnNFlQzd7DYUVKv5aLyAgDanjYR2RU"
+    "wcpGsPLPEIzK/KrTBROXAsOTQ9TgazqJm/T05LkEa/fGdbF3GtwikwjsPGNEjbamk6TB/pii6xu5tNyNBKmmBXds2jQMpz2ob/NYIWskerUiw6NJ4okqQHNc"
+    "jHmEANtP66/UKIONPJwvn2P+jSLE6KocRME77XksXkAi4ckYnnOilmOD+9lI9OguK9Bb1CSy4pi4I5iHEw8JfqqGRJb1Ojt+5EQIL8bYYSjqS4nES+lls9Y3"
+    "N2MkYuyIAEoXs7wNWpuKwQEplEoBH3klVh9sHzvS8Ee8A4qwo1co47g7IaklSPMu4vQZL5dChKa6V7Eioi8JGZcp6lvkx5BnJ7hQNERElvjolZY3Nh19v99A"
+    "qUHVrWfA9jgKmtYVjk1za3OWMFNtFQIybTu29gfn6oIR/7rWAXDNjg3PzfVMTCRaUKI46/e6k9MusRip2YOvxUOgyL+y75X1nizQcGRPc5c1lN+0v8WH2G6U"
+    "1vGU8olzGec95eul7bdQN4h1t50pMjIc6pFakcUVGdi0KgfISeda/xEqSJd0PDo/ebgIqAG+VtXn5cM594dXtux3u4a9qq6R8Lfjsuca9Yonra+5UQyW4n4P"
+    "kf4Z1VWJWnqrc6ftoQay2N6OKYbO+PX+9lO7VMu1AohJKZ3LpWj0ibjRJ4/V/l3RYdUvetkQrtvUPt71G4viLjp0G/Zc8+0v1rS7ByaUMoC2Vl3/Jt5Uum8U"
+    "+Nnr0Vz0mXVhOTnyStPJKQV1WIeDPY5EfSyp2lExzmApNlPy0AJaEb4EEVHa7hx2d2q/k5imhlVdF9TXrDX28sJjzt5cXf3+IqQzG0y6ouyYxihLa3ow+tzv"
+    "nET5cF2ppGNqplmUsRVnxeFoaDREJTwOH/D8MKzGok16fwsjePA5UunQDOnz0buri86v4w9X9dBpfB84eLq7AYEBvqYUp89QkANlLOokDaBiaDoI8hONMQqM"
+    "c+SmGPlZ7hZjGCO+OyyLO3v7y8UL2oDUVkiOeMVjMtRCBcBek4rTZyqJi9WSuCb7YTLzCDFq5fb7q6tL9JHA4ZnjFgXUr97/xtU5ruirpUgpyo3CwUoES0+7"
+    "IkZCRFvPmagiNtlHqk/2ingehHHuWQFIY4niupZouD5cfUXjbkJ9EGmW18Vg9Nk6gmqAt8mnxv0aIWwyp2WVqy/Y1nGz2NxRWsfNa7cF0PEENOMD9tws6UL0"
+    "qZLRXTTLc1A6REh7/cBkoDzwmV0/2wl+Vv14++M5jXxvT3ynk1qn7uS49ywxdQkAfaZ8ixpHy5u4ShSfmKDgJKtm5UQA2E0qosLEeWVpGNAEKJ2c562OSSoJ"
+    "cM2J7Ep3mlY9ehtlT8Q6cHW50fR20RRgRvlp69BEV0kR6XrohgoxIXj87+6P/ruz8jZkGmz/+XfR7KZ8e0QldJQhQRNsa2QZyRY3nHWXeMM5cWr+MvLHxJ3r"
+    "1vaLt6MS8sjhqqZihTmPajJ1hZudVvz/YYVFQSMmqbeeIPBuQ51RNNCqrh3U6oa761qKdUUzmgH9saaciyQdOJfnYGGpT/bB3ij4Zkpz7ahUk7Va0x9w3urs"
+    "YAcKB6TeoKvl5hstFxS+oDwIVZ6iiTqvGbjpSOOVHnbcAu1E8+dAcb65GKejs+jF6Gz64vS2CuDyq0de0mfam6p9K0TlSXqqFsTKWrJRMKao0W7LNRZDNYu1"
+    "YlnvP21AlG3rugcVORX/BNoZ2HyrHRNjNZ04j1qMWCxGbDeUlmkohEPz6JMq73NQPrZ2zdqfqtlnCiKu69s0DUfG0kBMIjzIint3rpuLZG8vB4VNhOBsA9Ry"
+    "uEIMuConj8opqSnC+l54/eB0riu0VX6MtTHHiN2z67/QXAxsgI9HvnEe3Onzg8pcXOADjx0XJRULxCo81VQ4MA8PrPM53Bi2/I+r0Z3Du9tQZcBq9omLkO0X"
+    "qIac3F+5i+xXuT3E23HfFTEXInL9iVoGWJrJwKzF4bX4AeQA/lFsbGiPLrF+IW7sa/hLOHSAf4Bk9AY6ZeESwi+EKAWLkqqipO2k+Slhu7v7qZ2u5BnHgtkX"
+    "T4zjBq0c9Jw9BMsKpcvL9WDk92rCQyCjdDFL+ryJsOdDq0mDu1raDlr6b2WgXufkvxNjr6vRcisydaxQTk81ew5KCOdrEXrC8bjv//rzbx/Lj+icf/y7eQ9F"
+    "P2JG7nv43b+C6/AzriUo+C1S+K7230ZlMyT3AzgJeGSXozft27oyMJf+fj0xF+4bV9X9wcTczadqWXbn5aa5uCvldFeCxiOT1ncllGM8KSHgEbXoxfDrAFeu"
+    "Di7CuFkcvBeBctZ4qPBJhXhqEXxqK7Ngn8tPowkgdPq7MSA7K4RepbuOOaw1lZf9LiVD4Sd8SEuBtGSkzQgIibStKOQKHZ17+Y8Bcy/Zomh+rLAEXyD9M3Wz"
+    "m8ANW9mLM6W5DqaCixAAfQ69j0MdUhdf1XLeSVJbS8zMfvLNFFx2mFi5ua3wcjKyq2Tvxs4SaACNAGiCAFO6An7tvANHgPpJnHRPZ9YIY5br+we4+aDdrTZd"
+    "0lGJKxa44IZdgs00GqxE2x38tubj/wJlB0q1CWh72ETkgxPx4AQXxIhW99aTO12m9qGjV7vNcnyx3I1fcynA9X6D9S8Vug6ksfGsjDon3Y7413nwEEoqYFGv"
+    "YyIyuRJWN9j8rcgOILXAdCE0+8cLJhNgMgsmUcFoWmZeXe9vxzAEbrmsF637go6uh1CvhVWvzcW4gWDZG1X14Rr2O1dciqFcAz8Qj7BDnwM+QSsJh8hW85Y/"
+    "CaGUSo+XATChjYuANja6Nm5zP2DU/nrhKsDcuiG6++nXFc9zbWKviN/1a3vXUKjgogytofGYqHoF6x7OPQSl+Iq7mt5Vj1lLAbScNEDLSWgdjbaOLxEAtKvt"
+    "rw39/4+zmw6dGHWmjYPkUPhooczLKAQjnpwE4ygAoaxLEwRwdD99WcDoWOFvgun2bpRSKGMIdwaem3gP2wz+qM1PYXGo7Z9ZWw4Q7nyCTTGm+t3xDbYZ2FpA"
+    "bSGEki4TYqCJNfNgWEkHAEGXIroKFJpZUOUzPnp+Giqho0uro5NUQ0U62mtLIf25uLWXSlc+aY8yuIJ8NUdvCodloEJY6IdGKOnSKulmnEQLTdCy1yOHqeuD"
+    "UFS2e4TKlpoqC54YgcHj+RSW1Rc3RjxCe5c5G1nNmsVB7d3uObAALBexa8K93mMVj7Y8QjeXhYWQqBC8W8jtkIb/GI4zLhVPwO428WkohAouS//JigNesBzu"
+    "h+VM9l0h18hXB43CtlOsjK+76Q7RCGod/Az5nRLQqK/FpEdfCwQj11ua98KLsybzBJnn+Ya3UDvuLWFEAgboWSzYnqgwYu+idJipIWJzV1GMTxAEBPtkz15j"
+    "oTpYL/Rq4aV+VpEagdRYpJmKNH1ypIzQ4aWM/Z0XaCyAxqF9lkz6eCKMFtgpN9XHe6wP3aw8xqOYJOLRCeshfVP5dfVB6ERiuXAhofV+O/qAI3ngxI/eYruB"
+    "UwatES0HAFMB0KrtVH2J6eQkgK8a4qYLiPvXbTn90GUCnVXjDbFUC91py/cLOHD/QCeuH5xcwMkZjmZ540nWayNdQQJneueWiF+fG/9SdyydXb36cPmiJ8BC"
+    "ACwswFQF2MvnJkQYpgMN+4Y02KWdgvSqNYXi7MOby1d9MZYCI2p9SApk6jvNvYvY5ACsRuUMB2j5B+x95Cu4jQeOzi6ufnvfarvBwjHr+xyOqp3h2QkZikgY"
+    "iihoKPKji9yYbxc4vL6/kW4pA2zb09oR8S1xJGxIFIUQFsc9DKYHQf8HCqZmFZf5b6EEa44FCgdYJAxhICIT0rvF0YVCZQvDue7uqeKRkPjFF/o+Cur78ugx"
+    "xYwA+hT18/1PFao+SoJP7S+t7V3GqbTSiTp4ttDi0Hvof3Y0mRzfkrZtHcbwEA8KV2TZF91zLYTejrIgnl56yLYE0r0Zr9acz/Q+XahpZM7CC1Khbf8o6qFh"
+    "4OyxNiA0rh7xiVSJ0NdREVqnw0a0z3QaXOhoPTSoVkRCD0fW+06UZyeBawiwFOLAg3bLX2syNrw1G1evsx82wB7qXARIRmhZg2GPPBW8iS14qR6foTwwbZ9f"
+    "L3+lwdvQ/b6pWt3yDguEvmFE94qzpnbciMtJNeOsaQ7lGgdXuwC6bMN38hwM40YJhEY2EUuTGE0aX7QpIA0F75cPIglxKN9QvEJ1G2Pxpipez+oTyWgbamtj"
+    "2CB0rd/UZQ5CFFreBLR8ErgotX3D7bqpvmlvaRzCWcnWAh5EdocZIbe/oZ5gf3RTCxthErushYpZD0vQYLOqvWBiOD33f3Nyau6Si1t+FzSIvt4iPq1ghCUx"
+    "qV8rpLpWgNZMuKwt7ikR6zI2dhMeJssUjWiE5TAZe4f5RH2+Z+NhaogZbsG7X1bNpajxqH9Bh9oWjjtwx1dGWBUTyGmmgWhFjY0Lr4FsFEbGDIAgzIWx7n2Z"
+    "qBDSXhBWN9sx2Kbltj+GWOjlGL3fOCm1W38auPUjBlfzWmuoukLw52/g3o0u66/D2TpIap/9fPnzby8aXfGgbKVY6Nw4sqtVaEiTfi9sV0HYcTceunFioUtj"
+    "jpNkmjeeBmIALRy3UOO1WX97GABB6MqYBj/DSzMahLTfUizuN0P3jVB9cWIhqHs37bcKuz2VAfd+vlBscRo6vlknh/gBb17gCPi0yQepTmR2urHHNhW9sPwe"
+    "3BHCfvXiRnwB5bIC41+1oWRPHGN9zz2oyKzB5BSYQvLKL9RXHFRf7Wv3Rc9UfCPs0Qz8ATSh1mLrBRv1oPov1PW2gFVZbbfL8f3n2TaK/PtDPl94wnEZWhr/"
+    "dbk5nDD+d3lUq4qnJ0KhJpPg049LD6KPmYOn16OFhkyi0KPL44JvVrdDHi2UItA6kTqIVDNSHpd6O14F7ah8rtCEid9rjKOOf3PRlLJbCJS8tO6gO6B1swzd"
+    "VD8hUR33YfCloR5D+5K+ZWna4fCD7wj+2wsNr1CbSRLE610naiwWpfgCOGJ9ubu7154sFGaShp5s9ITescd+mW60xwoHMMmCj01PfexLSMp583NFIjRlwlHe"
+    "0iQagvgkwUVFlUsY7qZUQBvAJFRkUoRWJT55G+DCeLaCUJBJacuCSu3phz3cymmhwbQ8XbN3tCIVWjKd8EuJJyqEoxlLW5vJdzhyO3mIwYK9zGrHRkxA7jBU"
+    "qqdbWbdU6Nc0sqCNBjo9muBktKJrcwc1m1xWWu1u4SMOCIOPUiAOPT2ZNEJlpya0B9Ojr4AiY8+HVCjNNKg0s6NIHc+KmwGmAsRrOEQMuUgVyyRdlot8xive"
+    "9mfvfrnSVHwqFG0aVLRqQuQxC/s43EJTp0FNnad//u5+nGjCBKR5SLRi8rRbnXo9t25eSWeOvYZUGIY0aBiKp9vqgwAK25GWIYDl5F+zS4ZIkwkzlFkzlKhm"
+    "yO+2kunjgrhGlhXski9wefEkCjJhSTJrSRJtFQMJnqdaRfwlRu+0sBZ9yYS1yDDqUWAPp4o4/dMQv4TWkDBqcT1AhiyM1Si1WYDanxSx7xfe58stDDTs/YqF"
+    "0QKyKn50qT46Hf5oXI7As4UJAo4oflm59mxzgthbfFv+ZwszksGooBR65RL10cfEBue1/2oLDQ+jTPxPjSfDnnpkoYW6zorQYwcKe2SNhRLOQAnjnU114KPk"
+    "mLhwS+i9yLnQlvkkIG2SHn8qXtrCTz68NuVCbSKpmBdAOhkOQHnTCgKhBpHBy4/ghCVQXrqCQKi0PA4gyHquwUu+tQ59FUK9IQuYH0Z6Kox+L0SoOuDN8uPI"
+    "T16Ofq9FqL08pPbyPusxRPWJ5jz4HHhyMRn+5LD6Ex16RR5Sf8UJQodVoGi5K2h0UAJjrdVnl4cZeG6PgxjFZ6xR3S3E2Ooeg49lOX2LFB0KW5drqqDA8Ypi"
+    "LInjlZAjqchftamC7WjKFVquDkXIrGeeC6GKC+u4qm54VOphNVeOQ+tvq6xnUK574y3DEe1/RaD9L47McZ9VuZogUwy2itiX07wX5eWLRj/4zA11itfu6Zdq"
+    "uqex8XErgs+YcBnlaYrvj1Id98gTBVVSXyoNhdDErq1PR6HtfiZNf2gFlE9GIpQx9vlBICRWkrix0XPZDoqtgjgVhNDEtquvVPKisa+xyRnE2p/vIpmEoRzq"
+    "ZNHaV9jWvjJNNUR6j5OzCDWLQtPgJFBlyWQYKqGvkdWslDPcW6C0ZbIcFpSYaZBMGQuc4eGLJHR4oK8v9vRDuUdYatjZhsdyimlwvKt46H1nq9tcI6tKGgNg"
+    "awY4F0qjTuzkS+4KVpWBsARFGRSgtaAXoJBb9oA5+Zauzlg9DcB4Oul3HESfXxHo84tNJ1iswGo6IfU81OE56YtRqPRAE2Bs9BDwy2o3s8x5npORKDi89tPb"
+    "QyNaBYtAq2Bs9Dr9Bub4mXEKgxBoLYyNHqdmnEBIOIfxQCpQ+N/TABX2okxCQPPJEaDjZ0YqjEqZBpF6l5QGHM2f+dULU1NmIZzFJIzzufeosD5lHgTqXdA/"
+    "580Lu1QG7VI56aubjrclF6KJsSiD1qRMBzy2V1N2KXoWy0nIZuhhYV3RHRe6FE2K5SQKPjcd8tyeUhvx9JB614O0HrXZR+xYPDgOPjgd9OCecifi8SEtrEdp"
+    "fVq4j+CpeHIafHI67Mk9Jc/E80PaUg/X6lq9j9y5eG4efG465Lk9pS7E00MaTY/aemxEH7FL8eAy+OB00IP7yS0a7MooqNXSSdjkDBNbtM2VUVCrpemQ5/aU"
+    "Wmi1KKjVskl/Q9tHbKHVoqBWy9JBD+4pt9BqkS0MVvpB4fH5ZEAYwCf4wYW2FM1zZWTjELkqf54OAxBYAAWG0HHYMwcVfVpFJMAohgYfBqyFUHjYOkcgEhVE"
+    "OhzEsPUQ2i8q7GvR4h5R2Tto1+c0CN0Xlfax6nZU/TnfYxXRqf6zronjIcAKINEIV2IjHL4So+0LPYyqxOp6rILoVyuxX40ChIX60LT3Qx+xBkI3GlstXKhw"
+    "osmQ0GmflRDa0djWiTJSH50OfPQj1kPoTCQb84UEjeoIHoQE++sH0R5WIkmY/8FpzwcP0gmiO6w0IT/QqH6gN9jY03ZIJEJRmjyIJH0ckn5WVLSGlSbkK5rE"
+    "Fz2E6rjlfPwVJ6ZSp/Oxw3KO+/Qcam94ij5T6CzrQXJbbfJQaYR6Nda11ApsAGfaqb+HGXWfH6jUx8HZ8rzHaSODneIcLA8tRQtbGYf8S3Mk0hqIVNsoOw2Z"
+    "5ldIi6ctiehTK+MoCCd9EjheIELLxiEP1GQDO2qn9bDDdvE1t69uECz0Ly+n19WyM35Mhn5khlSDL5RiHLoem7z/taETqBoalSpF21nJbWdIGHYAKo0CXfZ1"
+    "nwuwgVRfYS0DbW+OlEhCEEozziyEQoVwMGSgeaJ/0ACnGkIAhK4MtJ6l3Wm3rfYBxmHHDhA5LrFMrB7G8OVznpE/vn4YV99mFdUAOIov22DOXJMzpAxpCKUl"
+    "TeY2JIHQWrF1Ckv1LcaBVHabExhjnjXZVwWD2pDRtic5MI5dQHGwkWNMf4XItSEBv99wdhzKEqZE/+LmylBW6IZpALg0mssWtC6pUvSklcmE3b/IqPL2n7tU"
+    "05jTmGE7XUZM96ipvs9HWLaN/7E9lkwKhcwZdknwC9uRG/Rtufwu+ZcuW78EY6v5N3A0MpwYqtQ4u7y8evti9ApW7xZN7cUWhxQwt95vyC5x9uoCuouJJUCM"
+    "GnxAPkk45i1qjU7VQyl66spAT13qGd6rvK52l+WIeS1mexz4JRs+JQahyBMTxHBsMhsOgKuIqcW1Lv1UbT6Dmn6gDm0wwFBPj408/wW/NF6sxjRnHUcSgArd"
+    "BI6UaMQrE/KrUxitfojR9FGMNAHtoU8DYCka6kpsqAPirTJJ1Oeqjhs9acBM5VL00ZWJtQBKyXhqAnMDuL93+VBPza8n5iukdXZ6fs2YVxHlhUkgD7zX5jCW"
+    "ouWuxJY7qP6F2VUqwnBtkHgVtnOZaRhnTD+6pfYzbJP2Hh5hKRIqTUsKdak8nXcOiDtFd82Zt4RFLXheGMKZDnTbpZ6SC9dhwIT3r9c45Xf0DicCX1liwLPX"
+    "765wesF2vaTRQNJJc68NyQRpjLBjE2y0qfYOhYVKyhDkwJRa9wB4TwBQjnwiDwilsAvLylRzIkWjXplOgkCO9/m3fKw3l9jzDwPmtKXovkLRelemUQjGgLmG"
+    "jevn7BcR1y+QnhX64mGhtAURii6l+tvEqPrG71RbJkt+FB0pGHuxuwOJq3r2LEUPHH8n77wp/djN4hv4P4updvJFo1wZaJRLPQUIGNyotl/h5jdgxEsp+t3K"
+    "QL9baosJmkkMgjljtUb68C2YYWqftteJg9nt8qlCyQW61VJbGOB76o/82D4PFLos0EOWhsb8qnyOH15dEhHMev1Zv9+KnrAy0BOWhqb7gj+E86Jo6CNo02bc"
+    "hWMsSYAL9fJL8qL5ETfG8q2dPtxMyHjz6u0lqju+lrrxxCp0ocYC3WJpfGTIjjsxPfAzJwyUklK30D05NRo00fpVZpMgNO+qYpoAn+oew+XL2KYIapaG77kB"
+    "wf4YmGgFK7MohMN/F+mPA68btpYuAEn4m5kJQgp2p6N63WwrZuu6Ib+SKo05xEOAG7844FuKLq4yi0N4kqOVx/TU0/e4bEnDIMG9fuESzV9llgQRp732PaJW"
+    "d7byQiUOoZuzNITDbzZ5zoB9l2PxLukKQcicfwaDnpBYmSfQ15vvEKH2joU+z7Ig0uCKWS5cVK693zKU9q/h1RKhDvLzja43MHp8hl6bPTja0gp7kAXtgd8R"
+    "0NjBr9e3cBMcsENRXnhF1WaDjGhwmkPKRpiSLGhKsuAqE5/34FOkLqOwEFnQQuRBC8GkiuKajf4dfIbb1AlAw6dK9MHB5yDm4CraO7nQ3JLkXHAB25vgAm9c"
+    "dPw1T100x8FnP6rQANAVO52g1uxz4AB8QUK9LROQCt2dKbpbohE2JDdBNEedFnzYk7oloocOPofA9XRLEGFfx0N0zsHn4MN77p7sKXaPsBR5GkIVP/XuOXLY"
+    "hGHIsyCwtIfxz57f+IuGvDLAlgeIk0furiMrJ5R9XnBILjrMzaXd2Z8iEWUNe82eJ9NPV1d/PbwXqt1qpWjWg894Zy6V6oM07eiCnkBo7F7dtoewxEBnChLh"
+    "nWuOrFhTDvviL7gRtBRJ4kn9u50l/IO3Xi2+UCi6DsdRiPor0nxNt60w3Zxj97DHmKfVEtDuxPT/8OqIXr6yCJiT0CTSzry8T+PZckFHrk8MVXT2la6zT6Ev"
+    "TENzSP9V9IX4uj2EhaVoEywdH2BUanKFr1b4jCbThJkbyFjtODV7AzEcStI4cK2AqOeFC/NTxN4Bialn5irAec3grLJtuI57sBzjM4UFKqwFMuq6JIe9s83T"
+    "G7frejldfW6oq33M0vg4YWaoSRDJrhL10UHjR50FbmIJb4BtIHTW3ke4c0CMIy9J2B1uHsRtoiFNPSO+BZvk5XJ/e0v/umjz870lbg3IYF1AAqs2iaRAcKF9"
+    "L1DoU9fypmWhU3bjxfDT5iW2JpyqgSkiXoaDO67Jl4FiEdeKWLkX958wis25W1zjX95cXo0gFTKOHRc3jsw/mLsNW+YWaXw/uU5qv54GzSyAilxv+M2JrrbS"
+    "dbXpq5M/dnWc69B5q6+Q+2909vbi1fbFd7lCQjGWhvd2oq5Q0ePSNcXebUm7TZTcIBqGVhsF3VbfRwAKDVnabGKiaqgiPQ6QORyxPgBWaQPrR6CqFdAGrilN"
+    "DK9js8DjeWzdhOIkqj6ApVvqMhT8RyPoKK93NYk7qm9g5oEUNrzd2o1o255BZkb0zpVM4QdoVf+vTIfX/7iYjwQH+n4Nff07N4CLfDEbE9qhxl7h9uCp9tcV"
+    "wOWbio1hiKoTj0BCJWOTHc4qV/2UwNSspxOI2M6dUHMrVTQBxkMYGczsAqfIKC4Pgf48lNHjGwht0ClH7FOD6EElrhKBZjxAFflKfvohG4JJGMFApx5iGrxS"
+    "239rNbZrzeohcEA4WPv0+DkETvXpERwyROFxIS2KykFvSM8moWZvD7pIoIuC6HxLZ33OY+DUrtUj4GIBzur+TD3lPu+4NWe9MQO/Xl1dXL7xuMgeLInAYhV+"
+    "phlKvWXLj+Vv1QbivevtMDSpQJOGXlsybGU2nAQdhCUTWLIQlnTYynxegQ4YnQAoF4CCijPtsziu9MTeHP6jZRbQMHfHMmyPwCsEvKAGzfqslwtt27I7Om1E"
+    "KWRH+bRmRDxoGu4I3FLADSrXrOdq1tGBOfkAmKLB0jJbx7PEZAuMU8f72c1+WV/f2HMk5m0oSzi47OvgI6HeoqB6y/uAd9FDuxVswQCGAt2egDW3fhkTeVhx"
+    "j6A0AqXxRl3yKEjYJcgn/7ygS0MhQQNJ9PgLSCU0uetE9Eh4NHQ75UfRsls3npYdoF2TPGMbpR3bNYFmgp2sc+xgru/aGm6h9SOr9YtEw2168YL6Ht1MTq+L"
+    "ZV3c3nGI6PVQxSQSpiCyvn2RqRAfs7QshdUpA0XRFlYYjcg7JC8PlV33XtfNfjV8VYUNoXZJmNmq9KXlUY9cw5OtqhREW1NhWCIb5S8nGuZk4mfYshflFcY2"
+    "V3Mcs7vhVwoWY2a1MJ79oSdJmBHuvgRwRgUXuoLyG1/bCU07Z9mWD1SBytdnrJKt2edEtHb3cF+52s3tHXK8z1BLUokCKbbma0Tmc+entikmRrj1ZmLlUXfw"
+    "cQaAR2wQgZlnXC+pKFfdH0YYQ2z9nCDzjLqn02PF4xZxa8VxeuCSL9H0zQ0o4C12nC2IYs8aEV7+5huw1hTFqgckon1qe3tcrjqn2Dq+1u4SMIitGiEFSYVx"
+    "NTbCpXR4gNTZY14UMplDvmX6hazg7PPY0SA+wvoYYTWNnVmdqqrdX6NRH10ikqQX5Vk/NW4BIQ10bCHCqOET1tGwdYR4i4Yvf9TS2l22mC+r8RzrcR+1qMJe"
+    "GhoTm0xUPeSv2KiVj6JzfEi2Qs+IrYKpeFzgqZZABoDCTJrMrnCsoS2eYoVp4z5+hYXtNLkFrW5bf8h2hnHkKbR/OVMjIZ63sq4o3wJ6ZmB7f1lwnZmdDO/u"
+    "GhSwm9pABf0YtJzhzy3uwE3UJBCWNNBzm3uoDbjnC6+Dc7xuuX41nnJLzKJ0QeCvQsikdQuTMITNNGUQRi+yZdfshDNo+TWCJcWCd7QhwrWvhy+CtUcOOtqv"
+    "PkMYC0MY6LnN+xAYHDWEUPbAcMfX+90OldbQfXoAXxjFQI9uHvUktFbXGGwfWTnSwfdEa/9qt1mOL5a78etqSTZvNrU0TvwOdlgHD4z3c4yB0FXsWjbQd6UQ"
+    "Ri7Q4JuH2A16vIQW6C1lLWb1/Wp7iq6IhYmL4yDwvnzi2H2Jhs+FDIJa2bugwrQRqSUEQJVwXxkNqfF3QP+4+gn0AGwC5KAXGugAhDBVMV/tIAyrgjhOpQcP"
+    "/XWPfuLxOhB4mrA72FkMl19gJ9Ge3KMQ5eDJvpY6eJYwHa6hWJfY07Bm/VPmkuWpFLb2td6dNZxOq1inRBYACCsQF3b5Cw1MgIfausai2wkCdpQxny5r8u7a"
+    "HebmnubOoi2RMAqxpWxLJyoqbVP8BFzWMKcDDGI/grZikggFzzSW8EB1L6iR769wQaMrt8uqTedTKJfbbPsDECraNd5GBwCSyHMW6cS7KGJdmULbYVW5lPB6"
+    "U39rhOPdbzvzFWA003hOBKnfFnf7u+aHl4ubisKXrnGMPNUVDx0g+/kj1OX5C2FAJKG7XU+vR7y0v3gngw8hFcraT7GZRF2tcHyQscXf7IkpNW5jMrUbwKYI"
+    "MHgkR5juAaFQ4X6CTUKb+ttzbSM7qOvPTASPinyS53WA4YhEyglOhFpP+AZSGA2Xqlbmex7FAooMn/PmNZSX/AH//0LUA39bcHmBPzUh4Qhd7+flJDyBuVjt"
+    "N9hQta9aGKxD+QmKJ72nXZiAxA4q0+H4a2bbl97q2/2CMvRIGocjm2qseDEAPLnxdFADAmEDsGEYq9QOG5cJja9g9eAdtM4m5HbvEBNPkqHoCb0+FYxQ/dgK"
+    "jAGcUt056dGoqdMYLvpCzcuL1Rzu+vP9FGcsECL4LxRGV3bkgiVpeGFDBXEKNvTBEyfovtdUmBF/+zCBb63kz0T3ZQP50w1cnrDxqH53xFmujWu3RBuHx1Po"
+    "TfsqqIDLUVHyX7ecHNDGzROLxe3IllmPrDvBf6etpJR3lwoj5m9bRvGzYbqzvZ06yrJWo3alunNLQ/ozFXbJzwpKiNNHjq3vzPvQp6vSsdBWVlilNGiV8icZ"
+    "r39YNYOYOwtPk5j+bds+3hp4YaRSIk/K40zFPiTChxO77Pm2USe4wYMXKtKqfDeqC5jXM5hD0bjCs8/QXSBhCpOV2ptIoqrBYjIA52GNro0hd75M4XhUKLze"
+    "KN4cgpSwHzaY3xwkpKvSB7coHXOkk/PP6Jev54E1EHYytbG4JFbX4E94V6eLIexraqNzibrl/JWLOPeClKUA38oBVPRPHp/V5w1qJ0NYXn+vO+EcOG6i65od"
+    "WCphZv2t6klkI1qiari1aZ2yoF4MtDDuG4CorgR0syaaFHvLrVLWJRN2lIlKU+X+R+gCWRzippKvDjYJFWZthZI93DyZsGJZ5Hdd9TATexTCXu1XC4ghjX4l"
+    "3+fN69HZr29ev9BkFnsBm1XJJ1RkNoFsbNcnXOxaCt/OdWXf9LGJkUzsoIy6nOKy0OAm+rQbrRsYI+J7GKjX1AlzRUa1qq8itV9rZ2q590uJTwVmLrZS7rZS"
+    "rOIMDj7A1aKBNjIsT8rsESYnF1sNGR6hvrdQ1zAN1MS4EmvOaaBL6Ibw3IDDj9OX1jjL9xpCExDitghxDhcCvFm74XJTau6BY9oSQVtR4TPlzI0L/BAqan84"
+    "k5yh2s2U1acuhHWNvQGtW5TEIPwhbGklDEbD4E949sAw8wMQPk3OM2xLdQ2yU9eANnuTI4YXw54w3i33M8z1fKUSs+muCQrPwOaQGobQAff2Uf0ueW+LDTps"
+    "7Wq4Tho5Fx5QntpVTTSp8sesaueOAVtRuukSjzDj3FoKQSMVj98jawrxMbWqZ9PlI4UWZo5HZb5aEtswnFJewgkOjs1e4eAzTJTYvqd2pNydXFKE1C1sF8aN"
+    "CdTgCaVreSBh46n40j5VdD8zUMg23VbUaUv5OuXBhVCjhVWjmdEebHpM6HLPxfto9Y2VN+WQqC5HTFWkZhu3UVA/sUtN5i10Ey2EYvWzNxLccFaBFwSmvFYw"
+    "6my57ZVYKISCLEzo4Wrwq/PI8f0DeHWrcfv5x0dVwbOFkixi+84OzUvca0jhdj9f95NeaEZut0RCGfWp3qW3lWuoxtpVMmxwty5X988fENY/f3CejUevFUKv"
+    "Fan/hYSGGOKG5DjMlzWVHaMmwcuvizOjdsMmBlBlmP7Zgg92gNnhDcSfC3EDKzImu85iFevR5as7wVrrWHmh+pZPqOEiDy2fP0dUj0wVz11WXyw57HrUzh1t"
+    "MTmkmd1CqGekb8RqoURdnTg9CkXoGbeZDreSfLhQvoVVvrmifD0z0W6mrkaCrUGfI1wKtVtaDvJCfWI64In+3GQp9CY1k8ILzw/sXxaFq7Tp4kXlH3W6aY0T"
+    "C76hLbRYbBiMTd4YXz+HwRZyPqJ1GTBYsKl2FJ6y/TWBE1QKBeSn+8tcTiRYIsqt3phF2y+XPVq+i0kpdI1tQ4yKUnt63MNQdrbo/fTuo7OCP0I3X3stbUjx"
+    "7sf5y+6yaq9aKJrShnpKdZni9PmAuhU8hKqtrVBEpQ3rlLEGOXns7ty6Q+IwDwMq1JS/gTCLwiOMTwPqe/UaTKHQSqvQDu/wmS/X0l4Sf+841PvssYcUR3SI"
+    "yz42f9O0AhyPFjhSkegujCbse5qJupqpP3n3pCAluEiAiyw4VWNmR+/w2nvGP9RcnWTwLbRiRoAyFlSugkpPAYUdq+RjsCM23TUxh/UK46Jfqw0MlMMmrSkG"
+    "n6j/Bpd5HgIdC9DsrgIhjgY6nzwDaHjnEFWeDYOcCMgJJSsj/eWrqY1TCzXcNGyM1T1xpUYkui6jSWrfgtFEKiZBkZ4AMPNZhMBmAqxzllXNUPR3lnH6B05N"
+    "mB737UPQcgHNxi5SdR3LHuuIKgvLQVxn/rReSdBRUdps2uCrLQUkVvfGaAcsUMX6iAO2va9guMBy0AGLhOqPrOo3sQr5aIuScFHmvNEwadmcvx7eXSR6LaPI"
+    "avtDOrMsCtWgPmIJ9/f3JyhW0XoZRdYamFIFffSU8BR6VEmtSHMFTvRO7EI7E7XexESVQ78WBCosQGQtQKydmchM+gB1tWCNOYepZVhUhVwqDVbrs24xut+s"
+    "62yJ1avXNj7HjgIF1E8TTVgK22QJ3FqqaOkTitaGzzep0/ALs2A7ME2suYpRPDlxD9Hidta/OnUnCcMQWdagSD2n8cBhMFz4tnK0WC79JDK91IG5wwr5RU0S"
+    "Jb1NLIi22VI7YarCxjYsmcfyee65h4XppY+ElcEWTnRAdDmTYWPa6UAIOqmnxl0I3FhyBtOp1FtyFB6MdoD9+gGf1uhWu+d4IOcJZly0QEZmErjJRenxDH2d"
+    "uxSYyZwPDjNEos8xIopL7N1VVWV2NKSJEa/1yqXnqc8SKIRevZCNl3NYtmYCUztAGIn2w8jYgHeigzmWlZCDta6pkkKA6DHuDwAII2LiEBj/NaKZrynxQJhu"
+    "B8Oq68ETuJ3uIDGxgC6LHXcQ94AnDIFJgvCO9zvcz7YzYNDaVX0i85HoCoTPoUcXB2ON8EmoBGnw7jEWNflMoYgd56XnmWm/aZ+zfrIKxWhsb3ui2ivN/T6n"
+    "d3v5tzdj3oPtN3veybx3ifRcLSVxA9J8dp6YygOOoBfOtzWEUnQdebpzWR71ETp5E+7PQmywrSHXt+KgcOVDIm4KrilPRWImk5ORYEYEmt3IoAawiOa1iJvX"
+    "4CJ1iCXWQ9K93qQbTyhPO00bBj0NJn1vGaDEt6knE7kBzr5CyxWQT6xmyz1OQbQ6QhSJvCCRV/UIZZ4XCF+BMfw+hSpa3SJsdcPRb4rHHkzz3k3vuVmvVUPA"
+    "pdBw07B7lFafmsekNxNaMx9koXZj67sf5q2yYIK45tgTV7XZdPapjQHn/nO1El6J5s3gGcVMiha3KHbJyMOF7EdgefHm9c+9lI/oaYtsT5vSWJelodeHo6+h"
+    "kAKLttHeuJKYaonVFZ0BR/C2WsV/LmaEbio4H7YApO5iOCwrna6gbGyJ7qoNIoOmtX8cPfTVA3O44b6peQ7Js4VK+xn2T+rLIHR/7G26yNLoSNp1ajND9Qxr"
+    "5GBmb7ydLbK+azN4tJnlejh31EZV7dkne77gGo1dZevLNCZedbpRJHr6ojjnQFShixrkkGnDvKvwTS62h5NRW/O8BTH1EZTCwMRF6IV4GOr0KxGTux6+IdgX"
+    "2HSxHV2wwncT6JGkEhoxLl79tn3h5UgBhMIIxWUQbfqUaKEghYfCQAncZnGNxZCBFoJItA5Glm00yQ6jav2oIDdwRrHa0KtlDjo4I9E5GPkpO7PU9Gmgtc9t"
+    "ZgfRGXGDkGlCy80S2GJII9vG022/ufiATlg1P7FndsAl+UEsTF8iX2WdhIHyN/Zlaaiwwr+jHD47SW2ODDuCIAK/1eZVsOS9lh1R8lfwlM7F1lIvYHCP3gL+"
+    "jent7aa6bdlhRVJh9FxToGb0uvUaolmkPRTtrgLTIkLRIOECgwGa0heddlHCaWVzWNOaBakcW8UqtLoMx3U52yXCRbH7kfyzZkPiQA37RgLLJHR2wtlkU6oH"
+    "N5Skpa1OIIkC4YaDcYwFjAfFrJpDAxoQGZegJhN+kMqc2SbjTRL+/rQZS2G/Yek38M/BrytyeY6a0PRJYWUzmmyhymKWrR6EtYP6M44DfH/yCluBXYNw3UsL"
+    "9V2m/SmfHSNJWzjEhCSGTy3Y4QYV3YSRv5swC5JvslNBM2XozweeJuyIa947HEuQ+RgfeZGOlicqzxVWwbXgeZ6bep97hNBYeaqwBthQh0TKWaY91filta+W"
+    "64ynn0FforsJF32amzRrqv/g+keEZaOvm4Wcn2n/DE/IGH0BPl2cEYo9A9sAdKHe0yQIPX08dC9MMFDQ8LAM4BS3INtPF08mGk5/ygCrsMgKyDNYI5lNYb/Z"
+    "yyxHp1vZMmh3+AwVmnAlhIt6V0kFcAsLlmZMH39I2pEF+SB5SeUOsILMdUnsmkKKd4YXkzzFKsiZYH6GOPt6u6C2S5f6CS5JQDxh9rA3DmMLSpItSC957FJ5"
+    "dnXxwvIOHRB81zfJNZbbgPk4e3N19fuL0RkmO11a+8UjV43yL/9zxE8S3XcRd9/FaaQepOS5XnR58KJPfavCAEI/H1DipYn6Uv32/slFebo9K/oBI+oH9Kq8"
+    "9ElVHnfZ0+2IxZzXkmwh0hIALIyp7SHUd1aALXN6jVOzwCdX71x2qg5SU9pq+Ls67gzvACbvjNx9STDWHwIV1jezzVxxpCI9cgYCi0k9iCtAxIUY0A65P7Af"
+    "EpOwzZmPczzzcWRe8Wu+UBXSS5oXcqpOqq+aSwgEo3d7Q4Fd9nwaunlLksXSBpZe2HHHmqs7Pnm/Te12x8ytdMDIZcI4ZzyfJVbXuPC7P7QPAyQb6AxjH/RI"
+    "9AC7K5wdBSJZ6UUAk9vX6PIZEEHY6Syz/kWsypCGZBATDVRejkeiFOY2s4moWPWCyiMr3UyJOMqH4YXcTlDVfzwAX9jIrOCzWKjo/fVX1Kxve5JvlnukfGrd"
+    "qHhq3GcJmrvrt9sBbpvoR46wH7nElVaQBkc0QlH1rOrAs0NTcNdK1YEdfG6kGWs5l1qxIfNm0AwVdLJ+OODYwd88oihEC3OUB+6BcaAIDi8elb7ugQcLK5bb"
+    "1JvRvIpAtRv3UVDVCJsCv/KFthtwB1j5Aj/cGenqelgPDYjEMT1oatZoUuq5JPzzeAmAnqIZzpjAnBwJS0UFrAyZwmhNCpyv4QHJhQmi/mJoxo813cIFIoex"
+    "5+biYg3Ex2u4GsODPnLfO+wRUW+OzgRCA09oh5bDbpbKzujh4aVgXNeb9tE9Mt0vEl3KUZ74LWl0pAsSZmGgK7KYbpn6Ufj/A6wpjR7wXhc6ttYmolgdhA1t"
+    "QH5h5XJ7BY005atXreEDt/fz8T3wGUIkY0jzZZQL64REvhiRKhXrHuKnZoH322rb9KhVMCrqSwV9anYlUa0GFkBYnzy3KHIVRRpGMeWJETWS2ScwQJBdt/8l"
+    "clD6PN1JaAGFLVqto7yw2EoNm5kMxQYGnLCJ/053jHJJ/+qLURiVnOOKmdJ6EmSv1jHC1L1vmGACeM3HZfORR/O7H2n9i6QQX+kpi2jhjmwLd2zUHRkPWO89"
+    "02D0hCAMShFZCIUKYfB2nM6W3d5NBYC47hRcCq1ed5JgdsLzPm/6QRCmxXZlx5rrnQSiDr41mOHYyKMAhFEoEgtA1Qnp4DVgE94Dg1DMhVXMyUTFMPxc8a39"
+    "OAahoS3lbZzEGoZs+F7Y4ijrPrtBKOjCXg8mOoiBCwFZCShoP8fU4mIF4+Q3d3DPObdfdsqQv9lbZYv268i1X09UFZIPXDIoilqhvwS6rvlILS/nVPbH/+9g"
+    "4+eP1w8foToChnp87I9fqPPCqXN16+cDVxuG78AAjY+2K7OXbRa93fDZglHtXzFwMXFWpINChll+od9KiUbwqLSaOlU1dTFcU/fREKXQ1Ja0N85UTV0O9g7g"
+    "wnb8+UJNW05eNQuQBG6+nudv8EJ53QOCUNSlLV4zmm4IXGl1CLd28ORxCEJP2272OJ+oEAauwmfYjj2eL3S0bVKPc3UJooFLAN2Wt5v7HgiEgrY953GeqQgG"
+    "rgD2yGPrI9wh7u4/cpVfBw5+W2IR6pfbymFDaHsyGuox994PQoHajvFYaTtABENXA3gG5xBBPorBiHZwY9vB40IzQlE8GY6Bg9PHQUQChNWPWplLEg31ZLfb"
+    "T2PQkNh70AahVj4Y0eptbKt3XGp6Mhrs0QIQKFbH4bo9ocQCilWZpbo9h3q2232PN5KIp1u3Vr3qRoPdWhx9dPz5qXg+q8pkoqrKwS4tPL/CbxzHkAkMmcWg"
+    "qsuhLi1MsfwGOurzfQ8tYUTvs5nkFoaqM4c6tQRjf8/F+kdhFAJGYWFoDlY01FvFqnkYDHhPbNrHUJQCBavMJFJV5lCfE1H0saJGdFEb20WdRKrGHOpp8uX/"
+    "OAChLW3bNDxLBdBag6t6sObL1pTNrrNbTzZdtMtCQY1iHXsThbWx7wBSoU5tr3RiVHXadjv7IL3HsRgQE31CtELj2obpRHcIysHrymRMT4hV6GfbAZ0YTT93"
+    "eor6YEUWKSKRejq0QptjvzNezqJIRTt4ZQ9DZk+AV2j+KLN4Nc1voslpeM0TAxY2AjuXAVepFSknxu9XN09t5bU6o4JrIhUgeKBxqLaRCf5ZM49yWMHNCsVc"
+    "hs0Z8QwG4rqzM0nQGAfK84xobTbY2oyCGc0PMH4n/V8p2PzlwWBNRUhh1JDploRUj4f5rt5ei6LgUCzR7W2o2xvF0my1ib+rd3fbnpSjCCYMsHGZ3EIV7Ps6"
+    "bTaV+HLNN9SAhMJwUw86vjrNFJrku3p1R+USJp7a2VGuVJXr+3pzx3akcAeoDx7l0u4IJv1u3teX6QaHaL2sJxv6pRPuA7Xao3Sqs5Om35t0MHdlF6oJMqK3"
+    "3hD3LbRclKqWPLFmEDqtsU4e69i8xXVHquSNaKaHz1QOlKsY8371/a77kqfjIxkZt3gojbcBUMJsmtJbdQeg0kGg6Ds0ppCnBQ4GJghujSO4VQxf7p97bud3"
+    "UO+t7ObXQ0Wiqd/Eds6s0nuVB+eYw5CO9UPPbl9qvlnewnLsPt01h4i6BuZ9Jq4Y0ZNvHP2svkTmcIneQL/QHmcab5u2nAb4yAO8AXxkNYWNYIJZcJpzFZo+"
+    "hvDuIwZWxKBWpSHKOwe1maB5XKKDV0FvwhUFqXMGtFchbAd29UMaW+luQwbPiWe31g2vDG9Mc5Kx+bdHe78Rfe0mzrg4TPHwc6PthPZ6SNZsO8/I0hHPGzZq"
+    "/aWLvl+TWJfucDY0LYJnzHEz5Ua+ujGNo1tM6xvqVxyGqME+gk+cF+72BSyFtkrp5Bi+1+t/NIfbdSPzoEiaiwBlgu7NBUDlk6Ygjj7b1thUYxunkJWPXZAY"
+    "14lAYTfFtvX56C3+l2qIAevoHdTHzTj3Ck3vOB5r9NMUjv/Gle3DQq5IYXO1NnFfy47bNhsfdgtOu/zOZIi6uxPFSoWIqW92C6gwHrjaFfGfP5D7RhblJZSZ"
+    "qSXRHkOCT8zE07Pg05MBT1eqywMYcoHBzqs/LHABz2tCJfiC28q1EFz9FcbPUWWmf0IalbT6NuaM2I+31kbhixa60Y2b0ZSjNFKdmQ8EgWqMp459XQBt+JS3"
+    "R45AIVanCK1OPnnK1XnL7e+ji/Y8oFdrHJtz9vbiFVBufofLVVfN0WfLiZOrI/iz7tCCI2P4O3Qw7M4gj9PqYQy255wL+nfj64dx9Q3HCNDUIf5TLbKUiuhD"
+    "3bSWxuvbrm92X6dcTwyrdncwvzo3SV3SQ585cJilqhmJjo6PuIQE6s3i23ErCg+rU/v02bZsq4wy7YVtuYBEIdHmsnGcMq7xtl1qTGUv3qxeDa8sayNPn+0N"
+    "Tq3OoQqBUM4Ex+fAheaeGmKqhup1RktDc6awQ3u6bXXNwG/VswqZ+8mj8YqiqH1T+ky2dpKqeb88G55jms6P5ZjwsbGAEPvUCpn79JHm/neo/rq6+i1o8f/z"
+    "/wCa336++gjW/erDm18//t28L3/4y/+GkoodIPrLD1d/XP1saZp+xvY0WGtQW1c8WQImKtfcTR9gCM+KzO4bB5A11697UC/wXBzgAf+Gv0nPOP8BlRX8K57A"
+    "H7kfgReIa34zvVssH+DLW7ih0aWG7mo//OV/0QrGSVHXNdBnOhB5WZtOFGYMNJhwAZt0KRlJFjuyCcdjiBsiNjvAaJvVfL0Zb2F88HrDUzuJptKt3Jf9cuVe"
+    "JT7cCCCGWelKDUc7lfB3fop9K3MPqro5AManUd8olSFSRnd7WFhvv0utKvATPsCxAMz3H9FpLhEfDpYJrN2TOnrWsUNXjn0+nC23PmTmQBESIQ50bQAFi74P"
+    "4v77oJ5BisJ82d7s7ueHWnq0uKEfbA3/qUeBAWa7g1RSUQSbCuCpfQ+xhjz5Ht4DuAPa6mdCiMwKoS5/+qcJwZSzPKEeXtpq/RXe1q1jXeF6yhWGgGguG8b6"
+    "MLwGnPB4q93Z2Bp5SNjvaEfG3ew3NIOofeXgzdm5a1ADL5S3V8Be+sebF9qq5WLVcrtqqtLIeq4ahRY4uzG/e3nNC+FYZ4iYd9hS2r+AvoGGvxD4ubROdApJ"
+    "/MUpb33qHv/M9z9EXwpJSiuJegjLU/dvbZvDq//8skbCZFJhCzAZqbuuUyHbw2hec2CrpvAefCLqmhf6zNjUHcWlq9xCeAQYj7UABc6w3B2AYmjMaUmAxZwf"
+    "CUiYdSxtgZiryJBJQIOsJNbfcAS/hcGO6ATq7omj7uZG4DaxcM1sM3x9hdGn2hcoxG4KxKU48Z8njoZTWPOIezAn6qonvbcB0iRXU7ggutFcEul5qyUTG6oX"
+    "6/0WbuNfFtsF7uo1a053oC2fyP0eUkUz+rHqK+3+xR07Bye+HuELRNYXiFS5B5lRtF90ja/v7w3ZMrU6cHqo0Sqt+RfKFR/hCYtvyQLiJigooWb9Ha7jt5l+"
+    "8QqrK/vFK1AAYYiJEQDVjnos8n7r/v/gBGUUXdhzqMLx+tAc3znBh95Vy1W1G9tRhP55nR0XORLWOXLWWQVWCmAqqK07uvBeIBy2WN3vdy9hajD8x8E+++nN"
+    "71cvgvO49zCffISVfjzfAJvoxVxuopCe4mlfwXLz0ImtZ8mNMMZYPAODcLNS23lm0lO0P1Y4kXU++hknsrLy+mWxuaOQ1ptGA/3x8y9vXjQHDof0nCwwTdXo"
+    "SO2TVxh4wzN+Cs2+GzPQ92jHBeuh2OQ4HVKX1gOZIV4IdzP8D2iV9QymAZ+7kTeOURpjTEzQXefzLvl3Llu/Q3EQ+oW31NBJeuzs8hLHLLyCo32Lnt7FFlsD"
+    "mFkDR/oiacRv3OWP93MQ7npBmox4XLZ3rYE0nWNhhG8C1Tu0lkZby0G2vD6w8z3ehFA//YEvGZP3Z5jCf0G6jYwZj4/lO5YXpXA5sBaHIjSaoTBD77c1Izfd"
+    "epp86JpKL0Xor4tIWFnjrGyuIcqGIOqm1s0T5HNHZw3/3IuwDTPCIBtnkAtNqryX9kY7ahX1kYzFd5KksGB7G30jjD5U5JQFjKDWfC3T9/KKIOwoY2XFrN3B"
+    "7jSwN3x+YAGOYBQW2bgbtnZXiw/valt4E5+BHW3RpJy2zEOC8WpdBKgZWM7HOPeGDpcyyl2CE2aZC3NSo224OHqULsd9hrNjtw+r2RpoxFUssbCjMQ8UF5OM"
+    "JBgzxIPDlQKPBZbls9xYBwOJ8NVDsgRHt5w7V5ZG2u6QjMAVkdGoTco9reZN2zvfQvBhdFuKJiO+K231W5K+UWJhV2O+OKep+jJk/PPCuxGQTxzME5owGjN1"
+    "D8N0bKisS/YTnL6vjNNC+gMYU0X1aJtW+R1l4qhOXkyMwmo765XAuu/GaM6dOhAVL55lESYyJhOZqmc8HmR76iJDnk9bzygnrI4JUwoB+wZ/ZsM3d6K4Ycvp"
+    "goy4iVAr4HpNlwdTs/DvQuHick5jeiFCuV7YSU7TOWZSpp4TGgvbG8csvnooBl0n1bfKcVYqouMQlfit9jJpOMV1n2qT4PRmuQo06gd0ubje0HrTWIvuALg8"
+    "TZUBcBow4SoAKQlmdbKJissMwyU06yPQCZPPNVWZHs2J0/jkZfOVsUgcwpICkUdglZJHrlIfMMJkIl8HLUqsokkfsyiB6hqJRtjIuAwtTfb4pekHKRGmErg3"
+    "ApDyAUqB9q9rduK895b8DRr5ThsbtHv/vZ0IgwaVegGUxVCUcumsauXcyFPCF4YnMSH45WMX+ej7FkYAODz8UAbddoat5FGMwgAA+0YAY/TY5fLMXJ3WF7A2"
+    "UbwEKYxBEjIGmXm2hex5xIVhAD4RsPtZrro9+eBXjrxSGwh2Yx04f6/JhMNZkW4v8VyRz4wL7C7sah7r66f1sjp4rI/nCKUSJiexqVOjvoy+t7evCyzwAEjO"
+    "35/OYbAkOjVOvVoJ5o54pr7eE+vVerbnQJov7JAIw5TQVNh8ooVr4k6TtIr24v7+AvrYN0zDpF+cZpY6CmLF8D7Qm58j5qVrduE6EYztfFrfVWKiryM15d/X"
+    "9pewaokNyBrNxiZ9U4gzyhehHHzxsi+hcsMvIcSG91e4An6Csi/yOG18m11QLC+C3YmJVLxhQxXfnmgma65tcJMfRiYBUUUHjBwVA6KkwjICdwi+oUK7QyX9"
+    "k4/qbfbVGkrz6UI4x3AtefDL0QfEffbHB+CQhQX4FVinV18xyP+2AjH5m7++/aCljVJhK5GFBMotE/Xym7QvvxfzLxiqnWNcGLIDeNV4Xdl7FRR4fVnAUnMU"
+    "E1n8bEicKL8e2tR6nnfaItyrXwUyTCy1pF8qbCaTmkC/j6a2kn41PHQ0/ucB6d+FAru9v+WxQR26EwlEWEziOWkRLUsgaf9ECHScSYYmvi9RvSX1GTHRjeRr"
+    "POfJvedUAGlply0lKtU3evtuELWwp2liD6i6lMONvp/yzM/ra0cIH2R6OtmBVFjY1EZmjRYrTgYZrudiJkaUwtKmZGkL1QwlxanB7T+ufoK8ClK/WuaHz0AL"
+    "ACQHXBftMzapsI9AWEK4VFXWNjZvbkbvrPmraznrtMbZuyvIi7U51uwwaV0WF3nsR1HKJknjKO2uuTCkaeGXLR1Uv1KraULJRa6XMMP4lt5EJ7b9lhYfluTy"
+    "godoB0REJgpUkieJKgwtMpRgRla74Keyw1BkIOji0uF3crUM6lqEw2mZMJAZGchyoq58N8jYmHNP6lI4mDiJpD6wFFgNh/95dImg9iSONegB2FnXDNyaavGl"
+    "ahHrnGNW72uFLcGttDlkvTasZSsIeTZUsfZvUqz2yBoJY8wsJqW+O5PTVNjn+91m3OQ0O+P/q+lnZpxs+EOsvoCC9A2NR1cMXiYsb2YCmNOO/0B/crS9x5Qy"
+    "1MVQCBOWfH1neYTAc7j67X1DAiLzzUHVId75HVwYMPpy2J+Lm7tu49DEEnacOVGgK0ETa5AR5CHSTDIDE3TIi6ubRrAPEI40Tc6n881V2vORLXi3xDjX4Nwd"
+    "r3vIhBXPuGUzybQrQ5oPzPA6D87P+0KeyVAH0TEbb08iR9beoHAIMpwPh+NhtMBwOsi+gkoeIztQzUDa0Ixqdw+UAdy3JV8taJau+wNbKuZcohZ3P+xxdDvd"
+    "HyiQ8B0ym7E1h/vT2N6F/uH5NVatoZaHrOuaooU2qOGqX1aYRFjY90ElSCh3btq3IwlVuBMZuROxcjMy3e6Go3VpWCO4qqcy8InZfYKrD9VA0cn+gm4jZYrd"
+    "vdTVrmk4hWvAzCtxqeI0vW9wTD1B00/3d9fM3Im1hPsNU1hy/o4iGZC66wya2LpiEifi7uFe18DC0GfuRp1ryOPTzEbAN79Zy3p20T9VC4Elk/e1L9T59Tvp"
+    "C3n8mFw4DrmtOY7UFzOsCAS6/mzcgsud64AShfXcou8pGdUOPHV6GXRbngtbbrlcYlNqsNNT3HuHj70ZqNoCxXkm2FvOOdzX3AQp0FSRN/7CnpY4Rfexkyu2"
+    "33MXQ3HaA3fGXDgBOedKJ+orGmQtVxh54aqc6c7yGVkLKoKCsEc3kFWdPXQ6D90O9FnIXFjIPPF1XZmBZft1CRROn3CZ26NQhKnK0xCU6ImgEAcglYuJ7O8B"
+    "LGFkoLfcCyvq1x/XOlfOqyP7jpVA7htkZfYrQWGmtS0oajAXdibPQ2ijQR6b9ZZr3WabYG1kQviUWPeAMWst6pkL48JN4BCfylV0ZhA6LrlsBYjqsT6su5jG"
+    "Brtvob+/01baVbXCkuRlaAnjASDxSsuDQ7+sP9vb/+bfto2KuSG6rnp5bbyqLYWTIKCECmEoikkAfXTAwu7Jl1L/TLdasT7N51za6uZBnTe9LFSoiTu3Ex13"
+    "4Osrp0Qv7EURBdCf3FI553mRc3ZFbQ0RDp8aiTmU7hjy2CUSELwsvEq3eoJ0m1cIM0BsL2CqTaQJMcgTqfCOPWtG4XTyXC0O4j2GbGfTLfEe4Gtrajm1LSNu"
+    "eUVsARsNcPJcgJc4pLY/YGG0iEsGAcca4PS5AIMrC2H8WT+4wrAR7QzCTTS4A6/RrPYsvQVM2qKbYZ2wAUtUk+Lu1nBRlv63g20j6I3IdAenvzYPiSSMIrHY"
+    "oEipJlL+54UQyYIyI7dteKGmcwjvbF37PLl5R+duoVDCjha2oUW9WkbFo0qcn3F6GCIXBregWeTYsahJUT5Giv6Dt06TQhjkwl7tYk2hmsmj6mTJhpFXbWe9"
+    "N6fC1h5bnkC40t5Uzn64lCgwR3Ik+kVAlFJY53JiA1LauTHRCS+EDPMzgBZGueRLnFGDF4/sOemx/pYGW4oCB5AucCEBhEUuXV5U3UDx0636iVCFrShtAi/W"
+    "TNtJrRXevYHgUmEVQgiF6i+t6tcR5s9lfLf3FdSOL3sZ31Io8tJeiLQrhylPqeAVySrgGqZ5FXC9/FqPTO2j3kqhpMvC7/PGk2FNgwfni9u2r5fT1Wc8ZCvg"
+    "Qe8HUOhfot/BN37ov8QDw6zf3dzjGHK5jX4uJzbMFqeaqNH3Lmpo6DhKFwlJ7aAAJbcTD5xe890NfUbxjBDVXsjiXBM1/u5F7TeZHAWNhdCUuouzQpM5+e43"
+    "8tH3mwhRedZBZDRR0x51gW3BWpNfvDzsXxEyJibQDlgxaFI0KN5zjtdxNV397XO8dm2qwx+mRcFo4H43W9+J3wiInwrx04D4We+UzZHXfDpfF0LMBNwsADd/"
+    "wo05mHUOweUCaB4AWjzHut72hlkImEUAZvkcMHsRGiKyUqAs/Sg5iv5olEOpNwGVmOoDnwMIo2fal5LsDO9A8E/TIT8LaAEx+Ac+B+CbZ4Lfh2EVsQljHJkA"
+    "zvi5cPYiQkV0woJGcQDpIAsaINvD9r+FJc/FH+B2KVv+0WHLGR2jy0HQwi5GAbs4LEo6aKkVJuUDFuVzQcNMw3TcP/uQBqNoQgFGAQU4LMY1xARWu29QUgE0"
+    "1zfNx2XzkbO17kda/0J5l+IrPUU24s2awJs1z/ZmP0EHDQjT+q/jyV7Sv/qKIt6eCbw9Uz6bKOCikgj0X9qB9LkfvzfAFj3SZRxQafFzqbSeVJ0IT+i0OKDT"
+    "4uQ5nIXZp5tVD4xic8eBzc0910+N8YAlLwBUON5xwPGOn8Xx3g9BKnzuOOBzczvbc1wR+nILI0Dhd8e2M00NN8XFM50nqCs9znCK6ITuiu1wETVaFD+X8trc"
+    "9QMqvO/YZVC0YE8yeSagABMyRNc9HETRXQ2fLVYtWpM8lyP+udeaiv7qMgk43Il5TsPVA6ewTknAOiXx87lHUDa57IFUGKckYJyS5PmuML1wCgOVBAxU8nze"
+    "12zdw5CKdusyCdinYS1sg7RTD5DCNCUB05Q8ZTioFZR0NXXYSvCAtex0CTuFYBZFEMYrCQSNkuK5xbGEeiRNAK8wYUnA/U7KZ4zGUXfe8Z0ijFgSCCGlz2XD"
+    "+jGfAzrRBl2mgVBSGj3bot59xKQzRKjv7j9yt24HdbtzuxQd0PA5APm5rNkcCkp31UdLVtPLqxXtzvA5gDl+Nj9xsXOI6d4ov9Dv7ij6jOFzQIb02e6OPfaz"
+    "MCRpwJCkz5NhUChzFIzCjnAfcWK0S4PS6fVG5HVsP1fdu/s7TqSD+o6zN1dXv/OYUW/L1zlWKdQ1FaISdlkR/wlW541CWSeFcJSSPwGphbnhLmWP1MWfKzUP"
+    "4wIZQPjFdMuTsWEpqHNucdpaBFZBGLEUy9xiqEzRrjdpXyt2SHoapI4legL+Fdtj/mW9hApR7PWGeuKQDhNGLe1yswrk2dAOtoah1UvPKt0GP0LRjltmXJKd"
+    "atexzAxaW5wtse0ORdjgD9dzodCZOZhKzHLdTrH3sy0Od0gEBBHmIrMTpVRB4iFcIU3jdGCQjOy+bnda1xuH1iMAXtyNMlujHWv5/OxZIneip+2g21QBK4xa"
+    "Zuuz41IDm540PKMmHvYPQD/EJGxYRjYsTzUblg26DGFJ1ay7hLUSwPaiGW8NW5fcKmPD9lbmzpPLzwxyrS9hTTZWdMnZUMQuQ7PVZvBpU5NWdyDAzZvGYQcW"
+    "RhjOLLOMFqoKOrSc9Mgx/v/2fj7GBsfFSuPT6jMwQUEmjFuWW2Tqie2Vgef14bo9auaEzs5v69Bw5r9VG6iXX4d2urA8WcEQ84kGUWTfL3i9Op3U7Ve+XtG7"
+    "BQV9U3GbLAtBY0BhD7A697f/84QR+pvBUyHMD3TNlnkENOAK/HwyRLnP3ej3Ae3y6GMMcEnkURAn5uDkgQHOU7QoeEqO2OJc6Nic5/zl2nbLk2erAIDKKKBS"
+    "4f9iOg1e/fSucv91CbbNHWR/e14wRFdl6boqI02opwoCUbIaMrgv97u7+yPRB9FbWbreShVc/pTgvkw3LwHLy689AAoV5NopVYDFcwC87gFQKKDcKaBYQ1ie"
+    "NN/hVK00TA2Jlkv4bKXQHPiirYdamvSohx509a3iOOqwi/7K0t9fCUgH8GttmfeJ5uW0yRjclmhhhcz0lFhsAiiF0+7vowSUZmhbt2s4h6/PqOTT+mIBLMLv"
+    "Liyx56HnmgysHnf9AshcjL2dsvXtBqotcTzKGgd+XsMwEhwWw72csDuItelmjcXwTA+E90sw+vwDdjbGYfdyKdok4XNAjug7l0N454W35T+xhd9Nv8GmGYS1"
+    "Wo9+3H4C2uWtLVLq4+BJCMIoFWkAQhyCwAh+xDbILyfiEPanyAI4el2q+t8H7QjIC+7pf2XHjCKdDXRkXbz6raEqOZzcWorWRPgcAJ0+C+gKaZHmeN+GeqXF"
+    "NfIsBDq6S9GCCJ8DaAewnMnpft+KbPRqt1mOL5a78WsKIsPALrwf/fe+EjRKnbEOpWgqLLGpkFh1jAosehZgpNt/rQnumCLI0Uv5plGUooGwLC1Nh9JAiLDN"
+    "SbD56/MD6NfQLbjrtbKiXbAs7TDVTFWU+aNGELRm3h1M4HXTB2T5pC2plh6VtmVFu2CJ7YIoQB5pAhSPm6HQwoyjvjosWV3Q1mJ8Az2hKLNS2KcytrATDXb5"
+    "xLAP+RcmvYa8l6UwRaWdz6ZcuZIuk+oTQT6c+I+r3tlJ+D0a1LEBakr4d6uvSsoibBp2bqIsCjNbMnzyxoIGNdp5gB4+jqTviguLh92bUBRbKKMTkm6d+OAV"
+    "V2HzrEH2H6vpBmYzoxvbabOhNn7+uuWuAcbyL5XLa/PR10eKSEGFlSwDVrJTZ37620DnmOWruixQ4KxBR/zdVoMpzGMZMI+dIvOALXdT9Frts+FDwHRvczkL"
+    "kwWjLmFbw7Nf8DBQ+HgLH3FUK9I70I2Pr3lW+rkmprC2ZRkQMz1JTAyQ0jRdAkz11LTwfCn9s8RMJ037KH4OiJmdLCZjWOBcQpqKCfK5gcO/4C/YuNnZu1+u"
+    "XvyZkkdC8iggef4vl/x6sWrIaHpKZ4R0JiBdX4fATxMX4qI5x18/RwFopjkWJTVsBB7DBIBjAT4OgO9Dm2Bn4c4wmTHf3937yR1WVTX3TWYFIIkAZS1/ofmx"
+    "RjSEXehBEoeANAB61Tp0XQeewdinTzjD+CV9i5eVrpSQtl/tXmgLmgrsgdurebIQEEYENSCZABK4vj5yLgdaNhxKi9u16juPp81dQLTLnKvj4UI6nS+IkQuR"
+    "Ama796SOMKeklY4nI3Qpe6n44PMKe1k41qEPtNeq2AF8IQQJGPbepK1CEGZNJ1B0I9N9wixJAj6hB3UpUAfsdO/GIokacsi4uY/CngyGHQm7GwXsbu+hKd1d"
+    "A9/H1NTIjkEkpDXvAYTsOneG9uYnOY8IIHR0FNDRvbugugK4Kz5IAWO25zQYi6a5/keLllMlJj53Kh1OCwTHQZylYOth6uWaiNZWbrjpZC3+ZY/swhREgXhk"
+    "PBkaq7bCclgFhlLXfNNumPgogXzi5ZfkhW3QH4MJ3dFUqtnnSpmPDACF7o8Cun8YZWs/sBmBzQaAFfYhCtiH2PzZK4seDQQ7ppCG13ALIxDlIdzRn7zIR3AL"
+    "nR8FdP6wRkDnt/ZY6/pHXEjZMUvXv3L25tXbyxdwOu3Q52Zue+MIYyHVve4IR8I+RAH7MIwOtjHBizoASrUtBOSZBQ++USMMi5mE5I2e9I3Wu/DZ36gRFzcT"
+    "uLgNY7g9+Y0+heDhNyquciZwlRtG5uiTd1ut5v/S/Sv8ChPwK+Kh/BfPJ5lmyIxwEUzIRSiGigHXAevb4Xd7yMOGwBkSGuRsnaMmTQ9FBNMRGQ7t1maEC2FC"
+    "LkQRPZMw9SF7AmGEi2FCLkZh/nxhmqMxXC7hgpiQC3LaXHxHkSm0xYKT+kAAs18DqxpdMU7hyQS8wg0xATck6ZtU4YsaPVzN+kzZ/+dUibaYwmswAa8hiZ4Y"
+    "EIXEvLBiYdxjNu6llrDp3cHrNpssYK/DY01qjyNOo680kXzKw2AktaHjgp9NbTIExqjwu6eKfcpSQf0fxiVaV8tOKCUWlj1my15qWcyeZJAdOwel9ztbCLAW"
+    "9BS2+gSDszTFqs5v26SQ3e7AxPnHGy22FgvzHJsA6OR5QIcZTdIory0qfQ6xVAzhpaaJprZG1u2if0JyerbczytgLGhCC3WRoJgH1MpoS6yJwJp4aTiRyiAZ"
+    "rp3bYbTrB0xUN3QG8v7v5TbwDR1FvKnAHmADiYpo0EZg/eB4eYQMlAoZOBw1Tcv6hkCfuT1GS7onQyJmWD5dhSrTSS3g/O1xE3nBkFr1zU6CbyZuh7YzQI4E"
+    "fCzWiPOsTFWm67RvMLtmC2lzljjaTev/Xe+xiPRg1wIMIyBRW2euk9hG5UD+jala7dSUNkFWg3zrNtUaDiv3Uq0d1I+kWVMoSJ9DAhSPCcuzSkM/nLJX1G3H"
+    "/XWzZtZ9h+9PhiVtIB7/1LzCahnaRV7+llwwo9BnW3ykDgKmMNnAkWhIaTfbLO6J7FxUCsy4hwScORzdhqkaRzl//UC/JZqT0Mp4KlEL0ZdNn2G0yATmmWu0"
+    "xBMa7dNPqdRdSXzAxvdriM2jO+JtTpKIIoEoYkRG4yedJP0RNZxlUzGjf4zMitCMWVdtf13Mq868fsL+ENAYhei6ps8W8kRdxKw3ZDydAqqHTqBDI/DmcrRD"
+    "Vqfl9gjiWCCOLWKjLrJA7KHkVtarZRUxUbZZzIGQLAQKaEvqN4+f7VB9fZxB+nzjDIDT9EhrNcIzAqodn19oNsIMvgxxmR6mXGXWASCgm/wJ2WURuat+7xCI"
+    "/fCf//l/zn94hZSZH9/9x/j3q49XYMRnnz6+//D+49WHN79+/Hv8PvnhL/8bhh3sAOtf+GdH7/5j9PvViH92BD/bNBl9qGafVuSuvnFniHXlr1AcgcLaSyf8"
+    "KfrT5z+g6YV/TaLRxf1mZPg+fDO9Wywf4Murb+st/JsacH/4y/+iBYWscM2KR5+xCCs1TdnbqzdXr8bvP4yxIP4wi8AibBm8bhjqkvL62mhNwLRJ8sw4GrN0"
+    "3Fg3aEuIAq9pwUKPyFYiuvsqEtZTO996cztd2b84bu42zS/TH7RPGTmd2NWAKL8Ra4EOP/TRRdpSmFOWQtA3WrdDo25cLhuk4ABSwRYFGdSrFQKNBeiYQRsN"
+    "dHwKaFSGOFLZkTTMncXmErMZFFbga3NsEiyDEAupGiGuwSzMNlriwoU+gRIhUMICxZpAyakCWUYet+YHAHvn1hFhKtCmjDbR0KanoJVXcdob3sW0JQLv3lx9"
+    "EH4427GyGEe+TUe8y7UxOyJrJmTNyEGHabSasJ3hGz0k5bvQcumIL4mCGikxZVzK1fWo0SYEVQiABb8MVZcVPV6GerW0rObgfUMHJA3FsDzsXOKI/Y+cgLcX"
+    "DcitzNcbTdeUAiq2mcENY6Ipm+gkZdOdToBVDDX3bUUT7cn4gm8AJaTj9c3YtcmevV5DzRrEJsBlpIg+87Xg5jpUTJyrV8QrhFmhpi9o6Z1o0p10iOfQV8dj"
+    "iaFRzqb+ewf3XfoULho7MhWom3fbanmjySFMQsEmoVTf0knHm3YT9F1AveMOA60X7y+b2jW8X4CI2ONC1O+LcEMGAhSmoGBTUGqmIDrxeL65tMEfvAJtoCVz"
+    "Nm3KOWrAPXAKDV+whi81NaIQtvWG2nc3ILHpFK6fXKJrdelj3oGwBwXbg1KzB8oE6CeX7TBB9xjBhPKn/rRSBGeEYGYyeHPhaLgpxbj4ZJIuJVGvscsQT/s9"
+    "NXlJW4ARUvDVoUPNc1tAnLnAnLPBilXQ3RAuo4a7AowmQ/blsDpC5mrnlsIgARwPIBM+dog6OKHKD6ETde/TosKeIWce4p9oBs341E9PCZ7KTXeNofSebDEX"
+    "/DUrNiWW8Oa0mU+x64x9Si4bpt6E1pVfroMwlkXJe6/QliF73DIw77HNnYPzw0bv7m6/quNYVMkg4lhcmuNmStkKnTYNMRuaaStWJ4Sr2+joMwtXasLljxPu"
+    "GrpGMMtHbZz1WaN3YClhfqLUA2h5uIpvqOZxA7epb+pdqRQGviQDD3M5FNRcfHbqyarDtwtb/M9FG1TpuN+xJIC3pThqmjbYhhDquoUmmTtyn61Q9hppZXZf"
+    "hUlgSy7khxgqf2GJ8Di0R14ePvUP3AmA9D0yocNV4hJ6g0a/NGnes/37y1+8HbO4VsKhKA2vm+ZQxOZxb9vCd4pGOjvkAkI6BxWsciApV4YxBhC42rrl5HTh"
+    "6/VrMD/wTvY8z6BI0+jHKCSucEnKmMXVXJI4fhJx4RXQy3NiT63De2DmRmsb6eE9xHZSKGFNFOG1lP+XunfraiNL1kX/CqNflhkD2srLzMvaT9i4XO42Lha4"
+    "XD32WWd4CBCgspDYSskueo/z30/cZmZkKjKVKWFXrX7owjagL+YlbjPii5hFsbyWKH4WUSamJCTA3pIoHyV3LInlo0TuOTSOtuys8cFawqVdPLZqROVq5Anj"
+    "s6x2ZPqxPcGRfwFjfb8cvKdA8xR/GC71k3Kj3r8/BTdqD6cpVw4Idf6BJIklSbqvJPwTlhCv95VBOSHUFggyWD5IlO13WkgMgP3H075xUK7cBerwA8SWuxDl"
+    "z3W+S2ME2WtwtCnLJzd383wHo8riB9SaB/gsix/vFFRyzyqWfawMOGwjRU9K4crE/0GmvWE64Gpcl+bFL7+8glaacvEtsQIlFrsEgeUSxOZhf/X2vFsupg4G"
+    "Bh1AiWO1MN81mxzfQypggj/8OEEDUIgGnD0dlP6nhTVUWNkMB5YZjtsO9Va4/MgLniMwFHCLCT4ljrHcBmo95osHDPjlNeHFCaRceGNWJAdrSgt3pHBHFBFk"
+    "ZnwZ57sCX05+x5jRGxRyacFNAq2ymhaqiALV+CshgGlzE4NRrPDGgtfS5QZT9nfA65HCb5kt5ncUyghFObVU21tjyeWUXE7ksjS7C76rXOQTH1zDL4CkI5yv"
+    "G0gDvHj95tD/aq52EaHL9lVfhcQVXrQC6DjLb7HETZS4iYhrGQEX7iluqUn77SMBv1lIshb3lIIv+BYvTXEgVUpDdzhVIrPpDswNjn6sxBsnF1wpbIG1RMiU"
+    "CJnsmmUIXbyTRhYB2k+mV8v1fYI5pSupG2xRhfP1wxXqeLZIt1Okezm59JHbyeXn85OPP1ekP5bouRI9l8yJqXfc9xH99Rv5BZPS64WDOL2jRABsXoc4frHg"
+    "J+vHetstDZRfEbBfEVh+hUv2MWo0Qkcmypen0j+HGE8PvEZcPwM5owXFyehd8A9DaAoTmcADueMUkrw8WOIp/yJg/yK0/Au3m39RvY8IsAKyNxxdPXVpYfzZ"
+    "l2F8VOoZ4kvDWgIqf5qvqlWCQtx1FYN37aRyTwJ2TxJzJ7OdRMVthCcPUImLx6sx+rCSBZEb18yNYCemv8tUOjHhimILuXJQAg74U3OTcgv52fn7y2eHDkFc"
+    "L+TKVQk4vg+t+D4Z7Ya8eJpf30PVGJ4qSuFPkXQLLDAWX6vU/dtzZqBF2PBjRGaPPyM9BbNF4YmZIVf3FpN1v4M/Pr8mgtlyEDSWz9EnwK/wC0CDTaAIgRTQ"
+    "bAyKpSzStNZDuTgBZwlCy9NMGtQCeiVI811cfjo//vimfCo1loe+z79QI12u2PGb3/F7vbZh3i8OTPhvxFBAFho/pHrnIB8ALevjenUADji44GW5CN1RjPuh"
+    "0Fn6GKbz6vv41t/6ZV0xv4TX5dY6Kd8o4GxFaFmapM012n50KDT++PE9HpPHsSjKLY/hQaAcmIAdmNQKcZLIzNCev+mBieKZT9Plag2u1YXUJuCK6pTop4uf"
+    "DrnyEHOMrEdFBWqK1Md7mNyNLhq+VUPV1XUt1qerAAaFUrs+lhWSCv3ygNE4Lej76NP5B3O/lFcUcD4jtVKSSfxD16XMveo1uSBz83G8vIOb/+Lio+WoBsrV"
+    "CTjbkZp6qy2bMECii5+6cEL2CQVdo/oBduyLUwtuqJyUkJ2U0DJtSbIVLr5VTWkteccpjxeW634uJA+emefF+xCOxKEnBC/61NysaOnhH96TukQJyUnDI6fy"
+    "hJhi86aFuV/wUc0XwH8VQNfT5TW89MPOvz6sPZtx7Q5XyFYFp/tX7AShcplCdplSU4enW856Y6mbS/wb5FygdFEqSD6d/6Zoj4zD1Dw+zQWCx4d5VTyO63Xw"
+    "7vRQZVDQR7wn50t+xDpoyocK2YdKTb2c9Za9Kfb7kw9e6gLFft8tNjVXbUCvqBZ9zZB8iuoeLLXEi08/vTtU7zSzxRWOivN5JjjfsFIV42S5YmWG4BNgbm0Y"
+    "wJVS/lvI/ltkacd0NOB67rlupbpfLWiMH1c9rO7Bw7tfzIgLHOKt41v2G4z8cKgFVG5eyG5eZKnLNLDcvG26siryLKs03lLj31mVStW+HpZpwB6d4QwIelhE"
+    "4l2sm1ap/Bdn7+HwF3PweGkEkd/TPqt6BfXfoEJuFmg7rUuinLyQnbzIUhBpuKPxqKKqylc7O3ntHXQMilbUXQjuy3L+zMIpzyxkz8ys/kh384Ak/Q/RYT23"
+    "Xmy8tkqKBnX+csyvp2szYxMqny1kny2ykk5pvMt2kNro94KN8VUhNEjeb5eHmK6bpkVRblbIblZkZQzTXd0S0HC4pnBgynLAQc+MQagcp5Adp8jKjqXJLpqg"
+    "IlP/LzjHoGTxVaU0kf+FRZbSssE5k6/YAoOZAujZwN8AZWkrUhd4JaSF9xh6klbkGCuyPUu0SDlZETtZkeVkpWaq5PyvLJnyaCL2aGIrv5Bme7Ur9BHNLKj1"
+    "nf8+0bWlwNaSUPktUSipS/Nctj3xPJTWpLtsTXi4Snv0DrqRH7ElGfamskgvzt/Bw99GcWf9NUFabDnRsX5EXkwFQ6rW2yLVSPkcUSR15Vaomo32kxjYKiHg"
+    "7yfwfAL24ApOqK+kWWwIzy/W7868hmwvuQgi5XVEsYho+VWZ6XZU8tELT/cZ9imgA8GBDYD0jFBNOoL6epzbdb14pHyM/+XtT9aR8hMi9hNiy0/gIR7t8C9w"
+    "tf/9FRP+54spvitfnB/29SCqX6Nc42vwFjDt599PCyJp5qI8fzoLTE7TWxfUctGjNsfjTCUJvV1U6Vc5KL0OCIbz1d9dct7RKsA4u6TwkDm8pLkB56RN21pg"
+    "gkg5LpE0WkSWlsuiZ19uOe69luACqusK/O4y8QZP75MpBq/l9J3Tqp9XPvfF6cVh+a4FJxS+Ycn11+WvJ7IMLk6Qvey6W8ppinyVr3m34j91tf4Bv7PnStVM"
+    "Ve/16loj5Y1F7I3FljeWJd1L1LKb3TWI95MB0VD9WrWGQxcTtjE640uFu0yPCn/8feEJ3DfOVaPAvMy4COu+bijsWlPlP0bsP8aWnc7SrVbrf9qyjptrygtN"
+    "R7msiH6WRY6VJxuzJxtbnmyWPe8iW3HrA7/+gX1d0QUu8FdjRI5iP/tW/IzctGcT/PDifvooW2N5jLHyiWP2iZ1pLfLnXSOkZKc3t3ukQS9WxzgpAf17cHIv"
+    "zz8eVika9p5oJvlT+aiFowv8g90xn6IXl0cHbw95hXXPr3JRFuCAL+5o0iJY9xNQiWJ6lbo9ucRSNYzDsXXNLACLlZcdc3bQWS5n3uZyDjH923sOmIsQv70M"
+    "YulUMeUz/z2+4FmSKO855oyds6xfHnxnSTabVb2J03K1uDyxcpBjcZDNhoLc9DCfSwbRrSXyutdWHcOWKp1n8GZi5WnHThbC3M/oByxET/nptUPqc6vDSofi"
+    "6wLJzyhPDZntYnpFM4BRnVJB1nHDQpeu+/xmu1cTKz85Fj/ZrMnP4++5VpWtGNOMBxSusXDenk5XctcpaT3GOt1jKlyF5+mpebuVcxvLK66VEczd95SQi1l7"
+    "1lxQcYKudaIT0RJbRvAoUzJq4teswMwGKAqLBnUWlseUpnI9yk7puYZRiHVYQsBxUqvrqdhrieDla8J2iWkQoXDtuM5hxMamRjKuhUyVkLyPSWAKme7Ymo57"
+    "RCgvcTTCe6p29MneMttuIEtGFbKEPazE7AbJg72q5TEtROeDHouX9cUuNsr8UZRjn3q2Ms0thCsfTs9KwpVkC+EKfO+uhCuJIlxxB/+AXEIvwhUofi8NHX69"
+    "zJNR81Hiw+nufCuW2wrfASLSjFxV0F8+V0utjEWiwr9jQysBcKeEcCREgzRGhMh3ZL1gMkR62hRKLibcAdKjSS1kaDb9Ap5EYUsIWzYysAWj58ZGlJgN1hAD"
+    "X6rwpYwvsvAFz42PE75Mwl3LrxsgMwUyY5CJBTJ8bpA8MWvWA2KuIHKJb5ZaN2k3jol9WqLVNWshMbqZ0FtAWZS2lZ1IOlEu/de4JVlsnmu3j7hcHSdWEuM3"
+    "+kYkHSRHZjpnNtvaYF+YyjG+RZX+DYjIIAAEa4COjh/2IX04MtuLtE61q9dfwBpoKQMlZcBSmrcj2Yk4BEZ0z8acgLiEioobHMBwhv8lQlNsb/0AtIW47eB/"
+    "vkbBYQ9fjecYoF9NbvHBEQjX5ivPZF9RSvKOWvsWKolCkqhhX1miMHgOohdqBb0BEsIbKiEZzwrM9CNDAUKGdAyxBzGZNVHPGmpfrp70tJO/yHmbOXzTcvII"
+    "93VsMhaAgMq6ZUjzCi35iWUZwj6WAYS7WV83CeSkI5lfoKvbVXv64OwAvc19ZffimmzgTbs+yZRNy8im5Y2uPEYe7USk1UKGp2QhBQJUr8cr8IHkG2Skj2KV"
+    "FIa8Dr2YKfsHRB3QdhUFpnGO7aKvbcftfnolLgaxvzIrKXIf4m3AaXZ4deasM5aTiqZUBvpxCYf9FAiAlXFExg7on4LiYwv8cM+CqgIo3FzMy3YgsTp81Kly"
+    "T4Ia/y8YqI6ZSRYzo6K/eWgGfV+9Ok/ociH5BHSnX4EHFR1YM+cBAioji/QedFmsI+ei/Qjn4M6C1oOrCzHmCjsSGqAfJlipOC2EzNKzlFQKTh3AJvNhUyZl"
+    "lXGWNcgUOOv0uXQfM1VyO3NF+x/owONkQnqG5tuEr9M+ysMNh/ADOEnA4CLbLNI7kkqnPW/jVA7lmF36r0WezJIn+8HygK8ByYPhAikDiyOxSSDz0OU/WCCI"
+    "NiCSvB4mjTKuOB8bpUksrygZ/WBpiEYda1qHSBMpaSCVC60ViXXWuBpvmOZeYUf43Kdm/RXXA9cAz+J6Srl/UpXioypnlr28W8poTefrFRO4CmMfrInhEOTK"
+    "IUDWjARKraz9ybLnDiRKzpatkUSuLD/yYSTw6B4aGPN4N4w3vkyIiKSFy1up1A0mbwOiMupIiQEQcxPibssovcA154TKbWlK5hg7clZPFlmM7T9av8UawmfI"
+    "qew/j8rOE8P8B6PRfk4YJpsg+1RyrjLkW7DXROr4dQtKZbhzMdyN3hqBuZPh1p1iWNByTYWmZdG3n/7O/hT8KGbFOery2XNuKIBfhylzsffYL0CVP7Vv9ULi"
+    "32kJlRlHCo0EHmUiS8Cdgk05GoxjNcbRvbfc9VM6xsKnOafByWPif4MffL0gp5h0FOQ2MSMHKvYj/p4Xv358TbXUbyFmnX/DQPRsAj/P//j2rOqdqYvqKjYO"
+    "/BpFdSMj1REE0d4Mrpcfzs6bjK3j5uyEf07gxfL453FxXxL7Nabbvsaq3Bc/Qxl1KVMxf3jUMgVKpqBDph1TI9Rt0iEOcaeHKnfSbFdp4g0VXqx5dEBibJ23"
+    "YH8aXd8ORAejegX58LEs0iplqS87XUDarIq+fnO2RfN0RUqySFSFJRnzJg6z6Z6qftfToxMInl2Kp1GAgZKhrNR0B7YUVX6ze9ZqOgIxYyWy5ACsxFwQBsNF"
+    "roKaOv29CmEaQtHPU0PReLa3aIkSjcxwNhpZksV7mSetCLnVtyrd1ONruMKR084dqQ1XcVng1wQ7CC3Y7gfCBoK5yaoTdaZQZ4Q6jC3UyTMmZAg3TMXCyBey"
+    "MS/X8+oPjawn55RaU5mu4qDArxl/auFPn23Va8ONOJEHfrnKJ2+ucqDMX0DmL4vMI93Hs2xZVKgB+kbd99BOWbbCyrAYcgIa5cn4p1pylclBOoRQ9gP5EkAI"
+    "KwoMop1yrIvb2+MZ0B3XlhoSdwskxJ/i6KBJOckEHZe5nu0nU09xPboOe6DsRCDETpl1WqJ0NztRBqdg/eykVVEO9HpcLx8Xktyrk/nzNLiSWaDKhddqy2X3"
+    "7BSRC5R9CKjUx8W55T3HO+2Wbz/Qocl4Vh8ChnRi4DdDH9YBFjRgdY5MIqm/6ZM28MOJatddy+OUPI5jltwSZyejsLiilneMAx7XENBeE5nYNT6d01ujn647"
+    "ntdaatU3lC0rEFOs7+7L76T6JmlKkTYdUzxl8wLP/WRdLqarG3YyaXQrXivwXsbkquljivwLyzHp3a4zqroBKKor1UZNpXACmt2c6tVAbmk5VWuBRSrYvf7u"
+    "8vKXw477qkxqwCY1sdy6fkn2JeTPpSXhHZQnLCe4BpOyn1Ce77Flgw83P8fwr7okCTZeDBOYIOQvGn29RAb7wHrFhfbo53h64lrF1dPjZPhoATOPUG5KMb6d"
+    "3K3Havpda/nH+/Cy97wd+N7nmbfzD/AN+pV/JKpyAr5euihPGpmD92E1Y6bz3HDPNxwKaZd/0pm944p9G67YI7UzcEKv8A+Z5WsZn7wnlQzEZT6vqYFElVUk"
+    "NPwjy6LGYRLkfeLkjVpR7Es/+Aj34IuKyT5hTFYGmDKC5h5jG58yk0iNaoSxXpofnVqHdR1sPMmYfn6iajTga7o5MFbdEna47+lH5Ag7OFtUUoUzuk08nlTi"
+    "EbJU40ezXRigZQpmJjBDC2b6bDA5doJT93U6+XaEOUGoyJmRG3dUji/iR6eZpxcEtaaJiWoCegpDCKkhbU6FSUTqMuF/aUK1ViFXq5AvM5gDmGXWImS7HMw9"
+    "bk/d70lUAUeCBRwx5mstnPm2CQrUVXGBkwffolZsdmh7/gVsFyhhCaMSu9U8W6ckqEPDSA0exuqqggz4mla3Yf0Zda9yKgL+6vz0Vxs4HgzfXA7HD7L4S/gp"
+    "fnRE2Fowg9wBAIYKbMhgrWvbq7aKwF5+PIdaSigdrQG21ilSHx3xR1tXsVfFFH30r3O2qL6I8yfsKT54hYEmNer/+utPrw67EMUKUcyIIgtR1BfR6c+vz+tE"
+    "FH7XSH+TfvCpKP7mqoYWL3O1oY3sc30TlYnMHCUD09y6KL2yl35yjRRAf6dzp4wj1FzQUjsLseu91E9z8CSuoUqWi6ovoPxg1uQdOsH+RODjf2S9Aw7WybtD"
+    "SzjeHhu6MnVYcQH+bOYs9bl9ahBfGCJp8aNplEEROKhn/FrzD3csq7JvUCDR6iwFaS9o2H5FbCvvTw8u/SneRNixVsrSYHED+UDmyezzds77hNe7JO0HQ0qU"
+    "9KeTld/SX0+xGcwa6TWfHCN1oHrCNUGrCoaE5osEeWz5bWFvnYiLVNKz14xNSTzERn89p4oazTnUKPhJVDlCQnNEAF1qoQt7jmwrCab89B3yLOvAnoxT2Ljd"
+    "TZjKsNDYDoBpXZKwty7dgPgIzq9vB8YVXpEzzOuq6XMlkXFQkV7Vt1vZIZq4AUitI9orRY2f5zlfa2CJuqOV674OSJkhmpsBI0atSxy6IeevVWWXXo+/1VDP"
+    "1aHGNVBld3LO4zjLgvfKN5d7POeMmHEKkalrQWT2Zc5wY41R1GwU/j34P3IekLmyfeI3IlemiIZngBSW1Q+36sxqRD2Ow65UdU2MhoiN+4NB+j8gToXKq89v"
+    "/iUx+qRQTRrhhdNRunzzwZt/IdsTMlf4nynf7U65LEU12O4Uw+MHb4vhf1/PF8XnyR/NON5FWRl60ddgNvEBrzwt//j1zb+OP5y19HEoIb9DM0dwQM2IdkoF"
+    "vLP1RiSJIuRKnLzR0KGlCXeWZo+uDgBVDbLHr6XaP7YQJo3ESW98Mv9ZJVHJdQI3ZkIk8j52guqQWdF8VpYI2Up5I+JYoY+bvQoafbrz+n7fhgVfMNZsXBg8"
+    "ZxlXwKnVcI1OBr0Y2d6LsVM7Q9nOewffM6eN7ehwqGjgeFa4/BZJVI9XfIrwT4HzZXMtj4a4Holam6TR/6DXJt95bbY1Qfzy3E0QKIrSLxnpl6wKzJVYQbt+"
+    "8eWIbblo1Smg3+lUhX2xRidl2jzljcYBnLQFOWw8MFzlvaV1ACQqXWz6mqWzdJMRaffdtL1aISCMuOGyNy66OhzQGYEiBUo87snJLeNgxOM/RLxBnR4oQ6jk"
+    "CbnTw9I/RrS+mzwt57FVJtVU7U9h0SGOMo1UNTxSTfBanOSZt6c2brFTGNBx1zgVWx5ZSaIOgZS1pJphECixBNrdWG5vx6nJg4JWGWxuEOFXFy4o4hERZdsV"
+    "VWEsrrlFvl5U3Ud8ZQKo1heoHsz9zPfZT84lkPQ1G855OpX579HVikBTBTpl0NaehaMfApqKi7oBKwc+zxhwbgEOngnwarGYFQbUeq2EAVSZTirFhZmIlrYK"
+    "wz0DDVWfRePWiLucVdHt6huWbGEDEVGbiWNY/sNserUcL01vLx9VxhG+bvajaQGiHT33nk1pL7G1abMv7YgTAke0XZhXxXZW/u7ObjUUJ1CiBfT+poJtLdqO"
+    "lvGv1bKGUkZKYrY1uSnw7rbmx7etoSyxkgtLJYIsTaxwPnyGAI3pr2B8SeCOq/agssdoNpnfVcP/mm1CCNApsA4LbCFUMJXt/gHUj2m0Q0ESJVTCQqXm0cr/"
+    "DKGo2264UKkSKpVjZcX90ejPEGpwxx2KkSmRMhHJOnxR8GeI9IhqfS1zI6QH73CYgLkSMBelbgq4u8H1OXzCz6XSlbBY8EXG9+aISxI9eK6bln+jbiwvOXIV"
+    "r7x3DWVxU075qPyN/+0dggfKUAcj2dnMEnxXQ02WDBvCJo0CHdD0oOV9ulaItBlg0YVY2V+YCAfjl9I8NRHHOyL2HRbc0PIS/z9S3RZV+0dZL6PsExUIN9oU"
+    "II7qLD5CSZSNxVJgPICmLYp2TXVi0WXfLtCx0Qfqa3f8eHX4dXL25F/KYXj+Oz2Osgv1ZmszKc7PQVJEJKNbz4CPbubJ4s1eQr2AypgH1HMK1evW+qUt69eZ"
+    "amLCRiJF1V58vdQUCyGgPgqXQTnS8ntrNcZHvgQVJJyw6ymvQvQXfF2gYmFKf1enj4HfTquBjDlEOQi6aAxqb40zcmArISOLxXI34AZNDq2FUjbXl/ba92d/"
+    "m2s+R2Bu/ZhzyeK1NdPHRNFdTsgp1le/E9M+rRJ/bcmlbFSQNbpllVjx7ibqL9IyiwIqexVwq+bISq3G4TNkSyDP80CnbDWhur9jSoVzL61EXVYrrTLZjZ/q"
+    "ECxU9ij09sgK0ePd06q1Vtt5OWF+oz6cWnD37atFOZTFCoNGX60WKd7DtzCba63U3Xdvr0UpQyVxyLuYWvmLeK9sKycAaE7WbDb2TfZlggJvHiQhwabgdBGd"
+    "7LghVsd1a4wfKmscEidDnJjXK9k/MGQVCJ4QDAdoMce+GQXfcQxrYijDUEWLoWv0AmsBsl0fTn98izOKomxXmHSI1aimbZGKWqRopio0ApdtMb4BA8uFuOdi"
+    "fFAvYaSHYXwzU03BE1QkcMCKCc+yxKyN/61Vi03zniibFWbsy2bWQXPBtn1qHW34XfuFIbXGouq2WrTTYC1gVBNMxLom9qr1vDnex3aDQ2XXwlwWxHpVc+GO"
+    "B7dHL/FmUzvHAEZr+3frOwb5I2UKI2rSTEJLh7po/2T1n9LNU0mq1G0UNZp+taTJc7/9PFfnLwJXAUgUNzp/tRDP/oDV2gBMsQKFEOzRHFMZy7bHhzxSxiNy"
+    "je5gLUn23JJ8355hFEcZkIh7+c1nNpd/l5OmCrnocMnTUNVPjJF5USZE6gduQxaVZ8QROFSNZgVyye55xrILui7Mc/ZBI3ql9WGoCsgBE2utbUmeIZxpts6P"
+    "2VgTYSbcDpqOBS++HNogcoqyt7zH57FS1vGo0RqqJYh+tMeotqPst7KUcKyilDhoNqNrEfbJq6G7Zb5E/YA2dBRMBSZx2LFNu8clRo+5LD9rXx1oSukBJ3Zb"
+    "upS3t6OjLMqCxlGHXLtb0D+3Jx3lUgZWpoWonnQtZLrjAf2f2ZiOy6EsNs4PIQVqeVDJTvGejFaFsaqoQslAM9CePes04BrWdmFuqzLJOM+DcgVWDJT3TtxJ"
+    "9hUKjMUVF01vP5VvstagtV6QM8xOffl78DRIib81yqqpbJSBjokuIDILBfKeTyvwXELP+RB0KXeP1SJdPeEaRLJng2iQ5zFdz9YQ2pWs8Ec8kfwBfzH9kfoP"
+    "IJSlcigfK9me/EtaTkjuwxmAc9Lo07daAC4+XpQtAEHPFgCZHLFjvX9Q1fuHsa/3j/vV+8P83GoDU2jvjCPVHEIbyFMyOsr9l4z++au3t5Rsl7XaZli2QwF3"
+    "nir1CzMsaDGctRjtPtqrt+fdC7KcYHYf4NHcH/7etrFLryg6wxHD0z9swEopAusCAc4swNGPAeyhwm+ZLeZ30pxNxepc4wO9EvPFA06iFPUKM82sF5xUaUxg"
+    "ZUDBGtlJESz+zoJJFz/8AqjzXPKY2hev3xz6X82BqUhdGx3sX1KknQjz0vJbLHmVHgViBpI3tuR1e8sL3zJkJ3WLHu+q7zX04hT+UXToHqvMIM7iiKFB15Q5"
+    "sTOdfQVu31j8DTLRS0lJkRHIM122yOLblqQ87Xa6hB84ufQO7snl5/OTjz9jVmU5vYLPtmRX4SByO8B+Nx4PRPbUll3kbvBaDBiLRSv2J0+FA9kzFVMCdwSt"
+    "Q2StQ/YD1uEvPBQOl0cFr0hYgUuVWEuVD1oqFIAWYedpb92z3hCtikhxUghedMusMtVGX+R4eQn41mv++o38iqJy89UYt46b6/UCyFzXf9v0uWrryzN2qzLL"
+    "rQqCTpG7B9xzzesfcMawEpjI4dZzGuM25VClpEqiVJbnEIJaHVBkHIWi/EJ7S4Uv85tG7qI7f6/6//KMHabM3Nnwz/Uer8BlxGG99BReLYt4koVVzgAfCX4i"
+    "rTPH9NYuK/crY/crs9yvjv6oXhvdawy3sDxUI+Xq7ogUXdSoBCtNhDBgAdsei1X3Xp6xO5Zb7lhHp1SnoFdTPHj95JxjUeDVYlnOi15syEzd3fDNTRIZS6sq"
+    "xytjxyu3nJDA2Re1WkJyDbtPc9k7JECmMoSxnt7D1MI15WjVeGB7yiSCVl4UcImQAKklQLKDpilpCaR8baKX2lNltB4a5eNgbyTO77V8nKAtl1UNYOwEWb7w"
+    "zVGVzRByXfPNOdynIRF38H/ILgIpG3kDnZcRQDmAfLziarhHrOrDZKCMLpbxEfDkO2e9Us6f1PEpVKlO/qMox4YW8NOTjhOomizha9hA4M+yXKAgG7RM5izN"
+    "K6zSfwV6Dr7rraxE5RGBRT0kZ6Z11XqkMFVTJXzN4lhuStDipgyQBv6Dl4YtNT0pXfMPFb0FwPO8IFeCyQXeSUSAJ6Psa/vw7vwCWBoOOCnPr40bkYHl+KiG"
+    "TPia1yI31qKjeQzEwcfpK7TMqlL1xS+/vAJd6MXafolL9jmUkMqJ5teTKrnLv/qm6jWpf5z8tSWicnTyiEQMLEeno91suIjbT4McA2/3KxG1ON7qgYOHpQtl"
+    "urq5GPVvsxZBuUF5zItguUFhuM2IXKDR+/dXPFbnxM73AqmwOrdXtFYv23kxuYM1wl/lXfky9iNPGaU/nSBfBCUuJC/54vTi8DmDvly5Tbnj5bLcpjD6k5fr"
+    "H/A7v9NSdS2PcrbyhJYntJytcEdn60f2pOeqfxa+ZmEs/yp0P1qYejN6JVSHLMrVyjOWxXK1wl1cLXxyQ0/L+xqVI3uFGuwGXhsfOxdaeVt5TuAiy9sK0338"
+    "QHiXQX+HX4qwGpwyHNOt3mA8qtpl8WvGZ7k5Hb19W01Ayep0C7Q7VKUtlIFSFjybYckj1NhIUrrlwQ4ABgosOzGR5cR09Ox1rieWCaiwGxWGNzK+W3dAHA4Y"
+    "Q4UXMixQZx1bt6yjHa8T7wZ77AbaRmnsh3eXH1U1JpcZ5tlx4L+xWSJxjdWYG+N0WqSNlLTsc8SWz9HRqXf+ZsttNCiqoFJUOfxTrjOHY77kDZyM4RHz03S5"
+    "QqaEc3icxLVCvrNL6bYG3ufz95A9vlpOMVRs8SZApFiJx95EbHkTUYs3cQaf4qUjH/bi8tP58cc35W1oy7WQoYK8P0h4T80ATNUol6mwoDoFlS15bFnyKOqx"
+    "E1VGqs8qdigqCZap3+ShfPdDliQovptRbRfkBD3LXhXRbtL8oViJEjHhKNayxlG882GrGqj/a001tegOX/py1P/CclRfVqJP5gQq07BniJoK0Whg6mtBC7il"
+    "qtXayVSJmbKY5p1qyYM8n4xGLg6lhW/BcvR3H9TrODhx2ExmiZMpcTIWx7I2UfInivP23dt+wuRKGDbtiWXaoz0TKThNuwx6/CW6eirZG8fcXgnpVeObuKvR"
+    "atWIR4Gy/TiLB3fDNE9tKY4tz3xcJVii4QyN1MKvgH/+1sKkTHwQMCZTy+5o4tFhI1N5Cz1vUmDyjjqx4KJ6GmHfmlDlYN69PsMkjDiB/SRRxj/gLENiZRni"
+    "duPf84D4BJmxztwvy9m3liN/h8UrkKafFPWiQJxOD2TP0H/C9gYeh4K/B60BEgip7H/A9j+1dFVHG+QwgUGlUirPC+77g/8oG+vEhFASvkoolvzHXcIoax+w"
+    "tU+tc9jR5jhMmIkpi2oS3EMW5Q4E7A6kljsQRz+6imGjHgWY0+GEWto2UAY/EINv+f5xW43wNttRESv6PfC1hfpCCUCMX5djvhxrG6+y3IFYbisq7ehD7ERM"
+    "99dz9V9MsPQMFNYYZ0ZWZaAv1hfnPx1CEIsVovjAyFV2WBsB2TvUgnT4jpok7l1umHXAlFkPxKybByzZM9vYMmsa6rELfjnb4Ij2B8vT+f7ChaT4SvmaGudg"
+    "FOcv0Gr2dYrMAzdCrkqVidPVETntLz+df/AZalq/d+fwZnuwQr6nmbXzyi8I2C/ILb8gTr9nelmKgYU/QPGr7bpEhqShciBCTh7kljsXZ99T0s2Lu2mfy7uM"
+    "CQpOL6mEIX5Y6TxJ6h1EtiRW7kko7olp1Hd0T9T7lrlTJAWbPSlQmfg/lIKUV9bCr5ySMCT8ZjrKjfbzWUvnD3vzqViPClOoW8+bCFCltayap3ZE6zaDCmJI"
+    "YD1QYkNe7Pw7HicH/d/CKNLZDV1fsaBiT2Eb0f31U9n7acoOHRcq7wYbs3HlrIDT7e3dyHlWSUcpj3nCJVs81ppZNULlsoQxI7T8LxfuHBJDWh2NH67triCV"
+    "L4Lt4VB0ZFaQuh1rM6om25aMlqe5L+uOZ+P5pCLjMwvq41GovA9s/0bY5truUfhKTUoyZo06XMr0VUu9I2uDlRS64fpbC678kDBl5JaOdm73nCmALeel3fhh"
+    "lqhpMfqc0P2CZ3LobXnaJC5Cgou2rGXbZih3I6SEf2gG3kbT7kZOi7Jy70Nl4os+yVboEr3DccIH70/PKzp8YkekOkTpA/n0uvbQUeMnKIunniH1GiqXIySX"
+    "IzBrOjo6gAcUZw7MSfv3OS7KZG3RsrORciiiEcthHtbneI3492S5OF4tkL0I3hqhl5zURvONwnfP1gpXFt5FGs9aH+FBAuUsROwsmG8rLt/5ka0+omdppyEH"
+    "NdNv6sV6fKnlU85EFPJuWc5QsuPzBu3UW1hocMVR98H8qWoQkEQqm8F+0fbUFSkLHokFt9JdSbDrU9y7c4nHsflsCc3LdJ+akHsgVZY8ouQD9G9ZSMM9FrZ3"
+    "1ms9X6IVomcIuFElO3Ox12YoPyByLKIVMibRjxDxYVx8If5X/WS6i1TKTYioRiCILe8miX+EVFh6syQlsI9Iyn+IUhbJvDVuP8+HelkpLyRKzCtiQ9Fxconb"
+    "48vHFQyG5BfcTMZ3EAzcSTVg6+tKpByJKGPZrBxNsmurS6WOBVmBzF+UwXvq6nDCn30JXYO+g4c6gbGohS7ffFVl0ICicF2leltL30E+5SJE7CI4y0VI0t2e"
+    "XirHuzyfb7GkRk9OUgf0LR7QWk/IeyyBwpkflePx4gyH0dUmQD7bc26sXI2YHz9sHZttrXbqfQiqn1Gt2tcgEUa13p0nfgXfgSJV4gVehbH0NFNeQGpkcZ3A"
+    "Q5k94J+rN3Esssb7QC5XvVsEW8mnra51rFyWOOBTYmVZk3aXZVsZWEvCgAgyjOf93QrorA1X3krM3oqzvJV01EO0lhKz/lULD3zrsTyWatgK/NV4xjFZ0v8G"
+    "0SZvv0I/47Dqswl+OEwQfoT1MqfS4cooJwnpHLApyDoAafDcqwQN4ktp6Z8gHQ+08MPQxEfM06xwkNKLy/OPh1W5wAER5lP8Sz8M7cXY0wVfE905vP7+2+eK"
+    "jqm2D37B0cHbQ15yXRiuyvkX8Dq8uHuSiroTUNISDKkDd3IJB45eBdBl3hyFiwun/LdYMjHmIoY72hUpCkH0b4ldZka53Y8f31fd6meeVgz4Ej8CZguncsJi"
+    "dsISywlLo31zWorFFvZ58cCRhmZnkzRhlaj2OpDr4+m3lwFmOXajrPk3z7LyxmL2xlLLG0vj50nZeYNey4hJupJ7xiFA8HnL1vZxwKpcrphdrtRyuVI3pFbf"
+    "diZp/ut7ms+9GfCDMX0PCY7icB8HMlZOVsxOVmo5WWmy7y5wf9Fy8cfTvqFirJylOGctaGJOny/ZW+bF2wedKoROuS9uxDkwKyGZbnVfBinpshdHxhuT/YH5"
+    "xmxQqnJDoSz+xnPe8Y+/Y9F2o9FWytMbNbVlYkz4Wyy+EyNB75Tr4gJeESvbkubPbbn2XJRxc0V4mUgflkrweZZIuUCOXaDMcoGy0XdPE7JBoEehWmKQxWY2"
+    "yKqL27oAylFx4Ki4kd37mO39HkMlQ7pc6PxrUun4svae+Qb891XdyZ74hktxVjiHgX7D/WSMnU5gpM34xCkfwnEOKLfik2y/AhQSri4R5/EvJCn/M8OkGYWj"
+    "o4OAXsCj0DkLs/InHPsTueVPZNGz7EkNtuotGIO/+3h89XQM//HLTFL5+Zv8PMUy0Yha84Ap78GR9xCOzAMWf2dhTlVn4y+MfHehlGvhUhbKci0y932FmpM1"
+    "nhdNYfCSvJnfPFK4+I64r3y6UQS0hFIehuP3oJFlrbPkuwpFVQOXJ5WLJzsioUbrNloSKf/DUbIGGvUsidIfd5Hg2hsi2NsI+4tdVkz5pA6mIWqiHJmEHZnA"
+    "MttZtmOshMlFzKpAnvARmRHL7RGemGY9Acg5faX6TZuUyRq7cjkSdjkCK87L8u0tAc8G/v1pP+zKF0hCxm75AvloV+x62AG2t6JbhOB8iI5/LxXys0UhPLXS"
+    "7Du++R388zkWahdqFOZNRcL5vmR44WlNZKxgltxkVj6/WlIrryGhGtXQrKfvYPzbLjj5aRiLg0f0OJYs9LZGrETZ+0RyBpYSy8Md6xsJVS196k08bowuhfl0"
+    "ATWDvhmZSRFKJknFr/l4/1RQiTyxzt/Rl5ryYcHM41jSU7Z+cLuz5v7A0Icf4SN4hDdPqvIqEscrY3kVrWSG32tlSoulV4XChYOPVB8ACc+PVt4lUa5Fwq6F"
+    "WUuU7968omS6+KkLKfjvKOoarxdEORenJmDlNiTsNphPp7nbugWN0otmKv839I/Ljo1P579t6SlqyPRVfp0UcMrU3NKFeAEFGe9OD1VlDb4N3TMpP/+IJb3y"
+    "LxIub41MVZkMkH7PZioafbMBvihHF/lWSvkU9d5QHt8Xn356d6j6AIgfa/bkK5CwJObdKfI7QyQs5E60ZiXr3ifA7JernM2g1015MQl7MbHlxeTpft0+ZAjh"
+    "7XZ1TIlBnFG1nk3KSq/HYrK+AXb3ZcUHMn6WJ6RUuS4puy6x5brkLa7Lc8XSA50EsrOaaYvi7PZUU6q8nJS9nNjycvJ8h7qJ8tkT9uQevEx+K0EKbk+AHIVY"
+    "+SlZmJPaK2mZWbmlqmxwYim5T1xbWDN3XBtWo6p8LDOTKocoZYcoNm55MBrtXnuEO0U4L6d45oiY0Vemlj2sFjbltqTstlh0sMFo72QHclDRKbEWvNhIpaIw"
+    "x75UajOvqkVQ/g2RuIIIzhJhl5qWltamkjm4fg7g2QjPfVFR1WKvU8s3YzhQZ/vFhin8nCNJ7eAVQmphmKYH4V/jx6m7Cv7l9cdfZNre6cezHnzF78PLkq/Y"
+    "9eQr5jR+KH+xK2+xq3iLR4HnLU568hbHiouBkv1R1kj2vw8r3uIdiNI99xowHhzblAdtvFexYmKIidsTQkoL2q7zfdhuggEVp+NJD708rkoIJz6/wRO1sAvq"
+    "FquqyzCHPc8nNSfTILdxip8KHgCCIMuiLLHkaU+2zeTA9FpxFObmaQ6H4JosPzxa3wk5GrEhNwqom8vvFAGVk+HliYl391l0/HJCVccF3u75zbfpDeqCnv3Z"
+    "fccPWduhOKVcSOJFjdIvEW+PuXPcF6IeQJmBneYHzKhAiv6mHIOKMyHGj2aDGqBUFFEuEsShhTj5Hoh5OBXcFhxciqqURjXSrJ2jskCfx7LPxlXlrc4F1GT1"
+    "lNB+0EhFrVW2+dSPu7UkijDKxXJGc2tJdp+ktFEf/awKojEHwClKJ+dYoNRUelmvsXVthQgXiwXXpjAaNKmXOIGOf5RqTUqwwlTNo2R4S/wcOWtLFOuSY4rL"
+    "kXmt9hkZSzK8Oj/9tSEDbg8eMt8MCb4AMPDKQD6RQMtoMFUAakW15JjKspFyZwmC0b4S4JK/hxjAkGJOFPzlm2Zzc6yFV+bS5TzjKbBWPgj3xX368+vzepWf"
+    "X3gyNP5J6loN2WkkmjylDf+qKizAm1/tWIMCrbZLiTKnkIZmcc1tivYVF4pAJN57u+YOzV4HrcdS2JIpwwtJapbM8smCeO+NFPfgRCLNCyhknK3pHFYB7QkW"
+    "AQKxwKOc0BenJ+8O9SLsLqmywZTSxgnFlqBuL2V3Sfw1vvhagOOTvt+9nmiV/U2Yizq0zG8bQ2zf04YVCVhoCwUJl/6OCWhaaBucsoQJM0g3aDgEXN0Qvrsl"
+    "1TLlVqgjsrrDx2NejB+npKOOygrhR1ZvR/LezicEKFznXDuB/1wOI6WDUw1NhvbPLy1CKusIiWV2oc0Ds/u4QQitMBIAE3+MjczeCNLEed0PIr8E7vz8ixlK"
+    "15Erq5gkYtcjC/nuZpETfxLu8xhjnFTni6pMPUzvftQFp3ODzVAgURYxYWqEBtEkgw97W8TNZAsdAj4mhIdexsKKdcrTbPjspgzP6LrG7alOEEPFvQnTPUeW"
+    "jg2DPSamruec6/TEPxSFsd87mxlHpzY+Q4jGD6oMd/1EKXOfMCu0qTvDcMie+MaOOmLYivYatxqqVFnldCTn3Aoawz1msk9WfMgli9Vqh9mNhZxqq37XyJXV"
+    "TXksRGwCj4esJ6f+D+Y8b5BWU6XoSV3Kt0gSv/6dR6VzlY3Cvwf/h89MQ0M2LmuqjGrKRjU2D0Y/o1pJMX8ydEjtPjJstVuw9iKQZ5LZOPQNMTC9dvnm/XEI"
+    "Nb6XKqkW1IeAld8COuJyt8RZoAd+jUIo2n+CxBlxgZSJM4jS8VOKRuIM7L53BiD9GYEzUPrZAOzy+PI3My9VgZaZ4t83/3ReHXAA7CcjEWBnAjYoQyvILQkc"
+    "yODdUX819mpPoSkPkjFYy8tNMgC7WHBlSj0Ro8JexJYrbKmNLR+MTTIpG5wHkJTm4Rb06ASd3vhEBscHDP+4oRgAmx8XQ9hyE5vBBtqJjUwdz/wkIEV5y9Ga"
+    "Mfkz30D+V/INcWweJu3wit6OpzN8doL5BvdwyNF9g3QMNABfT0omcrvLGQVSJxcUnSlQMHixa+w1UFP5UM74xALaigS841hvQI2CCiow89iXbDhUyXHRS7SA"
+    "wyUHVBiGygQYyP2X0xCPqmQpvwh44gEDsVOIW9SC60B83NWQtJEmRSyc+aQhQz0ynwgxVRBtRWBky7YuKmdm/Z2jg2t8dq4+277oo2zni17dJcxMHtMUcJge"
+    "hcSS//bE1SrhXcEKAwXLvuNGFmHrksgMzmbSGnet2kPpFNx8M0Bc6vwH9vkP6qepwlRqOKHH0FXNpGaq1hY94qYsHtLJp/KXskdFhQWokCg1KM4Wq65yoPJ5"
+    "XRB1LQL7WgTJDkoULY0StJSCh1hQcQT2qJWzrrnw9t05sEgcKxpimpuDD4zNLYA2kvK2YBvMMrRO7FbT9P1SyOelLa07Th9Oz7Y5TvAtf4bjlCt7mjbv2ofT"
+    "lthgqwqgXd4Y2A7PxOUg0y5WesSlzGIWmLgMauLmRuMUZ+4rgSnMdNPhgfkFnkouoVw/HHpaLFYOWDgxF9Z9sDJ4fSinChZevQJtonUKbWSijYev4uZQ64PL"
+    "p6IaYn1AY8JmMyHMAH91zlNc4OEGhfnl4+XpB59om1WF0pvwlTOaOQu+VbWx9RDAU9J4WePg3JiXfY3tW0VVrDKh6h3o3Ae3UM21kwewFQcvZEl4CbxI+FdK"
+    "HuXAZqktz3BHRdfjljLV5ejCSylrE280Upcwy2284fBgwFePdoL1nu+wJY5G6n7m5v0MNiY7bQIe30BxO5/d5mFljcHD/eqtrmVR4kRmsWPnMjpdZPv88Dxd"
+    "gnIrr6W8JJCowCoX8tamY2BkK3DCUr2bdtP4j9QVzyNb4Hwf57cdW9Fs9cXDCOl/XIKbjYV7URwa6NUNz+0bHve5ER0bBp9LuBdXfOhwwNgabOU1cbFdYxUU"
+    "1ZGWkci8VnmqvqGkhYfbtr67L7+TZrl2j+pCUdXlz+3LHw+/TGrAypKnc854M4AOQK5Si9Y19yNQNz63b/zzGIyiZjB8NPq4Xj4ipS3cDFXZSuayKEvVq+l9"
+    "C7lo3pK2GBJwz3LlnuUN98wrMjfEPfOkqh9RIZWPYL6tUwjh6sRvnqqUqd7uluPHe3E+qV7N+2mbTHAgQOUOYT+HKUC81RIyGRhVUD6Qs/vgqQQK/zBAEQCt"
+    "J6zv9RfKld5WJXQQHZCSaxS6ncDwzsnnh/H1L5efYRIXuH4ZuZXao6TvOaDvOQgckDZA3noxHR/u6lxmlXMZjeCXPG6Us8FnLQqKtGvVbEkWl/y29DWkn6FA"
+    "ZlSWT5ycn78/Dhz57GQBa2vKEojFomX1ARxL+Bslirg2BZWo1OKOy4IWNHLNxDLiCBSmQDBFJqZwOyZfQl2AxwtVwcX4K7lfRQGHtmxV8X/WKEKFAsqdAtAI"
+    "VaFfDUU0AIUSHTLFwFhNvbWgP2+nNCwP1AW44uNbGgutIcN1AQUHlCE31pJFCmwkS5abYN12sKXKqtcfEWZuYTooHsboty++4Gzbgoz315bOH4QUK3gxw6uG"
+    "9dXgpdvh+XK9+wVCBRaZZdH6wU59sJMPduYH5wOON+pdJJx5B7vKB/xqQkf7K0QhXEoIVDXQMDT/DeLkxTdrxxKFDN434b8tSxL0OOSiyESJ8m5g7FEObAaF"
+    "t1hiqg4zEdDZcEedZ7S9WFa8nq/KzoE0ZNe+dU1ThTyVi2GeNZow0PNisDtb+u9Wfoc+MFMfnvGHZ+ayhT2WjbOEcNxRrfOrC2zghCz0lGjVYN28vYW7aAHK"
+    "FaBc9tE8YWHU62hDUhoMk3ewIO2FbEfjlfePCZmBI1JKMwo6cbj+OND8XUIvzQ1mqs/wv+BpPEGW4LeDD8CTKH7wa1xAuBevSrBUi0hr+K3tAkRKv0YhX82K"
+    "QkgD3vSyulQWZwbQo8KhNrR384Wi3uYHOf9KDv4i7O+Lk9fvKx+wMeIO8Sn1Gol6jcwjHwVDsPIc9RIvcD7xCNz9ASuFC/SadBpCe3Gj/gr3J1jQTzyQx+ub"
+    "+nlsqopIqd/IyW3NLBhu0LpdXv58evAaqCznq5MZXFtiE/uK8eXiALp5rdOm1G2U0A6mmennuHAfJK9RlZ6N/0AkgYVDKU/gmqST5AITR4+NKaixGK8Z+NBe"
+    "icInR+YSKNUJVJB8JkzVSUXCKivQpjhJePg4InumHuUpliNVCdeig9MZUSjdGeWdiNLeiPYBFCtvOB7xec1Nny8Z9dsdMa7kO+Ezqt8h8PvBh8BRwdUlpu/Q"
+    "aJRKB6ZCRmNqnXS0ox+McOBDjdMSK/Ucs/vbEhjko/4ahA9rOcuaSuX/oyyBpND4+gvlEOpd/U3FEiuFHItCTqylMUqO29Etsca7U6HFSq8C7R2vihWaBMFo"
+    "qCHAs3tJSYAundZycJWijcXPTS3rb5Qyb1VvGBnDHBh/WNqVbKyUbJwICkvdB9FwFFJ1V93lHniUso1T2S3LChp1wfZ1xj064dPKW3VAewWu0R/4VIFQtu2U"
+    "0sLQPkZrlMUWpmTApUZ7jCcXl4NjxwwImEdlPAmZCwi/pSrTWimliWPWxKPAvE99VI0992Gum2SM7LWC45QedpSVyPLYXKSs1yKVVJJWlAGpOHCtLZ/aKQXs"
+    "Ajk/5nnOB53nApq1/eTlztHP+LlKDzvRw4Ghh4NeCRqjVwe9T2q1r5KJXI/O5Dfb4ClFjC1WFHbkJrxwL3gSkXH2FI/5VmRKVTvOOUSj0EQW9T5DZfqPgMEH"
+    "dny+UsnUmARnOEmszw92uVLF/RoLX4FDbv248O+hnY+gBERpaJfIomQmqHDPoAsQAzp+iEDD2gFKqWnHPnEUBCaoaEdQFFkNhaU0tcsEVmzCivcI+mi9mBQR"
+    "4EF6rZq4ZmBSehpblghTamJy+wai/VElSl0nnESOQlNH0YjDfU4VTvg7AN+cGHmIZBYzy+Asfu049YnS40kg+CITX7r3ASOEwLA9DKHS8kkoCE1lEY72UqMw"
+    "B3XCL5TgEiyuaKIlpLmW06t6LLIBUOn5JBKApp4P9zNDzGs1GJ5S9oko+8hU9uF+Zkjyg1A8cyMmkhgjiIqBfkMHRmUQEicYnYkxeg6M37BCdzBIpYsT0cWx"
+    "qYsp8VkVw2+/J8sJNjtL03aB5pvGZXVgUQo4EQUcmwp4lwwhEipcoymHt9V5pyVPlNJN8i5LPiz7V7PZtbkz7VhSpWpTUbXOVLVxvJ87KL66DBjBAdz1N9xt"
+    "/leqlG4qSteZSrdvLoXfnK4xFa1LEfi1XzQvtsMbnnyq9Gsq+tVZW7hjvoCe7SE47I79UqVEU1GizlKiA7MHtGuffYa4r9VOlc5MRWcmls4cmDOoo0Fni3La"
+    "3c5WqpRjKsoxsZRjED0HmJ3ciFTpxlR0Y2rpxqDJEdd+hPzDszXDUZ0n4306VdoxzdpT/GGvwNDjkayGn7f0it58X1yevYKpEvfjpdaTjdRYqrRkmnfiGfDk"
+    "4ItL8OkBSytpMuSHn6BcX8qM2uBkSlFmoiithD/AifvDQT4r2p/LRkPDxscr7ZeJ9ssi8+Nd/49/tZj/Dk+zFZt668crfZeFnZuR9P944PH6AwvB8b/w6Peo"
+    "Sdx+/fX1+fZNUQowEwWY5SasAXUA5SyZy+4TmimFl8Wdi5L1/3T0qq7WwI9/jK+dk6tGVmsDhFJ0WMjbASLvD+JkujyFOr3WD1VhfyZhf55ZHxoMMH8/wZMT"
+    "Fn39HUr/Wj9Z6cyMdWY8CsxPDoet+fT1bLGGt2coicPn6Y0Wow0kSl9mmSCJTSQD9JOguJhA8uymoxAlU9oxy+XTU/PT48Gf7skoXi0WX9oA5Eof5qwP48DU"
+    "h4EbDOAMfNjWD1aaMA/kg01NGCSDPxiKENp3PFdKMA/lk82rFqTDzt41dOstx62fq7RcHsnnmlouHHDbLqfLaesnKs2Wy7OUVUwU9orO/SdirSpWNakSbIwD"
+    "1uQZ+PpVKvVrxaWUXd6p7MIBt/+CK2G4yPBNPQxpAlCKL2fFB88tFoBowKnnT36HhIorcLVvuK/rkv5wQqWj8OrcCklpxFw0YmRqxGjAfSCSV6gXYhDlnOeB"
+    "0JSKzEVFRqaKjNLBVxUYdZd4cHZaM6U9c9Gekak9qcihl+f9EVYMWxLIs/y4HM+LWyTkLR2ajz993OrQuFGlVeFrBhabWjXKh111WZpB6+RGgYIjujY2dW08"
+    "GryB/5w80SQXcMPn160IQoVAdG5s3vg4GIzgdHG9JkKNTgSRQiDaNza1bxwORoAWFrIQX4rWT4/Vp3NQHTtTE8fDvYxzqHiFsQDTK6zkbEXgFIJOneuGWB+u"
+    "GhEPm+wAa0FRxjA348uq1QF1o0SBEj3sTD3sBrqBEhNeesLbR5zpjdHzb5DFmqwU0vNx+5qlCp7o5MTUyS4aBk/+vtiA12HO3ShTcCS0j004ydZEA/jmUBGM"
+    "jBNfJpNHquYWKNVotkfkPtIzCqGRyTdwYb/818kMWRSKzcSaG+UKqmjmxNTM9MTRSzO/gsk+0HcO/TpUbA5V8mVvEff6UuuIbwRuW8RAqeaAa7nC0F7EgXt6"
+    "B4OHysqu1o9XqjgIOvdwa7WdPD5Xm2hsRKAUbyCKNzWvPTFr9dqI9RwroCGuoVGkjZpP34TUeFFoLoPSxtjHTrtgw8r6ZIGvfVcClI3dA0W/f3mzVkSp4kCc"
+    "4tA0BJTg71wRTy2FRSy66arK33FSESlp+OeAq4BHYgOZ21yFpZuZPBcojR1w7hNSAxbQbDQoJUAl3BfA0jFtT0i4QKnmQFRzZqrmIYV+Hxfr63vwkG+JXwrV"
+    "jJ8fxVe4FY3SxMAe0G69BiXqz+DbxlvSQ0DQpj66K6EaDEmSVMps28crTRqIJrVqT8NgSNRIpg8JtObCIIV5shMpSj3DA9t8cmrAUs1YTpqxnFXxGAZDXMrX"
+    "wnz8GkiPeIpTzc3WHL/4uUq3haFgMHfGDXdrxXNh4nrvYEopftHhZ6qWKyctV85quQp7FfI1QL2FBMPBaxzG2HpvVU+Vk54qZ8b8vUr2mp6mzAy5gB7aVq9J"
+    "NVe5kKv7QzMqC4borZ+mOFv0aVvkpfqnXJiI+JbaCocoinMwJYu5zJr2gyE6Lq3qhXIhO47OdDLCITrDJ14oDqRzOb2WBlBN0LAl++JUr5QLMwFnhfNhOKDU"
+    "9Bec80deWInKML6qLcqFuXy2dTbCaMDCbHxiU+RIOX0Rx+PwX+tjh2gruA14E7dpcNWC5SJRlZGlKsMhakoCrLOSTrL145WWlIYqZzVUgVEbDXN4lQ0zoq1W"
+    "PEpBStOUs5qmgM1utFPq/ycISfE2bEv9O9UN5Xw3VGwcxqjXUyk8E6+puVJoFHpRKPQgRiB0SqVG7Aq62JlIe2TgvNdK7fbe8SyqzjLPsEPFVhCXzsH4LZFo"
+    "A8451A1VCA2nVTVUucj3rwYm0qwPUnCo4XLDP3EhfelXz6a3k7JpJhvVSoYsWEohS3+VcyasPgq5dPvLlapwTeZ3cCFg5YK4WrBOaEodR5mYy9yEFjz/3hIb"
+    "yXjWb2+V8o5EeTvzvgx5tCuXDjy+VddCqS4sh11YeLRa9rB/5TbMrn74hlxH21v/nWq8ctJ4FcahCSDus1PUjV0XX/Isuv+6C5BS7bGodqsCLRoNseSqnqpe"
+    "fdLihqumKydNVy4xD3Afm85z4gdjUKo89m/4mYXBDVgJqqcAbt0VpzmahTi1lrAmIKWxY9cJKHg2QJR3WRPnELiHbciUho6TTmThsyF7xFeV2QRHFBVARuDp"
+    "XpgliGHfLLYBVzo8Fh2emfc/GT2/okR+0yXU1kwqVcmkSfBvMDmu+W9dt1Yp/FgUvlW/GvXq38QKyE0rpKyjp2TrQqQUO7Z5ESJTjwyJ2EoCCe48ixwZabvn"
+    "rOmaqU4v58Rhzw2HPe7lmlV1f5zyF3cVmDigY/7y/aH0EdQaQGhze9ZMOtUR5py4+Hlkwg2fDa6vV0yG1Ss61TrmnFiNPLHADquplL+t+jL2WE9lUpyYFKvF"
+    "Oe71YNkBcec1VPZGusgSq4ssHjXI4bvQ0Xza2ezvTL6pquKh5LUDirI03FAGUIzYwPFV2fKiQOzYcuDe+XEPeqwSTiWf1+Z5b0yFQCDKyGBDGWmUzAIVjraD"
+    "YhNT0kw0qqkxSNAfrcyEtI0lVgTieroCpMv4H06qFzFAs5x8w90SMMT3C++vGolS9NIpllidYm4guUSTRYU5koHWgCkU0XucY6IQb1wPt1Y1jzlpHkus5jHH"
+    "BBADAnKf7Rdww4oWVPeYk+6xxOoeA1hu4NswP1oTMd1u0JS6l8axxGocA2iDymiZSYv4mBVT2kBsSrsnHSW+gG1ANevPcJYWt7etH6r0tbSBJdabmhsNyTHB"
+    "3vyB9B1PxzyutnRvpOScfDi4/F2ujeoAc9IBllgdYIBsQOHJmyU6e/61gtiJJfXVukJKSyeua1vS/lrpRPEt3tAowhbXOVHqOBF17My71MfBg325n15NVxyn"
+    "itUqCVuLxe3qm7AHLw5e0qPsy9ZlUco6ESoGZ25Pn1fGkkjg4NfLV00CcAos8dS0D5dFEEpnS3NZYjnnrtdDo7en/D79ivqCsGyCWPsm1J3033+7Xc9m//23"
+    "LmuqOs1ckrdnPlyvJ0hvTydzpDmldy0wJWeLK6x4kxx+lVaGOeynZ4fGSqmWM5eOukCF/U80vErzGPj3JgekU91jLg26PjQasBLNI/wv8XcwyY5PxBTUzvH5"
+    "rSyXWT/eUDa3xrDnAX9dz+YatFLJ0mWWWF1mbtBb6dvJ/GHxe2uxkGoqc9JUllhNZW7Q46iUuMIZnc2mSBYIf3jA8k1AM1l2vsGovjInfWWJ1VfmBj2MGoB+"
+    "WxIFA3gfbUOZEYHSx9hYFkCB9KY+zul/PXL/fIBKHohjIBmefEWOqVIb+gMjbIoRp6yxCAJjjpKEBIfVL25QP9yAg1nRwzdYvplG9+DF5O93fz86eHfy6cwP"
+    "Wsch60c8lf3QPI/5qCpEx687OQEHMDUKx1YLVeHGXYaPjhUMPhCpM0kLwvg5Gp/BbAEd2gNMfyFWRx4Ru735GcA5BZQjrDSxmmuDeI8mxP35/QBdopCKnQ/M"
+    "Su0wGv7ujHgXMhaCnvmIWRpLpGHqk/Bhdrw858oNyUs3xO68COPh8IrJeInuMnYgUBr98nGxAqVwv+oGloZVCyd93VHjE6ZDypOhMBeyg2fT5XLR+kCcQlWV"
+    "t6T0NZwv0DlWM1Tcy3uu8wkR+wQoFtBPD4805t2YCkAfHCgQgYCILRB9ejJ8dlUNPa+Rg7fmhKm0k8nB8Wr+999QiP/+m50aRmbts8vPp1BNh11Wn0/mmFWE"
+    "vm8Z2RJegD+kGLbPptfLBWrkA/8jB+WP7MayTZ+wjWabo/Ti8418aJNvO4gq2l/6Gg/gSNHq/fbh9Kfjk08V37bkSyx5PrWoQ67pxTU9X1BqiSiBf51/Ays1"
+    "uamlNl6c/3oCScYJDlQqj8vDeIZ2zJ8YxJkqzDDMNNGkiDXINV0zBHSdv3g1/lISUMkE2ZvJio3kalxU1fcG1kxhxZx7DrPyYhNsvNv6wjhGHml2PZ7LoE8C"
+    "wY8EPNxFLfzaL7x3EDqw5wo7ev+jNMrts+F2XWi0PDAVjQZbcWaUZniALJoDYxNbWVhDXwu20MSWPB82qDqXzHI1TENm/kw6DkFZiENfC1j7EKS7glWkcidl"
+    "YfQbRF9wHf22W1WW69DXeKtGLQua7YqxYt1EJSeF/wcYdy2xOpnnvuGEMtLCi4Pqd5+dnF92QI8U9EguWWZiz3fFDnMaQY2Bf4ST6dhlpoQZIvOR/rXkZZCA"
+    "Hm7lYinOVJWyNrDHCjtVhUPqPrCw10PsDuy/LzCs7rt2Tn2+69j2ehHIkKWjiZI0aKQY34J3MEbrxhedVg9CKDB2q6qFyECpzBRW99AO5ybMcCeY7BdIrx16"
+    "mnc4IUgekWXYG31DPYFjIFXGKULjBMtpb2e0j17iagW+SOUFggwCEEdOV+T0EXJUW5yOlxik+f5pCKAsFpQFdQgQ7y9AB3QYaLJ48L1dQLB4t6B/IYG2C6FM"
+    "F1QM4anO7OPinlcIb7lIBKRDnC3G2K/C9oNoi3Cs5/2D7hLexB8r8wYlRx23Mnle/FcTGBU9RS+i3I0OlMquUV1SDgOITQch6GHX3tIb7TkH72VXGIEnBwzc"
+    "9gX5yTQ4l9+i8PhXTS3lT3VAVlYuDsXftVe2r5mTldpyaLswKfMVR4LJdA+Cnc2XBrmDUoiVleIyp5FiLtYQw9GuEMmBJd9692ujjBkXP40UQW4N5s7WDD/0"
+    "yb9Fqzm1fYxDrMxYLNFWYF6YMNzTERx2kZXRImJqvMjmCQx3tlriJ1cakiJua/2Mp34DsjJTWMwECZJRYJ/IeL8TCbkdmsSy5RIri8OM1SOVAavhcXvhofJN"
+    "2uIbyGN0QXLKiLiRQLKXaGcrAmljKnkfA9XQ5Av6eeAo36wx7YloO8Ap2+ECAWea6HDnmAgCHgrYJzAocdYjqHTKOBC3NV4De8GybcF68fhEUTgNr2VXEp8r"
+    "CKgElhNAmdYKyA1Iyja4SCCZyY4w3waJ0037AlKWAAqQMPmSmO5hNNov1CIHqsLqnzFuYCs7DJVTFgCLkkgtmBYgCnYOFKrO46W809FqXvuyKfgJ9Fh8bSxO"
+    "NpbBwvwIe4kzaztCcafMBBQxtXt/0c5WgrNy/CJBysTHrpTA5gtzTWNkyPoCj9iD4lQyICsL4tIuyLsZEMb7y+0tzXjaIAig6dH0xn4/nfXKyThlP1zWBTj+"
+    "roA3t6ADs7IxLu/C7PY7F62wp3OkQEbcVGQh6cXtq50oU5R0xTPRzpZo+vA4gRjmHzDz7pKehejgfnolf8DxBuM1DFpQK94FWJknqLTqAJw+xxWU93+dqF1c"
+    "3a4LLrCRZ64OtMpwJV25uyjbDy2MD4xCXOrF0veMwBvMEivob7CcQU5OB1JlzxKJdez0QpTv7mnyWETuZsHY4fHRt79d+/nsN0jrDRFngbqtmK46D4OyeUnM"
+    "2QTTLYhHf5pN+Rksf4cEyiwmrkuCP88qntGndsigrGKSdMkQ/mkyvK9GCzYESGEATvnYi1+LL2f6JnFvI0m38uRmcYUlTGP8p13sIQLKFLhMwJn+eBwPAgdQ"
+    "blipAeUaRHuUEKEZvJDB4XGkRfkiUE4z4ZoTCCfWV/UqCQN5rpDnjNwOqmM3CDn0kCCVNxwNohmcF9O7uX7w4RYezPSTPFD61w6yjMXoawFp6r24rwWkIUY3"
+    "X3H6+42Onsd3YywLOsD6iMVDxxMfQgkULMngBabliPvaOS5/8dE+H0Qi/F9O7/zIZVqv88s3YPtobX87e+cf2tsY3BFgqMBKeFYxd9bAZsPA4rs6bDSmEH1v"
+    "GEJiM4JHkAxwOxE+AooUOAnU7Pg/zgeBUw6iPJDi4sGpoyRKVcb1BDPDkV+MzB+S0F5PjjDCO8J3KH+QsZoH9gTM3bJbmlhJE4s0zpLGjQbdKfEscbPXc//u"
+    "r/zMXdVXGffR1wLYtA4uGAR4fLXmqfeTP2BE+xQXEavaoOaQSoBYJVAmZtkFL1HwEoFnhvGur/Gqym1YedZ5oGikcpUEpK7RabHqgqgMADaN4CN1ZlmnRgFy"
+    "N0SqIYNMHwUKk+o5GlMjX4HKhN6sF8RjPuM51l0QlaZ3XtObNsr11fRL7C94wMrtKnGFJR1cu9QOJVH6PBF9HppGx/XV5/f4BING8Seq34Fig5VfqnEHEKXB"
+    "E9HgtkPt+mpwVUpATwX34+Ieb+zjWuqRumsJEIjS1Ilo6tA0Ky4bBmryhxDAXRPlBqWKOnCoM52IUxOaFiOJh+Fgi7Atp4gfq85sImc2NO1C4oZBMFPn3BIi"
+    "blStOvlXn0Djrp5ffnn1ph11qjYw9Rto6v9k4AZuvqWLX608ccotsPolnxzNIHVLwjd7j/Gyzmq/YcFSZcFSsWChaRDS0TAJ3pxeYKTL+BBWxzIqq5SKVQpN"
+    "tZ/2tUpcIHNw+gSddhCmXIIBossINmgB3eA3jTk4BiZlilIxRaEZhaR9TRG9S0illH6z40pycPyqYwfVmbBq+ANdEFWglEqgFJp6Po37myIkz6LhSgfw1Q2S"
+    "u/hT1oFEKZBUFEhkqvl04O0d+6mfmIIAq/fY+XaIH68USSqKJDIVfZoM2TeYOoUTjrdnxeBzM2X1MrF6kanX04HG5n4C5wMp3ds/PUsqFztLxMWOTG2e9o2f"
+    "sReKLYnSRxzKw+EwcypY+/sOWg/g5Pzx+cO7Xy4/58d/SN1vcBHosl//bQf4bQf53//YrdYXf2tZ6htmB/9YzzZKfafyUc0SXyQo9BeevgbHzsHw2lKXvzv9"
+    "cHmc/8uoMCvRcwAu4a5/8Ps3VpivhKa84IKS+fFbqCM5gN9Ycks9TB6u8N/VTHT0K4DZCf4a3Wq4mLAkSwq0ZMg2eav139/W7IwipUo8LKEHvoaKEFKLt9kO"
+    "1hCxF0p5FVEz3D3zbPXtVFeDcYFoaX68kh8trO4YBJ8rQXLaJ/X6qAVpjnMqxaDlP4Mi/8nSynCNQS1zEgYKF1+AvwmJmUMot3jAvo/NXZNXe2pIQ/n+N24J"
+    "GhxU5MC+fvDif1/+85A0Pf6p9i//xH+BBvkpdUjgm/6qYw8jtYdRKkc0M0Q3Gl2ae+iH+10TrYpfhSvWclBgNMZc3biggb3LJzX4D1BieQdYrVuqJ1r534gF"
+    "yfwVOsGwCHNcj7Hu4cHvqf7xauK7VjQfdN1FQUkzJXVGUidJbEnt+p1cq+aCG2apslYozYBF2TPAcRpfSoGo9tHuW0OA6nRGfDrzwNIiBr1nCdY4Y2X/bNmi"
+    "MZ7zs5LxzVJni00lwHFXEFXrmCoi6OduXqpiTTWYnds6rqbsj0yRULPJFUS6DWm8idoBqqIe76X4n1rAO+boIdtpVK0NFXDBRqYjY20McsmtazMB+7CAcwqR"
+    "NB2qEvZiiY4DHcJyQahxFhQQ6GLOCuDVhogJk4TikpWzU7y6bWtiR2FiJVjMm+5MweLhggntICQubqayKdRCxYlCCHuZ1wnO5wwlp2prngusGxJ57kt1EYG/"
+    "BKo+Cq7ULuBCFpRgwLhxiR+BBBUvxzKgCP5vMePXN2joRz+12S6Igju1CE4WIbQWIRm0CNO64a+tCQr0MBmzbYGIRyZL3quJ37DlqzWxGnGSDA1ml52MlRsQ"
+    "J3JILR1r0F9CPhEuD3yodIl6zq+Li0to9zyg1mnfOXV6CX/NjymE6T8KGvJ7Ry+ZBBV0a6mvgExfEpioT78tWBPjSZ1j0SLzZM2J7AoLjLrkUzYkZhuSZOZZ"
+    "zXa4hNJrWmrO2jhS9lgk2zXzC3FLtbW3NYrcK1BOSAHiPwddIxS27e/xz+I1sCJCUwp/efnmNbe5thxZZVniTI6sZVnCfPd7Wzuj4sbjOfAM3uQIHfCIFviS"
+    "x6KOH/AuP46XvrKEDy/7INBnOr3lgVb0twXwm5GFEp59dV09xeqhJb0yVbE3VakhfRTaDm+rA6u9oVITU0nybT2lXdSd2bof2OYAOmVGXCS7ZuKun+DXH07O"
+    "3tQ9HizoeoTaY4px+R6yAsXLRkM3RItQw1h5zQqYowgbtLrvUiROGQUnRqHKwmqYeT+3pfRMaFmBDUJWFPUenLT1eEZHDPPwpGBMR1WKO8CjhZfG48Xtsf+W"
+    "F6cLmM5J5cNfivJxjF0MfTUlyjHOk1MGwHkDYAkcj/oJ/EAkF1Rxh09kMvj5CDvWb2BOw+qe3mwYInhyuANzqIlHKcvYZAJOKhrHuoI5BqWzIJcbO27pX7es"
+    "iCWvuj9O7k9V46flzdsCkTbdAc8RE6+/KlfVwFDm1+lrDoZiS5u7nr4xNSFxvwMunzzqnC5+Ozj/57vj0oGa1Gc5e19jKv1KTf1mOl+iJSbSoy4Tzy2GHBRO"
+    "XfpELn1iha+ufulPqpnY4gkR9ZY3HpX9LU3t3aTm10Iz3hWwM/Lqn9tXPVFXPYllF6yQ1PW86mVAskQFVEhDbemctQvUFpYk6m4mfDfTkXU3k/rd/AAnMCqX"
+    "Zl34+g9Y1RKNnFN549vmXyXKv0rYv0oD69YkwZaNtMyPsZ/o4K/YI6hCVh/9FJO7Wq+EBVg5TIkE3YkV0SVub7+WwpCxRCsl01DTO5IcMZyNSe21fYOaCBEr"
+    "JZX4bIllLJO0TUlRVs6vJtke9O6gzQhvvuTf/OVQn1xSAdHXvNGhpZqSvOFesLr4Kmpi7G8G0oSAGjyif265NhO6B+AxPdVWDCJcnIy9JOOAPenAIDnHeaCi"
+    "3+RXcxVc189y2ETdmo/Cp1N4j2HM1BLL9aN/riGaSvhy42FeL1Oolink4xVaYVM66l4m0A/IY8H9IhSJcG0ADTqeMgUHfV89bYC3hqeGrZ58hg7/TS1Bx4oj"
+    "FWYFg/rrJxSUrCr9r35p7fG9PeOTKmWfirIPLb88Dfa+cjAyBo0dbRFcLOYcRdZBypWgB7ggjdDiT6FkEM1M2KBNH1q+0/vrkhzt+E5kNx1jegxsz2yB5VO3"
+    "4LFx4K96z/RqKeuTivUxA+/UDfVDygUDJXD58eCnd+eXx3K00AOokkBPvjMYixUWcx4/eweaekZ2gZ7egPboTliosGRFZ5Do7Ry/wefYpHoaJJ9BuoUZBPSl"
+    "ZP4SYYu7nUrlnFofOwOVKuOTSo4/sbRhukPwW08rFgtOlk2gHc/6kRcfLg8lGDkgPmsyWlRIQBEJncMxF1Waxq5hDX2uQdLUFfHCVLJ2/Fkdhi5V0XDK0XAa"
+    "WbcuGz2DZSYXlzI16L6IGcFbRN+i9roLsTJuqRi3xDIxWdA4+RuHE1yaOxTg/qHyctixOZYeO/Zsyq3Gu0C5bAB5xcxF563nLlNuejaSc2cllbJ6qP2TvPBA"
+    "nAylX6sy/0Eqt/QGyxlhJNANxzNj7+Ow9sacAFGS+fj3xcVFcViemvKX3S+Qx8oLWUwgBUF8QL4SFX6q/KHyQ+mHOvYpU65AFoj4lveZRU0bNxbJKcMjt0uM"
+    "Ehi6pYJoHbrxUpzW7Qsnq1Uc1b+n32WXPvErqjaBVA5VIXIjCG4IZ2S+GvMOcUGUA5CJAxBZ6juL/yKLU/71nosDjd/bV0e5Apm4ApHlfWd17/tcLOx2xdRB"
+    "xrHkGYz1R9aS1ZaFqBRtl6vQeTuU/c4kURRZRinbkji33JvKgvtde1luMfktckQMtlWEo8LGTMJGM7DNdnjNQt/bO0R42sixYC76jgXU6JQ1z8Sap1Yome2Q"
+    "viU/tqQmwO96wDDgrpwQJTWR9DhogMuVys9Z5afOApfH/XICVMdeZSSFvZFMO6W7mKQSIzNI3pWJZWYpXCLLnrWEuVrCXJYwMjQzFLP2Q1mdt63DWSC/8r+8"
+    "Zvlf/lnSP1IybnLFhYXuphxYUX4zPN8Z/wz58Ot7Xhi8t5J+YiQFPl5KZp6ZO/1s4k1TJ2JhJpQeUAlSS3oqV0mCnJMEWZZZ6xj8T1zHagAsVc9jl8LdeC7P"
+    "OsfUfowKcLUsp2s9QOEOfEfx4KkGa2mW+upFo0rJRyNW8qn1MByMeqgZO8474gBF3m6FsLy+nEclK+L0gZua8FTM5HFcXKpvFcv5+pF6nngm61KIkdtfiaNR"
+    "rKQUPT8yNEIQjL6rlP6RztxDqs4opmWRLP55NvkDNQ4VTHXJlyn55DUtjS35ttgxrlmtv6JVyeICLgI+C9BbYi2IhFF+kowpm2j06QRSrbv1GH1fOfbAUn/D"
+    "s8XKX47TAPEDJp1xZDTKlaiS+k8TS9QtB7ZmcaTSkarspZAGyy5LTmL9AuqLzYyim6LOIIqFeCcPY/BhPr+fztd/fEZy2bIQz+lCPP62A/o2LJ2Ldi3Ec1s5"
+    "N8cz4bitleEB31/JOkxfQ/VikOeVLjj53+//dRxGVX+FxHSbyLmuA/JxX/AZdTXlVF1Dt9bPT6mzilp77Lykrce6kAL2hEjj6UXwpv6MC5FwbdIrx92kVIqD"
+    "MT/hGQw4xiFD6Z1aCScrEVkr0ciUb6yF5rqvi9x8qAGJb/BIeVZsrHpFn2cL0kQhTQRpYiJ1XXvGJchEa4EW5+35WxWgAzra09mTp/NW7JwlUF/7pCnjW/Pj"
+    "CDdV0FOBnlvQw9E+0DeBbjT6lX55+b1YxF5MpTJ8qGCZEixjwbLQFGz7nlCypi5T7eT4FIl/GzIl6ESbK7RYtQ1juipXXqONtm/DFTrKfJKPpTYCsCHlO9hD"
+    "q6ggjdm9vfRfy3JlJgDXfdlYHd8c/w75FtjNan6sx9bgbNIgAgWCyH4CxdaqQDSGY7esQ1kwUHmBeDa/4DT5mQ9nDq7W+ChmoQkVmlDQRCYa1wON16fy8aAF"
+    "IdlJBYdPDQeUSKktQJECRIXt0GxjAgoGLQ+0LC4KMv6MbMFjo6X6DTV3zfXXiGKFKO5E1GeJ1GQ+2S//Tnn1eFvaeaLMR4VRX7WNR6YGjTmzD3uwrgtsOGj5"
+    "1nSM8P0DUiTXE35iK64nWI6xan/7QhSJQoR2I8TnQBNRn+Wr7LovXCweERCMO4BAvuxhFBJtmNR3cahrtzGEBn9sAQkcnvKqDT8Rd5QkJJYsqZIlFVksQxKN"
+    "tmswzJeVCfKvxe3q8cYbjsr4te5zppBkjCQITSR9VrWGBbMiRHrUH02u0OSCxlloel3aGpr5bXEM+zEr+sMJlJ4PRgInM+EMXhzoIoT7eizhWX9ISusH2Jqa"
+    "oQmyIIWDV+iuKHBK19MANErrByEtUBoYaJoZoS7PoRwg24pCA1BaPoh4h6pmwBqAvju0ydLzhPFrFcrrHEXr7IO20BdxKjsQxGIqAwtzT8vEeYjaUIbB0xcq"
+    "dErxB45XNIpMdG4AuqGzI9rQKSMQiBGIEgtdONoFXVk/X233Ljus1Hsg6j3KTZRuyLUQZo3W29lo2I2Zb9cDEe0ehxaQaNTLK1vcrK8njXYgGXLDBGYqnl1U"
+    "VXxwFjExCOWTxPpA3bQHi2tK6HfBV+YgEHMQOxP+lnVExMXjzfHjbH2HNdF+Db2b3aVjQmUFQhqLAE3P5o2IBym5JfhoWBIzYD9Dpf3DgBYEpu+YUPocLE9g"
+    "XM//Am38/eLGcsFCpe5DVvejqgRef7wbtBKUyXrqpfBDpfBDUfjOVPhuywrwhw6JuEKluENy4GH1zc9OBol/4gmH3hE5El6e04lvnH0zB4rRxZyn9528O31z"
+    "2G+dlBoPuUseiJxMrL3UOPjEkBiFdEqVtsCE8Ywq4/RrMk+trXnD90gL5xtQ4HniSb+Y1ClWXlzCsBoyXFB6Bu3BmMuQCseyho4L055Uvb3UPPErNWbdMLtu"
+    "L4uyH6HYj8S0H2mfLaRXyc60YNXbUKvQZA260kPtrGxZPAqVKQnFlCTmPqaDTMmtTDzuCBWar8+IQNkTnrwzykbm8mWj3dD428iVTB1QIqWVI/HN08yCkveB"
+    "8v3aBw72bh9ACZXij1jxQ52SKe2gY1AczzsDNA1BKf/IZ3gs2xOMBkGYTa8g/P4mrAlbUSj9H4n+zywd3C/PXaLgF3JwaCZbYkSNRdkDGjMDWPKRiWXQijxe"
+    "F9fHUKoz6YdCafrIyb5YdzIIh62Izz2Lk8yeMNDeoJ7i+uDbYxkpwOoM/JViE6qt1yKliKNEUJv7OMxFxmlSxXW/hVOqlRrkEYKlQYJoNBhCMTt+/HJdBEE/"
+    "KEqvRuynByPLTw+yUb/8Ow7w7LsVysuOcvlw82Jn25P/VVpNRohqE9govy3LxkqzSGVToE49P6TUVN3UC8zHyC+LdaSF1ekAqWNfpMTFh/w7i2LLG1o8ipVJ"
+    "iUecWwksJRvkPV9BSGj6rGPfWdrrPMRK1/JEFSBpsJBwNr0VSaEexzfyGtTOgJVr0LB1XDbh+gsOv+h6+niPcTF3y+PaUh0rQDkOX+L/R3Z9t5RoV1WyxbaD"
+    "AFuPx0XgKhqQLRumjAEPeQFU1skNg85roz57y1KdyTvIST3V8nqBhbQvzk5eQ5nsX3e5lL2K2V4F4chcri06Fz/9ZgxR47zKm3EfII2ORg4t75xfioejZ1Ke"
+    "y4wc5FJb3mLW/cXby8uT83eHjfqTLfIoyxc7kccKzLe+UbTL88/JEmouFsUwYMq4xYkAS0xg2xWJNMnDMwOWklaUPlR+AjVUkzuIqSp1h6IYPDpFjdqtBbYy"
+    "iHEq18myyWG0fT1PhYXkGvvODh7XkAeiopuWhWzk+WJlEGMxiFFoQnF9oVSbejUbz7+UGb6iI5MXK9sYs21MY3NJ4r7pduzZma6Exw19JrVLVM/qq8Q4dVvP"
+    "zXydjlGi7n10yo65kSxeZoLu41vZrSr4sLhJCwP3pCgW11PScVRdRW7AcowUtRSeczsd/fv4Fl9OgxG0vs3XKw6NriYy7Gs9F6oRFQa2iKtiI8exURCbxrJX"
+    "Vur5xC1FFUl3kU05Ai4U2WJTtu2aRHGQnkMe9I7+1LBkZwvka4WpwSdnh1wFTvpZNMtpy3V16roiz22QJUFqKrxuF5IXwZcr6ycZmacHRtBwl5y6pdRcj4rL"
+    "SpKEeb/iJx4dUvWsS3FkAV0CULgDlYD9tFiiLmIiFzExL2KvqP1h/FhnyaBj1+zHpAkNsF13NPrPKxPcQGzKt6o829Cre5VwgUlsusNRr8c9VUinyACEcYey"
+    "in7EY3sRcxtSdUsSuSVpbCLtV3wiDfWK1OB6jFTGTaoovtdYOA4UOx1mJFGOaiKOamB5KtvetY86N/KI8XsvUy90gZUzoLgg0brmdsmx+mfqOx4jgd03cEfv"
+    "ceQi8o4WfntUmHVYthqiYSc+BrLzUI5adek290c5nok4ntnIFN/tL37JK1SloOs1TZDlYf17w/Hi9CsuFvgmbfCVn5k42T1Du4X9XrnxJQqqTAjK5WqMiU0k"
+    "GIT/rrCcBOkzPoBLJ+Rir5FtCy7NKyBFrtjawH2e0y7KtFqjhr/KsRsaM1EeapKISLkpkvsrikSOELlC7EFZIipvNuHMeWJVMIX9HrLRcxT6kurxs6wv9wlj"
+    "miiIJeEVJaKn2QLOLtAK3PBQe0A9kgeP2qMqukpo+sruAh73LNxDUC8FTsbMxgKac6q7mzefERNlrhPxrq3SwZDfPsFl7n4CGauGGOxJ9hwM0vpZI5EkbjnU"
+    "NR3wlDlPJCFlZZrDfs/ns/EVFOqhA2dnLOX8YbWS1Eo8lJpC1hmfaYtOcuyYH4wu/deCOrNQ90on0nheTZ4hA3PorNQaK7lSEmLD9QQblm7Xs5lxHVJlzVMp"
+    "HArN6xC53vAUJH8/buxD+RVIxh6kqRPsSuowDroWOgruOZbiX/D7xn9MH9YP3TetYyOUN5CyN6BG/2pJ+8Zs258sOZPZJL6qnigXNKIDvvnd5eUvhwcvMKLA"
+    "sAflPByygGrh8KFCChQ7FkN5Hmkki5Gai/EDtj3f2PZd91h5FCl7FKFVeBb2q0R4drGe8TQr5yPlJFc6siXtV/Za2ZPvcLKPDvTJPhKumdr4IvLyhUKHVFeH"
+    "7MpLSRPZZdPxSoZH9ti3LfagYXvbOIubzZ41SmLySLiip0Mg5ZOkqQhkul29qjJqlXR87Mhjkg/2CWK0w17UEjHbPgS93IpauQspuwthaLoLab/wmsJ8roL1"
+    "ffJNp0jb6g4OaTrMPTamIaOdbEmV30EMIfCanpl+R69aC5HziAAgul/gYfDy8v3Bx/eXBy8W8ER4KEOOjn7YWkAQ2GspMuXMZCPZctOZybZ6iH/+tcuU75Nx"
+    "hjCMAlOaPhsrxETNOkjfz+RTLuWYtqNa7x/8kVs3ACNzGPk8ITVHcW0k5xypnuTg5WR1/RJrdzVl36aMyuvJxOuJTK+nVw7sz5Tx5mU55aTDMGbKs8nEs4lM"
+    "zyb/q24qpeg6JFROTiZOTmyZ/mD0V93Su+J+fFPN7zRkVO5N5kTGyJTxr7qLC0r4dVTtZsqNycSNiS03pl/NEou2LvjBhEv7sdno6wSK+1XfVwcg5YZk4oZY"
+    "xaFhv8IlBoTrq0Fd38PSQsJO/ouryV+PVxpll0pTfkcmfoez/I5+lU1tMBff5gRT/Xe8YsAz+lNfuMp9yHKB60y4u68qDNf5A8oEwWW4rb6cVV+iB/h14r+l"
+    "9icSSP1NT7Fy5Qrk4go4yxXoVyZliwVJ5Dl6sYC5+pJu6RHVU/H/+23Brz9fPX2GStub2eRz7wOVKz8gFz8gCUxRdt8hCH1Wnx/4GY0Ovf6LnjiVLc/FlieW"
+    "LQ/iPQ4+ru7EANaBS5ncXExukpq4dl+/L4Co2aNkQFG2MRfbmJq20e2+ROCFAt/gEQ6Enc6BG2/5AH7Jkfy1P4z8j/3PoDJ4uRi81DR4bh/de431W1sXURmm"
+    "XAxTahqm5K/oYHwdL1+CUC8xm6BHzhmCKoOXi8FLTYOXuL+woEBvuuoMdHJlMXOxmJlpMdP9FFyPs6WsYS7W0Aymg2yfC3qFFTPbwASKsCEYiQ3LTBuW7WGa"
+    "79erG3QXtsMJFByxQ7lph7bFaqqPRJWdjmWy5y14hpCrcOAXIvkXvqJR9VGhC08MeKGCJ+YnN81P7gbCw0qOb3NJRMDWdYCIFAixNVaBeLiV3sICQZHXcV8o"
+    "sYLCtiYyU7DhXzZG2RKiBIruIRixVUpMzygMht1WoIXDpC88Sr1cz6s/NKwVpcK33ppUYUxlGywl3o+SYmAWaqop1KuXi8aLQOP9zRAiU0Kwho4svoVwK4uF"
+    "yuJ2nGq8+MRc6Bk4cGC9pIe5QqiNvQqO302DzMQQJ1fi5CKOpeW3loyW4lS5H1tl7AdYUToEQukQWZQOYRj1X3969K7ULylf0LwwHsPUvK0S1Csdyg/okEYZ"
+    "kkA4gDLLgetXnsrVsVTozoa+/dmH++X42QcqBV8slrXRQli9saCRxY/MkEPbR5MB6PuxTILYEg+44Ihk5WHkrMGoVJRmWHePfETBlbkSEooojM1F2MO4IyPF"
+    "VhWl6CgCoaOIQtNoudH/UEuh2CuCQIxhZBpD95fNpXfnJANFgREIBUZkUWCEYfJ9WRPoEvryTul6rm7ZAQ9RIJXRLEMuTVWHlMqcCklFFJnmNB3AGFhTXEqV"
+    "P7MWV2ZHiCGi2DQ724IL7D5FFm49Vn2LOS1nzMjh3Cy2CRRlRBCKlYlNK7Mt3mjFpy3NNhdfI1MWgxgkgDvPdvTynivHo+n3wqQUONFKICZTgeduMKa2iEN/"
+    "vtLaxCmBn29p7a2Fzvbn73GOlLINRdkmIxOZ2/2cb10fpQ9D0YcWAUrYjwZLaQqf2VCKouZBDY9dFcFDIAQPkUXwEPbjx+rG2j+aVTQOgdA4RBaNA8ByzwFr"
+    "UHyrWB2CUGKS1IpJomjHNXtZ0eGjq1z3kuPR0D1W2j8U7Z86E697FrxDF1RxUwTCTRFZ3BTwQD96LoB9oSn9L0QSkUUkAdB6UZd6n7i/NlE8EgHxSIxsZkkI"
+    "wEa7Idhd3yp2iUDYJaLMtASu38niToSSS0wRpCOwci4Vu6i6YhyYaKGicFxQdgSYMrl/jEawtPeZBIqRIhBGiig37UUy+r74IZDcBb+yNJFYmtw8G8l3Xv85"
+    "ZHOwj3kQemV7okTYuczTkw4hp5MU2Zx5U0uUbtQsOl0tcEoVIL/iIrISe8FFrWXDK0XX/Cs75VFGK2KjlYamnk2H7EZZHnoQuONqfctNmtFciC5cyl4JW0Y8"
+    "Mu1V9p1POc3zgTUfdEqU9RK6DZO0ANDve8aJLr9sw9DNxR34FAtGEI8En2m88tEAJmfVS3cz5RGF4Kp8K6P9Ht3Y0KKkoLHxMjsSAZrbVpVY0TapC7OY+xlD"
+    "5ahxTMZN5s2ERDkWwicoiNvJsCiKySOIvbWLTchJv4rfBWYKmNoed5n7QGTwn5hCeIqacP5qWQlidVtDpgR/0BgViXCVMYwjWW1LncWjIdcsjGEEHMwpfhlg"
+    "0ySSuNDQe1EJlRaY3k5wJkXXcVDWTvgsYovPAgAO0083E2xm08r2FhDLzK6iHKtBnWc0/vORmGAxe8qdlfgizYl2nIwCdDbwHdYKK3MnBBax2ZMT93p14eEl"
+    "+J8xdNCWrjRufnl8a63DTHuKAyBxeM/44Nv4qRrhQ6fnejz3083GTMlD6TdK5U6X6OtxrGt3TgaKCCMQIozYIsIAAd3g08+lTOjZeSp0XOcFhbkEvrqrdPTT"
+    "kA9eC5lxoOgvAqS/oA4p87z3LDfTYLE+QdpmSV9IG9dyAgut38VqR0Y4Uitv/voL8DBqyMoSIk0G5v/NQCMOezI98Dou1GWA9/ljvKi+j2XjhpZPS52kuIGi"
+    "0giESiOOLLsXR6Nh9Pe0oJwnhdl6cKJfqKeIIw4H4L/0IMFZYh5PBVw9fDIih6qoRSM2j4li1wiEXSOOzDWP3A4a/ZFcvvIgl2dYxvo0D7EGpqyj8GDEFg9G"
+    "GMeDKPuV5fY80pss0hqHMnnCWZHaCxS7/mwM1Fr8hv9xNV7eTVCBMVGEhUHZLhcJMbmpWd12QjVuceW/LXmNhCij3tngb43M2NPvZsSCZG6bsmJOrJgzrZhz"
+    "fxG145TdcmK3zBA+TnbUlJtkOHC5Z5t/PS38qBYe0DdvtLANkdcTyI0xLmEn6YD0GxjS6eKmYzmUlXOJGI7cXI79d7BaCPyXagLfcy0F6JjAVT7iloOgTKZL"
+    "5SCYkqf9SFin9Cim5SX5dxXaum7KZDJVDTKqmpDdLj2FJXkIERhsqtCSrPiIhoHif4DpbXG9mLFtwqDCawuiOvQj6aQA5Zx/6Lz2Q55lrUDSBUgLEs3Ka/Dx"
+    "7jAffFJA/hAZpgE9QH5xfn55dvD65D03d+JsIwggrqZMyYjTV4ra/MUNA6gMuRNDnpiGvFf4PeXsJo9Dq0IZ9k2lnO1RBvRKxQqNSv9jWqwsfapIdwIh3UnM"
+    "14o4G5Ad7oC3nk+h+f7gV3Q5352C9/Er/P+hhUwZ6EQMdGoePWolGJAWtoJ/KeyGG+IHbskJKic+orNO7nuH16aodYJEmCjtGGtbNqD+se08i5CmXWNP8RTP"
+    "cBWbI0Ui8aEhFXRXkkBx7QSeayc0VznvleF+Vrwap7L7SSw4rSyWGw14JAA0YDm+QOZqKkPZMVNFx1c4+NQLoIVKmXbPdWOGpG408PbANs1ujr8tpc5HP0Q2"
+    "Xw2OcOmBe3s6J9Zt1OqKPRKvnoVcWWGhtIkyE3mvYLoib5tCj0k9l2J9urKEwjYDt9j89AFOL1VSMNdyNRuL9R8UiSwxuzbF7J4uGGMey/YXIEX+Egj5S2yS"
+    "v7hwNIgXR/r8P18BwS187GfOsOE4w+p+FDivFOAC7wENBnw2oZRNEsqY2KSMcdGA5cdRAsuJz1VKdR4W7kAoibcKZ8Ji84d1IBQdTCB0MLFJB+PiAZx0fuoc"
+    "pJthTIcMrfFRxza4xdNDK1qlNIUmxJk0IW5bEHIzuVrfHXMCUqYbbozYkNi9baxUoDgvgtQrIStt5Ho51HpWbsmaYxQ3ygDd8uBRTRJOrv0qgUABkfe1onaa"
+    "4BDnMqFZn6RbCaM0g3A+OJPzwaVuYD7dEzqU46bleNCo7zFmNjqG0AWK1iEQWgdnG6BsSKKfa1/KKjQwQDD0lzxN+PIOvkTLhGaJ+vq5mZ9hEr0BP3NjW8dL"
+    "cHw3G8G1AOrSp7kIYF76rN80HIwoXkJuCCoEHyoJ5lCo8BV6DluWUVElBESVkGdRbF6dfoMoWlEUuI7tMJRziRwH9NAQmDAGFkXgOAIkQoXAiwKu+mgODUH5"
+    "iplMiDC7bJJtHo1mEaNwmDksJXTqrUcURUCQ+SxQbALqyQtJlNzjuzGSt1PNijX8Y8t4D/RyaHnJPUR2Ufot+CfoKsRllwfaytUEMECfOabqfc9CW5KzWvpc"
+    "UQcEQh3gTOqAJBjG3QljRPmysoFEMrfnmooZKC6AQLgAnMkFkPQcPUfvA7URw9Xcc0n9rh+Zj10mkktId4XPO9umHwaqrz+Qvn5n9vUnvTypcr+bGdfH8cPn"
+    "sscRCIl9ZCe6kqu2H4A2QwcsOq7TmJU1ktb/1GrYcKN+bVVySWv3gzNK5DHXsvIUF1sHgyoRWpw7UKblizR9LfS+Jo0u7UjfARVtYw9kXSH6KIcjdZDlIKZA"
+    "4Qt41paV8B6NeiSbxdGj0QFYIrflo0P10X5QhMmTPlJL8xGHjpkk+NczctOff2DEc88+EKD9Zh/g4kRqofyoCJOhmnpqvsdC7Tg74s9eOaeOmPNW3aRXT0cD"
+    "bt94czoGJa+m47Ln7htO4qyLXH/wsQDHeVkWQF/LXB9zSiFd3N6ekLyL+7GN3rZjCno9p0YOdHIf0ZAA+tbWiyzLyh4a+lqebU1W92T0fArN04916bT/9/+D"
+    "z4FcC/BCjK9/ufwMUden4CL+fPnx3du//ef/hdhmBRj/k7/ngL7nIEwOXnwc3y8mh9Xr2EcYgzfHF4yDdx4en/a34MSikGJv4Vfh74e/wAMOf4pG8EseUTzU"
+    "V7fjh+nsCf4aPmlR0F9RTdPf/vP/YYOWqpF0KY+kg7Sumgh7fv7+OExI+Y5qu41Xm/HXTRgHMSzfb+MV1EUw/5jvK6IHIj+CQ7MOlEYWcOQKUy6YchNTuB2T"
+    "D+8xuAe3pBh/VdVyrYnQVE3IS3lCHqBQw181imgACiU6eINgo/hyYCHI10lZI8PeVQ3ytOD8jjHxKFUD7lIecIdgnQnWbQdbuVI6b8eYmd9TuPxXiy/o6RXi"
+    "LLa4eqkafpfS8DuCl5nw0u3wfO3CPXEXQMjeVpSSqnl3Kc+7i3M9J01/cD7geOMj2c+LYvUOdlUH4uOv4Gdy6nF18H4Beus3cIOqZjmNLFbISIllYWAer6DH"
+    "Ie9f2oND6KA2FxoHr5t1Pi01Ehtr6hRyx5vpzDUlRd3zYnCGqEw1jc0gJ1WD71IafAcbqofsqA8Peywbx5/I609h1deJKj2bqlddymnBXbQApQpQKvto3rww"
+    "6nW0iQl+7Id4XDHJ+3ilyEmn5sIoRR5lnTgG7IpMoWuBZcFQujvKO2G4/suxEzH+2Gf5cCu/td3DWKn5WNR8at7Del3VNs1ZdXFyRg9WcU76Sp7o6+nlGb7G"
+    "woDi1++rp89mmj4dxUrLx6LlU3Nxo2AI1nrXKVRi3kyWzwNY6X2Or7IwNL2LKOqv93+CBf1ENZql2qtfi6bGipUVoFJcWDflgysYbtC60XCs1xQQnMxAe9BA"
+    "Ngg3cO3y0cg6bUrrU80tqK/IVF8u3AfJa9ToZ+M/EElg4VA6PBYdntk4emwMpqP5mkGg4XU5fHJkLoHS4HEiZ8K8cFTapULJNv1NwsPHYUSkoqCeg/1SNbgt"
+    "lcFtrYjS3oj2AqR0OY1vQyNnukvJqN/u6HIgqEEqd6iqVWqrUkrVELeUh7jBWclNdzwd7eiOIxz4UOO0OKWeqVwUHbjI+vB81F+D8GFFLmWaSE3VKP8hmXkm"
+    "euQ6qeaLdVOxOKWQHSvkZGQp5AbFbDc6KtHrVGhO6VUXyudaB6RBidrHEODZvSTm8y6dZh9cpxStY0WbBJai/f/Ze9emRs4lXfSvEPNlIAJs1b3q7E80uG1m"
+    "mm6mRbd3xJkTDgGC1rKQ2BJqm/n1O2/vW1mlrJu42GvmrA/LaihUme8l7/lkDXK0l3jDOCem5+SwNAvZRAlZKglFKmKLimg4FZsFNiipu9yDHiVsk0TosYRt"
+    "DY+y+TrjHh3zaeWt2qO9AtOIi8yBlK6dUlKYii6BJlWYpGhKB1xq1McUv948igubQ3/yyLu17T0z2ShRkjhhSTwKzXPdR9TY9UYLPdmKvY7KaBpNjpLDiZPD"
+    "5kHKey2Sr8S2nJ1akYYmQwngpJC9sgRwUAw6zwTKwxsmYC/Nllyq5HDKZnIaGToy6BUn2tqZEjVIFaCSML5WWDQt5ClBzMP2cj0ZQpMXPos8cQwXN+6Yd1Km"
+    "RDUN18MzlJiURb3PkMeRchVOLe9XIjkVkRwH1vuD8Jn+Td82+kxNtMt4oh0SFZtERTsSRU7MULKUoE5FUMeZSVb8DP+K1sujx0FAbTpvoUkJ6lQEdTIyaUqe"
+    "6/MNoEoJaqrXQ6oik6r0maeKgC4gcTkA4yJTI9oyHtGG9KUmfdmzDxhRCFOFhlGohHoqQj0xJVY4epbEgm7MKQ/bBe27vPoHlWAAfvnsqmr21wnMlMTPROKn"
+    "psQPnyfxOX89mDwl8TMxvVNTrobPk/gSERRgLVnJhTEf0qBRyf5MzPQ0N2mMXoJGrA6eDiZSKYhMFERmKog+gcNuIh9ker0vZelNqFIamSiNzFQalEDi9vV+"
+    "FxrKPjHRywBya1Tp1NHYQovSFJloiszUFLtEDf04TCi6WbRq90xph0y0Q25qh2ERQabDzRmjSWe1GcIGLUonZKITclMnxM87SM5+Z7MZbbHqINtOmyxT2iET"
+    "7ZCb2qFvfEWNttbjmXm4r6gIrFUzrPtMKYJMFEFuKYIdYwhu+Hi7P5graZ+LtC8saT8wosA17S5q3Ne8yJVwz0W4F5ZwHxhHqFKDViHFudutwlxJ8VykeGFJ"
+    "8SB6CWJ2sndyJcRzFuLZyBLivUIMTTS+REogV1I8j4VSS4oHutqr/bD7/q2aHKidfCPJnys5nifNCYqwl1vr6JGYjKtYekeJ8/3x+bsDgBaZrLRErwX2ciXP"
+    "87SVngEJk49S84qJk70xP7D/8T3U1EoVTiM5SqRTuSM4r0FkkhP3J+fDUvZnXGvr3nq9ktM5y+kssFcj6f/6d8vFPxCP5B4ySHBS1o+Nr1eSOS9aNyPt//ov"
+    "i9mfR4/LI/wvpCwfnnwzKpR4fjm56NyUQonqgkV1ZqUrwkHFFBTnXWBssf2EFko0F0HrouT9304Vo5vZ/PEIc7XTq/q46DoRSiQXYSsRRX8ijmerU5gX3fhS"
+    "JWMLkbFRYL00GKCo30PC7BKBeqD0rPHNSmYWIjOj2HxzOGzNZyfz5QYy5xNADYPk+hbQwhYlSl4WiVCSmZQMkE9CxecphP5uWqp5CiUdC7Z2s3hkvj0e/Pbj"
+    "m5sVqrN3y+XvjQQoeVhkQoApD4NkMAHnYG03vlhJwkIkYWwe+CAd/GIooWjZcSUEi0LeXJhvzoadvWvowVtNGt6rZs5kPHMG3puYUi4ccNvGAEXX+MZAvTGQ"
+    "NybmGwfYAlCRQk1mMFz2DpqQsFaBxl6RZeAaQKhespGuUNHVKuzCAbf/M5cTcaXmT9+bEQsyNUsm41kysDCpKfjCaPjCoIm5FFx3+PeacehxmO/1aibFV+3r"
+    "EyvyRDqmpnQM4+HkraeTFVSx0k5Rpd/4Yfk4B6v0sZuwRBGWSOjf3LhogLTgHTs7pdbAB4e6MqZ/AFQFGOGTxWMjSakiKZV0em6SNECOXMAY5glUhTERTocM"
+    "JS1TpDlb0yYtGyzi3JyZndYsV4RJFjAwdR7V4PXyWC5hxRD5kizySze5ujQEL99fdhqCanpMxtNjcDNN0RwVw0SkLM2wdQqUxA5EYuemxI5Hgzfw36dPECcG"
+    "43AMWdNGCpQED0SC56YEj4PBFJwurzfUJ9BKgZLVQSgUmIc4DgdTgJYJxJl+bxTUgRLUQSTVZfbbh1tnF1BuvYT2CQLCb6RAyeIgbtNVyRCtzbVC4pmQgmAp"
+    "KErsdLr+/bHRcFcDSTIeSAKbUpgXOBloPosvDRfkkVTXwwQAJDHq8Ct2Pj4qSi8mzWumZHLAVm0+Mq3aJBpGnkdPq5PXZgYFSg4HUg0Xm9o+7QzQIO4IwA5B"
+    "4PP36fSBWgmEFMzLMjZXCU2yds2Nvu2RoAan8+XD1IDsA/KUZA5yWTnztFEWvpdkfjffTGHYHbSAUqcDtGj4niCGPcR2B6n+aWx4UBNWMp6wgpSZojkduKd3"
+    "m+l6C4e4/vpQieJw1LqHnTWWUnJQbqKxEaESvCEL3jwwBW+a9t0I6HGF8nvwB28IxKZa6etQJmo5o/oyKGkchkKWKQ/TvE+c/9q1xECx4Lfl/dQlga0VUaI4"
+    "ZJs5D+0dKLpWxCGZb2HS+bgnh40RWFa1/kG3Cs3gU+78dgRUzUjJeEYKEmpaz/loUCiFCvc/T6+ns+ZAjpqNkvFsFHy7KZqHlHdeLgGQFyxkFHUwXxjEDOOP"
+    "T+UKN1KjJHHYFn0dlIo5h8cmHWE1NeEkowknza8eElwqhVnX65UklTbAPDJfP8TbJtUH+4BqcObii8dSinyuBpE1kqXEqHQC5lYnYBgMMSmhT+SREf6uv7GL"
+    "VzGzKyDMmZpGkgXSB5hbfYD1Udn9jEq2XGiFvIEpDRjrFjtT9fsF0u+XW/1+Ya/yzRpRP0NgZu9kihvW+H4lWaWhL7ca+sJehZp1SxPdyUe07ubNVpPq7ONZ"
+    "I0BBYgnYYIjceo+oBedPXZ6Xat7jQSH4cktohkMExQWoEgCfmlNl6vHNd0wkr1surWrEC6QRL7ca8epTZ/sFPsgPpHMJEJwT6YSuTNprDX6oRj2e5gHEpZZV"
+    "G4YDCow/LeDKkBXmqTKUr+rJ48kb+G4rTBtGAxZm641bLCshGokQTS0hGg6RVnAb8CZ2SXDVeMdzMTDYZPI8REyJg1XCoja9XrXRBdJGl1ttdPWhj90Gr9Jh"
+    "hrfVSI8SkNIql1utcvXxjL1TJu/BJcXb0JUyUSMssqCtBw4oGRKUAHccnLnz2Wq1bDsWqvUtYOAOsO4MGRH1SnBDGcKG+oqXV1QBIJiYv0+fdNmL+HGMO8mu"
+    "k0N7wH+CbWr5EKo1jsdRwI7lsUlpj/hfOf0H2kDLyT2+dMFPzMCqQ2tgUYvJrJrnaO4EFZsHJqV5H0oF5bh5QgA2auWjSkmaRZaSuLG0Rgcji6w+6sA7HcZs"
+    "EZowhCsXxGpKUhtpSiDHLrZrrlgQvPzebo0ZaqNUyfBYZHiRmpQOiBX5pQN787F1oZQUl1673ArpRr0ynIIDUH27BFl0538LQar/jsc1ACzrKLQIGqLGVblc"
+    "tWSnwQZXfXaB9NkVVhNF1Kvckud0D6ZByfHEyfHcoiEZsBJUhAIwdI8c46hXL1W6AOsEKdGeRK0EBS9GEA/zro+vqFOmRHkSt1IWvhhlD5hSmU8hyTNdAwyG"
+    "WKnQYLW5+9Y4g7xOuJLs0qlXBKa2TEcvL6esoX9ogDcMNGy7tUoVJE4VmLc261ng2jhgCpVTHcLVokhpgIRN8iKMLIqGuGu1EUUDBtFkapJBxpMMkCJD0se9"
+    "LKOyZJLj/WKrAgYMVESOYVYA97NUp2ri5vYsiVVjA7JAmgALqwkw7tXh1pNcV46aDitHVUMEskC6BQurWzDuVbLg7hEPDcB63akexNV8+ymCv1m74B+O3rlZ"
+    "bg/fqQkB1UvIcwaQ+MQifli9r/y0bG7a/TCopsKAmwqBxNwiMX4eiTsfAKWbpOuwsBIQMSvLfr0agij6A5JX6diAcaYtpChlJL2GhdVrGPeS6dXuWTqPIASB"
+    "rvsHGmJoolhnai5AFnBnYRFYfRoJC5uOhAwh6smVxbrNO+oFvWDwQlyT/fEZlA+UsyscVTP3sCZN6QppMCwSk7Rw1E0aq2qP0FJrOkBfR79aKQXpIiysLsKk"
+    "p0lFOoF/cawmHrwH4fEHHhwh5gpnSkASW1OilIH0CxZWv2AyEJelDkAkIJMAKsXJiTWiqd8z5kQ3Jp3C6c8Ypx+DPOZeJfGwqIZLmQhxwyo/VKsgg/UjWYFJ"
+    "VjIwwc6Z/0uaI7UTaUqYc5tgEVv+S8KICL1ruBkLD9HFNdbhQNqUFM9aIkMJAxH0pO0XOEvL29vGlyrJLO1+RWbu1ZBAHezNn4h883R0RcOkvJko/Q6kw6fr"
+    "VldT9fcF0t9XWP19CXf796TspxUazS7lw8OeOH7YuEJKVmdJ27Zk/aXScWVy6GfVcFSzPlRHXyAdfYWtKfoYyn6cFsNJswJlqYiTRRyuN+iF5d6PZF/92Lgs"
+    "SlhLe1+Rm8K6T6rWY3DsfRm/cwMloenvdsnzbngUbImyYgQMVRcfD2DA8jfDTkt6ZWudVuUk/ztqn8PaE8LdnFKx53/+Cwx8m//nv7RpU9XNR0MV8PBYaamk"
+    "Vx7X6dPpAhqs5pQcBFVyvrzCskFJhKiRZfvnp+cHxkqp5j6asdBMVNj/RENqf0kDPD6YKK5qokLGExUaXxoNWIn6Ef7fYvVgpgLz7BQcWGAO09ccMUb9uoqR"
+    "6QjG8W2aaCWSc0HrsDqOkkEJ55+ni/vlP2Z7x2d7J+C7tOWQVCMfz1xAAiwhOCjbLDXDcF7nULqMJSEALIz1sBeQYb2jGVuNBCmpzP16AHJkEpQ+j6BfVzzE"
+    "4XIJY/kaqVGymWYcQF5vu5SvoP91GatylDyYyhGOQvxO+NlOLrqjI8ioEcfgsaYEHSGP5MMTLlFS8LyVcppiZQiOzL/Zn/5w98Ph3tnx1/PDvZPLTzCq6/Ty"
+    "HP4fUaLL1snKyQTv2QsW/IwDSqDI3TyZ2fP2YYANk4eF967oM82DTCxzIuWBCK0bgvOT3SQJcK8ecMAjLyWuNLQo3OiRlIi1/fnLyb9/Gf92dvK/f/sQjglm"
+    "GwG3A421zc/swTN7HyZPIA/CvTHsJ1hrO8JtByXcdpiB+H1CuO1Ew23Prv/cgtqO0tLcw88r7KQuypTk55N/Hx8BEwycu7WFios1U293ybuNxUEj6zWj1xOe"
+    "AA2onDWlKYGiSFEXCXWpSV3dD2ygjQc7Qv2nlHM+UfO+zF858iWUINpvHpagS+tWAHrVkF7kOYCTxVPNGrjQ6gZojhX9sdCfmfRHfVdXeyLnGH3Gy/L1w/FH"
+    "0DZ3glEFp6Qs2z//+vnioHGFE0Uhyi6o0S5DoBUK474U3pPyBywN6sQGVN4bKP3DkUdLe7YOgtfj7Kj5cklFHhiy6DN0Z0u/AwupYicldkalZ1VhJ+/LTiWs"
+    "96KnZcvSBqIzxUDGDCS5yUBRDVI1UE+zb9C0d6EYPzpURkjKwzS41tOHu7B0vfRzklD83JRbob4trUGtQHKuyM/5wJegtpp8w/5t4+DdanaDpoE71afY+gTd"
+    "ymBfvrs4/XIAUhGTZjXe0Hk4guwMDVTDskvCvuBZw8iZ5t3fkFDzUyh+CuHHPE9BMIifMdSJ0HyJSxzeXF7WMbbYfFhC9d3p1NotEKEwWmR2tyCXDZ6u8GCx"
+    "UNrZ+FlYMG+4YWi3sfBl8fsCosW4C9iwvvce7y/jCiBj0Df+HrAFasE+TVigCAvkrppHPYgGEXb6ywksywIWEenAkJY7CyQnKYDs5q/ww/cMiuBr/d0xYePI"
+    "Phq50pxklQP5ZWVDhfx4EPlnF3tjNspe50znSqnmolRzU6ka5nzruj9B2BDKVVzT8ufpejnf1LTRMSgjsO2w/IGjwqfHZwcWj7xXNgdKreaiVnNTrbL9309I"
+    "jh+xcupEgEOqk9qQKJR5buG7F1npVfIJkET7cGf9STz7+fwCN/38w+ne2B3wbUpbVk7pRxpvhmQVJlm99WM5rObz5AHGGbaKNsghraZyDdfwICfQ0YTx+oUC"
+    "mMANxsMRHVqPN60yo3QlAYEAM4V9A4u+zEgcAWQae004eHWO83l+F4FMZ/bL6YfTAz2byY8PXEyP/pg8WajaVdKVniQQERQe5gkOh+kVAteTEYpV1Q6xTVAb"
+    "Alu1cJDBuBNNtmGulF9eiC1iHpawt+ZAqB4ilBsfbgkxn6zXKn1P3detRm2h9Fwheq4w9Vw4TJ1sUfoAs6GATq4nhPUGAQzHg1eZyipuGJLIpYhnj+YZKJT+"
+    "K0T/pebxDeMhy4uAwls0oxa8L4Ny4CXg/GabLqXYCnEJC9MlDJPBZ7NRe3n708myybpNo2l6lT4rRJ8Vpj4zynwVvXNxxM0DsOBoiXFSseudEdtpYpK58sg5"
+    "gEb/EPwfOSwVobYdsgVGlIorRMUVtoDopz/8xcO71SgYaqw23jWlRgpRI4Wp3aLRcDXy8O1pLUODpNqM/7Ge4ozsR8xyX4kPRrbcDMwM/PFydTdxwNVHsAez"
+    "BY3Xm1F01Q+EVtNCwZFx82fXjTGcz5efO2M4nwF0Gavh3zR2k5SJV/zMuzCqXlQgvjt2s2Lq7diNR1F3VdMVoMM1HW8BW5u7mpZbLGWkeqeyNUOilXTABPmL"
+    "s3IYMrc2Tv8xfaGDdKNpPzNjRG6UlDlf/Cwrkpor0qqx3v180b4qqylhws4WlLbnZ6EPkrtjaL95ZfCyvaPRqdj4OPvTpjpQVAdCdWZSHb0Z1Y5e+Jb5cnEn"
+    "EQEuHcCDjYmLBQ5xXrubBTVaBxZ3oeJO1EnNzXPcxa/PHensvWv4AmiVhaljGFTYP/npwH01l20J66TMJ4w1Svk/TpTSOsBv3LdYTEeK6Yh1exSYTCcvwTQ8"
+    "MmRPtZXC++usLr8yUlY7dLNjxTerrbwWbHB8N3tmfZlu3mH8hocpFUIpThELEpmarRoYwoaLK6xv5TTK7WwFf3A8dsM2j8e/XRxf/lIiQVsLkKgFSGQBYnMB"
+    "mvX2uQMBdIGA09la8prenWpdIKiTw1+uuNHZxTGOZJaMxxhsOicbijGtuHLJP0x1gKw1a3GRrdol4D1V65DKOti6KX/1dejJPmq7P7EhGE78+fjUHyG4Gd+X"
+    "4NjezZdX8Kvv0P9IiQsav0sX5IgmA5dfLOtTlk+2LlWmliqTpbKVVnPIl+htXYsy9D65p15nqrWoLIyLgs0Iy2GKOFcYUcBUIq0FauyZqcFyxUIuLJgajMO+"
+    "r3TtT36SL5AgwgRNi9mdm/HacpOdnADmqzKxS9Cr6Grioqu1KKDjvNXiwGzt/ZQu7VtYY1dggmENG3VxlnkMb1UzkC6UQk0w+8qLycWLVFhVmdisV0NZMrlY"
+    "MoGp9tpDuuVNal2NshtVhMEZCK4HhOfAVn7/HfsXZ+cHLjZGHIMDWlfv4qzT90qat0ZGY0Mj8KpsnFxsnCA0+Y5fgG8aYz/px/ZiCjnRKzgWIgvRX6otAbmF"
+    "8HA9Vm/IKhU7TiR2nOemMRckjRe95JLMr/YD7zJoe0LNbCp6qjKSB73Da0DkuVFfXotxaC6UlZI7K6UwuWi2UlrJ9vEOafmY6kV38bnG06RsCI4dQ9zNvkVZ"
+    "c9a7p0TxEcwFjhefI92lPOAAx2ROSvGR8XYwvHn1JB0Mk4W3t935whNF6pBK8h/Xkt4VkQyGxSPJY7yOnCcoS1moIQqmRfzr2v0OY8Ql4oF1IJWdkUvCN7Jv"
+    "Xv7stWLVADfvHUhGeOpnWY4yxg067IBVZdPSdTYdAx/KIOC4NsCf2PvfbBAMYAk+4kViRbh+JEAj+qN1by64WBM1OJmQkKhg6wnPCO07bu3Hs4vPgPpNroWb"
+    "crhliFvmhYqWJ7lklQPTqwhbw03AExYTYEWCDobuf/r0DiSl4637YvtAFOFTz5bWSTjDk0DVXIh15NsU+bVe0+7VSJEfW2uggj25BHsC07Fozxi8wBpsnRk5"
+    "LM6oKPnUPDkdClbW/UTGlVkrUn3MWAkV6E8k0A8NkeZKhD100GdUnP/1HU/gxdJL6b19zFP2cS56aWEuzcGvcja2983IcsWFOC3z+hJP3D/9fPCSTpnKOCSc"
+    "cYCVM4Ulp0j+Div3b/DNr7RqbSulLAQJv+eFLXF2tBCwXwwNBKcdS0vsCu/QDWC+PygTodZBBlQpxedC8IHpYId53+Cv6DfLlIGlvIUiYSxDd7l6do2AhzXj"
+    "zkl4sF4SWVKs1Foh6drA9HPbkwaty7pVrOXEyYM7bP4ssQXz8Wx8eeSqQW5oOvJeUORHgXuw3tZ9ja2Hk/kdltB+u28bYBOlI5XiGzl/yPSLo1a/4OKnnm7h"
+    "3n9sJhiZQBE/djVz/4E1c+yz9a7BG156N1Jpw1EoV8ZUUFGza/ByjBoeLLIMj+ydfjo9+6hyNCCHsLHU4kmlFkfi7hTmJYuaxcDFG7D089nP/RhSacWR83xM"
+    "3Rk937WAM/Tk1bp4Y+g6uPQoDcki2AvjIawefTCbbIByVVwzkiBrZm9Li9HfEWsSABxHEjsu/EvwaqbzW4swlRcdOaFsusdRsbOIQ9XAs+sAPRwtLPixH5Ti"
+    "ypfcmB9lkJ6co28i6qYfO6rAZuQktuknx6MXCG45D9JYcZJW4p42XIM7TK1C0GvqwSwoiYi3HevNIO/OxTt5kgQ/BM26Px2p2pyR1OZEpu6Pg5fjGoQuObyO"
+    "+4mIaBeQLu0rGi/n3W5fptTGkSrkGUkhT2SK5jh8OY6mJkMMuflMhgJV6xNI1DU0Ddk4+gvSa1spUyjphANrCeRAWQiBmOSZaRTFcbMo61KbgmoNNFqXS6jD"
+    "ADH0pdJF2djEKhUfSJgztG9GsrM5Qxfa1RR/nmKlBCKVww/fL1fQAEXmyf7m88X7AzCil/BLAoOoVZCe/OSqjMrAm8WRUvCB1A6F9s1orR0y3F3nSts7QrNE"
+    "OMi8VZXlTo2bkPbpYbqS+D4DoMKctE8nB5CImsA+3kj77vVsdb0pS800k0rpB1JLFJrqMs5eOXRwy1vIAUI18n7nRbDYVdZBIOHT1N7T/JXZbb93rHfZj5px"
+    "4ol9eOXe4sv8kZIY0g5LouySQOyS0PRD4t3tEhX0NfeT2GQtJ6nRqfuH59RfVosJpZcD0cupeYyT4Nm2q7f/cOIsFY1QQpTKFp0yALlZ8d49hhYoM5i0cAeF"
+    "Z/fkhkos20W4OZftfgoTBeY3dJdFYYr6hM1GMxjFGr61n0Rs05nKCAgkgBiatmnyEkaAHH0V4ZCU7BOu2/KhVnTnyQyVag+dajdtziR6jssMQSPUebjKu1Kq"
+    "VHcozn1kpn6TeOdLVVZFNoQjXHmpr46b4zwNF+1YN7SZhUqTh6LJ7fqk5Hn1SViMPJGuS4JkRXqngHHeVILDYuJRai9wJ6ylV2o7FLVtZ32SdOelR9KBYncc"
+    "sAeZlxwFNbqnU7p4DgSVd0JtDgKMNAWfmrZFyelQ5LTteiSNcrpP0cw+loscDI2kudgr18bwXWliRHmOoXiOtseRtnqOn3tHJ/9rulrCBNMNAt5MH+bLJ0at"
+    "r8UsCXytnt9cOj06mTcnYNJQqZ/QqR9Th6a7V9tu9ZOs7HBdR3iONMc9roI0CNVEQwN8CTCmlEToPEXTHUnDnZmkPfsZlhzMVbz+3f1ivqNFrPttr7ixLSRS"
+    "+iRy2SKbo+gZuX7QFCXMwmo5uaEbWKe7B7lKqUROqdinLH7eBvQOGW0WKxTY0sH/6OdjrJ+1LUoBRU4BmdZImrwRn/eTNWQfQXbMps9jTSmnyCkn04JJ0zdi"
+    "DbO1K5Idz+FLuZGRuJGxae+k2bNtBs4MC/a4i6s4aW4ISg7MPNIh9UkMArCjPwaBeTS5A/v6TkpPGtMYkfIeI4ktF/YFzHcvZSyFutC3RtQpCoQ9tVWw49/+"
+    "CMi2rjp7StWmYMvSrcTeGbdWhIrvY6fNFYxppFR1JOWnhXkTs9Ezk8Kf+y1J+WW3pX9zDSIIfSdnIGIu2JfZSg3fGo/HROBZyAWVGiU0f0D1z+/x31LkDVq0"
+    "VwIaD9EAm6paUgtfuJo1mnuRMikiqWuJTSs8C/qVDbatfoOji+ZdufYDF2errsE6YMqmiMTxjE1jPQv72oItp6fk4J4vEFY0UenAGolHRAD0573s/JngbRVg"
+    "ma7hQeFZPQAfkN8FvKA8Avvn2A38C/SrggDGlwPexwMsTVPDYqxMklhc3Ni08rOeVbINRRANLuUC8CsnImPX3xDPCDptHzCe8Igd2/vji0v0w2DBvsHQJ5Q1"
+    "iDU3e+Q/hu4sLH1HEF6E36bJQO7UM1Tw/vhw7+cDXndd2qdKM5eQ0lzePUk7+DEIPblY6oAdj88JLpbNeRNCIlbWUuxaaG3ZFe8urKUnHFn4GbdehiFdXn4o"
+    "O/7OIfkKPWxr8GJ/vhyfW0G4WJk8sZg8sekTZckLBGA4xErpVdjx5T17Avf3m0V1sqWKwjp5iuEbqeryrqA8ouo3zaOtbJ/Y9T2Z2jNLXyzI5PRlJXwjUTZu"
+    "vgPr3IXbmvvw0lgZOLEYOCPTwMmy59Zdkv1GsAKM/7WtUNZ7+x8+nF6sn+X9xMqaiQWGIja9nyx/gf3gSnKAXX3aA7/tWYSrSEjs6npNIzorXjRa6aO7zd3y"
+    "mkxlPMUC12Rr8LyP8TRIjvuC6+nLKzNWXmWtFAoBEiUE/IT//AfW5dXanqQYsVbK5ntVBDNPd/u2xKtjZRzFEm/JzNuYB6+gJf8GqzupLy2vN0ltL6pfZK0T"
+    "ZZEkziIxb1sevcBtowqWs4vvKZVnPmLKiFJiPidaCy5qSpXGT0Tj2wItj59LaUlmNTFApwfV6S/TCda+I17d3uhwLzhEWyk6CpPEolyp/0TwojLTDM6TF11j"
+    "R7ykp8glgpP2cHT1dPRNxnzqtgzJeOx9Y+6I59mCSiQZssN16PODzD78emMq1UQp1SSWDTNNtCJoNdE+d4UM0CcEz//haoKiXNS9tPLWc27LVVmIcsXNHC6h"
+    "62P1+zPfzcEDWdfrBqsnVdcnleuTmFtbZDt7OHTJKXPy9fP7suyJbjwMGqHZpOTvgLTB07mBpikUcZ9PLWM0VduSOlvH8kGCUfCs/lxxi3fbPQrX6xZOSj00"
+    "q+NUmTupmDuj2OSquTWglVQfjeE7JH4nOJuTR4nGRCEmeuVLjivBmxJmDs4f3U3ykQi3F9Nh7lV8D8s0hnnmlIGUSqoosTcwelaGBTeHaB1DZxbiasOVcclo"
+    "38FlEahMo9QhWY5MAuOdLwV2anLuwFjv9ZbdiXwcuVxQa2GQwlZJU0mEZPZJ6h3E5YxMA0wNR3Apc0MC1Sd5qE+7kuQhZM5vs6lAE8HPYPQl1qmp6Tcaw1JJ"
+    "JweKkqQmK1lfVv42YD0ll8owcCAqSWZy2bsfomw+Nakt2+JqfjXGUviSCx/LslJHfxOiIPPUJ2JPzkCJI1xDIvp4et6JRATPvDEMUaa6abNcNHxN+wFVZfO/"
+    "XZfDyLlNUpcgqiq6jiAiYbUQKXjlkWpxOMK6nr2+4SFddhA2U922mSA15rWUpyO/1c/QDDynTV/5nR34SfJGD6O0A2JSpvpnMwGEzGsBG8d92Jf7xhYHSlk4"
+    "hYkBRnoQoe6lRZqNzDnFbCBFAwLzESDoeY7eH99mYPsQtD0WmNGLfHkdjzOSP6HlDRKMT2JfYtlDdf07XG7NfKaYl9RHLQnpmI/6Mg8xD8izs/c1hubPGyx3"
+    "PMf/ArzoE1Wjf4Qk6jWPVzpB9mGn3wFkJuJrMGz0HThCZO7IsZYkDr/G2sRc8SHwG7VgieMj78sHRnnpoondC0f4hmchbB4QCf8RBpVuHhr70zLVr5pJv2pe"
+    "yxYKTe0ogpqmO4q+Yk4MacGCFD270l8kmIdy9Ag6Xx6gmr3bchjfjRO662bqC7WihVtRk/oo3lGm+Sk4SDMaWWhEIkIiFqegobjCaQ03P8JZXvAlWU1LDXjI"
+    "4H2HZaXXoXvazf62I2tZoTamcBsTmKwlu9148k0oVMEDRAlBiodiSmiZoEfFNXO/QSydCY+exhCAyDoQ6AtBranWvSGX2DaBgy8m3yezORp1tojPVWta7lrT"
+    "YlNDtbflWCLeD5VCW2U+/RP1Lt5smUctsCIVK35rzBRQlSsKJdgVmhQmPXUonihuZoxHR+GP+P+R0keuf3G7bI2nFwJGGnU0gih6AMGLNfabcn3NbsdctZnk"
+    "IzlZkc1E2I8JDg3VcPc1uC5aBsvrGSl5V6Ynf1+qUS/BpIwKp9fecliAf3Po8unuSXeo/ftvRAndEk4S65XqRFdpWKPQ4WYO0UPA4V1eb6Q/C09E2WRKkyrh"
+    "NdbhUOupSmFzKYXNa3lCWc+09011KHYVEQrSfLnCuhGcyXGNzBg9VrYJbH2LxdaWiM1V+WweSiSv1pXguOuttIQQMhJo/KU73lpdSN8ygiDBKcEua9y0kyWp"
+    "CtofcG/RMgaxRTP+9r9cQrcFojzg3L8/0Aw5n05kAOD+z+eXB85krwzYBLYSxaKYlrHJYhbtbFxV6jTHH88v6h3OE5IDqsf536eQTT36ZbL+5guGjqsC4AQ7"
+    "avZ/OT8uuwnWi/sHzVqqWBO7MTat5izufTY1J67JgRbZR5Nc2Fs4q4ktaaSoSC5yRslEbhdeqvIxD51aNA3hrNh5r+pVSzxAoe+8k2pVp3kf3dgoKIW5nd7h"
+    "+ABLsKiayNzVRMam3ZtXq3PHW1OpACPxvjKVyjEug6xELos214OpnjWVikYm+slUF/XJVMCWUvmRU/mmSZz3li4wwPJoDqWdNXmyXJC+vJlBee6K9I04/VgV"
+    "A9PfSlxo+cXVlA8vfEkLwkOuKtFyV4kWmeK/CHe0Qak63wUu4b7ZRlaJXvOwWT0sxVStVrrzGOwHAsOBLy49mApMlzg0DWaaKofKpRwqT0yju+it75ZX1JJD"
+    "OFQbiOVcUxPCNQYJqY7VzfyYVKML6gGPnPANQkN33/yThKvZCeaUq+qnPHJGUWwyle64i2u0aBBP5AaH4uBh1Ft6jTVooMrwgZb9VKV2k/l09ei9TrWDy9Xa"
+    "w/boYIOcay98lhiex9zD2Xj86aD5hKtCqFwKofLI1I9F1rk2fnEAYH3h6v447obZGyYR5RaXPomq2KzwymK8snm0W3WoV64S07lLTIeWpgieETKBkp355mYq"
+    "VTzuvBFYPjB2/Q23AoUq/QANL46D6XMrP3X4Si0ZYcWcygTnnAkG5gqTuXhn5tZPwMFquaDKMYn0YnTGA8HhIXNoUgILtldGU8uosDnYHAhXpmUiTdVJZDKR"
+    "7MwEUjGRado+l1jlhhvbTUV9S7OHFyBXOJMHF7XBwNZqkQ3bKs4T806hYgpd/zb+DBHi5HNYiRDXAOo/KxPdigbjn5fR4HzvExgt9WjwenX3G0fL60FhyCN4"
+    "sB/6DFuAUSC/BUDi0cefLhmaPvfwtqOtEcr/TaDpcRFytSC5LEjctSBbc93fEJkeCS0U0YUQnXQRHb0q0S8DTI8V1SPPHHwW5tIu5uLXYe4tcOmRz0DxHAjP"
+    "WRfPya48vzgs/XoXXHrkNVR8h8J33sV3WikR+KeFpUeeI8V/RPyr0tYm/rMK/y/VWPoXg9PjCsRqNWJZjbBrNfLXXI2/MUQ9LlKiFiyRBevU5kV1wV4PoR6s"
+    "/KNmfHqkOVX0p0J/lx6r1T3988HTI7OZYjwTxm0dV1TNsJLxXhDsnKH5E84c5q2oiFMGks/Y0ar0XLOriJFwCDTei/uMawAWMUbnKFq/uKmFI1oCeMherljN"
+    "hdWsi9UtA+u/ARA/LkChFqOQxci7FmPLcPunwuEHVgNl0gVs0qn5A01sxzuy/RfB8CNvyowLAuEz7OIzqVzrvxaFHwlXNlkQChNRFxNZf9m0Owg/UqQspkAs"
+    "pqBTcubVKNX/AAx+XB5lTgViTpUwkU1LVey0VG8BwY9sKIMnEIMn7LpgNYPhL0Hgb10VwebvAK1/Idx+XDlldgVidoVJ1ypuBYH+aWH7kW1lgAVigIVdijgI"
+    "X2EJ/krUfmRemWeBmGfRqGshogaVVe9z/+8H14/LpIy4QIy4qFMIxX/Nkv0FOP2wLKEy+KBEBjCtg8gUMFm6a5QZBOzN5rql5lCb8xVbiZvbfRUbuKrXlG9q"
+    "yvkiD8qwg6KYFn6yt+dHNVJJ/RTz1cKOMvEAZq6FnXwn7/NZQxSQJmXkAY5cI31BFJQjWJMdLFCo4DxCMwt8WSz6hzIrCs/MehiiobKuwriFxrRcQxop2P9I"
+    "YBmA8rzxTm4h1w1xxUNlPUHdUz+S80Ek/43mPCCTytCBaqhmhouwJfTQBVlpYZxAiZay4Wdc2AZHaLUokRa/zqBUm8YCzL7jcuFUchkwACADXy8+QIj5ajVD"
+    "L7BRfYfKjgFAvxYOo6abfA4vcgySbfl5/PXi6PInD87XVErsNujBj42HhAGik6A9I6ju1Jr3D/wChxpVrhG+p9psvUCD6mHzuAc52I3qoOAGBQBlWIMRzFWb"
+    "s0X5HIM03eKbJlhWwbDZEtOzFk3ZPAAZ2G/RWo5FGSfrs6UtIslh8mKJwL3PXnrIFwqqtiFoz0PNpTJToHKuD5dBMPjw/+UjToC7SFkb0agnp1UT9m0GnCx7"
+    "DThBLpS9EQU9OapamH+b8SbIgrI3IgkpmfxALUNVTA2PRLzOdBMkXBklUYtREo6SRh5eerYJkqLskCjuSVY4SKm/0WQTZEBZKFHSk5lox1zBK801WQ6Za4J8"
+    "KiMlSnvyHD+P51ebaoI8KJMkynrykzyPn9eaaYIsKGMhynuyk75RZUbfiSZIuzIHoqInH1lVfA2fZ+IKOofPNQEyY6XX41FPkvNBFswrTjWxGFJqPQ56MlTs"
+    "FnR84/kmh+RH/Pj14qMLgVP31tkFpJT3HrF5cm4tiDIM4rDfgmx3e/8zDEBBBpUBEfc0IF4l6v5K408+nVhMK/Mk7mmeBMPMk1cdcIJkK6Mk7mmUBFEDC6Wv"
+    "6Nolvwtsp6xhxwHlvOnW9jtm8W5iLqnj2imTI24zOaKk6l703xRwYR9084IjkLrUqeoCeoOxdVpClrdLtMm5uZ5u0//jSu24430uJRyHAI26ebyB/qxDVXo+"
+    "gRT+o8WoskUABzBP0jSy6g6iOGqJ21qePkVNGCMy3HL7nWzY/xCCQDzwrd99gmbQwH83RcH6YQLanVCjKDFUhd//QJjGAn3FfdtUg4Zop2CEfxeCRDhD6OHk"
+    "oBJArrQg+mKZFwi5xcpcgi4MWvGwa8W37vtfPywDyVcWU1wwK1YdBIxk8LdkW1uv/iajMoCJRNlT0ERCDMUdDG1r27/voAxkS1lY0GJCLCZdLA5L1GyNyXgG"
+    "oipSqUwgwB8kitMuisOBuY4XGYOBBCoTJomY2KyL2Gj48v6FQzCQM2WzADYicZl3cRm/IpcvMgIDmVGWTJIwY0UXY8krMvb8ARjIibJmkpS4ikddXGWDPfS/"
+    "bvwF8qUMmYQNmTjo4jEfVij9dxl+gSwqKyJhKyIOu9gtBkX0S6i8/jjCwGEPGOH1AvAyaaDBS2b6EmWNJGyNxF3WSA1M81lFJ//T5oDAMqfKXkrZXoq77KUw"
+    "aK5atlf9L5n/gRwpUyllUynuMpXCsJm7QTDe/zRzQXBxlIWWhqsiTvKky0ILoxdaqP8uU0Fw7ZTxmLLxGNvrGLf4U3/bMRvIlTIcUzYc46KDw20H6+2HbCC5"
+    "yjRM2TRMRl2kB7sUVr/FiA1kQlmFKVuFSdDF0K5tRy80YANJVYYewDOTsMm6yI6edYQGjtdAwpR5lrJ5loRdRDYVwP7/wzXUwiojL2UjL4m6FjZ5IVXzP2e0"
+    "Bqxupmy7jG27JO5a6fS14pSsrahzthKZZM4ZjqzsKzZuZKaMuUw6z1LbmktaxF17jgwi9tIhOn+qAoFi8V01Cinh/TpOD5KnzKmsJeeXBGFTyWIvX33o3AmH"
+    "AtA2VAJJVlZMFvUkP2ysuHwx+j+c9iNfmShZ3JP8aCD5GkgIOndISCB9zgzFn0vZ33zp5klg2gqf5SJOLDxbl0Xu05sSxOyD769nbFdyEuaULXEJEItxZeBk"
+    "SU/Gt4J63byTZMIZdCAAHiYS2OkqJs+UsZKlPYlLhhVnqEElEo5w83Jwe3S5AwwyKZutuLXUo44pMDY3YkANGKg0z8JmQyiDcN58YSu3eukOa7Q+OJkWQa7M"
+    "PLLKJMqynouTvs3itMx7uaREHvj4l1YxQKZMqCzvyVQ2tDr3BYfTIJ3KOsmKnjTnTRtRy6XWY2S/QmB4zxekfr34taN0usZWPQM6wziJTw9gQnTv7PSgDNFR"
+    "6PUbmTjyJ8YC5MpoyEc9F6DoXoBnlo3jFdqmH33xW13Q6JZERe38Od7/+v7sQBU3El7JHPu/ZlBjv4dlPWenMu8BC0HcsnlkpK9As1sxFAJ3iGeml04ZKHnQ"
+    "b+lqjbt9a7RJQUKu5PGI3HYEdN5g/B2L57ApaT3dQP3AbFU2V09eJEKbK8Mm72nY1Fzol7InB9oPg+Y5QXjA47bQ516cBqMBieSGklsPZFkdyATxLiR6XfaL"
+    "YA1uw8No6VWHrmAhL77nUMAdkX/CsD3c+zg+rv05Vf2uHegt6gYEvt1eosLLd/rM/kVXC1se7V48UC8TEDTtOQRTvsEF9TLAo2fW6S0UvQXHHfKuIqd4pwp9"
+    "X+cOYpljcOT4UA+RC0OcXVSbB6XEmop3Ab34DkqC7qmmQ06wQ0io2cWzKYREsSZKCoTFxYVDgAUGuFT41n71n03OJCyY1wv0mRev6Fq85NlBm+r4QzgEsGoy"
+    "JdDYYS+B6TMRmY66iEyHWhygH7C2F1d4VzpDRSeH29PALE4b7dprW+b+GiqenK7Yrjyh+KSVL0JqI0V5xJSHXZSHOyWiJ04zI2xyacTYOHWSkhOnCXeh7pYj"
+    "wbEiPmbioy7io8H9rECvn9d546QqijZsvZnSdQPTCiCTn7ZHYMDvGttJm7YkUVxxWDvtypuH8bBgw0vMIQ9HZaUsfe5pPgwoBHrVEYlHvWckIneJ4rSnKx4M"
+    "1407TUhEklJFXk9nPNi1Ied1JiUi5ZniAhIJCSDFduQ/wtGuuahdJwcjbbmikw2lhsClojPYhc4d5wYbY4OR1EKRzZH6NOsiO3z28ppDg3/hocHwH3s4cOc8"
+    "YODB14bSZ+an6OIneh1+ThUQ1icmfne+AsUXVzlkndcgfhW+FnSNF+s6P6g4flrcPFBJyFk1TrE0u1GRl1DxxWWjWdTFV/IafFHfwvi4zDLLvohv3biZFlOR"
+    "YoorBLJOWZC++qUCKWBwYW8m7LI5ibvOLRRveTBI+rwCqwuSqQa32SjpWY79VpNsL6qMeHhH+izt3VZlB1SuVWvTGjn5mw2yRcYCxWRAu5VZCcMs9fZxkLbv"
+    "1l88xlbmMuSFHwpAn2X/TKDApC+80c3TAuYR8E75WXBlTMYj6K5bhpjBxv6DaoP7Tj3zX+/w/jHcpbteaAjVdOImv8HqXOEfWkuSqyURWDSzAjUM+yJYOZAb"
+    "35p8J0NZ2EwCY/xR81AukSNvK6yKtBWKTsEiM6v4wryvt+zCqI3TFNqHMIDkneDAm60hJgBs7oeY4Gch1iysD6OexNKAztazoI5afShh1xCJQ4kncaBPw3Mu"
+    "5WSqqPNuEynwhE4YH5tudOWhm+n1zMzj4voFai0l4W/XN4Vxw1r+ilFfOnswIGtVhxhz+Tk1P8stKUfAIf752Hc3eAISah2XhxF4dH8p6IkSiosy8vXFa12P"
+    "UK2HQIzYBR1h0vdsUYQFSx2Y5qc69rWPN15Vde6hCOZDhwnNP5Q5sIBODD2fNxuDS7cZ7sZXBnEVIz8tgD4Lj6bT0Vso9eBRn/u3YjRWjApyrRmrjML8zQ43"
+    "ssglRuvJ/bSmbJ4ktCxQDE4IkgLiP51xSpx++jB5woF1XrLXQ8rIdqKWQJBuzXhclIQDZGV1eqwaN6vLqDDtoZpZPo7HnCHy7jwV084xGwgX+aaE3bheYTUH"
+    "mcDq17WGRGvOYzHyKSX6LPyauiHry29pQ9Zm5rpY3Jq55BImGFes6nwh7QaVKdKfrE+OnG0McsDScLXJWmqt/UMQ2JSeZ9TrVIvTwX2muBcLzHRTk2A0YLe3"
+    "Roxaw4NpLqCb4F194BvMIi296gbSc0W6WEqmYQzDhd/QeFz+VbZjMSrnLeNnWRFLTCdpsmsG4zl3mXAkp/fLx6kaZD/ZG3pjA2XNOa8vt4R0kr3KmaXyiTVX"
+    "V0E+EJ06qnWFJeo4soGynRxMfx6ZlCevQXkpmBS6p8cIwO2pyE99CnkMgzRF37LSJvg2k2OcPndy+tsF1Nhi/vM3AMrHzPZvX4PPkR5DdwKzGa+/Pe2donJy"
+    "T+8FaZm/KFHezqrZc2NIHX65H1I3Cvb+bTPHIXWpHlL3IC+pj6hLg9y3OtLnVUBjJn004eQ0SGE/jJICoXv8Hx94S6wWI1g0GS1ZgidIB70lFOQPwb2mQao+"
+    "LYgSZSNBA9QG8m+eGLwVOwA2csUSyMgRhBBMlkI9Rb7OEPt/rk1ni2iY/Dut48H+KBfcqzxVdOSIVhX/Yvst76tZUBoieyiV7odw7udTKX7AZC4Dz0PZ1eJ6"
+    "9jCxk6PId6HWgKWiqrhWaxC1rUGf+S6uFrEUbjUFXk4ddTXl7eNc5Iu6pgkCY75jkD7L2c0MJuP2s1vvI57I+YPlRWMdWsGhToUzolABQglRyAQBj6j5zGBS"
+    "Q1wLyAwUyQGRnOS5QXLSSTIOPKiOnhe7gkBEHLgy56tPP51Wp9XTSgsgtyvLgrN3+u58/CMazRh1MEaM1sCjkYlQMRQyQ2XmSzGUtjPE/QlUmd81WJevEA/W"
+    "PT+gtFHp/NBsPLozeKYwyF82K+DzhzwreI77/cc3nGIvqzDhnvKracdMauQzUjxHfO7My5W184zvuqqZhFVAcnIE4LJ/B6RPsHx/JNwlkaRI8GqKHbXfW4mN"
+    "FbGxbJB1SfJ2Ytso3CzWG7q1txuqjYTIOIdrHH1NPBAWfAvtiaI9IdrTcmCfor1op51BjciqpRczDzSxGwGSIDIM9YgPLXSkio5U6Ii26QhGnbe2HXV+vUHX"
+    "bobaoQVQf/Locwr9MPWRbKXnU9HzZYmcYiF4Jgs8nfdxcv+w3hoEsGibA6DHFyORSounuax5YRAcvsmaDxtigDQrDQzNZbzghhUSRG9Af1mtB/W1XHoK/Z59"
+    "5hcA9ZlSsxmr2TSwjk78RpyAJ3CNVZb7InVQ5EsHVH+mlCLOAmHKUMRB8kZMsXfBKQqaBQImyI+SlNmjubfLa64probVPbMtvCodnbGOTkNDRwdplxjlceyQ"
+    "ep5xyusQ/KwVBi2BW6iROeyOy0vpaHW5uPQMfyLXy8etb1wC9ZAGeHLEE3NxvDAtPCsdnUXsBFiGVtCuow8VmDWD4e0hGh7rDSZZTt6hHliPLEKI6zv8alKO"
+    "IKURYsQsrRr/OU7vkHX4X8hZPQLhLIS2d7uwiLEMSvtnccsy5J2mSp0gghFZzR4NRmCL5hjIlim9+/SfIwBS5A9wf/f+3/dn7z/9fweHW52Nw5ethXtlP2Ri"
+    "P0SG/RCOtmux+DX66MpVpyNprI94EQ64sxLhhFDWjTg2LUdWWRlZKu6MsVdh8MrUQuzE18S0kKssikwsitQiN3xlcgEYfNpBqrIlslx0sUVq1M9RxGYPuYDc"
+    "CLA2yOrcbmUgZGIgpNbhjIcSVa0O3XV/c6X2c/GuE8MAC5MXXDSMlEJIr4Uqpbdz0duxtZVpn3hV6ZagRBM4z/Xy9vEP9K44hriuSHYcFkLtsaCNb5CJw7KO"
+    "hefCgXV1RxEc/BfOUaHv9l/qi0vhhyVRRqggV1o7F62dGFo7zHQIh7oGSl79a6n3bD6XqIwLRsntcj0iWwgsFIvaqkECepR2zSOhzfCAw5paOXWhBUeXbgNS"
+    "ZNdO8Ix2wVErWzBbKFxsBrZbIrwU2Qenx+NTCB1BBdZhWbvkAZURBmHv05h2SCY5lhlVk1+lRvNY+DWc6LBo4NclSPZLdiGnQpXUdBKlbxB16xrX5Gb6J35A"
+    "ViHWcdh67A7VmWs/b1ReBiGew73p4/UPZZcjWBUseV3o50e1F2WsUZ8MVMf4ZwTnZJ1epXpzVr1FbEiPaGS1qs2n++uDHykECh884i4JrpLKPQ9nb60rQLZi"
+    "Gf0KQuD91pjXhG4txjTd9Qc340UWv1zS+vJ3X7/64ipLIRdLwRINUU31flnQShoBvkNLaEglTv0Ml2TfL783dNkjYco+yNk+gCpng8ioL5HljGwfnCcxoEin"
+    "ZOFkIR0KUG/BYk/N1WoFB0BSla2QS9whtQ5uTS0f+/i333Q4X9cbPm9br+cBXm7fG4lRNkJeSCrDkDtR0tt898jB32ZXs0dNBnsta4ormX6cOvSE3nZY9mj5"
+    "MhSXWDvEjG7pANJ3X1yMz/dOjnmXvm/mGFAUM3+C3SHrSgtLfS0KZY8UaI8kAIllhCGiDs3fowinVtdJ1xDjJs4Jx+DyNbdQYnXLtwkg+NcWzf3ZQUOCplB2"
+    "TBGIsW9Yf1GutfsZDvBar/8grxkvAl2VeucW+sh1rkmGcXyd6gzAV19jzSuaXNgS41KMMiRM3uGIdz/QDCjzpBDzJLdkUPEyDLiyTeZBUrnPIF9ZMIVYMLlh"
+    "wcSNId1DiX0TtvvFv58dcaVmnY9qNeo1thuR7T2l2nBJJOFXfH5/spdg4SjhrMwQyrV8mlwkbJSVb1KWe/1gKVOlEFMlN0RGHPTK/NX9GcGSQobJekamqMuQ"
+    "leSPtJ8VH66JTmUgFOKbF8YFiDviu/eTBxYusAP6Et+UETWZHl4Gzii9J0ZwE3lKxRZYIQVDhwMj5B/HbcuI0hRnbsqkzXh0FP6I/x/ttdctcEis+puy7ryl"
+    "3gKpVXq3EL1bGHo3Tp4tJ2Gg646isuEvG6WlUspSIJ5a2Yu4Q/Z7V4ATvKLPqKRDm5D023KMldNpB+xBeMtE5fIrX2VYbIVS5IVT5IZVEWddIVgvSlwuS9f4"
+    "UmiQqAcTFsNsaKWTg+Oe5m7BidXnlAbFqNSxBdaMU7jQEOpx0XUpHRTRN9XtLfG8WoOFLw0BqXG3ERAAl4qHJca4IXzB0f3s5gbLA2RmAdmCdxsKiQOAh7AH"
+    "sCl2cxoyFCjmWOVmIyN0kLTWhbhwBmFqV6uCZFSq6jVgnH9VDvFI1lYjdAtSFioqWa/C4HODyo5YlevM8WnzMkxBpxhu4PavrFWLFD2RXD1DnCRxg+uLuRCy"
+    "3vvE8nAF0Wp/RKjlG7OKmcEkSD3dOzQ8upNH/gkuEt7244tRrJiJhRnrCKRNxr2//BSU8DwpBxPw+qbfGYjdS8BFzbMD6/gGsdnA8J4QNHaDp1eMEkUwa8ks"
+    "NLRk0iE3AC4c4CEIkwTlhzqeVCJN833XMpATHsPRazD995qMj3mpA2bNyI/1lU4V4S6YbQi8pDnxQOqmVNo6RMNMod23kq458VukmJWH6LD/5Wqr1jPAHOK/"
+    "JtnBxX2I3GORnynyM1l369QXu5AvpuP95HfRNs2kiwG5vqZBijiFmTaMS/y5M5cFHjN1P3miYhgewcPfNVv8gye4iOy02M0Vu7mwa+xWOupXlgTCxYdWJYzB"
+    "2UroDliuFDAp0uz+SF92F7zh8iVI86y4H9KVVtG3oYLDevLJvN5xICg2G8CjucLFhEbNmRQCETADhoVsHVGohZCgfG7ct7SjTILJ8onROt9c57TsLHVaYu5Y"
+    "Sp0+UbKsf1mUG9ZVChqgYH98fFAL69QeOH13fGAsTKAsg8BZBqGxMB3muit4ZLHirJGpq7nzBTq3jBxkt9Zy+pny/hJ9c4njsmLXfRM2F/D8JosrZRJwbXKe"
+    "xNZ2d+Rgyrp5k2SqVOXGX9ksAtBcu3LC9hp5BtuUWy49+ZWEukQwLf6UMRGEwp9hTKTJ35k/UaQWf8o4CSLhzzqV6d+ZP6tzRTOpjJaAPfosNjz6tMMGcD49"
+    "3ogVZUxRvjaU21bid6LySfNQ0P+Qsv97W73DlFDhzxYjypgJxJhJrNuWd2kZrhawtAyZlKI9CbnI/16H7Mt8Hsdj4dFDRnK8x2+mf1I5tjSZ+R4Cva/rye2U"
+    "HJb1jxRJAFkGIUvdEKF5V/ZQIPaQ5VmlNYPiJ2/D4PGrZSb39ntmJg8rqUmBniQ79ZGxfl0W1E5JlNoY4HxEfVk8KqMpcBUBxm3MOqwIarfBYTGC7aT8bKnu"
+    "Ep8Cy5wfPYZhpaTIlauyzidwMZ9GwLkuW+GprVRzESijKBCjyEqAZ2F3afN1vXLWCW2q1CbPuG/vlPktYsz6APqFzZGybgK2bjJzg6Ke1ed7cBoX0oWp8WAR"
+    "ZwmBiCD5cnsrgNOyCg0MfF/ON/fIB042Wu9lCYZGr2XL3RCw1gVs3shQ2S6h6xMwYnlZ3JNtkNr3+BSyChTPj6jodTKHcG37SojPVZYwSQFXy56FykQJJVFQ"
+    "GIHqLOmySGnVdHnu1qUhl6X0U6SRnLEtMXqHwdYHFgknyyVGamhDAeaLbOr53iV++/6XyxMwMqlBYgVG3s8wOWfxB5ban0/ha/iZn89LoOZq5W8RKqMllAhI"
+    "ZojKLO1Zsa55LksNW5kWrCrCT4eDBzHYxWY+cWEdkCOoBsAQbWJB2SWhdAgU1onLOk8cp+kkIqlqOICMHdPU32fTP9YuB+38KPSRMEKnNSaCzm2a8nFFqMyS"
+    "UMwSKzeZ5f3MEjFEnObhgppasavqAPbxtxJs9tYXOKDydg7O/tryZ0Jli4Rii1iOXlbsUv+LbcwYT6mFqV6AQ/V+m0dDgijTI0yFVeMw5h1qWVLXfhJ5Vzq4"
+    "bLK8mU7v7ciRtNy4YCTVA5loxBf8hovqGzxotJqZso9p5gMPNNx4fJWxEqKxksCqGKHAvNPT5zASm58U/6vkSATt2XJkyd5kSHDyZVWEyn1r5csak35FqEyV"
+    "EPMjMJYkN8JVedSZrRoflxOqVQLqSfc1N7TLNmxd6Tb863rLUGnMYxWhMlbCgjNwVugz79DaetrLFMfRc1KwkomVUZlwQKFTjnKb0jTnlwJ/dlJJxx5zNPcR"
+    "u9f3T47XDG9PtcyusN9ffASV9Bnr+rwQm/1IGS0RGC0hdOaEht7Pk9Yu1t1RGXSVaGNJiJHc0E7JIf7Qq1G4vmdnXKJjHqCDRpgjI+613ZzYsI7KforQfoKG"
+    "2MSSfl3ND90rKcvoYPpaMC56r+VrLIgyryI2r/KRYV7l+YAcX2cmzADsgOXy80no6hhhECtDFinjKoqEAetmFK/MAI63ryBGmtQqMymKhVrDTCpq2pcgdVyI"
+    "X/Iz3PJ5PQVz++bQKJMnfHqasPCAs56vuc2Xor1LUDUcvwBvekGDx+iM3c55SHw1Ga/atj0UoRXViJQVFbEVBfrSYC4wmNs83JDwRa4Ys8cPz2goRnwqIyD1"
+    "qsByRBlO7p5cc4XdPUBFwj0s4xf9ahcBT1Hxxfg4CnBW8VVz/R2Cw5FPAnqCHbeVSlBPT1mnqIaCkt+C+JrLGzVQ/omKWUT5cPZQgLH2pz/c/XC4d3b89dzN"
+    "TMB5CWIq4ZAFbyVi9Z3mV9kPUS77aIQ6ivhFOprL/IaLG66c/d/SUgkoiYpKDl/koRG+KJJXaGUW432L9PYWZliwkuZ4JDQblStFujvNaMPcUe17XVDJiXDq"
+    "VpQ5YVesfywD1PTvg567ECuFGgfCkWE4F9nr7cJLcdy1eUpVxqIqI0NVFs/onW/p7oc+y9aNUHowFj0YGXqwKF5jI25udmvqL2KlEGNRiNG2bMWfv8aislnb"
+    "uq5KqcWi1IykYNAFibPTukqLw45Lq9RWnArlkUF5uDvlpuzusajK3Y4zIS01SIteb1EHy26lFWPRikYPS9CFL/NWsrvHLigNGosGTUKDo+T1duGNZHeiFG8i"
+    "itcoGQ1G6auIGWpKbduKRKnRRNSoUYoWjF5DjTJ1O0qZRGnFRLRiGhiU5y8sZbrXVGnERDRiGhuUFa+3pkOFTKLUYSLq0HA1gmD09xAy3Zug1Gci6tPobAmC"
+    "4PU24a1kjNK3iStyNGRM8Bx9WzKKNd1c9SQVTb1uq1K8AvCXG2h4QfBSiteistyjGrXXv0PySVOrVG4iKtcoGw2C3VSun0pZJrmwoPA7R3HLYnkKfTiMv/Y+"
+    "/kJB7RWJ6FSjMi4IXkOncqXLdAeGus6NAtcrBFwPGnkNtnbTn+tvMBQUy/QQe8tN/oXwvIeQImBO6dOR2muXTOjMeCmUvUJQ9nIjtxMEz9CtCtyST/yP+lJe"
+    "Kexq7jWhzhEPgE0DNHzLWsdOKH0rEHu5AbEX9MBw6RWcUSftWgrYEe6lnzpT2HiFYOPlRrlCELyYCt6BRqVyBRIvNyDxgnD0LCHDIbudzq9SoWki4Udjx8Ow"
+    "b86i1oSGkqFfH1rlsCxuVCfjMOxq5ERpy9QFVY2j0YXC8jJcuVzmcPBfzmBVvle+jOr1O7Og638dkAVVuH2Fw+0bGeq7CyUGKskRBF+OKhf2IA6174jDaiTd"
+    "0AY1Vcjs/wLiZ2vdRQ7SeoMzLzlDAtUAkxUVQZVim7WNH/jm6gWUOSCXwZVwuZfRd8KogN95/BDBPUH8fCoNHJApv5nMqfiG39Bwg/Io9bhX9JmTx1a5ZdGU"
+    "EOe6DtW1NNkT0GVX0lUWNNTH/CIQ9Ol0Pv/t0xiSIWNYhutvvwGytYeDDjUcND65h0/u8ZNuNuGOaNBhBQ36+GG1hQYNNjJkIqmgv4oGDVOWvC2Dn+mK5mXd"
+    "EhJZHRdege0oGfncZ3B4G6iwVCPPXSqVBpLULHmVKHEnrH1WTud4mK0EFwwxHZULkoxkQWJzQcKWBemcarqaEs7fbMEDmenZcoYoT6ckvQI5sHdobmCG73b2"
+    "p010oIgOhOjEJDp6K6IdufAtcIPvpGYUN29Oo0LtYboWc6FiLhTmUpO5+NWZo3nae9fwBYBHCU0oOLF+/+QnPy/+lhqhhXOPXoLoJGU5LC0DlljKt1g8R4rn"
+    "SHjOTJ6TF+DZzwXvt6NE/c1SxsLi7nLH/ZNniTt1dtjrWPEdC9+5yTe5K+Vs3uFMN28wfgMPc9acQn0PNQHPVk2DoAXPfrJmEUZQiMdjB4ZyPP7t4vjyl3K+"
+    "hsV/ovhHO7BAgAiLf46lvA7/J24I+VpB4SOELEOiN3DfxKZbRDg41QPTeQkytRgytWVkHoagTardA5InTyVun1cpxY6u4HDvDBqSH7ArGYyjc/8d+xdn5wdu"
+    "bnA5Ibh618Xa8xOIsR68Sgaso12KUKhpBgVNM0C2y37wCtvx89mGKSugkPtxvZiC1XSF2Ls0jIm7aqorQFUZ8LBM7fZRw/oIJuRNmR4ysaAITNMjaLzrrXYH"
+    "0cLbNOFeUkVtOypUoXD7C8LtJ+oKk7q8hsbXc0CqQFZNQL2vcL7pz6Ac/oBuXr8V+3CTD0gQOUATP7LyTp51c0WlUcG6RalSJalMNQtN28CA7SxXGjg5Wt4C"
+    "5M2i0p6z/+nTO6y9FXpWnfvh3Y8z3IvZ0uL7DPmmApmFm9iCkoVf68fn7NVIqU3V0UugtEoq885CU5CEwesuAQuHG2y+ZdlIT6/9wLSSTc2SkxgyPI1bu4wF"
+    "qT5mLYRSLxJmKCJTvYRh05Ur5cpnFBP/9R31wAUNV97/fHHQzr8Ijl7S5vP0DtZpqpqoXSVciesIc4NpKBH8TETB/unnA2+x4Kjg9YwBjEu6edAKl7wxRHqL"
+    "lCpjGEUuMQzwLM0li/7yJfs3+M5XWq62JVJ6miIWSVDkpoEe7ibIMVJBQXwZJF2r/8NJ0w/NCapCTRYoeLIAEmjK8rDY1cnFUno1boqGgC1dS6psnV3Zb4WB"
+    "CjVNoOBpAkBzYZ67aLQrzZW2BVzgLYr9WWLQMwy/qQFcHIgr8qPAPVhjkeEo/Oi0do4z5XnT1IEkjCPT84627Z6Ln9pvkY9B7P3HhmJ6KMnHbir3f+BUbhk0"
+    "iefNj7aaQvj++lEw5vDwYRxhSTkLHu6NX1Md7i1wRYb0zZQjS6j8iDtkGnZR3aTouaElsKOMjOThovxL6E+azm8tupSFQMj5SJe98DtfD5oGj0fsFuJ/UpdM"
+    "FgDoLmgt5LDMuRwiZQmcnKMJJPe+HzdKGhFKOXATmNIojt7edd4KhpxdINiJ5QtmSgIQXDgwEpoSIM5e12oBLqCi+UYaa1TDSPl17sAJVx/FIvlUjk4/wU0H"
+    "hfPx04nl+efq9ud8+8PY5jZ/XW6vMElNu9Z8i1gFzdijZSNCqVl8mTfKxHgFti2ulUjIRSREpkhI4l2vXpk9aRDSLn3lo6PzyWJatvaZHWiFQgQvGBEcSTel"
+    "RvKsEBWPfmRsQgSeJHKxabwpDsFb8ygRHAxgWAuvXALC90bqzQBbkj7HJCCkTEmL3LiuTjw0iLw1JUUC/iOkZ57WW6Co2HDSpJCbNkUZ+ATCDWzFpoGf9rUa"
+    "xE21XGu4Iv81XS2PHpcb2A4wS+fLJ84lMd6/CwL4/Pli6jGvFyW8JQQIm323XNnfhHyNVoHpvqY7Jyjq4wBxyKFlAnSofMKpu8dFkBxi7TZxKsziUamsXFRW"
+    "bKqsNNyVR9qxn2HBN7NHvDHHny8UNDWHszyOdRknaQqP5MqkJtBs2BY7UJlGuwdvzi5UG8wKspnkkNTJ7kGtUqW5qNLEVC5p/KwF7m3SbBYEfMHt1cuyyXT9"
+    "nE0plA5lwGxg074r2XNFMscfGKXDWzfu3ht3is0j7k/zNjRqaf5juFuTO8jE3k0Ubp1lRBcqLkcw2sijGctJ850j5OXtF+rWYO/Qhiye2hJE+Lc/hrFPfuD+"
+    "0Nhk2l9CiJSVkv5j1/TfHAQvlIVQiIWQmhZCFvSKBtshiAYbl+oEjEG/uwVwLPaUHClYjowy0zXPR93hlYb4RmtghYxwd21/xliHxhbQQUm8t3hiSz4/IH/Y"
+    "W3mKmHNwEABU+PzDKbLOMX8Pe7iUeac4iIT++Q8M1ZBBvRWYqoU39LhxC4ezISpTKJlXiMzLTZmX9zs4/2yLO6mvLC83WeluNOKLLLXCGS4YZxiX2pRJjKq4"
+    "k0xCoYsQIyA7H64m6KHc3Kx4PqCa9uh/SnihLpGp4BGNS6gQiAtGIAb6C0vGBKNwJ2XuhSRsyjcIBLBIQZyERxGSUYj5Q/mS44pM9fuMLJ1dfE8JpgbKvtc0"
+    "n2Z5VIVMKc1Qk9VIsSpei1neEbRWSnQayLhbROsY5+V9oCz4lwUfRtmiqUlfrOgTv8RM/AejnS0VzEjSGbGWe71ldyAbR86S3zZCFPElwkohCCthkNqB4PxF"
+    "vI+6nyHIVXMEasR5oaJee5VrfTw99+VaQWu5Fjy5a61WUNZqwfedTq+xVivuV6uVqTB2JmHstBbGBtI6a7WECzUUrarbVZ2zR2oXj80qspI/LL3yCrqsGzwm"
+    "w2LsXyLa5vZxylQIPOMQeBhnscVvMGqMl2put+XSGlVaBb6Nard5nPjSl6Jzd0g9ZF4b11R1xTMVzs44nB2ktZosR33f3XpOIZ0KhnXU1N1MybX1pXU7VNFl"
+    "5bBd/CzM5ybzYU/mG0P6ZGk7hfL4DbDn8ME1oWhSzp8RNahm37dSHArgME+Ep0LWmRuP5+N/CLfm/4RWN0gQ2gZTtk0dLcBvqHgnbQpdB4HJe5uKkW1wQFwQ"
+    "RmCbZExFsRCNPcf/wjViCKOP4ERec8X2CXIP+/yOcT+uprdYVouIdly+Uy1Pp9dYWxgpNiJhw759Sc8trPuEhHB+A70rN5CT0TNEzAkilachaQnz6XBYCbge"
+    "FG8RZF6Zr0NoIBaWprRrMAoZmZVs7gEgGeCIbBDi0QzSZOVgXfws65GZ65H3XI/+U+otpEggI1EkJUxSMLJIisLeW8TAUIxTXkUfhHFECNV5WFadoI/OuLkK"
+    "TlEBtTisQVjlsvWOjdU6qgs2FEg6FyrNHgksHIUzSVk6thrAy8ffsQUD3Gs3SaKPAb+N2QOrl6qVTGUlI3Ml491UjQd2VLML0MzSWDWiJD023qD5aw1BoUzl"
+    "wzLOhwFrqclashtrrnIOOXsHbSHQ6gV/2EiPsmKyXOgxrZgo3Uk1MJAuunrYOCAFqM7SoGtPI6vEbXK/QXTNCY+YQOeyMqS6MtNGILhwDsUKT6AfXz2fNlkC"
+    "yo7hRF6Q1RJ5juNstx3A8+Rw7CZr9nvBSH/cmrIGHvT74wMZJgH6T+riSNE1GTIqM5dxZg7INw2Z1vRwRfD5lBRhNyF60nqG5V6PdXoV2BoS7Uu/vA6r9EHS"
+    "VjbyoWySPBA+TJskHg01yDxubJAcAcG4rjiVRqbQgf24uCvTUFvD6YAeZTPkYjNEps0QDzUWPRE0ZW76JzotIB3LZieuXHWOON4Z8A8BiplG+Xhe5Nq08aAM"
+    "hlwMhsg0GOLw9XkAQ3UXHpSSz0XJR6aSby0eeCEewLUCxXk9jANlE+RiE8SmTRDHr88BjRQC+TuIA6WLXcYvt/cgf5a4LLE+P52ML1DygylyI80LJ58/kHyx"
+    "Bzn6IZZNYyCbZJBSxpLpi3NbBhUdvB22vv+wgXUcnqh6JTVPuDCcZdfTEhulqVLjuajx2FTjSdBrl3BTVGdn6eO66rG1MTWUWxqtls/WWrNMJQSzXFRyYqrk"
+    "JOpFvZprM58bDZDbuM8T7+GVnrn3AyT1jMM1GONafnPoUkvuSbfL/v034tjeol4XX5Ub6QQm4MkP/YIo/WYOgfq5BovULb9QQsMIMWb7qlpOlXjMZFJvlpgm"
+    "QtrPfH7mwI+3n/cBfCvzohDzIjGvdmvyVa+C6sNumT9QGTEg4wW2pyPV/qoR3gKIV3q84BB5bBvoWbxr7KZSeTr+eH5RrzSdkCxQtab/Pn2a3hz9gu6Fy6kf"
+    "V0XBCdaa7v9yflzWl60X9w+aM6XdC9HuqalZsr4hjQojruqNBh6Uya2Pl5DbchknYa8mxcSbrQgycoFJtpszB4AFpeoLLvaJQ1PVZ2n/CM2Wl3qNAzoq+mUJ"
+    "t5ClTFNQWAGZtmj6Qmn6QrzuzPS6s3yQDtn13OjCBY6AKDxgkEXsTBKMMKQcFhJvg2t5t4DUI43y05NO23VQoWyBQmyB0LT5s2I3O6cHgrW+bY2at74sdXgE"
+    "WByE132cVpamD+o5cK7siELsiMyUNvloV2lTjzv+vgBYhnLG16CyrvbJX6XGsDSEMjoKMTpy0+gwMvI6wibBQ4rO+XeXCMTQeHpfQSD+CxCGBSB17D7L8Ta5"
+    "LYKh+hAbQirgKxzmoWgwZGqWOLKG2nVRN6JepPgU68TmNhGVxs9HosFt47wY6sDuMAikEeRdU6yKgyRxH9sZwaKvBlheEUI6Vho8bMBuuqaa24qjwE3w1bSZ"
+    "js26RopvUM9w980/+X1606dfUWXo85GEEQozjFDsGC1bo12NR8iDojiXFdS3m0NGD3CUr+xAfNisHpasFaUmnqQnGVRu3yopzrXv1es/9LPlgKqi5ZHYL4Vp"
+    "vxS9PeMVBKC5FM8V5GKtCBOIEmWyLoPtkhbGyLxGRDlV0V5NrapFHnEkAgSBQS0iXvY7nFgN4JP/IHwnEOhE/2mDwU7Y3jLkJsBRXAzSHG7IwCFx540+0x2K"
+    "YtMIKaLdww2VI2bGks1TVisHZwfogdpmEafJp/Sqs6WrAHbacUceY8VvLPyaZkea76pw10+La7j9mJfhODPXr25PsMDsqTNC4G+xskpiwKUm4mFe1UZNtoTN"
+    "Oo4P4bhnHceHyROcmND98y8o6VD4pQXjl2LXS9VxBn5KtJluC5giOOX87icdjzgqS/BBBD5Q9ScHIdYuS+wn2bBMeFIhjK0p0oWCMi0YyhQrNDKT/L6uIkdD"
+    "KEYBChP7eP6Y3SCiVs+2vL5WnVG+pMA3GMcUNiMJTG6KpjI4zQpJqs9LkFk/o0noq5SkwGrNj1Jizy+zQKlI2QkdUH5OhspTiaNFe6poT4X22KI96GtGE/nv"
+    "Lk6/2OSjLDpCHC8yiuHgPa7grzgNQ3MTFHtepYWaZFUtlmRCsnl4ehfIEMnjywsouIMqQ5PsxZKanKWQFZ+1CNVk5opMrlCGNmaTzHAImV8W7Ia4qsD3eIL3"
+    "3qFExCXd//Ll/buDOoyGpqtQdBVCV2TSFQ2h6/SXE1iTBSwgkuF6wygk/PXD8cdqUJweLgs00TAsD0JNZlc2vwQbLRhsFKlPTerjQZvPbsuxVMF+ZUIp8zk+"
+    "/nrwEodYc6EKf1Mu/I1rTdqOi2TQHjwtQHlcezY+Q1J6zkOBy7DSMdbtny0wxcIMnh6fmQzyvtnboCp/U3YgotC+g2lvkTcGw/fed8Aoy0BoQhnmFr1TSij4"
+    "EoYXhYOSmRoyyHpTiOXmuN9QTr43dkd9m1BaN5MopffSWIjKTaLywSnxz5MHKFcbP0zYML/EgrZy18cYTATbFnQ1X8c1PMgZf/iCUlmQS1maVBAA/71hgZXW"
+    "S0Xr5abWC4reXi/52+8nq6OfQGe9l5j06fTRHdX3P70/PTBb7xbTI+zQVZkT694pbZeKtstNbRcOUh0M4ir9VxX9zJWivndxs6AMIO5AQ52LwvEsGMcTaTSv"
+    "VhgOdX+4cI/dH6ShRt5T9xWrE6uUXCpKrjCVXDhImWwR+gD+pmuVxtUGebv4XdZYg625cZizR/vQKuUnpcFhYSq/MB6wuK6xrULyLY0Vq3e6m2Spmt9CICzC"
+    "wtRqYTL0XDaqKm9AOuk1WfdUX6pKt+AqXSC3MMntJVsr7nnj9aFaY3bt2u6PKqMtBC0jGpm6NRoNlrEw3nQtGRZs9sWxylxx6NCp1psrcZo4mQj6F39sj3XF"
+    "maDoLm6F7Mhk91nJagPC+4+/vYe1mSH81W/v4az/ARR4zzXRnis9hx1U/g/23B/s6rUmpdcawSJNH7ZAY2/xXct13WmFWIEfx0ifGda5lL7vP77/+ej9r+Qm"
+    "UQhI+awl/beOfp+34Y4xkQL4A/Hsvk0nVJNBvaL8Iw8tuD6UNC/JOWmAwowMATYw+9BD7Btu+Ev0bah3cyFLsWIPlHuYFGoigWYvSOrnro1B8+ww1xT+YJxq"
+    "KqGBWP+Tuyr3EEYBg4quvc+zuPo3AahwkSP/b4dE8fXio3uW3P1WvhPFd7JKceRCYrG9ra6a2C4HsgthGFTF+CrOKsA2AlD6lH1XoSGs7HdBCDB0JtwegrxL"
+    "Tpuw3leNeE9Ifao4SZmT3OQkeUNOIBy5f+NQ1TGAdVCWmPbiKlNcZcRVCQupuYrebn903wjB21JPCVmnw3jLFW8582ZKFDqkpR56VcZEoEgFDvNyiNMSvtV6"
+    "LksRU5l+3MJuodgtmN3MYjd+262EWv1r7JuzWa7PdqYV2MhskZUvPZE/1glL+ZGneKUKtLZXx0/QpM8sgMs8aWV5Kvf3rFqzja2AOh1fIvO7FA+XzJSl3BCl"
+    "fWS2mlZZ0PCpsxDirJvqcruUpCQjWzgMFIfBKo+gPcoUtUnv/ff5eYMeicso5CbRCdD9NKf5wTSJefbo8QiMBWrhJlTchHSaw9TkJhnMzbfqCm9zUh9aziUa"
+    "ivsWupUdA5kfotvU8+monxnTn2qaWrVFMRgDYqP0o18ZKpDJQfoj85qkvdfdtXIgeiENTK70pzhJ71pOquZtFQLZ9ViAPU1peEwoY1ul66yYrK6/zXC1NiX4"
+    "mWGUxMooidkoicybkvW+Kdzf53Hb3EYpGdlVEGLELVS9VEvCi/50PoEV+0Y+Enyr/1IfAaH5Td75wLZaydU09Rzi0iiLJ2aLJzItnqzPUZhVHYi/JC9jnQVl"
+    "AMFE0RTCKbl5X/Pe593BVBhAb67+i7ZyijNjZNS6MeqFytwJ/s7B4EnGvKylQsAYwUOhNnqZek5NXReVpq69sbteCipj/+JiDJAqJzzm7mnvGPBjVkQEwmTA"
+    "CILjDweHe1+hBAesgCuerXKMLs+am/r3vx6vD8RP8NXFxFPbgiurLGarLDatsqL35UMjwc2hoRY3wnLYm9UMhNItKsUL/SlEj/58oBRmqV8typWBhWNNyISw"
+    "5IaRDWsincpGLOuKa9Atm6IWOqIxQhWwCjGMjG9tFvuJMo9wQkkI6TFT7gejqnl0+/L2UFmhvFWW/Li07MXxMa0CFrq0cKjMIxhnAlM/itTydIKgp2Lm8r1q"
+    "iMGVmDeBvVF00gktXDhqKeScXYcM01EJJwAPnURcA9D3g9z0ik1AoDbraw77u2S7cbYTZW7BPBRaHXP7+4cnOOAAr2XoGLdMyy155rCvXBhPDIKy1OtpT1oK"
+    "t2HLWq5roiwxKIMgliKLpf6hB2Zp2siR1/8+VmIxo3R5Dy6UPQbVEMSFKXOqYYdfMTLAJ1SCt3g272frkqVDxabGKABmPR/NIWqLVGVWQakDkWqZ7EH/WMIW"
+    "9jDhvToYCgxEPaItOfeFcgbOPU70w1vmGm63cWYdFLBHp9ChPnHC2/hWdlLCdlKam3z3vjvbVdeckhVoQt4cvOxbFqfoYe0oU8VHG/3KBEo4BpSZkjHenX6/"
+    "kdhOQnmaa+wXogCkY6GCxC6WM3WpzKETB6Lh96QTJCYyW5gAVbPpHFqNZhP8u8o9RZGMNdcL7tvxFRKfpxjCBqtpAnrrfVl/ub/5fPH+oG3VlB2DJRxkDZjH"
+    "PRkNCy/RUA7Sdow8hHgVrjSUVtPSgWfKLxhzysBH8T9VSkFZV7Y8zhYiP35+4GoebeUEOomKwtxo7Ucyo9qWTRlRUGFS5JBMNQ9bf7+ecdrU1eaKRjp1aFaj"
+    "7KOjdXQ9eUDXUJobzy4OS12E4eD9yxP40ZfTC2rjIkxN+uTwEVrYSpX9BKUneIdK5FLNVvq84Ftlgqn7xWxN+zO9OfT3DD8D5eB6X9OpabaLUmUXQbkJUW6q"
+    "yTR5Ocr98GE8NfeQi/El1F4Wy/ASX8/8X5D9qk8/K7cc/ry0Q7fDgM25MY3QlfbNjz0DrCt9Ro4sVUYaFNZAjVNWFka+/xn26eNpmSJr2CoNAYRIdygEOE/J"
+    "lrrDrrgG21s3HRsnRxlYUEWD5Kgzr8gJRs8nR4fkWkhS1hLU0BBJqUVS+AIkUTCLcEAqmViDKmUYcTUMjK1PLLKinmRRQvxvA0eCbCkbSCba5JnNYt+zSVId"
+    "monnCphDDDksZC9hmyiexehqqgpTwHpQh9WrFJBGZfNAIQ24gpHydxS5ce+DcuPcPe4iFngjo5G45aAomwIqZuD45rF5o+Kei/hacGYu2ulClCXsnjfu1mtn"
+    "pgtBvaDOkHFlIaQuzJJbq5D03JsupLPlry+MdAaUZ8ogyCTfVJh7mfTcy9WUDOKdmHAIWSDUafL5IwbM6n1FwBpGIuY4f3QtO4vhWTgpiCBG7WXoaUx+h19D"
+    "xAyB+h41+BmqeRn9cLtZUci52jWi10eZHVAmhEe9nOKtlyftuclunpOcRoYlaL5qmdKlGepS3UdUeX/P7WkbNV8Omv+xOnXemUEIooEK7qm2I158tE+jRx6U"
+    "Ms4i4icwBVo2eht+KBs13Z0fpcmzmPgJzfORveL+VOVhneS64MqUmgfkPCLZNM/y523BrV7IG3fWZwwuypkezgwdEcRo7Q4aS610N+DUId2ReRXy5y31+tvy"
+    "D6qpQghCh9QPNj/pCTf1fQvMVQlb5qqFEaXUs4wZiSxGihe4AwrRlo6JZMThEt9O6aeUansUFNWu064Uf0aKvxiZdmvxvC1oqtlAr8pXbYjw52Yv7sTnsKVH"
+    "1dSgmrWGY29RtjCrFDxA1xGzhcFsaxplGLOUBwJT8ugRQsjygBS/qZuEHiScyZarkiutDrB1aDYWoUn6ACv3uk463JDlijTvBNxh3AIjRWgjkVrfYuHsGKwp"
+    "hZwHdHlSSwoEfb05aEA+msN4ldquOHyl8qJIhSumtRCNBk/jQnerX00Z3QS+pS2QkSuNnpNGj1VkSTMw+A69GVIOkq4UOSLekeFo8tHXh32jxtmSA6W6c1Ld"
+    "cRyZDPS2fOk886sfJ/cPDrVLnysdLAVAsgcOCp0s6aaTfIKQL4ZigHnC0tn/cgngLDgrGI3iP9DHOZ/C3/Mvfz6/PGjiT+n5PCH5FVnCOujrzfu6D2KoAo3d"
+    "WOTTcoCUOs9TJs8Ur3098Sp5j0uoKWis/mohSynnPCOyYlN0xqOXJKtf3ChX+heA54ocqmBN4Rf3XzPGPKrjHXuQYgdj7B0ppYjQbNjYfTVIoNKfeUH3KzUF"
+    "RF//eEdAEfmKSvGB4ekVSmcWI9p4W7H0dYQ5kKFcCQz+EllVGGjEf6UZQgJV438xn12tJisDZB4pVGqwEDVoCq/0dRe3F1oL0qi0Ho5ywsBbnpkE91xerDj7"
+    "cHp8YSAjNgT/CqWyENwNpi1lseWsBVljbYWm4GUQRKwhHSXJSkchahuRbO7zYP/yFXCEkEildIqk5Vz2dS4xqrMB8Yljf3BAFMom7TVqNSSWdFljZlgP7BTJ"
+    "Aa64O5oLpZuKtI2LnqsuO16xhkHBa5OXc0NbzBosOMRKATtVXUAKDotua+3Jbd7RroD81e/zp0OOn04llL5ewlU2l0bpx4Kc1yS2Aui1htn6sqzdsAKkWyOn"
+    "lTVv1coKKTCFXV1Pq2CXuowI7CZsnp1TBN6iXinQQrLhhSkCigFiCIKaJZ7uiUKDOhabFIMeUKYoVYgN2FIWuUqFEmpaHAVmKi0c9ZJYw4D4j14KiT+Kw1Gp"
+    "XeEzadciMhnpue5vD6OOlAeKC9K6iRn/CAekEt8aCxRJDxUbYRsbyQ5svCUSKDIQKWYitIlHZqwjDIdaQs8CtkdqYkVZzJQlJmUD02RvA2uPVCeKg4Q5sFJc"
+    "YTR6dQ52ALVHqlPFQcocFCYHL70Hz0OzR3IzRXpGzp6Z+gnj11/8wVj2SHOu6MdgMUxQNJc+TvroLmfvj33HL1n/VYyuqv6E8YGKBMnR2lewrw/64ih8QFmg"
+    "dGPgcrCmPE56r9TboMkjwUolBoEQb25z2mGirP/ZcIyRY6VJA9akiWmfpb127m8PWoxsKn0bcOC3GJkKt28Kt5wfMLuZl2RIWQfO4bWg/I3rHiiFG1BEd5Sa"
+    "6irrtRsvR5dSo0HCZnxuhcLCwSlXmVrhRiII8uEMC0u3T0rppECVyA2EIGV+pXxbGYFo2HmlSwPyioPQXN681/JSkdRWUWwNQhYB12bTP9BPVbEzK6R36Nxj"
+    "6iTlHhPOMnNrKaaZEPxxRj+TAIF80ZJKT7hQDqMcnODZd+3uE+hkQeFzA47C9MDaYKWqg0zuhKlniqFR478QthuZUTo8yDlsZ5YHhUXSM2TWhUdsgBC/BAZx"
+    "a9dVGChDIaBcbxZZ+xf1zfVaw2WlTGPBld+NQ6mBhFBZBOGIrNa8MMnpabXSXXOo6TLLkJCUBCXd1yuXSrcSmqReBRlOuMe1iwR3sMLRhd9cw9bWdEEkX9kH"
+    "IdgH0OMUJ5ZxE5El0SvNxvBYRDOXaZcmLbqPJCduuN/AG6xcwy2/o0S1s2+ncGgfXTciHC+pIVPA8e7bt204LNg+H/92djb+DTCZAIcXcr9Spx1+BqmgCrXP"
+    "Z9erJcb29+Bp0B4/jHg+9k4F2vTlXRXas9lWdTaktDxADH0GZYTgk/5wAW2XR+MzDsWE9Q3xlP8xvVrP1PBO7mS9Xi5/n+EPHzEOvm648l/gAp/Qk2u0MLeq"
+    "EpGuTNGI8hRG5zTQGGkajymWg6RsUapUDrX08LojaCZ1JjIe8v54/OHAwt8zFCKSlisycyazbEmqkBnXyOQQ4AtRKbegahLPXF6/9D0auCgUFwUfiLImusJF"
+    "qrl4t5Q6GgffQKLtJyrTvlwxWBsK7l+hImf5BwRAf7r89aCclW3zfjWtw77WhDUQ6TFS6DMX5oxMevPKqi+23wkTdmfYorZHFSBXkzkawispHPrzyekfp5Ih"
+    "OF9NnNRqd6TN63o+w0XAxp06IpcK57cwGCgGA9mRzOSw6LyijbRX+tfWG+yAmdVHZDei5Oxvg98coAzden1rwgj5CxWvofBqXvXtmGp/XtU+9eW0XleGOvtH"
+    "gMb7B5plLZVl2NHXUliGbEaKZcSQS9KknA5SYTnuxzJFJM4JB1UspDMqoAGRcY7IAT9BQ/KCnZf987Pznw4k1rr4vvx9CliBPLUWWQKPE5xMhwNqRvOR6lhx"
+    "EIvgi0wOKgbKOTggpBlo3h73fuDMNYFumFPp94xqWFnzNgoJRmhpJjBRBCZCoCnTgnTAEmNHCt3we8cI6Lr6GGCyyLloD9M7eLtIOpLx3kiwUiWxUyXmlQ8q"
+    "V/6nVlHqoScnPlaF6KiCK9g4FBppUEqBQCSQHvNaVsPqLRq4KS1Thn1EbtYnMxJA0/3s0fByyWNAOBAV57FyN8BForQGQkcA1lrDmSWTVVyZY4gYPd0vN2uD"
+    "n2sZ184pI3U0XW9jfWoAvlmJ9iSohwIqVET9DmafUIArOsPoJVE4n8FxxZCvCMsbwwhLlGQGrAU6Ag2kdospl4mWwUvYCuLWC23xEnwUMZNmZVGZJQTWFU/f"
+    "WmQlYBNqMggSU75uJ14ar1LVhi3du/vJn18+f7CWT8lInA9BUt4UQWH6bCrWWDQJAgeeJ6tvKpMS6gujxGKStC1M1kUSIvT8Sdmx/9hMYTfHj5Q6YJK2ybUW"
+    "SDkiOLYBFHxUNlBVqKnYcR8hinE8Pjk7084dHKIvOLXWvdllut2Er6ctBtzy1CVxonyPRHyP3JYTFUl8utxQgczieont70CN34mXoErph0T0Q26epmoq7ssC"
+    "a3gYbJWBScQO4AXbJpFhCLoJrDeXI11KZyQFny5zP6OKp3/qJcK7FfgJpDo7tL+2T6zVSpWspwkLcMcK00WIKlL218lq4Ts+Visq9ZZ0vDTnSQ83Kapy0bh6"
+    "U6YMY9IYr2PdiLQ4OnTBmEPyQLgQdOPjl6WwhMe++Rutp80hh0qn4CQGOhum7RBVBPXp9GpDtikHyeAqVSumyD4j44ZyI9Nn7olSJ6lTJ6ZFsZ2KPcP4O9YT"
+    "HGEpqqACD3Mla5IwVSqCRiugHjZFYZR2i8LSF0cikUaJgZSUSPns/KkmwxH6gP+a6vdVosEQmanSKdQ3HoS2Ro6y3r4SzqLjUBl0cQh6Gs3PlE4CLAgsaWSw"
+    "BrJ1a3DMHH1F8xLtzRLXpdHkTZUySpNak0qFmbwfMzRrbE/8LWVf1sbvulaW0j/cbmSZT1YI+LcgMCQeSoQoWARhLCGPO24/UAV8DXe82RFMlQbEbnTIEiah"
+    "fXGL7kPo18As0lLAldeurQgYG4zCd4fBSICm2a5XQyaU7kwzYci843HQb091LMxyD2BG90Ym8UFnMUyExxNaqcfDn5U1eSjXtqryGjyGVOncVHRumZevcBNW"
+    "kx+eF+cMVXgSRLbGFO/+5YfxgaAmcqjb4Lw9ppcqVZySKk4j827FFY3QGN89Oy2VHTVsO7BcJoxTjUB2O1WZUsvUbJ7qeqIKWRWh66LFAMAp8XsHu2JqJJfy"
+    "EeJK913i0zi5E1dy6t13XxfJf3KEBfk+FEF+CDRG3bgon3wNZqyaZFumVHLGKjmwY5RJMCD+MHFOnsbNelgu58ZdzJS+zUIhwTwDyVac/15M+zJ35e1Enmha"
+    "eTm1M7lwWA+lXKpCWH5DN2dKMWSJUB6blCdto4KJtg56ZFlBDzxdz6VtbJvA+tIqMZdlQqApGJK8i0CI0tPMI0L4lKzvTNAJdjVuMiW4slzoM+9ZUuxKn0/y"
+    "dBPKEHYmoUpMZZJ6sAVCGlTRzsFHEbDFlohhJXx/xQA0j5z9c/eIw/MOjOV2Ocd5G8aW50p05dIdZDqFafhcQl2kkftv/EhTimEDfIxJnRI3OScMMlvcpBV/"
+    "5x31GXC3ZQeVtaXsiL/mSvjkIRsCkWmppluxI5e1Io1+xcAgD2idKU+jdMV06bGDVCtxXSb0JTUtXD+IUNLgI0b0mW9MYIqcalHTL5eXF8cXZ2QwAZmSoa2v"
+    "UhnKwudxot0D4p7s/UJhWDMnpNczj1IPm0GfIZhURGFo07clEtHO3WrWbHXl5Jo7wlsw51fNjZ5bqXFaIkmOR5/zrtw4r+hO2XH89t2S47myyHNJjtcjZF+5"
+    "cz56mVxol8zqzIbmStjnOccZ48giuT2B1pnrfPV8oaOgK2WYK60BjaXMcWpyHDyL479V1rBQMp46PqExOTeZTi0JQPVV7FOowRhdpw8b0VCsPoA+aIdD8GGf"
+    "bcKVLihCU3UK4Vnv3cJEhjSQcTGVgsnFW9UQhqiZH4UKAhVO6tsHKe9NGnms7pqUjWplgxXSJ82i24OlkRIV5CnitvUqBq0XbieKqYny7uiJCVVA6IIHw8Qo"
+    "lFFeJC1U6Vndx5BUtmhaT1CG72Gk/BDMbf6X3iwOQzxucPgXIueZCnUil5ZHnVUNlaYoZKEEfJG2sbElOnyijyAnOegAZiQX1SFNUyqKA+E++2H6wyG3+h/u"
+    "AXTdnGINh35UAvD8eP3DQWnQEAbVjXElm7dDuSBF1sZH1PuQ0Ppita1MgcWhDRuIhGH71UyAamkuCgq2T77dWXB5HfuO4ydfTgChqPnm7mjmtlVC3HQoO67F"
+    "1vYpZYf9m1CBHNUjoMJ33Jvvt66eKJT+Koq2vUuG8fAr/PAUS19pQOCNC3RJgP8rG0iEGg1PnuJI6A5S81GpdOCzSMjMorWadvo3AOIsgQzKO0LHyrq1lreG"
+    "qUQ28n+AaR0MkT0tK3rpHV9nq0eEejoHDxSCktviNB+FioVQ8v6mSRepvL8n7NeSMC8AariRPknzCAgtMhoMT8RhCXS2BQ5QKgaqB3YyQqmQq0ops/iBvjm1"
+    "zmSkmIyEydhkMux9pnxOviGwz/JKfqH/WOliYZPaTrbFWD6KFd2xpGFGJt397zOVkkjIkMtHrn+vVqpalCSKEuzRgBrI3LyVUf9bKYFr2k9BLXDlGjdWoYZF"
+    "V6rokqYL+/Sm/cna3Enn9JGDT5a5NAzygEeSGw6w8XbecK8yRVgmC2YaT9vJqD4SgO4EpFHHvxyHmFXHiLILjOGBlBuPzWGOOjPqnI9yRWhupqWFznx4Wrou"
+    "tDqyoHlQxpHyQDLTiSlQq12db5qZFqZeIjmdB0r8BhKGDszlj/tLpnJMg8yY0MXQJJUUfAEhsjdh4iNVSnYGkZlUFQKjId7kX5VXzQMlU4NYLmZhMtSY/PGG"
+    "uiq08ngs5HW587Th36I3BmNbSKBZQH6aPiVpAzvv+7UBxKpV5P/NUr/toyORdyXZg5T3qbAPXkWAHvuDgW/RNgKJ8eXcKkV05wj/5F4GZzhDSv3MQZNPp+bO"
+    "KZEfEPZLnJnKOs6HeqYOSIkMRDl1fIlY6j2JIYX46RZlSsYHeRtl2z6zs/UvwFImE63ErDi7uDjYEu0taqDxShaKPMlzJOaVTIIh7hpMFeKtheN+I+XH3oeq"
+    "4wvJGd2WJMZ6hkpNhSMzfyz0hp0i5CVTyHmoHBJsJ6NLY1odFNL3VbzNy0gd0A6x3GiUlrTLnPJGZeTvZsNQCVybzCy66VkaXWdRtmdf4rMEA8V9PD62zQl/"
+    "CWB38K/UaRi2bUx/e/mfbAWUug6jGjZXZQXSaiDKu2+lO+qhgM2D69xXkpOlXCVXu0R5KGvsKZfIVfblr6VioQn+AZlQ+jqM2xjKq5WdEk4yijuHuNkqk2cZ"
+    "rKHS1qH4RYVNXjEsWjHZu5svr2j0ImeX+FjhNzdN5bJh+pEypUvDtNa/q4gMR6Nehc0nyp6sl/I11WCXxRLU1I4eHphHc4CkmmL/gJODujy7zoXSr2GGWb4w"
+    "ywqTjeoo+MaF5uwRpx3HvIblHSxv3y/jy/GBqbygl98XktBnseCtxa1hTYrQHVePW3X1MMixNz4H6hCy7qna4LsN6nhRK9JCFHKnWumztLNaEpFbkXjNjscX"
+    "P3z86fKV8rVpHvlbQ5+RKphybt0aA5XqMx+QvfE9VOfSEDgZDdeQEixdGky5nhx//O3LFci5zW9hfARlMx8ux35yVKUh+WQCThJlVPn5vTD+YRTvwfO7Do3q"
+    "bkne0JsAsSiuJ1+zUeqbtugzHjSQON4g/vLu8gvs8lHgJjXxVm7RXoXpwU38z39hg/KGkK0RZvrmP/+FJnih4e+1gbmXSEqqyErbyAoHkrV4fGgjRAOd4bsz"
+    "RQdVHWnYNk1HpFIwPQgBXxTt3/4LkitCclQJaVwOMNCExMMIWa2/HYn06k9MoYgpSD8FkbUqNZh+mxz2I0mdlrhBqPsJiAQgvG4xt7dakcvuDG2HoughNbZG"
+    "KG112AGxvh+NPmMWOwEZZhEe9CDci9W947PTn6imUdKjNWYgnnP9uwpm0a/F4Zrdbq+3SXqgSCcjPI9KWC1NetiD9KpSWC/LKd1ciySDncBDXHOhGciWm8kT"
+    "lRLMxRMmruqsztaC8cI22XIxbWUqVEyFcpByi6moB1NwrvGsqNqyEpsUltnFVasQNtsYFYta8Q1VQ/2wd+k2rnZI9asVMnN1WMn++PigCgUrnphNFC4zaIp7"
+    "cAemfp5p9ewvnoyzz5M2McL1fbrqOE+RWvqIl968CuFo8Hmi6t4pSZUq5DGq+OochIZQDRIVKwJjVgHm2Yj6ECj4cZVSSz+ZsnROZrj0N9zjKi5YLTZ4P4WT"
+    "cdMY20RilUpNkjbC+wgZsSapimTDB+HLgkAEpfzOT57c39z+cdBGl9KpSSo7btEV915QVqmEVN2u3rd3VynWxCnWwiKmzyK5QqLq2AeuvKHOjMbpNrqWCO8n"
+    "ATavpvgfFIjQPn6oUCYOffzO1VgRqB8sPrY/VCatKORuLvaQGwonbDGF/D5O/aDS55Y1Ujo/yXnDTCMoTlqMIF4TnuR4Twl3gJ9cNjkHMJlFDWYBmtZtVUgu"
+    "kMvYXd6CHzCcBVlT1kRSsGmTWtZE0vtcHj88HK/ul6vtk6jemypjgBoW8b3WEUyCXSQgmjWODuvtSp+nHFQLMkufpwNvI0wweJjcHz388X82FE1qu5eaHqWK"
+    "uVUQztrIoicZRs94PD7tS4PSSWkkNFgHPk172pUmCbd0+uEmIH7oNihnHVZbO79ImNJLadzimmSjLtdErRJN4em9V0rDpImYTZYzkI86nQGiYTz+ZfuFRigQ"
+    "36e0SJryrSkbX/W7g8534w7hqzuQM1F8VhBFHTjFYzU62kG40jjcJwfB3NAiPBxk+9PQTWDiZgJ2wsLdfA8AGZWR2OvZwzeZPg7mkR+tW53hA8bbfEngGrVB"
+    "BAL6znPUtRnZER/uWBWlY7jfDowVczujF1iVFiRZrPM6PgG0/hJD0VzDSgMfAuFN/2YLqrQZjahtPGZx+4Li6q3b4ngU68cqF7VOJZQgTjpwvXsKhbid+Eyp"
+    "RG4WbDoNyU6nQfJO/2R3JFOqmhsLm1Yl7d5S3SDZvKU7X5TyAGzflP7HQNkCHH2GJImlX4o+tokUZF2QL45RTVcF8xVjO461/YszqI2E0igR/GtD72XKPsii"
+    "NrqC16PLtdZV8m4X5TgLKRWodHEfQxP3f25Go8noFqpVpziqwWJPWRYZF5HAAPJt9jDK14M9Qvnl5izCPMAAGiGSQtUjjS706REa2e08mbKsp4qepQlV9kcm"
+    "Hm5oWOzhqNX+oHjI1XKJp7UlCQGdEEt+jr03RLCFT/PpEc9zxupmhaiN8JZNttv/Je9dm9pIlzXRv6LoLwMnzGrVvWp9w2C7meULY2H3njM94RAgQLtBYiRh"
+    "mz0x//3k7X0rqyqrVBKC7j1nR+zVZRCqzPeS93wyU8ZLlkr8L7EI73OA/Eq6dSRXZ4kop+IB0Tjbh/t23ydTRgl2tcLmZmUNqSMI13GtMWklxdQgWo+kDcsH"
+    "MNput8v6WhadblZ769YrewHbXJHgIrAIDjdZwfHAjx6pnsrNcL+RKKV/sb01gMLjZpw0dIHytYEF1kFj7nghDxdja4vpZVmKjCUqAj6HPyg5ob+hRs+rMUUn"
+    "VvM7Wl0XsDPoz5UKztkrVXAOmv4+PhC9crySkS4luPq4Aocsq1yuKwUmIMSxZPcAmrOnC9MTyZVqzEU1Bia1RQ9qHchMZ8RNv13pqVz0VBAabw+TjddK2i5U"
+    "jSAIc6hSm108qktD65aFUODzsFi2pUtypbZycWtD686EfbbUkeNuqsac2ysHMUPB6DXop3v4L9ZvufpRnvqwL5RHiUT1rUvVYEOppzzmkxmbbOQ92OgYYK7k"
+    "0sDVSgP9ugsW/unvnQTl5GzjcZawGwNsQ9QKbMFfofvnVyoE6YhE5Uqv5YlwaEnjsPibckhb3sGg0n95KgxmBoO9Yup/BYPLmzE083ZwqBRqnjGHydDiMPi7"
+    "buFaFpUKznNhMbJYDP+mLM7XXkSlxPNCWEwNFpN8EyWO+WJXYEaqfPITUmgrmRyFZipmwZ0pP6Bhl0ueOc52dPn5yjRZlxTgJRTbz/bwZCLxzcR9F6fz1Di8"
+    "RiK7uTyFshGKITsKobU86dqijarSY5Nr5ncd/h968bgCm5qSvdJZulGrAlpYy3eSaQ8O0gRdd2lDv3q4deMYIHJ3d++si3MEFbobX6pMyMWfYHxohpWZUTgz"
+    "wzLq0rifBsXmDY5KQKkY5Mku0V+7HFNnBaJXfARnQ6YUHWEZErD8mlExzidwNcjI48LlsmUAxzXAQqCTT2waBkuhDJYi7OIj6Z8aNGxOXmbB8WDAu91xzMOc"
+    "qq0ScuZpCUxirMVQZlERdS1G+tKbujMWlUFRiKPcNJki9O6C9ot6ePmdPNtTSQ2cYdnB3uHp2X578t1HzupDxn17kRtigwkHFOM87YPG7SyW1EbZIKScNu1H"
+    "lH/XsRJ436O60zK7BPvwuFrXTUdSmGp+ACUqnusZjyOaXZYBQRmJoufpdJU1FMrCKVJy/6JmwRateNp5qHgQ+KNuwyHOMLwwAFzzxJfCuC6c7xPrBCh7pMiE"
+    "ntykJ9uUHth36BfkNVpAeMR6vbIVCnHXE/sA5r1e7xrQppsQobR5wS551EwtEhHFFmtANu9BhQiqn/GVOKyzmoRlw1KPwjObGXlhEbbGWOxaHYM8i5RAkRIw"
+    "KUVokhL0TL+WI+IhYnnpcffGfIRBFPQ+xdkwVNSFQl1iUhduSd1W+xcpsiIhy7xcQbQlWU84XLEijt3ldGheverEiW4bVjV5XE65zRvO3Q9vs/smiLbmB6Qm"
+    "UZQlQllsUpZuW0pIBqBq2FA1djQP+kftl74KB4dI+doF/4ausafIRao4Srk4MrXXOltjEJeTiC+pOh5r7dzUqiuI8mDV3RxPhoPDZFsLtBVZtIBmB9/Oag4r"
+    "3SaXVZvXOiiZIj5rKyiIqJx+/Xa4GLoP/IPjpidF0yHxLs5kCTaMLzksCxSp2XJ+2xZIz4a5ojnvpDlcVwVgHyCJAf5bpc1YyhupFB8wT2auFBVcC9AJt37i"
+    "gZtx4pNhXW2ytThXNiwUb0Unb9HadJ/kvyt3WFjDpkCpiXQ8Mj7wirv1fz46o7YzW5cFSnUEQSe9ybq90DNVfubp4Gi1uD04vF0dHBNcDmWVl9grgfYo1NSO"
+    "26Pd0+XaQvIsUHolCDtJT3dJeis9SqEEUSc9We8q+xLDqDzl1AR3DpOv/iRx+EATAtdL7kDplCDupC/vQ59MAjUIhDLFUwAQuqYlrWWhPwiWEOc1t2VFKaEg"
+    "6WSleHIUywhElS7d5eDfQa5jBtjPNjHDLlmgtAw3j0OVWmaRvKZWxlXH0/uk79q38i8VRBXXkxL03wWBiJGDO+ZQloXCiajACJvsMJ+wKJ0KCuCj0wUaWVUm"
+    "a2I9UKqIZqrCTIOhaalr3J515wuKN0D5zS5Z9/uIEypGYA0dapCUa2Sc0jc8EzXOA/O0RMUGKRRPCqXlJIf3ZUYuMJwHaKPDAeyvoZNw78voNbjbiIjkil7Z"
+    "VW4VJUqLBNIjk5kGfRxsVV8v6NmULpNWTWUc+ijiKxuaHnO9rtDxFc7bVYeNChr6YtRzWcMRnMFrjLMc4mAoila8h2AgA9gPjg7f71eGjjEyBywm6O9OXRwq"
+    "Dy1kDw06juqrGLv8+LqKUAIgxhoIzpk9VlB46QYZ9lmo9Gso+jXMLRp6pbz9uPHlHRQHwI1dXPJNWK4rTMVfS2QK1hLax7COREWpVBCZPjCf6Z8oICvj5odK"
+    "E4dhF5PRfwImKUe/XqqESt2Hrp4otpjuE4EEM+MCGkZmEkuXzrWnlz1lodL6oXiSTe8m7tm15qxQjlWIEBark9zbdpc2VDobO2wxmpRbtzHscxNoODhrJ4Ga"
+    "mlC/BnYOScvrkiOW662JUKnmUFRzs3Qq7plidz6gn3BM/TaTn7h7GAQgJ4KzQKiLnXsIoVGoVQJNfjFeqinIPfzXUOndkLOWaTa0yM+el3zsod+CfKWdw1zI"
+    "jyzy8+clHyqf4HJdbEa8UtRhIcSnFvF9kv7loGwX8KhEEHjutZqh1h4n6SA5UloxEq2YWfewVxrfrXcYcxnLrwEWhaBNQLP2BHDK78bt9GpCfUuQj3BkX0lM"
+    "h41QDTdR+9LWbyvB98v4vsW50sUR6mIYpx1ZEjvq2bPDLuNchX0AC/GASJV5HFuTqjRqxDHTNE8sUsMNNmnslzBIDspjXhI5mV2vbrrIUjovioQsS9FH0fPe"
+    "VUJSAb24yV2NlCaMYqnftORkFK9LfNeiTuhfEY1rvF5xep35vdQ29wU0SlP7n/47VySGLF+OH1vMr0hp1khCsoV5rrv11yu6ijB+6eCccvNVWl4NsBOK+Xex"
+    "sepop3OC0Ybj/cDRKJ2ro+kkgDo42OPm8Ons4vYB69ER3vNhqWvs9ynRMJMSa/RYFlRsMLu4KZvh6kugVHgkKrywVHiUrW0sglHBUpChXWQPvyjWDgWsYLko"
+    "xu9LG7oWsI10pb6jTHw9805VJ0Vsuns9qsz/pnurDISIDQRI2FgLtMZA6F6fmu8xFkeC7iUPVPo+F2YJmh8MX7J1pHAXypZKzEjxONSf6B4SDFpQqTX7J21s"
+    "K9MikkhyFBpsx/30NBnJXMaEtvOlMhx4oEHPlinafdcL0iFuY2VnxEPZtoadkazPj66L0VVcOKpCJex2cO54B1V9/ys3GhPDNq6onaMTjFYomL9UvFUDr2qG"
+    "9GJlT8Scds2aFcTIYdKz43SJLuC1PppzHpXrM1y4+hZnAvDaYK5rg5SNEYdCfsPGSHuGRzRMqioVh+Pm3PBKLqY2TYMaORdjHNkhKm+MUc3p/NIuL7Zd8liZ"
+    "J3EkEcjQ4ih4WY6kaG926aSFq53HEEavJoUWhpVJE6NJE8HwwMJieD3CUCn6PgLaFQmDA7Mh7FG33BLOO2Pa1XrpPO6zz2r+E4qPGCOUeJcKnwEDrvAkAvhm"
+    "f9Otbk0pEy3fD5FKm4LSerQ6gqvfraakTWcybpMuFQtGRv1Aq+4KIi0LIPl2/ANIecNFmOCqfELYDypnxbAI/IQipziTDp94KoMak7GUErPlmt1Vdp2D12oW"
+    "XKc9I0woX2Tk5oFKmFfqqcb1QZu0iZUyLTnA/hvoxFARqhtBVRc9Nb2m0Lmy2LVRmZc026Ch4U+EhMX+M0zyPtzdtwaFFShXJqBccTPckLqmk7YrQ/iteLrI"
+    "FigPG/7zYLw6QDdPnatlv0GiqvyurWnV52ZqG1K5fQy4veZ0KbNKQMGyyFqIYL3sABjLBxeOYzf+x80cxCRHVSX42oI4dI8xXmBi+XA5H1RaEDSxyhiKnTFk"
+    "ErvWd6thUzp7Xg6QgLQPzh8QsMSgRKGAZcmwi5I+Sh/LqhDFf3rxJ/i8mJGZkYa5h9H0cDR0SVjb2aBxFDMyBC5rMpC6lIENtPbQ6ITmAPJXOWsIC0G4NFbU"
+    "WAGGZUnAXUdNXzl1EJJd641OPc8UQdjm8W2FQlcxhVXbSxXpApHz6MM/fuCWE088XYPCKVUY5yoAX6YQwjJGCIPKHsvCCfJ1XCAIIaJsIBp/D07kUFkE05q7"
+    "Gnf5oYPH4cqHaxpXtODeAYp2UNVQG5PK6GEsLuj/zS0mi22RaM6OTmkBeESHdVyUHZJwksGoFE174oFVW/8fKoBVHnYLi5PgJwfcuQrGy5iUjzPNfClJB9hW"
+    "psC2Mge2lcQW2dEmvXVA3Y8pdjgsl2UO6nJ8v5q0tvllCl8rQ3wtylE3SMk29ZZqkycoSOVGHejTW53qJICJPMKGJbUr2UYJNL5tIGHxpMGH20s3L3g+lYFb"
+    "40vKhy9aDo7SxoLkFReRxfZG7UhyGV1pBshMEqHPxYTSpIlo0tRkInoSuuIfvwhD0IoPYD9SZooSYzZ36myKJ5DmnCkV0ZacVuBZGYNn4bRSi/D4mQj3tbF/"
+    "/ILpwz9+MahUUFuZQG1lTaitrKebvQ2VtTreLlqV3kwDOc+JRWu6sSDUxsDDsuxuqB12BmlukOwQdeVjNvVKXyKMVwAwM81sVtbTNK9Sz2X3z0S3UoEC/RUX"
+    "5jnOn3fVex0RpSsZAgyINY9z8VyL3CDToFKpRkYJA8QGSx8Fm2v0X7+PF7/SiNNyEJu1+UA7fKo9/qbQxDJBE8tya9s3BOTtpNHsxTBoU4ot5aR8Vgwt2sId"
+    "0VY2GP3xC5ozIMLa2zMMgpUSS0WJmZo4iLYm+FfeUUbCNbccGkE7SFTqKi2EREs8BfFGJHaQ1/ssKvCrLBMlZd7qIHk6beQPua2GrtUNt1pBUmUZx63zZpg0"
+    "61kBUMYNIS7NfclkBlNgREXqMN95B8XraGM2hpTjYNmyqdmQmgpVKstCodlSrFGwEc3jy8sFrtvyHsvOoVye7EPQ+/M7N99idzwoNZVFwkNu8bA9CndHuyeD"
+    "kiyrneyqK5MD0Q/3HPCVOQG6zXptRb6CdsqyROzJxiUonmRPcv6nCngtY0aBHTSEf4DDPTnoaw4b10OplYzVSh5kFhd9rjJdSJkoqaM2rtgQYXN/zBQCgMFa"
+    "B61KzWSsZgCB0qI13Z5WhoJ5KqVKv2S5UBpZlGZPSweWgAG/VtADYNf9SK3lgzPvOwhW2iYrhODUIjh/foIvbq5m60lW8E+ZwD/loXn/iucnmcGq1tOslFEu"
+    "yqiZ5i56GppPpPmhL9FKG+WijaLEIjp4gcMMQzhA1DfptuP+ClAqy0ULNRHmi56W6Q5oh94qTAH2pF55T4wjlUdZYFEfPRG/ZvboSrM4Ybv6CY0oMGL1qny8"
+    "LR9ZubqPVP6FQYRb9RMfKgZd2iEwFZ5UlosyzSyB2cvafbL8AdEPjFX+O14Jc/Svvmwp7ZpLt21mXp3kJdgCK5rYof9S1pqeSxTGdewoBcyQUcCOeZvSF2AH"
+    "EwevcNbHjP/X/evb+eM3njj5DX8ERVczDKcLx+6ffVlWmlwgpPLEPJgvoskv5z3ktdLlAgmVJ5YuD/KXIXnC9tMashVUU8ZQTSCpLesuKF7irgAI8HqSlTov"
+    "RJ2nljoPX0CdQ1X59eK+B9FKnReizlNLJoXBS6wz2NU9aFZqvBA1nlqCJ3wBNQ4lMmMcVfEN/oN1seupV2q84IRhbqrxMHqBCzlZQabwtgfVSiUXiVAdW1S/"
+    "iEruR7PSt4V4s5nlzYZP1Leult0qUEEwCxe96iBV6dJCnFlT3IXp85FKeHUQ1uhBrtKDRS7S2RR1L6AHGRSxx3FQmrAQTZhbmjB8AU0IZSs/v3HAaS3lucJb"
+    "ygVvKc8t5zZ8AWV43XO9cwXNlAs0U15YhyQavojIuO6z0qGiWdRhYanD6AXUIQbr4I72oDpSVItCLCyFGIUvYYnjyLDzHlTHimpWhMXQUoRR9BJC5O4bTVxd"
+    "je/uv/GIxhoH1eKjXKFB5UNxUnNLI0YvoBEREP7bHXdakWOjfwC+TbdfkyscqNzhQJmiMXoBz/SScGdqxHfQninaWXUWgaU6kydcWapZayPew7JCmFiwQyj1"
+    "R7jL6PFAHR8lr+YXUAbawUmuOJG5dUOTk/Cv4+Qflyr3uo6hQjEkRTa5JZeS+OkRq46jhScLQK+msz9fyX8xFABFhzBTxP3XRXQWd8Bev3AAT+oauWc5epZe"
+    "ToqnW20+HfpjdXffbZ/lCtoqD1j1FqGletPhjgiDOMqvDz0IU/o1CIUwS7+mwQ5X7LwHYUqFBpEQZh3VLHqBu4dnFu4f5F7PexgtCt0qD0SRRpYizeIXop2q"
+    "ynuZLgrOKg8Sod3SolnygrRfQUHrnz2IV2pTgK2KyHIwi7XT1hHx6aJOuYdMuhhDjl4aLBn+o9ISDniKf/6XJaJZQnEEwiZo7l8x+7URr5Iw1o1eSxkxhv2t"
+    "UDWKSDIWLRAvoGbPjmVRGjkQjRxbeqxIek16HHubUoZsg7ChibTI9+1jc/yqwJZhZwW1G91SJTmJ9C5prtRvkAvZVnC3WFv4r5e114hrHtXYKKn3fSNzbKaD"
+    "6NLeyWj0aX+wh9UADtFABmS7E3Rpb9v3+e0DYTBgU+9ykCWY8r6QDibCsIGJv8spqXUH4dB5FjsWUqn9QNR+Ye5/vv5aQIvWs66d4HZxdwkNCBe2QfhSGQWc"
+    "Mxm93c6xgtvKBW6riA1DIAjD9T06tNrcMIHOiFg4levL9dpAKqgH6Nm/536Fozn8csoT3EswtjP8pr0vZ0f7WCn1DkYLzH5gq/qHCfw9//Ldh7P9Fi9HgXjl"
+    "COJFxfm5xdlmtXEyzwFKdHwPtoNX3qaGL1c4XDnicCGdYWDRGW9N5yZVkLnCyMoRI4sIii2CNh8J2SSKoRj6kqbsBcHFKlJzrdK+I4sr3VrcTEBzw9eDaffY"
+    "bU26MhdCMRdSc1WznZO+Boo8V1hauWBpFWlm0ZbvnLZeYOm5gsvKBS6ryAzBHPSKyHUVqbkQcmlpELomYiU/rUQtV5hZuWBmFVZtQBBtNX28pQ6MOztxfRcA"
+    "RHDvkz9VZjuoVipRwLKKLLWoTp5crLY9lQofK48k6VpYJzjKn9RuUhJUhhKkleepx0MBXeWRdKHkhoNZ5EXPxvHujuVy+nZl0raS0J1FPblCu8qjUOg19Gux"
+    "DomiOUPJEUe/IWByQh82qncJOK1tTeO8rI/H507I4eEWQOuuKW9comG1ga23QnoAYYUi0g3LsAdBFH2IlE5pRQUgo/iqaLV69wRUCQ3UDYEL892HJVE8Fxoa"
+    "Xqypar3UFW8xxbrYD4JVUlXnF1SgTHBFC+ylXvqpCzRp6lGjxeDit294WSWPzzJ8JTRngUa9bJcL6Dl85cF/9KDSVxXTHbu8p/OHJcKATvn+83gcP6ZIbEVu"
+    "EqePQU8sfm56N76eWFsQKl5CmWuambwEf8FcU3Bl26eaAsWRoj6SnRia1IcvQr3CpaW6Phr3ZBKfF2UcAJ/b5EbmYJzWDTsYQ2E+NCcsDpYAFgqhDkI9pVlq"
+    "7t0Ik+zfXxQlehY+cyf/0Bopz9Xs/VDpqbjmannAoAkHMmn+XnoOuvsE8rwMMtCzYHAUZoIxeZEEI3SBrAl0IaWForqQlTTmPwe9KpWpZXdJha/jWQVKmkF1"
+    "AZsF+jSIicqwGNXH+z//z6tf3o8fJ4tv4bcRyISLm2+jz+++fY0+x7/883+DE7sCyv7JHxmEA/4IwHBLSOCzGmcxePcA2gdPD7d9wJ/R17z6BZPz8K9hMDi8"
+    "h2/hWQpX47vp7SP8eLm4/naLl47U6i///B+0WGDYeZQXel5AYURRYrYBlQcf35wd0Gyd4OB9ODoYNkbZnFEhBpO+ZNJta9X13UP7EQDbLBnohyI0BMimerYr"
+    "5xAJyxSRGRAJ0z4Di8g4L4lUYzDaSGxChSvUqANBjQLi4Sbfz6cIp8yTdd0ouQraFyqtEmgKWTlVEgYpzxUXCG+f67ylZiNVbFT0/+8YO+MBa1/fH34cnIFE"
+    "/tPjtw/2vp6dUuBkCWALt2MQmhMP2NSyBJWxMcg9fEWJQyAKDDGdvOCX93PrAEGjXNAOV01Pjzw3GH+HgBRufIdtiStSqNUpaI/L0LpenCLyi1O14Np2+Y7g"
+    "E8H4IBgZmJd4+WN6CXzBkSzHqU9oYIRAUcMUTICIvJ3PWdPglHSaxTSZ4YnFSK2M1ds7no/2MSiP4/XqSgUHVQ1LpgCEJgIrv0y5KabCKPFMRcFWtwvDfrIX"
+    "eKCbgUKoL+YOIJyBUcYIa4fUo5TQ8wKqb5PckgdRXG5DdYDUWd+TttN7psGraOCxYiNmNqzTFKVheZrK6YxtPJBS/YyG6rsHtCp4OOelQwOSj9Ishtq4HwEx"
+    "4i/lz2G8AaLBNCHIOjuJYiFhFpJ1LIR9doK4eH16/MXmAhXtASZO0K5a4HhYxP4sIaI0l15ih5pypVMAI4UoT9dRHvWmfAQS6v18fm9Tj9oFME0Jqw5+ih+2"
+    "CNbkKu0C2CZEbraO3Lg3uV9mf86w7eILzgyAH75FuTJ4jf4ErvDely9vYeiIcGGRp9QGoJYQefk68pLe5B3/hqBBM1hPSh7ILB0yn1HF8NBbBzVLH/baQZxz"
+    "dzxqKFXVI6GkOyCYEBPFOibS3kycnA5GjNf0PCc6VXIcoE2Q/NIzbiM/678Hj1DUAUrzUJqcPwPi1y2PjS51++Fn0O0nM0TU5qESx4cn+xanvG82H4HiIyAl"
+    "m1qGVBKUfAx7isUR+Id3OHMXsFFvtXIS0lDOuU1Yv+ChIjTsSWjYj9CTdx9O8Rh8eH88GLmD36SXVtGkTalIQDHpR1sv8Va2u38e309ZeEG6FDQgX0Vofp/x"
+    "WJV7LDZzWoSsNKAccbPgb7FkqGVVlVZESBOyQIt1pG9n7fuA3vUY/UxM/R/gZCuFxWoIu1QpPYQzQQrNm1ahsL+0I0QyMppplfz1QQRsHuliL5zSaGnac8uz"
+    "jahyEw+rRgR7njJVHkzvGWHG4Glo85VSpc3SrCepeR9SK1EFN92M3JAqlY/rr3qdZqXiIGbbj+ai9/I26L2HE4AYdai/yhPBK05xf+hV4zQQR3+nK/tUKKWW"
+    "Fv3IDoZ9l9qV91Qop7lKJRy8ABeb1GVKZ2XDntQFG53ZVr3qLWAnECC+26FrNdVKQ0E0N4mKJM3XUR1udBRmjPJonNzBybHgixOko7n6yDdU2/8j+F9akLRO"
+    "K0c2lC7LeuoyqvDr1mXl6EmMsbcJjRrD5g0MwDd1UoOeednXKIZa9KyfYjBgmznILrGuKlQF5N/Rf0KnfcmK+Xh+3PZh2BuvP/kn1xArYzR5nnSAx3R0dvIO"
+    "wiEfR4e1P8cPY6Dk6OyToD8fn31onNA0KgUsPROWd1Z2Tqq1ApB2v1b9IhWl/gf07qWMGKNRadfyj+UEOveoBfjhXPxnstCnYDDij+eLa0j4MSDOgZv2d4FI"
+    "0RgULxPxHksGy+8dzK/FbK6YzRcFxMQzywkFwD/Pa9qLV+/T2zSPbwm7VRqOHmZ+0AoOsFjqeKuPaywr3zT2PXcMJM52aT3iAcH+EowDn2U/LR6HSbahyXHJ"
+    "dj3tnMedL88vggxMzwlLnm6CuRCw0f9OkSnj6th/4L7eAZuj8NV5K0heUwP6xK3M3Tn+obU0gVqaQJbGksZhmG7oe3qXspGNJjBkCMutNC/lUjkyG5IWaQwV"
+    "vSHTm1miNgrL6FXc67hSYX7ncqvdrM8YMP9Qbckr8Z1Z7oAYWmFhHAk12Xw1vGrdl2Hg8oc775VDMEY5OuXLU/nQJQxpWloSANcxUmsayZqaobSwjGHGvewI"
+    "I/w+u6zGCQWF+fyxwvYrufuvHOY//1Amnk5nl5A6vnwYc1rGAtq2oobIX6x4jYVXMxSkznsc7ohXve8vxXCiGE6Y4dwMbIRlSiJe48tKDbcHNa/j956D3kKY"
+    "MgemvSrvEKC5obcoQ36QV6lFHt9NaoLtEeuDQEdIfPVushoTkh0KO/5TAWOnn96PH7Hk2kuPBsg08J+qtUhlLczQd6qC9b2ExzaxefrNwNGpR19wcNwS1yqF"
+    "nYtlYgZeoSWrtOJeTJPNX1yRYeL1w+jb73BB5j+W32CWNJp/376Gn8HRUZnXD1MoQkGovYF8dBAEZf71DKqoaN7r4KRqXxq5WPpmn4yNhvAt941k7A9+CX2y"
+    "ko9NQIY6EUTP9TKE3z8GAeyaYYIc080B9F1eOm4fKFWX4usNprChugZ++gZrrYCRND7AmQbCR10JICWJogoB2AMIbxYWVVX/Vr22QpJ0SpyJu3gKtituqx+/"
+    "d3b6oTUkjiSkipyUySnFVoWcpDc5EJ+n4TRvfsKEBi7neTtd3BH64okvg9n78uYthF2v3G/w4DViX1gnA6ccP0qlw6/IWXs/uR6D2Hp98mnU6i4iQ5liLhPm"
+    "zBNQdSrovEJeB7NTzvNS0eEm762WFL64UEQUQkRoEaGHjqh3NHsc1Gl8PV29h/QH+tnzysQz7GRq1Cpac4Gq9Yu3txuOVQGufEifnoXDyOQwMDlscDVWfJ2e"
+    "fJS6wMnBOc1bXjtiEOkIFE2B0BSbNIV9zrVFletfkAGjPEqUctrTnzzqabkN5aGiPFwUkKIqEVMrhDfUjeg+DBWqelCZwDPGpPvjAezwKykkPjh/PMBU/j3X"
+    "4LEpgNEbHF7FitVBu3Jtq6999FiqcLigTOFuaUgWH9un5y7xGw/XnwpqeJlSETzqKBoh48vBuIYA+aYpdhYxSheknbogrhW7NAhS5wHrmHBmGchetxLu3Xfj"
+    "W1wgTYIS/KlM3ijBNTUJuirtPU294yaucin4gq6ooBPZ/nj2dlS3YvA1SrgjWng710nlLB36iEH9RC3LgBmQwcdoxVKxNC7pk9YmKHGcZvU5QpqcatzjI1gy"
+    "MqXQGSnUVk+zfZaUZKrsDZeilLOOHJjrzdiKQ2sClaiGKDRcPTVLT9OnJ6p+omp8h20LBEFAiHWe60dWvWvuKlXoJZ15WGlwW+Dc66Vf1rYVzZTkzYZdG1wd"
+    "pLqe5nMow8HOojIi5K/h5O6cmiK4lvA1f/ATfRBHN/p5VrXDmCmJDOHo9sWt9hh8MjoyStJ9jSiKLLYY+IhgrA9tB7icqweaG3kBJS98Wtr1tyZXieEs7Fpa"
+    "8vw4wDySKXcySNWgFW8OjHterirHFu148disXVaSNBNJGpikVHsbDuurVDOt5Cr46nuY/zJddNbbIwFKkmbYRBZg/tskpnLkTqW9C4+SCjlKs9DsstLz5Hvf"
+    "0JJFl1RU7ELVb1oLpUQsgHHDEYszS3UGuu6YDFIIAINlWto9I6Zu7+RkRFWAqMohfKjCvVoO+upf3lQKJa8qC1lJEiB1SjID4DZSalrdNZ9yRGHtwUeZsKSm"
+    "GZfFDaOPH07328lrypPl7O5ek6akNOBrty9i1T8R0mBu1q9YQsJVfctN6GisUa4IyTvWKGgYQmeTW9zRIwhczFZPokFphKzooKGZlTh7CyUHT6cgVyI+7xLx"
+    "NfTfkYe7V8Mu5d0aQt7JBkbrlUxuKSGdZGyQpaR5HnSSVTUtOKPNWSg/2cwRUa4NSgTlclXXyQo7IR1KZEPMuiiCpLDMixp68MmMvmvgTWE/y87TV1UaLKj1"
+    "NZdl5MY8sp6VxsKVXU10rrlSp2gxomQsBE/h1ClMEs2IthRHNKichPsbb9T/5mZ2foKIBPXYkaRwdU+jN799csKi9HENyZoryUrRTagoLvFbKiQ1LqNbuVPQ"
+    "0IsR1fiH/xi6gmr/cl+10e9aKAGapx1SqplCG3HrxgcZe0nlg7AUH6B08HtA7jIJ0i3pUtIz75KeabJjuuCDtdGQDdqUQM3zDtqy4TPQdkGisJU2JWjzoos2"
+    "Y91wVCRGdt/PrynVzRXlFjHrBVuh5G3RKW+rxtanxT0UOuhYq6Qnpmgs741Ojpf7trAlK7E0+KskWmtVKNmLgMMQVirMeEsNu/f17cMEWlNXZTkBXEAKJ18R"
+    "Tha6SxDtXxBpMkxLh5MNuVAo07TocvLDZnhfu0AKLIWWg5FNBiXFHKmvgPZI+ZtFlZKfRZe3H+rQg/LAeAxk3W4/n/CcMT0iW/QFdcCLw3njxqVOAFoMOrBu"
+    "MNj+Y3I+OF/AvtLQbOyHxy+5B1HMvTvuL1zpb/mXE1A2VkijUBIQUW4hfJvaTCrYmlpEw8+T9fdFD331M2jxTECYm8qWYZy2GupqoYcgPUoKFiQFs6ga6jg8"
+    "MiLvijJZfeoVxflEl664xPZlgqScJb9w02TLvjb6Dk2fkoQFSUKFT6fpa9aYzR7Q/ZVYKfmc52P0964pWiqn0yZydQMgLA7vwtpRJQOLoouqhgwE73s6vySf"
+    "HDdHmj3YkXfU0YJiIyp5/JPV2qVskhgNS+kYISItHbrIorFpEHs/82a6ZLgh8/0wAtl9EgnlcENplDRd0mgYKKIC0z92RDUWzkEeeeJQvbUsTD6EDOjjsr6D"
+    "FkWhogjh7gCDMjaXqSkWna/bgyIPBhYgYV30RIqeSOiJTXqqTrvfCCTg1UBDKL1CeoIYUQSwjVOhM1gExIqAWAhILAKaNSTnD5CdPgCDu8wt+rWhOckQT1m5"
+    "HHabLWvRlCiaEqHJlFI6Jvx5Qrk9jJWVgRPOu2jx5IyOrven6v0puStZ1bc8/NJSIaVVZ/NUUE+wBH/EJjoYHMFvRdd85YIh8gE5Q94GrIGUZYrKrIPKYPhs"
+    "VEobcyeZuSITJDpUDMaBRWb0FDJVwOWgzGq/IxAm9bs+9BaKXpL1IElNepNd0fsFDSvjN+vPQKCkPuCd4hlIzMWNh89NbI+lDZQ6IBBUvNeZSe42a3sM5TFT"
+    "dCfOQOxR39nB4PTjKRCLqaDVYy8SlX4InH7ILRKT4a5IZFg7vGG9L1Wg1AaAo9Ldt6mMt6CS7vyv+L/gfhwoUcAWX/NY1qy4KFBKBfBP20VTOnw6eXLJOfmB"
+    "IEt91k9pmEBSfkFhUpg8nUJ56EOX0jwBa57cvM/ZcDdk9VE0gVI0QdZFVLIrovosldIrgNvRfgXyHSzVCBoSUfX1p05pEcDnIOpCk7qgxc/qou4TVZnhxUTB"
+    "cQA1PGD0jDDp2mM7Q6UzwmEXaeFuSeuxbKHSEABu2UFbtAPaPlEbTPWnbxiptg+tSlWEYRet8fPS2mPLlboIWV3UwlKO1G1ucJ3UzwRDhHb4yCMUr6VQaYww"
+    "7qCwGD4LhX32W+kMQLps3W+jZ6gHiadc5HNEyG+odI2f9iFSKZAw7SIy2QmRumxqC2qVZgmzLmqzHVGLmZ9tiVUKJ8w5dGYSu5W/deph7cDAJh8G6j4o3Fn9"
+    "TY+rpFRPKKonMelMnpHOHgsaKUUUsSLKLU/LSOH2IFQKBQ4ANwEC/4PjBcIv91i+SKmgSFSQZRkG0ZOoYnku/+yvdCKldKKwi7pk19T1WDqlZqKo4+TFT1o6"
+    "795DUQ8Evvvf4EgpmSjuoC/ZEX2yflxs3c9wjJSWiUTLRCaNT9pgeTjxJcY9dleplijtoCwd7pSyPoum9EjEWY3EEs1JUzUfltki6VZBFNwlZllscrEsKB/8"
+    "67WZzmgQpnRGRHBoaWQeucTQx+4Y9SJrjN2GDxNOeN3Mb3GkRO+JFB0MKGUSFR0r21R6spG7X9RY6Y14SBnpKDZpasth3ddK3latB6GK0sn24/kjATAp8FYN"
+    "h3hq06y0Shx00BwON6B51DwiOyNYKZo47CJ4k0VunImdkatEe0yFOXFgntMk2cYZI3VYtRhFK75dKzdjJdHjpIO0dLgFaQzlUAlXCGWj9XIzViI9TrtIS3ZK"
+    "Wo9FUxI9zjooy7ZZNB+GVdGJHjQpYR7nXTRts1ofTkejr0eDz/B1B++xWaJ23vpspxLWcdFBYD58BgLXL2CiBHcytEqJjqzigyPoXViMnXSgyhxC+sRKJ8Dd"
+    "xjbbtuRerUAnSpQYTghHG6BAbBKyriW6QJBmVFYO73Wl06GIoIJwmTeIS8HEU9kMzXdCbNFJK31K6iZhxwo11a3D48Yup1tEb1/eIMVS57XVYilzPrFLiI6s"
+    "koKT0++pa2qH2Dw1qdgHCzO3kxIY36xkilS3aNTSLXrUVkTQaXg6tQNV0VVqLSKUEE+SLiKiak1PPwpcjZFDlnPlfGXx+MkRFo/D31Ex/rIBFQ5tHlAcf4Nt"
+    "V/CmUwAQwc5OeNz7NDp9u++BqS+JSbOERHWcwjMVt9b6QI5UKUJPFgGkBwteoDAee0IHONjRgYRT0wBQu5QCX6lwPvk4knJJk0ilGBJSDElg3pCocoG5W6s6"
+    "q6paR+agk6YLDcu/mv85mUkFQ3XPePoA4kC5T8umnE9wP6gejaQEoRNJXwB2tnONcm34WbPWOEqUuknyDlkQVZDNfj+eXuMRqMXm2i59tccxUj2x8Nz10go0"
+    "2ecHGm9Qoh1QraBZVIl4HJOfUOM0AZy3NtGjGlejdNh13eoV44xAwIVVS0G8Kgtwe8s+1aUKzx3rEMfV98tFLhEAqRlOi8C1r1Y6IA27eK+GKX6D9qYJFo1+"
+    "+XhEAqCsdnNoA6q36O6Buq+qja+1tmOCAnNOJB7jP+D//p8//hj999HXT+/pw/ITwFx4/+ndp4/S+ddyuFTjaeQaTyNTwiSbpZ7gCiIQN/qXb46OBkcPsNeC"
+    "0gCTBq9h3/+cPEobME7+XSyN4tRItaJGvhU1Nsmr9/4AehqUGMOcDA396JoVfAUpLqcv8hQ54Bii1kirwj9S7alR2ql6qg7EUZUSwgzmd3pQLbJKSmhqCiPI"
+    "ZzRqy6WXX47ac7QnWoWIaieFZ7o8obnNaVolmKGsoC1iwogmZfcJQpsxtJpMAeRuQu+sW6oiVQK0OSWnQke+0XHjCjbKIkH8EXtGuOR0SZOyr30zKQ0B+Imt"
+    "0DwOxpdQmdQqyZsWXdRWXZ6v3EfpgEVeU/+ODwzsfX092l8DleAR6u4dRIUPPVHXdo17jcEAJ1r/k77p+MOhamXpQIGIVJNslHVK+UzV+alKNAZC9mpGhpC2"
+    "NpLWVlz1vUZZ0PX6vGvFuWNKYdfAzl/gLL1SkLaUPpproqR/1in9q7naN+MFtDi9HwPO3c3gEJZH+txf0c4cQKgcpsRIEuQERtFPPQPOjauEYggV4ZI+vmzt"
+    "nI9U/2uUdXoI1bQtl+zIex1kTmktyBVHsHwgZjClfuZHttDQh+LxWJasVD2w8Nyutms52mPALkfoJDw9oEtmjnU3RWbJltxvZzg3QsiUlWrX46rnNbJ7Xh0t"
+    "1XAB9CPQMCU3CQCvK4lEiNQyFNQP2DlX+lshhS2sS8XNGKTpkhCYZKiXaVSrptcoSztIrbqdp7hUdOO2WB2lI7Ks4+jU0pQjjXbgjROp7/fNKFWrhqEYVLtl"
+    "m4GiGlujrMPkNjKSTkMuQQO4ESKV2VJ7X06qzb/isJe9WNwMwE66tUlKQWQdpnktMfneN7wvS/fDYShhlfYDVohXKAPL/I6dRYMM1fYaYdsrVUgWFh3VIs4v"
+    "S/8aOh/wZjqxZBT5gm2gEOxHnItMR3l5OwFsqT0EVMMtXjzud5Rtq87XKJfy0mRoUdbM71X8lc2Iu799uL4m26STOCXX89CE2HDEKV03IlQwJEWMjUMIqOMI"
+    "bdcVJDsmHS/WdikRDdCGVH6dWK+thni/zKoG4OfTI+kT1IKaR/Ipz04NA8ETjX9V7XysXTjVTxvlXbEd7nxUMQdGzS1BccoWBO/Wy3Tge4c5h7DSoJcXcMdW"
+    "j2CPQffUcn2HbaQ6bOG5495l1bCITiiBaQuYrlOaAfWI1hEi0oAeRhmpG25qkhwiP7eyooz7N8MuxpmfDVdBQZyXa2BxoUQ8t+XmQ8u3CXLdeAfz8CioaLQl"
+    "4nKigStjzGWajfVmJem58bbtzTWAHwdL7abynU/AApjOF2uCae7jbhSvRZKS89xv20JS0bUYvn3VQWaT0dAa01CNtPDcddar+BxvZjd43y8J0ugAAGHmV26K"
+    "CcKSw8nGLO71bFqJ85imvrEUqmUVntvjaWHVYjrsiKQ1tAj2CCLJfmCnRYeSj0WX3RtWZzX41bmcjiHUCOiiF1XfURxrJ5JqgCX0c8Gr8gt1COLiEb7IOjqq"
+    "rzaivlroDslSk04zCwQAGNAvsXJ3XtaqepLfPtzeWq9WwrKIO5co9ZLIvffLPSER+5fOz2ls9QP92IWTOc155LMGLnJhjXNEIpRkLDokY9jMVpTi+nhyBRIN"
+    "q41wkOWIUxR4uN/8BHS0RXvjWNMdUY238GyhMzh6qhfMvegYz80bj6x2ygLFuFXW5igpx421dvA8DEtFRtlH//abyfh+sMKkucNFRhm2WDx096/VxYzqoIXn"
+    "rlNSTZdUieGJj1X4AEF8FE8XjipqU2splKArCumCtyzEcMMwn0u2uQ++w2TCZyphca7S6wU4PjiCSqVxaisUq1bZeNgVdgibNVYEkX1F4wIXl4TiUuL6su9B"
+    "MRBH4W+winM6za/RCcG41dqjFKuu2XjYFZcIN6wYcLHfEhkRwRKr6Ihl06hRi6OJDBWR0ihlE1kNV1UbV538W46/c3SPrEY2dY8nyz9B4wpST7tpHase2ngY"
+    "dZjWYTUxz54RK+02C8wF72lXa4SNZGryb9ZwO6QlVnRJa21iyoRqfKnxGo3YhELvcSkuCuwkG+WMZumX9uF+PqvND2xbu0TRKMHlKDNpbNyFjuWoDhaXnAz5"
+    "EJVBB9aipYogQUY0g8dh0X/RqjfBxztl7VSuRvULYx++2AzeVqiAWJqQq7HqyoXnrstbtfIOqWDgruJg1c4iJxZddMf99PNoBIg9k0tzMXNFTEc8I6oadxBD"
+    "xumm1SAKnjD/rnrER4FwtErdQtEiaLtFZhKTVFNql9BGzuOvZXsEZnJpuCXdm6PaZeFZbqQlKaKqxVKPXVSdNIxGMv67wvBit9PaFNUFG7suWDPNFAUtiKcn"
+    "AsblZ98O/gBkUJILQgOfcSNF/ccvfQ2JWLXCxkGXRR6FHYtF+DEIOT1FrQlgK2W8nHxgjRvjiHcgttbiKVkvja+FTVP1doHvduemnw1wchBvmIwMxrE0aug1"
+    "o0NeIWiBA4KEsh6MmfOI8yUF03uvo1IDQdyeDYuqsyAVKBeEBKcg7CnpNpCyqn6OXqMGK1adrzF1voJxVtjkZC3knOHQAyJpC4czVi2ucZCyw2kF6SINuq1P"
+    "v0h61Xq+B7/6DGDqFzVMP4LhNmSZHYyKVZ9rHHCgIjalZdSKpNafNo5awYg2L9Lqc87qx0jJ8iDvWLc2nOR22io4Q9ssnBLtAUWmczPuGjXjrlsQt/HKqYZX"
+    "eBaBm5j0JTugDyF0wNh5mB0uu1O+sep2jcOgY0vT4dMPHO6plAb12lTV3grPICgywI01BcWGxcEuTuc+SGFYZeCQECZJC4Xg3+fkU91MpcbSwfIuB9UKBE24"
+    "UhHY7Npq9DR76IFQIA3WDd7p0O0NftZJfNXMCs9i6lgOcJSbS3cCE/d+xwKN+/HFpMMXZjxLLosdn89l9B8ujLUsSvCHTvCb9lcxbESP1m4m55doFyEaOQFz"
+    "A5HJMTGyXKkOgOni8gCGu61o4tv4kkdzYBmSwmyzaFc6Q7paa2Cvb04Ns01R/y+MY0EZ5TGVTyJaBIbduSF4v1ay0MNFV42r8CxoW9Uo4Om/WiCCEKiNxqsf"
+    "HVZykgbWqhgoboQI/RV2LFuWkWpPhWchqbBIakbjsENtgfvwVLpQ+0MFwi1OZySrr7X6IlZtqvDM9KahSa+5hFRqRyjoklXxtENgcXnQj4Mvfprnkf78pryo"
+    "TlZ4ZlO5BmwjvDQTx19GxM7R0ZvXfy+elHKKGBW+NhQBZi0ZM3okaWN1//z2rzf//dv7T0eH7799ODz67eTjGxAW15hFgOIONLybAyUswpR8j0i+J7XkzehT"
+    "yzn3FfrXD6QHBdimr1xX/aPwbHpE7tVGoMknScg3O78d4zjeajSsmlTVOa1a74NUG3QEdlQfKTx30Rq2L5NZL61IxWpuc4uUvI7SzpcnG+5Rx0uVTI4k8lJD"
+    "QpaXVgskGGlBhqxwqQgCysOluVaY90110PStVLcnPHMOIDcJqM58eFhdz+m1HCfDgAIqKzFr1fudwYso/TT9tjvcoZo3Y27ebKGnWkS9MT3dVKh2zZjbNduo"
+    "2GpVqgthlNTFqvcSnrtOY1ItMnDVMf4Q+kqQyqwVK0pHOJ4d11O1V8JzJ03VqgIHi0mwKjQom8ZnNEhsgzqN+kJlxrGSs3HUsW8b9nuXWQgQLHPaYA4cQ422"
+    "ca1VZ2fMnZ1pDbFWyGia825tIKHmIOB4Ao0/OxzjLYFVX5H17MorhI1ygjMlJzFXYWVEVJ8nPAummLlgTZwsFWG+BlWBQbMuy5/KEARKFn4Jc5GleswiS4nF"
+    "OOs6aWpcyhGtHMVcBaK2dGTbStZr/qPqloTnrvcWTeBwTAUPjrC4l3pHYEnm9x0gw29paKz0mM4XhFTHHtSqpd4gVr2ScdwhGw00H+dWlNjpbX2TkquBCkCs"
+    "qsbPY0EpYklzBNKgS/VIxtgjmWdZYR33WinmFxUOubdTbEgnJTRKJwwpGlVbrQxBoJom4bljqcLOpap14OxgqZQMTbpkaFABE4eipcc7bNUA5PdfP2IKmaa4"
+    "3qo+qXVVdbFqjYxbWiPdqxPr1a42RsrFR4cf7BqaDgqUWHRdkbWkp1CQDHtQIBO7mlao9Wol6JIu03JTJBBv7XoqVVgBa7+cXKYmQsblHzOuOzSWLx4R58IP"
+    "uaoTrUzSJO1ar9TcsXJoGR4ZGOc5vZfxSKNNlk4JY5x7CfB/oD5NKjIju4npC99W5Hs8qmCsCxhpcPhhv8WhqNRtWW6f6jqE567NrSatP569/9CWIbsCsnHv"
+    "cHQZNxl9fMC0But9iwglnJOik4gqKva/voRf7OpvqaHn0Q+rqZXxb1Fkqhcxdr2Ita41IaaakYaQEyCSzpc6qbx6vJ8s15z+VVlmcvxmREfs81FcSU0/TFUN"
+    "u211qwbGOHVZRlORFLV8Qa8rStdQsPNk3tz7w4/+CN6Ml1RR4lVRh3pR/Y5x2iXGuaJOUfp+PPswntX3m3uWaiYeVs0O8Ix+D91UvQlNBeJx9GSWXuGqwyke"
+    "y0fbzoOS/WmX7A83BIKrlBq8Pz48ddaFy1e2zNCMVeNinMadFG3WIX83mawqVZPOVPdFT2ruG7kjJAZGo9MBZ3mlZNyiWSmRtEuJhBuivz2Z5tbe81hN7YxT"
+    "HskMoP0WzRtiw+HBe3tyOjog1PzpGHXgLUYfVjd3HD4rb/8rulxwHPjk1syjFmGg1E7a5QPw2JXS27w0onlwra9v5+dgkwtP9QYu6NZcYH+/pQBVT2aMPZkk"
+    "ljKTkkb3iFd0DiWBR+LgDElst/MDMl0AqVqjvD6orzowYx4ympj+W5gM15ImzXRcpFXRuUQnOm14/NzkKg5xXHLxkkGa6pSMXadkaNPWiSeMBw2bladQOU4h"
+    "vWaNDw/IxKPlWppK00dDMuEH5rMWkCZDbKpuyzhzCslmIem3vONKUQfOUC4rzEtsCRpp6aZ/kj1pra/SQVnYsfVpz61veu0TmvWtEl2VeiE2JeXA0IVvr5WP"
+    "VdslPHdR23MlaTyeVAsNvpwITq4xSGlRyzd4tIX23J1qyYwzVwVZWNRmPdcW65CxTKh2r9yNx8YbFgsfaCw9XXhUn18Ojyz6lCLiNs2Wxcx6LuZ31x484WHI"
+    "uLE+zcGT/hzYIt2pyeKACo46F1Fpniw1B+kIlXlLtS0rES7R4Sve1cJxPnFNtmWPJY5XefSzdjoMOtXaGXNrJwZ3K8R+UeOSRNvMx27aWHnm5q3YRc2KP02A"
+    "UjKZ7cN8sYCL/t/5rNpTpVwEsgouGTFhya7ouCzZbIdxiVXbZsxtm/U82pfPLZniP36Rm6ha3p2FDX7veOASfRdUDQi1feXEumoYYclRcsZDeXRzt9W2d8XP"
+    "Vcdn7Aad2iw0DV7PAoSdlmVAvZ7IMkgnmVSjnXAaq7ee3KNq7S8XIDKPnXwpjZQHHTtTr8NEpla4AxhFc+5PfSD7s+2GUlWukdQmO7QOFNWMIPIiekpzUp1P"
+    "W3xrtZupMdWGGudRx1pHxhHCSeZQ026PpN6e+kqoyFxqpbp42msb0cZKCyqeyiPgALie1BrrzElkqWvvpFopNO5XbaE6Npb6iGe0Y9Pz9QTX+zmXVyk1bklt"
+    "I7Rx/zyZjM/FHsiz3Tilz7iBtYXOpH1BxWMSV2mrU/DKbf6r6llgP9BNHu9zQJR65O7XNn6SVn7QIRzPKDiB4c/LDs52swdKi+ZdWjRt34Pl4905ZvkRYOjP"
+    "55QbalItPHcR2zjYx5Pzh2tXHP+sNCrlVwRdaiQzVvQYna3SL9xEuc+t+dztqQBV+IILBcwrl9NhVTnbldCjqsU2DcQ9+tBDDd5AXjNnx6JWFFVzZFWnclx0"
+    "KuAsaVk50b9kwwGwBSD2/Pv8vLFMVaiO51q0dp2tWp1jN0LYZjQf9mBUCqUbbDbmt/+FHCuF7zqsWzhes7WmafWcR38H59xYD2VKFEnXehRrTgBM2J0/XBst"
+    "lNym13Uo/pNJC2MVlZ1TdNk5hXGo3jDWXFmKNLuU/qQqzIlzBdHPL1Honksdq273uOgwiYzqiT9+4WqN5c3DCnsZebfGVOixmrQ7TztTfMr6wf74AIrwbdot"
+    "b/bkDiyfJdSsk/Up+RlpFavEUl/OxKurJ2UpFR2WklGt8QdUqo4v5chjj6nraRcguOfblUT15MNzF9WJRfXFn+SwUBDwjmr7n+nkJ6o5H56tuQhCqOXIcvCG"
+    "8dQdYkGJtTi/3tECN0RQorr14bljeS2fEMKo0ysc47y4I8SDyQxCnPMZ5c9o6MizHoxIUR51UW4cjFMpJxKMIiorhyAotvesxss/n5XuWNHdETsILKcRelEo"
+    "dIyVC7cTB3n6nNQmitqOmEFguVefJ9zy9sLhmURBBSTDtIto42icjf+EmN2PmcyMhSAekw9igGFwNnPVN6c/zUv7Gp8p82A32BWBiTHdAMipAFIZzcCVdoYs"
+    "KR0ZfDbD5MMhE9DZ4YdylbA5EUQJzurPx7IZeNE58CDLysQmPneNrOgkgV5/ofGDHUywl7UME+wpY/iszokVaV6OvqVnSWUUxhLV9NLR/H56O19ttTP4qly9"
+    "thu5uG0O6lLjZGLadzKlY12FXkV7UtLoQNyH+TlKnWNW+rqn9MMxVJTBpy4fLlaMgHxFRtzo7OTdwBUtXDTa0jIEYBJW6NnsynA7vM1IVwiyXt6iZJ9N7x+k"
+    "hHPNtgIhvl+LnjuJKrYgymf7elASKEqCTkrSp1Cybogavj5UpISdpGRbkLL0gyK9S0bnsg9lkaIs6qQs3yFl63avSH0klZ4FDC4wxUPa554ywgMWh2Bxru/p"
+    "YH9vbdM2wBX4ZDY9S1OlJa/iGpwf+LG/Tw/eTgfSIDu+HN+vNI6Hl2CuZIXoNgVYnuceO4SeWW4G1sJwCJRTwF9mNDSjkYkuX72ojpJQuRV2waJEmluuVM+H"
+    "HxpWobEIfV0nPUuDuwkLkKbP3OBeys3/+X8AX/zD79++j+5BWk++5QfDgzejf5t+Q0n77Wv4Ofnln//7F6hgBSL/CZ8kg1w+PMj/MRzgh8vS4LPJxQ2iLd0O"
+    "wHG9JWHOMvLdA1TCIqIf7DH8G78Lv/vVLwgHCP+CNqERgNuGQzq4V+O76e0j/Hiy/DmFf+MaLX/55/9gLQ5ml/ep8Rm1OMBqupUEik4O8mFLjpvovfGQUU6x"
+    "UN6fenUovQq5f66ZQmi+75ikB8djeinNKR5DBtZzTLelvLIXf8K4G29wAHmFIpVKi8HgSExa0zW0ukYcKsZ2FUYf8L+E6YpdvR+5kQetkiMp+XqNbWwL170D"
+    "YX6G0NbBdH+qv0/H9E+5lEfS6kO1JyclsvTxEWBLN+ogYDzxsOQ1IuMKEAFNVvO120JRKFxOitmYyH/wkkC9kJ3jEgRRv9BoQfcvbG+poUYsMFimqPJdWSdm"
+    "VWGLLWpCRQ0P0xqa7BNCj0rDlLTIcAPGvdkbjX7bBwEDImhW2lVYtzkAv/kgHNCZpIvNZZiwufc32KoIdtOtVPswygDDjyFnUteBlxVOugTB5DAIi52V3sBa"
+    "pNiMaiZ0hU378rlSRbDtJtWxoDSrB3xmxkqqQA0jBhJh1ENFDFQIYV07AXSxkT2/gGVbtLfKAqGxIhqrwhDHydycqK/I8M2ZZI8CZhgsKQgEd34YDd9/6H89"
+    "8KJz329rNRNQlyhKQaUSTExhURpHayiFRb4BDGjVR7qYkKFBMOOuXplcUZBxMrFLHwCLvFSRV4fur1CXraGuFW4TyjzRQOP6o4vxPYMTYAsFLC9/yHXmsM9w"
+    "OfhEzjOicf5AWbX34dPrfdsFBKozxUEmR8Fe4KJSnFyjH2AFoeQTXHO+UxCxQrHrKkV9+B6siGvwFnj2hUfGP3et34cMAXYsEYxHM8oKhCqNh4N9kehwaBFd"
+    "xTjdSLzI7LR/LPDDSw5QrJEFSrtBxzcd1tQUBuk6kY+NE2MnXdlY1uW22E/BcpghykRUiSF2NYX/YLket9UawjlWuilG6ysIAQHeojRfJwCmzrSpzKIRsXCn"
+    "sEObQRh4t1JZ2BxOKxZZdBRxPyWpiOh8sdJO2AFOL7YWIAiCnhJwPKO4PTZZybaBLCmbmz2knc4flVBKA1uLxkq9cBu4mgBdIXOd+MNmRrqBWsn4LiIULBco"
+    "kbFbh+KJT59fDRQrPROLngkDk/x12wu1ppQTgZcsyTIDIw2eO96tNAc3hINizqx3h+vevXyEsT4Qc8eiYgblBsmlVbIYjBe4lW7sHYos7CEZk0TDIyFzLh3J"
+    "+CNNr1IlMA2Y18q6CgGZHHWD6eROJlb6qmfnl5xoYMzXDxSx2ft68nqfDJ17HmdRbdsCv4QAaqwDqfQFjgauTLTQVMZJvwt7PuV4NesDqNu7RUjkycFvOD3g"
+    "BuPEtVmK5VTOo98OYSqn0UXhg7TQyg7i8cilb934GmW9T0dHIxgNUwOxq+mbWOmbuA4toplOh+uNkFYLtDr+Dz0v7IwGL2xF5f7lcQN1OQVXhOtdv3+Ys1lY"
+    "5cASeomS+tDdjslXFU/VfOTZ1mqzYchQwL7dVp/iKV2jWBOlJqgHvhgGQ5Puop1u9NP+IfXQNJapx2lPlJrgJncQIuaKFcHfwl9tbo7FlVIq3D8PaK7mehbb"
+    "m0/Pzq/FmNI33JYP22UzFj2zPd6+ES1HXKmrJGn3JIK1htAuPAn6SrIt2/yGRKkr7OgnA8q+GesUQdW0XWJlkjNrBUacTadg2GHRJkovUW8/0JPZW5/uyPZG"
+    "gVI3vbtpVGok6VIjRf7iaoSDEWXSqY86Ue5OUnSxU7w4OyengnTtDNwe/KRKPabDdi0TDjtkfSVIJ6O13Ty6/nonVQovDbpI2V5Al2i++GlZLjvPYYusVCnH"
+    "NOwiMn4SkdT+LHkYXf0iU8jW2A6pUnZp1EVl1hLf2NTgKRcWygAngKxDqfl1ZCrVlcZdZBa7WMzVA8K5raNJ6aQ06aApGG63dFVJyx7xvBphXkeiUkNp2kVi"
+    "sAsSyfsjQKzNqFTKiUYyt1IZrrciOcxBYRdflKiqBUr3aPTxA7hH3wP2BkMv+5azu3tNnNJKad5FXNQVAHSUkW91IFN6gTAGgdv7CiUMBF0PXXtEJgrlEc93"
+    "abMxUqVgUomnZYFJ2jqjyN9Q0jFQTAf3EvYbq3cpZOO67R2+IVpEjL7Q2lyaq/KZnMtnWleupy/8ejG9ZC+et5BGYn2B2QfLwd7r0+Mv+xiFRDND0sD0BSrn"
+    "yRnOMqBEIDA3j0vKQS4hgQO9DiSLOJlzCo9XNMAVZzfB98tI5xpIg8W50k9Zl34K0t4bI53bjk5fmUk5gikncBYTimyD0r9m5HmyBCxbK1PKKetSTlRkZKaf"
+    "tqfvAzA8Hrj2YWlP3wPU3X2E3V7QAHVqUDQpVwor61JYQf4ca4soCNPlxQPCbpEN47AcLFKV0sq6lFawzgJ0OFkOewlP9+X3t3zaPRSGgm+QJq07zo75cM7h"
+    "aZmLtc6t0mhZl0YLh30JVoBRTui9I+zcszGPCtn7+u5sH2+sx8HgXbA3X+mzrEuf0fSC9mNLJXnUH+G3ekzv5PpymTvo0STMEYNAgdJbWZfeCtfpLRrNAIMe"
+    "6exD2QRmNQXWQkAGUKkufB9CLa2xaEeOAcqUAsu6FFgYbUUlgPs/YIILJM30moJWN5BwXWBdBI/5xlVzqOFTe1uVJsucJgtNGtdpMvIaHqsY8RjzHI3eS0wc"
+    "PdR7aOJaZ3LmSn3lXeor7Km+vpP3BQ+AJYtwOtAVc2GCqMD7lALJuxRI2F+BjOtVCR6UyIXCQTpYtChVkbsgX2QSs1kW11VMUIknVLfRCFBBEPZJaLCDOhLM"
+    "uVIGeZcyCG1lAKFvNGVPlJ+MuCwYPD+pj09Zi8EOJCiBn0uALbKXap3Ep4ko898PfP2rNSFev1qJ7rxLdEfDp8Qs6SDTPFpYMRABl2vgvYAYJbLzLpEddYQN"
+    "Pt1PZqP3p5tviJLQuQt7mRsShf0uMaf2JJ/Wnl7LldCVNvYkNt8brc/sHVBqr1r90ifHlyuxSn3prUvfM3ssOv1nMiwkPKOySptL2EJJ2GLYXhwUri2zkcP4"
+    "YhVChZLPRZd8jtIeOrWZE4LFBV+nNEzvtJ/oPtsCyAQUKYlddBn3UbZ76nCxcEZvLfqkyVNCu+gS2lG+1spktPaz0w8SoKusjQImXHMQldzG1moSE/Z1Lbb2"
+    "pL1JXGZrfAQfUMNmDATrHdcOM71Qsr7okvVxh6wnsCguK6KhqJIbJwv4V7jOOJUQui2gi+ex1EgVa6GRd/75qKsIS6RvehUOVOL0yd1ycvudnaq2giZD1RdK"
+    "jxRdeiQOehxqx4zDkKwTgn8jiG02aDMQoXRL4XRLYlIUbWCkYQsvhMExXoGi1AGvcR0enCRp3ucyFC746JBTSg0VXbZ/HG9Q+wxh+1s4ObBe/tyC7KTR5Kgm"
+    "pJ7cWy5QTGGKAaWdii7ttLZUgjs1MDBFxbkTDCjcPzKWZaXWVWCw1gUk87LhF5+7SOsj3n198rXEp9otBxiK5YMG9Cw2pCmL1hZNNmxIDfa8ttzXhRV6xHCR"
+    "1ESRLZWouRmMjPOeQVx0k/xtuLC79PBtqXqzpFpze8HWCW+C6WTn2qE1iIt0efEwdVVp9bOM780UDSILcquaKkyGPbl3ytXPclfZR7c1PrKzrC0Odmp8nP85"
+    "HX8bff72afQtTP7x89v7cPTta/A5oHYN3alBn3Sd+zDWi4qBPo0G+FeAY/0I/woHI46NbdW9AS8tuzfCHEAwF43ujSWgkde7N/Io9dELeobrAN1BZdHox0//"
+    "Ojl4H5ZwiSrkw1zdCvkS2msrxoUdl0U9kInbdF3YjBWkgaWru/DWI7fJP9ammZ+qs4FUF4qDgjgIyinmmoOmum7ngU8DZVDhmJ6D0v4xvcRRMHNpTSFBfXVF"
+    "4McEdk4DK6BKcM56mMDe4RewBHDnD+ZXB8652juej/YZQPLPhuAGJnxghJ5lS3KLoaya+GrnhuJxNE+uEmL3KCY6Nu8WG5mYu3vKX+oihxTFo7pki/xAkR8w"
+    "+WXaRJNfbLAfxMHofsz68Ax7glSq6ewUDWOo3Li22IPKEwgHQUE1Rc/gwxWG/dUONROhYiIUJmKDCQPkZA0TX2Z/zjBD/wVvN/zwLR6ZwWs3e2jvy5e3UBzZ"
+    "Em9EciJFWiSkWefdwDBZQ9rxI8xXAz1OButRxdQvF/v4tyNY7eUMlhvpdXYT5cedUBVkHYhQumsPKaSvMCQA5m3CoXL1dwP8LsDsWC4Jv4PMmgc/wZDrVVv2"
+    "J1aLEPOlD607YiCdtC8CqnF0vPjNZR1nyfzJaZlD8cYGD1Z0ZLsvriqPU8PVQNoTxUciwmto8RFtu5mHQi4gNQASRm0zDz8DQ1Ciey/TT/eOD0/26/en79ba"
+    "O5UqDlPh0FIwQbyRNMORlnc+u6U8aCGaqkpg+QmUde11zxSRmRBpXvdkIyL9CeLOezNPfvIO8+Rwiz4gNjuJhPdkksFXHkMqbE7Qy3sf3h+rW9fkd+v9UQZA"
+    "LgZAYe5PusEJLNsyPo/voVezTXJ/JtH9gxzePsID8vczBrHH+gOvjyjUDYuB9wsdO8R4tLlVxkJeCLeJxW22AbfigbxBkAXc7SNRoTR17i05wBpQ4c3ZbwdH"
+    "bz/saydhfD3GdBi2OxxgzU5p8lg6tlAmQiEmQmGKv010LGOaVE4TNsWjoG7uiY8V7309fQ/2DBsP6I8x6If0IUgr9mSAG+i7sfWWFMpeKNhegO4Dg5dwE1Xr"
+    "cUl0FKL9hPEB22/gQ62VIpW+cmBA2Q1FKMxYgiTMtrpNrpzilvA7wLt1ZasTKGwhnNOHc39pgAcuSaz2vR3AchDG4gU4GlybIQ0k0Kgwn00cPN4VDAuuHcCm"
+    "33Pw89vH4w9b+D2udqgJOPLCLlBZeEnPuGdRFFZlwsfjls5lZnHBrNFeld4BDFk7x2KZK7zMFPGerbSX6fPLNBXLZeZ8yzuB9kPkt2UQr4QR7V+i99EUG2Vd"
+    "Jz0Dp5AeSTODU7ZqG86e5rOJpyHSQ2UbGTxpLtBKzpXAXp+lFDYrYMXKeI4KtEVU1nrSM29RFFiE99ki3zLn4jbSLPUf43Jc/QUbFr4k/QoLKmFv1P7pnAcq"
+    "IBnB7SSKwOdx3JwmfpQfp2+TV/gqGGvDIsU32fpRUlhHs9XM7dyyJwEuvJKa8x8Q+bvhDjM/XZWK2saMADr1f0ILW7YktuA0IKuxYjuWc5pbbEc92H7GVhDe"
+    "Y0ZonPqkCWGIwjWc3tKH6lcU3T+wrtHj4eod6oAEH3VaDoNZQecZ4FX9xIqj6YpQQzioKJCqhGD1sCBUJybJOj2JWsaEb008tJYx67GMwMOKbrUrc/DoWg/3"
+    "XF4EyrUNhhApSBU1qZxlS/iEaQ9qvN1EGcnK3WIv0t1pOOl3iGFYqyk36MsUfZkcusKgLwp60VfOytOzfjhWRFbrK29CYfAI/omnQ9WYKXWM4gUrSipJYepF"
+    "ml+tKHrpP4wTwuDUQkbocno9XbF1wDYNZ6PGutSBa6CgDRhzutczWi48f140nvO90faDs+IaTQy4cLlaxJw3uRY3kUWMNtcwHkJBFb2Rf4qmMgYRFo9OLc5Y"
+    "fCEwobNiXrHl9oqODnofy1fu0y5P2GLVlZXA9CxcpRZX8cZimFwXalLETucKJLGg+zIwEgsL9xuczTzmOkAsFhHVUx65WleqjN+FfYaL8R2grdBfadG1mTKH"
+    "MjGHEkvnRPkmutZDXATJAVSfLkCkwWd8HRJ23a5u2vKTSIqyXbJAyLJ0QlRsQJaBG9JFgzJDMjFDUssMifvoJZddpyvIOdySnqmr0b18xQkkt2RcjugGNJFy"
+    "dTOaGD+bq1fv50tRJ8o0cd/exaKyOLJIWLQucByvvcB0qrmdv5onXExoqNLMAXv3GRaK9CizIBOzILP0GQ9h6KSNOoJhsNICvQulPU4ZOpJ6KJ2tsIetw/vU"
+    "OxyVyb7akMbajSOb3kIC6kjzIVtKZWeisk0Wk/UW+gp7bRisuky/6MACmuzziylZ31ws6IzWppcykFJZbD+UIya/Ib2l/l2O6XLvv/TAIN8nHo+iAtMmnWq4"
+    "alcPtxBYvQUo9ouHO54jTA0kvmVbZlHqSZ6W8ZMpcyNLZSUjYyXTPne1J3yFIMwvLgnVgEW75Xmb31Jn6NQ0UzJlptCANeTL0kVpH10kOEMEHzK9ww/jPyAw"
+    "cntAFv0YRoutfIyfyRZoRFfNxWTjhan92bLd1lJZxywTMyG3BGma9BKktI4McrEa3927G6mL1UjKXgCb53i87+/ZpDiaz7HGkg4WJGQwoAAC4Qy/ae/L2RHF"
+    "Zd/h8Lkf6OR8mMDf8y/ffTjbd5ukoTSQIWUtZGIt5ObJS3fKHA2/HZOrAmiorl8VrQowheazyxrU1CUYbxOyoUAYX0yXyrKrMaQSklkuFkFuWQTZcBsvtALQ"
+    "tL6z7I+H4XA8lPYynztytu1mMv2gFCv/mjxOLgH2A2oW5UvrIv1C4d7pJjZcFWWc5GKc5JZxkgVPXiG3NHQOy0j6RwykS8rMrUaVfhHxG66QMZXYgpBBxpV1"
+    "RDlTVM/Wpc7iZ1DP9lZ+kK2sFdMdYWfR3m/UElWr1Kk0e4MbwRa5Ro9nkPMx4HMt4QsJefphNr1YW/iEy6KsK8rd4hKF1hKl25yTejKBE819SxHQ14MwDRQk"
+    "Uk7T0lu+nWc5vppQrt1SvSo5y2X6cBtMTz/vI91bCrQheIYmFnj2VxOKrLqB1PBn1P8GMlGj1Tr8VfyS1tJjJFhZYJyRjdKhZQDnxeYeLB5rb6/DNbb9tKZB"
+    "iUEW6uCHwCpaW3MVkCqjS2heVYNBNddO5WIzzsWCw2pppmIrQY5KBjHCz+E00VSNK1n7A8Z30lEaqR1nF4bvXQPQinwi6VTkonHrsCl7iFO3wJNlDxV9QqTz"
+    "c6RqgC2v9w/nOC8Oq+Sq3U5UfFkNdOuICoNK+qFHGmPdx3u4zmDRrGbKVDo243QssGNFoYotAijLCU09uoauk9WYFIs+ixdY2EnZsevKQSTP8WEBHiVZC2Vj"
+    "iph5Lhg6bs6tbNlYL0bmWFSKGJEno9Gn/Y5LqUwqTtuCA2hdyiLusyqurBb2pj65FeQLrkgZGJPEDXqy0JoHwZYyKAb27+Xc2kSVns04PRvFgWUwFclW5gAZ"
+    "5aaA5gFFgK1A3YyUeaHoLE8gl/hjJTjKAuNVJUhKLh0OknJ/0Yiytm+VSudmnM4F3g1TCFJM2/BepkLHEiy7gBzZhPFzv7tibne+Zcsw4nqDeQApplAOpSv9"
+    "Lm97JxRJTaCqdG/G6d4oDgOL2eAp+tw0Q3z68Nynf12yyvgYiy2eblKvPNYhIqcsH43k8mXN1qFltQyAQpk5hUtbDa1l2SptNZ1BfTwYcBRf8sKV6q9gay9u"
+    "ZCA8/4DiT5R/1EJafnonkLUtUe46W8quKWLZ7cxiK9qGLY3zWIV0lP3BY3sOe4fBfTc6AKPX9ex9i31eKMumYMsmjsxdibfT/ncIruGNaIKprPKBYaSZLbiu"
+    "qM9/BorTta22BE42gLVEPpXiKAqx5kyLJ3uaNKKaJCgUWTVDgVdUqQFX6ZW7eT7xUIX8phvvJxbibsPF1z9xwxFgbMZN2b3uYnbg/i9bzPbVgsLrlMCeoEU1"
+    "Xd6ZATSWb2aZx+ezz1uUecg/X7imIw9LLQTPXCAVVTXw57OWmePMD2hSOEorKmDoOAFUY8S9WVBLWZmUgRGzyU+P19rSSvDKkxwqkqXkuKZLhOTm9bzzpYOf"
+    "wSaZ/Md3hM84pdr6PazwtGmnwJ9Vr+KjCifwZff4jfBFZXni3ik2b/N4GVwYicE0JWYeRoonVgRZzRgQnpKnbYMA0zj8HOz+n6rpXCBYbsdUydCIz+Kvr/Hs"
+    "4eSoZdUvOf50TPi1AiQA7vKnYyiPhVFdwT+CtgZCZDVWbLOiyOytTE1z9VT8g8EbxOPZO32z77hnzwH1PG2HS2VCF8k52HzcQ0JV5B+oKM9BgpxKGd/vmG8a"
+    "lYV7v4/2u841WfXKzXH1cxfTBfTrrFx/hxN0e1+PBidQpVpWLmFg4Ybko/yJdUYStViJLFZsLVabiG5fLps368hDKMgVdiMyCYeK4YouZiU7LUWRLLxbyiLP"
+    "GVOJB8ta3KeK+1S4zyzu862PSv9izqUju+NQUCKgsbHLgVM2cuXcS5W7SHUQM1qbt3CNyut3Oz8nQ5MbhwZfTz/COSprMf0GXABVcxyO5IpJz+wyhDzM1Kpy"
+    "UCCrmTqyqoVVz/0aJASOSxP8vDLI+vrd6ZqzJTBG9Bk4UN/R5lyyjmUTHL4ChBr61qTALxmwj5AZYS2mZD3MZ/M7lOBiPe0dwo7IUZU6AGh8hj84HLnoyeHo"
+    "2+nh2W+4MYvpObzbOmq5WpRcFiUyFoWr/15yUY7eyBcslfkH5Ssz9mk6+HSrOFlKM/3tnBuXON8jB8ZajUKtRiGrkVqr0ea6AcEYSz2nSROqvPvTp9egHh34"
+    "or0ihB1GrmkT9NTdIBfo/+S7agdHmBCFcMnHTxC4RoiKSyDrQpCs6R6+6lYMv9Y1gnsJKYxf4eZ5VBYKApycQqxG4BqNRYzKQEceDWURC2sRwx0fKYykotTB"
+    "ri+MN/quHLkg0sLje3VwGKW7ehTtqXXdaqaU7RhxBAOGNFhMRRZTpZ00YhrKJo6SwQ+j4x1zSMFSfWnwFXXcWc2lMjejULi0LGS7L6eX+bHrHeTXHGOMES9/"
+    "tZXpPa5on+1VNmkkNmls2aTBE21SDk8QEitELOZ33LdTCaBwLLkMxrn8HRd+0bf7BKB8hE3b8aqNO2V6RmJ6Jpbpye08z3V4SxNrfOcK1pi5A+kH8Znb6Uom"
+    "QXB8AFf3ALcRK6enJovKYIzEYEwsgzHInpNFcTlqXPkvr6k5rLZ2viDdTLEBYG9hCuCl2EAg05dTAnKj9CMZagd0jsovdmcE1Q6PL+/wRCJlXkZiXiaWeRnk"
+    "Tzvsl+AkgLb4nkontCu4YHcKtvW4PLeg0eg/NwBghwXkqPFdjflc4BMQMYjni1snQJl3kZh3qWXeGe1PW/Oj0I7G0CF7f3D+eAD/eQIXyh6LxB5LLXssNO2x"
+    "7sjx/Af5NVfQWPwwWUHn943krRn9gGtEf8JJw6JZMkRgehDK2SlnPXyTPmVZuZaWKqnBHi09CwV4QVXDfeG7kWNlf0Vif6WW/RUGu3D7aHtcy/XnCUaZIG6D"
+    "aYG3pYOy9/D59C11ksMvGUG92gl75BwQfuXRm33XHNaM7yheY2UmxWImpZaZFIZPuIXNIysVHxiDIxwiPqkOjWv4ahCQkRcBEEtika0MoVgMocwyhMItcpEl"
+    "gqkRswG7YHJ7ZZGkrJZYrJbMslrCeBcFFBi5tdAeNqqk8H0+t2OeTb6aXNgZhjxWtkkstklm2SaMc7JBNKDDoSfX2vkF7qzgddY34+tnuBjegSdN4/O+KkLk"
+    "4Z7L7kR1NfAvKDc1nvqJQT53hTMUJLmBV62XgcnNklEjwlH2Db+PwKdZ7ltrrSylWCyl3LKUwvQvXWsfJtHrTGF1wPgFIGoM8Z6ZDCo7KRY7KbfspNZe1J3r"
+    "SjgVhh2AhtFsWbcIaKCdCyophWpxqqycWKyc3LJywvw5OW3jhEbaOKybk2rMdH7fJgqUjROLjVNYNk5YPCNPuqHRiToJeDI7ex9HhwoTQ/ZJJZRb7T6LZ2UR"
+    "xWIRFZZFFA2fFJPptusF65LdN9VFtm2gxmJUGT+xGD+FZfxEwcamn3c84OrdwNb6xk5f7BMhOInLzB1qP0VhsVDwBw4FSKHVhCxDDEweVAEgLwm/sKUEP0+U"
+    "2ZOI2VNYZk8UvoCjBoWDk+l372Sv9dioBm/2SEJoOV2Q2Vx+mD0vEt01nBrDC0uUIZWwIZUPLUMq2qpwoAo14iBRXOmrQho5wpJp+CNCYVw+JVmZKDssCYUj"
+    "yw6L4ufn6G68/BN7im5xlMBTmFLWVxIJU5b1FSXPz9TDbIHGgoxOKzXG0zhUNk/CNk8eWDZP1FZ//PS4H2cWQTMdgDi5xSu4d3b2fh8N43uwu1mudOFOI+3K"
+    "tEkS4cMybaJsx3Hn0h2Aromr6U/orf2PCRe2YPsPG8ZGogP/9tcwdr1SLIgxv0UbO1vJ12E8bLl8KNNoHRmMRFk9SSqLYFk9rY2aT4y/c6mZAMo78q8m4xXB"
+    "8za9KV4WwjAtgfJQgspSXk5gZgWUFfAZaAXIyxNlGiVsGuWhZRq1toKWcvy4BIYThbh3/Hl/g8TxHXNFahKboZb41YiLhqHd/vhPuAw9AKAIme3DBF8O8Ij3"
+    "EMmowNHoRVK2VJLLIlm2VDzc7SJBrHshFbQ4SQMrZgFDhyowV9hwtDc6hYEkiDIBv7y9pAo2WKHpiv/4CnEGCOiYGpWoGI4VNqlc+PNXg3f7vN7aziyphQmO"
+    "c/A9HwVW6hAuphgQqoTlcAT24HQpFowFtJcnykhLCllBy0iL+xR3/m0wfDx/CvcmF9ybPLTMszh8agaI3CAEoKNtgAccY1bN3xzgfC6yqt/MIIcleRwACPt6"
+    "enD2psSka4vtuaate47HUXHdFZ4xwgXz+Bnjy39/4FS7F13lXcaXlSYwA1gBAzC9eQB1CQ8KzIURU2bgFEEc/1KmRJafY6VwhW8bX1CVBDZBS4rb2gplIKZi"
+    "IEaWgRhvbyCuxwF8T+UuX2ZLAqTB2/4EU0NB9uQC2ZObFXixmV/cUvi4OrCbye5lL8va6vnwAyzpn/8OLvGglq4RR4GyIbQPhM2xDl+jxZFQeEC54AHBk7Wo"
+    "yW6F+t9gXcf1ReWVJj3r86a7WWVlJadiJceWlRyn3UfXLsbs46z2qsD8r7gsftm8f0srIqEXa4f7OLZdq6Nsb0EVymPL9o6zv3R1PtfrU3e7Qj1df4V6lAvq"
+    "EYTzrNXK197YzqU5n2ICrt/SzBAq5BwhpORazytBen+J4MPrpjEiW8ocT8UcTyxzPC52VMAJe4b6FBgQpDFQTdWcF2zeyalEI02Fq6xjwSkCl9+gORk+Lbq6"
+    "NYHK+BTIIXDyLAKD5ynP0d0oJPKx8bTpKZ68E0G/vjZHm/QCl347d5VLYGnBVzmD6QKHaZc48NjY5hpf3/vaCYbsIWfrll4OICLULGospwI1ygXUCGx6aznD"
+    "3fvKUv4IH2kND5ThRu9Icynj1FUzTvC8oBlpcafMR8FGylPLfEyiXeUKUDQywIubhCqNdnTILRqVPZhJe4NZb5n0iRiag5PKmnWMVJ8j3L2LRjjvgVuKK8UN"
+    "s3JsydjD5FgMKNtLkJHy1LK9kqQrdraDgDZnJqhmSmqJRLSQXuOm/7LGyGJFGTiZGDiZZeAk6TOzUkG2QCnpdbRmzO6+zBVYUi5gSXlmWSLJ7i2RMhRUfo0q"
+    "deem1KWUIU8JJscXbi0mPOoTj+ZY+okpu+R6kmEd4aDeUsXghl05VZt77eZUcyHYAK6ASOvLrUwZRlSCG2xKmSdmWf0MVCtFtWz4oiiPDtwF76zDUdhJuWAn"
+    "wQAiiwOzLWCTlrD3GBzg2S7N1ce6BNBjgGfew8GmLYWsMoox+it/gKQP1kMoSAiIwBba3HKFvJQL8lKeW4ZPOtzYWNuwOckhXbcUb8AahboefdlHhKyoImLS"
+    "xxzx3c+Er0j1mWw+NNqcKhAGGwINLR08jfdFO9CFmhA7du2cQpjKBWEqzy1dmgZm6UrPgyxKdp3tQ8W6rEnHt3R8YSNcqt2CvKjdSgUvlQu8VJ5btlka7qQQ"
+    "p0Qn9nl8wXrQJWgtwz8okAfnYTHmtsAH0yBTeFC54EHlhSUq0+gpuM3bAFivQa32EU4z2rwFhnWuYKHyXAKBhRUITM3ZGhv7hj7O/mzDN9Y1BHY11q3rB1QI"
+    "Ubmb7hOaq5U+QUXhzcY6gKXrosJ0CgJzzgmbse9lRi01XyMdyK1Z60G6vg1fL/Xx5PQz1NUM2Olj3IpGZ5x53JRtK+BTxdCybdPsebKiY9fGiMhBZSus3dUn"
+    "5qF4tMh9E04mV5BUuUBSFUPLzk2LbaQJEg20+nLhS1fdQ8MVAZhzQjodOgQAV+XRBKdaSCWjV/n1nvCaKamAqHIBoiqGVlQse8ZCr8YlkNPvqlA5R9QYCuh4"
+    "5SvsYY4clIj9MeugKmNUgKuKwDJGs+D51qCpC5tl2F49ktNCDoMKoeLLPNNS3bB5QZyCvcoF9qoILLM0i7pdOcTVX6M8/WxqiWVOpdytiqSGCdmL+T1lHH1m"
+    "ubWbTgFU5QRQFTbQZoX++GlhXtfA0csZFKeiHtt1/oMAgFxqpKQqGXqSas2RUBhXuWBcFYFltWXJjktwZNoSHrR3BF97S/WZUERUwox88Cgne+/OINVvbJkC"
+    "qsoFqKoILRttOyxGCpXh6oOpeC1Axr2Lv1xAp1dPhAKhygWEqjBNhizbVSzbhzKbRbEWgcqmKRzqpaW/suIp7oovN5p5vI96pK9p0kDoRTy6mS/f8snOsWCY"
+    "32OgEyEBdQhfNWIq5AgNpQUp9P+y9KXRMLqshCky0igKXSoXdKkisgyXfLijNEqJzf/fHmgsMWoTjw7y3+Y01YvBDHtOPd142GmuQKlyAaUqIuts5L0m+1DT"
+    "TUulDN85as5xLVBMLzWnVuilwac304nEk+FngAz57zTSbWIYaIVS5YWo8thS5Xm6ixvozmnlOEptzWua0XNy6o+dyydYa6+UbiFKN7aUVp5tXIWOIJI661XL"
+    "zKN0vO+AYc0VcFcuwF1FbIU48nzbdAHavZTLGMFFHbwn3811CPoL3Vy2YlhqPngW0izNlxfPlkvqqDR1XeUlWsrENSu6rybAQ5dnqpgEDuf+sgeEBrhVaiFE"
+    "gyaWBi12JbGeoYcKQ4TwFw+YZgT79PPxvsVpqDh12FyWv1Js3q/BZeEIHbZgVXW+ALRjOoX16PDaqqtiGClCI9kSK0lVhNsRymRIvkAZlmsqtsFfVYTFkjyw"
+    "5HwR/V0SsBqfp8SVoXnkcieWvpybAz+mj28dp0Qthii91FyMeCewaIj0j/iC4uKNV1WQRr+NAtDohAufyM5aqWKYKlbEk0/Nm7EbhDe4qhYvzbzJNrxkihdR"
+    "45mlxov0LxLsckRZybdr9mKYK05Es5vuaJH9tZy0VztseqUKxbHYC5llLxT5LqLMenIiTBecrg4o/o5jaR5uJ35gyv1y8nA5/zFdlJ7B+Bmixqx1Ru5ZuLdM"
+    "kqJ4QlZvtzhy7gaX6m5JI719ZwBleitGTB+whSJQVkkgVkluWCVbAlA3KxbaYp/iWH50pSWIJDld4WUAf6PMD6LlQqio3LSw9/FkdKanWWyYaBwERX4Q7CDL"
+    "WATK6AkkrpAn1kIGT8TOtWl1l6iJn0A5dDu0DFFDRbVYQHluUR09JdgAnuOjP/X+KD/6UdMEh0JVzMaHeNqV2fddBMpQCiQMUAQW/clT6PfwGzjQifwFqiei"
+    "1glnJp2ctoD5gFq9BUhi6Dy5o1sgrqaLe9SAu6YT6PJBsDoxQ0STY/XmIwfz8K39sFk6tHegjKpAjKoithauD9RzGSW2cah9IMmCRKej6+aRlDFw/U1YXgB/"
+    "Scdk5oMTzdhCESgDKxADq8gsttY4wqUcv9Dj6XuCDXb3yrNX0MhEuCOPmw81YzSW5ZDRA1wE1Eds9wCBFWCG9htggwhGfYSp2G8nn0YH//b5G1cF0dhxhKL+"
+    "9jX6nGo8avrwAD48+LfProQIPrwdBjV+t8egHgYmBvV0vvy5qINQB2niEZ3peQFWY1Z2wBydjI7a54ozDxuj2PYYNN6S2efvqMsjJDxSTIA8DRBaw+IiiLfh"
+    "4nlncddncK8rV0AeY8VvjJuWl6E8zW7yFHa3mrjdHLhN4UAcDCwTccsJ8F6ms5WgFqPXEG5kPlELkfBCRNZCpNssxNqh3MdPHMptbW2qOEqJo9w6yeFWW1uO"
+    "UqzMqaKKYwDsRwphtuWvD7PyH+XOcsTUD2kThBUH/V+bflSLliI3meIsI85K1ac5y3twBhcRGibrfChQGH3ZKglV4nXvkudJ8szC/XIwsXCxaA37IvG5YiRn"
+    "RjKLkeK5GZFJFgblpzblhaIcHFBo1Qwyi3Rui1J2W4+zte0obGsONjcudU28Bg48sC89AzdJEATWXYmLje/K32viNTIYKGYDPHRFYUk6o3uix96Vfg5ClIwf"
+    "D4CDKcalV3Wa/WgOVnvOcbCng8gskDaWlOkRoekRDMteBcVSFm5+GDefK9ycKrxuILAhvSNliCBubwDZ0XLQm+KpyLfZpr9iwq8tAyNlgQCEL3h/RWRYIFb8"
+    "YiM1Nesx3beDSmUeIAovGERhkVpkbnVrdPsZpt5pglCZx4GbcOdkHE+3xX+peUAu+oLN//BLuWzm6CBzXhJypcyFCM2FII5NBvsYvi89xtfiRxkJUcb8RBY/"
+    "W5k/LQxiHviZRzBbrCozIkIzAqx1a+uCrc5mdWAxzCE2xhBDKG7bibTWjGHkQxkYAJjbztOWfhgFATvYGcAXH4TKUatHEWv0xsqEQNDbIEkVSo8mOHnyJjxt"
+    "JjJtljHnuE0wxMpeiAPaicSwtgPGbd5MudLg4yccns5xxjJuzJoi2BEKRi6VORGHzHFmcRxsznFpH/G7QfDdg4erraEaT/T3BKM5vn0yZ8qqAMRd4CxPrUMa"
+    "bRWj8bOLtRhsm1y8zcBipFqZC4hjiwGa3NqcKNvuOPYdWFybE7vr+cXInrI5ENEWCt6T0PBKgnir3aIpFNAp4s+Yx7lcP4kYKVL2QpzyUbL0a7yVgH75ycR1"
+    "9pT5EGcd7CWbH7PuwcRwH/5uM4lxDZQ+jouO9eh17dRIYoxc95xCzF81qjfDtIXMcYSjC5lH60Lm8OFtQ+ZRJWT+CcQ2hMyTHiHzTHkVGXoVQZCFUdXKkcFd"
+    "wUtHm1+2cQ75L9RaYERpmOVRbK3FlqFoKqNvpK9rEp7NJjYAKbNcmkdsPVHrUEurEAZtplcTtJ861XCmjMWMjEXc98zitdb21oPR7evWkJhAERYsID40zE26"
+    "su3pgiDdARabkkFDoQYaATPtQ16kyIvayQuizYXyFhMakIpYURR3ULSVFnyhrgqkXUkisDUAfCc2BVGw5YHcScUn0pYqOlOm01zvbJv13h6z2PuQ22IIIj+Z"
+    "4i1j3nKLt/z5efMg04+7YS1XrOXMWmGxVjw/aw4RfDeMKa0FZlHr/a8PNeqT8e7VU4C2oxLwWHtwePS+1Y7LEqV6AKW+neCtLI5nykG1sKKUVdKhrIwxQ8/K"
+    "iqoKonT32uhyloSKk5DtgRKCUbMSm4rtL63iQpqVXkYo+VZ7pjXX3JODXVm0rumZbk7ZNudxiI28B7wSbFcS9uxZWuugrAEAnEcxV6um0DN2tl+Gl5+1iAwp"
+    "EyFhE8E+o9nTmNth1xdSqgwGhI1vP5r5U67W37Ebs2czJi6MsjwQYr59kYqnLNJLIOwgB8rYQCz4Vm4iUyn/JaAiAAYp0CFqau8T4UGA/VRpewQ9J6c6tJYi"
+    "fNqldcfW8J1IAcqdMOQqjUTHsAoI7IlXsAzzhXVRWEe+EERzmH4R/CPoOMipMgnSDpMginbC7rO15yD5yiYARPF2VuKdsPJcTVNIvdKKqWhF8wymT7iO62Ho"
+    "GIVu/ynWfqpUYCoqMLI4yZ7KCf+FxcTRU3lQCjFlDzq2wmxR/rRzxZDKi/nPxwHA7T+JYqWdAHG5iJM8MW9CsQvDY0PAB6RJ6RtAV6YKFmtF47YKlh0g25SY"
+    "tFsPbiPfEfAVp9wRLXCArwYIX/grQBM61UVDVE9OIYPQKF4vl0S5xWmHW9yaufrPMNkOeMuUfs26Arlx+HyM0k3z41TQgHCd4GX2qI7XVHtdCw4wcqU0KoIt"
+    "t3MYPR+HfyV2FfKtVHHWoYpbU53/t0BXIf/K1c86QvDxVlka5fGY95T4Y6PLQcW6f9DEi8519prGYkvZKFlHHD9eU/7/V7cdzdZJ5kwp0yzrSDm2ljqjr/JC"
+    "vd1Io1KuWd5BbzJ8CXp308GNvCgNiaC27XwFz8rXS4CnAIu5UpT5sIvd8Ins/j1gL5BNpTnzDl+0tc7+mTjuO2kByVaKLw+7di22HJ6+DLSfzNfv3PgLvU8Q"
+    "ZSf3dLpoAxqVHkFpqriaLuAPDkeujeJw9O308Ow37Edie8JiXem5POpiPXke1o/euAlqfkA4GLDXFPWDvevgxq3VZFk71WsvqVKCuTjqicVyuu2JfZ45mgc9"
+    "BmkiS8p7z8V7N3c022pH/y6zUpE75eMD4Cx5pOZG5ltxiruIIWnYjHuqInRxZrlv9ZZ44Gz6WsU167WqmnJlngBMLFFu7lFhUY6u6s5JdyN41lGuDBXAdG0V"
+    "9+lwO8orE4pwdhBOIQLS/rI5Q8inMmLyDjc/reGEaW55WCbPvdx07GU54dIJlPMHFPVsIf895l3C0hTK+Ck6cu5pm+2z/nRQDAAxYU/7zpVGWpSFApiwdNlM"
+    "uuxyqtM3zwNfx5LSlbSq6l43SlYNkq2g/c65Ih59fecUSVhE53zRjaIFfR9BVMvcL2X2AMQsrYtVrZLGL7ouHbB+ZzQIBPD8zixLtFC2DCDSIj9mWjpt89k3"
+    "4Ojz26fBDyKJygwBaFgY3BKEVjw1TdeSq2a00I7LDBa37qcC7fTx7zaDZe/r0b49hwWbZXY2XAUXWBlFgEhLZ8NKzqTZmrNeW+r6Ev8OiaKBR9v9evr7Gris"
+    "+tX30GKDk2M1ZwCNvRtup+Gls86TsoaKtEP85r1ZrHP3/vCjY64PGBj1nzZIx1LNK501dadC1ft7YbD39e3Jvsqg3s7Paay2TGPAeD0sFLQmgyE5uSxXzHv6"
+    "X4Fmt1i+bUqvmrLEAOW3fdVMS2ydxHgKolyfxe+EkEOOlLVWdFhr2XADGfPEU+F1FgHDuZL5KkDc0Zt2VLjbUDOoTDNAFCZnxyomzYJttu8lx87sYLvzYWmB"
+    "wXPHdodbakALnggaFFVxzpSbgW9p6vhumQsUcx2Bpmw7M67nAKnTPsOikMJQUduRTMnibbaCBGI/cDX0AeGXd6gsnd8hyemuW6ZZiRUrAF0QZHZVc5Y+RUT2"
+    "wquXciKKFUwW9A1QnL6ii4iH7W5KpsfBBUh5spulnLGl2C8fJoq1hFgzzYLMjJWc/p05SxVnHdZAlm8pCv7yOQPIWKaY7Croy9qyPP+pBrQgl7niuKvoLx8+"
+    "jeO/aPI4slUoFosuFk2d/tdODQKaA6WEAbaXTBJLXOZhN/lbzK+V9e+1af8VvrMME/kJvT6PfjxBm5oSX9I7unf8ed/nWXBU9HK64K4g/9XXaB0tOzY3UEo8"
+    "6KqzyKO/dHU+AxDqkr7qWVaIIW6qQDXWaikjIgi7Viv+/+NZitTqRHTREivekydrRaG9Pi0pLULJNgzh7Q6WJUGUwRVIZMjKa+Rp9663LHt3afPNZANnpzqY"
+    "utXb+TxhLaeD0tTWcTNfclv/v+MJorKYxlWpNYT5qNA540zqzuyuw6IsPQASpjW1Mi55tvaw/Gdb1nF9TXmh6Xb6fpndLLIyOgMuuk2swuE83+0iW7fxjnOQ"
+    "2K5AMmmJX40ON7K98634DVYcWjHx5cub6b1sjXm5lc0aSJmveRCL3a7RcsIrBEEWAJpYrg4Q1BqdDDCzR6dn+2UEhu03CNFJSRfl3Wgen5ssz6dob/Rq8G6f"
+    "V1g35SgjaX7P+Pfc9ngIsl6G1yuxeDjCojV0s3HMV2ka6jVTVm/AfbWJJRCLNqO3fJ283yo5/zA6XqcUuciWQNUH+HHfrkSn6s/Z/MdMfj4xc2R5oIzbgONV"
+    "5u4XwTNz0px44LS25suG7GHLdeSeO6pGCtPG3RUPIls95XI6BQ+iPIYtpUI7MNBCZc6GQddCRC+wED35p4yMtCWUh5UOxfc54FNzkB3C8sspQVYQFhdVhR3U"
+    "NLTTHrhYa801BZwOz11rFT/nWpW6YnznMGhrC+f0KXyO7zrFpGkKwwF17UEGfWrdbgWrDs+cZbL0X5E8J4c8r7pn6QfVT+iKKzoRbd4t5Am8HYXPrL6sgHsU"
+    "PKWF8v+yQRa4Vqlat5TXzYoKRMmuunsqnbQo72DB5vd2vBBoyhR9jMqRWpHQeLuqsV2M90XKckVlTqtoU5k/pXRvB8Pe63QXiu6C6bZc1Wzb0gSwAzEtgad2"
+    "mwMQYTOfkEjP7CBZFzskNK+tsEv4c29+3tNFU7enFhRUVHkIKXqGMHZYFLFJVbop8IjXirDfNwBA5Cc3eJi6KEShIab1YaWY0euIK+oSg3mjZAbfkqCFg3JQ"
+    "hRpk27YCEa2ZjBST2GwC/zUhB2iP1iz97qaiIjWpoixlyuyexOBJUgvj4HQorMVeNpopkZUDl8xqz10h0YViAC5eMlRzlyoMhE9igCCsaIXRqmQwdcrhuH7F"
+    "mkGtSPSoKPSMkjdNE5PEaHsSS/qqUsHXZP02GWObPs1QHr4aBNT+GP3xEALKWJgkTbqDuBQY8IwQpWES2Wsb72htHe0KnmYMrvf9wfnjAfxncMNMEGtu2gpL"
+    "PGYMfvJgHZPAY+zQs/BitgsXyXPycqwALz4x4dvzFCueYuHJvrzpM/I0o2s7W9Z5QVPgzezynsKtJwT8e+Uqu+YmAg/yoc5cImfOrPGLiuz5eKIet9FhCcwi"
+    "+yExkNZNNBhKS/0WIHIFMWT22lMpz0tcIrj3Bgf2JsLuorzjci51KquopYdgXq++SfXh8tvvZx/UnK/gc6BBS+mzrlJxOYDPbj/mC7/aY5aGKQBsXzfGfI3x"
+    "fXXM0jyNfUMwPcOENgCKLIHOD4Gug48fGKezovqQYNoBv/y6iREwy5bPMyCrMXQQyI4UCxGxACBhFgtDm4X1GPnfow5Y+WiXWPnIQ6z4iWVLApOf0OTHrfo9"
+    "1Av+wLkG3ATwE88VOHucmOflxny9MwNxSgPYJ4CgheC94KMsIFBAA6uowtVR675VU5woihOh2N6BaNcUw2nZhuJUUZwKxZFJcbxriiF2D7LsYjN6M0VvJvTG"
+    "Jr3J0+itkAoNExcE67oJqbkiNWdSE/v4pmXoxBPKFbUDEW8oCFhUfhpxtewt2sKuZM19Kv3HT+oiGCOJNJLShpymMlzIWM4XlhwpFOE4hTmLsiA3Cc8NwsX1"
+    "J7FAVWhLiaMrQdGcP+EmqVRkBEHs1wYKAHwhfDsW1wA2AJQWcQMd/C1sR9co3DT2zbr0LGensPiiTHOdr67ZtxjJA5dk1WRh78Pbw30ZogJa7JWDKniF2/Pr"
+    "fOGGHnTOhxJZezz/fXD6rxNzZi6wpDRYLhosMa9GYF+NxYR7TNqG+f3eMcxPuouWFzjjBWyE1fS2Cd0O/GDK5BYLdZYy9IzmMsFAnGk51mw1/hN+PfmJ9W4U"
+    "kl25uZeIHTrlMtOrhwXjhflRA6fVU+ybfOlZliMzlyPts9vt6PYoILBfCuc7lxD3L4xwj+EVV9X0KLO6lq8IeV/D7uO9cQVpLcCduF7KksjZkggie+0yY+02"
+    "ny02NqaLSVuJRx+DNRHcUfnNK9db6j7pNs6//3LtiDLB/6SkysMtxIJvoSD54kFAqXEfSptGSjLNAWB68ZQRkIsREJlihtD01x+8FUb6nIJZltiK5dwHxOO7"
+    "pOglWOpYcU0I9TIr8JXUmIKg9MCM+Fn4ixu0zwgKQb79gHsFqzKsQ8flynzI2XwAEDqT16xTHZejsILkoNSyXkvfTmbXZaTVokQZBnnGSis2Ta8w72f8uoZt"
+    "AHZniARrLg0qU9eM9/+1967NbSNJuvBf0ZmIN44UI9nEHdhvsuR2a8d2ayW1e07sbnRQIiWzTZFcXmxrTpz//ualqpAAEkWQlN2SZ2I+DFumhMxCVWZWXp7H"
+    "xO3K17imwQCH9ji4v+Bux5Yx5sFOAY7d3x4OVIpqbfeJqCM3UUesRh2Rfgn4/hQldcMtwo/chB+xGn5EcYsf68rS9u1pzECHQoQdhQk7YvWMRG1+mewNi8zz"
+    "z+XBQFoRGrYbHPL4vD07bOvNvxFCpfVX2L27tLYUXJNxvaKjw/51z3krRLRRBObkJ6pWqarV41B/OWoVGSTSySFL1vZKRGxQmNggVS/7kW4s1hIf//bIxMco"
+    "qHDKRcTnokXoQhV6Dde4JBg3W2ReZxqnlR2Z5B1sK/qTmqzCBxaJkTXVZI2jbtZ4J87twybpNiJx0YPcGBAaXfcr3Qi2UTvhAYvUaKp6+zjuoOlTodVtSeO9"
+    "DS87p/Heht89i1fSOdFnOthhWrW1b0MlZYTpVVbBvReORCk+hMOJ6GRfRgP01B2nWzAtSv+w4ZgLSJ6UHgM+s23Nc1WLaI0WlEV4xZN2zq6e4g0G3Bs04706"
+    "P/31AN4C2q/atBhyvdl5MbxewwUH/iLfSgl9G/YqnKZK32M5q4miB0KNwLyMVFUj7qLG5azP9FpXeOpLL3GJXuIttL/oekD8NigbJ+HLHSQPheTsH6DXUJU8"
+    "qZShVbFp7tXSd4izbuTD5l27zusli4RkJsdbBKpkWZc1RQEchq18ejljzYgiqwkZHjleXZlVQnliIVtsZAtV2fI1smFR2w3MWx4HfHZNrIf1q1cXMhFCJkZI"
+    "3UIUXRawIeAMSODsLASuLpwaQFzhNZVoXzaqK/1n9UWnQk5zsypiTc5m56iymBahqiIqzRm2QgFXxcmEOJkRJ1HFCbruu1YDw4slTgq4O4/RkWLmQszciKma"
+    "nCDs+nYnzGmp7D6EIuBLnWP9bKwvKgoDwS+C/zE7AQF4Fq0IBSi38GFJYXTIVB0in/FxZwiPSevRrmnYdmxSYctTE+4XhSpUsmZhy7SpBb7BaGeuXHohZ33t"
+    "uEsw4bqYYmZbJ+dzg7LmGo15fYihMHuKMbjNhmi7JhXmPjXXgZ5q7oN1RhXPmSqey9s5PLtmFmwd6eChuQtR7rhCljG9/oPiEBEob8dgSEeN+105zSq/NDDU"
+    "5OoaCruamqxXqjom6qHWdq3Zo+Xpu5jCFlZ9emU728SiQc5iQzEmTBz+nulYpikZRfRMhFtZz8Qp6oEL173+dgIVg/oHO/IIQZHLZCiqdDWcvBndvQ5eBmp3"
+    "EwbjP5+//v14vrru24Ac1P39+JfLSmU9lCE5/MYe/cZe+Rt78Bu71NfDMjKPevBHZs3IHJ84XdRj8xTwVGzoQp+BtAN6NqLylF28OmauVUMq5pYZRd70/tp3"
+    "OGnullj2ddZKEnyFMtUY/R+rLQ6HTqNcaJSzRiWyZEWjXNUIOwfxNLLZ4wSVfeYNwgGI7GstS4+PLMTj0VEAcFcQa48nZ2cSze7hzWo/uYVKVg9dNPSZjIeE"
+    "FmuPFlwsx4t6f8CAyaG14hTI54ak6TMvlSiGSlkjdakev4NC4381VQiHmLcx4yuqFwhVA6Oq/lpiVdVHyH2MvkHuQ6oYChVDs/NSVcVEVfG7589QUGF/gsgI"
+    "nalCp6rQz6M+Om2rj9aWIxTGK0TjFUdBpi5HnHSxHnAsP8L80NLIzUiSGOWjo8MWIFgjY2QnvGnhHbqo7JB9+aFjMF64ArlFrVNDUxRemMHQmsFCVSTrogjK"
+    "ji9TVD+q6D8w2f03ACnrL7rV/cmjm1EjOmdtNjISNjJiGwmYCZoiie4gy8gaKU77D0eQDxwhsNqyLt29Hb1gw+noM3xNCG1SC3MXBUZq1dwlod+y71QCxKcL"
+    "qxSFRhJ1RyexV5Lv0y+GUgqTFHFIlIdqSJQkjy3xFv1iKGUsJI6NxJEqcfrYEm/cL4YyJkLexMireqoke2x5N24aQxkzIW/G8pbMdhV5C8WY0fwBBQhYQgBo"
+    "ZCyLwRkGewC2wMb2Jl9tGgp80ggfEeVsWvX9mYYbmNay/euXCdLjAVtIWTwG17pEWA6X3v3l5JLojWGuAhK5zFsgfwFG9KbGrOG4PuDLnVy8XRzg82zvRrV8"
+    "TYlM6nrwW3hvM0TNCsbCdsc9s1Kq7U41b4oL49rjwpfUJLe3a5OcpxsOpRR2OzZ2O1btdqq5zX/iHh9cMHEwYoTligDWPdcWL/ebFbxb2X3GzreRkcGJYAeh"
+    "ChkxzvSg2Cbro8iXiO2YmFAiU7djXrTcTAe2xPWV7hfcgirCgkZCrXlBTYRDToxD1kPMQndvdzQ6insMrmL3+O/4H3AxHh/RRYaa6GygySLfQjkTT7Ch2y7t"
+    "c+23fGILr5yYi0Ko2uAi73aBkyD3gnuy0dx3gxcy2+kAv4vdfCZ4QwPAaVrua6lCFcj+BpRaeOmEvXSR6hoULVedp9NCgzqI45ZwoiUvtERLFPS6vZHGZIM+"
+    "1/CYEw0ou7iqYGqf9MhVPfQsiHbJuoGkVtVNUQvpLbeA63lgerE4STT1BSOpcBGU9MeDEKniJt2WvZ4OZQSVrqVymtC/x8laLhn50uyL/u3wDlPHmnl0ZKH0"
+    "mc+HemWMQl0xaL49Gk/7g9qJmE7IGQ9G0BbAOUk+11hnQ+NV1olsr9+Qe5rgj7T246KMIipMM76r57q8bef5qbWQoSbiVKcYXQLsaqxuryj2uwfMe9h3QHaK"
+    "O2fG1AgNPEEzalVasKvAxaahAXYR7aueCSdKLJjg5PNMlS/tGv26FcTGbLUtZ6E1jstvwoahTGvJclJmwiowlrXcTy1izcThzjj+E/yuUru4o03FNBXEz3uI"
+    "QoKQOgi0Qtv8iDLGFYdX4cNuaXWnfcq7D/7YDRxs5ShnIsbIQqOG+pLiQFXDQrJW29wqAWCLcorINq405boR8IOvBsyww3YJUjJjcie1bzZ1RaMBxB6fxg+H"
+    "nLsdmp6txRQul+pSiLgls3GL6iVj/Tx9/9bfugbito7zczBrGQS6BmmHPflUmulK/YTfyYzfiVU7HmdtBaM/p2kWBRZOiCg2wRwWWjKAIW3WmsP2gRq0jc2B"
+    "msV3nqip+wVvFRZ5QBAMxJVio06lWPtr29Zjo+3rsWVLT2paelL4X81y0ih60FKPRX925QAvmITG6bF/hRj/wYvwEN+ry+0eyiiQgg3cE9RQ3LfQYwscPCcH"
+    "RjtjsKL7Gw374R3qBqtHgBRiex/sbUmM0XkzH4mIwrnBBhVPNcXDXlsUTvJ/sW+vWoGyyRD17IF+7L1NdcNMaukGI0nLECRJe0bUXBO1ybZpxRi6IcX1opsj"
+    "wZL/NBwgcBOAZ5ZnBswMfh//2dXA9vGmdCCuSoDmgtMvA8B7oDeAv1h++/g1kj9Q6fFmNKMaVZnfsigDzmvU9wdOlPpfr7BTSUbBMtzeA2XNol7HwMaiwUPd"
+    "CoFzSBa4ds36BJc3ai1NJUUZYyU4JIGipJEiStwSY33PJuTzii9Ow3IZ4TOY+yzKs0KRPW9ZRnvnMDucYd4qDsxg0WnNXEgddG/Z3rEIOAI+Eb5kVFI6HXKz"
+    "qagLpZGpVifaIVKAo9VD1MDSNN86MunPIfYrGaQTq70pWjsEep7hk41AbdIXQnpjreptMwJ7UzfT1fSwOG914N/3Nv51hvz4jhgW9wEA5aAyFme/WV65yXgs"
+    "8Kuws+jlOjwkog4fY4cJzY1YypX+zRxJHam/WPyzWU/vOU/jMskFn+lwxfU0HS9MVl8YjMxx5f8wOUyboDZOhN/ZobWYZehnEtiMpDzC6m9/MgSAOKy1yBcL"
+    "hsL8KZkQrw/60Xx+OdUHv4ewhAugsTJdpaJJjDESTVA3mpTQWLY/shlNZ6LhKutFZucoCxQkVejh3/DN4fYZLVyA3C89homj4fC507H/G7SOHrj+m+H8cA9/"
+    "AtBvBCKDtrOWK7Ph6lF7APH6GLgzMYgYVQOhclOX9w6TQl9bsm9UTswS40es+ddXU915WS8WCxubhY2VhU2b+MQLBGSzgDF0o8RVg7IF4gy6NT6jXmiU8XS4"
+    "NFvg0oAQnp3CmixueBZCe+2JkC6hc5HWu9JYuqB5LvgeWu285nfJdE2HHtA512xsWY9t06ZJFI+haewj7m7LA6cCUKDUmdCAPXgaBJoGSYsG5bYVsu+JFjHc"
+    "oh7I5xlWl5ZKc7y5O03uDP0VnuGh/Q9CTl8t0cteM1er+/X9X355hbDXtrtT0zoXWudGa3VXCRoAPKYdTqZ1+ggK7sb3IAjdv7w8O10ICHGT63NMDqDCChtc"
+    "YHXm/3vh2tspzcksdsCPAK8RsjVUMKhQdJsnsWcBK7c8pAvmYcXnH+4Nlzdl/OG9ZQH934a9rkgY+Cf0uuYiK4XgE/Aus6Bqej+8p3cZV+/K9f0LMwbn4GBJ"
+    "jzcgDPQOm41L3QWwtuewodCCGXhN1BZSoWA/z38CO2EuTw7/HqoYYJUNPef+2d9eI5vPHbStqaBSKL1IKuUmqVRL0pImEGOvPYtNJVqAK1Fj8paXPx8fhXiB"
+    "jPIYKIqWFAveYWesAdhABAPT+C1vlW6uAmPfKsJKneu6MYKBior6WR4bpRNF6Rpl/BqlyVrw3Wqb1gOzZnpTwzWFkvxnuH5V/jNucUL/3+cmUE5Lwi8tuNdC"
+    "JEUOzGQL4y9TpEYRL9QvS1Ndy2rlImtHgBe4Wqmy2XvFtpsdt0WHW+Ww/BebK/LtfExhTrE6KXaPko/w7x+9uyIXmT4CxsA1yZU1idMtjg1VEsQl+QQeDs1c"
+    "eC29nI5XbgFOypB6/+Ty9uRRo3KprUgN5uyws1oqyZyXeBttCZy5HDx/2OnOpdy4pCaiJpWzE84LxdxB8nMLTR7t4rj22ljkotScm67YpKe8kqA5P3jBG/6Y"
+    "N3zNgGHS6mY8cpfhR23lboBhiXya8rYKUaFDaA3cd5FieQwBqguZOryqbfqbahAta5ubNI1EVc5kjLKoUDSqIZ7/xDmS4RFAUdMVAzWqXpxsMYD0RyksbfgV"
+    "tmjT0IQg9g6vBCEWZetwImJOiSRcNUMuY0MrhzzlLrkzQ/3q8G7AuU/KjkR8QAlNCrthSjE2o+2PJubV1/+IWb8hmqXPw7aO8EJEXwjvEUQwgRkri9jbxhzB"
+    "jXZFjLBMS0CNWJajwFrQ0aJRh+qXi2WKZJSDgFc0IqggA/i7+bxJISI0xAXBLaMGK8E2Jqvr0JVB4JuXmHV0l6JLF4cUaqKP/6imlQjBChOCJaHmUvIN7Ffp"
+    "PcshU72etz98cffiEDpKodHhC7c7nMI964aMmvnL7rj859vT4/P/PnQPrv7FU8y8nk32fl1QfoNvYv95cXx69usl/NIVW5qx/asn7opqfnJksQM4A/DXvf+8"
+    "Oj45Prn8639T4ALxPwIM8OJ36VUtRLxWmHgt0Y5H3KSkai5m0zlPBlVHV6usc/ljf0oU4zfmGs1B6xR7yT72x7e4y7RfO2hTSYRbhQm3kkR1BMGGu6V0BFXn"
+    "pLqETZuupAoihipMDJVkWuTR2+IYw2E117xh1XBbL0aOisQPY8jSrLjPmtIK2FCzcB2oHoY4qY2IowqOoyRYkdhj2abHt33yiKgc0QMyp6Pm187PrwzJm/V+"
+    "ktTlbVhyujScigioChtQqbFG8BgXYcNmJ2dacRzRpgUHLi2IupgctShqQ5YQanJm/ghTBep7AnISF0HhZ/OetLtbus313hbOIEIcwYtx7+O2xD01oST8bksV"
+    "Les5Inj6bGJy5XCHnILY9n7puyky64f9Xe3wYC7teNHgsEnzqJw7xM9GfCWkC+PIL74iN0ZNhp6ukg2o0TvC9phi/Gb+Hh2Jv50pwwQKCNQcJ8h+f/f28vfX"
+    "kIGLj/4uQKDCapsDf3cPvrsH392LX/wdwrzL7fJvoext6IV7/74aY/4tkfm3YTP3BgV911ZIn+c5kI/JbMTllZvmrzFWCfHHxjhISILHvYaqpT+7a1DyQmhR"
+    "ILVYlkWaFs3C/xo9qqYG90AVoehbAVyVeDKgkuutpM/0kmR0V6pXY04Tuv0pcBEobiBED1j0RBM93fTNMFgXIHJ9Ky2qryAUeuAtCTxXmmuKZD5FGgogwtau"
+    "aFxSzEiIGdFyC1wRIWWx1XKf/nwCIkxAXuuYLDQR4eEsKmNk9OWSCgqLJCVqUW0ko7rWsVAiZiViRYmgt5USQPRlKAS/AZIbipwI8RMWP9PED7Z7Bw8TMOk3"
+    "kOFlepULqHSbLGYZuR0jQ/eZi2XAxhyfHWia8nvT9UiFHinpkfU0PaJWq9P+DoA+GFcX6IH3Lu1+aqK9eYTLhHAZC6dZ/CDussgtJ7QcEb/oz0Z8AJmsl3f7"
+    "AjD2eKx9hnGbtSSUnCgHkioYVlUlhNsC7gBSotCU2M44loBqJIJ7/VjI4BZWVapceBtA/idnqh6/bGupHgVED8UT3gVQ/ElUzbsE+aaifiNMPZRTeBKodpLM"
+    "WsQVbGeivwnEHooqPEsesdiaVQt72yz1Toh7KJFwGVCDJOk07xwGW+/ZxwbgQ0mFp4BaIEmtnf9atXiTrfBd8fhQDeE0oJSHKuWa0wg3cxqPAc/XckErIcHC"
+    "apuEckHbGgwslA0ScEE7ns07XtBi4eiASLBIocRRNXE8R9Br3dk1uKaN0cG8yehHRwpDNcWdFObFaQ8FisrBRio/E0ws1FmEBUjLmfbyuKfpH26i//MACQeV"
+    "ExF/wDg+qR9p6kebqL+u8vrL6SODaKH0IjwBTGc8uzWfaTRJdnqRBgoPp/prx4whHVqGNlEoEYsQ5kAN1spJGMV6+qeTfH8O2BWqJGIWxCaoT8iV6u3wAp7W"
+    "3BxqKmIhwjMAJqdAsx9RvpX93Al5CmUSUQ+ASsOwfKXXwonHxY5ue64KCfMtwWBQaBHjJCbGiTUFiu4KPDmEmKD3ffBhcA1FiAOzddAUlaahsp5J9ZSesWb6"
+    "oq6wUNqKF3Oo+ezKLldDnm+BP4M6i3iHADvwwGoBT9rbyU+owCrrwVRKzNJ1YCoov4hdEoxdwLelmirpji7vuyOSYGlBRCZpj5RLtIOfdjr4i6rp2lbWLt28"
+    "GhmX38alInRJA1ZVCwyy3g6BQZlfqxnhEnCxwZurGfcOY7LbL4QIkQDuHKPRQjubWbHThoYBSWpoRuuPsWhH4A0USgQ5aYRvKk+1cDkPam+qk1y2eVYNR+oH"
+    "cWekDVRBRC9p7FEnbB0/9C90G+7G3rfC3UBFRMiTJh6l4k020Z+LQIGqiEAIkIHa1Ur8RsL8p995NQAQvhGNKOIZeE6biFXSzKNyupFdhOTaxBBVAv6O4Uc0"
+    "OwznlfqLYQlE0YWluJwPUlJeF9guM++c9eKvf+/EVy5WOqcKT9SrrvTFlT/xNWe5/dmPbdJBa3JALvmzHauEligWEWKe81qk2lq0ZoRevTn3r8d8iOGpa9Tl"
+    "jqr+4DMai4VB9qErFOR1XlEqCIlSR191eUUUmBcsb6HJG30Xea2k8FfG08mdaQOgvBdf14FZYDK9x6FS2xF2fHmg6FWIALCgRowoCDW94m+rF1l1MATAdguj"
+    "LHsIgQ4zK9B6Zf404bVapRlrdz7k/qcxqry0+XIcNTV/RVNXBIFFwOommrrJruq6nvBu71HWrfid2mqc1WZhL7qbvmER7kE3fBEneS3ENyqnav2iq77trxX/"
+    "wmyICkglCY8N1BnNW1Sx6XiTZrodzeEXji9t4HJ8+fv58dXPJZ+OproIJAvqHYnCQFM900s3WAe/wZyW6a44HS1u8Dr8IPoS3l2enh/4VwhSCviP0D0+HH12"
+    "nSJHBhP+3j2lZY+sqGNmTqFz+eU7eOSMfXzt/mpnMeRCiBC0iHkh1D2Qf4+F6Kg/ujQLc4B/3G4iOBafp5C+vxtPr+GfPgMnEQGx0K2IDscRJS/LP2yBE3Cx"
+    "eN18ayUi2yLhtcq0tSr0tUJJvatQVqr69zZzWlsSe/Mf2fZOxJbE3vEjXAPmZ9L2u4heoQ2ejrpm3bjN6Bsc9ZPX5g+USD4QgNwRVBOOHrWf3troeGkC11p0"
+    "EVQVHFRFWlDVXlrDlvz7IZ3Q7xFeXUNMhU25lK8q20Yd0dmIpm8hwVyOBcEjIZAiA8DXG20dREBVcEAVaQFVe4mtPC/edbBN3e7kn4F9mkGYjlmP0lLsn58B"
+    "4IHpeipZraq+26RR+TpkgBirYgiMi3otpBAhWcEhWaSFZO1VtY4aX49wpKWbwhOcFbpGAha2dZgTqilPVX/4su1earVFadmeT59JxViLzrgnrHGgS/0onvJv"
+    "b9uebGf5MPd7Wy10g23CO9oNAaqWf7zWxiLlD4T8HG7FqkHS23y9Ars2FpPJH8qFtu1Y+t5Jmf7XChayYLkmWMult6PNcHjHEzuzuFeeeDNpPyYXBxbwzky5"
+    "wM3X5AgnLmi2uwn3j0AoWbgRSrITkhKwz82UwwoqL46GLuw/YbNfWeTVdl8kFonDp0QLn4Jsp0UyYDLgf8DowbfstE8ZWoBjOiDv37pma1M7ac+h9tBn1kaL"
+    "gQI9BtpAGfiI54X9Grcm8i8tOsvPI7DokJmE/czE0Lgt3Ijt+7PzC8A7MSOW3PnUiKUX2lIkYik4xEm0EEdp2PPj25i1slqtP79uChMVREhwRnyzSS9+wqAk"
+    "KKo+tWUyHLVKhYbU6RulPUVDpbfv8TRs7AWzCWwEUGootbFuD4IhzO27LF59Lapf09YgE2vAkVGqRUbcQVhu+NKwX6CT+8dn3Ew8UrePTdhdjLOxV51c5sXw"
+    "Dv4gDU4O9v4dnlPGv+7K5ACJTsvhAZPE2z+9OHi8u1LaczhM9JmXTQukwmirLB2ccMjWD2vI8SYvj+9TxooVv8x92q6pwuTm563A8Sh/IXThECnVQqQw3cH/"
+    "QofLkY6LudYNByK+CTi+ybT4Jsy3WusG3oY9M7bxpl5jfX8GjyyrllyiK/KjwH6xXja6waqlq9r56m5pLxDBUMDBUKYFQ2HtYvnuHDLXRk+y/ReXHwAa77Xr"
+    "fm9r4bEyz1yLL2SbwPNzK78DFuwP/mCsUWZMLdsn8TnlCpnGydVytlruwSTcSvQEcsMddNPCeIbpmRhNyu8tsD6PLVKDP/o3VBzF3jNzU1QsVyCis4Cjs0yL"
+    "zqKm9T5/3fEWt/cfKyqloq23Q/n7/4Fza7aC1HEOruP4m1RPxFUBx1W5FldFNcP8eLopd0zUEr6Cpdqz96IgAiYcjPlQU0MEVAEHVLkWUEXhn6DGm7M33ZQQ"
+    "oVDAoVCuhUJRtFOMC5vkwXluixJy/eD60wk0YYzZAuVL3J+kzYmCzCLQCTjQKbRAp63dcU2+B0OXmxL9kC8YptVhuRiObzWRRNwRcNxRaHFHe4uifymh7EvG"
+    "HGDT7kyTlpvdtkOstsmkvEOcnbzDS4S5LnVTREQCAUcChRYJRNmOqSUTLRlYyRKHyzJwOcYoc7+ltEp5ORwQMInYH0pUE4hIIOBIoNAigfYOys10GaqqCPKr"
+    "7VUJRdAQUtAAsNqaKsV3ruE0anEwl4meTtlaoYgFwoB10GKBuLfFsS3b1auopdVtb4Sr4Q9qsgpvHIYsq+aN4y3K1mSzf53Y6wbDP50jVqHE5VhdnP90AKl9"
+    "7H9AAPj62OfJazvGVKaANEWE3w154CvXznMcfsNLoWne4CyOTSEPByrWLO8iy/PxC7dRYK75BM0eXH3e/3JyoCkqPHPIs2OqU4ujb6hocxc2ja7bmHhV5quZ"
+    "uOvhM0voL84IgMaawsKLhzx2lqtbNN7K5fw5mMCoi/DuoSnoqHolO0Unzs8jgSJV4qnoRJcGawLPSrg2LsnwjZWMN4BV3cGF756uWSa5aDOOXDC0PwUgyfGA"
+    "cM6NgzDuAt4uBjp4rPGp3SyCz0eIGATYC3DhUs1HxNnWPoJhxBgVhNrUyrkxvZ7N22Rpypho+eq0CyisiDlCijniULVRuefqw1lEXCi6O1qoow+jObAoYDTM"
+    "qHrWsADuEUDLOJToRZfb9LI/vxsSkF8f3B4WhDnJVR3af4slYTd6R1MjVNU14DqfjUBE9wArs//h5KCS/6h0PrvC2yPcxUMRDoUFL7MWDsVFF4Phh0P/x3A+"
+    "BVSq1Q0m6JG9kE5/HSTdIq9XigNTa/JLpH/FSkQiIIo4IIq0zZ5s11dGikDn6xJeEe5pQGIox92NB27GqIu2nE8kQp8IQ584jLRrYxJumZM6OzdhJHYRzoGl"
+    "kUxJXeIOgoq4J+K4J9KMbxJtv6ydLy4rYJQA22J4aEpg58VOr0IERBElIuJYS0Qk8XfQ8L6/+IRE5WOZONxGKRH8RDErpe6v5Dsohen/OWWOdtFIRDdRwhpp"
+    "4VyS7uTMuMjASUB3p7FmSiFv5UsRt/S7bJiBo4NfBmN31L8DL39nCpKt+bBIRDkR5TDiRMthJNl2bStlGs9IxvnICVlnT1si/u5LgEO0fXdEToflBzp9k2W5"
+    "SjAVtioH9lu7VUA9EZdEGauq5UaS/PFrMuUylH9NtJITjzDC9Jo4ZSEYZ2y/xgI3Q9+0Z1Moa1u8YdnAg43vif7GZZA71X9wy2zQYVZtlcKG+ZHOn4ZLLKKp"
+    "KOf4WYumkmJ9i0hL5allDgiAjk2LO6zpR2xpB0wVAuFf4jj6/uX51QGNpsM/jglZmbg5lvzL0FeN/WzwmSZTIQv6DxtKH1ExC/7A4d6bA6ouD2WFX3RlALg9"
+    "VIQeTN3oGPa6WVvxAo4v8QayMIHJcKBtWREqRRwqJVqolG7ZVMYBEAn/hgh9x3Qfvrp6W/bnv7PjU0ATfgUiK2LGIgiKOQhSI/501z4wvrhTrhbe8vSecZ4q"
+    "yN98hyrv9vYY8fA0/XUXUZuviNYNzUTGImiKOV+UavmiNNxRO761W6NY6S4xVzlulYcgy97pWrvmQVQRQsUcQqVaCJVGu/RckEt+i+Unvuk0bQegc76Fuwgw"
+    "3ezghmMRLcUcLWVatJTGO74DbhCbT78+7BprxyIWAo40sn9a5JAmj7JtUDqXMGjHOZICitAm5tAmUwVM1zS4bWSdXTeViOTekFl9VwotQrk3787rbuottixM"
+    "KpttH6DfsJuBuxhl2ZSMBSEx4n/+gS0OtQ5l06FQw22ts/NpoMtK8iMW8VTM8VSuxVNp9she7wmsa7++qLzSTNlnzfDjrLII5WIO5XItlEvbkdoeqa2ePRLD"
+    "AHOjvDHbpPWnyfTLRDTQa6dQhEkWnkh18cV2Lh5vFxhQwiVhhlOqznWY2Y56khBRq1+Jjrf6XLMUXUQnMePkqvXPrNfeVPFoQr897SRzIkKVhEOVQgtVsmBT"
+    "mSUeAnbUEdA5CGUDSfy56V8YI8UPJZ1Me6FpzsCy+qLsOkI0ODv9/NbNYBBvxZASxGPK/9mUnqatCF0SDl0KLXTJmqHLeoXpFGOoiMPAfXPTXNd1lIioJGG8"
+    "wkJz5Fm95r+uc4GkoRSwTbVemIYjfBEyf/3h4qcD1++4Z8hDzBCvGGyefXxYUAMDYvED9NRNv9pLP+Xxf8zD22KE6aiUkwboljkRHEmcdbkiIrRJuDKm78j4"
+    "O62I6+WQq0EOaO+KMs9w7b3SrgGJiHgSLn2pzQdZsnHrkNDl4iefhJgMB51WeHzAX16cqoKKyCfhklWhpamytHXJa2n+enofyeUd38j+h/PfLg98mtV1qSfn"
+    "LW+kybZDrh7wFg9E1QPzOx8Z+4J/RdNahCYGaEg3Bt92Im9D226IqstBJvKm7VFtIkKDhEKDJFA3Yb55ittlqCDU+QidMA7nDmIazlBFIRbfTLR2XEloldjV"
+    "RGjwOeUEAjPBQ9XqyD7LGFJXrlCNhogakpy11JIr2fY1FKaDBDEvkdPqLQ2+2tqgG3DQRBNRQVKwaFpAk/d2vPfg0BJjVivLvWjc2FCXI1vx8fYqpCJGQGAe"
+    "vLmpGjSLDxtf2Sq3fMyJwuV+OmtLRaTCnyOODpZWtYhLQf5YZ2HhpoEdKVgM3kw4RIU4e/Xu9+Ozv/+eHX01OBDRRSxxIOALe/CFvezF1+2QH/DvreWEHX2t"
+    "Iz8EcCzsfqTPc8DEikRy6uzvGSwYMWTWuH1A2pdAj/vSMo68vP+EiDQvoKz8grPMeOcalido+HVEVBV0okfcWgEduYbogX9l9A8uqk6GXyqUXfV3DbI6mgb6"
+    "jKQ3sN8CVfCgLrhlPJzeW2xugiz6TO/XDhEijuZ0jnCJVfIwRmzLwpKKaDEFMMK5GtKhcIEQNKAFFg0gUs5IlXNz5NASBpTIV/usgIHVNLCQJS7siNiZP5ne"
+    "aIN/QjdOHAeSsC3aWwiFciEpV+jKxapyG0DjAkaeRUku34UBvBUQtwtNykhIGZm9EqtiphroHUhruiVGth0fadU0lEMhjegWMKyG+DuXl28JFxD44wXioKXC"
+    "YlRwxgwkjB0zdVUhzR2awRuEpxE/FAjaDAvIzLqE3mPhs0+OPc0HuDqxWCmEs+wBlmdPXamsjP1gnXCNdlocMibjQX/2Ag0v2w5kYsMlAW3grxyUtsR2+FjA"
+    "y0UbAiaqkQiVEtyica4buFxwHMldBpKLLVAus2mwsSoBU4S++1IhQOoToPALYD2TQ+E2AhB731k1Bn5PxwmSy78Sizr1dzV4Xms8dvglnJjZkhUP/vBi6CHD"
+    "Q/UzsRSZZynq8Gmo/uX/ubx6/U7M5cvgDEtUsNPf//L+tet+9TiPXMiRm22uOo+g4jyYZ5FtrIO2qu8NIxE35ZlyygKgWxnIkt7oYdld735iJum5IF3+FHm5"
+    "l4whYX+qKSS8OJBbsEL6yoZik9lNZWvsl5c/C7i5EjEQex/6D0cQTmIEWoWqJOtVYgji4ruZSIfcjGypcKLvjJfBXSZ/VFNMt0258PhIlQFhZ0/1NUHciJxr"
+    "r2id7wet4SaPCaea26caOoThIyysUxV6/JnZZ21A0BYG5CIMyANPnEVjHxXpgZdrhmPtbfEWG0tpJOyNxQRVQ9u9Pn5Q9k4ufHge+iRL65JBB8Vq3J8bE2H3"
+    "NLzZe4ybOMltrRZsnNvbhklnqTWphM9mCowkVR0RjUKUkcXYoaziqjCSNXSI3ZuzNDBMqSPRSwhJaBPw2F9ttxy5cJDMfdEmVlEPeAwKHYmly0LZchDoy9zA"
+    "UV4/mKW1PL0V8Qz9pbioNJDp6tILV5SzK9LDtTBRwzX3KHrMcgl7D14kuCAbmdHF0fQ/kOSaEMIJ5OwEeuoShrkqhA2JDODUJypx9zlLCZlfs2LzIeceCcbJ"
+    "AjDT12HlRtarYfcIdENI4N0W15ULlwGocB6pC6/UXysim9aIk1McmYS01nRiu3v8mix2UkU4CyZgxySEpkvUuPNJK2q4PUmD+XTqnBkXd6zF2TOzv6irgbN2"
+    "bfQWDxkUmpYzcLVhYZCyEKa/6HklDurWAKU2iJ3ew08aMKSB4oqVfVwIi46E6B6hwvoyNkFa2cs46w0YlXDevwyvsU/0C7zgQ7t4/cq9mRHX7Hin/LPNmTyU"
+    "U9h65B/3yBw17Reb96oRgsjQ5ZvdNCCBAMN6HlTcEeKqlfCuN7DZX3CdlP1XmXqB5pXxalD7Ks0p4jcP90a38rcdMhNlGDSlhSspIq/SauRQ2dtVhhwIc8aD"
+    "I2ev5QYzYLHDr3hDZ67ZYX+OVDr9ErG/HiUUwr0wt3irqI0wgcvZ9h5AMfsbCv4hTMGYjjeMOMTNXScvF4QSMTmqf5fT0KN5zcvDk1qZilAXcQljYu9WvSpB"
+    "Bt5eqvLvInvlIrfwyiscJbN2t8qbrdsyCwYUxPlsyK5A0zcIOB5dz/sVO4TpGi06K4S3BBAxDDgKXZBcCexLKicrS33C7Xrcn9AI02RFKc31F+pCeMIiZ4nU"
+    "eDEq1i/NR+hGdccGGioESdbLA3HXptk6LJVrSyT8WVF4BFK6n9YJVCfEooT5BF/h8cnbthaMIAl7pccKezY9malC6enJdRQ60982oNBhL1FSW5skYYVYh09F"
+    "c3nDXiBUYT8XBWroE4f19UUx+WHXLJnd7kY9tPH3+BtY6nlw9fxDE9pCvRgPzuGeAasHJaAb8RP0j1bCJX4CRFj3M3fKNUVCoYhxfnoqNo62UGSwou4KuEMf"
+    "7i1ulzO+cCxuZuYXXejWLmAkBDR5SlGdkwJW06k46kshDt1n+b2O0OWIDCO8ZtxcDcTrx99tXfdVLLSNkYkkEzPsUtlEpBp/4uziiGe2Dkkn+omha3f5DEi0"
+    "NkbDyOLRtznL4U04hL1ECEiZQ9gvqoD1rDE9opYjoXwBYwoeljd1yFuB95QK0NAjY6Fwnt4ig3IbPHgTWly0kIDi3n/Qg/ywlwrhvR4sVj0YJRvI+oO41cyD"
+    "/anJvtM/soR8t22kaaFmOYahgP2/HtAbgDobs7bgZjFd8uTbAePmr5g8Mi2H1LYEC+N+om2iTKhJl8kk0W1/62WylcmCL2iC4INvuOUMYJ8opZaeQCLs5UI+"
+    "zDRGeRGrpYck8t92iQ7GNVEZAcqLip197U8qrVbylkVXRgldKylmyiL9kJoWYLikks+S1DOoSyH08t4hk0S7kb3/6RLWdzp5oFlUCvNwuTFgbanAUqJh4TYQ"
+    "pVf1PjYQKRDuN/BeGJO0vuyT6QIKrKaSW8Zn1bl+lN9anJakbBgIxwmoSpyU1d590KyttnRY0IWH7/uEd2qu2DiTQZ0x/Wqqw6ZlpBvQa2RhIJxjEHJ+Q5e1"
+    "Ea9g9sKmh26GfSB8wilqSXyFwhxWjg7mDkbw6kF4QknmBCYR/BlXZFJe7NfoazDYj9+Da0ezmw+lFt4TsIvQFKhhStDTUuAQf0NDCWQp54juK2w30lVYxjjb"
+    "ekhRBxgE2MAcWkmqG07t9aFhYLGkrrfqLm1G1GEgPGFgbn1Rpooeb+ZpTKxxSN7Q7ikadrYdeML1lLQcwkUuulAeWQbe9SQ/qKFwq0FiopxU1VbPQooxF0Fy"
+    "iDHK+d/OjmR/aKVmyhMtS+tsQLeyXGaI2xov2ChODC1V3WruNhDuNkiNUvor1B1RWWxBpLc6SZWgbHpwEJS3U1wDcKL/Zt4RniRqMgXIA8wKUXs82A7IfSND"
+    "EI0wISdNhf/pIzBfDU12XLzqFYLCgsqQSajSaPDWchTyNX9Z/dvmj9Gm9GJH30JCi9hl+l9AlNdfbVfDLwi7iuUyBt/5TAl9Q91xaMoPhriSgm0Tuq7bgSJo"
+    "ABgoNsyJ9rLCnmYqTEeGY2HknuOvuAaYSHQLxIDS1q8iYyX0ZAFS+g2O35VsjuZI+gyEiCICW69Ujwyh9zyiwLDBthJYhAeBrUeqxyEMH1dg6COBg32zkbSh"
+    "iBYAtomlzVVpI0Va2bZh4CNk02PS+/+sfVlO8VyKVhcrpGnkdOkXyubz3/IKLiIMwGpqvUIFBLsj5KacR/k0jtgx8KPKNfwcXQf+Z0miBAf4BhQC0wPxI9qg"
+    "e59gIpoIQ7OihSpZw8b/UruhLqp7wgamLwO8/di2WEuTWjKjjm6HGLP6hBQBQ2jbgtSIIUw3FLK/ByXqI5TPja3XBXPQNiJTrwkpvCXgB9FKxoEqZN5S2X8L"
+    "OUfGxbcyHDsyP5g+PD8+KKVDb8DsXTWwEk004fMAAohFC1XRCs8h343jFp8tzHlozHmspU2CqOdtsdvC3ACq6A1hy25iboRxDDlfmau2sVk3atTdTPAz4H2E"
+    "+Xg+0URKtD6ZG0bC9EW+i1LQrI1UNg1EVdBsUIaczXYpmmizQcjASzbZjFC67slIWMQo8OqT1EJpYja1lTQcNCpvfBRCM/s418Dou05/WYOg4NrcFzhtArSm"
+    "A25q48vcnsT71FQQtjMKvSqk6v6w/qi070zFSLmYCQzmcB9of6K0kUKnz5DtWumbfLIKExrZjKXqOaNMMQFYs6Fe26kjZqNZj5I0p5Kwxk3d0lUQRuIOBdgq"
+    "AXRnJJluBCoBOF7kqf5o7Xit2Y5u97ZYQo2qlfSA6Wcm/Lf6X3Lpr5LlcUm/SogKd9igaXpTNH2E3Y8S7y5oNBxQQxMDjWNq/dCuopSOA+a+qana0yqydnTi"
+    "rOSV3hXP0sD3zMpoKgl/EXH3SaC4i7CtY3sXfHKD8om3qUPKe5kLD2RDcJsZ2HImsfBjl6PwwuFE3MGiXWDDtpbu7we0jgKKu0PEjSvaCQ3bWrS3F1aOK5nE"
+    "Al8XTTaVIG4G0AU4WHF1yvSXNtnXJ6yuR0nhUiOaYgCkTFXJ5BsoCfnIGywb2iyCj0QYBIyFz417LKx+DtLthKXkAJRzjyhU5y9Qu+6tbMQ0PUg+QYUzjQMW"
+    "NFYFzbvlL10KgliOS+n59pMl7qLE/ygtEzhkVMkjrHCbcWhcUaFJGwRr+8puIf1h37WBDqiuNs0WmiN4y21vQ9SYZidWM5MltmoAsqQju6n8nUPHLUWkpfc8"
+    "goE/YGp4cuQ0sGXttft9C5NfiorGy/y5hfh79hcwgWr+SH/8gC2s9B/Y13oEOiNOLfblf0a4lztTU0D+NzuPBF05dHx9G0aEAzGlYONI3TBB1TCShPDnFjYJ"
+    "XA8g641aHhFEHIC4Iu0ixBuLQFWoIydItbKpiCJceJz4REk2FsX0uwP4CA1gE9iNqYh8HnpEEi44NmlK3VAGqfeQVE6vOdZyN3JGEE8J5GUdHW9HonUUTrjY"
+    "mNtekkSTM9RdLNjn+dJICcfi2r9nhItkkIkkydSHNbwHP2E5RSCfTXeq8FmMD9H21LTLU2ubk77S/vBE+CAAevA8POvycLMdY0Au3Gg/JsLDAAIDtVPrYuge"
+    "hpL43LaAt0QKK0rxPM8VzgJxFrJATaqEvdYruOIrqNpmW9CQ2ZxK2IMSpubymK9inCN0fs7AsvPMCIYZZZmx0a2BmQnIO5BDcBwn+E3ArIYMeXm2cEwBLDsU"
+    "4vDSh3k7aA7mkq9nWYT9Tsh+Z4kamUT6qbOEx1XzgHkBRKBE/p0bAx5HuYJqKgXKUcAxCRfMpXiPzk8yHkjFB1voP9lBtDAtFCVhvSoKYrKjhfIshfAjSWws"
+    "pb5F1lhK49A1K7m5zz7sGig8pltPhCNLyJFluXqFiPKWhAQtPrcbLPv3M8NQUHmbrn0Bb5Z9GniB93gypdiVjg+M12NBEt7pFf6l/V+vAJMZ/s4bSGJMvoyg"
+    "tfbdEH6f//HNuxKEo9a7kAgnmFgnqG7zpMX4kXO2tg9qXCTeoD/i+ZpzfRGFRwPkhbZcfcjgBbXZtzm2EcMT4B4/qaSboE98IohI5fOEUwMMBM/zaslZOEeI"
+    "jrX+YbXm5TARDg2gDdqfmNaqatAsN9hMuVS4rxQrNklP4kLJZwVqxYYmvt7/cn58efnbKSDF3hkcrtVgKtN0beNcYSocVxp4BQhbzgSJ8L+qA5mcVPKLUqs8"
+    "p8KVpZ50IUgSdbilmbYLm+i0fAoGlSPG3nvRU7TCYVD8+aHMhJVXNgukob1C4WvSyCt3tenhXELDOrnkvqlmbjeXTJj+NPZKluy8omnLiqabiy2sdJp4xdY9"
+    "lmtzVpc4dcuqCzbhL1XFaxwbYXpTSgEmqWoiskalBixqLf+4dm6vaYRTYYTTzPf8YJvnUwzuebowyWneOjwITw9b5q46zzTWbwOqhFI0YbvTwrd5ska7KFzt"
+    "lgMxtl/LoKvXIfFogeQRZj3voxvhBY4Bmb4TTH9ddxvxuh5p6WkB1AGfvXIUWlgwNVny1peAjz/EF3GIElCPe2tztADWgM8+YfLGTlVbRavwSSU0S5cXJCx1"
+    "5rXUebirLLUlW79OwlZnXludR61tzmXzcvc1EcY28xrbPN7kufUUk4nSNQmEKc3S1qkXEEBtwG1M6lYnX9Tzw4NfkOicDb0jvqHAeQizzCdbuqNstfWiREB1"
+    "ggf/rTatpkksTHOW+yTO6hLrA90mHc/F4BYlaoayYbN5f8Dvf/mIt5tW5SguuB9iV5GmmjDtWeHxOnnDvPKY2oP0e3IaK0k8yR4hgUBugM/ew1KxrJf9++s+"
+    "wWwRMpy7cFHobNi4xCRNPdgQkAvw2ffYoreT3RJrAgjbHddEGPjca+CLoLMBqQgSdxREWPfca91pKLLZxUPNGjyrAuXVvp2KMA0e+MXX/B2kLUZRLw3z1Ouf"
+    "APYRol8GA7Mty/7WTYG/EOaU3i96aiqiyHaf94D80WRhQFxkAdBMekEfjgM0pZ5c/jq3vDOjmkVA7fI05QlIMs5XQjYvjE7imK15WfGfa4grgLH3cbquCzYX"
+    "Liw3fdih0jERto0nwHUdaJfmBjeM82srEgAqdZXODc1HCCwK+GweH6uPD7o+fjXZRADhpACHon3j88CAE+AX0Q8kAHPcFcqw8VGwaZCC+ChUm+XrvR8tL0n4"
+    "JYCd8AkZaa4UGrPGYzxct1CgnNywO+IBrmrgUQ7nc9cS/x7P21vkASjYm59T2xu1httm9NlqPptyM5rpT+PB07bFF07JYFBEYaLqpcZP9YXnib+fS6zV0L+u"
+    "AlECPqMdSbWG6rBtBsEkZuweGA3GPKKFo0kUvkDv/hoJhHcqzHRQnKkiZG0TwmQO/jacg+OfAvtZbQwEJsGgJCJSSBUKa96Fogl1zU4U0BEhQkdgxqvQd2Je"
+    "66x7c3l5fH6mjKkQ0kV9VMWuqUwIWl3Vv7RGbuHfEP2B1lnL1AWBbuZ4RFNIRJNXLA/s9ClCJxqAEeBaXLeKwn8Vtqygbrxml0J9UXS0fTwJlvOrtiNOIDKA"
+    "Mcx3xyeACsEDT3hIu3Vglu2X61QUfsWH9QAqhm1Hu11NzkaZpgyRHG6RRTgZH44DyBJ1kQU3LE8eYSFuzjNBa0QQbqbwuplAb8CCCR4k5ZCyuC4egam+Rgrh"
+    "RwqvHwmSrlLMDQUqAh9CUXN482n9+xBmvyi8YqTrtr8plu4ZglgKe60U6IZqV6Vm8O7fx5GAcIh6Pa+smWfJAPTs70FQT6hWjdwaQQIhSOAVJPcLcnVyvpMg"
+    "oRAkbMUiCYOwt/nBFlaVsFC6tK9HAjEBPvskCnaSiG43L+ZM6NJl78RCrtgnV7iVXGiH0NCjQEfcB7CBT4wEskHUS3zibWgVL2iFLi6PjzeRJhXSmEyWeg8J"
+    "69OvNWEqEAtaGEEOkiLdie2tch6Pf4zHoiQQW/uacyG516o222hkQ5ft2K9FSNRHiK1Lhj8e2ibg03h45IAh5NwxGsCWImEkxvXhM4W7cU+VM3ew/7C+1+j3"
+    "K1AbFbQQiO4x3rXQ/c0wPxJz+PDZ99xCPvcVdA1DR8jLvU/wfLpy7CaFMKBB4JFCcL2BFDeLjy+XN48jgbCcgS/bE0TBmvHgvr1HwgbCmpTFazV09YPpzQq/"
+    "5yZsFtAG5BrwqMN6gCPBrVWqSMzRw2evrGEL0CrK1TAQzAJlhHd0DxVA+H5NqUdQRhjiwABaqy1NQRR162FGs8tSMuIkSGsagSFnCw721COMMLsBN4RqWCBh"
+    "2FP9J/eeKHHMhp2HkRhWh88+OYLt5NioFzES49jw2SdOuJ04tlk23qg5MRJT1/CZITGUrRP1WvJjVZRhpo0gFOEgwZFHqJOb5nEqdXAvloMDfeNDvFIsjJhh"
+    "juwMcxKp0kZt11wpCiYzjtCqEXxHBb+Khjlw/SbU6gemsf4F1rKna6kJLwx0yIMGSU+VPdZuBTNDK4TBB97BW+oVQAPref+6hxeDzPC5tacp4sGSenLcho8v"
+    "V4v5S6hlvpzfzA7/a1L+Jy1c5SeLj4fi69T2hevtfmS6sxrDG9XaRyRmm+Fza6NDpMyY1BodOhc3mgcoFMY3jH1CZGuEcK0pEn5voWCiGuKb6XxZZbm9XcKl"
+    "Z9janReJMWv43FokixikX4ObtpC+a6VufWXCKoepR4RangrPX7NOt+GzhQkOPUmKqD65geC6lE1+MZks20pRvW41sSgUBjfMvVIknWtim4M3RmJAGz575Ug1"
+    "OcYDN10lcQLbmf/gOWIQO/INYsMzG4cFJ09lMrwRs9gsb2WiqoTpYwwjuropb0WMVMPn1tJ4pCCxU/edp4BfKSZ33CRiPBo++8RR4Ufp6qRLs9mREaPP8Jma"
+    "ovXoINSjA4wjrwwtiwG8Qe66q9cHeyeYxWKcG81bilHnKLIxbaw+OvQ4pSUmEftjUxnA2uUtE85QAaVVbWEoIwZF7OnP1vOIBmcL+yEnD0cQPByagtnR9cNR"
+    "CSDNypeYZwwvbVeJxgMa1t0zTh2J2eOIZ4+LSHVFYe5r16VJC/u4chbDRDyrGaM1GWKuhcA9IPrIse/8CwscccuM1mMfteHLl2gagyHeSSUCTYx9RFOIFhzq"
+    "VxUx1QFJwW/fQhf7sEYjpa2nMNWR11T7MeSdZZJz/+jEoWv25qPFEKVaKp1c5BUdMrUNarhn74ItfT2RGAyGz1451fqpB1RbVlQd2oNWWrUyyu+VXkoRWgwI"
+    "w2ev0LEmtIdiosIPRd1D2vOFxY8D7/ObZCVw3/mEjXvLyvXLTCkpQPxNUO7zmjTC0MaRVxoVyZT92ng2qAUFJTrpX0uwC201hLmNY+/zG7YDxpEGkKMbOxIE"
+    "hbOoxHOF7OPQ7hL7my9ubivbpBm6ijFT+OyVr4kUsZo45I0FTIzNWhHrF67uTYvGGHzXQNuATEz0BW3phNWFcdP221Os8D3BVaieBF8XRImp0SjOfM8LlOeR"
+    "zRs4CJjODxWmMOY0QaZa7lhNX/xPi47YGVXH7YaLLvdV1GrnraIJ6xcXPtEiJbNu7LTjV8BBsv6iTECSNDbwxFoSg7cb3EjOwI9rkz0d1lOMpkZJzyd03EFo"
+    "exscjki4thVlaWej6fVw4w0ghlijJPAJnDTZBTHrT3OMVCW0QJyUzbVVAUwHVUCIlpuLKILmxOSfC/Vy2cCyxsuFr1UD/33TNywsOo+Zti1YVhPG2VOfRO5L"
+    "G6+SsPRJ7JMr17CjvDIhCtRagfBbUh5h2Xnusk0e9apz+vNJFRa9yxIIi52knkdWScphCehpZglKHmHGBTLdiZVN/PFmNt/cNggDn2Q+8YKaeDxqxeIRod4/"
+    "BFQZWaxDM5GN15/JbbqxaMINJD43kISa2WIragS088EUki8ECCNPV7Gkd2bqdDMphUdIfB4hiTaX8t5xoEs57+k/NpZUjHhGqc8NJPHmkp6+v6y8dWxh2VxC"
+    "YfdTn91Pksd541supLD9aegTs27651+gi9hr1vgbmwokzH/qM/9JI57HqkTr82rEGo3HCuue+qx7kre/LhdXUK0BYnay/FDJnCyNXZuNBuG6FanZeTG5CZ89"
+    "kqW9bfzO/eh6sKlEwg2kPjeQNiqEQDPue+C6lyQMfOoz8GkjmJ4MZoMjei1bPloY8NRnwNNIfXSNP77rU4VBTn0GOW30QQO8LI2pbKeuGLuM7NhloRYM08Yl"
+    "/+Z+se0LFlOWkZ2y1O9oaSO3vlwOru053O7hwhRmPlOYNizPagVEPvu/vsfZoOke/f/JdPaADeeYczzYViJhCzOfLUxzzRZu+1RhCjOfKUwbgSVkMT9t+1Rh"
+    "5jKfmctq2YDJLg8VlizzWbKsYckwKQSGfdsHC0uW+SxZ1rBk8ISb/nzrEybsWOazY1nDjg2Wi9nNto8VhizzGbKsCSR8M7nd2qCI4cIo98WJWcOMzSEnv9z6"
+    "ucKQ5b7oL2vSJlNNbOsHCyOW+4xYc1J/MZv3H7Z+rjBVuc9UZQ1T9YnLCVs+Vxir3Gessoax+sSde1s+V5ir3Geu8ka31vx/VgAKtPVCC5OV+0xW3jBZS4DS"
+    "2fapwl7lPnuVN+wVjFbPwtbkxrrnCnOV+8xVc4B/Np1F22orrFXus1bN8X0o5txtHYGIubOo8FmrPGnCbEAdY/552wcLc1X4zFXeMFfDm4/TbZ8qbFXhs1V5"
+    "w1ad4RQdtjq9Nzfh98MvUH07e//+oN7s0FUYYcAKNmC5mgPNG+m9JYDn3SPvIVVKruSgr5s43L88uTo/2FgoYd2K2CdUw7pdDMcjKtOcwtg1BqF7l9BjOERK"
+    "5otTGK22pfyNRRKGrzC8h6pIRf06ajoeh4NKownhhDPI4bQ9czvqnqQUU12Rb6oLJGx2KxmM6RvEHxysEIuu82OFhSy8TVJFo03xE+7lse+pthOaG9laZRDW"
+    "siBrmYTqgSrS1i5PIPiE9pKy5+TUNITsX74+PbAv7QtiF1JrDvdgtAokDGlR8EC+2gazZiC/f9dHA0c9QCOcn6aOj9tb+Dcq9Z/CbAZWbuAwGj+zfzqFTQ4t"
+    "CqANNV8PYfp7bjEHYJu5nnkavoZteUR/mcqwoAU2juPug6/1ieKrZLoBywOwiVonfyymwuCzp+2nyFshMr8wUTv1XmGxgtA7eGKTF9tSexAvEPWY33E2ncDe"
+    "J8vxgyZZICQLfJIV20rGPRgbiBQKkQwmd6jMOEdBb7uJMTfxqs6wjmYfBT6N2uAbiwmyuGfGgzWk4YhhCGo14wbJCdTxXsA+mt+YJgwzZdSGXxSLQTH4bFYo"
+    "Vx8feucyh5OPfepGuZjCgNArGgk75g4/67b2L14dA2ImLNsI6vbYMO1AQG36ecGgKhNmBKn+E5PIIcmvVduNodJ+4epvA7GWNxQjlcGL+TjC1hDaR6YnyjHw"
+    "mV9w/VWW6nP4FXniRksJXo83t1Vbb14s5tvinid0b/IpUhWrmppX86ryex39Ryzm3OJe6pOqeVP9Agu15X0iFhy5cY9by9JQfW7FMJxNSjYDbrayIHRQW4UD"
+    "KAahcBIa18JwOpQ4JsA6iuZjTj1dgyFPDSASsOEtMn/KcZG0/u58SBsdt9nMoOgyor5pcYOlmK9mFrLfxmbG2euGPBer4utgq+ECXDlinxIiw7TgfR3RjGG9"
+    "n6n+4EI8uPA+uDELpvRP2c1ARBRoDsGHjQdHX+YGaV1+F5e59s/VSRmGbx7wH8IOwcbzFIXEkF/sI9uNagP/7TNW9HgcfGRzJJAm6YeMs9dsFYvFoF8cBF5J"
+    "olYITNyaNQYdyzJ3zZgu/YHWKBaLIb/YN+QX8aS/mzNcikY1mmFl2FuqLr27cpxUZqQVf3IHiMfLSjuZRZs2rafyIGmSCqfnG/GLGA2AJZXYJ5ZK6oWZJq/O"
+    "RMsnCf8WxN4nNe6dlT4Oa2fJyzIV1/UKZkSGxHBaN4X141c3iWISLw4Sr1iVsFW+j1rTOMr0+u/n7zGC/XDx0/+xoi32DJJdR8mEkwh8d5vakD32ft6Np9f9"
+    "sWGDHlvUMjJQj9fUF4txvTjIvBI2MkWV9fv59dvz6pyEit+riSBsd+C13dUBdqDWRWzx0t6V/L5AhTZd3X2EdzkfHC2nR3crDJ0G03va6dAesBDi1M2OsOiB"
+    "16KHccvELBGGmYkM25Bp2tnbuHQoEiOCgclDc6bDIDTdtI11xGJgMA69VjtMdmky5k7nllbjWEz+wWevFI0Lbb1x1U5B7brBxcxfHHrteNjIWlVlIlCBhcHE"
+    "Ir8xMFK6tfKItj6UEFN+cei142EjJ+8xFo8htSat8AWh1xeEjVwX923qwm7x1j1CCs8Qej1D1NtEyG+zosJZhF5n0YQVMLCaYA8n8H/3zJshkoVEZEmcBmhO"
+    "DNFK7YqmiSS8g3eSsAU9oNG0SE28mIoYPIAZBoOGvVs8aeOOxOfVeCJlEO7BO0fYNvRP177VhK4k2NbBaI8mm8qXsMWm+OyxmCqMvVOFNarVilQ2fXl2Ao0/"
+    "2AFAfBp0Rx0KO19lvIjFcGHsHS6ssaJWFwRwf6dMEo9PR0B4LAzYRwvqles5bHHqAzQ4KspqiKnC2E4V9lSJWtDvaKjGoerbkUFKYSAoJLGvldQKA5NOwzH1"
+    "1Q3i8SMG/9LyQlI+AslH6PhBsn/A8CrTgaEXAtxjcGE+IoZYDCbGUTs6UlQjIL2iHnB76jCmZpihw70XC/OBXTimIT4zGrb4QTXPVLoLJUwRE4txFPkEbJhf"
+    "CX1UnWHh9npOBeLTz4/faW9bmP4obh/aDGI1D1jOf9VAvaQoblCs/Of9lweaMMLER4lPmKAbOrXjsrXkT/26nKYRWk6HWUrMmjKURLBCO3xYKb2w+ZHFTVXw"
+    "DKMWFJFGgs5No77D9t29n/oozZ4O4FTf8sLYR2zsYXhZlSXoLksj1K1wpDAQzBayCqdgJhZhnFmVNdxB1jULScbJzJ7AL06GVejNuszCZZjpRZh5VmXWHZm7"
+    "mboP59Mvw/nliVfGcyIYXQrNWuQTg4qxGVSEWWhVvnjHNbXXCc4F/H7TfzEzfBjKCRcDjLEZYIw06kWQK+kul0EwwoNrwqFzOP3IdWgGRCFb/gH/wa7j/vnZ"
+    "hwOA0hwa2OemHyx65UQDfjaiqvWHOOo6UE2VnOo89S1YmS80gcmD1cZH8tSv2IhlIr9262jAJBRFOSuCn5ktTue3zDqk/RbT0h0zpI9Z+2X/E140saoDBQCC"
+    "nGHyNKKEE1833G6fIXS+H64hjAWmQrfy9NmHc6U7JUoC193iOuoIfFYunusFjYuDTZ7rZSeVzy/E870YnPrAovp8c+WngjFcczri4IMEbsyDPnuliTZnf9le"
+    "rECI5cXcjNv5PRgmTDDjbILThQ8OhRBe1Lg42VyITdhsUYBICOOFhYvTDYXZ7C0posVCNC8JTBFuSF5UZq8cv8h//YWX6r/+oqMOoBCJEMjLDlO0s9LUJdtx"
+    "Q6dCJC8ScqxO0b/83J+/hAvgdPwST9vL/vKP6fWiHr12ZFtCGYT1Tf3WN99Jnto2xy9r4gijnPqNcrG9ONu/PWGzvfRcQaL6qk48Wd6V+u//d/iXE+hLn/5+"
+    "9svl75cEz/H7xdXF75dXZ29+/xBdxH/5t/8LeYclSPRv/M09+OYef3MPvgmNO6al4AoSBxPCtjuzLTocML1ZQQ0L8zlcxYI/RH/48C+Y7YH/inrwR2Z7hhL5"
+    "FtJB4wf48Wi6+J0BQ+CnuCaLv/zbf9LSQdzpkvP0eR4EBdKM2aU7Obs8Obq4gqXr9Zp1XlbDYJHosanDXbFdJxaYxtSoMdAySeEx9cBhByk22tQYPww7vByX"
+    "dfy+0/ld35LQHJVoIuUv3zIiuSkbYISnVGpBf5cvps+wjTJgl8m0tUi2WwsGxa9nzOqwtosSdb7IjwKBLM8lfYTR5zliiF+HBFUd5D2cd6Ic6nh0O5Q8xkpj"
+    "D+oXC13BKUAiqQgiTde0RH3tqCifY8SEnZhEwNv+A8TMkegd87eDoFCZEDCbAzZeWN5HpXxFh3dhciCamJDD/AfwQ0BRCxNfgyFeFyjda2unttxG8bS5C5iL"
+    "96Rst4DTajamtrFyoQvRZ+VZqOjCRUvRRNVhsbt2CA6oQ/Boenu0aO0QdJwH7rCM+xNXBlSK5aCPy1TSZ35P2j4Ktjoz9I6glrdcAZnNCkg8Ls4rxWzcZYhH"
+    "Np9QaaHemVjfVC4JSZ9Z2FgTdstNf3ZuXAf6CJfmrQvcQU5hiSJjiULNKgfZ1qvqOshtA5ylxShbtjGRfQCZfMj4wrQX93sYYOJdXoIwPZDtpJeQarrl3163"
+    "+/7iEzKFQ1r7UVRLhGoJq6Y5kKD49qrBL9FWfBzFUqFYOk9DTMgoinFWdaODg1imlHrpc3c+pTlKaLgB5DWQ7by/lN7jM3YdTeotAVhH3NsHWMKDltsQSi/8"
+    "CiRl2zXZKt6ZUW5wWCNvN9VLxqkv4xKMCRbYdTICLKcvVOhwLYVgs2+od3jgUUW4FcjZtqsSfl9VqOYHGPU3FMaXKnk0EVEoZnIxGulpNiGMNt5fDtCRUmFf"
+    "AdsE6+GEelRBV6+6dm7+HVKRi3p5sYEMtRa0ctSW2ZXJATRz+WD6zFqWyUypZazGARBrQFyHU/R+hbHjxUbJgFx5i30u4N5tMZDEpm525UsuJ6q4+li4eswb"
+    "01vSzFvY5us7avBYtwaL50iGo3y/Rm0qdyIn9nxADBHMRD7DbmraMDrCKOouoojYRBG5tgzpbsvAzQ70pkYT2Escmd3fryZmu5l+9ArYJx47ylNfO0QUUyMy"
+    "XwHA9CVik8vCilROhB6AJwjEb2GsGpVsN+WuCfF9NKHMuTP+9A6M7XgFvBETQTeC3SG3o6/q1S0WjpdR/groXFTEjsLdxGZmLXdieDH5n8jQTW7G6LqUnUWg"
+    "RHiDhy1bZ8A9nf4Gjh2wPlecu8+TJHgRtBUXUEfhj2OPP46iR1EXdh69Aau2KUQ0AwgKLSbutXIEIqyJpopwyLHHIUfxo6gyVDUhBXbWRHgxwBNEu6AenUi9"
+    "XXRUgyKjt6PJJ3OpPsVfhozQgwgA3749hQBwh3AvEZ4KQAZJE+3yzTApu2jCv6EpcbKrDsJbJXwxjbVLd5Tvtq9IDRD768Out9NE+BWAISxiGF/U3GtUPIbp"
+    "ReHAP/D2lm1ufDIUI5sI15BEnMbQrvrxVld98naGHbYpjmHwYTtkOmuH9j9ouGO1xOTGdb+qzf4vv7x6d1AuvqaWuI8CriGwH0HHi6JW2ubOz19bzcow8d35"
+    "20tzQsO9D6P5cgVb4NwwcdiZ7f234YdzM7A9uhG5Zk+DxxJRV9Crv+1fw8gsnBxAiL5eLavD1mQAHOMINStiXPUVrvETLAIbgW5G8xvIrOztfzg5qEROnITs"
+    "UxryyIVhdtixlrG8wYS9y1L6Y+BEOGoAbWy19lmkhsDlUnu3NgTA1X2zaHjqs3MeNwat5332vKu5uj2Eq008rjaL124PRWYKDX6dMC7ghaGMPIe+1r2fSibC"
+    "/dXF+U8HcFNGCmEqj4gZADzHJ6+PYHMbHrSW6VwUX1wYqbaOaSXNJmaqh1q3+CXI+n+siMUbD6SbR/4PzDaWwPV2JGdGUOH0FyDNtOTUK8T3pl/xCDrFiSPI"
+    "RuZtcWsinC9CNwZZHGo3yEx1WedPWLNUOGPoAWjfgPlOFZouqqmZZY7d8QI2pd26JtOsaShcNbcTQPSuvrw2z1dia3bKBThDeQZEFjNks4B38879DehMAp/R"
+    "yNayLWE8YjH4Kkh1qhCfgu+17upT4eqxd4HKL1qElfd20/h6RGPqnRSeDMHcXsMOtZecaUN5DnbO3lkD5ImGUxEtYEcEqagZmzzQTmSp33CATL7ePexST0YO"
+    "rNtSDxdOV6OH7GMZCuIL+MuYTCz/eHu0k4qwIOWwINWOXZ76xT8dYtsrNVkbJfZPLw7WXC8lwguTLLwrYxqR6X2DmV4Mecp3+ZaYOis3g/13bwG64mLIe9Sm"
+    "gx17CHcrwX/+MbUjFqX4VPZuZGVdSGC6PmQN1rcnhPeHzg9aU3XXZ2t3/XNb1n59TXmhKYHjsjaPs8giYIFeFrr4aMY0zx93kUvnMFkhBwn6BkY3JjyCIdLP"
+    "LvBPI7cyqv3or+JnHBF+xwQoH0cz82pUjyOSDgikilctdY2Kx10jIrXA9PhHHAsAdmIcYcL4APFlzq8OcNByCP84HrD1vcVxqQce2p8AkBgCc5vtcsS7aP/y"
+    "cO/NAa+wbJMQJm4KDnx692BKDMcQHF9yhk04gONLvCUtTAG8NOxizTLhpQGblNZMS3syre222WtHeTMy4+3cV0ys5fa2CrF7pVrkuEogXwMsQncQV91TJ6xJ"
+    "HFrSENba/hQIa2CZsZJkckLGSmBT1gM7OHxqt+Dccx4z4eszc63X7pdR8ljX+ko2FS9DsGDTWVt8mQlHjSCrIJ/q6LJkmwsObuO7Cd60cBgXinmbSgjwoC6x"
+    "Rp/naQzMJWrdpEm407Wsyt97/XVGO0G83lqgI6RyCSb6zFIVqlTppjWr/gD22nJEjf0fYcnYtErSqijEXW3ax47t18l4Ok+EERAB+5NxoFIXQpAdVclgy5YX"
+    "bendfZ0+Q86nyNTNETbZhTq24eD4Akl5CezFe29pSNSeuQbRuJQsF5LZy6ya8i+Cnc4VBve0Ky4Ywrqy2otGng91OSopHtqu4yB1KjYQXXtQAz3hF+6kAR07"
+    "WmMwThZmZsCsdhS8mOOoyRgJGW0nimq9mr263WUsBawaBlpyPIU/DxFVZG/5MAMyxMO9gAb9oqMwSTSZxZ6l/mKQWe0di4r4kdbVii3K430IR2Y4ZgL/t/eR"
+    "5SetRhPDL2YAeVAn+MlK3SOZ2COZ2SNqfxXjEn4zXU7LquHeLyz49jqJPZWZPRXpJzf9hjoZwtNFXReCKgHM+inyN1luO5PqnKq1cdRD7LnM7jn9LGffTidi"
+    "HLo8Lkum5n2YuLD1JWoKZUKhzCikH/z8Ox0iOPKKBvpLhLeLto6bgcWuXNOy/f70nWvZLrwt2/DNbVu2i51atpOszAcmTE1QADZf5c28P92+ZVu7xsE3DJCh"
+    "rK24+oLphdX6sPlvNKPOJEuEFgmlh/JaUMdaBPH3bjwXKrb0oDPEVtmCvr65PMlSoS+MA6aAndzT1E12UZdI5WywiHdJ+uKCsEypLYHN9JhaKwx/KaIPEkHr"
+    "l48jJBVF4gQLN0tXCkQZdDAA2Nawmoi72WJh18+sCi5tkFh2+7Lp6+YT/CG5IplYkczs41RbknSbJYFc72zc58wJYLrirWyAOQY4eThxgi0X76dLFBizCye4"
+    "SqDWq/4EMwvXw1u8shCKENkhhxxUKqq95FyohDEpsOXEhaJSa3ehWcO2QiC24hF4Q5nYxDQndtmDHWptsEtyYTOQBgB2XxFrcnWpIezU5AhzvwO6m+OAP2y1"
+    "g416HpM8EIoErEimKVJ8a0XauzXPdckjIXmEktcDOZY8yrfs1uQxAFKlMv2CB3U1ER1ghNtR61hU5I2FvDHLq53OqPjW8kLL1HCNrMKZIBkByJpqxjVOt/eI"
+    "VThXU0jntJJBZIWIa0SFFeMp3D84MCPFZOTCLwCdQYBTFJm2o+Nsq+EQRpQ15ptSCGA+VpMSPhQPIiDaHnHDq8C67Zdsr20tK0kubDjQIgA2K8Byal483nyX"
+    "UBxHSXKgETfoUdb7cH8j9TUY8En7LzgB1WfqbLzZjiRMq2EwlL0LJZgtbLnPgOeE93YNzwEVLISy0KUMvjrMtW2WJLtVYinXu7oHL3rkqJcZHQUMFCSAJnfL"
+    "j1ZG+2MhZyGMPbAosJyBJme2i5xOIGR6HwMyCwTCONhKdVGOCbBcajNW+BIhkwKNuBA1lZTS9j369BE2H8gZWJ9Q0yf/zvqMES5kc31CoU9o9NFcQVJ8Z30g"
+    "WodL281m2gi/VkRGGy22SHvfWRsCecQup020EV4PCCfIHOdaBJdudbmypMUkLEVD/VIzHEIgtzJgMFsn94KaDsy/UW+xVRMr9ks7ZTGbLkYl9LMEVYK/7tNZ"
+    "eE9gtOA3qLn6dP18ItlrxBoBeakBDELoGdwrcMgKYbDNxdg0jrAoC59swj0WeG0KgOtNES3bYnSSE6EUjI7d+GYF7gXkmd6MqLZH3shG5+UFkW9Ot3i5Mhce"
+    "HkKoh+RSJeFGkBMiBUQxzZoVW1kzrD1To6AMah36y00fkix4dJQGdfX+rv4Vs4vvvUM9aa90QylyQUC7qPbqgFNgGz3vsALMFwnQGRLyAtgORbbY6WtGj9Je"
+    "IKQ0vUe9TBMz2kbMxcPkBrBzJ1i3HWFui27ULs8IQeW9DcIgAJtS7ZCv4LYpgFsx4c9hYRF3HAfGS2ppqXxVgzdErWKhIQbykGJQTncQbKVgpTmVCFdd/anS"
+    "REqJBzpJfxtCffno5z5co+zsYg1h6wRbHPd/fgd8DBoDK+qRCJ0Sj05bJo/IdnnUqZNpNLpf6/KmQl6I8oFjIA9iTeBk55dgu4uvcGuUnRTvkX6puqlqsTDt"
+    "SnpZ5GNHtNsc+EDb7sqEZjaLozjMgEdDN7PQlrtk290jb5p2zIMQA9FIG5w5hLCGDDLZQZvR9PYwp71cqJzT5ks0ixEGm2vsWHlq7vN+iO5/tLhf1HWi3zcQ"
+    "ajtrVgjNCtOI2dNUC3e69Busgk8TRA3FtPzmEAWqt3K0LIv+7fBu1RexhdAyKONv+IzvLw+1sximuzmmSlaJgj0AV8VrNyCvvVxNyv+o5WM5mdSaOE0DceQI"
+    "Yh4TNNpbirLtjpwLL8GQ6BfmhQI8iT8FfzadO/x1sjGVFkyTSNUv2GkgDhYC1wPBbhIpF9cg3ir4tl26cuvA9UBGM5TaAS+M+I7XsOmw9dFE19WuCUYDoYi8"
+    "9r6kPuI4BfY4hZo+W7mp6TV1PWFYYZhIABpm7wabEyi9N7TzoZMKPqD4gmvtNvD+fdF0aM+gaWfX9AtFhBfyQHNeaBuRJ4I224iEao3gAGD3+7Td5K68gbc1"
+    "79PJcVsSA0AKqlbz2dQw6JSNPBQkuhR+JYG+cHCzMhFp0bytTZliozAE+/tnl5e/tCMMpKGIKAm0H2YOYs2+dMvoCb4TLD8CQvoQEw52rsURjAmwYTCU/Kcu"
+    "69j4atHzbXjpip6Rt+gJ39y26BntVPRMBTYTfKax5Fq18G1INc/190AYnwZMbmTw4dr+Q32Qv3IfPCrnxoe2KYCvgQtbJXJlAX5ND+IKacsBNUMn0JdSQl/K"
+    "86h24zbqdInJG6J/eHv8Hmg4VzAkWsZ/H4h+0wazpr/mI8ZRNuVrokLqHp0SGyJDIFQjERcR7jXypXpQEYpYPSRAaWD20nTtYgT56k0wBVCPw2k/oGLEy5R3"
+    "OOXIDad0DTY0ayesecjjvWGk6VGsw6igjsMLBAB8gzFKfZrLDhNi77LbS0QQauuQYxos5O9pVYU0EpY54gHeWojDsgZd7t4k7qv5aCBRZpBVFfv0oHf41fnp"
+    "rwe6KhgV2NE0sM6QoAd2bzxLRhGpqrOooVREGFMDLxVq5z4IuipyOeuzQb3C6rjgp8Xz8XYKfSYVTXSpRARpcKRC7fgGYVepfp1wMGw7H3/CDbv3CoM/ajL+"
+    "9defXh20NaOiFMI+Ino91D972iHrdMkniZjDbwILQg37JrlCPQBoX8iT2msZf7lsPOUSnn3XtfREdSWFJUToe5S70OSOu8oNncSmvf0b7UhhzhAfHySuTW4Z"
+    "iZPOK22oO45N09bFkPhNqhO9MFt+gBgRM3YsYK2Ozw405fjt6KKLLASB4/caYw9G9rSTCbuE2KnkfRbhmxEHJ2DsWvMve5ZVXGoAlwmpizN1WbNOouHcCL5f"
+    "mAvZu7SbuCmhZ63EXQTAldrl6ZKlLW/1F/0Z9N94bRD3FvAZW8AXeZRjNh46g8/eu0wJQgfTpxYthM8iYCUMNNTz1aXUZBAswUY5OAyI/giM4nS4tBvz11Oc"
+    "xdGgCSfDI+QVUZD9K0ILnKSUcJJA6Nq1goUOO3svYg2mgIjWyp0b7IzHELbk561KIrxPHHDokmuCBJsI4iAiKo7e0WNwN91qQtVt3AYtxfdU4BDBZ5ZOe7ed"
+    "kjUVpj4LFUWBZFWwB+VU16xlXUzhmmKGjUjUt9nZNTVEnMGrRVp1uu26V83rShelwVTO7MKVWX/dwhnFMUsaapLGHRd0tVCEpRnwVryNqkDC18QcOidayBkm"
+    "m+y/VhfoIk5rJfsLn1uUggrPAnhEJKgWb3ZKqbl3POGckbIL985ODREDvN6Jvsaoat4LXwT/I49+K3kMSi58UJyxFlqwGa71Qe404YERrq+iRk3F2vmpXNWP"
+    "/v56A1Tpv79+XGDpXrB3PJtrF/avw9YreyE6mwrsbCJo6eSfElq6EC058JmCxjT+IZGlC9GtUxTBt0aWHm+MLF2IFg/4jJe3uPdMkaUL0bpRYOtGAFOaKubY"
+    "M4SWLopcKJfzi3pkaOk3jwUtXYiuDvjMwj49aGnTbHFpP7OcyQ+BLA36BEK3gHX7IZClQZ1QqBayaj8AsjQoEwnFoieDLA0g0m0VHpAzFjLHzxhDGsRPhCrJ"
+    "88WQBulToUn6Y2JIg2aZ0DJ7bhjSIHMu5M//WTGkQfdCrIMJF34QDOmA73OX9jMVa9PoiWNIg6Qiegj+hW/TEd8G1kqEJtBO1Q7g/ESht083gd4GFUXAEkTP"
+    "GHobxBdxTBA/X+htnFgQmiRPDWMJZBLBSUCYbLEK9/jUocGDXiACkCBjTcJnBQ0OcosgJODEgpqheirQ4CClCBegk/CJQYMHvVB4/JBmPUDE5w4NDqqIkCDk"
+    "hEKgJXVidbO/enPeKW+LMr6hruExRVdXV2/LpP072/i9t//mCkD6NCmFAw4ZYC7VjmTctp3XCsoU49w4R02mGD1j6oYAxSbTe0ygmX5JgBI8MK8EhqaH2JiJ"
+    "NlKTW3jSMDLto+ryFtsKPh/+gYkK60oYjbJfBfCiWhEYcI4VPQFiKNyl4UzMC22XJ73vIa+VFP7KeDq5Mx1ihADCs9Lqq9H0Es4zNFAshXZzToJvqhdFw9DQ"
+    "CmNm9xguYL/Z/snrA/unUXGndAWL2Q69mWAQQ2bzVzR1hS8OU6OuZkyTcEd1nQ3t9h5lpZrfqS25W20We6bFedM3LJw2kGli+UkleU2i76txY+caVH5NBeGz"
+    "w9y8Ne16lsRb2WKjQPvOxL/A5ky+J6KcA8lH8zZTaFCUDEzB7WgOv3B8ae9sx5e/nx9f/Yy1EqJxUFUXzj+07Giq3Um+jeonr2utR4T2NLqjFAC8PI86drGG"
+    "i9q2XndKIxFRcAerDgmfpLs4Nep17n8ltAW3K219TimB8RotyW27nmKMK/iX4VJ61L+D2OOOk0dtzcSgkogsIhNZqDZou8iirNMZwRY4gEr3qgefFcbffRnG"
+    "h87O0MAFtizQxMhkWa4SsBisytu3702K8CTy5AcYvWFjVfE14ggMvI0Zjuy4/Ic5cfWsCGg2smeZWphqk3FSchGgRJ6rfqJ2fBMFzGOLDte3TpKLUCXy3OzT"
+    "3naSy7Fmqhvh2Ncb8MDY3yfRuw14N4ptQazxdwxnxHi6MJNx2NLzBtN0f0AkPoGRJMimu2oAtibZwTK7AAsDBEEGaExcOJbeRlsPEeJEnjJHWuMikCtBlu/i"
+    "8sP50dVrV7tvw62xVDkzbrMiTN8/eICBrc31Ch0BX0n4JyXcHj6kCig/Qc86Axw2CMBXAniO8d7gxg99wZjjnmBOq/wen/pbu6xLprxpnRuAtRGxkY/nNW0L"
+    "jdZvHboU4xUHtsmsbwylv2cDZBEBjI+1Nd2ONohkovuMpWqywLO4ojIZ+uHiJ7wyws7E7CLbUTtSJmbsZh8fFtRphT0T0zv6KLk0pjyci0lde4tdDGf9ebXm"
+    "gPdwJpKKgCdKfV8iKvJRwKbxd10Xl3WVa0LwyXtXxF+1t39xpQWqkQh1oF+5XZ9tsciFRhc/+eREYi3QbIXmB2b+Lk41cWMRpMRU6ICo9F/UYd+COgwWWIRM"
+    "0IzdvjeyNXu9ttT1Jf4NO4QdA9KH898uD3ybqb596gs0qiIIw3pB8+qByKBgjPiRR/75V7SNJmKo2BNDpXln3etqY9vspd1NoPZbv9qEtNIQHQkkbmVVxq6G"
+    "GMR1VmL/w08wwlJWaMbTa+zEt3km2N/Y5us6Zt2KuQyB7Jpt9vMidpNYNU/8lha70J1RpAYV3+URlUfhHeMTXAvybDFcDaZfYFM5XKZ+p8W/5om7wRRdhbYn"
+    "RIwXe2K8rLeB8dlxVzhnRpNBttfPkZoQWr6PrE50v4NSImiD7ne6I2lFnSzY5vWVMzndeWhwoGg9DU1laK7iPXd63SI081H+ZuGWrlEDfgYQlZKEARO6cAfE"
+    "S+F88sjKifjORwL8VGghQUoRecX5M6aFBPFF0BUXT44ABqRKRJwFfMRI7qiWl54dbyUCpgrVAlYt/wF4K0EbEbMk4Y/HWwlaifgiMRSHahfXD8JbCVqKmCOJ"
+    "f0DeSlBLRB1J8tx4K0FmEScAXzHdSbWoKQ/94l/gav/jM5Yzzgn1ZB8n0DtGEOWfEYH/DUQLmNS01WEiBDTNhnZ3LjD13jcgNlSsN9g3GGBBpnBMHYxlgNJp"
+    "g1TpAw06gNZY8u7y1IHkHZkJIwQaEkNdFSQXWGERuCS2H1elCY0efbnNdu+0BBfQNbjAb7u0IjRVDUef7dQsvrQWJkNbtUM+lcVoztMadX5QArCs4jxoZ0sE"
+    "TYnp/o3UsxX/qav178jY2W2lKq6q83r51khEYwl3Bqsc3Xmy1sLqq9RSBMTQXbsCbLe9FMOUiiAu5WRZ/i9C3V24XmEdRfQIFHK0pv8i1H1UQl1YWBHIpjx7"
+    "pRIN/vMS6sK6iFA4jf5FqLueUBfWSQTTKQ8iq/SPRVssvUlMs35IhOYQ9vDr7nZOu4qBqfjnWHjVNBExc8qZulC7BxXBN9akAYXnfLfUqyWWS0XknNoJMs1D"
+    "FWro/Fg6GNvqJK+Go+U2bGmueoQwLRVBbWqC2p4WgxTRd1iIjvpTkco0VJeblTbF5ylgLnF5AQoSC2DEsUjJ1Ed3VPPQ7k4Ci7U2XEtFSJvagTatmbyIv+Va"
+    "lb6if295cGoLZ/0pUojRWWfuWmysPsK1wq6CkXq6RUSaeoqyRfItNeQe5I6tMtRTIlvUaEe0XJqRQLgnyIR7zOWc/vkM06GQKiSp8t4PxzCdCiXTJ8UwLWjH"
+    "E6YdL8JnRTAt9g8ErnA+YTDjifFLx0JEioHSNHni9NJiw3KYECZx8kzppcUOyULUJellxTOnlxZbKotZJ9VsPid6abHnMrvniudML50LhXJWKOn9qPTSAr5N"
+    "Mkyn6+DbdiCZTneEb0sEGQN8Rk7NLEqeG8u0YGBIAsI/xQyZpkWxJe/O9N4iiFp6XkNEeYPFUy9rqaBPSIg+AYTTOaF7jy1cNwpYwWSQIJMBCahRlQXBYwvI"
+    "FU+mXq4ixTalFHSKYWik1AgIg/CxpUSinc9ES7pORkGSaEcdf2S2c0FwAJ//xXYOqyBIFsOEVyT6fmTnp49Pdh4Kakaao8Rzlz4BsvNQeK4wf8Zk54JxAj4/"
+    "J7JzwT8Bn83e0PxuFD0ix1YtVAVmrfHREgI48wXC2LktibyJSxbM38BjuAX/BHx++qztgpkCPj9t1nbBWZEgZ8UzYm0XtBXw+c9jbd+KtF0wWMDnH5y0XfBK"
+    "wGdCJgnCp8fZLugm4DOLmTxfynbBOwGfWZ38+TK2C0YK+MzqFM+VsF2QWiRMagH1zOfK1y44MODzPwdfuyDUSJhQowjDp0HXLhg0kjj+IejaBQcHfOZQNtHO"
+    "S54/dnrBYTSuzS8I5ooEmSt+UE75JBZuMmY3GUZPjVM+iYX3i9n7qQTDz5VSPkmE1U1Coh0ItHTWc+KUTxJhVpPoyXPKJ4mwtTSLAS9Buz/9qZzyjqZWehcy"
+    "dZRObNtfwuYmCTOsxz8yp3ySiGQadkH8MJzySSKMYWJKMIlGgh0mO9lsRPuvkK1X04YiEYDBGWUnfLm3VIT80K3+3Ejik1RE+amp3ehnKHu0Zb+V6zywmdrR"
+    "0OMqU3HS08SQREXfmcteIQ6X3wSr9gjs9kkqjnhq8uXqGX8e7PZJKmLOlDMrYfrDkNsnqQg10/xf5PZmJYQ1Twsyi2n0BLntRceFpLcP13Vc7MBwH4qOi3Dv"
+    "38Fihwyt2rHjIhXXBvhMtAl59Gw57hPB4gotta0Euj8CxX0ieGKTwNyHgu/Lcb/3GBz3IvBOMfAOsjR/qhz3ImROE8LUD7N8N457ILL/RqzhiaAWTTIWttiN"
+    "x/7q3ENXLx8tmKwTQrsP896fSlYvrgTwGeCIc+j6fgZk9eJOkKbM4tkLnjRZvbgFwGeWOHoeZPWpYLdOefghfSJc9algtMZhR1zV5E/kqk8FbzU00T8yVz3Y"
+    "mcekpBc3PvjsEfYJMdKLqxt8bpf5mxPSiztXau5cvfjJENKLKxN8ZumSp0dIL+4wacrp+V76JAnpM+FwMq4718jyvjMhfSb8Sca1417+FAnpM+E9YLCFBC2e"
+    "HSF9JhxNxpXeoPfnEdL/v/8f8Y9J5A=="
+)
 
 
 # ===============================================================================
@@ -20900,6 +25386,70 @@ def requirement_coverage(ctx=None):
     return rows
 
 
+FRAMEWORK_STATUS = {
+    "Technical": ("Not met", "Met (no gap observed in tested checks)", "Not tested / no evidence"),
+    "Partial": ("Gap evidence found", "Supporting evidence: no gap observed (not a verdict)", "No evidence collected"),
+}
+FRAMEWORK_CLASS_TEXT = {
+    "Technical": "Can be shown met or not met from scans, configuration files, logs or captures.",
+    "Partial": "Technical data supports it but cannot prove it; the rest needs documents, interviews or observation.",
+    "Procedural": "Procedural (policy, process, people or physical); not evaluated from technical data.",
+}
+
+
+def _framework_codes(src, ref, codes):
+    """62443-3-3 and 4-2 rows use the finding catalog's own SR/CR/device mapping; other sources use the evidence map."""
+    if src in ("3-3", "4-2"):
+        kind, num = ref.split(" ", 1)
+        field = {"SR": "sr", "CR": "cr"}.get(kind, "dev")
+        return {c for c, s in FINDING_CATALOG.items() if num in s[field]}
+    return {c for c in codes if c in FINDING_CATALOG}
+
+
+def framework_coverage(ctx=None, source=None):
+    """Every clause of the bundled laws, regulations, standards and guidance map with its evidence class and status."""
+    ctx = ctx or CTX
+    ran = {m for m, n in ctx.checks_run.items() if n}
+    cbm = codes_by_module()
+    tested = set().union(*[cbm.get(m, set()) for m in ran]) if ran else set()
+    tested |= {f.code for f in ctx.findings}
+    open_by_code = collections.defaultdict(list)
+    for f in ctx.findings:
+        if f.status not in ("remediated", "verified", "false_positive", "risk_accepted"):
+            open_by_code[f.code].append(f)
+    rows = []
+    for src, ref, name, cls, codes in REQ_MAP:
+        if source and src != source:
+            continue
+        meta = REQ_SOURCES.get(src, [src, src, "", ""])
+        codes = _framework_codes(src, ref, codes)
+        opened = [f for c in sorted(codes) for f in open_by_code.get(c, [])]
+        if cls == "Procedural":
+            status = "Procedural: not evaluated"
+        else:
+            bad, good, none = FRAMEWORK_STATUS[cls]
+            status = bad if opened else good if codes & tested else none
+        rows.append({"source_key": src, "source": meta[1], "source_title": meta[0], "type": meta[2], "id": ref, "name": name, "class": cls,
+                     "status": status, "findings": len(opened), "hosts": sorted({f.host for f in opened}), "codes": sorted(codes)})
+    return rows
+
+
+def framework_summary(rows):
+    out = OrderedDict()
+    for r in rows:
+        s = out.setdefault(r["source_key"], {"source": r["source"], "title": r["source_title"], "type": r["type"], "clauses": 0, "Technical": 0, "Partial": 0,
+                                             "Procedural": 0, "Not met": 0, "Gap evidence found": 0, "Met / no gap observed": 0, "No evidence": 0})
+        s["clauses"] += 1
+        s[r["class"]] += 1
+        if r["status"] in ("Not met", "Gap evidence found"):
+            s[r["status"]] += 1
+        elif r["status"].startswith(("Met", "Supporting")):
+            s["Met / no gap observed"] += 1
+        elif r["class"] != "Procedural":
+            s["No evidence"] += 1
+    return out
+
+
 def blind_spots(ctx=None):
     ctx = ctx or CTX
     out = []
@@ -21298,7 +25848,8 @@ def punch_list(ctx):
 def report_data(ctx, config, extra=None):
     fp = footprint(ctx)
     cov = requirement_coverage(ctx)
-    return {"tool": f"ReadOnlyEnum {VERSION}", "project": config.project, "generated": datetime.datetime.now().isoformat(timespec="seconds"),
+    fwc = framework_coverage(ctx)
+    return {"frameworks": fwc, "framework_summary": framework_summary(fwc),"tool": f"ReadOnlyEnum {VERSION}", "project": config.project, "generated": datetime.datetime.now().isoformat(timespec="seconds"),
             "scan_id": ctx.scan_id, "profile": config.profile, "classification": (extra or {}).get("label", ""),
             "footprint": fp, "punch_list": punch_list(ctx), "coverage": cov, "blind_spots": blind_spots(ctx),
             "assets": [{"host": h, **{k: (sorted(v) if isinstance(v, set) else v) for k, v in a.items() if k not in ("services",)},
@@ -21501,9 +26052,33 @@ def write_html(data, ctx, path):
             cls = "s-HIGH" if r["status"] == "Not met" else "muted" if r["status"].startswith("Not tested") else ""
             s.append(f"<tr><td>{e(r['id'])}</td><td>{e(r['name'])}</td><td class='{cls}'>{e(r['status'])}</td><td>{r['findings']}</td><td>{e(', '.join(r['hosts']))}</td></tr>")
         s.append("</table>")
+    s.append("<h2>Laws, regulations, standards and guidance: technical evidence map</h2><p class='muted'>Each clause is classed Technical (scans, "
+             "configuration files, logs or captures can show it met or not met), Partial (technical data supports it but cannot prove it) or Procedural "
+             "(not evaluated). Clause IDs and official names only; no normative text is reproduced. The classification is ReadOnlyEnum's evidence mapping, "
+             "not an official interpretation of the source.</p><table><tr><th>Source</th><th>Type</th><th>Clauses</th><th>Technical</th><th>Partial</th>"
+             "<th>Procedural</th><th>Not met</th><th>Gap evidence</th><th>No gap observed</th><th>No evidence</th></tr>")
+    for k, v in data["framework_summary"].items():
+        s.append(f"<tr><td>{e(v['source'])}</td><td>{e(v['type'])}</td><td>{v['clauses']}</td><td>{v['Technical']}</td><td>{v['Partial']}</td><td>{v['Procedural']}</td>"
+                 f"<td class='{'s-HIGH' if v['Not met'] else ''}'>{v['Not met']}</td><td>{v['Gap evidence found']}</td><td>{v['Met / no gap observed']}</td><td>{v['No evidence']}</td></tr>")
+    s.append("</table>")
+    for k, v in data["framework_summary"].items():
+        s.append(f"<details><summary><b>{e(v['source'])}</b> - {e(v['title'])} ({v['clauses']} clauses)</summary><table><tr><th>Clause</th><th>Official name</th>"
+                 "<th>Class</th><th>Status</th><th>Findings</th><th>Assets</th></tr>")
+        for r in (x for x in data["frameworks"] if x["source_key"] == k):
+            cls = "s-HIGH" if r["status"] in ("Not met", "Gap evidence found") else "muted" if r["class"] == "Procedural" or r["status"].startswith(("Not tested", "No evidence")) else ""
+            s.append(f"<tr><td>{e(r['id'])}</td><td>{e(r['name'])}</td><td>{e(r['class'])}</td><td class='{cls}'>{e(r['status'])}</td><td>{r['findings']}</td>"
+                     f"<td>{e(', '.join(r['hosts']))}</td></tr>")
+        s.append("</table></details>")
     if data["benchmarks"]:
-        s.append("<h2>Configuration benchmarks (imported SCAP / XCCDF / OVAL content)</h2><table><tr><th>Benchmark</th><th>Rule</th><th>Title</th><th>Severity</th><th>Result</th><th>Asset</th></tr>" +
-                 "".join(f"<tr><td>{e(b['benchmark'])} {e(b['benchmark_version'] or '')}</td><td>{e(b['stig_id'] or b['rule_id'])}</td><td>{e(b['title'])}</td><td>{e(b['severity'])}</td><td>{e(b['result'])}</td><td>{e(b['host'])}</td></tr>" for b in data["benchmarks"]) + "</table>")
+        bc = collections.Counter((b["host"], b["benchmark"], b["result"]) for b in data["benchmarks"])
+        s.append("<h2>Configuration benchmarks and DISA STIGs</h2><p class='muted'>Built-in checks give Pass or Fail; Manual = technical rule that needs configuration "
+                 "review or DISA SCAP content; Procedural = not evaluated; evidence = linked to a built-in host check (confirm the exact STIG value).</p>"
+                 "<table><tr><th>Asset</th><th>Benchmark</th><th>Result</th><th>Rules</th></tr>" +
+                 "".join(f"<tr><td>{e(h)}</td><td>{e(bm)}</td><td>{e(res)}</td><td>{n}</td></tr>" for (h, bm, res), n in sorted(bc.items())) + "</table>")
+        s.append("<details><summary>All benchmark and STIG rules</summary><table><tr><th>Benchmark</th><th>Rule</th><th>Title</th><th>Severity</th><th>Result</th><th>Asset</th><th>Evidence</th></tr>" +
+                 "".join(f"<tr><td>{e(b['benchmark'])} {e(b['benchmark_version'] or '')}</td><td>{e(b['stig_id'] or b['rule_id'])}</td><td>{e(b['title'])}</td><td>{e(b['severity'])}</td>"
+                         f"<td class='{'s-HIGH' if b['result'] in ('fail', 'evidence: gap') else ''}'>{e(b['result'])}</td><td>{e(b['host'])}</td><td>{e('; '.join(b.get('references') or []))}</td></tr>"
+                         for b in data["benchmarks"]) + "</table></details>")
     # Appendix
     s.append("<h2>Detailed Technical Appendix</h2>")
     by_host = collections.defaultdict(list)
@@ -21545,7 +26120,14 @@ def write_markdown(data, path):
         L += [f"## {fw} coverage", "", "| Requirement | Name | Status | Findings |", "|---|---|---|---|"]
         L += [f"| {r['id']} | {md(r['name'])} | {r['status']} | {r['findings']} |" for r in data["coverage"] if r["framework"] == fw]
         L.append("")
-    L += ["## Detailed Technical Appendix", ""]
+    L += ["## Laws, regulations, standards and guidance: technical evidence map", "",
+          "Technical = can be shown met or not met from technical data; Partial = supporting evidence only; Procedural = not evaluated. IDs and official names only.", "",
+          "| Source | Clauses | Technical | Partial | Procedural | Not met | Gap evidence | No gap observed | No evidence |", "|---|---|---|---|---|---|---|---|---|"]
+    L += [f"| {md(v['source'])} | {v['clauses']} | {v['Technical']} | {v['Partial']} | {v['Procedural']} | {v['Not met']} | {v['Gap evidence found']} | "
+          f"{v['Met / no gap observed']} | {v['No evidence']} |" for v in data["framework_summary"].values()]
+    L += ["", "| Source | Clause | Official name | Class | Status | Findings |", "|---|---|---|---|---|---|"]
+    L += [f"| {md(r['source'])} | {md(r['id'])} | {md(r['name'])} | {r['class']} | {r['status']} | {r['findings']} |" for r in data["frameworks"]]
+    L += ["", "## Detailed Technical Appendix", ""]
     for r in data["results"]:
         L += [f"### [{r['status']}] {r['host']} - {r['module']}: {r['check']}", "```", r["output"].replace("```", "'''"), "```"]
     L += ["", "## References"] + [f"- {x}" for x in data["references"]]
@@ -21566,6 +26148,9 @@ def write_text(data, path):
     for f in data["findings"]:
         L += [f"[{f['severity']}] {f['host']} {f['port'] or ''} {f['title']}", f"  Evidence: {f['evidence']}"] + [f"  {r}" for r in f["references"]]
     L += ["", "REQUIREMENT COVERAGE"] + [f"{r['framework']} {r['id']} {r['name']}: {r['status']}" for r in data["coverage"]]
+    L += ["", "LAWS, REGULATIONS, STANDARDS AND GUIDANCE: TECHNICAL EVIDENCE MAP (IDs and official names only)"]
+    L += [f"{r['source']} {r['id']}{(' ' + r['name']) if r['name'] else ''} [{r['class']}]: {r['status']}" + (f" ({r['findings']} findings)" if r['findings'] else "")
+          for r in data["frameworks"]]
     L += ["", "DETAILED TECHNICAL APPENDIX"]
     for r in data["results"]:
         L += [f"--- [{r['status']}] {r['host']} {r['module']}: {r['check']}", r["output"]]
@@ -21608,13 +26193,17 @@ def table_rows(data):
                       ", ".join(a.get("sources", []))] for a in data["assets"] if a["host"] != "local"])),
         ("coverage", (["Framework", "Requirement", "Name", "Status", "Findings", "Assets"],
                       [[r["framework"], r["id"], r["name"], r["status"], r["findings"], "; ".join(r["hosts"])] for r in data["coverage"]])),
+        ("frameworks", (["Source", "Source title", "Type", "Clause", "Official name", "Class", "Status", "Findings", "Assets", "Evidence checks (finding codes)"],
+                        [[r["source"], r["source_title"], r["type"], r["id"], r["name"], r["class"], r["status"], r["findings"], "; ".join(r["hosts"]),
+                          ", ".join(r["codes"])] for r in data["frameworks"]])),
         ("tracker", (["Requirement ID", "Requirement name", "Asset", "Component type", "Result", "Evidence", "Finding", "Severity", "Remediation", "Owner", "Due"],
                      [[ref.split(" ", 2)[1] + " " + ref.split(" ", 3)[2] if ref.startswith("ISA/IEC") else ref, "", f["host"], f.get("asset_type", ""), "Fail", f["evidence"], f["title"],
                        f["severity"], f["fix"], f.get("owner", ""), f.get("due", "")] for f in data["findings"] for ref in f["references"]])),
         ("flags", (["Level", "Category", "From", "To", "Protocol", "Detail", "Count", "Time"],
                    [[g["level"], g["category"], g["src"], g["dst"], g["protocol"], g["detail"], g.get("count", 1), g.get("time", "")] for g in data["flags"]])),
-        ("benchmarks", (["Benchmark", "Version", "Profile", "Rule", "STIG ID", "Title", "Severity", "Result", "Identifiers", "Asset"],
-                        [[b["benchmark"], b["benchmark_version"], b["profile"], b["rule_id"], b["stig_id"], b["title"], b["severity"], b["result"], "; ".join(b["idents"]), b["host"]] for b in data["benchmarks"]])),
+        ("benchmarks", (["Benchmark", "Version", "Profile", "Rule", "STIG ID", "Title", "Severity", "Result", "Identifiers", "Asset", "Evidence"],
+                        [[b["benchmark"], b["benchmark_version"], b["profile"], b["rule_id"], b["stig_id"], b["title"], b["severity"], b["result"], "; ".join(b["idents"]), b["host"],
+                          "; ".join(b.get("references") or [])] for b in data["benchmarks"]])),
         ("results", (["Result ID", "Asset", "Module", "Check", "Status", "Port", "Protocol", "Output", "Notes", "Findings", "Time"],
                      [[r["result_id"], r["host"], r["module"], r["check"], r["status"], r["port"], r["protocol"], r["output"], r["notes"], ", ".join(r["finding_codes"]), r["timestamp"]] for r in data["results"]])),
     ])
@@ -21704,6 +26293,17 @@ def write_pdf(data, path):
         for r in (x for x in data["coverage"] if x["framework"] == fw):
             add(f"{r['id']} {r['name']}: {r['status']}")
     add("")
+    add("Laws, regulations, standards and guidance: technical evidence map", 13, True)
+    add("Technical = can be shown met or not met from technical data; Partial = supporting evidence only; Procedural = not evaluated. "
+        "Clause IDs and official names only; ReadOnlyEnum's evidence mapping, not an official interpretation.")
+    for k, v in data["framework_summary"].items():
+        add("")
+        add(f"{v['source']} - {v['title']}", 10, True)
+        add(f"{v['clauses']} clauses: {v['Technical']} Technical, {v['Partial']} Partial, {v['Procedural']} Procedural | Not met {v['Not met']}, "
+            f"gap evidence {v['Gap evidence found']}, no gap observed {v['Met / no gap observed']}, no evidence {v['No evidence']}")
+        for r in (x for x in data["frameworks"] if x["source_key"] == k):
+            add(f"{r['id']}{(' ' + r['name']) if r['name'] else ''} [{r['class']}]: {r['status']}" + (f" ({r['findings']} findings)" if r["findings"] else ""))
+    add("")
     add("Detailed Technical Appendix", 13, True)
     for r in data["results"]:
         add(f"[{r['status']}] {r['host']} - {r['module']}: {r['check']}", 9, True)
@@ -21776,6 +26376,16 @@ def write_docx(data, path):
     body += [p("Findings", "Heading1")] + [p(f"[{f['severity']}] {f['host']} {f['title']}\nEvidence: {f['evidence']}\n" + "\n".join(f["references"])) for f in data["findings"]]
     for fw in ("ISA/IEC 62443-3-3", "ISA/IEC 62443-4-2", "Top 20 Secure PLC Coding Practices"):
         body += [p(f"{fw} coverage", "Heading1"), table(["Requirement", "Name", "Status", "Findings"], [[r["id"], r["name"], r["status"], r["findings"]] for r in data["coverage"] if r["framework"] == fw])]
+    body += [p("Laws, regulations, standards and guidance: technical evidence map", "Heading1"),
+             p("Technical = can be shown met or not met from technical data; Partial = supporting evidence only; Procedural = not evaluated. "
+               "Clause IDs and official names only; ReadOnlyEnum's evidence mapping, not an official interpretation."),
+             table(["Source", "Clauses", "Technical", "Partial", "Procedural", "Not met", "Gap evidence", "No gap observed", "No evidence"],
+                   [[v["source"], v["clauses"], v["Technical"], v["Partial"], v["Procedural"], v["Not met"], v["Gap evidence found"], v["Met / no gap observed"],
+                     v["No evidence"]] for v in data["framework_summary"].values()])]
+    for k, v in data["framework_summary"].items():
+        body += [p(f"{v['source']} - {v['title']}", "Heading2"),
+                 table(["Clause", "Official name", "Class", "Status", "Findings"], [[r["id"], r["name"], r["class"], r["status"], r["findings"]]
+                                                                                    for r in data["frameworks"] if r["source_key"] == k])]
     body.append(p("Detailed Technical Appendix", "Heading1"))
     for r in data["results"]:
         body += [p(f"[{r['status']}] {r['host']} - {r['module']}: {r['check']}", bold=True), p(r["output"])]
@@ -21786,6 +26396,7 @@ def write_docx(data, path):
               '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="20"/></w:rPr></w:style>'
               '<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:rPr><w:b/><w:sz w:val="40"/></w:rPr></w:style>'
               '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:pPr><w:spacing w:before="240"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:sz w:val="28"/></w:rPr></w:style>'
+              '<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:pPr><w:spacing w:before="200"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:sz w:val="24"/></w:rPr></w:style>'
               '<w:style w:type="table" w:styleId="TableGrid"><w:name w:val="Table Grid"/></w:style></w:styles>')
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
@@ -21965,7 +26576,7 @@ class WebApp:
             self.events.append(dict(evt, seq=self.event_seq, time=evt.get("ts") or datetime.datetime.now().isoformat(timespec="seconds")))
 
     # -- actions shared with the console
-    def start_scan(self, targets, modules, ports=None, profile=None, authorized_phrase=""):
+    def start_scan(self, targets, modules, ports=None, profile=None, authorized_phrase="", safety_reads=None):
         if authorized_phrase.strip() != "I AM AUTHORIZED" and not self.config.authorized:
             raise PermissionError("Type the phrase I AM AUTHORIZED to confirm you have written permission to scan these targets.")
         self.config.authorized = True
@@ -21976,6 +26587,8 @@ class WebApp:
             hosts += parse_hosts(t)
         if profile:
             self.config.profile = profile
+        if safety_reads is not None:
+            self.config.safety_reads = bool(safety_reads)
         reg = module_registry()
         mods = [m for m in modules if m in reg] or list(reg)
         self.engine = ScanEngine(self.config)
@@ -22002,6 +26615,7 @@ def analyze_after_scan(store=None):
         classify_asset(CTX.assets[h], (store.overrides().get(h) if store else None) and {k: store.overrides()[h][k] for k in ("kind", "asset_type", "zone") if store.overrides()[h][k]})
     if CTX.expected:
         check_expected(CTX)
+    review_safety_flags(CTX)
     if store and store.baseline_id():
         return compare_snapshots(store.run_snapshot(store.baseline_id()), snapshot(CTX), CTX)
     return None
@@ -22113,6 +26727,9 @@ class WebHandler(http.server.BaseHTTPRequestHandler):
             return next(asdict(r) for r in CTX.results if r.result_id == rid)
         if p == "/api/coverage":
             return requirement_coverage(CTX)
+        if p == "/api/frameworks":
+            rows = framework_coverage(CTX)
+            return {"summary": framework_summary(rows), "rows": rows}
         if p == "/api/blindspots":
             return blind_spots(CTX)
         if p == "/api/traffic":
@@ -22157,7 +26774,7 @@ class WebHandler(http.server.BaseHTTPRequestHandler):
         st = app.store
         if p == "/api/scan":
             ports = parse_ports(b["ports"]) if b.get("ports") else None
-            return app.start_scan(b.get("targets", []), b.get("modules", []), ports, b.get("profile"), b.get("authorized", ""))
+            return app.start_scan(b.get("targets", []), b.get("modules", []), ports, b.get("profile"), b.get("authorized", ""), b.get("safety_reads"))
         if p == "/api/stop":
             if app.engine:
                 app.engine.stop.set()
@@ -22436,12 +27053,29 @@ R.traffic=async()=>{const t=await api("/api/traffic");return `<h2>Traffic</h2><h
  ${t.flags.map(g=>`<tr><td>${E(g.level)}</td><td>${E(g.category)}</td><td>${E(g.src)}</td><td>${E(g.dst)}</td><td>${E(g.protocol)}</td><td>${E(g.detail)}</td><td>${g.count||1}</td></tr>`).join("")||"<tr><td colspan=7 class=muted>Import a PCAP to see flags.</td></tr>"}</table>
  <h3>Conversations</h3><table><tr><th>From</th><th>To</th><th>Protocol</th><th>Packets</th><th>Bytes</th><th>Ports</th></tr>${t.edges.map(e=>`<tr><td>${E(e.src)}</td><td>${E(e.dst)}</td><td>${E(e.protocol)}</td><td>${e.packets}</td><td>${e.bytes}</td><td>${E(e.ports.join(", "))}</td></tr>`).join("")}</table>
  <h3>Files seen</h3><table><tr><th>Name</th><th>Protocol</th><th>From</th><th>To</th><th>Size</th><th>SHA-256</th></tr>${t.files.map(x=>`<tr><td>${E(x.name)}</td><td>${E(x.protocol)}</td><td>${E(x.src)}</td><td>${E(x.dst)}</td><td>${E(x.size||"")}</td><td>${E(x.sha256||"")}</td></tr>`).join("")}</table>`;};
-R.coverage=async()=>{const c=await api("/api/coverage");const fw=filt.fw||"ISA/IEC 62443-3-3";const rows=c.filter(r=>r.framework==fw&&(!filt.st||r.status.startsWith(filt.st)));
- return `<h2>Requirement coverage</h2><div class="tabs">${["ISA/IEC 62443-3-3","ISA/IEC 62443-4-2","Top 20 Secure PLC Coding Practices"].map(f=>`<button class="${f==fw?"on":""}" onclick='go("coverage",{fw:"${f}"})'>${f}</button>`).join("")}
+R.coverage=async()=>{const fw=filt.fw||"ISA/IEC 62443-3-3";const TABS=["ISA/IEC 62443-3-3","ISA/IEC 62443-4-2","Top 20 Secure PLC Coding Practices","Laws, regulations and standards"];
+ const tabs=`<div class="tabs">${TABS.map(f=>`<button class="${f==fw?"on":""}" onclick='go("coverage",{fw:"${f}"})'>${f}</button>`).join("")}`;
+ if(fw=="Laws, regulations and standards"){const d=await api("/api/frameworks");const src=filt.src||"";const cl=filt.cl||"";
+  const rows=d.rows.filter(r=>(!src||r.source_key==src)&&(!cl||r.class==cl)&&(!filt.st||r.status.startsWith(filt.st)));
+  return `<h2>Requirement coverage</h2>${tabs}
+  <select onchange="filt.src=this.value;render()"><option value="">All sources</option>${Object.entries(d.summary).map(([k,v])=>`<option value="${E(k)}" ${k==src?"selected":""}>${E(v.source)}</option>`).join("")}</select>
+  <select onchange="filt.cl=this.value;render()"><option value="">All classes</option>${["Technical","Partial","Procedural"].map(s=>`<option ${s==cl?"selected":""}>${s}</option>`).join("")}</select>
+  <select onchange="filt.st=this.value;render()"><option value="">All statuses</option>${["Not met","Gap evidence","Met","Supporting evidence","Not tested","No evidence","Procedural"].map(s=>`<option ${s==filt.st?"selected":""}>${s}</option>`).join("")}</select></div>
+  <p class=muted>Technical: scans, configuration files, logs or captures can show it met or not met. Partial: technical data supports it but cannot prove it. Procedural: not evaluated. Clause IDs and official names only; this is ReadOnlyEnum's evidence mapping, not an official interpretation.</p>
+  <table><tr><th>Source</th><th>Clauses</th><th>Technical</th><th>Partial</th><th>Procedural</th><th>Not met</th><th>Gap evidence</th><th>No gap observed</th><th>No evidence</th></tr>${Object.entries(d.summary).filter(([k])=>!src||k==src).map(([k,v])=>`<tr><td><a href="#" onclick='filt.src=${E(JSON.stringify(k))};render();return false'>${E(v.source)}</a></td><td>${v.clauses}</td><td>${v.Technical}</td><td>${v.Partial}</td><td>${v.Procedural}</td><td class="${v["Not met"]?"sev-HIGH":""}">${v["Not met"]}</td><td>${v["Gap evidence found"]}</td><td>${v["Met / no gap observed"]}</td><td>${v["No evidence"]}</td></tr>`).join("")}</table>
+  <table><tr><th>Source</th><th>Clause</th><th>Official name</th><th>Class</th><th>Status</th><th>Findings</th><th>Assets</th></tr>${rows.map(r=>`<tr><td>${E(r.source)}</td><td>${E(r.id)}</td><td>${E(r.name)}</td><td>${E(r.class)}</td><td class="${["Not met","Gap evidence found"].includes(r.status)?"sev-HIGH":r.class=="Procedural"||r.status.startsWith("Not tested")||r.status.startsWith("No evidence")?"muted":""}">${E(r.status)}</td><td>${r.findings}</td><td>${E(r.hosts.join(", "))}</td></tr>`).join("")}</table>`;}
+ const c=await api("/api/coverage");const rows=c.filter(r=>r.framework==fw&&(!filt.st||r.status.startsWith(filt.st)));
+ return `<h2>Requirement coverage</h2>${tabs}
  <select onchange="filt.st=this.value;render()"><option value="">All statuses</option>${["Not met","Met","Not tested"].map(s=>`<option ${s==filt.st?"selected":""}>${s}</option>`).join("")}</select></div>
  <table><tr><th>Requirement</th><th>Name</th><th>Status</th><th>Findings</th><th>Assets</th></tr>${rows.map(r=>`<tr><td>${E(r.id)}</td><td>${E(r.name)}</td><td class="${r.status=="Not met"?"sev-HIGH":r.status.startsWith("Not tested")?"muted":""}">${E(r.status)}</td><td>${r.findings}</td><td>${E(r.hosts.join(", "))}</td></tr>`).join("")}</table>`;};
-R.benchmarks=async()=>{const b=await api("/api/benchmarks");return `<h2>Configuration benchmarks</h2><p class=muted>Import SCAP 1.2/1.3 data streams, XCCDF or OVAL content (DISA STIG SCAP benchmarks, SCAP Security Guide, or CIS content you are licensed to use) on the Import page. Only automated configuration rules are evaluated; procedural rules are listed as Manual and never flagged.</p>
- <table><tr><th>Benchmark</th><th>Rule</th><th>Title</th><th>Severity</th><th>Result</th><th>Asset</th></tr>${b.map(x=>`<tr><td>${E(x.benchmark)} ${E(x.benchmark_version||"")}</td><td>${E(x.stig_id||x.rule_id)}</td><td>${E(x.title)}</td><td>${sev(x.severity)}</td><td>${E(x.result)}</td><td>${E(x.host)}</td></tr>`).join("")}</table>`;};
+R.benchmarks=async()=>{const all=await api("/api/benchmarks");const hosts=[...new Set(all.map(x=>x.host))];const bms=[...new Set(all.map(x=>x.benchmark))];const res=[...new Set(all.map(x=>x.result))];
+ const b=all.filter(x=>(!filt.bh||x.host==filt.bh)&&(!filt.bb||x.benchmark==filt.bb)&&(!filt.br||x.result==filt.br));const cnt={};b.forEach(x=>cnt[x.result]=(cnt[x.result]||0)+1);
+ return `<h2>Configuration benchmarks and DISA STIGs</h2><p class=muted>Imported network configurations are checked against every rule of the DISA STIGs for their platform: built-in checks give Pass or Fail; other technical rules are Manual (configuration review, or import DISA SCAP content); procedural rules are listed and never flagged. On this computer, OS STIG rules are linked to the built-in host checks as evidence. Imported SCAP 1.2/1.3, XCCDF or OVAL content (DISA SCAP benchmarks, SCAP Security Guide, or CIS content you are licensed to use) is evaluated on the Import page.</p>
+ <div class=row><select onchange="filt.bh=this.value;render()"><option value="">All assets</option>${hosts.map(h=>`<option ${h==filt.bh?"selected":""}>${E(h)}</option>`).join("")}</select>
+ <select onchange="filt.bb=this.value;render()"><option value="">All benchmarks</option>${bms.map(h=>`<option ${h==filt.bb?"selected":""}>${E(h)}</option>`).join("")}</select>
+ <select onchange="filt.br=this.value;render()"><option value="">All results</option>${res.map(h=>`<option ${h==filt.br?"selected":""}>${E(h)}</option>`).join("")}</select>
+ <span class=muted>${Object.entries(cnt).map(([k,v])=>`${E(k)}: ${v}`).join(" | ")}</span></div>
+ <table><tr><th>Benchmark</th><th>Rule</th><th>Title</th><th>Severity</th><th>Result</th><th>Asset</th><th>Evidence</th></tr>${b.map(x=>`<tr><td>${E(x.benchmark)} ${E(x.benchmark_version||"")}</td><td>${E(x.stig_id||x.rule_id)}</td><td>${E(x.title)}</td><td>${sev(x.severity)}</td><td class="${x.result=="fail"||x.result=="evidence: gap"?"sev-HIGH":x.result=="pass"?"":"muted"}">${E(x.result)}</td><td>${E(x.host)}</td><td>${E((x.references||[]).join("; "))}</td></tr>`).join("")}</table>`;};
 R.blind=async()=>{const b=await api("/api/blindspots");return `<h2>Blind spots</h2><table><tr><th>Asset</th><th>Gap</th><th>Detail</th></tr>${b.map(x=>`<tr><td>${E(x[0])}</td><td>${E(x[1])}</td><td>${E(x[2])}</td></tr>`).join("")||"<tr><td class=muted>None.</td></tr>"}</table>`;};
 R.drift=async()=>{const r=await api("/api/runs");return `<h2>Drift and saved runs</h2><div class="row"><select id="db">${r.map(x=>`<option value="${x.id}">#${x.id} ${E(x.finished)} ${x.is_baseline?"(baseline)":""}</option>`).join("")}</select> compared with
  <select id="dc"><option value="">current results</option>${r.map(x=>`<option value="${x.id}">#${x.id} ${E(x.finished)}</option>`).join("")}</select><button onclick="drift()">Compare</button><button class="sec" onclick="api('/api/baseline',{run:+db.value}).then(render)">Set as baseline</button>
@@ -22451,12 +27085,13 @@ async function drift(){try{const d=await api("/api/drift",{base:db.value,current
 R.scan=async()=>{const m=await api("/api/modules");const cats=[...new Set(m.map(x=>x.category))];
  return `<h2>Scan</h2><div class="panel" id="scanform"><div class="row"><textarea id="tg" rows="3" cols="60" placeholder="Targets: 192.168.10.5, 10.0.0.0/24, 10.0.0.1-50, plc01.site.local, fe80::1">${E(filt.t||"")}</textarea></div>
  <div class="row"><input id="pt" placeholder="Ports (blank = curated list; 'all' = 1-65535)"><select id="pf"><option value="safe">Safe profile (paced, identification and reads)</option><option value="standard">Standard profile (wider reads)</option></select></div>
+ <div class="row"><label><input type="checkbox" id="sr"> Safety reads</label><span class=muted>Off by default. Also sends the single read-only identification requests (S7, EtherNet/IP, Modbus and so on) to assets classified as safety systems. Captures, configuration files and logs from safety systems are analyzed either way.</span></div>
  <div class="row"><b>Presets:</b><button class="sec" onclick="preset('ics')">ICS/OT discovery</button><button class="sec" onclick="preset('it')">IT services</button><button class="sec" onclick="preset('host')">This computer's hardening</button><button class="sec" onclick="preset('all')">Everything</button></div>
  ${cats.map(c=>`<details><summary>${E(c)}</summary>${m.filter(x=>x.category==c).map(x=>`<label style="display:block"><input type="checkbox" class="mod" value="${x.name}" data-cat="${E(c)}"> <b>${x.name}</b> <span class=muted>${E(x.description)}</span><div class=muted style="margin-left:24px">Sends: ${E(x.read_only)}</div></label>`).join("")}</details>`).join("")}
  <div class="row"><input id="au" size="30" placeholder="Type I AM AUTHORIZED"><span class=muted>Confirms you have written permission for these targets (rules of engagement).</span></div>
  <div class="row"><button id="go" onclick="scan()">Start scan</button><button class="sec" onclick="api('/api/stop',{})">Stop</button></div></div><div class="feed panel" id="feed"></div>`;};
 function preset(p){document.querySelectorAll(".mod").forEach(c=>{const cat=c.dataset.cat;c.checked=p=="all"||(p=="ics"&&(cat.startsWith("ICS")||["attack_surface","service_id","fingerprint","device_profile","snmp","http"].includes(c.value)))||(p=="it"&&(cat.startsWith("IT")||["attack_surface","service_id","fingerprint"].includes(c.value)))||(p=="host"&&(cat.startsWith("OS")||["interfaces","windows_logs","linux_logs"].includes(c.value)));});}
-async function scan(){const mods=[...document.querySelectorAll(".mod:checked")].map(c=>c.value);try{const r=await api("/api/scan",{targets:tg.value.split(/[\s,]+/).filter(Boolean),modules:mods,ports:pt.value=="all"?"1-65535":pt.value,profile:pf.value,authorized:au.value});
+async function scan(){const mods=[...document.querySelectorAll(".mod:checked")].map(c=>c.value);try{const r=await api("/api/scan",{targets:tg.value.split(/[\s,]+/).filter(Boolean),modules:mods,ports:pt.value=="all"?"1-65535":pt.value,profile:pf.value,authorized:au.value,safety_reads:sr.checked});
  document.getElementById("feed").innerHTML=`<div>Scanning ${r.hosts} hosts with ${r.modules} modules. Results appear live on the Dashboard.</div>`;since=0;}catch(e){alert(e.message);}}
 R.import=async()=>`<h2>Import</h2><div class="panel" id="importform"><p>Drop or choose files: PCAP/PCAPNG, device description files (GSDML, GSD, EDS, IODD, ESI, FDI/EDD, SCL, AutomationML, L5X, PLCopen XML, OPC UA NodeSet, BACnet EDE), network device configurations (Cisco IOS/IOS-XE, Junos, FortiOS), nmap XML, logs, expected-state inventories (CSV/JSON), or a ZIP of many.</p>
  <div class="row"><input type="file" id="fi" multiple><select id="fk"><option value="auto">Detect type automatically</option><option value="benchmark">SCAP / XCCDF / OVAL benchmark</option></select><input id="fh" placeholder="Asset address (optional)"><input id="fp" placeholder="Benchmark profile ID (optional)"><button onclick="up()">Import</button></div><div id="ir"></div></div>`;
@@ -22502,7 +27137,8 @@ async function step(){document.querySelectorAll(".hl").forEach(e=>e.classList.re
 USER_GUIDE = [
     ("What ReadOnlyEnum does", [
         "ReadOnlyEnum discovers, identifies and audits ICS/OT, IoT, cyber-physical and supporting IT components using read-only requests, and it ingests captures, configuration files, logs, nmap results, inventories and configuration benchmarks. It maps what it finds, flags gaps against ISA/IEC 62443-3-3, 62443-4-2, the Top 20 Secure PLC Coding Practices and any SCAP/XCCDF/OVAL benchmark you import, and tracks drift and remediation over time.",
-        "Every protocol reader sends only identification and read requests. Each module lists exactly what it sends ('Sends:' in the module list). Safety-system protocols are never probed beyond a TCP connect, and some protocols are found only passively from captures.",
+        "Every protocol reader sends only identification, status and configuration read requests: ReadOnlyEnum never writes, edits or changes a device. Each module lists exactly what it sends ('Sends:' in the module list). Where a published read request exists, modules also read the device's own configuration (for example S7 protection level and operating state, FINS controller status, HART write protection, BACnet services supported, DLMS security setup, Redfish network protocols and account policy, SNMP listening ports and firmware, Beckhoff ADS state, ROC Plus system configuration, and OPC UA server settings in the standard profile).",
+        "Safety systems: captures, configuration files and logs from safety controllers are always analyzed (TriStation commands, key switch and project, CIP Safety requests, GuardLogix safety lock and signature, bypass and override events). Assets classified as safety systems get the read-only identification requests only when you turn on 'safety reads' (off by default). TriStation is decoded from captures only; it has no published request format to send.",
         "No administrator or root rights are needed on Windows, macOS or Linux. Checks that would need elevation are listed as 'Not evaluated' so they are visible gaps rather than silent ones.",
     ]),
     ("Before you start (safety)", [
@@ -22529,6 +27165,8 @@ USER_GUIDE = [
     ]),
     ("Step 5 - Gap analysis", [
         "Coverage shows every 62443-3-3 SR, 62443-4-2 CR/EDR/HDR/NDR/SAR requirement and PLC Top 20 practice as Not met (with the findings), Met (no gap observed in the checks that ran) or Not tested / no evidence.",
+        "Laws, regulations, standards and guidance (Coverage page, last tab; console 'coverage laws'): every clause of 61 sources (NIST, NERC CIP, TSA, USCG, CRA, EN 303 645, EN 18031, NIS2, IEC 62443 parts, IACS, sector rules and others) is classed Technical (data can show it met or not met), Partial (data supports it but cannot prove it) or Procedural (not evaluated), with clause IDs and official names only.",
+        "DISA STIGs: when you import a Cisco IOS/IOS-XE, NX-OS, ASA, Arista EOS, Junos (EX, SRX, router) or FortiOS configuration, every rule of the matching DISA STIGs is listed for that device. Built-in checks give Pass or Fail with the configuration line as evidence; other technical rules are Manual; procedural rules are listed and never flagged. On this computer, the OS STIG rules are linked to the built-in host checks as evidence.",
         "Benchmarks: import DISA STIG SCAP benchmarks, SCAP Security Guide content or CIS content you are licensed to use. Automated configuration rules are evaluated (Pass/Fail); procedural rules are listed as Manual and never flagged; rules needing data the tool cannot read are Not evaluated.",
         "Blind spots lists assets seen only passively, unclassified assets, protocols assumed from a port number, unidentified open ports, expected assets not seen and checks not evaluated.",
     ]),
@@ -22538,7 +27176,7 @@ USER_GUIDE = [
         "Findings: set status In progress, Remediated, Risk accepted or False positive with owner and due date. A later run moves Remediated to Verified only when the issue is no longer observed; if it is still there, it is reopened.",
     ]),
     ("Step 7 - Report and share", [
-        "Reports page or 'report <formats>': HTML, Markdown, text, JSON, CSV (punch list, findings, assets, coverage, tracker, flags, benchmarks, results), XLSX, PDF and DOCX, with a SHA-256 manifest. Nothing is truncated.",
+        "Reports page or 'report <formats>': HTML, Markdown, text, JSON, CSV (punch list, findings, assets, coverage, frameworks, tracker, flags, benchmarks, results), XLSX, PDF and DOCX, with a SHA-256 manifest. Nothing is truncated.",
         "Custom report builder: limit by minimum severity and asset kinds, add a classification label and purpose, choose a destination folder.",
         "Optional protection: encrypt exports with a password, generated passphrase or PIN (8+ digits), and/or post-quantum recipient keys (ML-KEM-768 + X25519). A recovery key is shown once for the whole export set. Encrypted exports are built in memory, so no plaintext copy is written.",
     ]),
@@ -22844,6 +27482,7 @@ class InteractiveConsole:
 {B}  set interface <name>{R}       Optional: receive-only Layer 2 capture (Linux with elevation)
 {B}  set domain <name>{R}          Optional: DNS zone-transfer check (standard profile)
 {B}  set verbose <true/false>{R}    Show verbose debug output (default false)
+{B}  set safety_reads <true/false>{R} Also send read-only identification requests to safety systems (default false)
 {B}  set label <label>{R}          Classification label printed on reports (optional)
 
 {B}  show{R}                       Display all current settings and selected modules
@@ -22862,6 +27501,7 @@ class InteractiveConsole:
 {B}  findings [severity]{R}       Findings with requirements, why it matters and fix
 {B}  compliance{R}                Findings grouped by 62443-3-3, 62443-4-2 and PLC Top 20
 {B}  coverage [3-3|4-2|plc]{R}     Requirement coverage: Not met / Met / Not tested
+{B}  coverage laws [source]{R}     Laws, regulations, standards and guidance: Technical / Partial / Procedural map and status
 {B}  assets [filter]{R}           Inventory with kind and 62443-4-2 component type
 {B}  asset <host>{R}              Everything about one asset
 {B}  classify <host> kind=plc type=EDR zone=L1 label=Internal{R}
@@ -22883,7 +27523,8 @@ class InteractiveConsole:
 {B}                                            • txt  - Plain text
 {B}                                            • html - HTML (with maps, kill chain, attack trees)
 {B}                                            • csv  - CSV tables (punch list, findings, assets,
-{B}                                                     coverage, tracker, flags, benchmarks, results)
+{B}                                                     coverage, frameworks, tracker, flags, benchmarks,
+{B}                                                     results)
 {B}                                            • xlsx - Excel workbook
 {B}                                            • pdf  - PDF
 {B}                                            • docx - Microsoft Word
@@ -23015,7 +27656,7 @@ class InteractiveConsole:
 
     def _cmd_set(self, args):
         if len(args) < 2:
-            print_color("  Usage: set <project|output_dir|timeout|threads|profile|delay|privileged|interface|domain|verbose|ports|label> <value>", Colors.YELLOW)
+            print_color("  Usage: set <project|output_dir|timeout|threads|profile|delay|privileged|interface|domain|verbose|safety_reads|ports|label> <value>", Colors.YELLOW)
             return
         key, val = args[0].lower(), ' '.join(args[1:])
         if key in ('project', 'output_dir', 'interface', 'domain'):
@@ -23029,7 +27670,7 @@ class InteractiveConsole:
                 print_color("  profile must be safe or standard", Colors.RED)
                 return
             self.config.profile = val
-        elif key in ('privileged', 'verbose'):
+        elif key in ('privileged', 'verbose', 'safety_reads'):
             setattr(self.config, key, val.lower() in ('true', 'yes', '1'))
         elif key == 'ports':
             self.target.ports = list(range(1, 65536)) if val.lower() == "all" else parse_ports(val)
@@ -23048,7 +27689,7 @@ class InteractiveConsole:
         print_color(f"  {'=' * 60}", Colors.CYAN)
         for k, v in (("Project", self.config.project), ("Output Dir", self.config.output_dir), ("Timeout", f"{self.config.timeout}s"),
                      ("Threads", self.config.threads), ("Profile", self.config.profile), ("Delay", f"{self.config.delay_ms} ms"),
-                     ("Privileged", self.config.privileged), ("Verbose", self.config.verbose), ("Label", self.label or "(none)"),
+                     ("Privileged", self.config.privileged), ("Verbose", self.config.verbose), ("Safety reads", self.config.safety_reads), ("Label", self.label or "(none)"),
                      ("Database", (self.store.path + (" (encrypted)" if self.store.encrypted else "")) if self.store else "(none - results kept in memory)"),
                      ("Custom Ports", f"{len(self.target.ports)} ports" if self.target.ports else "(none, curated discovery list)"),
                      ("Targets", ', '.join(self.target.hosts) if self.target.hosts else '(none)')):
@@ -23157,6 +27798,22 @@ class InteractiveConsole:
                     print(f"         Requirements: {'; '.join(r for r in finding_refs(f.code, f.asset_type, f.asset_kind) if r.startswith(prefix))}")
 
     def _cmd_coverage(self, args):
+        if args and args[0].lower() in ("laws", "frameworks", "standards", "regs"):
+            rows = framework_coverage(CTX)
+            summ = framework_summary(rows)
+            if len(args) < 2:
+                print_color("  Source                          Clauses  Tech  Part  Proc  NotMet  Gap  NoGap  NoEvid   (key)", Colors.CYAN)
+                for k, v in summ.items():
+                    print(f"  {v['source'][:30]:30s} {v['clauses']:7d} {v['Technical']:5d} {v['Partial']:5d} {v['Procedural']:5d} {v['Not met']:7d} "
+                          f"{v['Gap evidence found']:4d} {v['Met / no gap observed']:6d} {v['No evidence']:7d}   ({k})")
+                print_color("  'coverage laws <key>' lists every clause of one source. Technical = can be shown met or not met from technical data; "
+                            "Partial = supporting evidence only; Procedural = not evaluated.", Colors.GRAY)
+                return
+            for r in (x for x in rows if x["source_key"].lower() == args[1].lower()):
+                col = Colors.RED if r["status"] in ("Not met", "Gap evidence found") else Colors.GRAY if r["class"] == "Procedural" or r["status"].startswith(("Not tested", "No evidence")) else Colors.GREEN
+                print_color(f"  {r['source']} {r['id']}{(' ' + r['name']) if r['name'] else ''} [{r['class']}]: {r['status']}" +
+                            (f" ({r['findings']} findings: {', '.join(r['hosts'])})" if r["findings"] else ""), col)
+            return
         fw = {"3-3": "ISA/IEC 62443-3-3", "4-2": "ISA/IEC 62443-4-2", "plc": "Top 20 Secure PLC Coding Practices"}.get(args[0] if args else "", None)
         for r in requirement_coverage(CTX):
             if fw and r["framework"] != fw:
@@ -23411,6 +28068,7 @@ def build_arg_parser():
     p.add_argument("--profile", choices=["safe", "standard"], default="safe")
     p.add_argument("--timeout", type=int, default=5)
     p.add_argument("--threads", type=int, default=5)
+    p.add_argument("--safety-reads", action="store_true", help="also send the read-only identification requests to assets classified as safety systems (off by default)")
     p.add_argument("--authorize", default="", help='non-interactive authorization: --authorize "I AM AUTHORIZED"')
     p.add_argument("--import", dest="imports", action="append", default=[], help="file or folder to import (PCAP, device files, configs, nmap XML, logs, inventory); repeatable")
     p.add_argument("--benchmark", help="SCAP / XCCDF / OVAL content to evaluate on this computer")
@@ -23468,7 +28126,8 @@ def main(argv=None):
     if args.list:
         InteractiveConsole()._cmd_modules([])
         return 0
-    config = ScanConfig(project=args.project, output_dir=args.output, profile=args.profile, timeout=args.timeout, threads=args.threads)
+    config = ScanConfig(project=args.project, output_dir=args.output, profile=args.profile, timeout=args.timeout, threads=args.threads,
+                        safety_reads=args.safety_reads)
     store = open_store(args)
     if store and args.label:
         store.set_meta("project_label", args.label)
