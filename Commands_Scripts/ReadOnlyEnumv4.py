@@ -31251,7 +31251,10 @@ class InteractiveConsole:
 {B}  scan{R}                      Run selected modules against current target(s)
 {B}  scan <host>{R}               Run scan against ad-hoc host (overrides target)
 {B}  import <file or folder>{R}   PCAP/PCAPNG, GSDML, GSD, EDS, IODD, ESI, FDI/EDD, SCL, AML, L5X,
-{B}                                            PLCopen XML, NodeSet, EDE, Cisco/Junos/FortiOS configs,
+{B}                                            PLCopen XML, NodeSet, EDE, network configurations (Cisco IOS/IOS-XE,
+{B}                                            IOS XR, NX-OS, ASA, Arista EOS, Junos, FortiOS, Dell OS10, RUCKUS ICX,
+{B}                                            HPE Comware, Nokia SR OS, HPE Aruba AOS, F5 BIG-IP), server configurations
+{B}                                            (postgresql.conf, my.cnf, mongod.conf, nginx.conf, httpd.conf),
 {B}                                            nmap XML, logs, inventories (expected state), ZIP
 {B}  benchmark <file> [profile]{R}  Evaluate SCAP / XCCDF / OVAL content (STIG, SSG, CIS you own)
 {B}  profiles <file>{R}            List the profiles in a benchmark
@@ -31310,9 +31313,12 @@ class InteractiveConsole:
 {B}  Note:{R} Reports include:
     • Executive Summary, Scope and Purpose, Top Findings and Mitigations (punch list)
     • Observations (inventory, maps, kill chain, attack trees, flags, blind spots, drift)
-    • Findings with CRITICAL, HIGH, MEDIUM, LOW, NONE severity and official requirement IDs and names
-    • Coverage sections for 62443-3-3, 62443-4-2 and the PLC Top 20; imported benchmark results
+    • Metrics and charts; findings with CRITICAL, HIGH, MEDIUM, LOW, NONE severity, technical evidence and official requirement IDs and names
+    • Technical check results per asset; remediation status and history; analyst comments
+    • Pass / Fail / Not tested per asset for 62443-3-3, 62443-4-2, PLC Top 20, the laws, regulations and standards, DISA STIGs and benchmarks
+    • Combined requirements cross-mapping and a traceability matrix; safety systems; device configuration
     • Detailed Technical Appendix with every result in full, and a SHA-256 manifest
+    • Choose sections, order, your summary and notes with 'report ... --profile <name>' or '--config <file>' (or the web Reports page)
 
 {box("TYPICAL WORKFLOW")}
   1. {G}import site_capture.pcapng{R}            # Start passively
