@@ -28,6 +28,7 @@ python ReadOnlyEnumv4.py --web           # web interface on http://127.0.0.1:876
 python ReadOnlyEnumv4.py --menu          # guided numbered menu
 python ReadOnlyEnumv4.py --list          # every module and exactly what it sends
 python ReadOnlyEnumv4.py --version
+python ReadOnlyEnumv4.py --decrypt report.html.roe4   # open a protected export (password, passphrase, PIN or recovery key)
 
 # non-interactive: import a capture, scan one host safely, save to a project database, write all reports
 python ReadOnlyEnumv4.py --db plant.db --import site.pcapng -t 192.168.10.5 \
@@ -48,7 +49,7 @@ python ReadOnlyEnumv4.py --db plant.db --import site.pcapng -t 192.168.10.5 \
 - **Web interface** on 127.0.0.1 with a live dashboard and drill-through, asset and finding pages, network map, asset and protocol mind map, SANS ICS Cyber Kill Chain view, attack tree per asset, coverage, benchmarks, drift, imports, a custom report builder, settings and "Show me how" walkthroughs.
 - **SQLite project database**, optionally encrypted at rest and opened in memory only.
 - **Reports**: HTML, Markdown, text, JSON, CSV, XLSX, PDF and DOCX with Executive Summary, Scope and Purpose, Top Findings and Mitigations (punch list), Observations, coverage sections, a Detailed Technical Appendix with every result in full, References, and a SHA-256 manifest. Nothing is truncated.
-- **Optional data protection**: password, passphrase or PIN protection of exports with a recovery key; post-quantum recipient keys (ML-KEM-768, NIST FIPS 203, with X25519); export destinations (local, network or cloud-synced folders); classification labels (default scheme, TLP 2.0 or custom). All off by default.
+- **Optional data protection**: password, passphrase or PIN protection of exports with a recovery key; post-quantum recipient keys (ML-KEM-768, NIST FIPS 203, with X25519); export destinations (local, network or cloud-synced folders); classification labels (default scheme, TLP 2.0 or custom). Protected files open with `--decrypt` or the console `decrypt` command. All off by default.
 - **Integrations**: outbound webhook (JSON with optional HMAC-SHA256 signature), syslog (RFC 5424 over UDP, TCP or TLS), a local REST API, and CSV/JSON/XLSX exports; nmap and Metasploit plan files (for review, never run by the tool), engagement packages, an operator payload library (import/export only) and optional AI advisory analysis with a model you choose.
 - **Data leakage protections**: credentials, keys, tokens, community strings and password hashes are masked before anything is printed, stored, reported or sent; files are written readable only by you on Linux and macOS; the web interface needs a session token and accepts only local Host headers.
 

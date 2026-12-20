@@ -16272,7 +16272,7 @@ class NTPModule(BaseModule):
             refid = resp[12:16]
             ref = safe_decode(refid).strip("\x00") if stratum <= 1 else socket.inet_ntoa(refid)
             secs = struct.unpack(">I", resp[16:20])[0]
-            reft = datetime.datetime.utcfromtimestamp(secs - 2208988800).isoformat() + "Z" if secs else "never"
+            reft = datetime.datetime.fromtimestamp(secs - 2208988800, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if secs else "never"
             r = self._record(f"NTP server (UDP {port})", host,
                              f"Version: {vn}\nStratum: {stratum}\nLeap indicator: {li}{' (unsynchronized)' if li == 3 else ''}\nReference ID: {ref}\nReference time: {reft}",
                              "success", port=port, protocol=self.protocol_label)
@@ -18773,7 +18773,7 @@ class PcapImporter:
         return n
 
     def _ts(self, ts):
-        return datetime.datetime.utcfromtimestamp(ts).isoformat(timespec="seconds") + "Z" if ts else ""
+        return datetime.datetime.fromtimestamp(ts, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if ts else ""
 
     def _frame(self, ts, lt, fr):
         if lt == 1:
@@ -22642,6 +22642,28 @@ def import_engagement_package(path):
     return pkg
 
 
+def decrypt_file(path, out=None, secret=None, recovery_key=None, private_key=None):
+    """Open a protected (.roe4) export. Prompts for the secret when none is given; writes an owner-only file."""
+    import getpass
+    with open(path, "rb") as f:
+        blob = f.read()
+    hdr = protected_header(blob)
+    if hdr is None:
+        raise ValueError("not a ReadOnlyEnum protected file")
+    kinds = [x["type"] for x in hdr["slots"]]
+    if hdr.get("label"):
+        print_color(f"  Classification: {hdr['label']}", Colors.YELLOW)
+    if secret is None and recovery_key is None and private_key is None:
+        print_color(f"  This file can be opened with: {', '.join(dict.fromkeys(kinds))}", Colors.CYAN)
+        secret = getpass.getpass("  Password, passphrase or PIN (Enter to use the recovery key): ") or None
+        if secret is None:
+            recovery_key = input("  Recovery key: ").strip()
+    data = unprotect_bytes(blob, secret=secret, recovery_key=recovery_key, private_key=private_key)
+    out = out or (path[:-5] if path.endswith(".roe4") else path + ".decrypted")
+    write_private(out, data, "wb")
+    return out
+
+
 class PayloadLibrary:
     """Operator-supplied test data (JSON), imported and exported only. ReadOnlyEnum authors no attack content and never sends these."""
 
@@ -22872,6 +22894,7 @@ class InteractiveConsole:
 {B}  export nmap|msf|package <file>{R}   Plans and engagement package (review before running)
 {B}  payloads import|export <file>{R}    Operator payload library (JSON, never sent by this tool)
 {B}  keygen{R}                    Create a post-quantum recipient key pair (ML-KEM-768 + X25519)
+{B}  decrypt <file.roe4> [out]{R}   Open a protected export (password, passphrase, PIN, recovery key or --key)
 {B}  ai <provider> <url> <model> [KEY_ENV]{R}   Advisory analysis (ollama, openai-compatible, anthropic)
 
 {B}  Note:{R} Reports include:
@@ -23273,6 +23296,19 @@ class InteractiveConsole:
         else:
             print_color(f"  {len(lib.items)} entries. Usage: payloads import|export <file>", Colors.GRAY)
 
+    def _cmd_decrypt(self, args):
+        if not args:
+            print_color("  Usage: decrypt <file.roe4> [output file] [--key private_key.json]", Colors.YELLOW)
+            return
+        key = None
+        if "--key" in args:
+            i = args.index("--key")
+            with open(args[i + 1], encoding="utf-8") as f:
+                key = json.load(f)
+            args = args[:i] + args[i + 2:]
+        out = decrypt_file(args[0], args[1] if len(args) > 1 else None, private_key=key)
+        print_color(f"  [+] {out}", Colors.GREEN)
+
     def _cmd_keygen(self, args):
         pub, priv = hybrid_keypair()
         name = args[0] if args else "me"
@@ -23383,6 +23419,8 @@ def build_arg_parser():
     p.add_argument("--output", default="ReadOnlyEnum_Results", help="report folder")
     p.add_argument("--project", default="ReadOnlyEnum_Scan")
     p.add_argument("--label", default="", help="classification label for reports")
+    p.add_argument("--decrypt", metavar="FILE", help="open a protected (.roe4) export and exit (prompts for the password, passphrase, PIN or recovery key)")
+    p.add_argument("--key", help="private key file for --decrypt (post-quantum recipient key)")
     return p
 
 
@@ -23420,6 +23458,13 @@ def main(argv=None):
     if args.version:
         print(f"{TOOL_NAME} {VERSION} ({RELEASE_DATE})\n{COPYRIGHT}")
         return 0
+    if args.decrypt:
+        key = None
+        if args.key:
+            with open(args.key, encoding="utf-8") as f:
+                key = json.load(f)
+        print_color(f"  [+] {decrypt_file(args.decrypt, private_key=key)}", Colors.GREEN)
+        return 0
     if args.list:
         InteractiveConsole()._cmd_modules([])
         return 0
@@ -23427,12 +23472,17 @@ def main(argv=None):
     store = open_store(args)
     if store and args.label:
         store.set_meta("project_label", args.label)
+    batch = bool(args.target or args.imports or args.benchmark or args.report)
+    if store and store.runs() and (args.web or not batch or args.console or args.menu):
+        latest = store.runs()[0]["id"]
+        CTX.__dict__.update(store.load_run(latest).__dict__)
+        print_color(f"  Opened {store.path}{' (encrypted)' if store.encrypted else ''}: loaded the latest run #{latest} "
+                    f"({len(CTX.assets)} assets, {len(CTX.findings)} findings). Use 'runs' and 'load <run>' for others.", Colors.GRAY)
     if args.web:
         for p in args.imports:
             ConfigImporter(CTX).import_path(p)
         serve_web(config, store, args.port, not args.no_browser)
         return 0
-    batch = bool(args.target or args.imports or args.benchmark or args.report)
     if batch and not (args.console or args.menu):
         for p in args.imports:
             ConfigImporter(CTX).import_path(p)
