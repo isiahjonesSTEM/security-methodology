@@ -27811,6 +27811,44 @@ def label_rank(scheme, label):
     return labels.index(label) if label in labels else -1
 
 
+class LiveSaver:
+    """Real-time autosave: while a scan, import or benchmark runs, save the live results into the working run every 15 seconds."""
+
+    def __init__(self, store, config, holder, interval=15):
+        self.store, self.config, self.holder, self.interval = store, config, holder, interval
+        self._stop = threading.Event()
+        self._thread = None
+
+    def save(self):
+        if not self.store:
+            return None
+        for _attempt in range(3):
+            try:
+                self.holder.working_run = self.store.save_run(CTX, self.config, run_id=getattr(self.holder, "working_run", None), notes="live working run")
+                return self.holder.working_run
+            except RuntimeError:          # results changed while saving; try again
+                time.sleep(0.5)
+        return None
+
+    def _loop(self):
+        while not self._stop.wait(self.interval):
+            try:
+                self.save()
+            except Exception:
+                pass
+
+    def start(self):
+        if self.store:
+            self._thread = threading.Thread(target=self._loop, daemon=True)
+            self._thread.start()
+        return self
+
+    def stop(self):
+        self._stop.set()
+        if self._thread:
+            self._thread.join(timeout=30)
+
+
 # ===============================================================================
 # SECTION 18: REPORTS AND EXPORTS
 #   One format-neutral document (headings, paragraphs, tables, charts, evidence)
@@ -30306,7 +30344,7 @@ class WebHandler(http.server.BaseHTTPRequestHandler):
                     "integration_errors": list(INTEGRATIONS.errors), "label_schemes": {k: v for k, v in LABEL_SCHEMES.items()},
                     "asset_kinds": ASSET_KINDS, "component_types": COMPONENT_TYPES, "report_formats": REPORT_FORMATS}
         if p == "/api/guide":
-            return {"guide": USER_GUIDE, "walkthroughs": WALKTHROUGHS}
+            return {"guide": USER_GUIDE, "walkthroughs": WALKTHROUGHS, "start": GETTING_STARTED, "start_more": GETTING_STARTED_MORE}
         if p == "/api/export":
             fmt = q.get("format", ["json"])[0]
             data = report_data(CTX, app.config, {"label": app.label})
@@ -30491,19 +30529,39 @@ def enforce_label_policy(store, label, protect):
         raise ValueError(f"exports labeled {label} must be encrypted (project rule: {rule} and above)")
 
 
-def serve_web(config, store=None, port=DEFAULT_WEB_PORT, open_browser=True):
+def serve_web(config, store=None, port=DEFAULT_WEB_PORT, open_browser=True, background=False):
+    """Start the local web interface. background=True runs it beside the console (same session and project database) and returns the app."""
     app = WebApp(config, store)
     WebHandler.app = app
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), WebHandler)
+    srv = None
+    for p in range(port, port + 20):              # use the next free port when the default one is taken
+        try:
+            srv = http.server.ThreadingHTTPServer(("127.0.0.1", p), WebHandler)
+            port = p
+            break
+        except OSError:
+            continue
+    if srv is None:
+        raise SystemExit(f"  No free port between {port} and {port + 19} on 127.0.0.1. Start with --port <n>.")
     url = f"http://127.0.0.1:{port}/?token={app.token}"
+    app.url = url
     print_color(f"\n  ReadOnlyEnum web interface: {url}", Colors.GREEN)
-    print_color("  Listening on 127.0.0.1 only. Keep this link private (it carries the session token). Press Ctrl+C to stop.\n", Colors.GRAY)
+    if background:
+        print_color("  Listening on 127.0.0.1 only. Keep this link private (it carries the session token). "
+                    "The web interface and this console share the same session and project database; it stops when you quit the console.\n", Colors.GRAY)
+    else:
+        print_color("  Listening on 127.0.0.1 only. Keep this link private (it carries the session token).\n"
+                    "  Keep this window open while you use ReadOnlyEnum; close it or press Ctrl+C to stop.\n", Colors.GRAY)
     if open_browser:
         try:
             import webbrowser
             webbrowser.open(url)
         except Exception:
             pass
+    if background:
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        app.server = srv
+        return app
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
@@ -30559,9 +30617,13 @@ button{background:var(--accent);color:#fff;border:none;cursor:pointer}button.sec
 .secrow{display:flex;align-items:center;gap:6px;padding:3px 4px;border-bottom:1px solid var(--line)}.secrow button{padding:1px 7px}.secrow span{flex:1}
 #pvbox{background:var(--bg);border:1px solid var(--line);border-radius:8px;min-height:600px;max-height:82vh;overflow:auto}#pvbox iframe{width:100%;height:80vh;border:0;background:#fff}
 .mapcell{font-size:12px}.mapcell .pill{font-size:11px}table.nost th{position:static}
+#start{position:fixed;inset:0;background:rgba(10,20,35,.55);z-index:30;display:none;align-items:flex-start;justify-content:center;overflow:auto;padding:48px 16px}
+#start .card{background:var(--panel);max-width:820px;width:100%;border-radius:10px;padding:20px 24px;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+#start ol{padding-left:22px}#start li{margin:8px 0}#start li b{display:block}#start .cmd{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;color:var(--muted,#667)}
+#start .acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}#topstart{margin-left:auto;cursor:pointer;text-decoration:underline}
 </style></head><body>
-<div id="top"><b>ReadOnlyEnum</b><span class="muted" id="ver"></span><span class="muted" id="proj"></span><span id="status" class="muted"></span><span id="label"></span></div>
-<div id="wrap"><nav id="nav"></nav><main id="main"></main></div><div id="drawer"></div><div id="tour"></div>
+<div id="top"><b>ReadOnlyEnum</b><span class="muted" id="ver"></span><span class="muted" id="proj"></span><span id="status" class="muted"></span><span id="label"></span><a id="topstart" onclick="showStart(true)">Getting started</a></div>
+<div id="wrap"><nav id="nav"></nav><main id="main"></main></div><div id="drawer"></div><div id="tour"></div><div id="start"></div>
 <script>
 const TOKEN="__ROE_TOKEN__";history.replaceState(null,"","/");
 const E=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -30631,7 +30693,8 @@ async function checkDetail(h,code){REOPEN=()=>checkDetail(h,code);const d=await 
  <h3>Evidence</h3>${d.evidence.map(evHTML).join("")}<h3>Requirements this check maps to (all sources)</h3>${mapsHTML(d.maps)}`);}
 async function refreshTop(){const s=await api("/api/summary");document.getElementById("ver").textContent="v"+s.version;document.getElementById("proj").textContent="| "+s.project+" | profile "+s.profile+(s.encrypted?" | database encrypted":"");
  document.getElementById("status").textContent=s.running?"| scan running...":"";const l=document.getElementById("label");l.style.display=s.label?"inline":"none";l.textContent=s.label;return s;}
-async function render(){const m=document.getElementById("main");m.innerHTML="<p class=muted>Loading...</p>";try{m.innerHTML=await R[page]();}catch(e){m.innerHTML=`<p class="sev-HIGH">${E(e.message)}</p>`;}
+function reHL(){if(typeof tw!=="undefined"&&tw&&tw.steps[ti]&&tw.steps[ti].el){const el=document.getElementById(tw.steps[ti].el);if(el)el.classList.add("hl");}}
+async function render(){const m=document.getElementById("main");m.innerHTML="<p class=muted>Loading...</p>";try{m.innerHTML=await R[page]();reHL();}catch(e){m.innerHTML=`<p class="sev-HIGH">${E(e.message)}</p>`;}
  if(page=="dashboard")poll();if(page=="reports"){if(RBSKIP){const b=document.getElementById("pvbox");if(b)b.innerHTML="<p class=muted style='padding:12px'>Changes are kept. Click Refresh preview to see them.</p>";}else preview();RBSKIP=false;}}
 const R={};
 const PANELS=[["kpis","Key numbers"],["results","Pass / Fail across all requirement sources"],["ops","Live operations (pause, skip, drop)"],["feed","Live activity feed"],["charts","Metrics and charts"],
@@ -30691,7 +30754,7 @@ async function poll(){clearTimeout(POLLT);if(page!="dashboard")return;try{const 
  if(fd&&!FEEDHOLD){ev.forEach(e=>{since=Math.max(since,e.seq);fd.insertAdjacentHTML("afterbegin",feedLine(e));});while(fd.children.length>600)fd.lastChild.remove();applyFeed();}
  else ev.forEach(e=>{since=Math.max(since,e.seq);});
  renderOps(await api("/api/jobs"));
- if(ev.some(e=>["finding","host_done","scan_done","saved","import_done","flag"].includes(e.kind))&&!document.querySelector("#customize[open]")){const y=window.scrollY;const fh=fd?fd.innerHTML:"";const m=document.getElementById("main");m.innerHTML=await R.dashboard(true);const f2=document.getElementById("feed");if(f2){f2.innerHTML=fh;applyFeed();}window.scrollTo(0,y);}}catch(e){}
+ if(ev.some(e=>["finding","host_done","scan_done","saved","import_done","flag"].includes(e.kind))&&!document.querySelector("#customize[open]")){const y=window.scrollY;const fh=fd?fd.innerHTML:"";const m=document.getElementById("main");m.innerHTML=await R.dashboard(true);const f2=document.getElementById("feed");if(f2){f2.innerHTML=fh;applyFeed();}window.scrollTo(0,y);reHL();}}catch(e){}
  POLLT=setTimeout(poll,2000);}
 R.assets=async()=>{const a=await api("/api/assets");const ks=[...new Set(a.map(x=>x.kind))],ts=[...new Set(a.map(x=>x.asset_type))];
  const rows=a.filter(x=>(!filt.kind||x.kind==filt.kind)&&(!filt.type||x.asset_type==filt.type)&&(!filt.proto||x.protocols.includes(filt.proto))&&(!filt.q||JSON.stringify(x).toLowerCase().includes(filt.q.toLowerCase())));
@@ -30717,45 +30780,45 @@ async function classify(h){try{await api("/api/classify",{host:h,kind:ck.value,a
 R.findings=async()=>{const f=await api("/api/findings");const srcs=[...new Set(f.map(x=>x.evidence_source))];
  const rows=f.filter(x=>(!filt.sev||x.severity==filt.sev)&&(!filt.status||x.status==filt.status)&&(!filt.src||x.evidence_source==filt.src)&&(!filt.q||JSON.stringify(x).toLowerCase().includes(filt.q.toLowerCase())));
  return `<h2>Findings</h2><p class=muted>Every finding is a failed technical check on one asset, with the evidence behind it. Click a row for the full evidence (lines, values, capture frames, raw result), the requirements it maps to in every source, remediation updates and analyst comments.</p>
- <div class="row"><select onchange="filt.sev=this.value;render()"><option value="">All severities</option>${["CRITICAL","HIGH","MEDIUM","LOW","NONE"].map(s=>`<option ${s==filt.sev?"selected":""}>${s}</option>`).join("")}</select>
+ <div class="row" id="findfilters"><select onchange="filt.sev=this.value;render()"><option value="">All severities</option>${["CRITICAL","HIGH","MEDIUM","LOW","NONE"].map(s=>`<option ${s==filt.sev?"selected":""}>${s}</option>`).join("")}</select>
  <select onchange="filt.status=this.value;render()"><option value="">All statuses</option>${["open","in_progress","remediated","verified","risk_accepted","false_positive"].map(s=>`<option ${s==filt.status?"selected":""}>${s}</option>`).join("")}</select>
  <select onchange="filt.src=this.value;render()"><option value="">All evidence sources</option>${srcs.map(s=>`<option ${s==filt.src?"selected":""}>${E(s)}</option>`).join("")}</select>
  <input placeholder="Search" value="${E(filt.q||"")}" onchange="filt.q=this.value;render()"><span class=muted>${rows.length} of ${f.length}</span></div>
- <table><tr><th>Severity</th><th>Asset</th><th>Finding</th><th>Evidence</th><th>Source</th><th>Status</th></tr>${rows.map(x=>`<tr class="click" onclick='finding(${E(JSON.stringify(x.key))})'><td>${sev(x.severity)}</td><td>${E(x.host)}${x.port?":"+x.port:""}</td>
+ <table id="findtable"><tr><th>Severity</th><th>Asset</th><th>Finding</th><th>Evidence</th><th>Source</th><th>Status</th></tr>${rows.map(x=>`<tr class="click" onclick='finding(${E(JSON.stringify(x.key))})'><td>${sev(x.severity)}</td><td>${E(x.host)}${x.port?":"+x.port:""}</td>
  <td><b>${E(x.title)}</b>${x.code=="benchmark_rule_failed"?`<div class=muted>${E(x.check)}</div>`:""}</td><td><code style="white-space:pre-wrap">${E(x.evidence_summary||x.evidence)}</code></td><td>${E(x.evidence_source)}</td>
  <td>${E(x.remediation.status||x.status)}<div class=muted>${E(x.remediation.owner||"")} ${E(x.remediation.due||"")}</div></td></tr>`).join("")}</table>`;};
-R.maps=async()=>{const k=filt.viz||"network";const v=await api("/api/viz?kind="+k);return `<h2>Maps</h2><div class="tabs">${[["network","Network map"],["mindmap","Asset and protocol mind map"],["killchain","SANS ICS Cyber Kill Chain"],["trees","Attack tree per asset"]].map(([a,t])=>`<button class="${a==k?"on":""}" onclick='go("maps",{viz:"${a}"})'>${t}</button>`).join("")}</div><div class="panel" style="margin-top:10px">${v.html}</div>`;};
-R.traffic=async()=>{const t=await api("/api/traffic");return `<h2>Traffic</h2><h3>Flags (writes, commands, program changes, credentials, safety)</h3><table><tr><th>Level</th><th>Category</th><th>From</th><th>To</th><th>Protocol</th><th>Detail</th><th>Count</th></tr>
+R.maps=async()=>{const k=filt.viz||"network";const v=await api("/api/viz?kind="+k);return `<h2>Maps</h2><div class="tabs" id="maptabs">${[["network","Network map"],["mindmap","Asset and protocol mind map"],["killchain","SANS ICS Cyber Kill Chain"],["trees","Attack tree per asset"]].map(([a,t])=>`<button class="${a==k?"on":""}" onclick='go("maps",{viz:"${a}"})'>${t}</button>`).join("")}</div><div class="panel" id="mapview" style="margin-top:10px">${v.html}</div>`;};
+R.traffic=async()=>{const t=await api("/api/traffic");return `<h2>Traffic</h2><h3>Flags (writes, commands, program changes, credentials, safety)</h3><table id="flagtable"><tr><th>Level</th><th>Category</th><th>From</th><th>To</th><th>Protocol</th><th>Detail</th><th>Count</th></tr>
  ${t.flags.map(g=>`<tr><td>${E(g.level)}</td><td>${E(g.category)}</td><td>${E(g.src)}</td><td>${E(g.dst)}</td><td>${E(g.protocol)}</td><td>${E(g.detail)}</td><td>${g.count||1}</td></tr>`).join("")||"<tr><td colspan=7 class=muted>Import a PCAP to see flags.</td></tr>"}</table>
  <h3>Conversations</h3><table><tr><th>From</th><th>To</th><th>Protocol</th><th>Packets</th><th>Bytes</th><th>Ports</th></tr>${t.edges.map(e=>`<tr><td>${E(e.src)}</td><td>${E(e.dst)}</td><td>${E(e.protocol)}</td><td>${e.packets}</td><td>${e.bytes}</td><td>${E(e.ports.join(", "))}</td></tr>`).join("")}</table>
  <h3>Files seen</h3><table><tr><th>Name</th><th>Protocol</th><th>From</th><th>To</th><th>Size</th><th>SHA-256</th></tr>${t.files.map(x=>`<tr><td>${E(x.name)}</td><td>${E(x.protocol)}</td><td>${E(x.src)}</td><td>${E(x.dst)}</td><td>${E(x.size||"")}</td><td>${E(x.sha256||"")}</td></tr>`).join("")}</table>`;};
 R.coverage=async()=>{const fw=filt.fw||"ISA/IEC 62443-3-3";const TABS=["ISA/IEC 62443-3-3","ISA/IEC 62443-4-2","Top 20 Secure PLC Coding Practices","Laws, regulations and standards","DISA STIG and benchmarks"];
- const tabs=`<div class="tabs">${TABS.map(f=>`<button class="${f==fw?"on":""}" onclick='go("coverage",{fw:"${f}"})'>${f}</button>`).join("")}</div>`;
+ const tabs=`<div class="tabs" id="reqtabs">${TABS.map(f=>`<button class="${f==fw?"on":""}" onclick='go("coverage",{fw:"${f}"})'>${f}</button>`).join("")}</div>`;
  const intro=`<p class=muted>Pass, Fail or Not tested per asset from the technical checks behind each requirement (scans, configuration reads, imported configuration files, logs and captures). Click a row for the result on each asset with its evidence, the equivalent requirements in every other source, and your comments.</p>`;
  const stsel=(opts)=>`<select onchange="filt.st=this.value;render()"><option value="">All results</option>${opts.map(s=>`<option ${s==filt.st?"selected":""}>${s}</option>`).join("")}</select>`;
  const q=`<input placeholder="Search" value="${E(filt.q||"")}" onchange="filt.q=this.value;render()">`;const mq=r=>!filt.q||JSON.stringify([r.id,r.name,r.hosts]).toLowerCase().includes(filt.q.toLowerCase());
  if(fw=="DISA STIG and benchmarks"){const d=await api("/api/stigreq");const rows=d.filter(r=>(!filt.st||r.status.startsWith(filt.st))&&mq(r));
   return `<h2>Requirements</h2>${tabs}${intro}<div class=row>${stsel(["Fail","Pass","Manual","Not evaluated"])}${q}<span class=muted>${rows.length} of ${d.length} rules</span></div>
-  <table><tr><th>STIG or benchmark</th><th>Rule</th><th>Title</th><th>Result</th><th>Assets</th><th>NIST SP 800-53</th></tr>${rows.map(r=>`<tr class="click" onclick='reqDetail("STIG",${E(JSON.stringify(r.id))},${E(JSON.stringify(r.source))})'><td>${E(r.source)}</td><td>${E(r.id)}</td><td>${E(r.name)}</td><td>${res(r.status)}</td><td>${Object.entries(r.assets).map(([h,x])=>`${E(h)}: ${res(x)}`).join("<br>")}</td><td>${E((r.controls||[]).join(", "))}</td></tr>`).join("")}</table>`;}
+  <table id="reqtable"><tr><th>STIG or benchmark</th><th>Rule</th><th>Title</th><th>Result</th><th>Assets</th><th>NIST SP 800-53</th></tr>${rows.map(r=>`<tr class="click" onclick='reqDetail("STIG",${E(JSON.stringify(r.id))},${E(JSON.stringify(r.source))})'><td>${E(r.source)}</td><td>${E(r.id)}</td><td>${E(r.name)}</td><td>${res(r.status)}</td><td>${Object.entries(r.assets).map(([h,x])=>`${E(h)}: ${res(x)}`).join("<br>")}</td><td>${E((r.controls||[]).join(", "))}</td></tr>`).join("")}</table>`;}
  if(fw=="Laws, regulations and standards"){const d=await api("/api/frameworks");let src=filt.src||"";if(filt.srcname){const m=Object.entries(d.summary).find(([k,v])=>v.source==filt.srcname);if(m)src=m[0];}const cl=filt.cl||"";
   const rows=d.rows.filter(r=>(!src||r.source_key==src)&&(!cl||r.class==cl)&&(!filt.st||r.status.startsWith(filt.st))&&mq(r));
   return `<h2>Requirements</h2>${tabs}${intro}<div class=row>
   <select onchange="filt.src=this.value;delete filt.srcname;render()"><option value="">All sources</option>${Object.entries(d.summary).map(([k,v])=>`<option value="${E(k)}" ${k==src?"selected":""}>${E(v.source)}</option>`).join("")}</select>
   <select onchange="filt.cl=this.value;render()"><option value="">All classes</option>${["Technical","Partial","Procedural"].map(s=>`<option ${s==cl?"selected":""}>${s}</option>`).join("")}</select>${stsel(["Fail","Pass","Not tested","Not evaluated"])}${q}</div>
   <p class=muted>Technical: Pass or Fail from technical data. Partial: Pass or Fail covers only the technical part; the rest needs documents, interviews or observation. Procedural: not evaluated. Clause IDs and official names only; ReadOnlyEnum's evidence mapping, not an official interpretation. NIST SP 800-53 and SP 800-82 controls also take the DISA STIG rules mapped to them through DISA CCIs.</p>
-  <table><tr><th>Source</th><th>Clauses</th><th>Technical</th><th>Partial</th><th>Procedural</th><th>Fail</th><th>Pass</th><th>Not tested</th></tr>${Object.entries(d.summary).filter(([k])=>!src||k==src).map(([k,v])=>`<tr class="click" onclick='filt.src=${E(JSON.stringify(k))};render()'><td>${E(v.source)}</td><td>${v.clauses}</td><td>${v.Technical}</td><td>${v.Partial}</td><td>${v.Procedural}</td><td class="${v.Fail?"sev-HIGH":""}">${v.Fail}</td><td class="${v.Pass?"r-Pass":""}">${v.Pass}</td><td>${v["Not tested"]}</td></tr>`).join("")}</table>
+  <table id="reqtable"><tr><th>Source</th><th>Clauses</th><th>Technical</th><th>Partial</th><th>Procedural</th><th>Fail</th><th>Pass</th><th>Not tested</th></tr>${Object.entries(d.summary).filter(([k])=>!src||k==src).map(([k,v])=>`<tr class="click" onclick='filt.src=${E(JSON.stringify(k))};render()'><td>${E(v.source)}</td><td>${v.clauses}</td><td>${v.Technical}</td><td>${v.Partial}</td><td>${v.Procedural}</td><td class="${v.Fail?"sev-HIGH":""}">${v.Fail}</td><td class="${v.Pass?"r-Pass":""}">${v.Pass}</td><td>${v["Not tested"]}</td></tr>`).join("")}</table>
   <table><tr><th>Source</th><th>Clause</th><th>Official name</th><th>Class</th><th>Result</th><th>Failed on</th><th>Passed on</th></tr>${rows.map(r=>`<tr class="click" onclick='reqDetail(${E(JSON.stringify(r.source_key))},${E(JSON.stringify(r.id))})'><td>${E(r.source)}</td><td>${E(r.id)}</td><td>${E(r.name)}</td><td>${E(r.class)}</td><td>${res(r.status)}</td><td>${E(r.hosts.join(", "))}</td><td class=muted>${E(r.pass_hosts.join(", "))}</td></tr>`).join("")}</table>`;}
  const c=await api("/api/coverage");const rows=c.filter(r=>r.framework==fw&&(!filt.st||r.status.startsWith(filt.st))&&mq(r));
  return `<h2>Requirements</h2>${tabs}${intro}<div class=row>${stsel(["Fail","Pass","Not tested"])}${q}<span class=muted>${rows.length} requirements</span></div>
- <table><tr><th>Requirement</th><th>Name</th><th>Result</th><th>Failed on</th><th>Passed on</th><th>Checks</th></tr>${rows.map(r=>`<tr class="click" onclick='reqDetail(${E(JSON.stringify(r.source_key))},${E(JSON.stringify(r.id))})'><td>${E(r.id)}</td><td>${E(r.name)}</td><td>${res(r.status)}</td><td>${E(r.hosts.join(", "))}</td><td class=muted>${E(r.pass_hosts.join(", "))}</td><td class=muted>${r.codes.length}</td></tr>`).join("")}</table>`;};
+ <table id="reqtable"><tr><th>Requirement</th><th>Name</th><th>Result</th><th>Failed on</th><th>Passed on</th><th>Checks</th></tr>${rows.map(r=>`<tr class="click" onclick='reqDetail(${E(JSON.stringify(r.source_key))},${E(JSON.stringify(r.id))})'><td>${E(r.id)}</td><td>${E(r.name)}</td><td>${res(r.status)}</td><td>${E(r.hosts.join(", "))}</td><td class=muted>${E(r.pass_hosts.join(", "))}</td><td class=muted>${r.codes.length}</td></tr>`).join("")}</table>`;};
 R.crossmap=async()=>{const d=await api("/api/crossmap");const srcs=[...new Set(d.flatMap(r=>Object.keys(r.maps)))];const show=filt.cols||["ISA/IEC 62443-3-3","ISA/IEC 62443-4-2","Top 20 Secure PLC Coding Practices","NIST SP 800-53r5","NIST SP 800-53 Rev. 5 (via DISA CCI)","DISA STIG / benchmark rules evaluated"];
  const ord={Fail:0,Pass:1};const sv={CRITICAL:0,HIGH:1,MEDIUM:2,LOW:3,NONE:4};
  const rows=d.filter(r=>(!filt.res||r.result==filt.res)&&(!filt.q||JSON.stringify(r).toLowerCase().includes(filt.q.toLowerCase()))).sort((a,b)=>(ord[a.result]??2)-(ord[b.result]??2)||sv[a.severity]-sv[b.severity]);
  return `<h2>Combined requirements cross-mapping</h2><p class=muted>Each technical check, its Pass / Fail per asset, and every requirement it maps to in every source. Requirements that share a check are equivalent for technical evidence; NIST SP 800-53 controls are linked to DISA STIG rules through DISA CCIs. Click a check for the evidence on each asset; click an asset to open that asset's check.</p>
- <div class=row><select onchange="filt.res=this.value;render()"><option value="">All results</option>${["Fail","Pass","Not tested"].map(s=>`<option ${s==filt.res?"selected":""}>${s}</option>`).join("")}</select><input placeholder="Search checks, requirement IDs, assets" size="34" value="${E(filt.q||"")}" onchange="filt.q=this.value;render()">
- <details><summary>Columns (${show.length} of ${srcs.length} sources)</summary><div class=panel style="columns:3">${srcs.map(k=>`<label style="display:block"><input type="checkbox" class="cmcol" value="${E(k)}" ${show.includes(k)?"checked":""}> ${E(k)}</label>`).join("")}<button onclick="filt.cols=[...document.querySelectorAll('.cmcol:checked')].map(c=>c.value);render()">Apply</button></div></details>
+ <div class=row id="xmfilters"><select onchange="filt.res=this.value;render()"><option value="">All results</option>${["Fail","Pass","Not tested"].map(s=>`<option ${s==filt.res?"selected":""}>${s}</option>`).join("")}</select><input placeholder="Search checks, requirement IDs, assets" size="34" value="${E(filt.q||"")}" onchange="filt.q=this.value;render()">
+ <details id="xmcols"><summary>Columns (${show.length} of ${srcs.length} sources)</summary><div class=panel style="columns:3">${srcs.map(k=>`<label style="display:block"><input type="checkbox" class="cmcol" value="${E(k)}" ${show.includes(k)?"checked":""}> ${E(k)}</label>`).join("")}<button onclick="filt.cols=[...document.querySelectorAll('.cmcol:checked')].map(c=>c.value);render()">Apply</button></div></details>
  <span class=muted>${rows.length} of ${d.length} checks</span></div>
- <div style="overflow:auto"><table class="nost"><tr><th>Technical check</th><th>Result</th><th>Failed on</th><th>Passed on</th>${show.map(k=>`<th>${E(k)}</th>`).join("")}<th>Other sources</th></tr>${rows.map(r=>`<tr><td><b>${E(r.title)}</b><div class=muted>${sev(r.severity)} ${E(r.sources.join(", "))}</div></td><td>${res(r.result)}</td>
+ <div style="overflow:auto"><table class="nost" id="xmtable"><tr><th>Technical check</th><th>Result</th><th>Failed on</th><th>Passed on</th>${show.map(k=>`<th>${E(k)}</th>`).join("")}<th>Other sources</th></tr>${rows.map(r=>`<tr><td><b>${E(r.title)}</b><div class=muted>${sev(r.severity)} ${E(r.sources.join(", "))}</div></td><td>${res(r.result)}</td>
  <td>${r.fail_hosts.map(h=>`<a style="cursor:pointer" onclick='checkDetail(${E(JSON.stringify(h))},${E(JSON.stringify(r.code))})'>${E(h)}</a>`).join("<br>")}</td><td>${r.pass_hosts.map(h=>`<a class=muted style="cursor:pointer" onclick='checkDetail(${E(JSON.stringify(h))},${E(JSON.stringify(r.code))})'>${E(h)}</a>`).join("<br>")}</td>
  ${show.map(k=>`<td class=mapcell>${(r.maps[k]||[]).map(x=>`<span class=pill>${E(x)}</span>`).join(" ")}</td>`).join("")}<td class=mapcell>${Object.entries(r.maps).filter(([k])=>!show.includes(k)).map(([k,v])=>`<div><b>${E(k)}:</b> ${E(v.join(", "))}</div>`).join("")}</td></tr>`).join("")}</table></div>`;};
 R.benchmarks=async()=>{const all=await api("/api/benchmarks");const hosts=[...new Set(all.map(x=>x.host))];const bms=[...new Set(all.map(x=>x.benchmark))];const res=[...new Set(all.map(x=>x.result))];
@@ -30765,9 +30828,9 @@ R.benchmarks=async()=>{const all=await api("/api/benchmarks");const hosts=[...ne
  <select onchange="filt.bb=this.value;render()"><option value="">All benchmarks</option>${bms.map(h=>`<option ${h==filt.bb?"selected":""}>${E(h)}</option>`).join("")}</select>
  <select onchange="filt.br=this.value;render()"><option value="">All results</option>${res.map(h=>`<option ${h==filt.br?"selected":""}>${E(h)}</option>`).join("")}</select>
  <span class=muted>${Object.entries(cnt).map(([k,v])=>`${E(k)}: ${v}`).join(" | ")}</span></div>
- <table><tr><th>Benchmark</th><th>Rule</th><th>Title</th><th>Severity</th><th>Result</th><th>Asset</th><th>Evidence</th></tr>${b.map(x=>`<tr><td>${E(x.benchmark)} ${E(x.benchmark_version||"")}</td><td>${E(x.stig_id||x.rule_id)}</td><td>${E(x.title)}</td><td>${sev(x.severity)}</td><td class="${x.result=="fail"||x.result=="evidence: gap"?"sev-HIGH":x.result=="pass"?"":"muted"}">${E(x.result)}</td><td>${E(x.host)}</td><td><code style="white-space:pre-wrap">${E((x.references||[]).join("; "))}</code>${x.evidence&&Object.keys(x.evidence).length?`<details><summary>Evidence</summary>${evHTML(x.evidence)}</details>`:""}</td></tr>`).join("")}</table>`;};
-R.blind=async()=>{const b=await api("/api/blindspots");return `<h2>Blind spots</h2><table><tr><th>Asset</th><th>Gap</th><th>Detail</th></tr>${b.map(x=>`<tr><td>${E(x[0])}</td><td>${E(x[1])}</td><td>${E(x[2])}</td></tr>`).join("")||"<tr><td class=muted>None.</td></tr>"}</table>`;};
-R.drift=async()=>{const r=await api("/api/runs");return `<h2>Drift and saved runs</h2><div class="row"><select id="db">${r.map(x=>`<option value="${x.id}">#${x.id} ${E(x.finished)} ${x.is_baseline?"(baseline)":""}</option>`).join("")}</select> compared with
+ <table id="bmtable"><tr><th>Benchmark</th><th>Rule</th><th>Title</th><th>Severity</th><th>Result</th><th>Asset</th><th>Evidence</th></tr>${b.map(x=>`<tr><td>${E(x.benchmark)} ${E(x.benchmark_version||"")}</td><td>${E(x.stig_id||x.rule_id)}</td><td>${E(x.title)}</td><td>${sev(x.severity)}</td><td class="${x.result=="fail"||x.result=="evidence: gap"?"sev-HIGH":x.result=="pass"?"":"muted"}">${E(x.result)}</td><td>${E(x.host)}</td><td><code style="white-space:pre-wrap">${E((x.references||[]).join("; "))}</code>${x.evidence&&Object.keys(x.evidence).length?`<details><summary>Evidence</summary>${evHTML(x.evidence)}</details>`:""}</td></tr>`).join("")}</table>`;};
+R.blind=async()=>{const b=await api("/api/blindspots");return `<h2>Blind spots</h2><table id="blindtable"><tr><th>Asset</th><th>Gap</th><th>Detail</th></tr>${b.map(x=>`<tr><td>${E(x[0])}</td><td>${E(x[1])}</td><td>${E(x[2])}</td></tr>`).join("")||"<tr><td class=muted>None.</td></tr>"}</table>`;};
+R.drift=async()=>{const r=await api("/api/runs");return `<h2>Drift and saved runs</h2><div class="row" id="driftctl"><select id="db">${r.map(x=>`<option value="${x.id}">#${x.id} ${E(x.finished)} ${x.is_baseline?"(baseline)":""}</option>`).join("")}</select> compared with
  <select id="dc"><option value="">current results</option>${r.map(x=>`<option value="${x.id}">#${x.id} ${E(x.finished)}</option>`).join("")}</select><button onclick="drift()">Compare</button><button class="sec" onclick="api('/api/baseline',{run:+db.value}).then(render)">Set as baseline</button>
  <button class="sec" onclick="api('/api/load_run',{run:+db.value}).then(()=>go('dashboard'))">Load run</button><button class="sec" onclick="api('/api/save',{}).then(render)">Save current results</button></div><div id="dr"></div>
  <table><tr><th>Run</th><th>Finished</th><th>Profile</th><th>Targets</th><th>Baseline</th></tr>${r.map(x=>`<tr><td>${x.id}</td><td>${E(x.finished)}</td><td>${E(x.profile)}</td><td>${E(x.targets)}</td><td>${x.is_baseline?"yes":""}</td></tr>`).join("")}</table>`;};
@@ -30816,12 +30879,12 @@ R.reports=async()=>{const s=await api("/api/settings");RBMETA=await api("/api/re
  <details><summary>Laws, regulations and standards to include (${RB.requirement_sources.length||"all"})</summary><div style="columns:2">${RBMETA.sources.map(([k,n])=>`<label style="display:block"><input type="checkbox" class="rbsrc" value="${E(k)}" ${RB.requirement_sources.includes(k)?"checked":""} onchange="RB.requirement_sources=[...document.querySelectorAll('.rbsrc:checked')].map(c=>c.value)"> ${E(n)}</label>`).join("")}</div><p class=muted>None ticked = all.</p></details>
  <details><summary>CSV files and Excel sheets (${RB.tables.length})</summary>${Object.entries(RBMETA.tables).map(([k,n])=>`<label style="display:block"><input type="checkbox" class="rbtab" value="${k}" ${RB.tables.includes(k)?"checked":""} onchange="RB.tables=[...document.querySelectorAll('.rbtab:checked')].map(c=>c.value)"> ${E(n)}</label>`).join("")}</details>
  <details><summary>JSON content (${RB.json_parts.length})</summary><div style="columns:2">${RBMETA.json_parts.map(k=>`<label style="display:block"><input type="checkbox" class="rbjs" value="${k}" ${RB.json_parts.includes(k)?"checked":""} onchange="RB.json_parts=[...document.querySelectorAll('.rbjs:checked')].map(c=>c.value)"> ${E(k)}</label>`).join("")}</div></details></div>
- <div class="panel"><h3 style="margin-top:0">Remediation updates and comments</h3><p class=muted>Updates and comments are saved in the project and appear in the Findings, Remediation and Analyst comments parts of every report.</p>
- <div style="max-height:360px;overflow:auto"><table><tr><th>Finding</th><th>Status</th><th>Owner</th><th>Due</th><th>Note</th><th></th></tr>${fnd.map((f,i)=>`<tr><td>${sev(f.severity)} <a style="cursor:pointer" onclick='finding(${E(JSON.stringify(f.key))})'>${E(f.title)}</a><div class=muted>${E(f.host)}</div></td>
-  <td><select id="qs${i}">${["open","in_progress","remediated","risk_accepted","false_positive"].map(x=>`<option ${x==(f.remediation.status||f.status)?"selected":""}>${x}</option>`).join("")}</select></td><td><input id="qo${i}" size="8" value="${E(f.remediation.owner||"")}"></td>
-  <td><input id="qd${i}" size="9" value="${E(f.remediation.due||"")}"></td><td><input id="qn${i}" size="14" value="${E(f.remediation.notes||"")}"></td><td><button class="sec" onclick='qsave(${i},${E(JSON.stringify(f.key))})'>Save</button></td></tr>`).join("")||"<tr><td class=muted>No findings.</td></tr>"}</table></div></div>
  </div><div><div class="panel"><div class="row"><h3 style="margin:0">Preview</h3>${["pdf","docx","xlsx","html","md","csv","json","txt"].map(f=>`<button class="${f==PVF?"":"sec"}" onclick="PVF='${f}';preview()">${{pdf:"PDF",docx:"Word",xlsx:"Excel",html:"HTML",md:"Markdown",csv:"CSV",json:"JSON",txt:"Text"}[f]}</button>`).join("")}
- <button onclick="preview()">Refresh preview</button><span class=muted id="pvinfo"></span></div><div id="pvbox"><p class=muted style="padding:12px">Loading preview...</p></div></div></div></div>`;};
+ <button onclick="preview()">Refresh preview</button><span class=muted id="pvinfo"></span></div><div id="pvbox"><p class=muted style="padding:12px">Loading preview...</p></div></div></div></div>
+ <div class="panel" id="rbrem" style="margin-top:14px"><h3 style="margin-top:0">Remediation updates and comments</h3><p class=muted>Updates and comments are saved in the project and appear in the Findings, Remediation and Analyst comments parts of every report. Click a finding to open its full evidence.</p>
+ <div style="max-height:520px;overflow:auto"><table class="nost"><tr><th style="min-width:300px">Finding</th><th>Status</th><th>Owner</th><th>Due</th><th>Remediation note</th><th>Comment</th><th></th></tr>${fnd.map((f,i)=>`<tr><td>${sev(f.severity)} <a style="cursor:pointer" onclick='finding(${E(JSON.stringify(f.key))})'>${E(f.title)}</a><div class=muted>${E(f.host)}</div></td>
+  <td><select id="qs${i}">${["open","in_progress","remediated","risk_accepted","false_positive"].map(x=>`<option ${x==(f.remediation.status||f.status)?"selected":""}>${x}</option>`).join("")}</select></td><td><input id="qo${i}" size="10" value="${E(f.remediation.owner||"")}"></td>
+  <td><input id="qd${i}" size="10" placeholder="YYYY-MM-DD" value="${E(f.remediation.due||"")}"></td><td><input id="qn${i}" size="22" value="${E(f.remediation.notes||"")}"></td><td><input id="qc${i}" size="22" placeholder="Add a comment"></td><td><button class="sec" onclick='qsave(${i},${E(JSON.stringify(f.key))})'>Save</button></td></tr>`).join("")||"<tr><td class=muted>No findings.</td></tr>"}</table></div></div>`;};
 function rbSet(id,v){RB[id]=v;}
 function rbSec(k,on){const all=[...RB.sections,...Object.keys(RBMETA.sections).filter(x=>!RB.sections.includes(x))];const inc=new Set(RB.sections);if(on)inc.add(k);else inc.delete(k);RB.sections=all.filter(x=>inc.has(x));}
 function rbMove(k,d){const all=[...RB.sections,...Object.keys(RBMETA.sections).filter(x=>!RB.sections.includes(x))];const i=all.indexOf(k),j=i+d;if(j<0||j>=all.length)return;[all[i],all[j]]=[all[j],all[i]];RB.sections=all.filter(x=>RB.sections.includes(x));
@@ -30829,7 +30892,7 @@ function rbMove(k,d){const all=[...RB.sections,...Object.keys(RBMETA.sections).f
 function rbNote(k){const el=document.getElementById("note-"+k);el.style.display=el.style.display=="none"?"block":"none";}
 function rbLoad(n){if(n&&RBMETA.profiles[n]){RB=JSON.parse(JSON.stringify(RBMETA.profiles[n]));RBSKIP=true;render();}}
 async function rbSave(){try{await api("/api/report_profile",{name:rbname.value||"default",report:RB});alert("Saved");RBSKIP=true;render();}catch(e){alert(e.message);}}
-async function qsave(i,k){try{await api("/api/remediation",{key:k,status:document.getElementById("qs"+i).value,owner:document.getElementById("qo"+i).value,due:document.getElementById("qd"+i).value,notes:document.getElementById("qn"+i).value});document.getElementById("pvinfo").textContent="Saved remediation update";}catch(e){alert(e.message);}}
+async function qsave(i,k){try{await api("/api/remediation",{key:k,status:document.getElementById("qs"+i).value,owner:document.getElementById("qo"+i).value,due:document.getElementById("qd"+i).value,notes:document.getElementById("qn"+i).value});const c=document.getElementById("qc"+i);let m="Saved remediation update";if(c.value.trim()){await api("/api/comment",{target_type:"finding",target_id:k,text:c.value});c.value="";m+=" and comment";}document.getElementById("pvinfo").textContent=m;}catch(e){alert(e.message);}}
 async function preview(){const box=document.getElementById("pvbox"),info=document.getElementById("pvinfo");if(!box)return;box.innerHTML="<p class=muted style='padding:12px'>Building the preview...</p>";
  document.querySelectorAll(".rb .row button").forEach(b=>{});try{const r=await api("/api/report_preview",{format:PVF,report:RB,label:document.getElementById("rl")?.value||"",purpose:document.getElementById("rpur")?.value||""});
  info.textContent=r.pages?`${r.pages} pages`:r.bytes?`${Math.round(r.bytes/1024)} KB`:"";const tab="<script>function pvTab(b,i){document.querySelectorAll('.pv-sheet').forEach(s=>s.style.display=s.dataset.i==i?'block':'none');document.querySelectorAll('.pv-tabs button').forEach(x=>x.classList.toggle('on',x===b))}<\/script>";
@@ -30850,14 +30913,23 @@ R.settings=async()=>{const s=await api("/api/settings"),sm=await api("/api/summa
  <button onclick="api('/api/integrations',{webhook:{url:wu.value,secret:ws.value},syslog:{host:sh.value,port:+sp.value,transport:stp.value}}).then(render)">Save</button></div>
  <p class=muted>Local REST API: send the header X-ROE-Token with the session token to http://127.0.0.1:&lt;port&gt;/api/v1/... (for example /api/v1/findings, /api/v1/assets, /api/v1/export?format=csv&amp;table=findings).</p>${s.integration_errors.map(e=>`<div class=sev-MEDIUM>${E(e)}</div>`).join("")}</div></div>`;};
 async function kp(){const r=await api("/api/keypair",{name:kn.value||"me"});document.getElementById("kout").innerHTML=`<p>${E(r.note)}</p><div class="key">${E(JSON.stringify(r.private_key))}</div>`;}
-R.help=async()=>{const g=await api("/api/guide");return `<h2>Help</h2><div class="panel"><h3>Show me how</h3>${g.walkthroughs.map((w,i)=>`<button class="sec" style="margin:3px" onclick="tour(${i})">${E(w.title)}</button>`).join("")}</div>
- <div class="panel" style="margin-top:12px">${g.guide.map(s=>`<h3>${E(s[0])}</h3>${s[1].map(p=>`<p>${E(p)}</p>`).join("")}`).join("")}</div>`;};
+R.help=async()=>{const g=await api("/api/guide");return `<h2>Help</h2><div class="panel" id="showme"><h3>Show me how</h3><button style="margin:3px" onclick="showStart(true)">Getting started window</button>${g.walkthroughs.map((w,i)=>`<button class="sec" style="margin:3px" onclick="tour(${i})">${E(w.title)}</button>`).join("")}</div>
+ <div class="panel" id="guidetext" style="margin-top:12px">${g.guide.map(s=>`<h3>${E(s[0])}</h3>${s[1].map(p=>`<p>${E(p)}</p>`).join("")}`).join("")}</div>`;};
 let TOURS=null,ti=0,tw=null;async function tour(i){TOURS=TOURS||(await api("/api/guide")).walkthroughs;tw=TOURS[i];ti=0;step();}
 async function step(){document.querySelectorAll(".hl").forEach(e=>e.classList.remove("hl"));const t=document.getElementById("tour");if(!tw||ti>=tw.steps.length){t.style.display="none";return;}
  const s=tw.steps[ti];if(s.page&&s.page!=page){page=s.page;nav();await render();}const el=s.el?document.getElementById(s.el):null;if(el){el.classList.add("hl");el.scrollIntoView({block:"center"});}
  const r=el?el.getBoundingClientRect():{left:240,bottom:120};t.style.left=Math.min(r.left,innerWidth-360)+"px";t.style.top=Math.min(r.bottom+10,innerHeight-200)+"px";
  t.innerHTML=`<b>${E(tw.title)} (${ti+1}/${tw.steps.length})</b><p>${E(s.text)}</p><button onclick="ti--;step()" ${ti==0?"disabled":""}>Back</button> <button onclick="ti++;step()">${ti==tw.steps.length-1?"Done":"Next"}</button> <button onclick="tw=null;step()">Close</button>`;t.style.display="block";}
-(async()=>{SET=await api("/api/settings").catch(()=>({}));nav();render();})();
+async function showStart(force){let hide=false;try{hide=localStorage.getItem("roe-start-hide")==="1";}catch(e){}if(hide&&!force)return;
+ const g=await api("/api/guide");const box=document.getElementById("start");
+ box.innerHTML=`<div class="card" role="dialog" aria-label="Getting started"><h2 style="margin-top:0">Getting started</h2><p class=muted>ReadOnlyEnum only reads: it never writes, edits or changes a device. Follow these steps for a first result; each step opens the page where you do it.</p>
+ <ol>${g.start.map((x,i)=>`<li><b>${E(x.title)}</b>${E(x.text)} <button class="sec" onclick="closeStart();go('${x.page}')">Open ${E(PAGES.find(p=>p[0]==x.page)[1])}</button><div class="cmd">Console: ${E(x.console)}</div></li>`).join("")}</ol>
+ <p class=muted>${E(g.start_more)}</p>
+ <div class="acts"><button onclick="closeStart();tour(0)">Show me how (guided tour)</button><button class="sec" onclick="closeStart();go('help')">Open Help</button>
+ <label style="margin-left:auto"><input type="checkbox" id="starthide" ${hide?"":"checked"} onchange="try{localStorage.setItem('roe-start-hide',this.checked?'0':'1')}catch(e){}"> Show at startup</label><button class="sec" onclick="closeStart()">Close</button></div></div>`;
+ box.style.display="flex";}
+function closeStart(){document.getElementById("start").style.display="none";}
+(async()=>{SET=await api("/api/settings").catch(()=>({}));nav();await render();showStart(false);})();
 </script></body></html>"""
 
 
@@ -30865,13 +30937,61 @@ async function step(){document.querySelectorAll(".hl").forEach(e=>e.classList.re
 # SECTION 21: USER GUIDE AND "SHOW ME HOW" WALKTHROUGHS (web and console)
 # ===============================================================================
 
+GETTING_STARTED = [
+    {"title": "Safety first", "page": "scan", "el": "scanform",
+     "text": "Get written authorization and agree a window with operations. ReadOnlyEnum only reads, but even read requests can affect fragile devices: start with passive sources, then one host, the Safe profile and modest threads (2-5).",
+     "console": "set profile safe  /  set threads 2  /  set timeout 10"},
+    {"title": "Start the tool", "page": "dashboard", "el": "kpis",
+     "text": "Double-click the launcher for your computer, kept in the same folder as ReadOnlyEnumv4.py: ReadOnlyEnum_Windows.bat (Windows), ReadOnlyEnum_macOS.command (macOS) or ReadOnlyEnum_Linux.sh (Linux). Or run python ReadOnlyEnumv4.py. The web interface opens in your browser; keep the launcher window open while you work. Your work is saved automatically in the project database (ReadOnlyEnum_Results/<project>.db, or the file you name with --db).",
+     "console": "python ReadOnlyEnumv4.py --console (console instead)  /  --web --console (both side by side)"},
+    {"title": "Bring in what you already have (no traffic sent)", "page": "import", "el": "importform",
+     "text": "Import captures (PCAP/PCAPNG), device and server configuration exports, engineering files, logs, nmap XML or an expected-state inventory. A ZIP or a folder works too.",
+     "console": "import <file or folder>"},
+    {"title": "Scan one host safely", "page": "scan", "el": "scanform",
+     "text": "Enter one target, choose the ICS/OT discovery preset, keep the Safe profile, type I AM AUTHORIZED and Start scan. Watch it live on the Dashboard, where you can pause, skip a host or drop a module.",
+     "console": "target <host>  ->  use ICS/OT Protocols  ->  scan"},
+    {"title": "Review results and evidence", "page": "findings", "el": "findtable",
+     "text": "Findings lists each failed check with its evidence; click one for the configuration lines, values, capture frames and raw result. Requirements shows Pass, Fail or Not tested for every requirement per asset, and Cross-map lines up each check with every requirement it supports.",
+     "console": "findings  /  evidence <key>  /  coverage  /  crossmap"},
+    {"title": "Record your decisions", "page": "findings", "el": "findtable",
+     "text": "In a finding's drawer (or the Reports page) set its status, owner, due date and note, and add comments. Everything is kept in the remediation history and appears in reports.",
+     "console": "remediate <key> <status> [owner] [due] [note]  /  comment finding <key> <text>"},
+    {"title": "Report", "page": "reports", "el": "rbsections",
+     "text": "On Reports choose the sections and their order, add your executive summary and analysis, preview each format, then Generate.",
+     "console": "report all"},
+    {"title": "Save a baseline", "page": "drift", "el": "driftctl",
+     "text": "Save current results and set the run as the baseline; later runs show drift and verify fixes automatically.",
+     "console": "save baseline  ->  (next run)  ->  drift"},
+]
+
+GETTING_STARTED_MORE = ("More help: the Help page (full user guide and \"Show me how\" walkthroughs), the console commands help, howto and guide, "
+                        "and the PDF user guide (ReadOnlyEnum_v4_User_Guide.pdf) published with the tool.")
+
+
 USER_GUIDE = [
+    ("Getting started (quick start)", [f"{i}. {g['title']}: {g['text']} Console: {g['console']}" for i, g in enumerate(GETTING_STARTED, 1)] + [GETTING_STARTED_MORE]),
     ("What ReadOnlyEnum does", [
-        "ReadOnlyEnum discovers, identifies and audits ICS/OT, IoT, cyber-physical and supporting IT components using read-only requests, and it ingests captures, configuration files, logs, nmap results, inventories and configuration benchmarks. It maps what it finds and gives every technical requirement a Pass, Fail or Not tested result per asset across every source it carries: ISA/IEC 62443-3-3 and 62443-4-2 (including the EDR, HDR, NDR and SAR requirements), the Top 20 Secure PLC Coding Practices, 61 laws, regulations, standards and guidance documents, the DISA STIGs and any SCAP/XCCDF/OVAL benchmark you import. Every result shows the technical evidence behind it, and the tool tracks drift and remediation over time.",
+        "ReadOnlyEnum discovers, identifies and audits ICS/OT, IoT, cyber-physical and supporting IT components using read-only requests, and it ingests captures, configuration files, logs, nmap results, inventories and configuration benchmarks. It maps what it finds and gives every technical requirement a Pass, Fail or Not tested result per asset across every source it carries: ISA/IEC 62443-3-3 and 62443-4-2 (including the EDR, HDR, NDR and SAR requirements), the Top 20 Secure PLC Coding Practices, 60 laws, regulations, standards and guidance documents, the DISA STIGs and any SCAP/XCCDF/OVAL benchmark you import. Every result shows the technical evidence behind it, and the tool tracks drift and remediation over time.",
         "Every protocol reader sends only identification, status and configuration read requests: ReadOnlyEnum never writes, edits or changes a device. Each module lists exactly what it sends ('Sends:' in the module list). Where a published read request exists, modules also read the device's own configuration (for example S7 protection level and operating state, FINS controller status, HART write protection, BACnet services supported, DLMS security setup, Redfish network protocols and account policy, SNMP listening ports and firmware, Beckhoff ADS state, ROC Plus system configuration, and OPC UA server settings through an anonymous session where the server offers one). These reads run by default; imported configuration files, logs and captures feed the same analysis, audit, mapping and remediation.",
         "Safety systems: captures, configuration files and logs from safety controllers are always analyzed (TriStation commands, key switch and project, CIP Safety requests, GuardLogix safety lock and signature, bypass and override events). Assets classified as safety systems get the same read-only identification and configuration reads as other devices; turn 'safety reads' off (--no-safety-reads) to leave them out of active reads. TriStation is decoded from captures only; it has no published request format to send.",
         "Evidence: every finding and every Pass or Fail carries the technical detail behind it so it can be analyzed, accepted or remediated: the source (scan, configuration read, configuration file, capture, log, device file, host check), the file and its SHA-256, the configuration lines with line numbers and the block they sit in, observed and expected values, what was searched, capture frames (number, time, addresses and ports), and a link to the full raw result. Secrets are masked.",
         "No administrator or root rights are needed on Windows, macOS or Linux. Checks that would need elevation are listed as 'Not evaluated' so they are visible gaps rather than silent ones.",
+    ]),
+    ("Key terms", [
+        "Asset: a device, host or application found by a scan, capture, import or inventory. Each asset has a kind, a 62443-4-2 component type, a zone and a label.",
+        "Component type: the ISA/IEC 62443-4-2 type, EDR (embedded device), HDR (host device), NDR (network device) or SAR (software application). Set automatically; your classification always wins.",
+        "Module: a reader or analyzer. Each module lists exactly what it sends ('Sends:' in the module list).",
+        "Configuration read: a module reading the device's own configuration or state with a published read request.",
+        "Technical check: one test of one condition on one asset, run from a scan, a configuration read, an imported file, a log or a capture.",
+        "Finding: a check that observed the condition (a Fail), with severity, why it matters, how to fix it, its evidence and the requirements it maps to.",
+        "Evidence: the technical detail behind a result: source, file and SHA-256, configuration lines and block, observed and expected values, what was searched, capture frames and the raw result.",
+        "Pass / Fail / Not tested: Fail = observed; Pass = the check ran and did not observe it; Not tested = no check for it ran on that asset.",
+        "Technical / Partial / Procedural: how a law, regulation or standard clause is classed: fully testable from technical data, partly testable (the result covers the technical part only), or not testable (not evaluated).",
+        "Manual (STIG and benchmark rules): a technical rule without a built-in check, shown with the related configuration lines for review.",
+        "Cross-map: each technical check side by side with every requirement it supports in every source. Traceability matrix: one row per requirement and asset with the result and the evidence.",
+        "Run, baseline, drift: a saved set of results; the run you compare against; the differences between runs.",
+        "Blind spot: something that still needs evidence (passive-only asset, unidentified port, check not evaluated and similar).",
+        "Report profile: a named, saved set of report builder choices (sections, order, your text, options).",
     ]),
     ("Before you start (safety)", [
         "Get written authorization and agree a window with operations. The tool asks you to type I AM AUTHORIZED before it scans.",
@@ -30879,8 +30999,9 @@ USER_GUIDE = [
         "For production OT, prefer passive sources first: import a PCAP, device configuration exports and the asset inventory, then scan selectively.",
     ]),
     ("Step 1 - Start the tool", [
-        "Web interface: python ReadOnlyEnumv4.py --web (opens http://127.0.0.1:8765 with a one-time session link). Console: python ReadOnlyEnumv4.py (or --console). Guided menu: --menu.",
-        "Optional: --db <file> stores everything in a SQLite project database; --encrypt-db keeps that database encrypted (opened in memory only, Python 3.11 or later).",
+        "Double-click the launcher for your computer (ReadOnlyEnum_Windows.bat, ReadOnlyEnum_macOS.command or ReadOnlyEnum_Linux.sh, kept in the same folder as ReadOnlyEnumv4.py), or run python ReadOnlyEnumv4.py. The tool opens the web interface (http://127.0.0.1:8765 with a one-time session link; the next free port is used if 8765 is taken). Keep the launcher or terminal window open while you work; closing it stops the tool. The launchers check for Python 3.8 or later and say how to install it if it is missing.",
+        "Console instead of the web interface: python ReadOnlyEnumv4.py --console (or --menu for the guided numbered menu). Both side by side in the same session and project database: python ReadOnlyEnumv4.py --web --console, or type web in the console. Unattended: give --import, --target, --benchmark or --report on the command line.",
+        "Project database: every session uses a SQLite project database with real-time autosave; it is a core part of the tool, not an option. By default it is <output folder>/<project>.db (ReadOnlyEnum_Results/ReadOnlyEnum_Scan.db); --db <file> chooses another file, and reopening it loads the latest run. Scan results, configuration reads, imports, findings with their evidence, Pass / Fail results, comments, remediation updates, report profiles and the dashboard layout are saved as they arrive (every 15 seconds while a scan, import or benchmark runs, and when it ends). Optional: --encrypt-db keeps the database encrypted (opened in memory only, Python 3.11 or later).",
     ]),
     ("Step 2 - Bring in what you already have", [
         "Import page (web) or 'import <file or folder>' (console): PCAP/PCAPNG, GSDML, GSD, EDS, IODD, ESI, FDI/EDD, SCL (.icd/.cid/.scd), AutomationML, L5X, PLCopen XML, OPC UA NodeSet, BACnet EDE, network configurations (Cisco IOS/IOS-XE, IOS XR, NX-OS, ASA, Arista EOS, Junos, FortiOS, Dell OS10, RUCKUS ICX, HPE Comware, Nokia SR OS, HPE Aruba AOS, F5 BIG-IP), server configurations (postgresql.conf, my.cnf, mongod.conf, nginx.conf, httpd.conf), nmap XML, logs, and expected-state inventories (CSV or JSON with ip, name, mac, kind, component_type, zone, expected_ports, firmware). A ZIP of many files works too.",
@@ -30889,7 +31010,7 @@ USER_GUIDE = [
     ("Step 3 - Scan", [
         "Scan page or console 'target', 'use', 'scan'. Discovery checks a curated list of industrial, building, IT and product-documented ports ('set ports all' checks every port). Each open port is then identified by its reply, not its number.",
         "Presets: ICS/OT discovery, IT services, this computer's hardening, everything. Results appear live on the Dashboard.",
-        "Live dashboard: Live operations shows each host's progress and module, and every queued file import. Pause all, Resume, or Stop and drop the rest of the job, skip a host, drop a module for the rest of the run, or drop a queued import; the activity feed shows configuration reads, scan results, findings, traffic flags and import progress as they happen (filter it, or tick hold to read it). Customize hides or shows panels and is saved in the project. With a project database open, everything is saved to it as it arrives (every 15 seconds and when a job ends).",
+        "Live dashboard: Live operations shows each host's progress and module, and every queued file import. Pause all, Resume, or Stop and drop the rest of the job, skip a host, drop a module for the rest of the run, or drop a queued import; the activity feed shows configuration reads, scan results, findings, traffic flags and import progress as they happen (filter it, or tick hold to read it). Customize hides or shows panels and is saved in the project. Everything is saved to the project database as it arrives (every 15 seconds and when a job ends).",
     ]),
     ("Step 4 - Review and classify", [
         "Dashboard: key numbers, Pass / Fail across all requirement sources, live operations, the activity feed and metrics charts (findings by severity, technical checks by evidence source, requirement results by source, findings by asset, STIG and benchmark rules by asset, remediation status, assets by kind, kill chain steps, traffic flags, and open findings across saved runs). Click any number, row or bar to drill into what is behind it. Assets: filter by kind, 62443-4-2 component type (EDR, HDR, NDR, SAR), zone, label, protocol or source; open an asset to see identity, services, likely products (confirm on the device), every technical check on it with Pass or Fail and its evidence, findings with why-it-matters and fix text, its attack tree and every raw result.",
@@ -30899,7 +31020,7 @@ USER_GUIDE = [
     ("Step 5 - Gap analysis", [
         "How Pass and Fail work: each technical check runs on an asset from a scan, a configuration read, an imported configuration file, a log or a capture. Fail = the check observed the condition (it becomes a finding, with its evidence). Pass = the check ran on that asset and did not observe it, with what it read (for example the configuration line that is present, or the file and lines it searched). A check passes only when the read that tests it actually ran; analyzers that infer from other data never create a Pass on their own. A requirement is Fail on an asset if any of its checks failed there, Pass if its checks ran there and none failed, and Not tested if none ran.",
         "Requirements page (console 'coverage'): every 62443-3-3 SR, 62443-4-2 CR and EDR/HDR/NDR/SAR requirement and PLC Top 20 practice with Pass, Fail or Not tested and the assets it failed or passed on. Click a requirement to see its result on each asset, the checks behind it with their evidence, the assets not tested, the equivalent requirements in every other source, and your comments (console: requirement <source> <id>).",
-        "Laws, regulations, standards and guidance (Requirements page, laws tab; console 'coverage laws'): every clause of 61 sources (NIST, NERC CIP, TSA, USCG, CRA, EN 303 645, EN 18031, NIS2, IEC 62443 parts, IACS, sector rules and others) is classed Technical (Pass or Fail from technical data), Partial (Pass or Fail of the technical part only; the rest needs documents, interviews or observation) or Procedural (not evaluated), with clause IDs and official names only. NIST SP 800-53 and SP 800-82 controls also take the DISA STIG rules mapped to them through DISA Control Correlation Identifiers (CCIs).",
+        "Laws, regulations, standards and guidance (Requirements page, laws tab; console 'coverage laws'): every clause of 60 sources (2,304 clauses: NIST, NERC CIP, TSA, USCG, CRA, EN 303 645, EN 18031, NIS2, IEC 62443 parts, IACS, sector rules and others) is classed Technical (Pass or Fail from technical data), Partial (Pass or Fail of the technical part only; the rest needs documents, interviews or observation) or Procedural (not evaluated), with clause IDs and official names only. NIST SP 800-53 and SP 800-82 controls also take the DISA STIG rules mapped to them through DISA Control Correlation Identifiers (CCIs).",
         "Cross-map page (console 'crossmap'): the combined requirements cross-mapping. Each technical check, its Pass / Fail per asset, and every requirement it maps to in every source side by side: 62443-3-3, 62443-4-2, PLC Top 20, NIST SP 800-53 (directly and through DISA CCIs), every other law, regulation and standard, and the DISA STIG and benchmark rules evaluated. Choose which sources show as columns; click an asset to open that check's evidence. Requirements that share a check are equivalent for technical evidence.",
         "Technical checks per asset (console 'checks [host] [fail|pass]'): every check that ran, with its result and evidence; the same list is in each asset's page and in the reports.",
         "DISA STIGs: when you import a Cisco IOS/IOS-XE, IOS XR, NX-OS, ASA, Arista EOS, Junos (EX, SRX, router), FortiOS, Dell OS10, RUCKUS ICX, HPE Comware, Nokia SR OS, HPE Aruba AOS or F5 BIG-IP configuration, or a PostgreSQL, MySQL, MongoDB, NGINX or Apache server configuration file, every rule of the matching DISA STIGs is listed for that device. Built-in checks give Pass or Fail with the configuration lines and line numbers, the block they are in, the values found (for example the syslog servers counted) and, for per-port settings, which access ports have the setting and which do not; server configuration checks show each setting's value and line, or say the setting is not in the file and the server default applies. Other technical rules are Manual, shown with the related configuration lines for review; procedural rules are listed and never flagged. Each rule lists the NIST SP 800-53 controls it maps to through DISA CCIs (Requirements page, DISA STIG tab; console 'coverage stig'). On this computer, the OS STIG rules are linked to the built-in host checks with the values they measured.",
@@ -30924,57 +31045,77 @@ USER_GUIDE = [
     ]),
     ("Data protection and privacy", [
         "Credentials, keys, tokens, community strings and password hashes are masked before anything is printed, stored, reported or sent; a finding records that a secret was present. Files are written readable only by you (Linux and macOS).",
-        "The web interface listens on 127.0.0.1 only and needs the session token. Classification labels, encryption and export destinations are all optional and off by default.",
+        "The web interface listens on 127.0.0.1 only and needs the session token. The project database is always used; encrypting it, encrypting exports, classification labels and export destinations are optional and off by default.",
+    ]),
+    ("Troubleshooting and FAQ", [
+        "A requirement shows Not tested: no check for it ran on that asset. Run the module that reads it, or import the device's configuration, capture or logs. A check passes only when the read that tests it ran (for example the OPC UA logging check needs the server configuration read). Blind spots lists checks not evaluated.",
+        "A finding is wrong: set it to False positive with a note (finding drawer, Reports page or 'remediate <key> false_positive'). It is left out of Fail results and the history is kept.",
+        "I fixed something but it is open again: a later run still observed the issue, so it was reopened. Check the evidence in the new run. Verified is set only by a later run that no longer observes the issue.",
+        "Serial gateways or slow devices time out: use a timeout of 10 seconds or more (--timeout 10 or 'set timeout 10'), fewer threads and a longer delay.",
+        "A safety controller was not read: check that safety reads are on (the default) and the asset is classified correctly. TriStation is decoded from captures only.",
+        "Some host checks say Not evaluated: they would need administrator or root rights. They are listed so they are visible gaps.",
+        "The launcher says Python was not found: install Python 3.8 or later from python.org (on Windows tick 'Add python.exe to PATH'; on Linux use your package manager), then double-click the launcher again.",
+        "Double-clicking the launcher does nothing: keep it in the same folder as ReadOnlyEnumv4.py. Windows: if SmartScreen asks, choose More info, then Run anyway. macOS: the first time, right-click it and choose Open; if macOS says you do not have permission, download the repository ZIP instead of the single file, or run chmod +x ReadOnlyEnum_macOS.command once. Linux: allow it to run as a program (file Properties, Permissions) or run bash ReadOnlyEnum_Linux.sh.",
+        "The browser did not open: open the session link printed in the launcher or terminal window. If port 8765 is taken, the tool uses the next free port and prints it; --port <n> chooses one.",
+        "The web interface stopped: the launcher or terminal window was closed. Start it again; your work is in the project database and the latest run loads automatically.",
+        "The encrypted database will not open: --encrypt-db needs Python 3.11 or later.",
+        "Reports are very large: use one-line evidence, turn off Pass evidence, limit by minimum severity, kinds or assets, and leave out the traceability matrix and raw results tables.",
+        "Where are my reports: in the output folder (default ReadOnlyEnum_Results/). The Reports page lists the files written.",
+        "Is anything sent outside my computer: only what you configure (export destinations, webhook, syslog, optional AI analysis). All are off by default, and secrets are masked first.",
+        "Does a product match mean the device is that product: no. Product matches are labeled 'confirm on the device'.",
     ]),
 ]
 
 WALKTHROUGHS = [
+    {"title": "Getting started (guided tour)", "steps": GETTING_STARTED},
     {"title": "Run my first safe scan", "steps": [
-        {"page": "scan", "el": "scanform", "text": "Enter one target first (for example a single PLC address). Leave ports blank to use the curated list."},
-        {"page": "scan", "el": "scanform", "text": "Choose the ICS/OT discovery preset and keep the Safe profile. Expand a category to read exactly what each module sends."},
-        {"page": "scan", "el": "scanform", "text": "Type I AM AUTHORIZED to confirm written permission, then Start scan."},
-        {"page": "dashboard", "el": "kpis", "text": "Results arrive live. Click any number to see the assets or findings behind it."},
+        {"page": "scan", "el": "scanform", "text": "Enter one target first (for example a single PLC address). Leave ports blank to use the curated list.", "console": "target <host>"},
+        {"page": "scan", "el": "scanform", "text": "Choose the ICS/OT discovery preset and keep the Safe profile. Expand a category to read exactly what each module sends.", "console": "use ICS/OT Protocols  /  set profile safe  /  modules"},
+        {"page": "scan", "el": "scanform", "text": "Type I AM AUTHORIZED to confirm written permission, then Start scan.", "console": "scan (asks for I AM AUTHORIZED)"},
+        {"page": "dashboard", "el": "kpis", "text": "Results arrive live. Click any number to see the assets or findings behind it.", "console": "results  /  findings"},
     ]},
     {"title": "Watch, pause and control a run live", "steps": [
-        {"page": "dashboard", "el": "ops-body", "text": "Live operations lists each host, the module running on it and its progress, plus every queued import. Pause all holds everything at the next safe point; Resume continues; Stop and drop the rest ends the job."},
-        {"page": "dashboard", "el": "ops-body", "text": "Skip a host that is struggling, drop a module for the rest of the run, or drop a queued import. What you drop is recorded in the activity feed."},
-        {"page": "dashboard", "el": "feed", "text": "The activity feed shows configuration reads, results, findings, traffic flags and import progress as they happen. Filter it, or tick hold to read it."},
-        {"page": "dashboard", "el": "customize", "text": "Customize chooses which panels show. The layout is saved in the project database."},
+        {"page": "dashboard", "el": "ops-body", "text": "Live operations lists each host, the module running on it and its progress, plus every queued import. Pause all holds everything at the next safe point; Resume continues; Stop and drop the rest ends the job.", "console": "Ctrl+C interrupts a console scan (live controls are on the web Dashboard)"},
+        {"page": "dashboard", "el": "ops-body", "text": "Skip a host that is struggling, drop a module for the rest of the run, or drop a queued import. What you drop is recorded in the activity feed.", "console": "(web Dashboard)"},
+        {"page": "dashboard", "el": "feed", "text": "The activity feed shows configuration reads, results, findings, traffic flags and import progress as they happen. Filter it, or tick hold to read it.", "console": "(web Dashboard)"},
+        {"page": "dashboard", "el": "customize", "text": "Customize chooses which panels show. The layout is saved in the project database.", "console": "(web Dashboard)"},
     ]},
     {"title": "Import a capture and see the map", "steps": [
-        {"page": "import", "el": "importform", "text": "Choose a .pcap or .pcapng file and Import. Protocols are identified from the payload, not the port."},
-        {"page": "traffic", "el": None, "text": "Traffic lists flags such as Modbus writes, DNP3 operates, S7 downloads, cleartext credentials (masked) and safety-system traffic."},
-        {"page": "maps", "el": None, "text": "Maps shows the network map, mind map, kill chain view and attack trees."},
+        {"page": "import", "el": "importform", "text": "Choose a .pcap or .pcapng file and Import. Protocols are identified from the payload, not the port.", "console": "import site_capture.pcapng"},
+        {"page": "traffic", "el": "flagtable", "text": "Traffic lists flags such as Modbus writes, DNP3 operates, S7 downloads, cleartext credentials (masked) and safety-system traffic.", "console": "flags"},
+        {"page": "maps", "el": "maptabs", "text": "Maps shows the network map, mind map, kill chain view and attack trees. Use the tabs to switch views.", "console": "report html (open the maps sections)"},
     ]},
     {"title": "Classify assets and check coverage", "steps": [
-        {"page": "assets", "el": "assetfilters", "text": "Filter by kind or component type. Open an asset to set its kind, EDR/HDR/NDR/SAR type, zone and label."},
-        {"page": "coverage", "el": None, "text": "Requirements shows each requirement as Pass, Fail or Not tested, per asset. Click one for the evidence and the equivalent requirements in other sources."},
-        {"page": "blind", "el": None, "text": "Blind spots lists what still needs evidence."},
+        {"page": "assets", "el": "assetfilters", "text": "Filter by kind or component type. Open an asset to set its kind, EDR/HDR/NDR/SAR type, zone and label.", "console": "assets  /  asset <host>  /  classify <host> kind=plc type=EDR zone=L1"},
+        {"page": "coverage", "el": "reqtable", "text": "Requirements shows each requirement as Pass, Fail or Not tested, per asset. Click one for the evidence and the equivalent requirements in other sources.", "console": "coverage 3-3  /  requirement 3-3 \"SR 1.1\""},
+        {"page": "blind", "el": "blindtable", "text": "Blind spots lists what still needs evidence.", "console": "blindspots"},
     ]},
     {"title": "Track drift and remediation", "steps": [
-        {"page": "drift", "el": None, "text": "Save the current results, then set that run as the baseline."},
-        {"page": "findings", "el": None, "text": "Set each finding's status, owner and due date. A later run verifies fixes automatically."},
-        {"page": "drift", "el": None, "text": "After the next run, compare it with the baseline to see what changed."},
+        {"page": "drift", "el": "driftctl", "text": "Save the current results, then set that run as the baseline.", "console": "save baseline"},
+        {"page": "findings", "el": "findtable", "text": "Set each finding's status, owner and due date. A later run verifies fixes automatically.", "console": "remediate <key> in_progress <owner> <due> <note>"},
+        {"page": "drift", "el": "driftctl", "text": "After the next run, compare it with the baseline to see what changed.", "console": "drift"},
     ]},
     {"title": "Review a finding's evidence and record a decision", "steps": [
-        {"page": "findings", "el": None, "text": "Each row is a failed check on one asset, with its first piece of evidence. Filter by severity, status or evidence source."},
-        {"page": "findings", "el": None, "text": "Click a finding: the drawer shows the configuration lines, values, capture frames or raw result behind it, and the requirements it maps to in every source."},
-        {"page": "findings", "el": None, "text": "Record a remediation update (status, owner, due date, note) or a comment. Both are saved and appear in every report."},
+        {"page": "findings", "el": "findfilters", "text": "Each row is a failed check on one asset, with its first piece of evidence. Filter by severity, status or evidence source.", "console": "findings [severity]"},
+        {"page": "findings", "el": "findtable", "text": "Click a finding: the drawer shows the configuration lines, values, capture frames or raw result behind it, and the requirements it maps to in every source.", "console": "evidence <finding-key>"},
+        {"page": "findings", "el": "findtable", "text": "Record a remediation update (status, owner, due date, note) or a comment. Both are saved and appear in every report.", "console": "remediate <key> <status> [owner] [due] [note]  /  comment finding <key> <text>"},
     ]},
     {"title": "See Pass / Fail for every requirement and the cross-map", "steps": [
-        {"page": "dashboard", "el": "kpis", "text": "Pass / Fail across all requirement sources sits under the key numbers; click a number to see the requirements behind it."},
-        {"page": "coverage", "el": None, "text": "Requirements has a tab for 62443-3-3, 62443-4-2, PLC Top 20, the laws, regulations and standards, and the DISA STIGs. Click a row for its result on each asset with the evidence."},
-        {"page": "crossmap", "el": None, "text": "Cross-map lines up each technical check with every requirement it supports in every source. Choose the columns; click an asset to open the evidence."},
+        {"page": "dashboard", "el": "kpis", "text": "Pass / Fail across all requirement sources sits under the key numbers; click a number to see the requirements behind it.", "console": "coverage"},
+        {"page": "coverage", "el": "reqtabs", "text": "Requirements has a tab for 62443-3-3, 62443-4-2, PLC Top 20, the laws, regulations and standards, and the DISA STIGs. Click a row for its result on each asset with the evidence.", "console": "coverage 4-2  /  coverage laws  /  coverage stig fail"},
+        {"page": "crossmap", "el": "xmcols", "text": "Cross-map lines up each technical check with every requirement it supports in every source. Choose the columns here.", "console": "crossmap"},
+        {"page": "crossmap", "el": "xmtable", "text": "Failed checks are listed first. Click a check or an asset to open the evidence.", "console": "crossmap fail  /  checks <host> fail"},
     ]},
     {"title": "Build, preview and generate a custom report", "steps": [
-        {"page": "reports", "el": "reportform", "text": "Pick the formats. Load a saved report profile, or start from the defaults."},
-        {"page": "reports", "el": "rbsections", "text": "Tick the sections you want and move them up or down. 'notes' adds your analysis under that section."},
-        {"page": "reports", "el": "pvbox", "text": "Preview shows exactly what each format will look like. Switch between PDF, Word, Excel, HTML, Markdown, CSV, JSON and text, then Generate."},
+        {"page": "reports", "el": "reportform", "text": "Pick the formats. Load a saved report profile, or start from the defaults.", "console": "report all --profile <name>"},
+        {"page": "reports", "el": "rbsections", "text": "Tick the sections you want and move them up or down. 'notes' adds your analysis under that section.", "console": "report all --config <file.json>"},
+        {"page": "reports", "el": "rbrem", "text": "Record remediation updates and comments for each finding in place; they appear in every report.", "console": "remediate <key> <status> ...  /  comment finding <key> <text>"},
+        {"page": "reports", "el": "pvbox", "text": "Preview shows exactly what each format will look like. Switch between PDF, Word, Excel, HTML, Markdown, CSV, JSON and text, then Generate.", "console": "report pdf,docx,xlsx"},
     ]},
     {"title": "Export an encrypted report", "steps": [
-        {"page": "reports", "el": "reportform", "text": "Pick formats and optional filters. Add a classification label if your project uses them."},
-        {"page": "reports", "el": "reportform", "text": "Tick Protect, then generate a passphrase or type a password or PIN. Optionally pick post-quantum recipients."},
-        {"page": "reports", "el": "reportform", "text": "Generate. Copy the recovery key shown once and store it separately from the files."},
+        {"page": "reports", "el": "reportform", "text": "Pick formats and optional filters. Add a classification label if your project uses them.", "console": "set label <label>"},
+        {"page": "reports", "el": "reportform", "text": "Tick Protect, then generate a passphrase or type a password or PIN. Optionally pick post-quantum recipients.", "console": "keygen (for recipient keys)"},
+        {"page": "reports", "el": "reportform", "text": "Generate. Copy the recovery key shown once and store it separately from the files.", "console": "report all --encrypt  /  decrypt <file.roe4>"},
     ]},
 ]
 
@@ -31148,7 +31289,8 @@ class InteractiveConsole:
         print(BANNER)
         print_color(f"  {len(module_registry())} modules | {len(category_groups())} categories | {len(REPORT_FORMATS)} report formats | {len(PRODUCT_LIBRARY)} products in the knowledge base", Colors.GREEN)
         print_color("  100% Native Python - Zero external dependencies - No administrator rights needed\n", Colors.GREEN)
-        print_color("  Type 'help' for commands, 'howto' for step-by-step walkthroughs, 'web' for the web interface.\n", Colors.GRAY)
+        self._cmd_quickstart([], brief=True)
+        print_color("  Type 'help' for commands, 'howto' for step-by-step walkthroughs, 'quickstart' for this list, 'web' to open the web interface beside the console.\n", Colors.GRAY)
         while True:
             try:
                 cmd = input(self._prompt()).strip()
@@ -31193,8 +31335,10 @@ class InteractiveConsole:
 {B}╚══════════════════════════════════════════════════════════════════════════════╝{R}
 
 {B}  help{R}            Show this detailed help menu
+{B}  quickstart{R}      Getting started: the quick start steps (also 'start')
 {B}  howto [n]{R}       Step-by-step "Show me how" walkthroughs
 {B}  guide{R}           Print the user guide
+{B}  web [port]{R}      Open the web interface beside this console (same session and project database)
 {B}  banner{R}          Display the tool banner
 {B}  clear{R}           Clear the screen
 {B}  quit{R}            Exit the console
@@ -31336,7 +31480,7 @@ class InteractiveConsole:
   • Every module sends only identification and read requests ('modules' shows exactly what).
   • Reports are saved in the configured output directory (default: ReadOnlyEnum_Results/).
   • Use {Y}Ctrl+C{R} to interrupt a running scan.
-  • Use {Y}--no-color{R} flag when launching to disable ANSI colors. Use {Y}--web{R} for the web interface.
+  • Use {Y}--no-color{R} flag when launching to disable ANSI colors. With no options the tool opens the web interface; {Y}--console{R} runs this console instead and {Y}--web --console{R} runs both.
 
 {B}  For more templates and tools, visit: https://isiahjonesstem.github.io/security-methodology/{R}
 """)
@@ -31347,11 +31491,27 @@ class InteractiveConsole:
             for p in paras:
                 print("  " + "\n  ".join(textwrap.wrap(p, 100)))
 
+    def _cmd_quickstart(self, args, brief=False):
+        print_color("  Getting started (quick start)", Colors.BOLD + Colors.CYAN)
+        for i, g in enumerate(GETTING_STARTED, 1):
+            print_color(f"  {i}. {g['title']}", Colors.CYAN)
+            if not brief:
+                print("     " + "\n     ".join(textwrap.wrap(g["text"], 96)))
+            print_color(f"     Console: {g['console']}", Colors.GRAY)
+        if not brief:
+            print("  " + "\n  ".join(textwrap.wrap(GETTING_STARTED_MORE, 100)))
+        print()
+
+    _cmd_start = _cmd_quickstart
+
     def _cmd_howto(self, args):
         if not args:
             for i, w in enumerate(WALKTHROUGHS, 1):
                 print_color(f"  {i}. {w['title']}", Colors.CYAN)
             print_color("  Type 'howto <number>'.", Colors.GRAY)
+            return
+        if not args[0].isdigit() or not 1 <= int(args[0]) <= len(WALKTHROUGHS):
+            print_color(f"  Choose a walkthrough number from 1 to {len(WALKTHROUGHS)} ('howto' lists them).", Colors.YELLOW)
             return
         w = WALKTHROUGHS[int(args[0]) - 1]
         console_steps = {"scan": "target <host>  ->  use ICS/OT Protocols  ->  scan", "import": "import <file>", "traffic": "flags", "maps": "report html (open the Maps sections)",
@@ -31361,7 +31521,7 @@ class InteractiveConsole:
         print_color(f"\n  {w['title']}", Colors.BOLD + Colors.CYAN)
         for i, s in enumerate(w["steps"], 1):
             print(f"  Step {i}: {s['text']}")
-            print_color(f"          Console: {console_steps.get(s['page'], '')}", Colors.GRAY)
+            print_color(f"          Console: {s.get('console') or console_steps.get(s['page'], '')}", Colors.GRAY)
             try:
                 input(f"  {Colors.GRAY}(Enter for the next step){Colors.RESET}")
             except EOFError:
@@ -31502,7 +31662,11 @@ class InteractiveConsole:
             return
         mods = list(dict.fromkeys(PRE_MODULES + self.selected_modules + POST_MODULES))
         print_section(f"Scanning {len(self.target.hosts)} host(s) with {len(self.selected_modules)} module(s) - profile {self.config.profile}")
-        t = ScanEngine(self.config).run(self.target.hosts, mods, self.target.ports or None)
+        saver = LiveSaver(self.store, self.config, self).start()
+        try:
+            t = ScanEngine(self.config).run(self.target.hosts, mods, self.target.ports or None)
+        finally:
+            saver.stop()
         self.drift = analyze_after_scan(self.store)
         print_section("Scan Complete")
         fp = footprint(CTX)
@@ -31517,7 +31681,11 @@ class InteractiveConsole:
         if not args:
             print_color("  Usage: import <file or folder>", Colors.YELLOW)
             return
-        done = ConfigImporter(CTX).import_path(' '.join(args))
+        saver = LiveSaver(self.store, self.config, self).start()
+        try:
+            done = ConfigImporter(CTX).import_path(' '.join(args))
+        finally:
+            saver.stop()
         print_color(f"  Imported: {', '.join(str(d[0]) for d in done)}", Colors.GREEN)
         self._autosave()
 
@@ -31737,7 +31905,7 @@ class InteractiveConsole:
 
     def _need_store(self):
         if not self.store:
-            print_color("  Start with --db <file> to use a project database.", Colors.YELLOW)
+            print_color("  No project database is open.", Colors.YELLOW)
         return self.store
 
     def _cmd_remediate(self, args):
@@ -31883,7 +32051,25 @@ class InteractiveConsole:
         print(adv.analyze(CTX))
 
     def _cmd_web(self, args):
-        serve_web(self.config, self.store, int(args[0]) if args else DEFAULT_WEB_PORT)
+        """Start the web interface beside the console (same session and project database)."""
+        if getattr(self, "web_app", None):
+            print_color(f"  The web interface is already running: {self.web_app.url}", Colors.GREEN)
+            return
+        self.web_app = serve_web(self.config, self.store, int(args[0]) if args and args[0].isdigit() else DEFAULT_WEB_PORT, True, background=True)
+
+    @property
+    def working_run(self):
+        """The run live results are saved into (shared with the web interface when both are running)."""
+        app = getattr(self, "web_app", None)
+        return app.working_run if app else getattr(self, "_working_run", None)
+
+    @working_run.setter
+    def working_run(self, value):
+        app = getattr(self, "web_app", None)
+        if app:
+            app.working_run = value
+        else:
+            self._working_run = value
 
     def _cmd_tools(self, args):
         print_color(f"\n  {TOOL_NAME} v{VERSION}", Colors.BOLD + Colors.GREEN)
@@ -31902,6 +32088,7 @@ class GuidedMenu:
 
     def run(self):
         print(BANNER)
+        self.c._cmd_quickstart([], brief=True)
         while True:
             print_color("\n  1) Quick safe scan   2) Import files   3) Findings   4) Coverage   5) Blind spots   6) Reports\n"
                         "  7) Web interface     8) Show me how    9) Console    0) Exit", Colors.CYAN)
@@ -31940,8 +32127,9 @@ class GuidedMenu:
 
 # ===============================================================================
 # SECTION 24: COMMAND LINE
-#   No flags opens the interactive console. --web starts the local web
-#   interface, --menu the guided menu. Everything runs without administrator rights.
+#   No flags opens the local web interface. --console (or --menu) runs the
+#   console instead; with --web as well, both run side by side in one session.
+#   Everything runs without administrator rights.
 # ===============================================================================
 
 def build_arg_parser():
@@ -31949,29 +32137,29 @@ def build_arg_parser():
     p = argparse.ArgumentParser(prog="ReadOnlyEnumv4.py", description=f"{TOOL_NAME} {VERSION} - read-only discovery, enumeration, configuration gap audit and mapping for ICS/OT, IoT and IT. {COPYRIGHT}")
     p.add_argument("--version", action="store_true", help="print the version and exit")
     p.add_argument("--list", "--modules", dest="list", action="store_true", help="list modules and what each sends, then exit")
-    p.add_argument("--console", action="store_true", help="interactive console (default when no other action is given)")
-    p.add_argument("--menu", action="store_true", help="guided numbered menu")
-    p.add_argument("--web", action="store_true", help="local web interface on 127.0.0.1")
-    p.add_argument("--port", type=int, default=DEFAULT_WEB_PORT, help=f"web interface port (default {DEFAULT_WEB_PORT}, unprivileged)")
+    p.add_argument("--console", action="store_true", help="interactive console instead of the web interface; with --web, both run side by side in the same session")
+    p.add_argument("--menu", action="store_true", help="guided numbered menu instead of the web interface; with --web, both run side by side")
+    p.add_argument("--web", action="store_true", help="local web interface on 127.0.0.1 (the default when no other action is given)")
+    p.add_argument("--port", type=int, default=DEFAULT_WEB_PORT, help=f"web interface port (default {DEFAULT_WEB_PORT}; the next free port is used if it is taken)")
     p.add_argument("--no-browser", action="store_true", help="do not open a browser for --web")
     p.add_argument("--no-color", action="store_true", help="disable ANSI colors")
-    p.add_argument("--db", help="SQLite project database file")
+    p.add_argument("--db", help="SQLite project database file (always used, saved automatically as results arrive; default: <output folder>/<project>.db)")
     p.add_argument("--encrypt-db", action="store_true", help="keep the project database encrypted (opened in memory only; Python 3.11+)")
     p.add_argument("-t", "--target", action="append", default=[], help="target (IP, IPv6, CIDR, range, host name, file:<path>); repeatable")
     p.add_argument("-m", "--use", dest="mods", default="", help="comma-separated modules or 'all' (discovery and analysis are added automatically)")
     p.add_argument("-p", "--ports", default="", help="discovery ports, e.g. 1-1024,5020 or all")
-    p.add_argument("--profile", choices=["safe", "standard"], default="safe")
-    p.add_argument("--timeout", type=int, default=5)
-    p.add_argument("--threads", type=int, default=5)
+    p.add_argument("--profile", choices=["safe", "standard"], default="safe", help="scan profile: safe = paced, identification and reads (default); standard = only on systems known to tolerate it")
+    p.add_argument("--timeout", type=int, default=5, help="connection timeout in seconds (default 5; use 10 or more for serial gateways)")
+    p.add_argument("--threads", type=int, default=5, help="hosts scanned in parallel (default 5; keep 2-5 on live OT)")
     p.add_argument("--no-safety-reads", dest="safety_reads", action="store_false",
                    help="do not send read-only requests to assets classified as safety systems (they are still analyzed from captures, configuration files and logs)")
     p.add_argument("--authorize", default="", help='non-interactive authorization: --authorize "I AM AUTHORIZED"')
     p.add_argument("--import", dest="imports", action="append", default=[], help="file or folder to import (PCAP, device files, configs, nmap XML, logs, inventory); repeatable")
     p.add_argument("--benchmark", help="SCAP / XCCDF / OVAL content to evaluate on this computer")
-    p.add_argument("--benchmark-profile", default=None)
+    p.add_argument("--benchmark-profile", default=None, help="profile ID to evaluate in the --benchmark content (the console 'profiles <file>' command lists them)")
     p.add_argument("--report", default="", help="formats to write, e.g. html,pdf,csv or all")
     p.add_argument("--output", default="ReadOnlyEnum_Results", help="report folder")
-    p.add_argument("--project", default="ReadOnlyEnum_Scan")
+    p.add_argument("--project", default="ReadOnlyEnum_Scan", help="project name, used in report file names (default ReadOnlyEnum_Scan)")
     p.add_argument("--label", default="", help="classification label for reports")
     p.add_argument("--report-config", default="", help="report configuration file (JSON): sections and order, title, exec_summary, section_notes, options")
     p.add_argument("--report-profile", default="", help="saved report profile name (from the project database)")
@@ -31980,9 +32168,17 @@ def build_arg_parser():
     return p
 
 
+def default_db_path(args):
+    """The project database is always used: <output folder>/<project>.db unless --db names another file."""
+    name = re.sub(r"[^\w.-]+", "_", args.project or "ReadOnlyEnum_Scan").strip("._") or "ReadOnlyEnum_Scan"
+    return os.path.join(args.output or "ReadOnlyEnum_Results", name + ".db")
+
+
 def open_store(args):
     if not args.db:
-        return None
+        args.db = default_db_path(args)
+    folder = os.path.dirname(os.path.abspath(args.db))
+    os.makedirs(folder, exist_ok=True)
     import getpass
     enc = args.encrypt_db or os.path.exists(args.db + ".enc") or args.db.endswith(".enc")
     if not enc:
@@ -32029,18 +32225,24 @@ def main(argv=None):
     store = open_store(args)
     if store and args.label:
         store.set_meta("project_label", args.label)
+    print_color(f"  Project database: {store.path}{' (encrypted)' if store.encrypted else ''} - results are saved automatically as they arrive.", Colors.GRAY)
     batch = bool(args.target or args.imports or args.benchmark or args.report)
     if store and store.runs() and (args.web or not batch or args.console or args.menu):
         latest = store.runs()[0]["id"]
         CTX.__dict__.update(store.load_run(latest).__dict__)
         print_color(f"  Opened {store.path}{' (encrypted)' if store.encrypted else ''}: loaded the latest run #{latest} "
                     f"({len(CTX.assets)} assets, {len(CTX.findings)} findings). Use 'runs' and 'load <run>' for others.", Colors.GRAY)
-    if args.web:
+    interactive = args.console or args.menu
+    if args.web and not interactive or not (batch or interactive):
+        # the default: the web interface (imports given on the command line are analyzed first)
         for p in args.imports:
             ConfigImporter(CTX).import_path(p)
         serve_web(config, store, args.port, not args.no_browser)
         return 0
-    if batch and not (args.console or args.menu):
+    if batch and not interactive and not args.web:
+        import argparse
+        live = argparse.Namespace(working_run=None)
+        saver = LiveSaver(store, config, live).start()
         for p in args.imports:
             ConfigImporter(CTX).import_path(p)
         if args.benchmark:
@@ -32063,9 +32265,10 @@ def main(argv=None):
                 return 2
             ports = list(range(1, 65536)) if args.ports == "all" else (parse_ports(args.ports) if args.ports else None)
             ScanEngine(config).run(targets, list(dict.fromkeys(PRE_MODULES + mods + POST_MODULES)), ports)
+        saver.stop()
         drift = analyze_after_scan(store)
         if store:
-            store.save_run(CTX, config, targets=" ".join(targets), modules=args.mods)
+            store.save_run(CTX, config, targets=" ".join(targets), modules=args.mods, run_id=live.working_run)
         if args.report:
             fmts = REPORT_FORMATS if args.report == "all" else args.report.split(",")
             rcfg = None
@@ -32082,6 +32285,10 @@ def main(argv=None):
         return 0
     con = InteractiveConsole(config, store)
     con.label = args.label or con.label
+    for p in args.imports:
+        ConfigImporter(CTX).import_path(p)
+    if args.web:                       # web interface and console (or menu) side by side, same session and database
+        con.web_app = serve_web(config, store, args.port, not args.no_browser, background=True)
     if args.menu:
         GuidedMenu(con).run()
     else:
