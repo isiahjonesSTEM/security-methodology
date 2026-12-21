@@ -9,7 +9,7 @@ Everything for the tool is in this folder. Keep `ReadOnlyEnumv4.py` and the laun
 | File | Description |
 |---|---|
 | `ReadOnlyEnumv4.py` | ReadOnlyEnum v4.0.0 — native Python, read-only discovery, enumeration, configuration gap audit and visual mapping tool for ICS/OT, IoT, cyber-physical and supporting IT components. Opens as a local web interface (with OS launchers for Windows, macOS and Linux) and also runs as a terminal console, side by side if you like, saves results in its SQLite project database as they arrive, ingests captures, device files, configurations, logs and SCAP benchmarks, and needs no administrator rights or external dependencies. Replaces ReadOnlyEnum v3. Copyright (c) 2026 Isiah Jones. Licensed under the GNU General Public License v3.0 (GPL-3.0). |
-| `ReadOnlyEnum_v4_User_Guide.pdf` | ReadOnlyEnum v4.0.0 user guide (PDF): getting started, safety, installation, every web page with screenshots, step-by-step tasks, how Pass, Fail and Not tested work, imports, reports, console and command-line references, data and privacy, troubleshooting, and appendices listing every module, finding check, requirement source and DISA STIG. |
+| `ReadOnlyEnum_v4_User_Guide.pdf` | ReadOnlyEnum v4.0.0 user guide (PDF): getting started, safety, installation, every web page with screenshots, step-by-step tasks, read-only accounts, module options, custom reads and external devices, how Pass, Fail and Not tested work, imports, reports, console and command-line references, data and privacy, troubleshooting, and appendices listing every module (with its read basis and request source), finding check, requirement source and DISA STIG. |
 | `ReadOnlyEnum_Windows.bat` | Double-click launcher for ReadOnlyEnum v4 on Windows: checks for Python 3.8 or later and opens the web interface. Keep it in the same folder as `ReadOnlyEnumv4.py`. |
 | `ReadOnlyEnum_macOS.command` | Double-click launcher for ReadOnlyEnum v4 on macOS: checks for Python 3.8 or later and opens the web interface. Keep it in the same folder as `ReadOnlyEnumv4.py`. |
 | `ReadOnlyEnum_Linux.sh` | Launcher for ReadOnlyEnum v4 on Linux: checks for Python 3.8 or later and opens the web interface. Keep it in the same folder as `ReadOnlyEnumv4.py`. |
@@ -39,7 +39,8 @@ python ReadOnlyEnumv4.py                 # web interface on http://127.0.0.1:876
 python ReadOnlyEnumv4.py --console       # interactive console instead (type 'quickstart', 'help' or 'howto')
 python ReadOnlyEnumv4.py --web --console # web interface and console side by side, same session and project database
 python ReadOnlyEnumv4.py --menu          # guided numbered menu instead of the web interface
-python ReadOnlyEnumv4.py --list          # every module and exactly what it sends
+python ReadOnlyEnumv4.py --list          # every module, its read basis, exactly what it sends and the source of its requests
+python ReadOnlyEnumv4.py --list-devices  # serial ports, CAN and network interfaces, USB adapters and capture tools this computer reports
 python ReadOnlyEnumv4.py --version
 python ReadOnlyEnumv4.py --decrypt report.html.roe4   # open a protected export (password, passphrase, PIN or recovery key)
 
@@ -55,13 +56,22 @@ python ReadOnlyEnumv4.py --db plant.db --import configs/ --report pdf,docx,xlsx 
 # non-interactive: import a capture, scan one host safely, save to the project database plant.db, write all reports
 python ReadOnlyEnumv4.py --db plant.db --import site.pcapng -t 192.168.10.5 \
     --authorize "I AM AUTHORIZED" --report all --output results
+
+# credentialed configuration audit with read-only accounts (memory only; "env:NAME" values come from environment variables)
+python ReadOnlyEnumv4.py --db plant.db --cred-file creds.json -t 10.10.1.0/28 -m ssh_config,snmp \
+    --authorize "I AM AUTHORIZED" --report html
+
+# opt-in reads, your own checked read requests, and a linked serial adapter
+python ReadOnlyEnumv4.py --db plant.db -t 10.10.2.20 -m iec104,custom_reads --module-option iec104.interrogation=true \
+    --custom-reads reads.json --device-link "device=/dev/ttyUSB0,type=serial,role=modbus_rtu,baud=19200,parity=E" \
+    --authorize "I AM AUTHORIZED"
 ```
 
 ## What is new in v4
 
 - **Port-agnostic identification.** Every open port is identified by its reply (banner, then each protocol's single read-only identification request), and captures are decoded by payload, so protocols on non-default ports are found and flagged ("Protocol running on a non-default port"). Open ports nothing recognizes are flagged as blind spots.
 - **Spec-grounded protocol readers** for 50+ ICS/OT and building protocols (Modbus/TCP and RTU, UMAS, S7comm, EtherNet/IP and CIP Security, DNP3, OPC UA, BACnet/IP and BACnet/SC, PROFINET, IEC 60870-5-104/-101, IEC 61850 MMS, ICCP, HART-IP, WirelessHART, FINS, SLMP, SRTP, Niagara Fox, DLMS/COSEM, KNXnet/IP, NTP, Ignition, IO-Link, Sparkplug B and more). Each module lists exactly what it sends and never sends.
-- **Native configuration reads**: where a published read request exists, modules read the device's own configuration and state, not just its identity: S7 protection level, mode switch and operating state; FINS controller status and mode; HART range, damping and write protection; BACnet system status, database revision and services supported; DLMS/COSEM clock, firmware, security setup and authentication mechanism; Beckhoff ADS device info and state; ROC Plus system configuration and clock; Redfish manager network protocols, account policy and session timeout; SNMP firmware, serial numbers, listening ports and installed software; and OPC UA server settings (build, state, auditing, diagnostics, redundancy, namespaces) through an anonymous session where the server offers one. These reads run by default, and configurations, logs and captures you import feed the same analysis, audit, mapping and remediation. All reads; nothing is written or changed.
+- **Native configuration reads**: where a published read request exists, modules read the device's own configuration and state, not just its identity: S7 protection level, mode switch and operating state; FINS controller status and mode; HART range, damping and write protection; BACnet system status, database revision and services supported; DLMS/COSEM clock, firmware, security setup and authentication mechanism; Beckhoff ADS device info and state; ROC Plus system configuration and clock; Redfish manager network protocols, account policy and session timeout; SNMP firmware, serial numbers, listening ports and installed software; OPC UA server settings (build, state, auditing, diagnostics, redundancy, namespaces) through an anonymous session where the server offers one or with your OPC UA account; Mitsubishi SLMP special registers (SD0 error code, SD200-SD203 switch and CPU status, or the registers you choose); Allen-Bradley PLC-5 and SLC 500 PCCC Diagnostic Status; the PROFINET I&M0 record (order ID, serial number, revisions); automatic tank gauge In-Tank Inventory; GE SRTP controller type and ID, short status, time and program names; FOUNDATION Fieldbus HSE SM Identify; CANopen gateway (CiA 309-3) identity objects; Allen-Bradley CSP identity; and, on safety systems with safety reads on, Triconex TriStation Get CP status (key switch, program state, project) and the CIP Safety Safety Supervisor object (status, configuration lock, SCID). Vendor protocols with no public request (SuiteLink, FactoryTalk, Yokogawa Vnet/IP, Siemens P2, Schneider ION, B&R ANSL) are read through the interfaces those devices document publicly (endpoint mapper, CIP ListIdentity, OPC UA, BACnet, Modbus device identification, SNMP). These reads run by default, and configurations, logs and captures you import feed the same analysis, audit, mapping and remediation. All reads; nothing is written or changed.
 - **Safety systems**: captures, configuration files and logs from safety controllers are always analyzed: TriStation commands (downloads, halt/run, point writes, OVD overrides), key switch position, run state and project identity; CIP Safety object requests; GuardLogix safety lock, safety signature and run-mode protection from L5X; and bypass, override, force and key-switch events in logs. Assets classified as safety systems get the same read-only identification and configuration reads as other devices by default; turn "safety reads" off (`--no-safety-reads`, `set safety_reads false` or the Scan page) to leave them out of active reads. TriStation is decoded from captures only; it has no published request format to send.
 - **Passive analysis of PCAP/PCAPNG** (in the spirit of GRASSMARLIN, Wireshark and NetworkMiner): assets, names (DNS, DHCP, LLDP, CDP, PROFINET), conversations, files seen in transfers, and flags for industrial writes, control commands, program downloads, restarts, cleartext credentials (never stored) and safety-system traffic.
 - **Offline imports**: GSDML, GSD, EDS, IODD, ESI, FDI/EDD, IEC 61850 SCL, AutomationML, Rockwell L5X, PLCopen XML, OPC UA NodeSet, BACnet EDE, network configurations (Cisco IOS/IOS-XE, IOS XR, NX-OS, ASA, Arista EOS, Junos, FortiOS, Dell OS10, RUCKUS ICX, HPE Comware, Nokia SR OS, HPE Aruba AOS, F5 BIG-IP), server configurations (PostgreSQL, MySQL, MongoDB, NGINX, Apache), nmap XML, logs, and expected-state inventories.
@@ -69,6 +79,12 @@ python ReadOnlyEnumv4.py --db plant.db --import site.pcapng -t 192.168.10.5 \
 - **Laws, regulations, standards and guidance**: every clause of 60 sources (2,304 clauses: NIST SP 800-53, SP 800-82, CSF 2.0, NERC CIP, TSA, USCG, EU CRA, NIS2, ETSI EN 303 645, EN 18031, IEC 62443 parts, IACS E26/E27, medical, automotive, rail, aviation and other sector rules) is classed Technical (Pass or Fail from technical data), Partial (Pass or Fail of the technical part only) or Procedural (not evaluated), and gets a Pass, Fail or Not tested result per asset. NIST SP 800-53 and SP 800-82 controls also take the DISA STIG rules mapped to them through DISA Control Correlation Identifiers (CCIs). Clause IDs and official names only; no normative text is reproduced. The classification is ReadOnlyEnum's evidence mapping, not an official interpretation.
 - **Configuration benchmarks**: imports SCAP 1.2/1.3 data streams, XCCDF and OVAL (DISA STIG SCAP benchmarks, SCAP Security Guide, or CIS content you are licensed to use) and evaluates the automated configuration rules against real data. Procedural rules are listed as Manual and never flagged. CIS content is not bundled (its license is not compatible with GPL-3.0). Host checks carry related DISA STIG rule IDs where verified.
 - **Official requirement references**: findings map to ISA/IEC 62443-3-3 SRs, ISA/IEC 62443-4-2 CRs and EDR/HDR/NDR/SAR requirements (only where 4-2 defines them), and the published Top 20 Secure PLC Coding Practices, each with ID and name. Severity is CRITICAL, HIGH, MEDIUM, LOW or NONE.
+- **Read basis for every module**: the Scan page, `--list` and the user guide say why each module reads what it reads (native configuration and state reads, native identification, tool-derived identification, community-documented reads, opt-in reads, credentialed reads, handshake only, unpublished protocol presence only, receive-only, or analysis) and cite the published specification, vendor manual or open-source tool its requests come from.
+- **Read-only accounts (optional)**: SSH and Telnet configuration audits (read-only command guard; platform detection for Cisco, Juniper, Arista, Fortinet, HPE, Huawei, Dell, RUCKUS, Aruba, Nokia, F5, MikroTik, Hirschmann and Linux; the configuration read is audited like an imported file, including DISA STIG rules), SNMPv3 (USM with MD5, SHA, SHA-256, SHA-512 and AES), OPC UA user login (password encrypted per the server's user token policy), HTTP Basic or Bearer (Redfish, Niagara oBIX, custom reads), MQTT and SEL Access Level 1. Accounts stay in memory for the session only and are masked everywhere. Pure-Python SSH 2.0 client with host key signature verification; no third-party packages.
+- **Module options**: ports, timeout, pacing and read level for every module, and module-specific options (for example IEC 104 station interrogation, SLMP registers to read, Modbus RTU register reads, SNMP communities, SSH commands and expected host key), from the Scan page, the console or `--module-option`. Opt-in reads are off by default; community-documented reads (from public research, dissectors and open-source tools) are on by default and can be turned off with `--no-community-reads`.
+- **Custom read commands (advanced)**: add your own requests (TCP, UDP, HTTP GET, SSH or Telnet commands, serial, CAN) from your protocol analysis, captures, dissectors or open-source tools, with expect and fail patterns. Each request is checked against the protocol's write and control functions (Modbus, UMAS, S7, DNP3, IEC 104, EtherNet/IP, CIP, PCCC, BACnet, FINS, J1939, CANopen) before it is sent; unrecognized protocols need an explicit "I am responsible" tick.
+- **External devices**: the Devices page lists serial ports, CAN interfaces, network interfaces, known USB adapters (USB-to-serial, RTL-SDR, HackRF, Ubertooth, CC2531, PEAK, Kvaser, candleLight) and capture tools the operating system reports. Link one with a role and configure it: serial passive monitor, Modbus RTU, HART modem, SEL ASCII and IEC 101 reads, a serial line scan across the baud rates, parities and addresses you list, and SEL relay settings collection (SHO commands at Access Level 1) as configuration evidence; CAN passive listen with opt-in J1939 requests (configurable PGNs) and CANopen SDO uploads; a scan interface that makes every scan leave from a second network card on an OT VLAN, tap or SPAN host port; receive-only live capture with capture filter and snap length; rtl_433 started by the tool with your frequency and gain; allow-listed receive-only capture tools (dumpcap, tshark, whsniff, zbdump); and watched capture folders for Zigbee, BLE and other sniffers.
+- **MITRE ATT&CK for ICS attack paths and MITRE EMB3D**: findings map to MITRE ATT&CK for ICS v20.1 techniques (ID and full name), drawn per asset as an attack path diagram in tactic order (web, HTML, PDF and console); the mind map shows each asset's MITRE EMB3D property IDs by type (Hardware, System Software, Application Software, Networking) with the basis for each.
 - **Asset classification**: every asset carries an asset kind and a 62443-4-2 component type (EDR, HDR, NDR, SAR) with the source of that classification, and you can filter by and override both.
 - **Product knowledge base** of 392 ICS/OT and IT products (component types, protocols, ports, configuration file types, advisories) used to correlate identities. Matches are always labeled "confirm on the device".
 - **Pass / Fail for every technical requirement**: each technical check runs per asset from scans, configuration reads, imported configuration files, logs and captures. Fail = the check observed the condition; Pass = the check ran there and did not, with what it read; Not tested = no check for it ran there. Every 62443-3-3 SR, 62443-4-2 CR and EDR/HDR/NDR/SAR requirement, PLC Top 20 practice, law, regulation and standard clause, DISA STIG rule and benchmark rule gets a result per asset built from those checks.
@@ -76,7 +92,7 @@ python ReadOnlyEnumv4.py --db plant.db --import site.pcapng -t 192.168.10.5 \
 - **Combined requirements cross-mapping**: each technical check and every requirement it maps to in every source side by side (62443-3-3, 62443-4-2, PLC Top 20, NIST SP 800-53 directly and through DISA CCIs, every other law, regulation and standard, and the DISA STIG and benchmark rules evaluated), with its Pass / Fail per asset; each requirement lists its equivalents in the other sources.
 - **Analysis**: blind spots, drift against a baseline run, expected-state checks, and remediation tracking (Open, In progress, Remediated, Verified, Risk accepted, False positive) with owner, due date, notes and a full update history, where a later run verifies a fix only when the issue is no longer observed. Analyst comments can be added to any finding or requirement.
 - **Real-time dashboard**: watch configuration reads, scan results, findings, traffic flags and file-import analysis as they happen. Live operations shows each host's progress and the module running, and every queued import; pause, resume or stop the job, skip a host, drop a module for the rest of the run, or drop a queued import. Pass / Fail across all requirement sources and metrics charts (findings by severity, checks by evidence source, requirement results by source, findings by asset, STIG and benchmark rules by asset, remediation status, assets by kind, kill chain steps, traffic flags, open findings across runs). Every number, row and bar drills through; panels can be hidden or shown (saved in the project).
-- **Web interface** on 127.0.0.1 with the live dashboard and drill-through, asset, finding, requirement and check pages with their evidence, the cross-map, network map, asset and protocol mind map, SANS ICS Cyber Kill Chain view, attack tree per asset, benchmarks, drift, imports, the report builder with previews, settings, a Getting started window on first launch and "Show me how" walkthroughs that open each page and highlight what to use.
+- **Web interface** on 127.0.0.1 with the live dashboard and drill-through, asset, finding, requirement and check pages with their evidence, the cross-map, network map, asset and protocol mind map, SANS ICS Cyber Kill Chain view, an attack path diagram per asset with MITRE ATT&CK for ICS techniques, an asset, protocol and MITRE EMB3D mind map, benchmarks, drift, imports, read-only accounts, module options, custom reads, a Devices page for external devices, the report builder with previews, settings, a Getting started window on first launch and "Show me how" walkthroughs that open each page and highlight what to use.
 - **SQLite project database with real-time autosave** (core, always on): every session saves into a project database (default `ReadOnlyEnum_Results/<project>.db`, or `--db <file>`): scan results, configuration reads, imported files and their configuration text, findings with their evidence, Pass evidence, STIG and benchmark results, requirement results per asset, the cross-map, analyst comments, remediation history, report profiles and dashboard layout are saved as they arrive (every 15 seconds and when a job ends) into the working run. Optionally encrypted at rest and opened in memory only.
 - **Reports**: HTML, Markdown, text, JSON, CSV, XLSX, PDF and DOCX. A report builder lets you choose the sections and their order, write your own executive summary and analysis per section, add comments and remediation updates, choose evidence detail, grouping, charts, page layout, requirement sources, CSV/Excel tables and JSON content, save the choices as a profile, and preview exactly what each format will look like before generating. Sections include metrics and charts, findings with technical evidence, technical check results per asset, remediation history, requirement results for every source, DISA STIG results, the cross-mapping, a traceability matrix, safety systems, device configuration, observations and the full technical appendix. Charts are native in Word and Excel. A SHA-256 manifest is written; nothing is truncated.
 - **Optional data protection**: password, passphrase or PIN protection of exports with a recovery key; post-quantum recipient keys (ML-KEM-768, NIST FIPS 203, with X25519); export destinations (local, network or cloud-synced folders); classification labels (default scheme, TLP 2.0 or custom). Protected files open with `--decrypt` or the console `decrypt` command. All off by default.
@@ -87,15 +103,33 @@ python ReadOnlyEnumv4.py --db plant.db --import site.pcapng -t 192.168.10.5 \
 
 | Category | Count | Modules |
 |---|---|---|
-| ICS/OT Protocols | 56 | `ab_eth`, `ads`, `bacnet`, `bacnet_sc`, `br_ansl`, `can_j1939`, `canopen`, `cclink`, `cip_security`, `crimson_v3`, `dlms_cosem`, `dnp3`, `egd`, `ethercat`, `ethernet_ip`, `factorytalk`, `fins`, `foundation_fieldbus`, `fox`, `ge_srtp`, `hart_ip`, `iccp`, `iec101`, `iec104`, `iec61850`, `iec61850_goose`, `iec61850_sv`, `iec62351_tls`, `ignition`, `io_link`, `knx`, `koyo_ecom`, `lonworks`, `melsec`, `modbus_rtu`, `modbus_tcp`, `moxa_nport`, `niagara_fox`, `ntp`, `opc_da`, `opc_ua`, `powerlink`, `proconos`, `profibus`, `profinet`, `redundancy`, `roc`, `s7comm`, `schneider_ion`, `sel_rtac`, `siemens_p2`, `suitelink`, `tristation`, `umas`, `wireless_hart`, `yokogawa` |
-| IT/Network Protocols | 15 | `dhcp`, `dns`, `ftp`, `http`, `ipmi`, `ldap`, `nfs`, `rdp`, `redfish`, `smb`, `snmp`, `ssh`, `telnet`, `tftp`, `vnc` |
+| ICS/OT Protocols | 60 | `ab_eth`, `ads`, `atg`, `bacnet`, `bacnet_sc`, `br_ansl`, `can_j1939`, `canopen`, `cclink`, `cip_safety`, `cip_security`, `crimson_v3`, `dlms_cosem`, `dnp3`, `egd`, `ethercat`, `ethernet_ip`, `factorytalk`, `fins`, `foundation_fieldbus`, `fox`, `ge_srtp`, `hart_ip`, `iccp`, `iec101`, `iec104`, `iec61850`, `iec61850_goose`, `iec61850_sv`, `iec62351_tls`, `ignition`, `io_link`, `knx`, `koyo_ecom`, `lonworks`, `melsec`, `modbus_rtu`, `modbus_tcp`, `moxa_nport`, `niagara_fox`, `niagara_obix`, `ntp`, `opc_da`, `opc_ua`, `powerlink`, `proconos`, `profibus`, `profinet`, `redundancy`, `roc`, `s7comm`, `schneider_ion`, `sel_ascii`, `sel_rtac`, `siemens_p2`, `suitelink`, `tristation`, `umas`, `wireless_hart`, `yokogawa` |
+| IT/Network Protocols | 17 | `dhcp`, `dns`, `ftp`, `http`, `ipmi`, `ldap`, `nfs`, `rdp`, `redfish`, `smb`, `snmp`, `ssh`, `ssh_config`, `telnet`, `telnet_config`, `tftp`, `vnc` |
 | Wireless/IoT | 11 | `amqp`, `ble`, `coap`, `lorawan`, `lwm2m`, `mqtt`, `mqtt_sn`, `sparkplug_b`, `wifi`, `zigbee`, `zwave` |
 | Cloud/AI/Container | 8 | `api`, `aws`, `azure`, `docker`, `gcp`, `kubernetes`, `mcp`, `oci` |
 | Operating Systems | 4 | `linux_config`, `macos_config`, `unix_config`, `windows_config` |
 | Real-Time OS (RTOS) | 6 | `freertos_config`, `integrity_config`, `nucleus_config`, `qnx_config`, `vxworks_config`, `windows_iot_config` |
-| Device Types | 7 | `config_files`, `device_logs`, `device_profile`, `fingerprint`, `it_config_files`, `linux_logs`, `windows_logs` |
+| Device Types | 8 | `config_files`, `custom_reads`, `device_logs`, `device_profile`, `fingerprint`, `it_config_files`, `linux_logs`, `windows_logs` |
 | Attack Surface | 2 | `attack_surface`, `service_id` |
-| Interfaces | 1 | `interfaces` |
+| Interfaces | 2 | `device_links`, `interfaces` |
+
+### Read basis
+
+Why each module reads what it reads (`--list` shows each module's basis and the source of its requests):
+
+| Read basis | What it means | Modules (each module counted once per basis it can use) |
+|---|---|---|
+| Native configuration and state reads | The protocol's own published read services, used to read configuration, state and identity. | 32 |
+| Native identification and status reads | The protocol's own published identification or status request; the protocol has no wider read that is safe on a live system, or only identity is needed. | 28 |
+| Tool-derived identification reads | Requests taken from the vendor's own configuration tool or a widely used open-source tool (Nmap, Wireshark dissectors, python libraries), sent by default because they only identify. | 6 |
+| Community-documented reads | Reads documented by public research, dissectors and open-source tools rather than the vendor. On by default; turn off with --no-community-reads, 'set community_reads off' or the Scan page checkbox. | 2 |
+| Opt-in reads | Published read services that can load a busy device or reach field devices behind a gateway. Off until you turn on the module option. | 2 |
+| Credentialed reads | Read-only commands and queries that need an account you supply. Without one, the module does nothing. | 10 |
+| Handshake only without credentials | Secure or authenticated protocols: the tool reads what the server offers before login (versions, algorithms, certificates) and stops. | 18 |
+| Unpublished protocol: presence only | No public specification of a read request exists. The tool connects and closes. Add a custom read if you have a verified request. | 6 |
+| Receive-only | Transmitting would act on live I/O or needs special hardware: the tool only decodes traffic from captures, mirror ports or linked receivers. | 19 |
+| Analysis, files or this computer | Sends nothing on the network: reads files you supply, this computer's own settings, or analyzes results already collected. | 17 |
+| Your custom reads and linked devices | Requests you define or devices you link; each request is checked before it is sent. | 2 |
 
 ## User guide
 
@@ -104,15 +138,15 @@ The full user guide with screenshots, task walkthroughs, result definitions and 
 ### Getting started (quick start)
 1. Safety first: Get written authorization and agree a window with operations. ReadOnlyEnum only reads, but even read requests can affect fragile devices: start with passive sources, then one host, the Safe profile and modest threads (2-5). Console: set profile safe  /  set threads 2  /  set timeout 10
 
-2. Start the tool: Double-click the launcher for your computer, kept in the same folder as ReadOnlyEnumv4.py: ReadOnlyEnum_Windows.bat (Windows), ReadOnlyEnum_macOS.command (macOS) or ReadOnlyEnum_Linux.sh (Linux). Or run python ReadOnlyEnumv4.py. The web interface opens in your browser; keep the launcher window open while you work. Your work is saved automatically in the project database (ReadOnlyEnum_Results/<project>.db, or the file you name with --db). Console: python ReadOnlyEnumv4.py --console (console instead)  /  --web --console (both side by side)
+2. Start the tool: Double-click the launcher for your computer, kept in the same folder as ReadOnlyEnumv4.py: ReadOnlyEnum_Windows.bat (Windows), ReadOnlyEnum_macOS.command (macOS) or ReadOnlyEnum_Linux.sh (Linux). Or run python ReadOnlyEnumv4.py. The web interface opens in your browser; keep the launcher window open while you work. Your work is saved automatically in the project database (ReadOnlyEnum_Results/&lt;project>.db, or the file you name with --db). Console: python ReadOnlyEnumv4.py --console (console instead)  /  --web --console (both side by side)
 
-3. Bring in what you already have (no traffic sent): Import captures (PCAP/PCAPNG), device and server configuration exports, engineering files, logs, nmap XML or an expected-state inventory. A ZIP or a folder works too. Console: import <file or folder>
+3. Bring in what you already have (no traffic sent): Import captures (PCAP/PCAPNG), device and server configuration exports, engineering files, logs, nmap XML or an expected-state inventory. A ZIP or a folder works too. Console: import &lt;file or folder>
 
-4. Scan one host safely: Enter one target, choose the ICS/OT discovery preset, keep the Safe profile, type I AM AUTHORIZED and Start scan. Watch it live on the Dashboard, where you can pause, skip a host or drop a module. Console: target <host>  ->  use ICS/OT Protocols  ->  scan
+4. Scan one host safely: Enter one target, choose the ICS/OT discovery preset, keep the Safe profile, type I AM AUTHORIZED and Start scan. Watch it live on the Dashboard, where you can pause, skip a host or drop a module. Console: target &lt;host>  ->  use ICS/OT Protocols  ->  scan
 
-5. Review results and evidence: Findings lists each failed check with its evidence; click one for the configuration lines, values, capture frames and raw result. Requirements shows Pass, Fail or Not tested for every requirement per asset, and Cross-map lines up each check with every requirement it supports. Console: findings  /  evidence <key>  /  coverage  /  crossmap
+5. Review results and evidence: Findings lists each failed check with its evidence; click one for the configuration lines, values, capture frames and raw result. Requirements shows Pass, Fail or Not tested for every requirement per asset, and Cross-map lines up each check with every requirement it supports. Console: findings  /  evidence &lt;key>  /  coverage  /  crossmap
 
-6. Record your decisions: In a finding's drawer (or the Reports page) set its status, owner, due date and note, and add comments. Everything is kept in the remediation history and appears in reports. Console: remediate <key> <status> [owner] [due] [note]  /  comment finding <key> <text>
+6. Record your decisions: In a finding's drawer (or the Reports page) set its status, owner, due date and note, and add comments. Everything is kept in the remediation history and appears in reports. Console: remediate &lt;key> &lt;status> [owner] [due] [note]  /  comment finding &lt;key> &lt;text>
 
 7. Report: On Reports choose the sections and their order, add your executive summary and analysis, preview each format, then Generate. Console: report all
 
@@ -125,7 +159,7 @@ ReadOnlyEnum discovers, identifies and audits ICS/OT, IoT, cyber-physical and su
 
 Every protocol reader sends only identification, status and configuration read requests: ReadOnlyEnum never writes, edits or changes a device. Each module lists exactly what it sends ('Sends:' in the module list). Where a published read request exists, modules also read the device's own configuration (for example S7 protection level and operating state, FINS controller status, HART write protection, BACnet services supported, DLMS security setup, Redfish network protocols and account policy, SNMP listening ports and firmware, Beckhoff ADS state, ROC Plus system configuration, and OPC UA server settings through an anonymous session where the server offers one). These reads run by default; imported configuration files, logs and captures feed the same analysis, audit, mapping and remediation.
 
-Safety systems: captures, configuration files and logs from safety controllers are always analyzed (TriStation commands, key switch and project, CIP Safety requests, GuardLogix safety lock and signature, bypass and override events). Assets classified as safety systems get the same read-only identification and configuration reads as other devices; turn 'safety reads' off (--no-safety-reads) to leave them out of active reads. TriStation is decoded from captures only; it has no published request format to send.
+Safety systems: captures, configuration files and logs from safety controllers are always analyzed (TriStation commands, key switch and project, CIP Safety requests, GuardLogix safety lock and signature, bypass and override events). Assets classified as safety systems get the same read-only identification and configuration reads as other devices; turn 'safety reads' off (--no-safety-reads) to leave them out of active reads. With safety reads on, the tool also reads safety controllers directly: Triconex TriStation Get CP status (key switch, program state, project name, version and download time; the request layout comes from the public tricotools dissector and matches a real controller exchange byte for byte) and the CIP Safety Safety Supervisor object (device status, configuration lock, safety configuration identifier SCID, CFUNID, TUNID, revisions). A key switch in PROGRAM or REMOTE, an unlocked safety configuration or an all-zero SCID raises a finding.
 
 Evidence: every finding and every Pass or Fail carries the technical detail behind it so it can be analyzed, accepted or remediated: the source (scan, configuration read, configuration file, capture, log, device file, host check), the file and its SHA-256, the configuration lines with line numbers and the block they sit in, observed and expected values, what was searched, capture frames (number, time, addresses and ports), and a link to the full raw result. Secrets are masked.
 
@@ -139,6 +173,16 @@ Component type: the ISA/IEC 62443-4-2 type, EDR (embedded device), HDR (host dev
 Module: a reader or analyzer. Each module lists exactly what it sends ('Sends:' in the module list).
 
 Configuration read: a module reading the device's own configuration or state with a published read request.
+
+Read basis: why a module sends what it sends (native configuration reads, native identification, tool-derived, community-documented, opt-in, credentialed, handshake only, presence only, receive-only, or analysis) and the specification or tool the request comes from.
+
+Read-only account: a login you supply for the session (SSH, Telnet, SNMPv3, OPC UA, HTTP, MQTT) so a module can read more. Kept in memory only and masked everywhere.
+
+Custom read: a read request you define; it is checked against the protocol's write and control functions before it is sent.
+
+Linked device: a serial adapter, CAN interface, network tap or mirror port, or RF receiver connected to this computer and given a role.
+
+MITRE ATT&CK for ICS technique / MITRE EMB3D property: the adversary technique a finding enables (shown on attack paths), and the device property the evidence shows (shown in the mind map).
 
 Technical check: one test of one condition on one asset, run from a scan, a configuration read, an imported file, a log or a capture.
 
@@ -172,10 +216,10 @@ Double-click the launcher for your computer (ReadOnlyEnum_Windows.bat, ReadOnlyE
 
 Console instead of the web interface: python ReadOnlyEnumv4.py --console (or --menu for the guided numbered menu). Both side by side in the same session and project database: python ReadOnlyEnumv4.py --web --console, or type web in the console. Unattended: give --import, --target, --benchmark or --report on the command line.
 
-Project database: every session uses a SQLite project database with real-time autosave; it is a core part of the tool, not an option. By default it is <output folder>/<project>.db (ReadOnlyEnum_Results/ReadOnlyEnum_Scan.db); --db <file> chooses another file, and reopening it loads the latest run. Scan results, configuration reads, imports, findings with their evidence, Pass / Fail results, comments, remediation updates, report profiles and the dashboard layout are saved as they arrive (every 15 seconds while a scan, import or benchmark runs, and when it ends). Optional: --encrypt-db keeps the database encrypted (opened in memory only, Python 3.11 or later).
+Project database: every session uses a SQLite project database with real-time autosave; it is a core part of the tool, not an option. By default it is &lt;output folder>/&lt;project>.db (ReadOnlyEnum_Results/ReadOnlyEnum_Scan.db); --db &lt;file> chooses another file, and reopening it loads the latest run. Scan results, configuration reads, imports, findings with their evidence, Pass / Fail results, comments, remediation updates, report profiles and the dashboard layout are saved as they arrive (every 15 seconds while a scan, import or benchmark runs, and when it ends). Optional: --encrypt-db keeps the database encrypted (opened in memory only, Python 3.11 or later).
 
 ### Step 2 - Bring in what you already have
-Import page (web) or 'import <file or folder>' (console): PCAP/PCAPNG, GSDML, GSD, EDS, IODD, ESI, FDI/EDD, SCL (.icd/.cid/.scd), AutomationML, L5X, PLCopen XML, OPC UA NodeSet, BACnet EDE, network configurations (Cisco IOS/IOS-XE, IOS XR, NX-OS, ASA, Arista EOS, Junos, FortiOS, Dell OS10, RUCKUS ICX, HPE Comware, Nokia SR OS, HPE Aruba AOS, F5 BIG-IP), server configurations (postgresql.conf, my.cnf, mongod.conf, nginx.conf, httpd.conf), nmap XML, logs, and expected-state inventories (CSV or JSON with ip, name, mac, kind, component_type, zone, expected_ports, firmware). A ZIP of many files works too.
+Import page (web) or 'import &lt;file or folder>' (console): PCAP/PCAPNG, GSDML, GSD, EDS, IODD, ESI, FDI/EDD, SCL (.icd/.cid/.scd), AutomationML, L5X, PLCopen XML, OPC UA NodeSet, BACnet EDE, network configurations (Cisco IOS/IOS-XE, IOS XR, NX-OS, ASA, Arista EOS, Junos, FortiOS, Dell OS10, RUCKUS ICX, HPE Comware, Nokia SR OS, HPE Aruba AOS, F5 BIG-IP), server configurations (postgresql.conf, my.cnf, mongod.conf, nginx.conf, httpd.conf), nmap XML, logs, and expected-state inventories (CSV or JSON with ip, name, mac, kind, component_type, zone, expected_ports, firmware). A ZIP of many files works too.
 
 Captures add assets, names (DNS, DHCP, LLDP, CDP, PROFINET), conversations, files seen in transfers, and flags for writes, control commands, program downloads, restarts, cleartext credentials (never stored) and safety-system traffic. Protocols are identified from the payload, so Modbus on 5020 or S7 on 1102 is still decoded and flagged as a non-default port.
 
@@ -184,19 +228,99 @@ Scan page or console 'target', 'use', 'scan'. Discovery checks a curated list of
 
 Presets: ICS/OT discovery, IT services, this computer's hardening, everything. Results appear live on the Dashboard.
 
+Before you start the scan you can add read-only accounts, set module options, choose whether to send community-documented reads and add custom read commands on the same page (see the sections on each below).
+
 Live dashboard: Live operations shows each host's progress and module, and every queued file import. Pause all, Resume, or Stop and drop the rest of the job, skip a host, drop a module for the rest of the run, or drop a queued import; the activity feed shows configuration reads, scan results, findings, traffic flags and import progress as they happen (filter it, or tick hold to read it). Customize hides or shows panels and is saved in the project. Everything is saved to the project database as it arrives (every 15 seconds and when a job ends).
+
+### Why each module reads what it reads (read basis)
+Every module carries a read basis, shown as a label beside it on the Scan page, under 'Read basis' in the console 'modules' list and --list, and in the module table of this guide. The basis says why the module sends what it sends and where the request comes from (the published specification, vendor manual or open-source tool).
+
+Native configuration and state reads: The protocol's own published read services, used to read configuration, state and identity.
+
+Native identification and status reads: The protocol's own published identification or status request; the protocol has no wider read that is safe on a live system, or only identity is needed.
+
+Tool-derived identification reads: Requests taken from the vendor's own configuration tool or a widely used open-source tool (Nmap, Wireshark dissectors, python libraries), sent by default because they only identify.
+
+Community-documented reads: Reads documented by public research, dissectors and open-source tools rather than the vendor. On by default; turn off with --no-community-reads, 'set community_reads off' or the Scan page checkbox.
+
+Opt-in reads: Published read services that can load a busy device or reach field devices behind a gateway. Off until you turn on the module option.
+
+Credentialed reads: Read-only commands and queries that need an account you supply. Without one, the module does nothing.
+
+Handshake only without credentials: Secure or authenticated protocols: the tool reads what the server offers before login (versions, algorithms, certificates) and stops.
+
+Unpublished protocol: presence only: No public specification of a read request exists. The tool connects and closes. Add a custom read if you have a verified request.
+
+Receive-only: Transmitting would act on live I/O or needs special hardware: the tool only decodes traffic from captures, mirror ports or linked receivers.
+
+Analysis, files or this computer: Sends nothing on the network: reads files you supply, this computer's own settings, or analyzes results already collected.
+
+Your custom reads and linked devices: Requests you define or devices you link; each request is checked before it is sent.
+
+A module can have more than one basis: for example opc_ua reads configuration anonymously where the server allows it, reads more with your OPC UA account, and otherwise stops after the handshake; iec104 sends only TESTFR unless you turn on its opt-in station interrogation.
+
+Protocols marked 'presence only' have no public specification of a read request (for example FOUNDATION Fieldbus HSE, Yokogawa Vnet/IP, AVEVA SuiteLink). Rather than guess a request that could be misread by a live controller, the tool connects and closes. If you have a verified read request for one of them (from the vendor, your own captures or a dissector), add it as a custom read.
+
+### Reads for vendor and safety protocols
+Protocols that used to be presence only now get read requests taken from public dissectors, open-source tools and specifications: Triconex TriStation (Get CP status, deep: Get chassis status; tricotools dissector), GE SRTP (Return Controller Type and ID, PLC Short Status, Return PLC Time/Date, Return Control Program Names; packet-ge-srtp dissector and uGESRTP), FOUNDATION Fieldbus HSE (System Management Identify; Wireshark packet-ff.c), CIP Safety (Safety Supervisor object; Wireshark packet-cipsafety.c), Allen-Bradley CSP (Req Identity; Redpoint cspv4-info) and CANopen gateways (CiA 309-3 SDO uploads of the identity objects of the nodes you list).
+
+Where a vendor protocol has no public request at all, the module reads the same device through the interfaces the vendor does document and says so in the result: AVEVA SuiteLink and Yokogawa hosts (DCE/RPC endpoint mapper filtered to the vendor's services, and OPC UA endpoints), FactoryTalk hosts (CIP ListIdentity of RSLinx / FactoryTalk Linx and the endpoint mapper), Siemens APOGEE P2 panels (BACnet/IP), Schneider ION meters (Modbus device identification and the ION over TLS certificate) and B&R controllers (the controller's SNMP agent, used by Automation Studio target browsing, and the ANSL over TLS certificate).
+
+Each module's read basis and the source of its requests are listed on the Scan page, by --list and in Appendix A of the PDF user guide.
+
+### Read-only accounts (credentials)
+Some protocols read much more with a login. Add a read-only or audit account on the Scan page (Read-only accounts), in the console ('cred add &lt;type> [scope]', 'creds', 'cred remove &lt;id>', 'cred load &lt;file.json>') or on the command line (--cred-file &lt;file.json>). Types: ssh, telnet, snmpv3, opcua, http and mqtt. Scope limits an account to *, one address, a CIDR or a range.
+
+What each account is used for: SSH (ssh_config) verifies the host key signature, logs in and runs only commands that pass the read-only command guard (show, display, get, cat and similar; configuration, write, delete, reload and shell escapes are refused), detects the platform (Cisco IOS/IOS-XE, IOS XR, Junos, Arista EOS, FortiOS, HPE Comware, Huawei VRP, Dell OS10, RUCKUS ICX, HPE Aruba AOS, Nokia SR OS, F5 BIG-IP, MikroTik RouterOS, Hirschmann HiOS, Linux), reads the running configuration and audits it like an imported file (configuration checks and DISA STIG rules); on Linux hosts it also runs the Linux hardening checks remotely. Telnet (telnet_config, sel_ascii) does the same over Telnet, where SSH is not available. SNMPv3 (snmp) reads the same system, interface, LLDP and other tables as v1/v2c with USM authentication (MD5, SHA, SHA-256, SHA-512) and AES privacy. OPC UA (opc_ua) logs in with a UserName token, encrypting the password with the server's certificate as its user token policy requires, and refuses to send a password in cleartext unless you turn on the module's allow_cleartext_password option. HTTP (redfish, niagara_obix, custom reads) adds Basic or Bearer authentication to GET requests. MQTT (mqtt, sparkplug_b) connects with the account and only subscribes.
+
+SEL relays: give a Telnet account with the user name ACC and the Access Level 1 password to add STATUS after ID. Higher access levels are never used.
+
+Accounts are kept in memory for the session only. They are never written to the project database, reports, exports or logs, and every password, key and token is masked wherever results are shown or saved. In a credentials file, write "env:NAME" instead of a password to read it from an environment variable.
+
+### Module options and community reads
+Every module has options: ports (read only these ports), timeout, delay_ms (pacing between requests to the same host) and read_level (identify, standard or deep). Many modules have their own, for example iec104 interrogation, common_address and max_seconds; melsec read_devices (special registers to read, default SD0:1 and SD200:4); modbus_rtu read_registers, registers and units; snmp communities and skip_v1v2c; opc_ua allow_cleartext_password; ssh_config platform, commands, host_key, use_shell and audit_linux.
+
+Set them from the 'options' link beside each module on the Scan page, with the console ('options &lt;module>' lists them, 'option &lt;module>.&lt;name> &lt;value>' sets one, 'option reset &lt;module>.&lt;name>' restores the default) or on the command line (--module-option iec104.interrogation=true, repeatable). Options are saved in the project database.
+
+Community-documented reads are on by default. Turn them off with the Scan page checkbox, 'set community_reads off' or --no-community-reads. They are read requests documented by public research, dissectors and open-source tools rather than the vendor (the Crimson v3 requests from the public cr3-fingerprint script, UMAS 0x04 read PLC information).
+
+Opt-in reads are published read services that can load a busy device or reach field devices behind a gateway: iec104 station interrogation (STARTDT, C_IC_NA_1, STOPDT; can take data transfer over from a redundant master), modbus_rtu holding register reads, and on linked devices J1939 requests and CANopen SDO uploads. Turn each on only for the devices and window agreed with operations.
+
+### Custom read commands (advanced)
+Add your own read requests, for example one from your protocol analysis, a capture, a dissector or an open-source tool: Scan page, Custom read commands; console 'custom add', 'custom load &lt;file.json>', 'custom save &lt;file.json>', 'custom remove &lt;name>'; command line --custom-reads &lt;file.json>. Fields: name, transport (tcp, udp, http, ssh, telnet, serial, can), port, hosts (scope), protocol label, payload_hex (or command, or path), expect and fail patterns, description and source.
+
+Every request is checked when you add it and again before it is sent: Modbus (TCP and RTU), UMAS, S7, DNP3, IEC 104, EtherNet/IP, CIP, PCCC, BACnet and FINS requests must be read functions; SSH and Telnet commands must pass the read-only command guard; HTTP is GET only; on CAN only J1939 requests (PGN 59904) and CANopen SDO upload requests are allowed. A request for a protocol the tool does not recognize is refused unless you tick 'unknown protocol: I am responsible'. Requests are not sent to assets classified as safety systems unless you tick 'allow on safety systems' and safety reads are on.
+
+Select the custom_reads module to send TCP, UDP, HTTP, SSH and Telnet reads to targets; serial and CAN reads run from a linked device (role custom). A fail pattern that matches, or an expect pattern that does not, raises the finding 'Custom read condition observed' with the reply as evidence; otherwise the check is recorded as a Pass. Custom reads are saved in the project database; export them to share with your team.
+
+Example (Modbus TCP, read holding registers 0-1 of unit 1): {"name": "Unit 1 registers 0-1", "transport": "tcp", "port": 502, "hosts": "10.10.1.0/24", "protocol": "modbus", "payload_hex": "000100000006010300000002"}.
+
+### External devices (serial, CAN, taps, RF)
+Connect the adapter to this computer and let the operating system detect it, then open the Devices page (console 'devices'; command line --list-devices). It lists serial ports (USB-to-serial adapters, built-in ports), SocketCAN interfaces, network interfaces (for a tap, SPAN or mirror port), known USB adapters (FTDI, Prolific, Silicon Labs, WCH, RTL-SDR, HackRF, Ubertooth, CC2531, PEAK, Kvaser, candleLight) and capture tools on the PATH (dumpcap, tshark, rtl_433).
+
+Link a device with a role (Link button; console 'link &lt;device> &lt;type> &lt;role> [k=v,...]'; command line --device-link "device=/dev/ttyUSB0,type=serial,role=modbus_rtu,baud=19200,parity=E"). Serial roles: passive_monitor (listen only, decodes Modbus RTU frames), modbus_rtu (FC 43/14 and FC 17; holding registers only with read_registers on), hart_modem (HART Command 0), sel_ascii (ID), iec101 (Request Status of Link), custom. serial_scan sweeps the baud rates, parities and unit addresses you list (listening first at each setting) and runs the Modbus RTU, DNP3 link status, IEC 101 and SEL identification reads, recording which line settings answered; sel_settings collects SEL relay settings with the SHO (show) commands you list at Access Level 1, using a Telnet account named ACC, and keeps them as configuration evidence. CAN roles: passive_listen (CAN IDs, J1939 PGNs and source addresses, CANopen heartbeats), j1939_request and canopen_sdo (both need opt_in=true). Network roles: scan_interface makes every scan and read leave from that interface or the source_ip you set (a second card on an OT VLAN, a tap or SPAN host port); live_capture (receive-only capture for 'seconds', then analyzed like an imported capture; needs capture permission, for example Wireshark's dumpcap) with an optional capture filter and snap length, tool_capture and watch_folder. RF roles: rtl_433_run (the tool starts rtl_433, receive only, with your frequency, gain, sample rate and protocol settings), tool_capture (the tool starts an allow-listed receive-only capture tool, dumpcap, tshark, whsniff for CC2531 Zigbee sniffers or zbdump, with your arguments and analyzes the capture), rtl_433_udp (run rtl_433 -F syslog:127.0.0.1:1433 and every decoded RF device is recorded) and watch_folder.
+
+Settings: baud, bytesize, parity (N, E, O), stopbits, timeout, seconds (listen time), units (Modbus unit addresses, for example 1-3), read_registers and registers, address (HART polling address), link_address and addr_size (IEC 101), udp_port (rtl_433), folder and pattern (watch_folder), nodes (CANopen), opt_in, pgns (J1939 PGNs to request), bauds, parities, unit_range, protocols and listen_seconds (serial_scan), sel_commands, source_ip, capture_filter, snaplen, frequency, gain, sample_rate, rtl_protocols, tool and args. The Devices page shows the settings each role uses with their defaults; Settings on a linked device (console: link set &lt;id> k=v,...) changes them.
+
+Run linked devices from the Devices page (type I AM AUTHORIZED), with 'runlink' in the console, or with --device-link and --authorize in a batch run. Results, identities and findings appear on the Dashboard, Assets and in reports like any scan. Links (never credentials) are saved in the project database.
+
+Permissions: on Linux add your user to the dialout group for serial ports (sudo usermod -aG dialout $USER, then sign in again); live capture needs dumpcap with capture permission. On macOS use the /dev/cu.* device. On Windows use the COM port name (COM3).
 
 ### Step 4 - Review and classify
 Dashboard: key numbers, Pass / Fail across all requirement sources, live operations, the activity feed and metrics charts (findings by severity, technical checks by evidence source, requirement results by source, findings by asset, STIG and benchmark rules by asset, remediation status, assets by kind, kill chain steps, traffic flags, and open findings across saved runs). Click any number, row or bar to drill into what is behind it. Assets: filter by kind, 62443-4-2 component type (EDR, HDR, NDR, SAR), zone, label, protocol or source; open an asset to see identity, services, likely products (confirm on the device), every technical check on it with Pass or Fail and its evidence, findings with why-it-matters and fix text, its attack tree and every raw result.
 
 Set or correct an asset's kind, component type, zone and label. Your classification always wins over automatic inference.
 
-Maps: network map, asset and protocol mind map, SANS ICS Cyber Kill Chain view, and an attack tree per asset.
+Maps: network map; the asset, protocol and MITRE EMB3D mind map; the SANS ICS Cyber Kill Chain view; and an attack path diagram per asset.
+
+Attack path diagrams (Maps page, Attack paths tab; reports; console 'asset &lt;host>'): for each asset, a left-to-right diagram from the entry point (the exposed service) through each finding to the MITRE ATT&CK for ICS techniques it enables, laid out in ATT&CK for ICS tactic order (Initial Access, Execution, Persistence, Privilege Escalation, Evasion, Discovery, Lateral Movement, Collection, Command and Control, Inhibit Response Function, Impair Process Control, Impact). Techniques are shown as ID and full name, from MITRE ATT&CK for ICS v20.1. The PDF report draws the same diagram top to bottom so it fits the page.
+
+MITRE EMB3D in the mind map: each embedded or network asset branches to its protocols and to the MITRE EMB3D device property IDs (PIDs), grouped by type (Hardware, System Software, Application Software, Networking), that the collected evidence shows; a table under the mind map gives each PID's name, type and basis, with the basis for each (for example a Modbus or S7 service, a web server, firmware identified, a debug or engineering service). Properties are listed in a table under the mind map in reports and in the console 'asset &lt;host>' view. Confirm each property on the device: they come from what was observed, not from the product's full design.
 
 ### Step 5 - Gap analysis
 How Pass and Fail work: each technical check runs on an asset from a scan, a configuration read, an imported configuration file, a log or a capture. Fail = the check observed the condition (it becomes a finding, with its evidence). Pass = the check ran on that asset and did not observe it, with what it read (for example the configuration line that is present, or the file and lines it searched). A check passes only when the read that tests it actually ran; analyzers that infer from other data never create a Pass on their own. A requirement is Fail on an asset if any of its checks failed there, Pass if its checks ran there and none failed, and Not tested if none ran.
 
-Requirements page (console 'coverage'): every 62443-3-3 SR, 62443-4-2 CR and EDR/HDR/NDR/SAR requirement and PLC Top 20 practice with Pass, Fail or Not tested and the assets it failed or passed on. Click a requirement to see its result on each asset, the checks behind it with their evidence, the assets not tested, the equivalent requirements in every other source, and your comments (console: requirement <source> <id>).
+Requirements page (console 'coverage'): every 62443-3-3 SR, 62443-4-2 CR and EDR/HDR/NDR/SAR requirement and PLC Top 20 practice with Pass, Fail or Not tested and the assets it failed or passed on. Click a requirement to see its result on each asset, the checks behind it with their evidence, the assets not tested, the equivalent requirements in every other source, and your comments (console: requirement &lt;source> &lt;id>).
 
 Laws, regulations, standards and guidance (Requirements page, laws tab; console 'coverage laws'): every clause of 60 sources (2,304 clauses: NIST, NERC CIP, TSA, USCG, CRA, EN 303 645, EN 18031, NIS2, IEC 62443 parts, IACS, sector rules and others) is classed Technical (Pass or Fail from technical data), Partial (Pass or Fail of the technical part only; the rest needs documents, interviews or observation) or Procedural (not evaluated), with clause IDs and official names only. NIST SP 800-53 and SP 800-82 controls also take the DISA STIG rules mapped to them through DISA Control Correlation Identifiers (CCIs).
 
@@ -215,10 +339,10 @@ Save each run to the project database. Mark one run as the baseline; later runs 
 
 Import an expected-state inventory to validate assumptions: every difference (unexpected ports, wrong firmware, assets not in the inventory) is flagged.
 
-Findings: click a finding for its full technical evidence (lines, values, frames, raw result), the requirements it maps to in every source, remediation updates and comments. Set status In progress, Remediated, Risk accepted or False positive with owner, due date and a note; every update is kept in the remediation history (console: remediate <key> <status> [owner] [due] [note], evidence <key>). A later run moves Remediated to Verified only when the issue is no longer observed; if it is still there, it is reopened. A false positive is left out of Fail results.
+Findings: click a finding for its full technical evidence (lines, values, frames, raw result), the requirements it maps to in every source, remediation updates and comments. Set status In progress, Remediated, Risk accepted or False positive with owner, due date and a note; every update is kept in the remediation history (console: remediate &lt;key> &lt;status> [owner] [due] [note], evidence &lt;key>). A later run moves Remediated to Verified only when the issue is no longer observed; if it is still there, it is reopened. A false positive is left out of Fail results.
 
 ### Step 7 - Report and share
-Reports page or 'report <formats>': HTML, Markdown, text, JSON, CSV and XLSX (metrics, punch list, findings and evidence, remediation history, 62443 and PLC Top 20 results, laws and standards results, STIG and benchmark rules, cross-mapping, traceability matrix, check results, assets, device configuration, traffic flags, analyst comments, raw results), PDF and DOCX, with a SHA-256 manifest. Nothing is truncated.
+Reports page or 'report &lt;formats>': HTML, Markdown, text, JSON, CSV and XLSX (metrics, punch list, findings and evidence, remediation history, 62443 and PLC Top 20 results, laws and standards results, STIG and benchmark rules, cross-mapping, traceability matrix, check results, assets, device configuration, traffic flags, analyst comments, raw results), PDF and DOCX, with a SHA-256 manifest. Nothing is truncated.
 
 Report builder (Reports page): choose which sections go in and their order; set the title, subtitle, author and organization; write your own executive summary (before, after or instead of the generated one) and your analysis for any section; add remediation updates and comments in place; choose full or one-line evidence, whether Pass evidence is shown, how findings are grouped (severity, asset or evidence source), charts, page size and orientation, which laws and standards to include, which CSV files and Excel sheets to write and what the JSON holds; and limit by minimum severity, asset kinds or assets. Save the choices as a named report profile in the project.
 
@@ -226,7 +350,7 @@ Preview: before you generate, see exactly what each format will look like with y
 
 Report sections: executive summary, metrics and charts, scope and purpose, punch list, findings with technical evidence, technical check results per asset, remediation status and history, requirement results (62443 and PLC Top 20), laws, regulations, standards and guidance, DISA STIG and benchmark results, the combined cross-mapping, a traceability matrix (requirement, asset, result, evidence), safety systems, device configuration, observations (inventory, maps, kill chain, attack trees), traffic flags, blind spots, drift and the detailed technical appendix. Charts are native in Word and Excel and drawn in PDF and HTML.
 
-Console and command line: 'comment finding <key> <text>' or 'comment requirement "<source>|<id>" <text>'; 'report all --profile <name>' or '--config <file.json>'; on the command line --report-profile <name> or --report-config <file.json>.
+Console and command line: 'comment finding &lt;key> &lt;text>' or 'comment requirement "&lt;source>|&lt;id>" &lt;text>'; 'report all --profile &lt;name>' or '--config &lt;file.json>'; on the command line --report-profile &lt;name> or --report-config &lt;file.json>.
 
 Optional protection: encrypt exports with a password, generated passphrase or PIN (8+ digits), and/or post-quantum recipient keys (ML-KEM-768 + X25519). A recovery key is shown once for the whole export set. Encrypted exports are built in memory, so no plaintext copy is written.
 
@@ -241,13 +365,13 @@ The web interface listens on 127.0.0.1 only and needs the session token. The pro
 ### Troubleshooting and FAQ
 A requirement shows Not tested: no check for it ran on that asset. Run the module that reads it, or import the device's configuration, capture or logs. A check passes only when the read that tests it ran (for example the OPC UA logging check needs the server configuration read). Blind spots lists checks not evaluated.
 
-A finding is wrong: set it to False positive with a note (finding drawer, Reports page or 'remediate <key> false_positive'). It is left out of Fail results and the history is kept.
+A finding is wrong: set it to False positive with a note (finding drawer, Reports page or 'remediate &lt;key> false_positive'). It is left out of Fail results and the history is kept.
 
 I fixed something but it is open again: a later run still observed the issue, so it was reopened. Check the evidence in the new run. Verified is set only by a later run that no longer observes the issue.
 
 Serial gateways or slow devices time out: use a timeout of 10 seconds or more (--timeout 10 or 'set timeout 10'), fewer threads and a longer delay.
 
-A safety controller was not read: check that safety reads are on (the default) and the asset is classified correctly. TriStation is decoded from captures only.
+A safety controller was not read: check that safety reads are on (the default) and the asset is classified correctly. TriStation uses UDP 1502 (select the tristation module); CIP Safety devices answer on TCP 44818 (select the cip_safety module).
 
 Some host checks say Not evaluated: they would need administrator or root rights. They are listed so they are visible gaps.
 
@@ -255,7 +379,7 @@ The launcher says Python was not found: install Python 3.8 or later from python.
 
 Double-clicking the launcher does nothing: keep it in the same folder as ReadOnlyEnumv4.py. Windows: if SmartScreen asks, choose More info, then Run anyway. macOS: the first time, right-click it and choose Open; if macOS says you do not have permission, download the repository ZIP instead of the single file, or run chmod +x ReadOnlyEnum_macOS.command once. Linux: allow it to run as a program (file Properties, Permissions) or run bash ReadOnlyEnum_Linux.sh.
 
-The browser did not open: open the session link printed in the launcher or terminal window. If port 8765 is taken, the tool uses the next free port and prints it; --port <n> chooses one.
+The browser did not open: open the session link printed in the launcher or terminal window. If port 8765 is taken, the tool uses the next free port and prints it; --port &lt;n> chooses one.
 
 The web interface stopped: the launcher or terminal window was closed. Start it again; your work is in the project database and the latest run loads automatically.
 
@@ -264,6 +388,14 @@ The encrypted database will not open: --encrypt-db needs Python 3.11 or later.
 Reports are very large: use one-line evidence, turn off Pass evidence, limit by minimum severity, kinds or assets, and leave out the traceability matrix and raw results tables.
 
 Where are my reports: in the output folder (default ReadOnlyEnum_Results/). The Reports page lists the files written.
+
+SNMPv3 says No answer: SNMP agents drop requests they cannot authenticate or decrypt without replying. Check the user name, both passwords, the authentication and privacy protocols and, if the agent uses one, the context name (cred field context).
+
+A custom read was refused: the reason names the function that was refused (for example 'Modbus function 6 writes, diagnoses or controls'). Only read functions are sent. For a protocol the tool does not recognize, tick 'unknown protocol: I am responsible' only if you have verified the request is a read.
+
+A serial device does not answer: check the port name, baud rate, parity and stop bits against the device settings, use a longer timeout, and on Linux check that your user is in the dialout group. RS-485 adapters may need the correct termination and A/B wiring.
+
+My accounts are gone after a restart: by design. Accounts are kept in memory for the session only. Use --cred-file with env:NAME values to load them again without writing passwords to disk.
 
 Is anything sent outside my computer: only what you configure (export destinations, webhook, syslog, optional AI analysis). All are off by default, and secrets are masked first.
 
