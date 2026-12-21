@@ -15769,7 +15769,7 @@ class BACnetSCModule(BaseModule):
                     ts = ctx.wrap_socket(s, server_hostname=host if not re.match(r"^[\d.:\[\]]+$", host) else None)
                 except ssl.SSLError as e:
                     msg = str(e)
-                    status = "success" if "CERTIFICATE_REQUIRED" in msg.upper() or "certificate required" in msg.lower() else "info"
+                    status = "success" if any(k in msg.upper() for k in ("CERTIFICATE_REQUIRED", "BAD_CERTIFICATE", "HANDSHAKE_FAILURE", "CERTIFICATE_UNKNOWN")) or "certificate required" in msg.lower() else "info"
                     self._record(f"BACnet/SC TLS (port {port})", host,
                                  "The server requires a client certificate (mutual TLS) - as BACnet/SC specifies." if status == "success" else f"TLS handshake failed: {msg}",
                                  status, port=port, protocol=self.protocol_label)
@@ -15779,8 +15779,37 @@ class BACnetSCModule(BaseModule):
                        f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: hub.bsc.bacnet.org, dc.bsc.bacnet.org\r\n"
                        f"User-Agent: {USER_AGENT}\r\n\r\n")
                 ts.sendall(req.encode())
-                resp = safe_decode(recv_all(ts, self.config.timeout))
+                # TLS 1.3: the server checks the client certificate after the handshake,
+                # so a hub that requires one answers the first read with a TLS alert.
+                tls_ver, alert = ts.version() or "", ""
+                try:
+                    ts.settimeout(self.config.timeout)
+                    first = ts.recv(65536)
+                except ssl.SSLError as e:
+                    first, alert = b"", str(e)
+                except (socket.timeout, OSError):
+                    first = b""
+                if alert:
+                    ts.close()
+                    au = alert.upper()
+                    if any(k in au for k in ("CERTIFICATE_REQUIRED", "BAD_CERTIFICATE", "HANDSHAKE_FAILURE", "CERTIFICATE_UNKNOWN")):
+                        self._record(f"BACnet/SC TLS (port {port})", host,
+                                     f"The server requires a client certificate (mutual TLS) - as BACnet/SC specifies. "
+                                     f"It rejected the connection after the {tls_ver or 'TLS'} handshake: {alert}",
+                                     "success", port=port, protocol=self.protocol_label)
+                    else:
+                        self._record(f"BACnet/SC TLS (port {port})", host, f"Connection rejected after the {tls_ver or 'TLS'} handshake: {alert}",
+                                     "info", port=port, protocol=self.protocol_label)
+                    continue
+                raw = first + recv_all(ts, self.config.timeout) if first else b""
                 ts.close()
+                resp = safe_decode(raw) if raw else ""
+                if not raw and tls_ver == "TLSv1.3":
+                    self._record(f"BACnet/SC (port {port})", host,
+                                 "Closed without an HTTP reply after the TLS 1.3 handshake and without a TLS alert. Under TLS 1.3 a server that "
+                                 "requires a client certificate rejects it after the handshake, so this may mean a client certificate is required; not confirmed.",
+                                 "info", port=port, protocol=self.protocol_label)
+                    continue
                 status_line = resp.split("\r\n", 1)[0] if resp else ""
                 proto = re.search(r"(?im)^Sec-WebSocket-Protocol:\s*(\S+)", resp or "")
                 if " 101 " in status_line and proto and "bsc.bacnet.org" in proto.group(1):
