@@ -15769,7 +15769,7 @@ class BACnetSCModule(BaseModule):
                     ts = ctx.wrap_socket(s, server_hostname=host if not re.match(r"^[\d.:\[\]]+$", host) else None)
                 except ssl.SSLError as e:
                     msg = str(e)
-                    status = "success" if "CERTIFICATE_REQUIRED" in msg.upper() or "certificate required" in msg.lower() else "info"
+                    status = "success" if any(k in msg.upper() for k in ("CERTIFICATE_REQUIRED", "BAD_CERTIFICATE", "HANDSHAKE_FAILURE", "CERTIFICATE_UNKNOWN")) or "certificate required" in msg.lower() else "info"
                     self._record(f"BACnet/SC TLS (port {port})", host,
                                  "The server requires a client certificate (mutual TLS) - as BACnet/SC specifies." if status == "success" else f"TLS handshake failed: {msg}",
                                  status, port=port, protocol=self.protocol_label)
@@ -15779,8 +15779,37 @@ class BACnetSCModule(BaseModule):
                        f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: hub.bsc.bacnet.org, dc.bsc.bacnet.org\r\n"
                        f"User-Agent: {USER_AGENT}\r\n\r\n")
                 ts.sendall(req.encode())
-                resp = safe_decode(recv_all(ts, self.config.timeout))
+                # TLS 1.3: the server checks the client certificate after the handshake,
+                # so a hub that requires one answers the first read with a TLS alert.
+                tls_ver, alert = ts.version() or "", ""
+                try:
+                    ts.settimeout(self.config.timeout)
+                    first = ts.recv(65536)
+                except ssl.SSLError as e:
+                    first, alert = b"", str(e)
+                except (socket.timeout, OSError):
+                    first = b""
+                if alert:
+                    ts.close()
+                    au = alert.upper()
+                    if any(k in au for k in ("CERTIFICATE_REQUIRED", "BAD_CERTIFICATE", "HANDSHAKE_FAILURE", "CERTIFICATE_UNKNOWN")):
+                        self._record(f"BACnet/SC TLS (port {port})", host,
+                                     f"The server requires a client certificate (mutual TLS) - as BACnet/SC specifies. "
+                                     f"It rejected the connection after the {tls_ver or 'TLS'} handshake: {alert}",
+                                     "success", port=port, protocol=self.protocol_label)
+                    else:
+                        self._record(f"BACnet/SC TLS (port {port})", host, f"Connection rejected after the {tls_ver or 'TLS'} handshake: {alert}",
+                                     "info", port=port, protocol=self.protocol_label)
+                    continue
+                raw = first + recv_all(ts, self.config.timeout) if first else b""
                 ts.close()
+                resp = safe_decode(raw) if raw else ""
+                if not raw and tls_ver == "TLSv1.3":
+                    self._record(f"BACnet/SC (port {port})", host,
+                                 "Closed without an HTTP reply after the TLS 1.3 handshake and without a TLS alert. Under TLS 1.3 a server that "
+                                 "requires a client certificate rejects it after the handshake, so this may mean a client certificate is required; not confirmed.",
+                                 "info", port=port, protocol=self.protocol_label)
+                    continue
                 status_line = resp.split("\r\n", 1)[0] if resp else ""
                 proto = re.search(r"(?im)^Sec-WebSocket-Protocol:\s*(\S+)", resp or "")
                 if " 101 " in status_line and proto and "bsc.bacnet.org" in proto.group(1):
@@ -38364,8 +38393,7 @@ def ble_windows_read(mac, timeout):
                     if hr == 0:
                         size = struct.unpack_from("<I", buf.raw, 0)[0]
                         val = buf.raw[4:4 + size]
-                        txt = safe_decode(val) if val and all(32 <= x < 127 for x in val.rstrip(b"\x00")) else val.hex()
-                        line += f" = {txt}"
+                        line += f" = {ble_value_text(cu, val)}"
                         open_.append(cu)
                     else:
                         err = _ATT_ERR.get(hr & 0xFF, f"HRESULT 0x{hr:08X}") if hr >> 16 == 0x8065 else f"HRESULT 0x{hr:08X}"
@@ -38628,7 +38656,7 @@ def ble_macos_read(want, timeout, values="public"):
             line = f"  Characteristic {u2s(ch['uuid'])} [{', '.join(pnames)}]"
             if ch["value"] is not None:
                 v = ch["value"]
-                line += " = " + (safe_decode(v) if v and all(32 <= c < 127 for c in v.rstrip(b"\x00")) else v.hex())
+                line += " = " + ble_value_text(u2s(ch["uuid"]), v)
                 open_.append(u2s(ch["uuid"]))
             elif ch["error"]:
                 line += f" ({ch['error']})" if ch["error"].startswith("not read") else f" (read refused: {ch['error']})"
@@ -39139,6 +39167,4270 @@ def _bind_module_context(cls):
 for _cls in all_module_classes():
     _bind_module_context(_cls)
 del _cls                                  # a module class left in a global would be listed twice by all_module_classes()
+
+
+# ===============================================================================
+# SECTION 16b-9: BLUETOOTH ASSIGNED NUMBERS (data)
+#   Service, characteristic and descriptor UUID names, company identifiers and
+#   GAP appearance values, from the Nordic Semiconductor Bluetooth Numbers
+#   Database (github.com/NordicSemiconductor/bluetooth-numbers-database, v1,
+#   November 2026), which collects the Bluetooth SIG assigned numbers and
+#   well-known vendor UUIDs. Used under its license:
+#   Copyright (c) 2019 - 2020, Nordic Semiconductor ASA. All rights reserved.
+#   Redistribution and use in source and binary forms, with or without
+#   modification, are permitted provided that the following conditions are
+#   met: 1. Redistributions of source code must retain the above copyright
+#   notice, this list of conditions and the following disclaimer.
+#   2. Redistributions in binary form must reproduce the above copyright
+#   notice, this list of conditions and the following disclaimer in the
+#   documentation and/or other materials provided with the distribution.
+#   3. Neither the name of Nordic Semiconductor ASA nor the names of its
+#   contributors may be used to endorse or promote products derived from this
+#   software without specific prior written permission.
+#   THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+#   AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+#   IMPLIED WARRANTIES OF MERCHANTABILITY, AND FITNESS FOR A PARTICULAR PURPOSE
+#   ARE DISCLAIMED. IN NO EVENT SHALL NORDIC SEMICONDUCTOR ASA OR CONTRIBUTORS
+#   BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+#   CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+#   SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+#   INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+#   CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+#   ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+#   POSSIBILITY OF SUCH DAMAGE.
+# ===============================================================================
+
+BLE_SIG_SERVICES = {"1800":"Generic Access","1811":"Alert Notification Service","1815":"Automation IO","180F":"Battery Service",
+    "1810":"Blood Pressure","181B":"Body Composition","181E":"Bond Management Service","181F":"Continuous Glucose Monitoring",
+    "1805":"Current Time Service","1818":"Cycling Power","1816":"Cycling Speed and Cadence","180A":"Device Information",
+    "181A":"Environmental Sensing","1826":"Fitness Machine","1801":"Generic Attribute","1808":"Glucose","1809":"Health Thermometer",
+    "180D":"Heart Rate","1823":"HTTP Proxy","1812":"Human Interface Device","1802":"Immediate Alert","1821":"Indoor Positioning",
+    "183A":"Insulin Delivery","1820":"Internet Protocol Support Service","1803":"Link Loss","1819":"Location and Navigation",
+    "1827":"Mesh Provisioning Service","1828":"Mesh Proxy Service","1807":"Next DST Change Service","1825":"Object Transfer Service",
+    "180E":"Phone Alert Status Service","1822":"Pulse Oximeter Service","1829":"Reconnection Configuration","1806":"Reference Time Update Service",
+    "1814":"Running Speed and Cadence","1813":"Scan Parameters","1824":"Transport Discovery","1804":"Tx Power","181C":"User Data",
+    "181D":"Weight Scale","183B":"Binary Sensor","183C":"Emergency Configuration","183E":"Physical Activity Monitor","1843":"Audio Input Control",
+    "1844":"Volume Control","1845":"Volume Offset Control","1846":"Coordinated Set Identification","1847":"Device Time","1848":"Media Control",
+    "1849":"Generic Media Control","1860":"Tire Pressure Monitoring System Service","184A":"Constant Tone Extension","184B":"Telephone Bearer",
+    "184C":"Generic Telephone Bearer","184D":"Microphone Control","184E":"Audio Stream Control","184F":"Broadcast Audio Scan",
+    "1850":"Published Audio Capabilities","1851":"Basic Audio Announcement","1852":"Broadcast Audio Announcement","1853":"Common Audio",
+    "1854":"Hearing Access","1855":"Telephony and Media Audio","1856":"Public Broadcast Announcement","1857":"Electronic Shelf Label",
+    "1858":"Gaming Audio","1859":"Mesh Proxy Solicitation","185B":"Ranging Service (RAS)",
+    "FE0F":"Signify Netherlands B.V. (formerly Philips Lighting) Service","932C32BD-0000-47A2-835A-A8D455B859DD":"Philips Hue Light Control Service",
+    "B8843ADD-0000-4AA1-8794-C3F462030BDA":"Philips Hue Light Update Service",
+    "7905F431-B5CE-4E99-A40F-4B1E122D00D0":"Apple Notification Center Service","89D3502B-0F36-433A-8EF4-C502AD55F8DC":"Apple Media Service",
+    "7DFC6000-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Service","7DFC7000-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Service",
+    "7DFC8000-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Service","7DFC9000-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Service",
+    "E95D0753-251D-470A-A062-FA1922DFA9A8":"micro:bit Accelerometer Service","E95DF2D8-251D-470A-A062-FA1922DFA9A8":"micro:bit Magnetometer Service",
+    "E95D9882-251D-470A-A062-FA1922DFA9A8":"micro:bit Button Service","E95D127B-251D-470A-A062-FA1922DFA9A8":"micro:bit IO Pin Service",
+    "E95DD91D-251D-470A-A062-FA1922DFA9A8":"micro:bit LED Service","E95D93AF-251D-470A-A062-FA1922DFA9A8":"micro:bit Event Service",
+    "E95D93B0-251D-470A-A062-FA1922DFA9A8":"micro:bit DFU Control Service","E95D6100-251D-470A-A062-FA1922DFA9A8":"micro:bit Temperature Service",
+    "EF680100-9B35-4933-9B10-52FFA9740042":"Thingy Configuration Service","EF680200-9B35-4933-9B10-52FFA9740042":"Thingy Weather Station Service",
+    "EF680300-9B35-4933-9B10-52FFA9740042":"Thingy UI Service","EF680400-9B35-4933-9B10-52FFA9740042":"Thingy Motion Service",
+    "EF680500-9B35-4933-9B10-52FFA9740042":"Thingy Sound Service","A5B46352-9D13-479F-9FCB-3DCDF0A13F4D":"Thingy Sensor Hub",
+    "00001523-1212-EFDE-1523-785FEABCD123":"Nordic LED and Button Service","6E400001-B5A3-F393-E0A9-E50E24DCCA9E":"Nordic UART Service",
+    "57A70000-9350-11ED-A1EB-0242AC120002":"Nordic Status Message Service","14387800-130C-49E7-B877-2881C89CB258":"Nordic Wi-Fi Provisioning Service",
+    "0483DADD-6C9D-6CA9-5D41-03AD4FFF4ABB":"Nordic Throughput Service",
+    "21490000-494A-4573-98AF-F126AF76F490":"Nordic Direction and Distance Finding Service","FEAA":"Eddystone",
+    "A3C87500-8ED3-4BDF-8A39-A01BEBEDE295":"Eddystone Configuration Service","FE2C":"Fast Pair Service",
+    "00001530-1212-EFDE-1523-785FEABCD123":"Legacy DFU Service","FE59":"Secure DFU Service",
+    "8E400001-F315-4F60-9FB8-838830DAEA50":"Experimental Buttonless DFU Service","B2007AAA-C203-43A5-8B6F-A7F3D001A1E0":"QuickStart Service",
+    "E2A00001-EC31-4EC3-A97A-1C34D87E9878":"Edge Impulse Remote Management Service","FCB2":"Location Enabled Advertisement Service",
+    "FD6F":"Exposure Notification Service","8D53DC1D-1DB7-4CD3-868B-8A527460AA84":"SMP Service",
+    "00001623-1212-EFDE-1623-785FEABCD123":"LEGO\u00ae Wireless Protocol v3 Hub Service",
+    "00001625-1212-EFDE-1623-785FEABCD123":"LEGO\u00ae Wireless Protocol v3 Bootloader Service","FEBB":"File Transfer Service by Adafruit",
+    "ADAF0100-C332-42A8-93BD-25E905756CB8":"Adafruit Temperature Service","ADAF0200-C332-42A8-93BD-25E905756CB8":"Adafruit Accelerometer Service",
+    "ADAF0300-C332-42A8-93BD-25E905756CB8":"Adafruit Light Service","ADAF0400-C332-42A8-93BD-25E905756CB8":"Adafruit Gyroscope Service",
+    "ADAF0500-C332-42A8-93BD-25E905756CB8":"Adafruit Magnetometer Service","ADAF0600-C332-42A8-93BD-25E905756CB8":"Adafruit Button Service",
+    "ADAF0700-C332-42A8-93BD-25E905756CB8":"Adafruit Humidity Service","ADAF0800-C332-42A8-93BD-25E905756CB8":"Adafruit Barometric Service",
+    "ADAF0900-C332-42A8-93BD-25E905756CB8":"Adafruit Addressable Service","ADAF0A00-C332-42A8-93BD-25E905756CB8":"Adafruit Color Service",
+    "ADAF0B00-C332-42A8-93BD-25E905756CB8":"Adafruit Sound Service","ADAF0C00-C332-42A8-93BD-25E905756CB8":"Adafruit Tone Service",
+    "ADAF0D00-C332-42A8-93BD-25E905756CB8":"Adafruit Quaternion Service","ADAF0E00-C332-42A8-93BD-25E905756CB8":"Adafruit Proximity Service",
+    "F000FFC0-0451-4000-B000-000000000000":"Texas Instruments Over-the-Air Download (OAD) Service",
+    "0FDA92B2-44A2-4AF2-84F5-FA682BAA2B8D":"Helium Hotspot Custom Service","54220000-F6A5-4007-A371-722F4EBD8436":"Memfault Diagnostic Service",
+    "FD0D":"Blecon Advertising Service"}
+BLE_SIG_CHARS = {"2A7E":"Aerobic Heart Rate Lower Limit","2A84":"Aerobic Heart Rate Upper Limit","2A7F":"Aerobic Threshold","2A80":"Age",
+    "2A5A":"Aggregate","2A43":"Alert Category ID","2A42":"Alert Category ID Bit Mask","2A06":"Alert Level","2A44":"Alert Notification Control Point",
+    "2A3F":"Alert Status","2AB3":"Altitude","2A81":"Anaerobic Heart Rate Lower Limit","2A82":"Anaerobic Heart Rate Upper Limit",
+    "2A83":"Anaerobic Threshold","2A58":"Analog","2A59":"Analog Output","2A73":"Apparent Wind Direction","2A72":"Apparent Wind Speed",
+    "2A01":"Appearance","2AA3":"Barometric Pressure Trend","2A19":"Battery Level","2A1B":"Battery Level State","2A1A":"Battery Power State",
+    "2A49":"Blood Pressure Feature","2A35":"Blood Pressure Measurement","2A9B":"Body Composition Feature","2A9C":"Body Composition Measurement",
+    "2A38":"Body Sensor Location","2AA4":"Bond Management Control Point","2AA5":"Bond Management Features","2A22":"Boot Keyboard Input Report",
+    "2A32":"Boot Keyboard Output Report","2A33":"Boot Mouse Input Report","2B8C":"Carbon Dioxide Concentration","2AA6":"Central Address Resolution",
+    "2AA8":"CGM Feature","2AA7":"CGM Measurement","2AAB":"CGM Session Run Time","2AAA":"CGM Session Start Time",
+    "2AAC":"CGM Specific Ops Control Point","2AA9":"CGM Status","2ACE":"Cross Trainer Data","2A5C":"CSC Feature","2A5B":"CSC Measurement",
+    "2A2B":"Current Time","2A66":"Cycling Power Control Point","2A65":"Cycling Power Feature","2A63":"Cycling Power Measurement",
+    "2A64":"Cycling Power Vector","2A99":"Database Change Increment","2A85":"Date of Birth","2A86":"Date of Threshold Assessment","2A08":"Date Time",
+    "2A0A":"Day Date Time","2A09":"Day of Week","2A7D":"Descriptor Value Changed","2A00":"Device Name","2A7B":"Dew Point","2A56":"Digital",
+    "2A57":"Digital Output","2A0D":"DST Offset","2A6C":"Elevation","2A87":"Email Address","2A0B":"Exact Time 100","2A0C":"Exact Time 256",
+    "2A88":"Fat Burn Heart Rate Lower Limit","2A89":"Fat Burn Heart Rate Upper Limit","2A26":"Firmware Revision String","2A8A":"First Name",
+    "2AD9":"Fitness Machine Control Point","2ACC":"Fitness Machine Feature","2ADA":"Fitness Machine Status","2A8B":"Five Zone Heart Rate Limits",
+    "2AB2":"Floor Number","2A8C":"Gender","2A51":"Glucose Feature","2A18":"Glucose Measurement","2A34":"Glucose Measurement Context",
+    "2A74":"Gust Factor","2A27":"Hardware Revision String","2A39":"Heart Rate Control Point","2A8D":"Heart Rate Max","2A37":"Heart Rate Measurement",
+    "2A7A":"Heat Index","2A8E":"Height","2A4C":"HID Control Point","2A4A":"HID Information","2A8F":"Hip Circumference","2ABA":"HTTP Control Point",
+    "2AB9":"HTTP Entity Body","2AB7":"HTTP Headers","2AB8":"HTTP Status Code","2ABB":"HTTPS Security","2A6F":"Humidity",
+    "2B22":"IDD Annunciation Status","2B25":"IDD Command Control Point","2B26":"IDD Command Data","2B23":"IDD Features","2B28":"IDD History Data",
+    "2B27":"IDD Record Access Control Point","2B21":"IDD Status","2B20":"IDD Status Changed","2B24":"IDD Status Reader Control Point",
+    "2A2A":"IEEE 11073-20601 Regulatory Certification Data List","2AD2":"Indoor Bike Data","2AAD":"Indoor Positioning Configuration",
+    "2A36":"Intermediate Cuff Pressure","2A1E":"Intermediate Temperature","2A77":"Irradiance","2AA2":"Language","2A90":"Last Name","2AAE":"Latitude",
+    "2A6B":"LN Control Point","2A6A":"LN Feature","2AB1":"Local East Coordinate","2AB0":"Local North Coordinate","2A0F":"Local Time Information",
+    "2A67":"Location and Speed Characteristic","2AB5":"Location Name","2AAF":"Longitude","2A2C":"Magnetic Declination",
+    "2AA0":"Magnetic Flux Density - 2D","2AA1":"Magnetic Flux Density - 3D","2A29":"Manufacturer Name String","2A91":"Maximum Recommended Heart Rate",
+    "2A21":"Measurement Interval","2A24":"Model Number String","2A68":"Navigation","2A3E":"Network Availability","2A46":"New Alert",
+    "2AC5":"Object Action Control Point","2AC8":"Object Changed","2AC1":"Object First-Created","2AC3":"Object ID","2AC2":"Object Last-Modified",
+    "2AC6":"Object List Control Point","2AC7":"Object List Filter","2ABE":"Object Name","2AC4":"Object Properties","2AC0":"Object Size",
+    "2ABF":"Object Type","2ABD":"OTS Feature","2A04":"Peripheral Preferred Connection Parameters","2A02":"Peripheral Privacy Flag",
+    "2A5F":"PLX Continuous Measurement Characteristic","2A60":"PLX Features","2A5E":"PLX Spot-Check Measurement","2A50":"PnP ID",
+    "2A75":"Pollen Concentration","2A2F":"Position 2D","2A30":"Position 3D","2A69":"Position Quality","2A6D":"Pressure","2A4E":"Protocol Mode",
+    "2A62":"Pulse Oximetry Control Point","2A78":"Rainfall","2B1D":"RC Feature","2B1E":"RC Settings","2A03":"Reconnection Address",
+    "2B1F":"Reconnection Configuration Control Point","2A52":"Record Access Control Point","2A14":"Reference Time Information","2A3A":"Removable",
+    "2A4D":"Report","2A4B":"Report Map","2AC9":"Resolvable Private Address Only","2A92":"Resting Heart Rate","2A40":"Ringer Control point",
+    "2A41":"Ringer Setting","2AD1":"Rower Data","2A54":"RSC Feature","2A53":"RSC Measurement","2A55":"SC Control Point","2A4F":"Scan Interval Window",
+    "2A31":"Scan Refresh","2A3C":"Scientific Temperature Celsius","2A10":"Secondary Time Zone","2A5D":"Sensor Location","2A05":"Service Changed",
+    "2A0E":"Time Zone","2C3D":"Tire Acceleration","2C3B":"Tire Pressure","2C3C":"Tire Temperature","2C3F":"TPMS Duty Cycle","2C40":"TPMS Position",
+    "2C3E":"TPMS Properties","2C41":"TPMS Signing Key","2A11":"Time with DST","2A12":"Time Accuracy","2A13":"Time Source","2A15":"Time Broadcast",
+    "2A16":"Time Update Control Point","2A17":"Time Update State","2A25":"Serial Number String","2A3B":"Service Required",
+    "2A28":"Software Revision String","2A93":"Sport Type for Aerobic and Anaerobic Thresholds","2AD0":"Stair Climber Data","2ACF":"Step Climber Data",
+    "2A3D":"String","2AD7":"Supported Heart Rate Range","2AD5":"Supported Inclination Range","2A47":"Supported New Alert Category",
+    "2AD8":"Supported Power Range","2AD6":"Supported Resistance Level Range","2AD4":"Supported Speed Range","2A48":"Supported Unread Alert Category",
+    "2A23":"System ID","2ABC":"TDS Control Point","2A6E":"Temperature","2A1F":"Temperature Celsius","2A20":"Temperature Fahrenheit",
+    "2A1C":"Temperature Measurement","2A1D":"Temperature Type","2A94":"Three Zone Heart Rate Limits","2A70":"True Wind Speed",
+    "2A71":"True Wind Direction","2A95":"Two Zone Heart Rate Limit","2A07":"Tx Power Level","2AB4":"Uncertainty","2A45":"Unread Alert Status",
+    "2AB6":"URI","2A9F":"User Control Point","2A9A":"User Index","2A76":"UV Index","2A79":"Wind Chill","2A96":"VO2 Max","2A97":"Waist Circumference",
+    "2A98":"Weight","2A9D":"Weight Measurement","2A9E":"Weight Scale Feature","2ACD":"Treadmill Data","2AD3":"Training Status",
+    "2AE0":"Average Current","2AE1":"Average Voltage","2AE2":"Boolean","2AE3":"Chromatic Distance From Planckian","2AE4":"Chromaticity Coordinates",
+    "2AE5":"Chromaticity In CCT And Duv Values","2AE6":"Chromaticity Tolerance","2AE7":"CIE 13.3-1995 Color Rendering Index","2AE8":"Coefficient",
+    "2AE9":"Correlated Color Temperature","2AEA":"Count 16","2AEB":"Count 24","2AEC":"Country Code","2AED":"Date UTC","2AEE":"Electric Current",
+    "2AEF":"Electric Current Range","2AF0":"Electric Current Specification","2AF1":"Electric Current Statistics","2AF2":"Energy",
+    "2AF3":"Energy In A Period Of Day","2AF4":"Event Statistics","2AF5":"Fixed String 16","2AF6":"Fixed String 24","2AF7":"Fixed String 36",
+    "2AF8":"Fixed String 8","2AF9":"Generic Level","2AFA":"Global Trade Item Number","2AFB":"Illuminance","2AFC":"Luminous Efficacy",
+    "2AFD":"Luminous Energy","2AFE":"Luminous Exposure","2AFF":"Luminous Flux","2B00":"Luminous Flux Range","2B01":"Luminous Intensity",
+    "2B02":"B02 Mass Flow","2B03":"Perceived Lightness","2B04":"Percentage 8","2B05":"Power","2B06":"Power Specification",
+    "2B07":"Relative Runtime In A Current Range","2B08":"Relative Runtime In A Generic Level Range","2B09":"Relative Value In A Voltage Range",
+    "2B0A":"Relative Value In An Illuminance Range","2B0B":"Relative Value In A Period Of Day","2B0C":"Relative Value In A Temperature Range",
+    "2B0D":"Temperature 8","2B0E":"Temperature 8 In A Period Of Day","2B0F":"Temperature 8 Statistics","2B10":"Temperature Range",
+    "2B11":"Temperature Statistics","2B12":"Time Decihour 8","2B13":"Time Exponential 8","2B14":"Time Hour 24","2B15":"Time Millisecond 24",
+    "2B16":"Time Second 16","2B17":"Time Second 8","2B18":"Voltage","2B19":"Voltage Specification","2B1A":"Voltage Statistics","2B1B":"Volume Flow",
+    "2B1C":"Chromaticity Coordinate","2B29":"Client Supported Features","2B2A":"Database Hash","2B2B":"BSS Control Point","2B2C":"BSS Response",
+    "2B2D":"Emergency ID","2B2E":"Emergency Text","2B34":"Enhanced Blood Pressure Measurement","2B35":"Enhanced Intermediate Cuff Pressure",
+    "2B36":"Blood Pressure Record","2B38":"BR-EDR Handover Data","2B39":"Bluetooth SIG Data","2B3A":"Server Supported Features",
+    "2B3B":"Physical Activity Monitor Features","2B3C":"General Activity Instantaneous Data","2B3D":"General Activity Summary Data",
+    "2B3E":"CardioRespiratory Activity Instantaneous Data","2B3F":"CardioRespiratory Activity Summary Data",
+    "2B40":"Step Counter Activity Summary Data","2B41":"Sleep Activity Instantaneous Data","2B42":"Sleep Activity Summary Data",
+    "2B43":"Physical Activity Monitor Control Point","2B44":"Activity Current Session","2B45":"Physical Activity Session Descriptor",
+    "2B46":"Preferred Units","2B47":"High Resolution Height","2B48":"Middle Name","2B49":"Stride Length","2B4A":"Handedness",
+    "2B4B":"Device Wearing Position","2B4C":"Four Zone Heart Rate Limits","2B4D":"High Intensity Exercise Threshold","2B4E":"Activity Goal",
+    "2B4F":"Sedentary Interval Notification","2B50":"Caloric Intake","2B51":"TMAP Role","2B77":"Audio Input State","2B78":"Gain Settings Attribute",
+    "2B79":"Audio Input Type","2B7A":"Audio Input Status","2B7B":"Audio Input Control Point","2B7C":"Audio Input Description","2B7D":"Volume State",
+    "2B7E":"Volume Control Point","2B7F":"Volume Flags","2B80":"Volume Offset State","2B81":"Audio Location","2B82":"Volume Offset Control Point",
+    "2B83":"Audio Output Description","2B84":"Set Identity Resolving Key","2B85":"Coordinated Set Size","2B86":"Set Member Lock",
+    "2B87":"Set Member Rank","2B8E":"Device Time Feature","2B8F":"Device Time Parameters","2B90":"Device Time","2B91":"Device Time Control Point",
+    "2B92":"Time Change Log Data","2B93":"Media Player Name","2B94":"Media Player Icon Object ID","2B95":"Media Player Icon URL",
+    "2B96":"Track Changed","2B97":"Track Title","2B98":"Track Duration","2B99":"Track Position","2B9A":"Playback Speed","2B9B":"Seeking Speed",
+    "2B9C":"Current Track Segments Object ID","2B9D":"Current Track Object ID","2B9E":"Next Track Object ID","2B9F":"Parent Group Object ID",
+    "2BA0":"Current Group Object ID","2BA1":"Playing Order","2BA2":"Playing Orders Supported","2BA3":"Media State","2BA4":"Media Control Point",
+    "2BA5":"Media Control Point Opcodes Supported","2BA6":"Search Results Object ID","2BA7":"Search Control Point",
+    "2BA9":"Media Player Icon Object Type","2BAA":"Track Segments Object Type","2BAB":"Track Object Type","2BAC":"Group Object Type",
+    "2BAD":"Constant Tone Extension Enable","2BAE":"Advertising Constant Tone Extension Minimum Length",
+    "2BAF":"Advertising Constant Tone Extension Minimum Transmit Count","2BB0":"Advertising Constant Tone Extension Transmit Duration",
+    "2BB1":"Advertising Constant Tone Extension Interval","2BB2":"Advertising Constant Tone Extension PHY","2BB3":"Bearer Provider Name",
+    "2BB4":"Bearer UCI","2BB5":"Bearer Technology","2BB6":"Bearer URI Schemes Supported List","2BB7":"Bearer Signal Strength",
+    "2BB8":"Bearer Signal Strength Reporting Interval","2BB9":"Bearer List Current Calls","2BBA":"Content Control ID","2BBB":"Status Flags",
+    "2BBC":"Incoming Call Target Bearer URI","2BBD":"Call State","2BBE":"Call Control Point","2BBF":"Call Control Point Optional Opcodes",
+    "2BC0":"Termination Reason","2BC1":"Incoming Call","2BC2":"Call Friendly Name","2BC3":"Mute","2BC4":"Sink ASE","2BC5":"Source ASE",
+    "2BC6":"ASE Control Point","2BC7":"Broadcast Audio Scan Control Point","2BC8":"Broadcast Receive State","2BC9":"Sink PAC",
+    "2BCA":"Sink Audio Locations","2BCB":"Source PAC","2BCC":"Source Audio Locations","2BCD":"Available Audio Contexts",
+    "2BCE":"Supported Audio Contexts","2BCF":"Ammonia Concentration","2BD0":"Carbon Monoxide Concentration","2BD1":"Methane Concentration",
+    "2BD2":"Nitrogen Dioxide Concentration","2BD3":"Non-Methane Volatile Organic Compounds Concentration","2BD4":"Ozone Concentration",
+    "2BD5":"Particulate Matter - PM1 Concentration","2BD6":"Particulate Matter - PM2.5 Concentration",
+    "2BD7":"Particulate Matter - PM10 Concentration","2BD8":"Sulfur Dioxide Concentration","2BD9":"Sulfur Hexafluoride Concentration",
+    "2BDA":"Hearing Aid Features","2BDB":"Hearing Aid Preset Control Point","2BDC":"Active Preset Index","2BDD":"Stored Health Observations",
+    "2BDE":"Fixed String 64","2BDF":"High Temperature","2BE0":"High Voltage","2BE1":"Light Distribution","2BE2":"Light Output",
+    "2BE3":"Light Source Type","2BE4":"Noise","2BE5":"Relative Runtime in a Correlated Color Temperature Range","2BE6":"Time Second 32",
+    "2BE7":"VOC Concentration","2BE8":"Voltage Frequency","2BE9":"Battery Critical Status","2BEA":"Battery Health Status",
+    "2BEB":"Battery Health Information","2BEC":"Battery Information","2BED":"Battery Level Status","2BEE":"Battery Time Status",
+    "2BEF":"Estimated Service Date","2BF0":"Battery Energy Status","2BF1":"Observation Schedule Changed","2BF2":"Current Elapsed Time",
+    "2BF3":"Health Sensor Features","2BF4":"GHS Control Point","2BF5":"LE GATT Security Levels","2BF6":"ESL Address","2BF7":"AP Sync Key Material",
+    "2BF8":"ESL Response Key Material","2BF9":"ESL Current Absolute Time","2BFA":"ESL Display Information","2BFB":"ESL Image Information",
+    "2BFC":"ESL Sensor Information","2BFD":"ESL LED Information","2BFE":"ESL Control Point","2BFF":"UDI for Medical Devices","2C00":"GMAP Role",
+    "2C01":"UGG Features","2C02":"UGT Features","2C03":"BGS Features","2C04":"BGR Features","2C05":"Percentage 8 Steps",
+    "2C14":"RAS Features Characteristic","2C15":"Real-time Ranging Data Characteristic","2C16":"On-demand Ranging Data Characteristic",
+    "2C17":"RAS Control Point Characteristic","2C18":"Ranging Data Ready Characteristic","2C19":"Ranging Data Overwritten Characteristic",
+    "00001524-1212-EFDE-1523-785FEABCD123":"Blinky Button State","00001525-1212-EFDE-1523-785FEABCD123":"Blinky LED State",
+    "00001531-1212-EFDE-1523-785FEABCD123":"Legacy DFU Control Point","00001532-1212-EFDE-1523-785FEABCD123":"Legacy DFU Packet",
+    "00001534-1212-EFDE-1523-785FEABCD123":"Legacy DFU Version","8EC90001-F315-4F60-9FB8-838830DAEA50":"DFU Control Point",
+    "8EC90002-F315-4F60-9FB8-838830DAEA50":"DFU Packet","8EC90003-F315-4F60-9FB8-838830DAEA50":"Buttonless DFU Without Bonds",
+    "8EC90004-F315-4F60-9FB8-838830DAEA50":"Buttonless DFU With Bonds","8E400001-F315-4F60-9FB8-838830DAEA50":"Experimental Buttonless DFU",
+    "DA2E7828-FBCE-4E01-AE9E-261174997C48":"SMP Characteristic","932C32BD-0002-47A2-835A-A8D455B859DD":"Philips Hue Light On/Off Toggle",
+    "932C32BD-0003-47A2-835A-A8D455B859DD":"Philips Hue Light Brightness Level","932C32BD-0005-47A2-835A-A8D455B859DD":"Philips Hue Light Color",
+    "EF680101-9B35-4933-9B10-52FFA9740042":"Thingy Device Name","EF680102-9B35-4933-9B10-52FFA9740042":"Thingy Advertising Parameters",
+    "EF680104-9B35-4933-9B10-52FFA9740042":"Thingy Connection Parameters","EF680105-9B35-4933-9B10-52FFA9740042":"Thingy Eddystone URL",
+    "EF680106-9B35-4933-9B10-52FFA9740042":"Thingy Cloud Token","EF680107-9B35-4933-9B10-52FFA9740042":"Thingy FW Version",
+    "EF680108-9B35-4933-9B10-52FFA9740042":"Thingy MTU Request","EF680201-9B35-4933-9B10-52FFA9740042":"Thingy Temperature",
+    "EF680202-9B35-4933-9B10-52FFA9740042":"Thingy Pressure","EF680203-9B35-4933-9B10-52FFA9740042":"Thingy Humidity",
+    "EF680204-9B35-4933-9B10-52FFA9740042":"Thingy Air Quality","EF680205-9B35-4933-9B10-52FFA9740042":"Thingy Color",
+    "EF680206-9B35-4933-9B10-52FFA9740042":"Thingy Configuration","EF680301-9B35-4933-9B10-52FFA9740042":"Thingy LED State",
+    "EF680302-9B35-4933-9B10-52FFA9740042":"Thingy Button State","EF680303-9B35-4933-9B10-52FFA9740042":"Thingy EXT Pin",
+    "EF680401-9B35-4933-9B10-52FFA9740042":"Thingy Motion Config","EF680402-9B35-4933-9B10-52FFA9740042":"Thingy Tap",
+    "EF680403-9B35-4933-9B10-52FFA9740042":"Thingy Orientation","EF680404-9B35-4933-9B10-52FFA9740042":"Thingy Quaternion",
+    "EF680405-9B35-4933-9B10-52FFA9740042":"Thingy Pedometer","EF680406-9B35-4933-9B10-52FFA9740042":"Thingy Raw Data",
+    "EF680407-9B35-4933-9B10-52FFA9740042":"Thingy Euler","EF680408-9B35-4933-9B10-52FFA9740042":"Thingy Rotation Matrix",
+    "EF680409-9B35-4933-9B10-52FFA9740042":"Thingy Heading","EF68040A-9B35-4933-9B10-52FFA9740042":"Thingy Gravity Vector",
+    "EF680501-9B35-4933-9B10-52FFA9740042":"Thingy Sound Config","EF680502-9B35-4933-9B10-52FFA9740042":"Thingy Speaker Data",
+    "EF680503-9B35-4933-9B10-52FFA9740042":"Thingy Speaker Status","EF680504-9B35-4933-9B10-52FFA9740042":"Thingy Microphone",
+    "506A55C4-B5E7-46FA-8326-8ACAEB1189EB":"Sensor Hub Temperature","51838AFF-2D9A-B32A-B32A-8187E41664BA":"Sensor Hub Pressure",
+    "753E3050-DF06-4B53-B090-5E1D810C4383":"Sensor Hub Humidity","82754BBB-6ED3-4D69-A0E1-F19F6B654EC2":"Sensor Hub Red Color",
+    "DB7F9F36-92CE-4509-A2EF-AF72BA38FB48":"Sensor Hub Green Color","F5D2EAB5-41E8-4F7C-AEF7-C9FFF4C544C0":"Sensor Hub Blue Color",
+    "FA3CF070-D0C7-4668-96C4-86125C8AC5DF":"Sensor Hub Battery","AD79CBCE-65DF-4BC6-BDD4-8CE2B6B75C59":"Sensor Hub IAQ",
+    "C0953A6D-1004-48C2-B382-A947F4A0A673":"Sensor Hub CO2","6A9A7A8E-FCA5-4B02-AAB2-54C531665872":"Sensor Hub VOC",
+    "14387801-130C-49E7-B877-2881C89CB258":"Wi-Fi Provisioning Service Version",
+    "14387802-130C-49E7-B877-2881C89CB258":"Wi-Fi Provisioning Control Point","14387803-130C-49E7-B877-2881C89CB258":"Wi-Fi Provisioning Data Out",
+    "1524":"Throughput Characteristic","21490001-494A-4573-98AF-F126AF76F490":"Distance Measurement Characteristic",
+    "21490002-494A-4573-98AF-F126AF76F490":"Azimuth Measurement Characteristic",
+    "21490003-494A-4573-98AF-F126AF76F490":"Elevation Measurement Characteristic","21490004-494A-4573-98AF-F126AF76F490":"DDF Feature",
+    "21490005-494A-4573-98AF-F126AF76F490":"Control Point","6E400002-B5A3-F393-E0A9-E50E24DCCA9E":"UART RX Characteristic",
+    "6E400003-B5A3-F393-E0A9-E50E24DCCA9E":"UART TX Characteristic","57A70001-9350-11ED-A1EB-0242AC120002":"Status Characteristic",
+    "E2A00002-EC31-4EC3-A97A-1C34D87E9878":"Edge Impulse Remote Management RX Characteristic",
+    "E2A00003-EC31-4EC3-A97A-1C34D87E9878":"Edge Impulse Remote Management TX Characteristic",
+    "A3C87501-8ED3-4BDF-8A39-A01BEBEDE295":"Eddystone Capabilities","A3C87502-8ED3-4BDF-8A39-A01BEBEDE295":"Eddystone Active Slot",
+    "A3C87503-8ED3-4BDF-8A39-A01BEBEDE295":"Eddystone Advertising Interval","A3C87504-8ED3-4BDF-8A39-A01BEBEDE295":"Eddystone Radio Tx Power",
+    "A3C87505-8ED3-4BDF-8A39-A01BEBEDE295":"Eddystone (Advanced) Advertised Tx Power","A3C87506-8ED3-4BDF-8A39-A01BEBEDE295":"Eddystone Lock State",
+    "A3C87507-8ED3-4BDF-8A39-A01BEBEDE295":"Eddystone Unlock","A3C87508-8ED3-4BDF-8A39-A01BEBEDE295":"Eddystone Public ECDH Key",
+    "A3C87509-8ED3-4BDF-8A39-A01BEBEDE295":"Eddystone EID Identity Key","A3C8750A-8ED3-4BDF-8A39-A01BEBEDE295":"Eddystone ADV Slot Data",
+    "A3C8750B-8ED3-4BDF-8A39-A01BEBEDE295":"Eddystone Advanced Factory Reset",
+    "A3C8750C-8ED3-4BDF-8A39-A01BEBEDE295":"Eddystone (Advanced) Remain Connectable","FE2C1233-8366-4814-8EB0-01DE32100BEA":"Fast Pair Model ID",
+    "FE2C1234-8366-4814-8EB0-01DE32100BEA":"Fast Pair Key-based Pairing","FE2C1235-8366-4814-8EB0-01DE32100BEA":"Fast Pair Passkey",
+    "FE2C1236-8366-4814-8EB0-01DE32100BEA":"Fast Pair Account Key","FE2C1237-8366-4814-8EB0-01DE32100BEA":"Fast Pair Data",
+    "1233":"Deprecated Fast Pair Model ID","1234":"Deprecated Fast Pair Key-based Pairing","1235":"Deprecated Fast Pair Passkey",
+    "1236":"Deprecated Fast Pair Account Key","1237":"Deprecated Fast Pair Data","9FBF120D-6301-42D9-8C58-25E699A21DBD":"Apple Notification Source",
+    "69D1D8F3-45E1-49A8-9821-9BBDFDAAD9D9":"Apple Control Point","22EAC6E9-24D6-4BB5-BE44-B36ACE7C7BFB":"Apple Data Source",
+    "9B3C81D8-57B1-4A8A-B8DF-0E56F7CA51C2":"Apple Remote Command","2F7CABCE-808D-411F-9A0C-BB92BA96C102":"Apple Entity Update",
+    "C6B2F38C-23AB-46D8-A6AB-A3A870BBD5D7":"Apple Entity Attribute","7DFC6001-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic",
+    "7DFC6002-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic","7DFC6003-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic",
+    "7DFC6004-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic","7DFC6005-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic",
+    "7DFC6101-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic","7DFC6102-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic",
+    "7DFC6103-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic","7DFC6104-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic",
+    "7DFC6105-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic","7DFC6106-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic",
+    "7DFC6107-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic","7DFC6108-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic",
+    "7DFC6201-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic","7DFC6202-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic",
+    "7DFC6203-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic","7DFC8003-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic",
+    "7DFC7004-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic","7DFC7005-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic",
+    "7DFC7006-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic","7DFC7007-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic",
+    "7DFC7008-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic","7DFC7009-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic",
+    "7DFC700A-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic","7DFC700B-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic",
+    "7DFC700C-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic","7DFC7103-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic",
+    "7DFC7104-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic","7DFC7105-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic",
+    "7DFC7106-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic","7DFC7107-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic",
+    "7DFC7108-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic","7DFC7109-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic",
+    "7DFC710B-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic","7DFC710C-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic",
+    "7DFC710D-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic","7DFC8004-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic",
+    "7DFC9001-7D1C-4951-86AA-8D9728F8D66C":"Apple Reserved Characteristic","E95DCA4B-251D-470A-A062-FA1922DFA9A8":"micro:bit Accelerometer Data",
+    "E95DFB24-251D-470A-A062-FA1922DFA9A8":"micro:bit Accelerometer Period","E95DFB11-251D-470A-A062-FA1922DFA9A8":"micro:bit Magnetometer Data",
+    "E95D386C-251D-470A-A062-FA1922DFA9A8":"micro:bit Magnetometer Period","E95D9715-251D-470A-A062-FA1922DFA9A8":"micro:bit Magnetometer Bearing",
+    "E95DDA90-251D-470A-A062-FA1922DFA9A8":"micro:bit Button A State","E95DDA91-251D-470A-A062-FA1922DFA9A8":"micro:bit Button B State",
+    "E95D8D00-251D-470A-A062-FA1922DFA9A8":"micro:bit Pin Data","E95D5899-251D-470A-A062-FA1922DFA9A8":"micro:bit Pin AD Configuration",
+    "E95DB9FE-251D-470A-A062-FA1922DFA9A8":"micro:bit Pin I/O Configuration","E95DD822-251D-470A-A062-FA1922DFA9A8":"micro:bit PWM Control",
+    "E95D7B77-251D-470A-A062-FA1922DFA9A8":"micro:bit LED Matrix State","E95D93EE-251D-470A-A062-FA1922DFA9A8":"micro:bit LED Text",
+    "E95D0D2D-251D-470A-A062-FA1922DFA9A8":"micro:bit Scrolling Delay","E95DB84C-251D-470A-A062-FA1922DFA9A8":"micro:bit Requirements",
+    "E95D9775-251D-470A-A062-FA1922DFA9A8":"micro:bit Event","E95D23C4-251D-470A-A062-FA1922DFA9A8":"micro:bit Client Requirements",
+    "E95D5404-251D-470A-A062-FA1922DFA9A8":"micro:bit Client Event","E95D93B1-251D-470A-A062-FA1922DFA9A8":"micro:bit DFU Control",
+    "E95D9250-251D-470A-A062-FA1922DFA9A8":"micro:bit Temperature","E95D1B25-251D-470A-A062-FA1922DFA9A8":"micro:bit Temperature Period",
+    "2ADB":"Mesh Provisioning Data In","2ADC":"Mesh Provisioning Data Out","2ADD":"Mesh Proxy Data In","2ADE":"Mesh Proxy Data Out",
+    "00001624-1212-EFDE-1623-785FEABCD123":"LEGO\u00ae Wireless Protocol v3 Hub Characteristic",
+    "00001626-1212-EFDE-1623-785FEABCD123":"LEGO\u00ae Wireless Protocol v3 Bootloader Characteristic",
+    "ADAF0001-C332-42A8-93BD-25E905756CB8":"Adafruit Sensor Measurement Period",
+    "ADAF0002-C332-42A8-93BD-25E905756CB8":"Adafruit Sensor Service Version","ADAF0101-C332-42A8-93BD-25E905756CB8":"Adafruit Temperature",
+    "ADAF0201-C332-42A8-93BD-25E905756CB8":"Adafruit Acceleration","ADAF0301-C332-42A8-93BD-25E905756CB8":"Adafruit Light Level",
+    "ADAF0401-C332-42A8-93BD-25E905756CB8":"Adafruit Gyro","ADAF0501-C332-42A8-93BD-25E905756CB8":"Adafruit Magnetic",
+    "ADAF0601-C332-42A8-93BD-25E905756CB8":"Adafruit Pressed","ADAF0701-C332-42A8-93BD-25E905756CB8":"Adafruit Humidity",
+    "ADAF0801-C332-42A8-93BD-25E905756CB8":"Adafruit Pressure","ADAF0901-C332-42A8-93BD-25E905756CB8":"Adafruit Pixel Pin",
+    "ADAF0902-C332-42A8-93BD-25E905756CB8":"Adafruit Pixel Pin Type","ADAF0903-C332-42A8-93BD-25E905756CB8":"Adafruit Pixel Data",
+    "ADAF0904-C332-42A8-93BD-25E905756CB8":"Adafruit Pixel Buffer Size","ADAF0A01-C332-42A8-93BD-25E905756CB8":"Adafruit Color",
+    "ADAF0B01-C332-42A8-93BD-25E905756CB8":"Adafruit Sound Samples","ADAF0B02-C332-42A8-93BD-25E905756CB8":"Adafruit Number of Channels",
+    "ADAF0C01-C332-42A8-93BD-25E905756CB8":"Adafruit Tone","ADAF0D01-C332-42A8-93BD-25E905756CB8":"Adafruit Quaternions",
+    "ADAF0D02-C332-42A8-93BD-25E905756CB8":"Adafruit Calibration In","ADAF0D03-C332-42A8-93BD-25E905756CB8":"Adafruit Calibration Out",
+    "ADAF0E01-C332-42A8-93BD-25E905756CB8":"Adafruit Proximity","ADAF0100-4669-6C65-5472-616E73666572":"Adafruit Version",
+    "ADAF0200-4669-6C65-5472-616E73666572":"Adafruit Raw TX/RX","F000FFC1-0451-4000-B000-000000000000":"Texas Instruments Image Identify",
+    "F000FFC2-0451-4000-B000-000000000000":"Texas Instruments Image Block","F000FFC5-0451-4000-B000-000000000000":"Texas Instruments OAD Control",
+    "D083B2BD-BE16-4600-B397-61512CA2F5AD":"Helium Hotspot Onboarding Key","0A852C59-50D3-4492-BFD3-22FE58A24F01":"Helium Hotspot Public Key",
+    "D7515033-7E7B-45BE-803F-C8737B171A29":"Helium Hotspot WiFi Services","B833D34F-D871-422C-BF9E-8E6EC117D57E":"Helium Hotspot Diagnostics",
+    "9C4314F2-8A0C-45FD-A58D-D4A7E64C3A57":"Helium Hotspot WiFi MAC Address","180EFDEF-7579-4B4A-B2DF-72733B7FA2FE":"Helium Hotspot Lights",
+    "7731DE63-BC6A-4100-8AB1-89B2356B038B":"Helium Hotspot WiFi SSID","D435F5DE-01A4-4E7D-84BA-DFD347F60275":"Helium Hotspot Assert Location",
+    "DF3B16CA-C985-4DA2-A6D2-9B9B9ABDB858":"Helium Hotspot Add Gateway","398168AA-0111-4EC0-B1FA-171671270608":"Helium Hotspot WiFi Connect",
+    "E5866BD6-0288-4476-98CA-EF7DA6B4D289":"Helium Hotspot Ethernet Online","8CC6E0B3-98C5-40CC-B1D8-692940E6994B":"Helium Hotspot WiFi Remove",
+    "E125BDA4-6FB8-11EA-BC55-0242AC130003":"Helium Hotspot WiFi Configured Services",
+    "54220001-F6A5-4007-A371-722F4EBD8436":"MDS Supported Features Characteristic",
+    "54220002-F6A5-4007-A371-722F4EBD8436":"MDS Device Identifier Characteristic",
+    "54220003-F6A5-4007-A371-722F4EBD8436":"MDS Device Data URI Characteristic",
+    "54220004-F6A5-4007-A371-722F4EBD8436":"MDS Device Authorization Characteristic",
+    "54220005-F6A5-4007-A371-722F4EBD8436":"MDS Device Data Export Characteristic"}
+BLE_SIG_DESCS = {"2900":"Characteristic Extended Properties","2901":"Characteristic User Descriptor","2902":"Client Characteristic Configuration",
+    "2903":"Server Characteristic Configuration","2904":"Characteristic Presentation Format","2905":"Characteristic Aggregate Format",
+    "2906":"Valid Range","2907":"External Report Reference","2908":"Report Reference","2909":"Number of Digitals","290A":"Value Trigger Setting",
+    "290B":"Environmental Sensing Configuration","290C":"Environmental Sensing Measurement","290D":"Environmental Sensing Trigger Setting",
+    "290E":"Time Trigger Setting","290F":"Complete BR-EDR Transport Block Data","2910":"Observation Schedule","2911":"Valid Range and Accuracy"}
+BLE_COMPANY_IDS = {int(k): v for k, v in {"0":"Ericsson AB","1":"Nokia Mobile Phones","2":"Intel Corp.","3":"IBM Corp.","4":"Toshiba Corp.",
+    "5":"3Com","6":"Microsoft","7":"Lucent","8":"Motorola","9":"Infineon Technologies AG","10":"Qualcomm Technologies International, Ltd. (QTIL)",
+    "11":"Silicon Wave","12":"Digianswer A/S","13":"Texas Instruments Inc.","14":"Parthus Technologies Inc.","15":"Broadcom Corporation",
+    "16":"Mitel Semiconductor","17":"Widcomm, Inc.","18":"Zeevo, Inc.","19":"Atmel Corporation","20":"Mitsubishi Electric Corporation","21":"RTX A/S",
+    "22":"KC Technology Inc.","23":"Newlogic","24":"Transilica, Inc.","25":"Rohde & Schwarz GmbH & Co. KG","26":"TTPCom Limited",
+    "27":"Signia Technologies, Inc.","28":"Conexant Systems Inc.","29":"Qualcomm","30":"Inventel","31":"AVM Berlin","32":"BandSpeed, Inc.",
+    "33":"Mansella Ltd","34":"NEC Corporation","35":"WavePlus Technology Co., Ltd.","36":"Alcatel","37":"NXP B.V.","38":"C Technologies",
+    "39":"Open Interface","40":"R F Micro Devices","41":"Hitachi Ltd","42":"Symbol Technologies, Inc.","43":"Tenovis",
+    "44":"Macronix International Co. Ltd.","45":"GCT Semiconductor","46":"Norwood Systems","47":"MewTel Technology Inc.","48":"ST Microelectronics",
+    "49":"Synopsys, Inc.","50":"Red-M (Communications) Ltd","51":"Commil Ltd","52":"Computer Access Technology Corporation (CATC)",
+    "54":"Renesas Electronics Corporation","55":"Mobilian Corporation","56":"Syntronix Corporation","57":"Integrated System Solution Corp.",
+    "58":"Panasonic Holdings Corporation","59":"Gennum Corporation","60":"BlackBerry Limited","61":"IPextreme, Inc.","62":"Systems and Chips, Inc",
+    "63":"Bluetooth SIG, Inc","64":"Seiko Epson Corporation","65":"Integrated Silicon Solution Taiwan, Inc.",
+    "66":"CONWISE Technology Corporation Ltd","67":"PARROT AUTOMOTIVE SAS","68":"Socket Mobile","69":"Atheros Communications, Inc.",
+    "70":"MediaTek, Inc.","71":"Bluegiga","72":"Marvell Technology Group Ltd.","73":"3DSP Corporation","74":"Accel Semiconductor Ltd.",
+    "75":"AUMOVIO Systems, Inc.","76":"Apple, Inc.","77":"Staccato Communications, Inc.","78":"Avago Technologies","79":"APT Ltd.",
+    "80":"SiRF Technology, Inc.","81":"Tzero Technologies, Inc.","82":"J&M Corporation","83":"Free2move AB","84":"3DiJoy Corporation",
+    "85":"Plantronics, Inc.","86":"Sony Ericsson Mobile Communications","87":"Harman International Industries, Inc.","88":"Vizio, Inc.",
+    "89":"Nordic Semiconductor ASA","90":"EM Microelectronic-Marin SA","91":"Ralink Technology Corporation","92":"Belkin International, Inc.",
+    "93":"Realtek Semiconductor Corporation","94":"Stonestreet One, LLC","95":"Wicentric, Inc.","96":"RivieraWaves S.A.S","97":"RDA Microelectronics",
+    "98":"Gibson Guitars","99":"MiCommand Inc.","100":"Band XI International, LLC","101":"HP, Inc.","103":"GN Hearing","104":"General Motors",
+    "105":"A&D Engineering, Inc.","106":"LTM Limited","107":"Polar Electro OY","108":"Beautiful Enterprise Co., Ltd.",
+    "110":"Summit Data Communications, Inc.","111":"Sound ID","112":"Monster, LLC","113":"connectBlue AB",
+    "114":"ShangHai Super Smart Electronics Co. Ltd.","115":"Group Sense Ltd.","116":"Zomm, LLC","117":"Samsung Electronics Co. Ltd.",
+    "118":"Creative Technology Ltd.","119":"Laird Connectivity LLC","120":"Nike, Inc.","121":"lesswire AG","122":"MStar Semiconductor, Inc.",
+    "123":"Hanlynn Technologies","125":"Seers Technology Co., Ltd.","127":"Autonet Mobile","128":"DeLorme Publishing Company, Inc.",
+    "129":"WuXi Vimicro","130":"DSEA A/S","131":"TimeKeeping Systems, Inc.","132":"Ludus Helsinki Ltd.","133":"BlueRadios, Inc.","134":"Equinux AG",
+    "135":"Garmin International, Inc.","137":"GN Hearing A/S","138":"Jawbone","139":"Topcon Positioning Systems, LLC","140":"Gimbal Inc.",
+    "141":"Zscan Software","142":"Quintic Corp","143":"Telit Wireless Solutions GmbH","144":"Funai Electric Co., Ltd.",
+    "145":"Advanced PANMOBIL systems GmbH & Co. KG","146":"ThinkOptics, Inc.","147":"Universal Electronics, Inc.","148":"Airoha Technology Corp.",
+    "149":"NEC Lighting, Ltd.","150":"ODM Technology, Inc.","151":"ConnecteDevice Ltd.","152":"zero1.tv GmbH",
+    "153":"i.Tech Dynamic Global Distribution Ltd.","154":"Alpwise","155":"Jiangsu Toppower Automotive Electronics Co., Ltd.","156":"Colorfy, Inc.",
+    "157":"Geoforce Inc.","158":"Bose Corporation","159":"Suunto Oy","160":"Kensington Computer Products Group","161":"SR-Medizinelektronik",
+    "162":"Vertu Corporation Limited","163":"Meta Watch Ltd.","164":"LINAK A/S","165":"OTL Dynamics LLC","166":"Panda Ocean Inc.",
+    "167":"Visteon Corporation","168":"ARP Devices Limited","169":"MARELLI EUROPE S.P.A.","170":"CAEN RFID srl",
+    "171":"Ingenieur-Systemgruppe Zahn GmbH","172":"Green Throttle Games","173":"Peter Systemtechnik GmbH","174":"Omegawave Oy","175":"Cinetix",
+    "176":"Passif Semiconductor Corp","177":"Saris Cycling Group, Inc","178":"Bekey A/S","179":"Clarinox Technologies Pty. Ltd.",
+    "180":"BDE Technology Co., Ltd.","181":"Swirl Networks","182":"Meso international","183":"TreLab Ltd",
+    "184":"Qualcomm Innovation Center, Inc. (QuIC)","185":"Johnson Controls, Inc.","186":"Starkey Hearing Technologies",
+    "187":"S-Power Electronics Limited","188":"Ace Sensor Inc","189":"Aplix Corporation","190":"AAMP of America","191":"Stalmart Technology Limited",
+    "192":"AMICCOM Electronics Corporation","193":"Shenzhen Excelsecu Data Technology Co.,Ltd","194":"Geneq Inc.","195":"adidas AG",
+    "196":"LG Electronics","197":"Onset Computer Corporation","198":"Selfly BV","199":"Quuppa Oy.","200":"GeLo Inc","201":"Evluma","202":"MC10",
+    "203":"Binauric SE","204":"Beats Electronics","205":"Microchip Technology Inc.","206":"Eve Systems GmbH","207":"ARCHOS SA","208":"Dexcom, Inc.",
+    "209":"Polar Electro Europe B.V.","210":"Renesas Design Netherlands B.V.","211":"Taixingbang Technology (HK) Co,. LTD.",
+    "213":"Austco Communication Systems","214":"Timex Group USA, Inc.","215":"Qualcomm Technologies, Inc.",
+    "216":"Qualcomm Connected Experiences, Inc.","217":"Voyetra Turtle Beach","218":"txtr GmbH","219":"Snuza (Pty) Ltd","220":"Procter & Gamble",
+    "221":"Hosiden Corporation","222":"Muzik LLC","223":"Misfit Wearables Corp","224":"Google","225":"Danlers Ltd","226":"Semilink Inc",
+    "227":"inMusic Brands, Inc","228":"L.S. Research, Inc.","229":"Eden Software Consultants Ltd.","231":"KS Technologies","232":"ACTS Technologies",
+    "233":"Vtrack Systems","234":"Nielsen-Kellerman","235":"Server Technology Inc.","236":"BioResearch Associates","237":"Jolly Logic, LLC",
+    "238":"Above Average Outcomes, Inc.","239":"Bitsplitters GmbH","240":"PayPal, Inc.","241":"Witron Technology Limited","242":"Morse Project Inc.",
+    "243":"Kent Displays Inc.","244":"Nautilus Inc.","245":"Smartifier Oy","247":"VSN Technologies, Inc.","248":"AceUni Corp., Ltd.",
+    "250":"Crystal Alarm AB","251":"KOUKAAM a.s.","252":"Delphi Corporation","253":"ValenceTech Limited","254":"Stanley Black and Decker",
+    "255":"Typo Products, LLC","256":"TomTom International BV","257":"Fugoo, Inc.","258":"Keiser Corporation","259":"Bang & Olufsen A/S",
+    "260":"PLUS Location Systems Pty Ltd","261":"Ubiquitous Computing Technology Corporation","262":"Innovative Yachtter Solutions",
+    "263":"Demant A/S","264":"Chicony Electronics Co., Ltd.","265":"Atus BV","266":"Codegate Ltd","267":"ERi, Inc","268":"Transducers Direct, LLC",
+    "269":"DENSO TEN Limited","270":"Audi AG","271":"HiSilicon Technologies CO., LIMITED","272":"Nippon Seiki Co., Ltd.","273":"Steelseries ApS",
+    "274":"Visybl Inc.","275":"Openbrain Technologies, Co., Ltd.","277":"e.solutions","278":"10AK Technologies","279":"Wimoto Technologies Inc",
+    "280":"Radius Networks, Inc.","282":"Qualcomm Labs, Inc.","283":"Hewlett Packard Enterprise","284":"Baidu","285":"Arendi AG",
+    "286":"Skoda Auto a.s.","287":"Volkswagen AG","288":"Porsche AG","289":"Sino Wealth Electronic Ltd.","290":"AirTurn, Inc.","291":"Kinsa, Inc",
+    "292":"HID Global","293":"SEAT es","294":"Promethean Ltd.","295":"Salutica Allied Solutions","296":"GPSI Group Pty Ltd","297":"Nimble Devices Oy",
+    "298":"Changzhou Yongse Infotech  Co., Ltd.","299":"SportIQ","300":"TEMEC Instruments B.V.","301":"Sony Corporation","302":"ASSA ABLOY",
+    "303":"Clarion Co. Inc.","304":"Warehouse Innovations","305":"Cypress Semiconductor","306":"MADS Inc","307":"Blue Maestro Limited",
+    "308":"Resolution Products, Ltd.","309":"Aireware LLC","310":"Silvair, Inc.","311":"Prestigio Plaza Ltd.","312":"NTEO Inc.",
+    "313":"Focus Systems Corporation","314":"Tencent Holdings Ltd.","315":"Allegion","316":"Murata Manufacturing Co., Ltd.","317":"WirelessWERX",
+    "318":"Nod, Inc.","320":"Alpine Electronics (China) Co., Ltd","321":"FedEx Services","322":"Grape Systems Inc.","323":"Bkon Connect",
+    "324":"Lintech GmbH","325":"Novatel Wireless","326":"Ciright","327":"Mighty Cast, Inc.","328":"Ambimat Electronics","329":"Perytons Ltd.",
+    "330":"Tivoli Audio, LLC","331":"Master Lock","332":"Mesh-Net Ltd","333":"HUIZHOU DESAY SV AUTOMOTIVE CO., LTD.","334":"Tangerine, Inc.",
+    "335":"B&W Group Ltd.","336":"Pioneer Corporation","337":"OnBeep","338":"Vernier Software & Technology","339":"ROL Ergo",
+    "340":"Pebble Technology","341":"NETATMO","342":"Accumulate AB","343":"Anhui Huami Information Technology Co., Ltd.","344":"Inmite s.r.o.",
+    "345":"ChefSteps, Inc.","346":"micas AG","347":"Biomedical Research Ltd.","348":"Pitius Tec S.L.","349":"Estimote, Inc.",
+    "350":"Unikey Technologies, Inc.","351":"Timer Cap Co.","352":"AwoX","353":"yikes","354":"MADSGlobalNZ Ltd.","355":"PCH International",
+    "356":"Qingdao Yeelink Information Technology Co., Ltd.","357":"Milwaukee Electric Tools","358":"MISHIK Pte Ltd",
+    "359":"Ascensia Diabetes Care US Inc.","360":"Spicebox LLC","361":"emberlight","362":"Copeland Cold Chain LP","363":"Qblinks","364":"MYSPHERA",
+    "365":"LifeScan Inc","366":"Volantic AB","367":"Podo Labs, Inc","368":"Roche Diabetes Care AG","369":"Amazon.com Services LLC",
+    "370":"Connovate Technology Private Limited","371":"Kocomojo, LLC","372":"Everykey Inc.","373":"Dynamic Controls","374":"SentriLock",
+    "375":"I-SYST inc.","376":"CASIO COMPUTER CO., LTD.","377":"LAPIS Semiconductor Co.,Ltd","378":"Telemonitor, Inc.","379":"taskit GmbH",
+    "380":"Mercedes-Benz Group AG","381":"BatAndCat","382":"BluDotz Ltd","383":"XTel Wireless ApS","384":"Gigaset Technologies GmbH",
+    "385":"Gecko Health Innovations, Inc.","387":"Walt Disney","388":"Nectar","391":"Seraphim Sense Ltd","392":"Unico RBC",
+    "393":"Physical Enterprises Inc.","394":"Able Trend Technology Limited","395":"Konica Minolta, Inc.","396":"Wilo SE",
+    "397":"Extron Design Services","398":"Google LLC","400":"Intelletto Technologies Inc.","401":"FDK CORPORATION","402":"Cloudleaf, Inc",
+    "403":"Maveric Automation LLC","404":"Acoustic Stream Corporation","405":"Zuli","406":"Paxton Access Ltd","407":"WiSilica Inc.",
+    "408":"VENGIT Korlatolt Felelossegu Tarsasag","409":"SALTO SYSTEMS S.L.","410":"TRON Forum","411":"CUBETECH s.r.o.","412":"Cokiya Incorporated",
+    "413":"CVS Health","414":"Ceruus","415":"Strainstall Ltd","416":"Channel Enterprises (HK) Ltd.","417":"FIAMM","418":"GIGALANE.CO.,LTD",
+    "420":"MSA Innovation, LLC","421":"Icon Health and Fitness","422":"Wille Engineering","423":"ENERGOUS CORPORATION","424":"Taobao",
+    "425":"Canon Inc.","426":"Geophysical Technology Inc.","427":"Meta Platforms, Inc.","428":"Trividia Health, Inc.",
+    "429":"FlightSafety International","431":"Sunrise Micro Devices, Inc.","432":"Star Micronics Co., Ltd.","433":"Netizens Sp. z o.o.",
+    "434":"Nymi Inc.","435":"Nytec, Inc.","436":"Trineo Sp. z o.o.","437":"Nest Labs Inc.","438":"LM Technologies Ltd",
+    "439":"General Electric Company","440":"i+D3 S.L.","441":"HANA Micron","442":"SPIA Cycling Inc.","443":"Cochlear Bone Anchored Solutions AB",
+    "444":"SenionLab AB","445":"Syszone Co., Ltd","446":"Pulsate Mobile Ltd.","447":"Hongkong OnMicro Electronics Limited","449":"BRADATECH Corp.",
+    "450":"Transenergooil AG","452":"DME Microelectronics","453":"Bitcraze AB","454":"HASWARE Inc.","455":"Abiogenix Inc.","456":"Poly-Control ApS",
+    "457":"Avi-on","458":"Laerdal Medical AS","459":"Fetch My Pet","460":"Sam Labs Ltd.","461":"Chengdu Synwing Technology Ltd",
+    "462":"HOUWA SYSTEM DESIGN, k.k.","463":"BSH","464":"Primus Inter Pares Ltd","465":"August Home, Inc","466":"Gill Electronics",
+    "467":"Sky Wave Design","468":"Newlab S.r.l.","469":"ELAD srl","470":"G-wearables inc.","472":"Code Corporation","473":"Savant Systems LLC",
+    "474":"Logitech International SA","475":"Innblue Consulting","477":"Koninklijke Philips N.V.","478":"Minelab Electronics Pty Limited",
+    "479":"Bison Group Ltd.","480":"WS Audiology Denmark A/S","481":"Jolla Ltd","483":"Caterpillar Inc","484":"Freedom Innovations",
+    "485":"Dynamic Devices Ltd","486":"Technology Solutions (UK) Ltd","490":"Advanced Application Design, Inc.",
+    "492":"Spreadtrum Communications Shanghai Ltd","494":"Valeo Service","495":"Fullpower Technologies, Inc.","496":"KloudNation",
+    "497":"Zebra Technologies Corporation","498":"Itron, Inc.","499":"The University of Tokyo","500":"UTC Fire and Security",
+    "501":"Cool Webthings Limited","502":"DJO Global","503":"Gelliner Limited","504":"Anyka (Guangzhou) Microelectronics Technology Co, LTD",
+    "505":"Medtronic Inc.","506":"Gozio Inc.","507":"Form Lifting, LLC","508":"Wahoo Fitness, LLC","509":"Kontakt Micro-Location Sp. z o.o.",
+    "510":"Radio Systems Corporation","511":"Freescale Semiconductor, Inc.","512":"Verifone Systems Pte Ltd. Taiwan Branch","513":"AR Timing",
+    "514":"Rigado LLC","515":"Kemppi Oy","518":"Otter Products, LLC","519":"STEMP Inc.","520":"LumiGeek LLC","521":"InvisionHeart Inc.",
+    "522":"Macnica Inc.","523":"Jaguar Land Rover Limited","524":"CoroWare Technologies, Inc","526":"Omron Healthcare Co., LTD","527":"Comodule GMBH",
+    "528":"ikeGPS","529":"Telink Semiconductor Co. Ltd","530":"Interplan Co., Ltd","531":"Wyler AG","532":"IK Multimedia Production srl",
+    "533":"Lukoton Experience Oy","534":"MTI Ltd","535":"Tech4home, Lda","537":"DOTT Limited","538":"Blue Speck Labs, LLC","539":"Cisco Systems, Inc",
+    "540":"Mobicomm Inc","541":"Edamic","542":"Goodnet, Ltd","543":"Luster Leaf Products  Inc","544":"Manus Machina BV",
+    "545":"Mobiquity Networks Inc","546":"Praxis Dynamics","547":"Philip Morris Products S.A.","548":"Comarch SA","549":"Nestl\u00e9 Nespresso S.A.",
+    "550":"Merlinia A/S","551":"LifeBEAM Technologies","552":"Twocanoes Labs, LLC","553":"Muoverti Limited","554":"Stamer Musikanlagen GMBH",
+    "555":"Tesla, Inc.","556":"Pharynks Corporation","557":"Lupine","558":"Siemens AG","560":"Foster Electric Company, Ltd","561":"ETA SA",
+    "562":"x-Senso Solutions Kft","564":"FengFan (BeiJing) Technology Co, Ltd","565":"Qrio Inc","566":"Pitpatpet Ltd","567":"MSHeli s.r.l.",
+    "568":"Trakm8 Ltd","569":"JIN CO, Ltd","570":"Alatech Tehnology","571":"Beijing CarePulse Electronic Technology Co, Ltd","573":"ViCentra B.V.",
+    "574":"Raven Industries","575":"WaveWare Technologies Inc.","576":"Argenox Technologies","577":"Bragi GmbH","579":"Masimo Corp",
+    "580":"Iotera Inc","581":"Endress+Hauser","582":"ACKme Networks, Inc.","583":"FiftyThree Inc.","584":"Parker Hannifin Corp","586":"Uwatec AG",
+    "587":"Orlan LLC","588":"Blue Clover Devices","589":"M-Way Solutions GmbH","590":"Microtronics Engineering GmbH",
+    "591":"Schneider Schreibger\u00e4te GmbH","592":"Sapphire Circuits LLC","593":"Lumo Bodytech Inc.","594":"Restar Corporation","595":"Xicato Inc.",
+    "596":"Playbrush","597":"Dai Nippon Printing Co., Ltd.","598":"G24 Power Limited","599":"AdBabble Local Commerce Inc.","600":"Devialet SA",
+    "601":"ALTYOR","602":"University of Applied Sciences Valais/Haute Ecole Valaisanne","603":"Five Interactive, LLC dba Zendo",
+    "604":"NetEase\uff08Hangzhou\uff09Network co.Ltd.","605":"Lexmark International Inc.","606":"Fluke Corporation","607":"Yardarm Technologies",
+    "609":"SECVRE GmbH","610":"Glacial Ridge Technologies","612":"DDS, Inc.","613":"SMK Corporation","614":"Schawbel Technologies LLC",
+    "615":"XMI Systems SA","616":"Cerevo","617":"Torrox GmbH & Co KG","618":"Gemalto","619":"DEKA Research & Development Corp.",
+    "620":"Domster Tadeusz Szydlowski","621":"Technogym SPA","622":"FLEURBAEY BVBA","623":"Aptcode Solutions","624":"LSI ADL Technology",
+    "625":"Animas Corp","626":"Alps Alpine Co., Ltd.","627":"OCEASOFT","628":"Motsai Research","629":"Geotab","630":"E.G.O. Elektro-Geraetebau GmbH",
+    "631":"bewhere inc","632":"Johnson Outdoors Inc","633":"steute Schaltgerate GmbH & Co. KG","634":"Ekomini inc.","635":"DEFA AS",
+    "636":"Aseptika Ltd","637":"HUAWEI Technologies Co., Ltd.","638":"HabitAware, LLC","639":"ruwido austria gmbh","640":"ITEC corporation",
+    "641":"StoneL","642":"Sonova AG","643":"Maven Machines, Inc.","644":"Synapse Electronics","645":"WOWTech Canada Ltd.","646":"RF Code, Inc.",
+    "647":"Wally Ventures S.L.","649":"SK Telecom","650":"Jetro AS","651":"Code Gears LTD","652":"NANOLINK APS","654":"RF Digital Corp",
+    "655":"Church & Dwight Co., Inc","656":"Multibit Oy","657":"CliniCloud Inc","659":"Blue Bite","660":"ELIAS GmbH","661":"Sivantos GmbH",
+    "662":"Petzl","663":"storm power ltd","664":"EISST Ltd","665":"Inexess Technology Simma KG","666":"Currant, Inc.","667":"C2 Development, Inc.",
+    "668":"Blue Sky Scientific, LLC","669":"ALOTTAZS LABS, LLC","670":"Kupson spol. s r.o.","671":"Areus Engineering GmbH",
+    "672":"Impossible Camera GmbH","674":"Sera4 Ltd.","675":"Itude","676":"Pacific Lock Company","677":"Tendyron Corporation",
+    "678":"Robert Bosch GmbH","679":"Illuxtron international B.V.","680":"miSport Ltd.","681":"Chargelib","682":"Doppler Lab","683":"BBPOS Limited",
+    "685":"Rx Networks, Inc.","686":"WeatherFlow, Inc.","687":"Technicolor USA Inc.","688":"Bestechnic(Shanghai),Ltd","689":"Raden Inc",
+    "690":"Oura Health Oy","691":"CLABER S.P.A.","692":"Hyginex, Inc.","693":"HANSHIN ELECTRIC RAILWAY CO.,LTD.","694":"Schneider Electric",
+    "695":"Oort Technologies LLC","696":"Chrono Therapeutics","697":"Rinnai Corporation","698":"Swissprime Technologies AG","699":"YOKOWO CO., LTD.",
+    "700":"Genevac Ltd","701":"Chemtronics","702":"Seguro Technology Sp. z o.o.","704":"Dash Robotics","705":"LINE Corporation",
+    "706":"Guillemot Corporation","707":"Techtronic Power Tools Technology Limited","708":"Wilson Sporting Goods","709":"Lenovo (Singapore) Pte Ltd.",
+    "710":"Ayatan Sensors","711":"Electronics Tomorrow Limited","712":"OneSpan","713":"PayRange Inc.","714":"ABOV Semiconductor",
+    "715":"AINA-Wireless Inc.","717":"BMA ergonomics b.v.","718":"Teva Branded Pharmaceutical Products R&D, Inc.","719":"Anima","720":"3M",
+    "721":"Empatica Srl","722":"Afero, Inc.","723":"Powercast Corporation","724":"Secuyou ApS","725":"OMRON Corporation","726":"Send Solutions",
+    "727":"NIPPON SYSTEMWARE CO.,LTD.","728":"Neosfar","729":"Fliegl Agrartechnik GmbH","730":"Gilvader","731":"Digi International Inc (R)",
+    "732":"DeWalch Technologies, Inc.","733":"Flint Rehabilitation Devices, LLC","734":"Samsung SDS Co., Ltd.","735":"Blur Product Development",
+    "736":"University of Michigan","737":"Victron Energy BV","738":"NTT docomo","739":"Carmanah Technologies Corp.","740":"Bytestorm Ltd.",
+    "741":"Espressif Systems (Shanghai) Co., Ltd.","742":"Unwire","743":"Connected Yard, Inc.","744":"American Music Environments",
+    "745":"Sensogram Technologies, Inc.","746":"Fujitsu Limited","747":"Ardic Technology","749":"HTC Corporation","750":"Citizen Holdings Co., Ltd.",
+    "751":"SMART-INNOVATION.inc","752":"Blackrat Software","753":"The Idea Cave, LLC","754":"GoPro, Inc.","755":"AuthAir, Inc","756":"Vensi, Inc.",
+    "757":"Indagem Tech LLC","758":"Intemo Technologies","760":"Runteq Oy Ltd","761":"IMAGINATION TECHNOLOGIES LTD",
+    "763":"Clarius Mobile Health Corp.","764":"Shanghai Frequen Microelectronics Co., Ltd.","766":"Lierda Science & Technology Group Co., Ltd.",
+    "767":"Silicon Laboratories","768":"World Moto Inc.","769":"Giatec Scientific Inc.","770":"Loop Devices, Inc","771":"IACA electronique",
+    "772":"Oura Health Ltd","773":"Swipp ApS","774":"Life Laboratory Inc.","775":"FUJI INDUSTRIAL CO.,LTD.","776":"Surefire, LLC","777":"Dolby Labs",
+    "778":"Ellisys","779":"Magnitude Lighting Converters","780":"Hilti AG","781":"Devdata S.r.l.","783":"Shortcut Labs","784":"SGL Italia S.r.l.",
+    "785":"PEEQ DATA","786":"Ducere Technologies Pvt Ltd","787":"DiveNav, Inc.","788":"RIIG AI Sp. z o.o.","789":"Thermo Fisher Scientific",
+    "790":"AG Measurematics Pvt. Ltd.","791":"CHUO Electronics CO., LTD.","792":"Aspenta International","793":"Eugster Frismag AG",
+    "794":"Wurth Elektronik eiSos GmbH & Co. KG","795":"HQ Inc","796":"Lab Sensor Solutions","797":"Enterlab ApS","798":"Eyefi, Inc.",
+    "799":"MetaSystem S.p.A.","800":"SONO ELECTRONICS. CO., LTD","803":"Rotor Bike Components","804":"Astro, Inc.",
+    "806":"Healthwear Technologies (Changzhou)Ltd","807":"Essex Electronics","808":"Grundfos A/S","809":"Eargo, Inc.","810":"Electronic Design Lab",
+    "811":"ESYLUX","812":"NIPPON SMT.CO.,Ltd","813":"BM innovations GmbH","814":"indoormap","815":"OttoQ Inc","816":"North Pole Engineering",
+    "817":"3flares Technologies Inc.","819":"Mul-T-Lock","820":"Airthings ASA","821":"Enlighted Inc","822":"GISTIC","823":"AJP2 Holdings, LLC",
+    "824":"COBI GmbH","825":"Blue Sky Scientific, LLC","826":"Appception, Inc.","827":"Courtney Thorne Limited","829":"TPV Technology Limited",
+    "830":"Monitra SA","831":"Automation Components, Inc.","833":"Etesian Technologies LLC","834":"GERTEC BRASIL LTDA.",
+    "835":"Drekker Development Pty. Ltd.","836":"Whirl Inc","837":"Locus Positioning","838":"Acuity Brands Lighting, Inc","839":"Prevent Biometrics",
+    "841":"VersaMe","843":"Libratone A/S","844":"HM Electronics, Inc.","845":"TASER International, Inc.","847":"Heartland Payment Systems",
+    "848":"Bitstrata Systems Inc.","849":"Pieps GmbH","850":"iRiding(Xiamen)Technology Co.,Ltd.","851":"Alpha Audiotronics, Inc.",
+    "852":"TOPPAN, Inc.","853":"Sigma Designs, Inc.","854":"Spectrum Brands, Inc.","855":"Polymap Wireless","856":"MagniWare Ltd.",
+    "857":"Novotec Medical GmbH","858":"Phillips-Medisize A/S","859":"Matrix Inc.","860":"Eaton Corporation","861":"KYS","862":"Naya Health, Inc.",
+    "863":"Acromag","864":"Insulet Corporation","865":"Wellinks Inc.","866":"ON Semiconductor","867":"FREELAP SA","868":"Favero Electronics Srl",
+    "869":"BioMech Sensor LLC","870":"BOLTT Sports technologies Private limited","872":"Metormote AB","873":"littleBits","874":"SetPoint Medical",
+    "875":"BRControls Products BV","876":"Zipcar","877":"AirBolt Pty Ltd","878":"MOTIVE TECHNOLOGIES, INC.","879":"Motiv, Inc.",
+    "880":"Wazombi Labs O\u00dc","882":"Nixie Labs, Inc.","883":"AppNearMe Ltd","884":"Holman Industries","885":"Expain AS",
+    "886":"Electronic Temperature Instruments Ltd","887":"Plejd AB","888":"Propeller Health","889":"Shenzhen iMCO Electronic Technology Co.,Ltd",
+    "890":"Algoria","891":"Apption Labs Inc.","892":"Cronologics Corporation","893":"MICRODIA Ltd.","894":"lulabytes S.L.",
+    "895":"Soci\u00e9t\u00e9 des Produits Nestl\u00e9 S.A.","896":"LLC \"MEGA-F service\"","897":"Sharp Corporation","898":"Precision Outcomes Ltd",
+    "899":"Kronos Incorporated","901":"Embedded Electronic Solutions Ltd. dba e2Solutions","902":"Aterica Inc.","903":"BluStor PMC, Inc.",
+    "904":"Kapsch TrafficCom AB","905":"ActiveBlu Corporation","906":"Kohler Mira Limited","907":"Noke","908":"Appion Inc.","909":"Resmed Ltd",
+    "910":"Crownstone B.V.","911":"Xiaomi Inc.","912":"INFOTECH s.r.o.","913":"Thingsquare AB","914":"T&D","915":"LAVAZZA S.p.A.","917":"SDATAWAY",
+    "918":"BLOKS GmbH","919":"LEGO System A/S","920":"Thetatronics Ltd","921":"Nikon Corporation","922":"NeST",
+    "923":"South Silicon Valley Microelectronics","924":"ALE International","925":"CareView Communications, Inc.","926":"SchoolBoard Limited",
+    "927":"Molex Corporation","928":"IVT Wireless Limited","929":"Alpine Labs LLC","930":"Candura Instruments","931":"SmartMovt Technology Co., Ltd",
+    "932":"Token Zero Ltd","933":"ACE CAD Enterprise Co., Ltd. (ACECAD)","934":"Medela, Inc","935":"AeroScout","936":"Esrille Inc.",
+    "938":"Exon Sp. z o.o.","939":"Meizu Technology Co., Ltd.","941":"XiQ","942":"Allswell Inc.","943":"Comm-N-Sense Corp DBA Verigo",
+    "944":"VIBRADORM GmbH","945":"Otodata Wireless Network Inc.","946":"Propagation Systems Limited","947":"Midwest Instruments & Controls",
+    "948":"Alpha Nodus, inc.","949":"petPOMM, Inc","950":"Mattel","951":"Airbly Inc.","952":"A-Safe Limited","953":"FREDERIQUE CONSTANT SA",
+    "954":"Maxscend Microelectronics Company Limited","955":"Abbott","956":"ASB Bank Ltd","957":"amadas","958":"Applied Science, Inc.",
+    "959":"iLumi Solutions Inc.","960":"Arch Systems Inc.","961":"Ember Technologies, Inc.","962":"Snapchat Inc","963":"Casambi Technologies Oy",
+    "964":"Pico Technology Inc.","965":"Abbott Medical","966":"Intricon","967":"Structural Health Systems, Inc.","968":"Avvel International",
+    "969":"Gallagher Group","970":"In2things Automation Pvt. Ltd.","971":"SYSDEV Srl","972":"Vonkil Technologies Ltd","973":"Wynd Technologies, Inc.",
+    "974":"CONTRINEX S.A.","975":"MIRA, Inc.","976":"Watteam Ltd","977":"Density Inc.","978":"IOT Pot India Private Limited",
+    "979":"Sigma Connectivity AB","980":"PEG PEREGO SPA","981":"Wyzelink Systems Inc.","982":"Yota Devices LTD","983":"FINSECUR",
+    "984":"Zen-Me Labs Ltd","985":"3IWare Co., Ltd.","986":"EnOcean GmbH","987":"Instabeat, Inc","988":"Nima Labs","989":"Andreas Stihl AG & Co. KG",
+    "990":"Nathan Rhoades LLC","991":"Grob Technologies, LLC","992":"Actions Technology Co.,Ltd","993":"SPD Development Company Ltd",
+    "994":"Sensoan Oy","995":"Qualcomm Life Inc","996":"Chip-ing AG","997":"ffly4u","998":"IoT Instruments Oy","999":"TRUE Fitness Technology",
+    "1001":"SHENZHEN LEMONJOY TECHNOLOGY CO., LTD.","1002":"Hello Inc.","1003":"Ozo Edu, Inc.","1004":"Jigowatts Inc.","1005":"BASIC MICRO.COM,INC.",
+    "1006":"CUBE TECHNOLOGIES","1008":"CLINK","1009":"Hestan Smart Cooking Inc.","1010":"WindowMaster A/S","1012":"PAL Technologies Ltd",
+    "1013":"WHERE, Inc.","1014":"Iton Technology Corp.","1015":"Owl Labs Inc.","1016":"Rockford Corp.","1017":"Becon Technologies Co.,Ltd.",
+    "1018":"Vyassoft Technologies Inc","1019":"Nox Medical","1020":"Kimberly-Clark","1021":"Trimble Inc.","1022":"Littelfuse","1023":"Withings",
+    "1024":"i-developer IT Beratung UG","1025":"Relations Inc.","1026":"Sears Holdings Corporation","1027":"Gantner Electronic GmbH",
+    "1028":"Authomate Inc","1029":"Vertex International, Inc.","1031":"Swiss Audio SA","1032":"ToGetHome Inc.","1034":"ZF OPENMATICS s.r.o.",
+    "1035":"Jana Care Inc.","1037":"NorthStar Battery Company, LLC","1038":"SKF (U.K.) Limited","1039":"CO-AX Technology, Inc.",
+    "1040":"Fender Musical Instruments","1041":"Luidia Inc","1042":"SEFAM","1043":"Wireless Cables Inc","1046":"SODA GmbH","1047":"Fatigue Science",
+    "1049":"Novalogy LTD","1050":"Friday Labs Limited","1051":"OrthoAccel Technologies","1052":"WaterGuru, Inc.",
+    "1053":"Benning Elektrotechnik und Elektronik GmbH & Co. KG","1054":"Dell Computer Corporation","1055":"Kopin Corporation",
+    "1056":"TecBakery GmbH","1057":"Backbone Labs, Inc.","1058":"DELSEY SA","1059":"Chargifi Limited","1060":"Trainesense Ltd.",
+    "1061":"Unify Software and Solutions GmbH & Co. KG","1062":"Husqvarna AB","1063":"Focus fleet and fuel management inc","1064":"SmallLoop, LLC",
+    "1065":"Prolon Inc.","1066":"BD Medical","1067":"iMicroMed Incorporated","1068":"Ticto N.V.","1069":"Meshtech AS","1070":"MemCachier Inc.",
+    "1071":"Danfoss A/S","1072":"SnapStyk Inc.","1073":"Alticor Inc.","1074":"Silk Labs, Inc.","1075":"Pillsy Inc.","1076":"Hatch Baby, Inc.",
+    "1077":"Blocks Wearables Ltd.","1078":"Drayson Technologies (Europe) Limited","1079":"eBest IOT Inc.","1080":"Helvar Ltd",
+    "1081":"Radiance Technologies","1082":"Nuheara Limited","1083":"Appside co., ltd.","1085":"Coiler Corporation","1086":"Thermomedics, Inc.",
+    "1087":"Tentacle Sync GmbH","1088":"Valencell, Inc.","1090":"SECOM CO., LTD.","1091":"Tucker International LLC","1092":"Metanate Limited",
+    "1093":"Kobian Canada Inc.","1094":"NETGEAR, Inc.","1095":"Fabtronics Australia Pty Ltd","1096":"Grand Centrix GmbH","1097":"1UP USA.com llc",
+    "1098":"SHIMANO INC.","1099":"Nain Inc.","1100":"LifeStyle Lock, LLC","1101":"VEGA Grieshaber KG","1102":"Xtrava Inc.",
+    "1103":"TTS Tooltechnic Systems AG & Co. KG","1104":"Teenage Engineering AB","1105":"Tunstall Nordic AB","1106":"Svep Design Center AB",
+    "1107":"Qorvo Utrecht B.V.","1108":"Sphinx Electronics GmbH & Co KG","1110":"Nemik Consulting Inc","1111":"RF INNOVATION",
+    "1112":"Mini Solution Co., Ltd.","1114":"2048450 Ontario Inc","1116":"Delta T Corporation","1117":"Boston Scientific Corporation",
+    "1118":"Nuviz, Inc.","1119":"Real Time Automation, Inc.","1120":"Kolibree","1121":"vhf elektronik GmbH","1122":"Bonsai Systems GmbH",
+    "1123":"Fathom Systems Inc.","1124":"Bellman & Symfon Group AB","1125":"International Forte Group LLC","1127":"Codenex Oy","1128":"Kynesim Ltd",
+    "1129":"Palago AB","1130":"INSIGMA INC.","1131":"PMD Solutions","1132":"Qingdao Realtime Technology Co., Ltd.",
+    "1133":"BEGA Gantenbrink-Leuchten KG","1134":"Pambor Ltd.","1135":"Develco Products A/S","1136":"iDesign s.r.l.","1137":"TiVo Corp",
+    "1138":"Control-J Pty Ltd","1139":"Steelcase, Inc.","1140":"iApartment co., ltd.","1141":"Icom inc.","1143":"Blue Spark Technologies",
+    "1144":"FarSite Communications Limited","1145":"mywerk system GmbH","1146":"Sinosun Technology Co., Ltd.",
+    "1147":"MIYOSHI ELECTRONICS CORPORATION","1149":"Occly LLC","1150":"OurHub Dev IvS","1151":"Pro-Mark, Inc.","1153":"Quintrax Limited",
+    "1154":"POS Tuning Udo Vosshenrich GmbH & Co. KG","1156":"Revol Technologies Inc","1157":"SKIDATA AG",
+    "1158":"DEV TECNOLOGIA INDUSTRIA, COMERCIO E MANUTENCAO DE EQUIPAMENTOS LTDA. - ME","1159":"Centrica Connected Home",
+    "1160":"Automotive Data Solutions Inc","1161":"Igarashi Engineering","1162":"Taelek Oy","1164":"Vectronix AG","1165":"S-Labs Sp. z o.o.",
+    "1166":"Companion Medical, Inc.","1167":"BlueKitchen GmbH","1168":"Matting AB","1169":"SOREX - Wireless Solutions GmbH",
+    "1170":"ADC Technology, Inc.","1171":"Lynxemi Pte Ltd","1172":"SENNHEISER electronic GmbH & Co. KG","1174":"Polymorphic Labs LLC",
+    "1175":"Cochlear Limited","1176":"METER Group, Inc. USA","1177":"Ruuvi Innovations Ltd.","1178":"Situne AS","1179":"nVisti, LLC","1180":"DyOcean",
+    "1181":"Uhlmann & Zacher GmbH","1182":"AND!XOR LLC","1183":"Popper Pay AB","1186":"ovrEngineered, LLC","1187":"GT-tronics HK Ltd",
+    "1188":"Herbert Waldmann GmbH & Co. KG","1189":"Guangzhou FiiO Electronics Technology Co.,Ltd","1190":"Vinetech Co., Ltd",
+    "1191":"Dallas Logic Corporation","1192":"BioTex, Inc.","1194":"LINKIO SAS","1195":"Harbortronics, Inc.","1196":"Undagrid B.V.",
+    "1197":"Shure Inc","1198":"ERM Electronic Systems LTD","1199":"BIOROWER Handelsagentur GmbH","1201":"Kartographers Technologies Pvt. Ltd.",
+    "1202":"The Shadow on the Moon","1203":"mobike (Hong Kong) Limited","1204":"Inuheat Group AB","1205":"Swiftronix AB",
+    "1206":"Diagnoptics Technologies","1207":"Analog Devices, Inc.","1208":"Soraa Inc.","1209":"CSR Building Products Limited",
+    "1210":"Crestron Electronics, Inc.","1211":"Neatebox Ltd","1212":"Draegerwerk AG & Co. KGaA","1213":"AlbynMedical","1214":"Averos FZCO",
+    "1215":"VIT Initiative, LLC","1216":"Statsports International","1217":"Sospitas, s.r.o.","1218":"Dmet Products Corp.",
+    "1219":"Mantracourt Electronics Limited","1220":"TeAM Hutchins AB","1221":"Seibert Williams Glass, LLC","1222":"Insta GmbH",
+    "1223":"Svantek Sp. z o.o.","1224":"Shanghai Flyco Electrical Appliance Co., Ltd.","1225":"Thornwave Labs Inc","1226":"Steiner-Optik GmbH",
+    "1227":"Novo Nordisk A/S","1229":"Safetech Products LLC","1230":"GOOOLED S.R.L.","1231":"DOM Sicherheitstechnik GmbH & Co. KG",
+    "1232":"Olympus Corporation","1233":"KTS GmbH","1234":"Anloq Technologies Inc.","1235":"Queercon, Inc","1236":"TASKA PROSTHETICS LIMITED",
+    "1237":"Gooee Limited","1238":"LUGLOC LLC","1239":"Blincam, Inc.","1240":"FUJIFILM Corporation","1241":"RM Acquisition LLC",
+    "1242":"Franceschi Marina snc","1243":"Engineered Audio, LLC.","1244":"IOTTIVE (OPC) PRIVATE LIMITED","1245":"4MOD Technology",
+    "1246":"Lutron Electronics Co., Inc.","1247":"Emerson Electric Co.","1248":"Guardtec, Inc.","1249":"REACTEC LIMITED","1251":"Under Armour",
+    "1252":"Woodenshark","1253":"Avack Oy","1254":"Smart Solution Technology, Inc.","1256":"STABILO International","1257":"Busch Jaeger Elektro GmbH",
+    "1258":"Pacific Bioscience Laboratories, Inc","1259":"Bird Home Automation GmbH","1260":"Motorola Solutions","1262":"Auxivia",
+    "1263":"DaisyWorks, Inc","1264":"Kosi Limited","1265":"Theben AG","1266":"InDreamer Techsol Private Limited","1267":"Cerevast Medical",
+    "1268":"ZanCompute Inc.","1269":"Pirelli Tyre S.P.A.","1270":"McLear Limited","1271":"Shenzhen Goodix Technology Co., Ltd",
+    "1272":"Convergence Systems Limited","1273":"Interactio","1274":"Androtec GmbH","1275":"Benchmark Drives GmbH & Co. KG",
+    "1276":"SwingLync L. L. C.","1277":"Tapkey GmbH","1278":"Woosim Systems Inc.","1279":"Microsemi Corporation","1280":"Wiliot LTD.",
+    "1281":"Polaris IND","1282":"Specifi-Kali LLC","1283":"Locoroll, Inc","1284":"PHYPLUS Inc","1285":"InPlay, Inc.","1286":"Hager",
+    "1288":"Axes System sp. z o. o.","1289":"Garage Smart, Inc.","1290":"Shake-on B.V.","1291":"Vibrissa Inc.","1292":"OSRAM GmbH",
+    "1293":"TRSystems GmbH","1294":"Yichip Microelectronics (Hangzhou) Co.,Ltd.","1295":"Foundation Engineering LLC","1296":"UNI-ELECTRONICS, INC.",
+    "1297":"Brookfield Equinox LLC","1298":"Soprod SA","1299":"9974091 Canada Inc.","1300":"FIBRO GmbH","1301":"RB Controls Co., Ltd.",
+    "1302":"Footmarks","1303":"Amtronic Sverige AB","1304":"MAMORIO.inc","1305":"Tyto Life LLC","1306":"Leica Camera AG","1308":"EDPS",
+    "1309":"OFF Line Co., Ltd.","1310":"Detect Blue Limited","1311":"Setec Pty Ltd","1312":"Target Corporation","1313":"IAI Corporation",
+    "1314":"NS Tech, Inc.","1315":"MTG Co., Ltd.","1316":"Hangzhou iMagic Technology Co., Ltd","1317":"HONGKONG NANO IC TECHNOLOGIES  CO., LIMITED",
+    "1318":"Honeywell International Inc.","1319":"Albrecht JUNG","1320":"Lunera Lighting Inc.","1321":"Lumen UAB","1322":"Keynes Controls Ltd",
+    "1323":"Novartis AG","1324":"Geosatis SA","1325":"EXFO, Inc.","1326":"LEDVANCE GmbH","1327":"Center ID Corp.","1328":"Adolene, Inc.",
+    "1329":"D&M Holdings Inc.","1330":"CRESCO Wireless, Inc.","1331":"Nura Operations Pty Ltd","1332":"Frontiergadget, Inc.",
+    "1333":"Smart Component Technologies Limited","1334":"ZTR Control Systems LLC","1335":"MetaLogics Corporation","1336":"Medela AG",
+    "1337":"OPPLE Lighting Co., Ltd","1338":"Savitech Corp.,","1339":"prodigy","1340":"Screenovate Technologies Ltd","1341":"TESA SA",
+    "1342":"CLIM8 LIMITED","1343":"Silergy Corp","1344":"SilverPlus, Inc","1345":"Sharknet srl","1346":"Mist Systems, Inc.",
+    "1347":"MIWA LOCK CO.,Ltd","1348":"OrthoSensor, Inc.","1350":"Apexar Technologies S.A.",
+    "1351":"LOGICDATA Electronic & Software Entwicklungs GmbH","1352":"Knick Elektronische Messgeraete GmbH & Co. KG",
+    "1353":"Smart Technologies and Investment Limited","1354":"Linough Inc.","1355":"Advanced Electronic Designs, Inc.",
+    "1356":"Carefree Scott Fetzer Co Inc","1357":"Sensome","1358":"FORTRONIK storitve d.o.o.","1359":"Sinnoz","1361":"Sylero","1362":"Avempace SARL",
+    "1363":"Nintendo Co., Ltd.","1364":"National Instruments","1365":"KROHNE Messtechnik GmbH","1366":"Otodynamics Ltd",
+    "1367":"Arwin Technology Limited","1368":"benegear, inc.","1369":"Newcon Optik","1370":"CANDY HOUSE, Inc.","1371":"FRANKLIN TECHNOLOGY INC",
+    "1372":"Lely","1373":"Valve Corporation","1374":"Hekatron Vertriebs GmbH","1375":"PROTECH S.A.S. DI GIRARDI ANDREA & C.",
+    "1376":"Sarita CareTech APS","1377":"Finder S.p.A.","1378":"Thalmic Labs Inc.","1379":"Steinel GmbH","1380":"Beghelli Spa",
+    "1382":"CORE TRANSPORT TECHNOLOGIES NZ LIMITED","1383":"Xiamen Everesports Goods Co., Ltd","1384":"Bodyport Inc.","1386":"Flipnavi Co.,Ltd.",
+    "1387":"Rion Co., Ltd.","1388":"Long Range Systems, LLC","1389":"Redmond Industrial Group LLC","1390":"VIZPIN INC.","1391":"BikeFinder AS",
+    "1392":"Consumer Sleep Solutions LLC","1393":"PSIKICK, INC.","1394":"AntTail.com","1395":"Lighting Science Group Corp.",
+    "1396":"AFFORDABLE ELECTRONICS INC","1397":"Integral Memroy Plc","1398":"Globalstar, Inc.","1399":"True Wearables, Inc.",
+    "1400":"Wellington Drive Technologies Ltd","1402":"OMNI Remotes","1403":"Duracell U.S. Operations Inc.","1404":"Toor Technologies LLC",
+    "1405":"Instinct Performance","1406":"Beco, Inc","1407":"Scuf Gaming International, LLC","1409":"LYS TECHNOLOGIES LTD",
+    "1410":"Breakwall Analytics, LLC","1411":"Code Blue Communications","1412":"Gira Giersiepen GmbH & Co. KG","1413":"Hearing Lab Technology",
+    "1414":"LEGRAND","1415":"Derichs GmbH","1416":"ALT-TEKNIK LLC","1417":"Star Technologies","1418":"START TODAY CO.,LTD.",
+    "1419":"Maxim Integrated Products","1420":"Fracarro Radioindustrie SRL","1421":"Jungheinrich Aktiengesellschaft",
+    "1422":"Meta Platforms Technologies, LLC","1423":"HENDON SEMICONDUCTORS PTY LTD","1424":"Pur3 Ltd","1425":"Viasat Group S.p.A.","1426":"IZITHERM",
+    "1427":"Spaulding Clinical Research","1428":"Kohler Company","1429":"Inor Process AB","1430":"My Smart Blinds","1431":"RadioPulse Inc",
+    "1432":"rapitag GmbH","1433":"Lazlo326, LLC.","1434":"Teledyne Lecroy, Inc.","1435":"Dataflow Systems Limited","1436":"Macrogiga Electronics",
+    "1437":"Tandem Diabetes Care","1438":"Polycom, Inc.","1439":"Fisher & Paykel Healthcare","1440":"Dream Devices Technologies Oy",
+    "1441":"Shanghai Xiaoyi Technology Co.,Ltd.","1442":"ADHERIUM(NZ) LIMITED","1443":"Axiomware Systems Incorporated",
+    "1444":"O. E. M. Controls, Inc.","1445":"Kiiroo BV","1446":"Telecon Mobile Limited","1447":"Sonos Inc","1448":"Tom Allebrandi Consulting",
+    "1449":"Monidor","1450":"Tramex Limited","1451":"Nofence AS","1452":"GoerTek Dynaudio Co., Ltd.","1453":"INIA","1454":"CARMATE MFG.CO.,LTD",
+    "1455":"OV LOOP, INC.","1456":"NewTec GmbH","1457":"Medallion Instrumentation Systems","1458":"CAREL INDUSTRIES S.P.A.",
+    "1459":"Parabit Systems, Inc.","1460":"White Horse Scientific ltd","1461":"verisilicon","1462":"Elecs Industry Co.,Ltd.",
+    "1463":"Beijing Pinecone Electronics Co.,Ltd.","1464":"Ambystoma Labs Inc.","1465":"Suzhou Pairlink Network Technology","1466":"igloohome",
+    "1467":"Oxford Metrics plc","1468":"Leviton Mfg. Co., Inc.","1469":"ULC Robotics Inc.","1471":"Real-World-Systems Corporation",
+    "1472":"Nalu Medical, Inc.","1473":"P.I.Engineering","1474":"Grote Industries","1475":"Runtime, Inc.","1476":"Codecoup sp. z o.o. sp. k.",
+    "1477":"SELVE GmbH & Co. KG","1479":"Lippert Components, INC","1480":"SOMFY SAS","1481":"TBS Electronics B.V.","1482":"MHL Custom Inc",
+    "1483":"LucentWear LLC","1484":"WATTS ELECTRONICS","1485":"RJ Brands LLC","1486":"V-ZUG Ltd","1487":"Biowatch SA",
+    "1488":"Anova Applied Electronics","1489":"Lindab AB","1490":"frogblue TECHNOLOGY GmbH","1491":"Acurable Limited","1492":"LAMPLIGHT Co., Ltd.",
+    "1493":"TEGAM, Inc.","1494":"Zhuhai Jieli technology Co.,Ltd","1495":"modum.io AG","1496":"Farm Jenny LLC","1497":"Toyo Electronics Corporation",
+    "1498":"Applied Neural Research Corp","1499":"Avid Identification Systems, Inc.","1500":"Petronics Inc.","1501":"essentim GmbH",
+    "1502":"QT Medical INC.","1503":"VIRTUALCLINIC.DIRECT LIMITED","1504":"Viper Design LLC","1505":"Human, Incorporated","1506":"stAPPtronics GmbH",
+    "1507":"Elemental Machines, Inc.","1508":"Taiyo Yuden Co., Ltd","1509":"INEO ENERGY& SYSTEMS","1510":"Motion Instruments Inc.",
+    "1511":"PressurePro","1512":"COWBOY","1513":"iconmobile GmbH","1514":"ACS-Control-System GmbH","1515":"Bayerische Motoren Werke AG",
+    "1516":"Gycom Svenska AB","1517":"Fuji Xerox Co., Ltd","1519":"SIKOM AS","1520":"beken","1521":"The Linux Foundation","1522":"Try and E CO.,LTD.",
+    "1523":"SeeScan","1524":"Clearity, LLC","1525":"GS TAG","1526":"DPTechnics","1527":"TRACMO, INC.","1528":"Anki Inc.",
+    "1529":"Hagleitner Hygiene International GmbH","1530":"Konami Sports Life Co., Ltd.","1531":"Arblet Inc.","1532":"Masbando GmbH",
+    "1533":"Innoseis","1534":"Niko nv","1535":"Wellnomics Ltd","1536":"iRobot Corporation","1537":"Schrader Electronics",
+    "1538":"Geberit International AG","1539":"Fourth Evolution Inc","1541":"FMW electronic Futterer u. Maier-Wolf OHG","1542":"John Deere",
+    "1543":"Rookery Technology Ltd","1544":"KeySafe-Cloud","1545":"BUCHI Labortechnik AG","1546":"IQAir AG","1547":"Triax Technologies Inc",
+    "1548":"Vuzix Corporation","1549":"TDK Corporation","1550":"Blueair AB","1551":"Signify Netherlands B.V.","1552":"ADH GUARDIAN USA LLC",
+    "1553":"Beurer GmbH","1554":"Playfinity AS","1555":"Hans Dinslage GmbH","1556":"OnAsset Intelligence, Inc.","1557":"INTER ACTION Corporation",
+    "1558":"OS42 UG (haftungsbeschraenkt)","1560":"Audio-Technica Corporation","1561":"Six Guys Labs, s.r.o.","1562":"R.W. Beckett Corporation",
+    "1563":"silex technology, inc.","1564":"Univations Limited","1565":"SENS Innovation ApS","1566":"Diamond Kinetics, Inc.","1567":"Phrame Inc.",
+    "1568":"Forciot Oy","1569":"Noordung d.o.o.","1570":"Beam Labs, LLC","1572":"Biovotion AG","1573":"Square Panda, Inc.","1574":"Amplifico",
+    "1575":"WEG S.A.","1576":"Ensto Oy","1577":"PHONEPE PVT LTD","1579":"MinebeaMitsumi Inc.","1580":"ASPion GmbH",
+    "1581":"Vossloh-Schwabe Deutschland GmbH","1582":"Procept","1583":"ONKYO Corporation","1584":"Asthrea D.O.O.","1585":"Fortiori Design LLC",
+    "1586":"Hugo Muller GmbH & Co KG","1587":"Wangi Lai PLT","1588":"Fanstel Corp","1589":"Crookwood","1590":"ELECTRONICA INTEGRAL DE SONIDO S.A.",
+    "1591":"GiP Innovation Tools GmbH","1592":"LX SOLUTIONS PTY LIMITED","1593":"Shenzhen Minew Technologies Co., Ltd.","1594":"Prolojik Limited",
+    "1595":"Kromek Group Plc","1596":"Contec Medical Systems Co., Ltd.","1597":"Xradio Technology Co.,Ltd.","1598":"The Indoor Lab, LLC",
+    "1599":"LDL TECHNOLOGY","1600":"Dish Network LLC","1601":"Revenue Collection Systems FRANCE SAS","1602":"Bluetrum Technology Co.,Ltd",
+    "1603":"makita corporation","1604":"Apogee Instruments","1605":"BM3","1606":"SGV Group Holding GmbH & Co. KG","1607":"MED-EL",
+    "1608":"Ultune Technologies","1609":"Ryeex Technology Co.,Ltd.","1610":"Open Research Institute, Inc.","1611":"Scale-Tec, Ltd",
+    "1612":"Zumtobel Group AG","1613":"iLOQ Oy","1614":"KRUXWorks Technologies Private Limited","1615":"Digital Matter Pty Ltd",
+    "1616":"Coravin, Inc.","1617":"Stasis Labs, Inc.","1618":"ITZ Innovations- und Technologiezentrum GmbH","1619":"Meggitt SA",
+    "1620":"Ledlenser GmbH & Co. KG","1621":"Renishaw PLC","1622":"ZhuHai AdvanPro Technology Company Limited","1623":"Meshtronix Limited",
+    "1624":"Payex Norge AS","1625":"UnSeen Technologies Oy","1626":"Marshall Group AB","1627":"Sesam Solutions BV","1628":"PixArt Imaging Inc.",
+    "1629":"Panduit Corp.","1630":"Alo AB","1631":"Ricoh Company Ltd","1632":"RTC Industries, Inc.","1633":"Mode Lighting Limited",
+    "1634":"Particle Industries, Inc.","1635":"Advanced Telemetry Systems, Inc.","1636":"RHA TECHNOLOGIES LTD","1637":"Pure International Limited",
+    "1638":"WTO Werkzeug-Einrichtungen GmbH","1640":"Bleb Technology srl","1641":"Livanova USA, Inc.","1642":"Brady Worldwide Inc.",
+    "1643":"DewertOkin GmbH","1644":"Ztove ApS","1645":"Venso EcoSolutions AB","1646":"Eurotronik Kranj d.o.o.","1647":"Hug Technology Ltd",
+    "1648":"Gema Switzerland GmbH","1649":"Buzz Products Ltd.","1650":"Kopi","1651":"Innova Ideas Limited","1652":"BeSpoon",
+    "1654":"Expai Solutions Private Limited","1655":"Innovation First, Inc.","1656":"SABIK Offshore GmbH","1657":"4iiii Innovations Inc.",
+    "1658":"The Energy Conservatory, Inc.","1659":"I.FARM, INC.","1660":"Tile, Inc.","1661":"Form Athletica Inc.",
+    "1663":"NETGRID S.N.C. DI BISSOLI MATTEO, CAMPOREALE SIMONE, TOGNETTI FEDERICO","1664":"Mannkind Corporation","1665":"Trade FIDES a.s.",
+    "1666":"Photron Limited","1667":"Eltako GmbH","1668":"Dermalapps, LLC","1669":"Greenwald Industries","1670":"inQs Co., Ltd.","1671":"Cherry GmbH",
+    "1672":"Amsted Digital Solutions Inc.","1673":"Tacx b.v.","1674":"Raytac Corporation","1675":"Jiangsu Teranovo Tech Co., Ltd.",
+    "1678":"Razer Inc.","1679":"JRM Group Limited","1680":"Eccrine Systems, Inc.","1681":"Curie Point AB","1682":"Georg Fischer AG",
+    "1683":"Hach - Danaher","1684":"T&A Laboratories LLC","1685":"Koki Holdings Co., Ltd.","1686":"Gunakar Private Limited",
+    "1687":"Stemco Products Inc","1688":"Wood IT Security, LLC","1689":"RandomLab SAS","1690":"Adero, Inc.","1691":"Dragonchip Limited",
+    "1692":"Noomi AB","1694":"Delta Electronics, Inc.","1695":"FlowMotion Technologies AS","1696":"OBIQ Location Technology Inc.",
+    "1697":"Cardo Systems, Ltd","1698":"Globalworx GmbH","1699":"Nymbus, LLC","1700":"LIMNO Co. Ltd.","1701":"TEKZITEL PTY LTD",
+    "1702":"Roambee Corporation","1703":"Chipsea Technologies (ShenZhen) Corp.","1704":"GD Midea Air-Conditioning Equipment Co., Ltd.",
+    "1705":"Soundmax Electronics Limited","1706":"Produal Oy","1707":"HMS Industrial Networks AB","1708":"Ingchips Technology Co., Ltd.",
+    "1709":"InnovaSea Systems Inc.","1710":"SenseQ Inc.","1711":"Shoof Technologies","1712":"BRK Brands, Inc.","1713":"SimpliSafe, Inc.",
+    "1714":"Tussock Innovation 2013 Limited","1716":"Sencilion Oy","1717":"Wabilogic Ltd.","1718":"Sociometric Solutions, Inc.",
+    "1719":"iCOGNIZE GmbH","1720":"ShadeCraft, Inc","1721":"Beflex Inc.","1722":"Beaconzone Ltd",
+    "1723":"Leaftronix Analogic Solutions Private Limited","1724":"TWS Srl","1725":"ABB Oy","1726":"HitSeed Oy","1728":"CAME S.p.A.",
+    "1729":"Alarm.com Holdings, Inc","1730":"Measurlogic Inc.","1731":"King I Electronics.Co.,Ltd","1732":"Dream Labs GmbH",
+    "1733":"Urban Compass, Inc","1734":"Simm Tronic Limited","1736":"Storz & Bickel GmbH & Co. KG","1737":"MYLAPS B.V.",
+    "1738":"Shenzhen Zhongguang Infotech Technology Development Co., Ltd","1739":"Dyeware, LLC","1740":"Dongguan SmartAction Technology Co.,Ltd.",
+    "1741":"DIG Corporation","1742":"FIOR & GENTZ","1744":"Etekcity Corporation","1745":"Meyer Sound Laboratories, Incorporated",
+    "1746":"CeoTronics AG","1749":"Sensirion AG","1750":"JCT Healthcare Pty Ltd","1751":"FUBA Automotive Electronics GmbH","1752":"AW Company",
+    "1753":"Shanghai Mountain View Silicon Co.,Ltd.","1754":"Zliide Technologies ApS","1755":"Automatic Labs, Inc.",
+    "1756":"Industrial Network Controls, LLC","1757":"Intellithings Ltd.","1758":"Navcast, Inc.","1759":"HLI Solutions Inc.","1760":"Avaya Inc.",
+    "1761":"Milestone AV Technologies LLC","1762":"Alango Technologies Ltd","1763":"Spinlock Ltd","1764":"Aluna","1765":"OPTEX CO.,LTD.",
+    "1766":"NIHON DENGYO KOUSAKU","1767":"VELUX A/S","1768":"Almendo Technologies GmbH","1769":"Zmartfun Electronics, Inc.",
+    "1770":"SafeLine Sweden AB","1771":"Houston Radar LLC","1773":"J Neades Ltd","1775":"ALCARE Co., Ltd.","1776":"Chargy Technologies, SL",
+    "1777":"Shibutani Co., Ltd.","1778":"Trapper Data AB","1779":"Alfred International Inc.","1780":"Touch\u00e9 Technology Ltd",
+    "1781":"Vigil Technologies Inc.","1782":"Vitulo Plus BV","1783":"WILKA Schliesstechnik GmbH","1784":"BodyPlus Technology Co.,Ltd",
+    "1785":"happybrush GmbH","1786":"Enequi AB","1787":"Sartorius AG","1788":"Tom Communication Industrial Co.,Ltd.",
+    "1789":"ESS Embedded System Solutions Inc.","1790":"Mahr GmbH","1791":"Redpine Signals Inc","1792":"TraqFreq LLC","1793":"PAFERS TECH",
+    "1794":"Akciju sabiedriba \"SAF TEHNIKA\"","1795":"Beijing Jingdong Century Trading Co., Ltd.","1796":"JBX Designs Inc.","1797":"AB Electrolux",
+    "1798":"Wernher von Braun Center for ASdvanced Research","1799":"Essity Hygiene and Health Aktiebolag","1800":"Be Interactive Co., Ltd",
+    "1801":"Carewear Corp.","1803":"Element Products, Inc.","1804":"Beijing Winner Microelectronics Co.,Ltd","1805":"SmartSnugg Pty Ltd",
+    "1806":"FiveCo Sarl","1807":"California Things Inc.","1808":"Audiodo AB","1809":"ABAX AS","1810":"Bull Group Company Limited",
+    "1811":"Respiri Limited","1812":"MindPeace Safety LLC","1813":"MBARC LABS Inc","1814":"Altonics","1816":"IDIBAIX enginneering",
+    "1817":"COREIOT PTY LTD","1818":"REVSMART WEARABLE HK CO LTD","1819":"Precor","1820":"F5 Sports, Inc","1821":"exoTIC Systems",
+    "1822":"DONGGUAN HELE ELECTRONICS CO., LTD","1823":"Dongguan Liesheng Electronic Co.Ltd","1824":"Oculeve, Inc.","1825":"Clover Network, Inc.",
+    "1826":"Xiamen Eholder Electronics Co.Ltd","1827":"Ford Motor Company","1828":"Guangzhou SuperSound Information Technology Co.,Ltd",
+    "1829":"Tedee Sp. z o.o.","1830":"PHC Corporation","1832":"Eli Lilly and Company","1833":"SwaraLink Technologies",
+    "1834":"JMR embedded systems GmbH","1835":"Bitkey Inc.","1836":"GWA Hygiene GmbH","1837":"Safera Oy","1838":"Open Platform Systems LLC",
+    "1839":"OnePlus Electronics (Shenzhen) Co., Ltd.","1840":"Wildlife Acoustics, Inc.","1841":"ABLIC Inc.","1842":"Dairy Tech, LLC",
+    "1843":"Iguanavation, Inc.","1844":"DiUS Computing Pty Ltd","1845":"UpRight Technologies LTD","1846":"Luna XIO, Inc.","1847":"LLC Navitek",
+    "1848":"Glass Security Pte Ltd","1849":"Jiangsu Qinheng Co., Ltd.","1850":"Chandler Systems Inc.","1851":"Fantini Cosmi s.p.a.",
+    "1853":"Beijing Hao Heng Tian Tech Co., Ltd.","1854":"Bluepack S.R.L.","1855":"Beijing Unisoc Technologies Co., Ltd.","1857":"MAC SRL",
+    "1858":"DML LLC","1859":"Sanofi","1860":"SOCOMEC","1861":"WIZNOVA, Inc.","1862":"Seitec Elektronik GmbH","1863":"OR Technologies Pty Ltd",
+    "1864":"GuangZhou KuGou Computer Technology Co.Ltd","1865":"DIAODIAO (Beijing) Technology Co., Ltd.","1866":"Illusory Studios LLC",
+    "1867":"Sarvavid Software Solutions LLP","1869":"Amtech Systems, LLC","1870":"EAGLE DETECTION SA","1871":"MEDIATECH S.R.L.",
+    "1872":"Hamilton Professional Services of Canada Incorporated","1873":"Changsha JEMO IC Design Co.,Ltd","1874":"Elatec GmbH",
+    "1875":"JLG Industries, Inc.","1876":"Michael Parkin","1877":"Brother Industries, Ltd","1878":"Lumens For Less, Inc","1879":"ELA Innovation",
+    "1880":"umanSense AB","1881":"Shanghai InGeek Cyber Security Co., Ltd.","1882":"HARMAN CO.,LTD.","1883":"Smart Sensor Devices AB",
+    "1884":"Antitronics Inc.","1885":"RHOMBUS SYSTEMS, INC.","1886":"Katerra Inc.","1887":"Remote Solution Co., LTD.","1888":"Vimar SpA",
+    "1889":"Mantis Tech LLC","1890":"TerOpta Ltd","1891":"PIKOLIN S.L.","1892":"WWZN Information Technology Company Limited",
+    "1893":"Voxx International","1894":"ART AND PROGRAM, INC.","1895":"NITTO DENKO ASIA TECHNICAL CENTRE PTE. LTD.","1896":"Peloton Interactive Inc.",
+    "1897":"Force Impact Technologies","1898":"Dmac Mobile Developments, LLC","1899":"Engineered Medical Technologies","1900":"Noodle Technology inc",
+    "1901":"Graesslin GmbH","1902":"WuQi technologies, Inc.","1903":"Successful Endeavours Pty Ltd","1904":"InnoCon Medical ApS",
+    "1905":"Corvex Connected Safety","1906":"Thirdwayv Inc.","1908":"C-MAX Asia Limited","1909":"4eBusiness GmbH",
+    "1910":"Cyber Transport Control GmbH","1911":"Cue","1912":"KOAMTAC INC.","1913":"Loopshore Oy","1914":"Niruha Systems Private Limited",
+    "1916":"radius co., ltd.","1917":"Sensority, s.r.o.","1918":"Sparkage Inc.","1919":"Glenview Software Corporation",
+    "1920":"Finch Technologies Ltd.","1921":"Qingping Technology (Beijing) Co., Ltd.","1922":"DeviceDrive AS",
+    "1923":"ESEMBER LIMITED LIABILITY COMPANY","1924":"audifon GmbH & Co. KG","1925":"O2 Micro, Inc.","1928":"BubblyNet, LLC",
+    "1929":"PCB Piezotronics, Inc.","1930":"The Wildflower Foundation","1931":"Optikam Tech Inc.","1932":"MINIBREW HOLDING B.V","1933":"Cybex GmbH",
+    "1934":"FUJIMIC NIIGATA, INC.","1935":"Hanna Instruments, Inc.","1936":"KOMPAN A/S","1937":"Scosche Industries, Inc.","1938":"Cricut, Inc.",
+    "1939":"AEV spol. s r.o.","1940":"The Coca-Cola Company","1941":"GASTEC CORPORATION","1942":"StarLeaf Ltd","1943":"Water-i.d. GmbH",
+    "1944":"HoloKit, Inc.","1945":"PlantChoir Inc.","1946":"GuangDong Oppo Mobile Telecommunications Corp., Ltd.",
+    "1947":"CST ELECTRONICS (PROPRIETARY) LIMITED","1948":"Sky UK Limited","1949":"Digibale Pty Ltd","1950":"Smartloxx GmbH",
+    "1951":"Pune Scientific LLP","1952":"Regent Beleuchtungskorper AG","1954":"Roku, Inc.","1956":"Xiamen Mage Information Technology Co., Ltd.",
+    "1957":"RAB Lighting, Inc.","1958":"Musen Connect, Inc.","1959":"Zume, Inc.","1960":"conbee GmbH","1961":"Bruel & Kjaer Sound & Vibration",
+    "1962":"The Kroger Co.","1963":"Granite River Solutions, Inc.","1964":"LoupeDeck Oy","1965":"New H3C Technologies Co.,Ltd",
+    "1966":"Aurea Solucoes Tecnologicas Ltda.","1967":"Hong Kong Bouffalo Lab Limited","1968":"GV Concepts Inc.","1969":"Thomas Dynamics, LLC",
+    "1970":"Moeco IOT Inc.","1971":"2N TELEKOMUNIKACE a.s.","1972":"Hormann KG Antriebstechnik","1973":"CRONO CHIP, S.L.",
+    "1974":"Soundbrenner Limited","1975":"ETABLISSEMENTS GEORGES RENAULT","1976":"iSwip","1978":"Battery-Biz Inc.","1979":"EPIC S.R.L.",
+    "1981":"Genedrive Diagnostics Ltd","1982":"Axentia Technologies AB","1983":"REGULA Ltd.","1984":"Biral AG","1986":"Radinn AB",
+    "1987":"CIMTechniques, Inc.","1988":"Johnson Health Tech NA","1989":"June Life, Inc.","1990":"Bluenetics GmbH","1991":"iaconicDesign Inc.",
+    "1992":"WRLDS Creations AB","1993":"Skullcandy, Inc.","1995":"West Pharmaceutical Services, Inc.","1996":"Barnacle Systems Inc.",
+    "1997":"Smart Wave Technologies Canada Inc","1998":"Shanghai Top-Chip Microelectronics Tech. Co., LTD","1999":"NeoSensory, Inc.",
+    "2000":"Hangzhou Tuya Information  Technology Co., Ltd","2001":"Shanghai Panchip Microelectronics Co., Ltd","2002":"React Accessibility Limited",
+    "2003":"LIVNEX Co.,Ltd.","2004":"Kano Computing Limited","2005":"hoots classic GmbH","2006":"ecobee Inc.",
+    "2007":"Nanjing Qinheng Microelectronics Co., Ltd","2008":"SOLUTIONS AMBRA INC.","2009":"Micro-Design, Inc.","2010":"STARLITE Co., Ltd.",
+    "2011":"Remedee Labs","2012":"ThingOS GmbH & Co KG","2013":"Linear Circuits","2014":"Unlimited Engineering SL","2015":"Snap-on Incorporated",
+    "2016":"Edifier International Limited","2018":"Alfred Kaercher SE & Co. KG","2019":"Airoha Technology Corp.","2020":"Geeksme S.L.",
+    "2021":"Minut, Inc.","2022":"Waybeyond Limited","2023":"Komfort IQ, Inc.","2024":"Packetcraft, Inc.","2025":"H\u00e4fele GmbH & Co KG",
+    "2026":"ShapeLog, Inc.","2027":"NOVABASE S.R.L.","2028":"Frecce LLC","2029":"Joule IQ, INC.","2030":"KidzTek LLC",
+    "2031":"Aktiebolaget Sandvik Coromant","2032":"e-moola.com Pty Ltd","2033":"Zimi Innovations Pty Ltd","2034":"SERENE GROUP, INC",
+    "2035":"DIGISINE ENERGYTECH CO. LTD.","2036":"MEDIRLAB Orvosbiologiai Fejleszto Korlatolt Felelossegu Tarsasag",
+    "2037":"Byton North America Corporation","2038":"Shenzhen TonliScience and Technology Development Co.,Ltd","2039":"Cesar Systems Ltd.",
+    "2040":"quip NYC Inc.","2042":"Klipsch Group, Inc.","2043":"Access Co., Ltd","2044":"Renault SA","2045":"JSK CO., LTD.","2046":"BIROTA",
+    "2047":"maxon motor ltd.","2048":"Optek","2049":"CRONUS ELECTRONICS LTD","2050":"NantSound, Inc.","2051":"Domintell s.a.",
+    "2052":"Andon Health Co.,Ltd","2053":"Urbanminded Ltd","2054":"TYRI Sweden AB","2055":"ECD Electronic Components GmbH Dresden",
+    "2056":"SISTEMAS KERN, SOCIEDAD AN\u00d3MINA","2057":"Trulli Audio","2058":"Altaneos","2059":"Nanoleaf Canada Limited","2060":"Ingy B.V.",
+    "2061":"Azbil Co.","2062":"TATTCOM LLC","2063":"Paradox Engineering SA","2064":"LECO Corporation","2065":"Becker Antriebe GmbH",
+    "2066":"Mstream Technologies., Inc.","2067":"Flextronics International USA Inc.","2068":"Ossur hf.","2069":"SKC Inc","2070":"SPICA SYSTEMS LLC",
+    "2071":"Wangs Alliance Corporation","2072":"tatwah SA","2073":"Hunter Douglas Inc","2074":"Shenzhen Conex","2075":"DIM3",
+    "2076":"Bobrick Washroom Equipment, Inc.","2077":"Potrykus Holdings and Development LLC","2078":"iNFORM Technology GmbH","2079":"eSenseLab LTD",
+    "2080":"Brilliant Home Technology, Inc.","2081":"INOVA Geophysical, Inc.","2082":"adafruit industries","2084":"8Power Limited",
+    "2085":"CME PTE. LTD.","2086":"Hyundai Motor Company","2087":"Kickmaker","2088":"Shanghai Suisheng Information Technology Co., Ltd.",
+    "2089":"HEXAGON METROLOGY DIVISION ROMER","2090":"Mitutoyo Corporation","2091":"shenzhen fitcare electronics Co.,Ltd",
+    "2092":"INGICS TECHNOLOGY CO., LTD.","2093":"INCUS PERFORMANCE LTD.","2094":"ABB S.p.A.","2095":"Blippit AB","2097":"Foxble, LLC",
+    "2098":"Intermotive,Inc.","2099":"Conneqtech B.V.","2100":"RIKEN KEIKI CO., LTD.,","2101":"Canopy Growth Corporation","2102":"Bitwards Oy",
+    "2103":"vivo Mobile Communication Co., Ltd.","2104":"Etymotic Research, Inc.","2105":"A puissance 3",
+    "2106":"BPW Bergische Achsen Kommanditgesellschaft","2107":"Piaggio Fast Forward","2108":"BeerTech LTD","2109":"Tokenize, Inc.",
+    "2110":"Zorachka LTD","2111":"D-Link Corp.","2112":"Down Range Systems LLC","2113":"General Luminaire (Shanghai) Co., Ltd.",
+    "2114":"Tangshan HongJia electronic technology co., LTD.","2115":"FRAGRANCE DELIVERY TECHNOLOGIES LTD","2116":"Pepperl + Fuchs GmbH",
+    "2117":"Dometic Corporation","2118":"USound GmbH","2119":"DNANUDGE LIMITED","2120":"JUJU JOINTS CANADA CORP.","2121":"Dopple Technologies B.V.",
+    "2122":"ARCOM","2123":"Biotechware SRL","2124":"ORSO Inc.","2125":"SafePort","2126":"Carol Cole Company","2127":"Embedded Fitness B.V.",
+    "2128":"Yealink (Xiamen) Network Technology Co.,LTD","2129":"Subeca, Inc.","2130":"Cognosos, Inc.","2131":"Pektron Group Limited",
+    "2132":"Tap Sound System","2133":"Helios Sports, Inc.","2134":"Canopy Growth Corporation","2135":"Parsyl Inc","2136":"SOUNDBOKS","2137":"BlueUp",
+    "2138":"DAKATECH","2139":"Nisshinbo Micro Devices Inc.","2140":"ACOS CO.,LTD.","2141":"Guilin Zhishen Information Technology Co.,Ltd.",
+    "2142":"Krog Systems LLC","2144":"Alflex Products B.V.","2145":"SmartSensor Labs Ltd","2146":"SmartDrive",
+    "2147":"Yo-tronics Technology Co., Ltd.","2148":"Rafaelmicro","2149":"Emergency Lighting Products Limited","2150":"LAONZ Co.,Ltd",
+    "2151":"Western Digital Techologies, Inc.","2152":"WIOsense GmbH & Co. KG","2153":"EVVA Sicherheitstechnologie GmbH","2154":"Odic Incorporated",
+    "2155":"Pacific Track, LLC","2156":"Revvo Technologies, Inc.","2157":"Biometrika d.o.o.","2158":"Vorwerk Elektrowerke GmbH & Co. KG",
+    "2159":"Trackunit A/S","2160":"Wyze Labs, Inc","2161":"Dension Elektronikai Kft.","2162":"11 Health & Technologies Limited",
+    "2163":"Innophase Incorporated","2164":"Treegreen Limited","2165":"Berner International LLC","2166":"SmartResQ ApS","2167":"Valtech",
+    "2168":"The Chamberlain Group, Inc.","2169":"MIZUNO Corporation","2170":"ZRF, LLC","2171":"BYSTAMP","2172":"Crosscan GmbH","2173":"Konftel AB",
+    "2174":"1bar.net Limited","2175":"Phillips Connect Technologies LLC","2176":"imagiLabs AB","2177":"Optalert","2178":"PSYONIC, Inc.",
+    "2179":"Wintersteiger AG","2180":"Controlid Industria, Comercio de Hardware e Servicos de Tecnologia Ltda","2182":"Movella Technologies B.V.",
+    "2183":"Hydro-Gear Limited Partnership","2184":"EnPointe Fencing Pty Ltd","2185":"XANTHIO","2186":"sclak s.r.l.",
+    "2187":"Tricorder Arraay Technologies LLC","2188":"GB Solution co.,Ltd","2189":"Soliton Systems K.K.","2191":"Tait International Limited",
+    "2192":"NICHIEI INTEC CO., LTD.","2193":"SmartWireless GmbH & Co. KG","2194":"Ingenieurbuero Birnfeld UG (haftungsbeschraenkt)",
+    "2195":"Maytronics Ltd","2196":"EPIFIT","2197":"Gimer medical","2198":"Nokian Renkaat Oyj","2199":"Current Lighting Solutions LLC",
+    "2201":"SFS unimarket AG","2202":"Private limited company \"Teltonika\"","2203":"Saucon Technologies","2204":"Embedded Devices Co. Company",
+    "2205":"J-J.A.D.E. Enterprise LLC","2206":"i-SENS, inc.","2207":"Witschi Electronic Ltd","2208":"Aclara Technologies LLC",
+    "2209":"EXEO TECH CORPORATION","2210":"Epic Systems Co., Ltd.","2211":"Hoffmann SE",
+    "2212":"Realme Chongqing Mobile Telecommunications Corp., Ltd.","2214":"Intelligenceworks Inc.","2215":"TGR 1.618 Limited",
+    "2216":"Shanghai Kfcube Inc","2217":"Fraunhofer IIS","2218":"SZ DJI TECHNOLOGY CO.,LTD","2219":"Coburn Technology, LLC",
+    "2220":"Topre Corporation","2221":"Kayamatics Limited","2222":"Moticon ReGo AG","2223":"Polidea Sp. z o.o.",
+    "2224":"Trivedi Advanced Technologies LLC","2225":"CORE|vision BV","2226":"PF SCHWEISSTECHNOLOGIE GMBH","2227":"IONIQ Skincare GmbH & Co. KG",
+    "2228":"Sengled Co., Ltd.","2230":"Boehringer Ingelheim Vetmedica GmbH","2231":"ABB Inc","2232":"Check Technology Solutions LLC",
+    "2233":"U-Shin Ltd.","2234":"HYPER ICE, INC.","2235":"Tokai-rika co.,ltd.","2236":"Prevayl Limited","2237":"bf1systems limited",
+    "2238":"ubisys technologies GmbH","2239":"SIRC Co., Ltd.","2240":"Accent Advanced Systems SLU","2241":"Rayden.Earth LTD","2242":"Lindinvent AB",
+    "2243":"CHIPOLO d.o.o.","2245":"J. Wagner GmbH","2247":"Monadnock Systems Ltd.","2248":"Liteboxer Technologies Inc.","2249":"Noventa AG",
+    "2250":"Nubia Technology Co.,Ltd.","2251":"JT INNOVATIONS LIMITED","2252":"TGM TECHNOLOGY CO., LTD.","2253":"ifly","2254":"ZIMI CORPORATION",
+    "2255":"betternotstealmybike UG (with limited liability)","2256":"ESTOM Infotech Kft.","2257":"Sensovium Inc.","2258":"Virscient Limited",
+    "2259":"Novel Bits, LLC","2260":"ADATA Technology Co., LTD.","2261":"KEYes","2263":"Inovonics Corp","2264":"WARES","2265":"Pointr Labs Limited",
+    "2266":"Miridia Technology Incorporated","2267":"Tertium Technology","2268":"SHENZHEN AUKEY E BUSINESS CO., LTD","2269":"code-Q",
+    "2270":"TE Connectivity Corporation","2271":"IRIS OHYAMA CO.,LTD.","2272":"Philia Technology","2273":"KOZO KEIKAKU ENGINEERING Inc.",
+    "2274":"Shenzhen Simo Technology co. LTD","2275":"Republic Wireless, Inc.","2276":"Rashidov ltd","2277":"Crowd Connected Ltd",
+    "2278":"Eneso Tecnologia de Adaptacion S.L.","2279":"Barrot Technology Co.,Ltd.","2280":"Naonext","2281":"Taiwan Intelligent Home Corp.",
+    "2282":"COWBELL ENGINEERING CO.,LTD.","2283":"Beijing Big Moment Technology Co., Ltd.","2284":"Denso Corporation",
+    "2285":"IMI Hydronic Engineering International SA","2286":"Askey Computer Corp.","2287":"Cumulus Digital Systems, Inc","2288":"Joovv, Inc.",
+    "2289":"The L.S. Starrett Company","2290":"Microoled","2291":"PSP - Pauli Services & Products GmbH","2292":"Kodimo Technologies Company Limited",
+    "2293":"Tymtix Technologies Private Limited","2294":"Dermal Photonics Corporation","2295":"MTD Products Inc & Affiliates","2296":"instagrid GmbH",
+    "2297":"Spacelabs Medical Inc.","2299":"Darkglass Electronics Oy","2300":"Hill-Rom","2301":"BioIntelliSense, Inc.","2302":"Ketronixs Sdn Bhd",
+    "2303":"Plastimold Products, Inc","2304":"Beijing Zizai Technology Co., LTD.","2305":"Lucimed","2306":"TSC Auto-ID Technology Co., Ltd.",
+    "2307":"DATAMARS, Inc.","2308":"SUNCORPORATION","2309":"Yandex Services AG","2310":"Scope Logistical Solutions","2311":"User Hello, LLC",
+    "2312":"Pinpoint Innovations Limited","2313":"70mai Co.,Ltd.","2314":"Zhuhai Hoksi Technology CO.,LTD","2315":"EMBR labs, INC",
+    "2316":"Radiawave Technologies Co.,Ltd.","2318":"OPTIMUSIOT TECH LLP","2319":"VC Inc.","2320":"ASR Microelectronics (Shanghai) Co., Ltd.",
+    "2321":"Douglas Lighting Controls Inc.","2322":"Nerbio Medical Software Platforms Inc","2323":"Braveheart Wireless, Inc.","2324":"INEO-SENSE",
+    "2325":"Honda Motor Co., Ltd.","2326":"Ambient Sensors LLC","2327":"ASR Microelectronics(ShenZhen)Co., Ltd.","2329":"NO SMD LIMITED",
+    "2330":"Albertronic BV","2331":"Luminostics, Inc.","2332":"Oblamatik AG","2333":"Innokind, Inc.","2334":"Melbot Studios, Sociedad Limitada",
+    "2335":"Myzee Technology","2337":"KAHA PTE. LTD.","2338":"Shanghai MXCHIP Information Technology Co., Ltd.","2339":"JSB TECH PTE LTD",
+    "2341":"Yukai Engineering Inc.","2342":"Gooligum Technologies Pty Ltd","2343":"ROOQ GmbH","2344":"AiRISTA",
+    "2345":"Qingdao Haier Technology Co., Ltd.","2346":"Sappl Verwaltungs- und Betriebs GmbH","2347":"TekHome","2348":"PCI Private Limited",
+    "2349":"Leggett & Platt, Incorporated","2350":"PS GmbH","2351":"C.O.B.O. SpA","2352":"James Walker RotaBolt Limited",
+    "2353":"BREATHINGS Co., Ltd.","2355":"SRAM","2356":"KiteSpring Inc.","2357":"Reconnect, Inc.","2358":"Elekon AG","2359":"RealThingks GmbH",
+    "2360":"Henway Technologies, LTD.","2361":"ASTEM Co.,Ltd.","2362":"LinkedSemi Microelectronics (Xiamen) Co., Ltd","2363":"ENSESO LLC",
+    "2364":"Xenoma Inc.","2365":"Adolf Wuerth GmbH & Co KG","2366":"Catalyft Labs, Inc.","2367":"JEPICO Corporation","2368":"Hero Workout GmbH",
+    "2369":"Rivian Automotive, LLC","2370":"TRANSSION HOLDINGS LIMITED","2372":"Agitron d.o.o.","2373":"Globe (Jiangsu) Co., Ltd",
+    "2374":"AMC International Alfa Metalcraft Corporation AG","2375":"First Light Technologies Ltd.","2376":"Wearable Link Limited",
+    "2377":"Metronom Health Europe","2378":"Zwift, Inc.","2379":"Kindeva Drug Delivery L.P.","2380":"GimmiSys GmbH","2381":"tkLABS INC.",
+    "2382":"PassiveBolt, Inc.","2383":"Limited Liability Company \"Mikrotikls\"","2384":"Capetech","2385":"PPRS","2386":"Apptricity Corporation",
+    "2387":"LogiLube, LLC","2388":"Julbo","2389":"Breville Group","2390":"Kerlink","2391":"Ohsung Electronics","2392":"ZTE Corporation",
+    "2393":"HerdDogg, Inc","2395":"Lismore Instruments Limited","2396":"LogiLube, LLC","2397":"Electronic Theatre Controls","2398":"BioEchoNet inc.",
+    "2399":"NUANCE HEARING LTD","2400":"Sena Technologies Inc.","2401":"Linkura AB","2402":"GL Solutions K.K.","2403":"Moonbird BV",
+    "2404":"Countrymate Technology Limited","2405":"Asahi Kasei Corporation","2406":"PointGuard, LLC","2407":"Neo Materials and Consulting Inc.",
+    "2408":"Actev Motors, Inc.","2409":"Woan Technology (Shenzhen) Co., Ltd.","2410":"dricos, Inc.","2411":"Guide ID B.V.","2413":"Gunwerks, LLC",
+    "2414":"Band Industries, inc.","2416":"IBA Dosimetry GmbH","2417":"GA","2419":"Popit Oy","2420":"ABEYE",
+    "2421":"BlueIOT(Beijing) Technology Co.,Ltd","2422":"Fauna Audio GmbH","2423":"TOYOTA motor corporation","2424":"ZifferEins GmbH & Co. KG",
+    "2425":"BIOTRONIK SE & Co. KG","2426":"CORE CORPORATION","2427":"CTEK Sweden AB","2428":"Thorley Industries, LLC","2429":"CLB B.V.",
+    "2430":"SonicSensory Inc","2431":"ISEMAR S.R.L.","2432":"DEKRA TESTING AND CERTIFICATION, S.A.U.","2433":"Bernard Krone Holding SE & Co.KG",
+    "2434":"ELPRO-BUCHS AG","2435":"Feedback Sports LLC","2436":"TeraTron GmbH","2438":"Cello Hill, LLC","2439":"TSE BRAKES, INC.",
+    "2440":"BHM-Tech Produktionsgesellschaft m.b.H","2441":"WIKA Alexander Wiegand SE & Co.KG","2442":"Biovigil","2443":"Mequonic Engineering, S.L.",
+    "2444":"bGrid B.V.","2446":"ADVEEZ","2447":"Aktiebolaget Regin","2448":"Anton Paar GmbH","2449":"Telenor ASA",
+    "2450":"Big Kaiser Precision Tooling Ltd","2451":"Absolute Audio Labs B.V.","2452":"VT42 Pty Ltd","2453":"Bronkhorst High-Tech B.V.",
+    "2454":"C. & E. Fein GmbH","2455":"NextMind","2456":"Pixie Dust Technologies, Inc.","2457":"eTactica ehf","2458":"New Audio LLC",
+    "2459":"Sendum Wireless Corporation","2460":"deister electronic GmbH","2461":"YKK AP Inc.","2462":"Step One Limited","2463":"Koya Medical, Inc.",
+    "2464":"Proof Diagnostics, Inc.","2465":"VOS Systems, LLC","2466":"ENGAGENOW DATA SCIENCES PRIVATE LIMITED","2467":"ARDUINO SA",
+    "2468":"KUMHO ELECTRICS, INC","2469":"Security Enhancement Systems, LLC","2470":"BEIJING ELECTRIC VEHICLE CO.,LTD","2471":"Paybuddy ApS",
+    "2472":"KHN Solutions LLC","2473":"Nippon Ceramic Co.,Ltd.","2474":"PHOTODYNAMIC INCORPORATED","2475":"DashLogic, Inc.","2476":"Ambiq",
+    "2477":"Narhwall Inc.","2478":"Pozyx NV","2479":"ifLink Open Community","2480":"Deublin Company, LLC","2481":"BLINQY","2482":"DYPHI",
+    "2483":"BlueX Microelectronics Corp Ltd.","2484":"PentaLock Aps.","2485":"AUTEC Gesellschaft fuer Automationstechnik mbH",
+    "2486":"Pegasus Technologies, Inc.","2487":"Bout Labs, LLC","2488":"PlayerData Limited","2489":"SAVOY ELECTRONIC LIGHTING",
+    "2490":"Elimo Engineering Ltd","2491":"SkyStream Corporation","2492":"Aerosens LLC","2493":"Centre Suisse d'Electronique et de Microtechnique SA",
+    "2494":"Vessel Ltd.","2495":"Span.IO, Inc.","2496":"AnotherBrain inc.","2497":"Rosewill","2498":"Universal Audio, Inc.",
+    "2499":"JAPAN TOBACCO INC.","2500":"UVISIO","2501":"HungYi Microelectronics Co.,Ltd.","2502":"Honor Device Co., Ltd.","2503":"Combustion, LLC",
+    "2504":"XUNTONG","2505":"CrowdGlow Ltd","2506":"Mobitrace","2507":"Hx Engineering, LLC","2508":"Senso4s d.o.o.","2510":"Julius Blum GmbH",
+    "2511":"BlueStreak IoT, LLC","2512":"Chess Wise B.V.","2513":"ABLEPAY TECHNOLOGIES AS","2514":"Temperature Sensitive Solutions Systems Sweden AB",
+    "2516":"ORBIS Inc.","2517":"GEAR RADIO ELECTRONICS CORP.","2518":"EAR TEKNIK ISITME VE ODIOMETRI CIHAZLARI SANAYI VE TICARET ANONIM SIRKETI",
+    "2519":"Coyotta","2520":"Synergy Tecnologia em Sistemas Ltda","2521":"VivoSensMedical GmbH","2522":"Nagravision SA","2523":"Bionic Avionics Inc.",
+    "2525":"Innoware Development AB","2526":"JLD Technology Solutions, LLC","2527":"Magnus Technology Sdn Bhd","2529":"Tag-N-Trac Inc",
+    "2531":"Friday Home Aps","2532":"CPS AS","2533":"Mobilogix","2534":"Masonite Corporation","2535":"Kabushikigaisha HANERON",
+    "2536":"Melange Systems Pvt. Ltd.","2537":"LumenRadio AB","2538":"Athlos Oy","2539":"KEAN ELECTRONICS PTY LTD",
+    "2540":"Yukon advanced optics worldwide, UAB","2541":"Sibel Inc.","2542":"OJMAR SA","2543":"Steinel Solutions AG","2544":"WatchGas B.V.",
+    "2545":"OM Digital Solutions Corporation","2546":"Audeara Pty Ltd","2547":"Beijing Zero Zero Infinity Technology Co.,Ltd.",
+    "2548":"Spectrum Technologies, Inc.","2549":"OKI Electric Industry Co., Ltd","2550":"Mobile Action Technology Inc.","2551":"SENSATEC Co., Ltd.",
+    "2552":"R.O. S.R.L.","2553":"Hangzhou Yaguan Technology Co. LTD","2554":"Listen Technologies Corporation","2555":"TOITU CO., LTD.",
+    "2556":"Confidex","2558":"Lichtvision Engineering GmbH","2559":"AIRSTAR","2560":"Ampler Bikes OU","2561":"Cleveron AS",
+    "2562":"Ayxon-Dynamics GmbH","2563":"donutrobotics Co., Ltd.","2564":"Flosonics Medical","2565":"Southwire Company, LLC",
+    "2566":"Shanghai wuqi microelectronics Co.,Ltd","2567":"Reflow Pty Ltd","2568":"Oras Oy","2570":"Volan Technology Inc.",
+    "2572":"Shanghai Yidian Intelligent Technology Co., Ltd.","2573":"Blue Peacock GmbH","2574":"Roland Corporation","2575":"LIXIL Corporation",
+    "2576":"SUBARU Corporation","2577":"Sensolus","2578":"Dyson Technology Limited","2579":"Tec4med LifeScience GmbH","2580":"CROXEL, INC.",
+    "2581":"Syng Inc","2583":"Plume Design Inc","2584":"Cambridge Animal Technologies Ltd","2585":"Maxell, Ltd.","2586":"Link Labs, Inc.",
+    "2587":"Embrava Pty Ltd","2588":"INPEAK sp. z o.o.","2589":"API-K","2590":"CombiQ AB","2591":"DeVilbiss Healthcare LLC",
+    "2592":"Jiangxi Innotech Technology Co., Ltd","2593":"Apollogic Sp. z o.o.","2594":"DAIICHIKOSHO CO., LTD.","2595":"BIXOLON CO.,LTD",
+    "2596":"Atmosic Technologies, Inc.","2597":"Eran Financial Services LLC","2598":"Louis Vuitton","2600":"NanoFlex Power Corporation",
+    "2601":"Worthcloud Technology Co.,Ltd","2602":"Yamaha Corporation","2603":"PaceBait IVS","2604":"Shenzhen H&T Intelligent Control Co., Ltd",
+    "2605":"Shenzhen Feasycom Technology Co., Ltd.","2607":"Instamic, Inc.","2608":"Air-Weigh","2609":"Nevro Corp.",
+    "2610":"Pinnacle Technology, Inc.","2611":"WMF AG","2612":"Luxer Corporation","2613":"safectory GmbH","2614":"NGK SPARK PLUG CO., LTD.",
+    "2615":"2587702 Ontario Inc.","2616":"Bouffalo Lab (Nanjing)., Ltd.","2617":"BLUETICKETING SRL","2619":"Galileo Technology Limited",
+    "2620":"Siteco GmbH","2621":"DELABIE","2623":"Shenzhen Yopeak Optoelectronics Technology Co., Ltd.","2625":"OPEX Corporation",
+    "2626":"Motionalysis, Inc.","2627":"Busch Systems International Inc.","2628":"Novidan, Inc.","2629":"3SI Security Systems, Inc",
+    "2630":"Beijing HC-Infinite Technology Limited","2631":"The Wand Company Ltd","2632":"JRC Mobility Inc.","2634":"Map Large, Inc.",
+    "2635":"MistyWest Energy and Transport Ltd.","2636":"SiFli Technologies (shanghai) Inc.","2637":"Lockn Technologies Private Limited",
+    "2638":"Toytec Corporation","2639":"VANMOOF Global Holding B.V.","2640":"Nextscape Inc.","2641":"CSIRO","2642":"Follow Sense Europe B.V.",
+    "2643":"KKM COMPANY LIMITED","2644":"SQL Technologies Corp.","2645":"Inugo Systems Limited","2646":"ambie",
+    "2647":"Meizhou Guo Wei Electronics Co., Ltd","2648":"Indigo Diabetes","2649":"TourBuilt, LLC","2650":"Sontheim Industrie Elektronik GmbH",
+    "2651":"LEGIC Identsystems AG","2652":"Innovative Design Labs Inc.","2653":"MG Energy Systems B.V.","2655":"stryker",
+    "2656":"DATANG SEMICONDUCTOR TECHNOLOGY CO.,LTD","2657":"Smart Parks B.V.","2658":"MOKO TECHNOLOGY Ltd","2660":"Geopal system A/S",
+    "2661":"Lytx, INC.","2663":"Beijing SuperHexa Century Technology CO. Ltd","2664":"Focus Ingenieria SRL","2665":"HAPPIEST BABY, INC.",
+    "2666":"Scribble Design Inc.","2667":"Olympic Ophthalmics, Inc.","2668":"Pokkels","2670":"Pac Sane Limited","2671":"Warner Bros.","2672":"Ooma",
+    "2673":"Senquip Pty Ltd","2674":"Jumo GmbH & Co. KG","2675":"Innohome Oy","2676":"MICROSON S.A.","2677":"Delta Cycle Corporation",
+    "2678":"Synaptics Incorporated","2679":"AXTRO PTE. LTD.","2680":"Shenzhen Sunricher Technology Limited","2681":"Webasto SE",
+    "2682":"Emlid Limited","2683":"UniqAir Oy","2684":"WAFERLOCK","2685":"Freedman Electronics Pty Ltd","2686":"KEBA Handover Automation GmbH",
+    "2687":"Intuity Medical","2688":"Cleer Limited","2689":"Universal Biosensors Pty Ltd","2690":"Corsair","2691":"Rivata, Inc.",
+    "2692":"Greennote Inc,","2693":"Snowball Technology Co., Ltd.","2694":"ALIZENT International","2695":"Shanghai Smart System Technology Co., Ltd",
+    "2696":"PSA Peugeot Citroen","2697":"VusionGroup","2698":"HAINBUCH GMBH SPANNENDE TECHNIK","2699":"SANlight GmbH","2700":"DelpSys, s.r.o.",
+    "2701":"JCM TECHNOLOGIES S.A.","2702":"Perfect Company","2703":"TOTO LTD.","2704":"Shenzhen Grandsun Electronic Co.,Ltd.",
+    "2705":"Monarch International Inc.","2706":"Carestream Dental LLC","2707":"GiPStech S.r.l.","2708":"OOBIK Inc.","2709":"Pamex Inc.",
+    "2712":"Foil, Inc.","2713":"Shanghai high-flying electronics technology Co.,Ltd","2714":"TEMKIN ASSOCIATES, LLC","2715":"Eello LLC",
+    "2716":"Xi'an Fengyu Information Technology Co., Ltd.","2717":"Canon Finetech Nisca Inc.","2719":"ista International GmbH",
+    "2720":"Loy Tec electronics GmbH","2721":"LINCOGN TECHNOLOGY CO. LIMITED","2722":"Care Bloom, LLC","2723":"DIC Corporation","2724":"FAZEPRO LLC",
+    "2725":"Shenzhen Uascent Technology Co., Ltd","2726":"Realityworks, inc.","2727":"Urbanista AB","2728":"Zencontrol Pty Ltd",
+    "2729":"Spintly, Inc.","2730":"Computime International Ltd","2731":"Anhui Listenai Co","2732":"OSM HK Limited","2733":"Adevo Consulting AB",
+    "2734":"PS Engineering, Inc.","2735":"AIAIAI ApS","2736":"Visiontronic s.r.o.","2737":"InVue Security Products Inc","2738":"TouchTronics, Inc.",
+    "2739":"INNER RANGE PTY. LTD.","2740":"Ellenby Technologies, Inc.","2741":"Elstat Electronics Ltd.","2742":"Xenter, Inc.",
+    "2743":"LogTag North America Inc.","2744":"Sens.ai Incorporated","2745":"STL","2746":"Open Bionics Ltd.","2747":"R-DAS, s.r.o.",
+    "2748":"KCCS Mobile Engineering Co., Ltd.","2749":"Inventas AS","2750":"Robkoo Information & Technologies Co., Ltd.","2751":"PAUL HARTMANN AG",
+    "2752":"Omni-ID USA, INC.","2753":"Shenzhen Jingxun Technology Co., Ltd.","2754":"RealMega Microelectronics technology (Shanghai) Co. Ltd.",
+    "2755":"Kenzen, Inc.","2756":"CODIUM","2757":"Flexoptix GmbH","2758":"Barnes Group Inc.","2759":"Chengdu Aich Technology Co.,Ltd",
+    "2760":"Keepin Co., Ltd.","2761":"Swedlock AB","2762":"Shenzhen CoolKit Technology Co., Ltd",
+    "2763":"ise Individuelle Software und Elektronik GmbH","2764":"Nuvoton","2765":"Visuallex Sport International Limited",
+    "2766":"KOBATA GAUGE MFG. CO., LTD.","2767":"CACI Technologies","2768":"Nordic Strong ApS","2770":"Lautsprecher Teufel GmbH",
+    "2771":"SSV Software Systems GmbH","2772":"Zhuhai Pantum Electronisc Co., Ltd","2773":"Streamit B.V.","2774":"nymea GmbH",
+    "2775":"AL-KO Geraete GmbH","2776":"Franz Kaldewei GmbH&Co KG","2778":"Codefabrik GmbH","2779":"Reelables, Inc.","2780":"Duravit AG",
+    "2781":"Boss Audio","2782":"Vocera Communications, Inc.","2783":"Douglas Dynamics L.L.C.","2787":"GlobalMed","2788":"DALI Alliance",
+    "2789":"unu GmbH","2790":"Hexology","2791":"Sunplus Technology Co., Ltd.","2792":"LEVEL, s.r.o.","2793":"FLIR Systems AB",
+    "2794":"Borda Technology","2795":"Square, Inc.","2796":"FUTEK ADVANCED SENSOR TECHNOLOGY, INC","2797":"Saxonar GmbH","2798":"Velentium, LLC",
+    "2799":"GLP German Light Products GmbH","2800":"Leupold & Stevens, Inc.","2801":"CRADERS,CO.,LTD","2803":"701x Inc.",
+    "2804":"Radioworks Microelectronics PTY LTD","2805":"Unitech Electronic Inc.","2806":"AMETEK, Inc.","2807":"Irdeto",
+    "2808":"First Design System Inc.","2809":"Unisto AG","2810":"Chengdu Ambit Technology Co., Ltd.","2811":"SMT ELEKTRONIK GmbH",
+    "2812":"Cerebrum Sensor Technologies Inc.","2813":"Weber Sensors, LLC","2814":"Earda Technologies Co.,Ltd","2815":"FUSEAWARE LIMITED",
+    "2816":"Flaircomm Microelectronics Inc.","2817":"RESIDEO TECHNOLOGIES, INC.","2818":"IORA Technology Development Ltd. Sti.",
+    "2819":"Precision Triathlon Systems Limited","2821":"Marquardt GmbH","2822":"FAZUA GmbH","2823":"Workaround Gmbh",
+    "2824":"Shenzhen Qianfenyi Intelligent Technology Co., LTD","2826":"Belun Technology Company Limited","2827":"Sanistaal A/S","2828":"BluPeak",
+    "2829":"SANYO DENKO Co.,Ltd.","2830":"Minebea Access Solutions Inc.","2831":"B.E.A. S.A.","2832":"Alfa Laval Corporate AB",
+    "2833":"ThermoWorks, Inc.","2834":"ToughBuilt Industries LLC","2835":"IOTOOLS","2836":"Olumee","2837":"NAOS JAPAN K.K.",
+    "2838":"Guard RFID Solutions Inc.","2839":"SIG SAUER, INC.","2840":"DECATHLON SE","2841":"WBS PROJECT H PTY LTD","2842":"Roca Sanitario, S.A.",
+    "2844":"Nanoleq AG","2845":"Accelerated Systems","2846":"PB INC.","2847":"Beijing ESWIN Computing Technology Co., Ltd.",
+    "2848":"TKH Security B.V.","2850":"Hygiene IQ, LLC.","2851":"iRhythm Technologies, Inc.","2852":"BeiJing ZiJie TiaoDong KeJi Co.,Ltd.",
+    "2853":"NIBROTECH LTD","2854":"Baracoda Daily Healthtech.","2855":"Lumi United Technology Co., Ltd",
+    "2857":"Tech-Venom Entertainment Private Limited","2859":"MAINBOT","2860":"ILLUMAGEAR, Inc.","2861":"REDARC ELECTRONICS PTY LTD",
+    "2862":"MOCA System Inc.","2863":"Duke Manufacturing Co","2864":"ART SPA","2865":"Silver Wolf Vehicles Inc.","2866":"Hala Systems, Inc.",
+    "2867":"ARMATURA LLC","2868":"CONZUMEX INDUSTRIES PRIVATE LIMITED","2869":"BH SENS","2870":"SINTEF",
+    "2871":"Omnivoltaic Energy Solutions Limited Company","2872":"WISYCOM S.R.L.","2873":"Red 100 Lighting Co., ltd.",
+    "2874":"Impact Biosystems, Inc.","2875":"AIC semiconductor (Shanghai) Co., Ltd.","2876":"Dodge Industrial, Inc.","2877":"REALTIMEID AS",
+    "2878":"ISEO Serrature S.p.a.","2879":"MindRhythm, Inc.","2880":"Havells India Limited","2881":"Sentrax GmbH","2882":"TSI",
+    "2883":"INCITAT ENVIRONNEMENT","2884":"nFore Technology Co., Ltd.","2885":"Electronic Sensors, Inc.","2887":"Gentex Corporation",
+    "2888":"NIO USA, Inc.","2889":"SkyHawke Technologies","2890":"Nomono AS","2891":"EMS Integrators, LLC","2892":"BiosBob.Biz",
+    "2893":"Adam Hall GmbH","2894":"ICP Systems B.V.","2895":"Breezi.io, Inc.","2896":"Mesh Systems LLC","2897":"FUN FACTORY GmbH","2898":"ZIIP Inc",
+    "2899":"SHENZHEN KAADAS INTELLIGENT TECHNOLOGY CO.,Ltd","2900":"Emotion Fitness GmbH & Co. KG","2901":"H G M Automotive Electronics, Inc.",
+    "2902":"BORA - Vertriebs GmbH & Co KG","2903":"CONVERTRONIX TECHNOLOGIES AND SERVICES LLP","2904":"TOKAI-DENSHI INC",
+    "2907":"Shenzhen ImagineVision Technology Limited","2909":"Fujian Newland Auto-ID Tech. Co., Ltd.","2910":"CELLCONTROL, INC.",
+    "2911":"Rivieh, Inc.","2912":"RATOC Systems, Inc.","2913":"Sentek Pty Ltd","2914":"NOVEA ENERGIES","2915":"Innolux Corporation",
+    "2916":"NingBo klite Electric Manufacture Co.,LTD","2917":"The Apache Software Foundation",
+    "2918":"MITSUBISHI ELECTRIC AUTOMATION (THAILAND) COMPANY LIMITED","2920":"Quha oy","2921":"Addaday","2922":"Dymo","2923":"Samsara Networks, Inc",
+    "2924":"Sensitech, Inc.","2925":"SOLUM CO., LTD","2926":"React Mobile","2928":"JDRF Electromag Engineering Inc","2929":"lilbit ODM AS",
+    "2930":"Geeknet, Inc.","2931":"HARADA INDUSTRY CO., LTD.","2932":"BQN","2933":"Triple W Japan Inc.","2934":"MAX-co., ltd",
+    "2935":"Aixlink(Chengdu) Co., Ltd.","2936":"FIELD DESIGN INC.","2937":"Sankyo Air Tech Co.,Ltd.","2938":"Shenzhen KTC Technology Co.,Ltd.",
+    "2939":"Hardcoder Oy","2940":"Scangrip A/S","2941":"FoundersLane GmbH","2942":"Offcode Oy","2943":"ICU tech GmbH","2944":"AXELIFE",
+    "2945":"SCM Group","2946":"Mammut Sports Group AG","2947":"Taiga Motors Inc.","2948":"Presidio Medical, Inc.","2949":"VIMANA TECH PTY LTD",
+    "2950":"Trek Bicycle","2951":"Ampetronic Ltd","2952":"Muguang (Guangdong) Intelligent Lighting Technology Co., Ltd","2953":"Rotronic AG",
+    "2954":"Seiko Instruments Inc.","2955":"American Technology Components, Incorporated","2956":"MOTREX","2957":"Pertech Industries Inc",
+    "2958":"Gentle Energy Corp.","2959":"Senscomm Semiconductor Co., Ltd.","2961":"Alfen ICU B.V.","2963":"Hangzhou BroadLink Technology Co., Ltd.",
+    "2964":"Dreem SAS","2966":"Telecom Design","2967":"SILVER TREE LABS, INC.","2968":"Gymstory B.V.","2969":"The Goodyear Tire & Rubber Company",
+    "2970":"Beijing Wisepool Infinite Intelligence Technology Co.,Ltd","2972":"Komatsu Ltd.","2973":"Sensoria Holdings LTD",
+    "2974":"Audio Partnership Plc","2975":"Group Lotus Limited","2976":"Data Sciences International","2977":"Bunn-O-Matic Corporation",
+    "2978":"TireCheck GmbH","2979":"Sonova Consumer Hearing GmbH","2980":"Vervent Audio Group","2981":"SONICOS ENTERPRISES, LLC",
+    "2982":"Nissan Motor Co., Ltd.","2983":"hearX Group (Pty) Ltd","2984":"GLOWFORGE INC.","2985":"Allterco Robotics ltd","2986":"Infinitegra, Inc.",
+    "2987":"Grandex International Corporation","2988":"Machfu Inc.","2989":"Roambotics, Inc.","2990":"Soma Labs LLC","2991":"NITTO KOGYO CORPORATION",
+    "2992":"Ecolab Inc.","2993":"Beijing ranxin intelligence technology Co.,LTD","2994":"Fjorden Electra AS","2995":"Flender GmbH",
+    "2996":"New Cosmos USA, Inc.","2997":"Xirgo Technologies, LLC","2998":"Build With Robots Inc.","2999":"IONA Tech LLC","3000":"INNOVAG PTY. LTD.",
+    "3001":"SaluStim Group Oy","3002":"Huso, INC","3003":"SWISSINNO SOLUTIONS AG","3004":"T2REALITY SOLUTIONS PRIVATE LIMITED",
+    "3006":"SAAB Aktiebolag","3007":"HIMSA II K/S","3008":"READY FOR SKY LLP","3009":"Miele & Cie. KG","3010":"EntWick Co.","3011":"MCOT INC.",
+    "3012":"TECHTICS ENGINEERING B.V.","3013":"Aperia Technologies, Inc.","3014":"TCL COMMUNICATION EQUIPMENT CO.,LTD.","3015":"Signtle Inc.",
+    "3016":"OTF Distribution, LLC","3017":"Neuvatek Inc.","3018":"Perimeter Technologies, Inc.","3019":"Divesoft s.r.o.","3020":"Sylvac sa",
+    "3021":"Amiko srl","3022":"Neurosity, Inc.","3023":"LL Tec Group LLC","3024":"Durag GmbH","3025":"Hubei Yuan Times Technology Co., Ltd.",
+    "3026":"IDEC","3027":"Procon Analytics, LLC","3028":"ndd Medizintechnik AG","3029":"Super B Lithium Power B.V.",
+    "3030":"Shenzhen Injoinic Technology Co., Ltd.","3032":"PURA SCENTS, INC.","3034":"Aardex Ltd.","3035":"CHAR-BROIL, LLC","3036":"TWINKLY SRL",
+    "3037":"Coroflo Limited","3038":"Yale","3039":"WINKEY ENTERPRISE (HONG KONG) LIMITED","3040":"Koizumi Lighting Technology corp.",
+    "3042":"OTC engineering","3043":"Comtel Systems Ltd.","3044":"Deepfield Connect GmbH","3045":"ZWILLING J.A. Henckels Aktiengesellschaft",
+    "3046":"Puratap Pty Ltd","3047":"Fresnel Technologies, Inc.","3048":"Sensormate AG","3049":"Shindengen Electric Manufacturing Co., Ltd.",
+    "3050":"Twenty Five Seven, prodaja in storitve, d.o.o.","3051":"Luna Health, Inc.","3053":"CORAL-TAIYI Co. Ltd.","3054":"LINKSYS USA, INC.",
+    "3055":"Safetytest GmbH","3056":"KIDO SPORTS CO., LTD.","3057":"Site IQ LLC","3058":"Angel Medical Systems, Inc.","3059":"PONE BIOMETRICS AS",
+    "3061":"T5 tek, Inc.","3062":"greenTEG AG","3063":"Wacker Neuson SE","3064":"Innovacionnye Resheniya","3066":"CleanBands Systems Ltd.",
+    "3067":"Dodam Enersys Co., Ltd","3068":"T+A elektroakustik GmbH & Co.KG","3069":"Esm\u00e9 Solutions","3070":"Media-Cartec GmbH",
+    "3071":"Ratio Electric BV","3072":"MQA Limited","3073":"NEOWRK SISTEMAS INTELIGENTES S.A.","3074":"Loomanet, Inc.","3075":"Puff Corp",
+    "3076":"Happy Health, Inc.","3077":"Montage Connect, Inc.","3078":"LED Smart Inc.","3079":"CONSTRUKTS, INC.",
+    "3080":"limited liability company \"Red\"","3081":"Senic Inc.","3082":"Automated Pet Care Products, LLC","3083":"aconno GmbH",
+    "3084":"Mendeltron, Inc.","3085":"Mereltron bv","3086":"ALEX DENKO CO.,LTD.","3087":"AETERLINK","3088":"Cosmed s.r.l.",
+    "3089":"Gordon Murray Design Limited","3090":"IoSA","3091":"Scandinavian Health Limited","3092":"Fasetto, Inc.","3093":"Geva Sol B.V.",
+    "3094":"TYKEE PTY. LTD.","3095":"SomnoMed Limited","3096":"CORROHM","3097":"Arlo Technologies, Inc.","3098":"Catapult Group International Ltd",
+    "3099":"Rockchip Electronics Co., Ltd.","3100":"GEMU","3101":"OFF Line Japan Co., Ltd.","3102":"EC sense co., Ltd","3103":"LVI Co.",
+    "3104":"COMELIT GROUP S.P.A.","3105":"Foshan Viomi Electrical Technology Co., Ltd","3106":"Glamo Inc.","3107":"KEYTEC,Inc.",
+    "3108":"SMARTD TECHNOLOGIES INC.","3109":"JURA Elektroapparate AG","3110":"Performance Electronics, Ltd.","3111":"Pal Electronics",
+    "3112":"Embecta Corp.","3113":"DENSO AIRCOOL CORPORATION","3114":"Caresix Inc.","3115":"GigaDevice Semiconductor Inc.",
+    "3116":"Zeku Technology (Shanghai) Corp., Ltd.","3117":"OTF Product Sourcing, LLC","3118":"Easee AS","3119":"BEEHERO, INC.",
+    "3120":"McIntosh Group Inc","3121":"KINDOO LLP","3122":"Xian Yisuobao Electronic Technology Co., Ltd.","3123":"Exeger Operations AB",
+    "3124":"BYD Company Limited","3125":"Thermokon-Sensortechnik GmbH","3127":"SignalQuest, LLC","3128":"Noritz Corporation.",
+    "3129":"TIGER CORPORATION","3131":"ORB Innovations Ltd","3132":"Classified Cycling","3133":"Wrmth Corp.","3134":"BELLDESIGN Inc.",
+    "3135":"Stinger Equipment, Inc.","3136":"HORIBA, Ltd.","3137":"Control Solutions LLC","3138":"Heath Consultants Inc.","3139":"Berlinger & Co. AG",
+    "3140":"ONCELABS LLC","3141":"Brose Verwaltung SE, Bamberg","3143":"Epsilon Electronics,lnc","3144":"VALEO MANAGEMENT SERVICES",
+    "3145":"twopounds gmbh","3146":"atSpiro ApS","3147":"ADTRAN, Inc.","3148":"Orpyx Medical Technologies Inc.","3149":"Seekwave Technology Co.,ltd.",
+    "3150":"Tactile Engineering, Inc.","3151":"SharkNinja Operating LLC","3152":"Imostar Technologies Inc.","3153":"INNOVA S.R.L.",
+    "3154":"ESCEA LIMITED","3155":"Taco, Inc.","3156":"HiViz Lighting, Inc.","3157":"Zintouch B.V.","3158":"Rheem Sales Company, Inc.",
+    "3159":"UNEEG medical A/S","3160":"Hykso Inc.","3161":"CYBERDYNE Inc.","3162":"Lockswitch Sdn Bhd","3163":"Alban Giacomo S.P.A.",
+    "3164":"MGM WIRELESSS HOLDINGS PTY LTD","3165":"StepUp Solutions ApS","3166":"BlueID GmbH","3167":"Wuxi Linkpower Microelectronics Co.,Ltd",
+    "3168":"KEBA Energy Automation GmbH","3169":"NNOXX, Inc","3170":"Phiaton Corporation","3171":"phg Peter Hengstler GmbH + Co. KG",
+    "3172":"dormakaba Holding AG","3173":"WAKO CO,.LTD","3175":"TRACKTING S.R.L.","3176":"Emerja Corporation",
+    "3178":"CONSORCIO TRUST CONTROL - NETTEL","3179":"GILSON SAS","3180":"SNIFF LOGIC LTD","3181":"Fidure Corp.","3182":"Sensa LLC",
+    "3183":"Parakey AB","3184":"SCARAB SOLUTIONS LTD","3185":"BitGreen Technolabz (OPC) Private Limited","3186":"StreetCar ORV, LLC",
+    "3187":"Truma Ger\u00e4tetechnik GmbH & Co. KG","3188":"yupiteru","3189":"Embedded Engineering Solutions LLC","3191":"TEAC Corporation",
+    "3192":"CHARGTRON IOT PRIVATE LIMITED","3193":"Zhuhai Smartlink Technology Co., Ltd","3194":"Triductor Technology (Suzhou), Inc.",
+    "3195":"PT SADAMAYA GRAHA TEKNOLOGI","3196":"Mopeka Products LLC","3197":"3ALogics, Inc.","3199":"Rochester Sensors, LLC",
+    "3200":"CARDIOID - TECHNOLOGIES, LDA","3201":"Carrier Corporation","3202":"NACON","3203":"Watchdog Systems LLC","3204":"MAXON INDUSTRIES, INC.",
+    "3205":"Amlogic, Inc.","3206":"Qingdao Eastsoft Communication Technology Co.,Ltd","3207":"Weltek Technologies Company Limited",
+    "3208":"Nextivity Inc.","3209":"AGZZX OPTOELECTRONICS TECHNOLOGY CO., LTD","3210":"A.GLOBAL co.,Ltd.","3211":"Heavys Inc","3212":"T-Mobile USA",
+    "3213":"tonies GmbH","3214":"Technocon Engineering Ltd.","3215":"Radar Automobile Sales(Shandong)Co.,Ltd.","3216":"WESCO AG",
+    "3217":"Yashu Systems","3218":"Kesseb\u00f6hmer Ergonomietechnik GmbH","3219":"Movesense Oy","3220":"Baxter Healthcare Corporation",
+    "3221":"Gemstone Lights Canada Ltd.","3222":"H+B Hightech GmbH","3223":"Deako","3225":"Vire Health Oy","3226":"ALF Inc.",
+    "3227":"NTT sonority, Inc.","3228":"Sunstone-RTLS Ipari Szolgaltato Korlatolt Felelossegu Tarsasag","3229":"Ribbiot, INC.",
+    "3231":"Dragonfly Energy Corp.","3232":"BIGBEN","3233":"YAMAHA MOTOR CO.,LTD.","3234":"XSENSE LTD","3235":"MAQUET GmbH",
+    "3236":"MITSUBISHI ELECTRIC LIGHTING CO, LTD","3237":"Princess Cruise Lines, Ltd.","3238":"Megger Ltd","3239":"Verve InfoTec Pty Ltd",
+    "3240":"Sonas, Inc.","3241":"Mievo Technologies Private Limited","3242":"Shenzhen Poseidon Network Technology Co., Ltd",
+    "3243":"HERUTU ELECTRONICS CORPORATION","3244":"Shenzhen Shokz Co.,Ltd.","3245":"Shenzhen Openhearing Tech CO., LTD .",
+    "3246":"Evident Corporation","3247":"NEURINNOV","3248":"SwipeSense, Inc.","3249":"RF Creations","3250":"SHINKAWA Sensor Technology, Inc.",
+    "3251":"janova GmbH","3252":"Eberspaecher Climate Control Systems GmbH","3253":"Racketry, d. o. o.","3254":"THE EELECTRIC MACARON LLC",
+    "3255":"Cucumber Lighting Controls Limited","3257":"seca GmbH & Co. KG","3258":"Ameso Tech (OPC) Private Limited","3259":"Emlid Tech Kft.",
+    "3261":"Pricer AB","3263":"Forward Thinking Systems LLC.","3264":"Garnet Instruments Ltd.","3265":"CLEIO Inc.","3266":"Anker Innovations Limited",
+    "3267":"HMD Global Oy","3268":"ABUS August Bremicker Soehne Kommanditgesellschaft","3269":"Open Road Solutions, Inc.",
+    "3270":"Serial Technology Corporation","3271":"SB C&S Corp.","3272":"TrikThom","3273":"Innocent Technology Co., Ltd.","3274":"Cyclops Marine Ltd",
+    "3275":"NOTHING TECHNOLOGY LIMITED","3276":"Kord Defence Pty Ltd","3277":"YanFeng Visteon(Chongqing) Automotive Electronic Co.,Ltd",
+    "3278":"SENOSPACE LLC","3279":"Shenzhen CESI Information Technology Co., Ltd.",
+    "3280":"MooreSilicon Semiconductor Technology (Shanghai) Co., LTD.","3281":"Imagine Marketing Limited","3282":"EQOM SSC B.V.","3283":"TechSwipe",
+    "3284":"Reoqoo IoT Technology Co., Ltd.","3285":"Numa Products, LLC","3286":"HHO (Hangzhou) Digital Technology Co., Ltd.",
+    "3287":"Maztech Industries, LLC","3288":"SIA Mesh Group","3289":"Minami acoustics Limited","3290":"Wolf Steel ltd",
+    "3291":"Circus World Displays Limited","3292":"Ypsomed AG","3293":"Alif Semiconductor, Inc.","3295":"SHENZHEN CHENYUN ELECTRONICS  CO., LTD",
+    "3296":"VODALOGIC PTY LTD","3297":"Regal Beloit America, Inc.","3298":"CORVENT MEDICAL, INC.","3299":"Taiwan Fuhsing",
+    "3300":"Off-Highway Powertrain Services Germany GmbH","3301":"Amina Distribution AS","3302":"mwConnect","3303":"TAG HEUER SA",
+    "3304":"Dongguan Yougo Electronics Co.,Ltd.","3305":"PEAG, LLC dba JLab Audio","3306":"HAYWARD INDUSTRIES, INC.",
+    "3307":"Shenzhen Tingting Technology Co. LTD","3308":"Pacific Coast Fishery Services (2003) Inc.","3309":"CV. NURI TEKNIK",
+    "3310":"MadgeTech, Inc","3311":"POGS B.V.","3312":"THOTAKA TEKHNOLOGIES INDIA PRIVATE LIMITED","3313":"Midmark","3315":"Radio Sound",
+    "3316":"SOLUX PTY LTD","3317":"BOS Balance of Storage Systems AG","3318":"OJ Electronics A/S","3319":"TVS Motor Company Ltd.",
+    "3320":"core sensing GmbH","3321":"Tamblue Oy","3322":"Protect Animals With Satellites LLC","3323":"Tyromotion GmbH","3324":"ElectronX design",
+    "3326":"Thule Group AB","3329":"KEEPEN","3330":"Rocky Mountain ATV/MC Jake Wilson","3331":"MakuSafe Corp","3332":"Bartec Auto Id Ltd",
+    "3333":"Energy Technology and Control Limited","3334":"doubleO Co., Ltd.","3335":"Datalogic S.r.l.","3336":"Datalogic USA, Inc.",
+    "3337":"Leica Geosystems AG","3338":"CATEYE Co., Ltd.","3339":"Research Products Corporation","3340":"Planmeca Oy",
+    "3341":"C.Ed. Schulte GmbH Zylinderschlossfabrik","3342":"PetVoice Co., Ltd.","3343":"Timebirds Australia Pty Ltd",
+    "3344":"JVC KENWOOD Corporation","3346":"Spartek Systems Inc.","3347":"MERRY ELECTRONICS CO., LTD.","3348":"Merry Electronics (S) Pte Ltd",
+    "3349":"Spark","3350":"Nations Technologies Inc.","3351":"Akix S.r.l.","3352":"Bioliberty Ltd","3353":"C.G. Air Systemes Inc.",
+    "3354":"Maturix ApS","3355":"RACHIO, INC.","3356":"LIMBOID LLC","3357":"Electronics4All Inc.","3358":"FESTINA LOTUS SA","3359":"Synkopi, Inc.",
+    "3360":"SCIENTERRA LIMITED","3361":"Cennox Group Limited","3362":"Cedarware, Corp.","3363":"GREE Electric Appliances, Inc. of Zhuhai",
+    "3364":"Japan Display Inc.","3365":"System Elite Holdings Group Limited","3366":"Burkert Werke GmbH & Co. KG","3367":"velocitux",
+    "3368":"FUJITSU COMPONENT LIMITED","3369":"MIYAKAWA ELECTRIC WORKS LTD.","3370":"PhysioLogic Devices, Inc.","3371":"Sensoryx AG",
+    "3372":"SIL System Integration Laboratory GmbH","3373":"Cooler Pro, LLC","3374":"Advanced Electronic Applications, Inc",
+    "3375":"Delta Development Team, Inc","3376":"Laxmi Therapeutic Devices, Inc.","3377":"SYNCHRON, INC.","3378":"Badger Meter",
+    "3379":"Micropower Group AB","3380":"ZILLIOT TECHNOLOGIES PRIVATE LIMITED","3381":"Universidad Politecnica de Madrid",
+    "3382":"XIHAO INTELLIGENGT TECHNOLOGY CO., LTD","3383":"Zerene Inc.","3384":"CycLock","3386":"Frost Solutions, LLC",
+    "3387":"Lone Star Marine Pty Ltd","3388":"SIRONA Dental Systems GmbH","3389":"bHaptics Inc.","3390":"LUMINOAH, INC.",
+    "3391":"Vogels Products B.V.","3392":"SignalFire Telemetry, Inc.","3393":"CPAC Systems AB","3394":"TEKTRO TECHNOLOGY CORPORATION",
+    "3395":"Gosuncn Technology Group Co., Ltd.","3396":"Ex Makhina Inc.","3397":"Odeon, Inc.","3398":"Thales Simulation & Training AG",
+    "3399":"Shenzhen DOKE Electronic Co., Ltd","3400":"Vemcon GmbH","3401":"Refrigerated Transport Electronics, Inc.",
+    "3402":"Rockpile Solutions, LLC","3403":"Soundwave Hearing, LLC","3405":"Optec, LLC","3406":"NIKAT SOLUTIONS PRIVATE LIMITED",
+    "3407":"Movano Inc.","3408":"NINGBO FOTILE KITCHENWARE CO., LTD.","3409":"Genetus inc.","3410":"DIVAN TRADING CO., LTD.",
+    "3411":"Luxottica Group S.p.A","3412":"ISEKI FRANCE S.A.S","3413":"NO CLIMB PRODUCTS LTD","3414":"Wellang.Co,.Ltd",
+    "3415":"Nanjing Xinxiangyuan Microelectronics Co., Ltd.","3416":"ifm electronic gmbh","3417":"HYUPSUNG MACHINERY ELECTRIC CO., LTD.",
+    "3418":"Gunnebo Aktiebolag","3419":"Axis Communications AB","3421":"Stogger B.V.","3422":"Pella Corp",
+    "3423":"SiChuan Homme Intelligent Technology co.,Ltd.","3424":"Smart Products Connection, S.A.",
+    "3425":"F.I.P. FORMATURA INIEZIONE POLIMERI - S.P.A.","3426":"MEBSTER s.r.o.","3427":"SKF France","3428":"Southco",
+    "3429":"Molnlycke Health Care AB","3430":"Hendrickson USA , L.L.C","3431":"BLACK BOX NETWORK SERVICES INDIA PRIVATE LIMITED",
+    "3432":"Status Audio LLC","3433":"AIR AROMA INTERNATIONAL PTY LTD","3434":"Helge Kaiser GmbH","3435":"Crane Payment Innovations, Inc.",
+    "3437":"DYNAMOX S/A","3438":"Look Cycle International","3439":"Closed Joint Stock Company NVP BOLID","3440":"Kindhome","3441":"Kiteras Inc.",
+    "3442":"Earfun Technology (HK) Limited","3443":"iota Biosciences, Inc.","3444":"ANUME s.r.o.","3445":"Indistinguishable From Magic, Inc.",
+    "3446":"i-focus Co.,Ltd","3447":"DualNetworks SA","3448":"MITACHI CO.,LTD.","3449":"VIVIWARE JAPAN, Inc.","3450":"Xiamen Intretech Inc.",
+    "3451":"MindMaze SA","3452":"BeiJing SmartChip Microelectronics Technology Co.,Ltd","3453":"Taiko Audio B.V.","3454":"Daihatsu Motor Co., Ltd.",
+    "3455":"Konova","3456":"Gravaa B.V.","3457":"Beyerdynamic GmbH & Co. KG","3458":"VELCO",
+    "3459":"ATLANTIC SOCIETE FRANCAISE DE DEVELOPPEMENT THERMIQUE","3460":"Testo SE & Co. KGaA","3461":"SEW-EURODRIVE GmbH & Co KG",
+    "3462":"ROCKWELL AUTOMATION, INC.","3463":"Quectel Wireless Solutions Co., Ltd.","3465":"Nanohex Corp","3466":"Simply Embedded Inc.",
+    "3467":"Software Development, LLC","3468":"Ultimea Technology (Shenzhen) Limited","3469":"RF Electronics Limited","3470":"Optivolt Labs, Inc.",
+    "3471":"Canon Electronics Inc.","3472":"LAAS ApS","3473":"Beamex Oy Ab","3474":"TACHIKAWA CORPORATION","3475":"HagerEnergy GmbH",
+    "3477":"Hunter Industries Incorporated","3478":"NEOKOHM SISTEMAS ELETRONICOS LTDA","3479":"Zhejiang Huanfu Technology Co., LTD",
+    "3480":"E.F. Johnson Company","3481":"Caire Inc.","3482":"Yeasound (Xiamen) Hearing Technology Co., Ltd","3483":"Boxyz, Inc.",
+    "3484":"Skytech Creations Limited","3485":"Cear, Inc.","3486":"Impulse Wellness LLC","3487":"MML US, Inc","3488":"SICK AG",
+    "3489":"Fen Systems Ltd.","3490":"KIWI.KI GmbH","3491":"Airgraft Inc.","3492":"HP Tuners","3493":"PIXELA CORPORATION",
+    "3494":"Generac Corporation","3495":"Novoferm tormatic GmbH","3496":"Airwallet ApS","3497":"Inventronics GmbH",
+    "3498":"Shenzhen EBELONG Technology Co., Ltd.","3499":"Efento","3500":"ITALTRACTOR ITM S.P.A.","3502":"TITUM AUDIO, INC.",
+    "3503":"Hexagon Aura Reality AG","3504":"Invisalert Solutions, Inc.","3505":"TELE System Communications Pte. Ltd.","3506":"Whirlpool",
+    "3507":"SHENZHEN REFLYING ELECTRONIC CO., LTD","3508":"Franklin Control Systems","3509":"Djup AB","3510":"SAFEGUARD EQUIPMENT, INC.",
+    "3511":"Morningstar Corporation","3512":"Shenzhen Chuangyuan Digital Technology Co., Ltd","3513":"CompanyDeep Ltd","3514":"Veo Technologies ApS",
+    "3515":"Nexis Link Technology Co., Ltd.","3516":"Felion Technologies Company Limited","3517":"MAATEL","3518":"HELLA GmbH & Co. KGaA",
+    "3519":"HWM-Water Limited","3520":"Shenzhen Jahport Electronic Technology Co., Ltd.","3521":"NACHI-FUJIKOSHI CORP.","3522":"Cirrus Research plc",
+    "3523":"GEARBAC TECHNOLOGIES INC.","3524":"Hangzhou NationalChip Science & Technology Co.,Ltd","3525":"DHL","3526":"Levita",
+    "3527":"MORNINGSTAR FX PTE. LTD.","3528":"ETO GRUPPE TECHNOLOGIES GmbH","3529":"farmunited GmbH","3530":"Aptener Mechatronics Private Limited",
+    "3531":"GEOPH, LLC","3532":"Trotec GmbH","3533":"Astra LED AG","3534":"NOVAFON - Electromedical devices limited liability company",
+    "3535":"KUBU SMART LIMITED","3536":"ESNAH","3537":"OrangeMicro Limited","3538":"Fresh n Rebel B.V.","3539":"Global Satellite Engineering",
+    "3540":"KOQOON GmbH & Co.KG","3541":"BEEPINGS","3542":"MODULAR MEDICAL, INC.","3543":"Xiant Technologies, Inc.","3545":"SCHELL GmbH & Co. KG",
+    "3546":"Minebea Intec GmbH","3547":"KAGA FEI Co., Ltd.","3548":"AUTHOR-ALARM, razvoj in prodaja avtomobilskih sistemov proti kraji, d.o.o.",
+    "3549":"Tozoa LLC","3550":"SHENZHEN DNS INDUSTRIES CO., LTD.","3551":"Shenzhen Lunci Technology Co., Ltd","3552":"KNOG PTY. LTD.",
+    "3553":"Outshiny India Private Limited","3554":"TAMADIC Co., Ltd.","3555":"Shenzhen MODSEMI Co., Ltd","3556":"EMBEINT INC",
+    "3557":"Ehong Technology Co.,Ltd","3558":"DEXATEK Technology LTD","3559":"Dendro Technologies, Inc.","3560":"Vivint, Inc.",
+    "3561":"General Laser GmbH","3562":"Kathrein Solutions GmbH","3563":"Fitz Inc.","3564":"ATEGENOS PHARMACEUTICALS INC","3565":"Flextronic GmbH",
+    "3566":"Safety Swim LLC","3567":"SING SUN TECHNOLOGY (INTERNATIONAL) LIMITED","3568":"Woncan (Hong Kong) Limited",
+    "3569":"iFLYTEK (Suzhou) Technology Co., Ltd.","3570":"Weber-Stephen Products LLC","3571":"hDrop Technologies Inc.","3572":"REEKON TOOLS INC.",
+    "3573":"Delta Faucet Company","3574":"Mutrack Co., Ltd","3575":"Hangzhou Zhaotong Microelectronics Co., Ltd.",
+    "3576":"Chengdu CSCT Microelectronics Co., Ltd.","3577":"Belusun Technology Ltd.","3578":"Shenzhen Matches IoT Technology Co., Ltd.",
+    "3579":"Beidou Intelligent Connected Vehicle Technology Co., Ltd.","3580":"SOJI ELECTRONICS JOINT STOCK COMPANY","3581":"BH Technologies",
+    "3582":"Haptech, Inc.","3583":"WaveRF, Corp.","3584":"SHENZHEN SOUNDSOUL INFORMATION TECHNOLOGY CO.,LTD",
+    "3585":"Wuhu Mengbo Technology Co., Ltd.","3586":"PROSYS DEV LIMITED","3587":"Shenzhen eMeet technology Co.,Ltd","3588":"Doro AB",
+    "3589":"SUREPULSE MEDICAL LIMITED","3590":"iodyne, LLC","3591":"Pinpoint GmbH","3592":"Heinrich Kopp GmbH","3593":"Evolutive Systems SL",
+    "3595":"Sounding Audio Industrial Ltd.","3596":"Yuanfeng Technology Co., Ltd.","3597":"FrontAct Co., Ltd.","3599":"SenseWorks Tecnologia Ltda.",
+    "3600":"Eko Health, Inc.","3601":"Wanzl GmbH & Co. KGaA","3602":"CLEVER LOGGER TECHNOLOGIES PTY LIMITED","3603":"ASYSTOM",
+    "3604":"Heilongjiang Tianyouwei Electronics Co.,Ltd.","3605":"Eastern Partner Limited","3606":"Xiamen RUI YI Da Electronic Technology Co.,Ltd",
+    "3607":"Ad Hoc Electronics, llc.","3608":"Hangzhou Microimage Software Co.,Ltd.","3609":"Hive-Zox International SA","3610":"Sensovo GmbH",
+    "3611":"Time Location Systems AS","3612":"SHENZHEN DIGITECH CO., LTD","3613":"Capte B.V.","3614":"9512-5837 QUEBEC INC.","3615":"Blecon Ltd",
+    "3616":"CFLAB TEKNOLOJI TICARET LIMITED SIRKETI","3617":"FOGO","3618":"HITO INC","3619":"MS kajak7 UG (limited liability)",
+    "3620":"Avedis Zildjian Co.","3621":"Hangzhou Hikvision Digital Technology Co., Ltd.","3622":"LIHJOEN SPEED METER CO., LTD.",
+    "3623":"NextSense, Inc.","3624":"PatchRx, Inc.","3625":"Flipper Devices Inc.","3626":"Huizhou Foryou General Electronics Co., Ltd.",
+    "3627":"JE electronic a/s","3628":"9313-7263 Quebec inc.","3629":"ECARX (Hubei) Tech Co.,Ltd.","3630":"NIHON KOHDEN CORPORATION","3631":"ONWI",
+    "3632":"Primax Electronics Ltd.","3633":"AlphaTheta Corporation","3634":"PACIFIC INDUSTRIAL CO., LTD.","3635":"Crescent NV",
+    "3636":"Vermis, software solutions llc","3637":"SNAPPWISH LLC","3638":"Cousins and Sears LLC",
+    "3639":"CESYS Gesellschaft f\u00fcr angewandte Mikroelektronik mbH","3640":"SLOC GmbH","3641":"IRES Infrarot Energie Systeme GmbH",
+    "3642":"OFIVE LIMITED","3643":"Swift IOT Tech (Shenzhen) Co., LTD.","3644":"Viselabs","3645":"Walmart Inc.","3646":"VANBOX",
+    "3647":"Wiser Devices, LLC","3648":"WKD Labs Ltd","3649":"Asustek Computer Inc.","3650":"Z-ONE Technology Co., Ltd.",
+    "3651":"InnoVision Medical Technologies, LLC","3652":"QUANTATEC","3653":"Filo Srl","3654":"SOUNDUCT","3655":"Hosiden Besson Limited",
+    "3656":"KARLUNA MUHENDISLIK SANAYI VE TICARET ANONIM SIRKETI","3657":"Deone (Shanghai) Communication & Technology Co., Ltd",
+    "3658":"Nitto Denko Corporation","3659":"PUDSEY DIAMOND ENGINEERING LIMITED","3660":"Luxshare Precision Industry Co., Ltd.",
+    "3661":"Brooksee, Inc.","3662":"QSC, LLC","3663":"eBet Gaming Sytems Pty Limited","3664":"Zhejiang Desman Intelligent Technology Co., Ltd.",
+    "3665":"Dyaco International Inc.","3666":"Aquana, LLC","3667":"MINIRIG","3668":"After Technologies AS","3669":"New Cosmos Electric Co., Ltd.",
+    "3670":"INEPRO Metering B.V.","3671":"Altina Inc.","3672":"Urban Armor Gear, LLC","3673":"Loewe Technology GmbH",
+    "3674":"OmniWave Microelectronics Shanghai Co., Ltd","3675":"Wuhu Hongjing Electronic Co.,Ltd","3676":"Rocoto Ltd",
+    "3677":"L.T.H. Electronics Limited","3678":"SHAPER TOOLS, INC.","3679":"Ruptela","3680":"Ant Group Co., Ltd.",
+    "3681":"Queclink Wireless Solutions Co., Ltd.","3682":"GOKI PTY LTD","3683":"LAST LOCK INC.","3684":"HuiTong intelligence Company Limited",
+    "3685":"Daikin Industries, LTD","3686":"Shenzhen Baseus Technology Co., Ltd.","3687":"NEXT DEVICES LTDA",
+    "3689":"Megatronix (Beijing) Technology Co., Ltd","3690":"Hyena Inc.","3691":"Shenzhen Goodocom Information Technology Co., Ltd.",
+    "3692":"RIGH, INC.","3695":"OpConnect, Inc.","3696":"Powerstick.com","3697":"ENABLEWEAR LLC",
+    "3699":"Adventures of the Persistently Impaired (and other tales) Limited","3700":"Rocky Radios LLC",
+    "3701":"Le Touch (Shenzhen) Electronics Co., Ltd.","3702":"Guangdong Nanguang Photo&Video Systems Co., Ltd.","3703":"MOBILE TECH, INC.",
+    "3704":"HONG KONG COMMUNICATIONS COMPANY LIMITED","3705":"Neptune First OU","3706":"Vivago Oy","3707":"Circular","3708":"final Inc.",
+    "3709":"Jiangsu XinTongda Electric Technology Co.,Ltd.","3710":"Archon Controls LLC","3711":"SZR-Dev UG","3712":"IQNEXXT Solutions GmbH",
+    "3713":"Guangdong Hengqin Xingtong Technology Co.,ltd.","3714":"CHEVALIER TECH LIMITED","3715":"SPRiNTUS GmbH","3716":"Tymphany HK Ltd",
+    "3717":"TigerLight, Inc.","3718":"Mercury Marine, a division of Brunswick Corporation","3719":"OpenTech Alliance, Inc.",
+    "3720":"Skewered Fencing, LLC","3721":"Brudden","3722":"Tele-Radio i Lysekil AB","3723":"Allgon AB","3724":"Gopod Group Holding Limited",
+    "3725":"Celebrities Management Private Limited","3726":"Nobest Inc","3727":"Avetos Design LLC","3728":"RainMaker Solutions, Inc.",
+    "3729":"Identita Inc.","3730":"Glutz AG","3731":"MIV ELECTRONICS, LTD","3732":"Tactrix","3733":"Viaanix, Inc.","3734":"Skeed,co,Ltd.",
+    "3735":"kokoromil Inc.","3736":"Chromatic Inc.","3737":"Medibound, Inc.","3738":"Scanbro OU","3739":"Panasonic Automotive Systems Co., Ltd.",
+    "3740":"Andrews & Arnold Ltd","3741":"Audinor ApS","3742":"Travelxp India Private Limited","3743":"Owlet Baby Care Inc.","3744":"ENLESS WIRELESS",
+    "3745":"Culligan International Company","3746":"QIKCONNEX LLC","3747":"OLIS ELECTRONICS, LLC","3748":"BiTECH Automotive (Wuhu) Co.,Ltd",
+    "3750":"AMG Lab LLC","3751":"BrickXter GmbH","3752":"Dongguan Trangjan Industrial Co., Ltd","3753":"Makichie Co., Ltd.","3755":"STEYR Sport GmbH",
+    "3756":"Dynetrex Solutions Inc.","3757":"OPTRON Co., Ltd.","3758":"BHClears Microelectronics (Shanghai) Co., Ltd.","3759":"Unfolded Circle ApS",
+    "3760":"FactorySense","3761":"WearNex Limited","3762":"PRADCO Outdoor Brands","3763":"Zucchetti Axess","3764":"BLUEFIN DATA, LLC",
+    "3765":"Preseed Japan Corporation","3766":"Server Products, Inc.","3767":"Embedded Solutions LLC","3770":"THERMY LTD",
+    "3771":"Asahi Denso Co.,Ltd.","3772":"GP Acoustics International Limited","3773":"Tongfang Health Technology (Beijing) Co., Ltd.",
+    "3774":"Deity Acoustic Technology Co.","3775":"Schulte-Schlagbaum AG","3776":"WEST inx Ltd.","3777":"Crossdoor","3778":"High Entropy, LLC",
+    "3779":"Herschel Infrared Ltd","3780":"PACIFIC MARINE BATTERIES PTY. LIMITED","3781":"Alibaba (China) Co., Ltd.","3782":"AuthGate B.V.",
+    "3783":"Canyon Bicycles GmbH","3784":"Codie LLC","3785":"NeuroPace Inc","3786":"NexRev LLC",
+    "3787":"Zhong Shan City Richsound Electronic Industrial Ltd.","3788":"Shenzhen NEOECO Technology Co., Ltd.","3789":"Nature Inc.",
+    "3790":"Guangzhou Honor Microelectronic Co.,Ltd.","3791":"GGEC America, Inc.","3792":"Gibson, Inc.","3793":"VINYL MATT MEDIA LIMITED",
+    "3794":"SHENZHEN BESTWAY ELECTRONICS CO.,LTD","3795":"Lichens Innovation inc.","3796":"Goerdyna Group Co., Ltd",
+    "3797":"Relish Technologies Limited","3798":"Quintessential Design, Inc.","3799":"CS INSTRUMENTS GmbH & Co.KG","3800":"DORAN MFG. LLC",
+    "3801":"Overhead Door Corporation","3802":"Kodira GmbH","3803":"ShenZhen BoYiChuangXin","3804":"Shenzhen Zoqin Technology Co., Ltd.",
+    "3805":"Ceridwen Limited","3806":"Sony Honda Mobility Inc.","3807":"Dynaudio A/S","3808":"MAERSK CONTAINER INDUSTRY A/S",
+    "3809":"MA MICRO LIMITED","3810":"shenzhen hongever technology Co,. Ltd","3811":"TAMRON Co., Ltd.","3812":"CAPTEMP, LDA",
+    "3813":"Ambient Life Inc.","3814":"NOCTRIX HEALTH, INC","3815":"RICKARD AIR DIFFUSION (PTY) LTD","3816":"SG Armaturen AS",
+    "3817":"PIXEL TI IND. E COM PROD ELETRONICOS","3818":"Core Devices LLC","3819":"Fujita Electric Works, Ltd","3820":"Willow Laboratories, Inc.",
+    "3821":"BBC Bircher AG","3822":"ELLEA INGEGNERIA SRL UNIPERSONALE","3823":"Q42 Internet B.V.","3824":"Seaward Electronic",
+    "3825":"Wuxi Does IOT Co., Ltd","3827":"Monil AS","3829":"LS ELECTRIC Co., Ltd.","3830":"Shenzhen Cyber Innovation Technology Co., Ltd.",
+    "3831":"Trackonomy Systems, Inc.","3832":"IoT Solutions Malta Limited","3833":"Aseptico, Inc.","3834":"Sensear Pty Ltd",
+    "3835":"BLUEPROVIDERZ LLC","3836":"Jano Life Inc.","3837":"PRIMES GmbH","3838":"Teledyne Instruments, Inc.",
+    "3839":"Healthcare Technology Limited","3840":"TRACERCO LIMITED","3841":"HAPPLABS SOFTWARE PRIVATE LIMITED",
+    "3842":"GE HEALTHCARE TECHNOLOGIES INC.","3843":"Olibra LLC","3844":"Lumen Labs (HK) Ltd","3845":"SHENZHEN GWSTAI TECHNOLOGY CO.,LTD",
+    "3846":"SHENZHEN POWEROAK NEWENER CO., LTD","3847":"Tech OVN Private Limited","3848":"Lezyne USA Inc.","3849":"ANC CHINA LIMITED",
+    "3850":"LION GROUP, INC.","3851":"Brightway Innovation Intelligent Technology (Suzhou) Co., Ltd.",
+    "3852":"Hitachi Industrial Equipment Systems Co.,Ltd.","3853":"Maennl Elektronik GmbH","3854":"IDEATRONIK Limited Liability Company",
+    "3855":"caive Inc.","3856":"ShenZhen Doctors of Intelligence & Technology Co.,Ltd","3857":"Deep and Steep LLC","3858":"Endur ID, Inc.",
+    "3859":"Freshape SA","3860":"PreEvnt, LLC","3861":"Oval Corporation","3862":"ADHD Friendly co.Ltd","3863":"RORENTECH Co., Ltd.",
+    "3864":"iKeyless, LLC","3865":"Shenzhen SuperSound Technology Co.,Ltd","3866":"FLO SCIENCES, LLC","3867":"PalatiumCare LLC",
+    "3868":"Edge Semiconductors Inc.","3869":"ZIMMERMANN PV-Steel Group GmbH & Co. KG","3870":"Yolni Inc.",
+    "3871":"Ninebot (Changzhou) Tech Co., Ltd.","3872":"Beijing Spring Creation Technology Co., Ltd.","3873":"Rokk Limited",
+    "3874":"ONESPACE TECHNOLOGIES (PTY) LTD","3875":"Yuquan Semiconductor (Xiamen) Co., Ltd.","3876":"Easy Measure Co., Ltd.",
+    "3877":"Sichuan Changhong Neonet Technologies Co.,Ltd.","3878":"Centromere Holding B.V.","3879":"Global Link Distribution Corp.",
+    "3880":"Amp Fit Israel LTD","3881":"Trezor Company s.r.o.","3882":"KELLER Druckmesstechnik AG","3883":"ElitEngineering LLC",
+    "3884":"Vision Group Inc.","3885":"ClipsClips LLC","3886":"BRITZ INTERNATIONAL CO.,LTD","3887":"ThingCo Limited","3888":"Opal Camera, Inc.",
+    "3889":"TECHNOLOGIES FOR FREERIDE s.r.o","3890":"FLINTEC UK LIMITED","3891":"TETNET","3892":"NINGBO SHARKWARD ELECTRONICS CO.,LTD",
+    "3893":"Audeze LLC","3894":"NODER Joint Stock Company","3895":"Schueco International KG","3896":"GILL INSTRUMENTS LIMITED","3897":"Seitron Spa",
+    "3898":"Southern Audio Services, Inc","3899":"SANWA NEWTEC CO.,LTD.","3900":"Mobile Technology Solutions LLC","3901":"Vitio Medical S.L.",
+    "3902":"Salyx Medical Inc.","3903":"Landig + Lava GmbH & Co. KG","3904":"Health Data Insight C.I.C.","3905":"BONX INC.",
+    "3906":"LINKEDCHIP TECHNOLOGY INC","3907":"12mm Health Technology (Hainan) Co., Ltd.","3908":"MAVERICK ENERGY SOLUTIONS INTERNATIONAL,INC",
+    "3909":"Tactica Defense LLC","3910":"Huizhou Meicanxin Electronics Technology Co.,Ltd","3911":"Lodestar Technology Inc.","3913":"IYO INC.",
+    "3914":"Mitsubishi Motors Corporation","3915":"desamisCo.,Ltd.","3916":"JL WORLD CORPORATION LIMITED","3917":"Qulinda AB",
+    "3918":"Ningbo Dooya Mechanic & Electronic Technology Co., Ltd","3919":"G-Vision GmbH","3920":"Lantern Innovations Incorporated",
+    "3921":"ebm-papst Mulfingen GmbH & Co. KGaA & Co. KG","3922":"Shenzhen Yunke Intelligent Co.Ltd","3923":"Fledt & Meiton Marin AB",
+    "3924":"ContiTech Deutschland GmbH","3925":"Sensoteq Ltd","3926":"Astute Access Group Limited","3927":"Silverlake Technologies",
+    "3928":"Shenzhen Guo-link Technology Co.,Ltd.","3929":"Silicon Vandals PTY LTD","3930":"Vibe Energy B.V.",
+    "3931":"shanghai fudan electronics group company Co. Ltd","3932":"Micro Technology Services, Inc.","3933":"Leapcraft ApS",
+    "3934":"WUXI WEIDA INTELLIGENT ELECTRONICS CO.,LTD.","3935":"ROBSON SRL","3937":"HyolimXE Co., Ltd.","3938":"Kehwin Technologies Co. Ltd.",
+    "3939":"WATTER, Inc.","3940":"SafeNow GmbH","3941":"CZV, Inc","3942":"BIGREDBEE, LLC","3943":"White Eagle Sonic Technologies, Inc.",
+    "3944":"Navico","3945":"Ancoe Industry Corporation","3946":"Roam Devices LLC","3947":"Skywalk Inc.","3948":"Biogents AG","3949":"MODRETRO, INC.",
+    "3950":"iSi Wearable Safety GmbH","3951":"onanoff limited","3952":"TECHFLITTER SOLUTIONS PRIVATE LIMITED","3953":"PIRITIZ LLC",
+    "3954":"FLORLINK, INC.","3955":"Keycafe Inc.","3956":"Sperry Labs LLC","3957":"Senseonics, Incorporated","3958":"simatec ag",
+    "3959":"CROSS BRAIN CO.,Ltd.","3960":"Also, Inc.","3961":"Walter Mueller Inc. for Industrial Electronics",
+    "3962":"SHENZHEN GUANG QI GUO CHUANG TECHNOLOGY CO.,LTD","3963":"SKYROAM, INC.","3964":"Polk Audio","3965":"eQ-3 AG",
+    "3966":"shenzhen Holyiot Technology Co.,Ltd","3967":"Badass eBikes GmbH","3968":"Hydro Electronic Devices, Inc.",
+    "3969":"IN Phase International lTD","3970":"Amon Co.Ltd.","3971":"Calpeda S.p.A.","3972":"KT Micro, Inc.",
+    "3973":"Hangzhou Sciener Smart Technology Co., Ltd.","3974":"Lakecrest Pty Ltd","3975":"Anacove Inc.","3976":"Kohler Ventures, Inc.",
+    "3977":"STOREIO TECHNOLOGIES LTD","3978":"Innogando S.L.","3979":"A.Y. McDonald Mfg. Co.","3980":"ROYAL PARTS CO.,LTD","3981":"JUREN CO., LTD.",
+    "3982":"Biceek Inc","3983":"SIGNUM INTELLIGENCE LTD","3984":"MOBI7 TECNOLOGIA EM MOBILIDADE S.A.","3985":"Valostra Digital Ventures LLP",
+    "3986":"Ethos Group, Inc.","3987":"Aktiebolaget Ebeco","3988":"IDX Company, Ltd.","3989":"Dongguang Huasoo Automation Technology Company Limited",
+    "3990":"SEIKOIST, INC","3991":"SPX Aids to Navigation Oy","3992":"Fitnexa Inc","3993":"DEZINE GROUP LLC",
+    "3994":"Eiritsu Electronics Industry Co., Ltd.","3995":"Hanshow Technology Co.,Ltd.","3996":"WePower Technologies LLC","3997":"IRTrans GmbH",
+    "3998":"Hibino Corporation","3999":"Seiko Future Creation Inc.","4000":"DP IOT","4001":"PALRED RETAIL PRIVATE LIMITED",
+    "4002":"BIA NEUROSCIENCE INC.","4003":"B.E.G. Brueck Electronic GmbH","4004":"Nice Spa","4005":"Avanos Medical, Inc.",
+    "4006":"Ugreen Group Limited","4007":"spheretek japan","4008":"Senti Technologies Private Limited","4009":"Ranch Systems, Inc.",
+    "4010":"Suzhou Fanxi Technology Co., Ltd.","4011":"Geo Radar AI Private Limited","4012":"Flitsmeister B.V.","4013":"The AI Toy Company",
+    "4014":"Capacite","4015":"Terasite Technologies","4016":"General Resistance, LLC","4017":"Avivomed Inc.","4018":"PLAUD Inc.",
+    "4019":"Hooked Society Oy Ltd","4020":"StoneDevices","4021":"Hangzhou Nano IC Technologies Co,. Ltd","4022":"TQ-Systems GmbH",
+    "4023":"Hapn Holdings, LLC","4024":"SITERWELL ELECTRONICS CO.,LIMITED","4025":"Shenzhen Mutual Technology Co., Ltd",
+    "4026":"Cosonic Intelligent Technologies Co., Ltd.","4027":"Rollease Acmeda, Inc.","4028":"ATANS TECHNOLOGY INC.","4029":"Locus Robotics Corp.",
+    "4030":"TaigaIoT","4031":"Tridentify AB","4032":"Littlebird Connected Care, Inc.","4033":"Air Automotive tracking Inc.","4034":"ISSPRO, INC",
+    "4035":"Shenzhen Jimi loT Co.,Ltd","4036":"FulScience Automotive Electronics Co., Ltd.","4037":"Hypershell Co., Ltd","4038":"ASD Lighting PLC",
+    "4039":"Pharox B.V.","4040":"Eforthink Technology Co., Ltd.","4041":"Zirbel Bike GmbH","4042":"Legato Audio, Inc.","4043":"Biocorp Production",
+    "4044":"Neurotherapeutics Ltd","4045":"Wimate Technology Solutions Pvt Ltd","4046":"NOJA Power","4047":"Nestlab AS","4048":"Stark Future SL",
+    "4049":"Auranova LLC","4050":"Domteknika S.A","4051":"YDIIT Co., Ltd","4052":"QRITAGYA LLP","4053":"Telemacy Ltd","4054":"LIOTYS",
+    "4055":"Hondata, Inc.","4056":"SIVA Inotec Limited","4057":"REMDEVICE S.R.L.","4058":"NIVELCO PROCESS CONTROL CO.",
+    "4060":"Beijing Hongsi Electronic Technology Co.,Ltd.","4154":"FOSS Analytical A/S","4157":"Blahaj Ltd","4158":"Nextorage Corporation",
+    "4159":"infyni","4160":"Raspberry Pi","4161":"Shenzhen Huasheng Jiaye Technology Co., Ltd","4162":"Namara Water Technologies, Inc",
+    "4163":"Shanghai Holychip Electronic Co., Ltd.","4164":"Rotarex S.A.","4165":"VOTRONIC Elektronik-Systeme GmbH","4166":"EXELIO S.R.L.",
+    "4167":"Yamaha Motor eBike Systems GmbH","4168":"Ferrari s.p.a.","4169":"Anhui Ubico Advanced Manufacture Co., Ltd.",
+    "4170":"Mueller-BBM Rail Technologies GmbH","4171":"Yoto Limited","4172":"LAUMAS Elettronica S.r.l.","4173":"BUND MEDIA PTY. LTD.",
+    "4174":"LSC Control Systems Pty Ltd","4175":"Safety Lighting Research Pty Ltd","4176":"Hangzhou Sneuro Medical Co., Ltd.",
+    "4177":"UnlimitedIRL LLC","4178":"CHOZEN International CO., LTD.","4179":"Sensorworx, Inc.","4180":"Romcor Pty Ltd","4181":"NewNet, Inc.",
+    "4182":"CLM-Solutions","4183":"RSA Security LLC","4184":"Gravity (Shenzhen)Space Technology Co., Ltd","4185":"Shenzhen Shuye Technology Co.,Ltd.",
+    "4186":"ArjoHuntleigh AB","4187":"Fairbanks Scales Inc.","4188":"YANMAR HOLDINGS CO., LTD.","4189":"Williams Sound, LLC","4190":"Zuuka Limited",
+    "4191":"Chip-pump Microelectronics","4192":"TOMOE VALVE CO.,LTD","4193":"VCS Vision Control Solutions GmbH","4194":"Framason Audio S.A",
+    "4195":"Field Line Automation Ltd","4196":"Shearwater Research Inc.","4197":"HIGH HIT ENTERPRISE CO., LTD.","4198":"Algiz AS",
+    "4199":"Shenzhen FHX Precision Hardware & Plastic Co., Ltd.","4200":"Hotron Co., Ltd.","4201":"Remoticom B.V.","4202":"OSKEY",
+    "4203":"GORDON MURRAY GROUP LIMITED","4204":"Global Electronics","4205":"Rokstar Holdings Limited","4206":"STRYDE LIMITED",
+    "4207":"Prosaris Solutions Ltd.","4208":"TLV Co.,LTD.","4209":"IZYBAT","4210":"ALTESSA SOLUTIONS INC.",
+    "4211":"Hong Kong Future lntelligent Technology Co., Limited","4212":"CenTrak, Inc.","4213":"TM-TECHNOLOGIES, JSC","4214":"ALPHADIF",
+    "4215":"Shenzhen Muyu Technology Co., Ltd.","4216":"augment AI Inc.","4217":"Digimax Innovative Products LTD.","4218":"CodaHD LLC",
+    "4219":"E.J. Brooks Company","4220":"Martin.Care GmbH","4221":"IMPACT-BZ LTD","4222":"Belford investment holdings pty ltd",
+    "4223":"Anton Paar ConsumerTec GmbH","4224":"Knit Sound Company","4225":"Australis Scientific Pty Ltd.","4226":"AIR PRODUCTS AND CHEMICALS, INC.",
+    "4227":"SYSTEM LOCO LTD","4228":"24x8, LLC","4229":"FUTURE INTELLIGENCE TECHNOLOGY SINGAPORE PTE. LTD.","4230":"M3SH TECHNOLOGY INC.",
+    "4231":"Matisse Interactif inc.","4232":"Sesame AI, Inc.","4233":"DEER MANAGEMENT SYSTEMS, LLC","4234":"Grayhill Inc.",
+    "4235":"PERUN TECH SP. Z O.O.","4236":"Tiny Displays Inc.","4237":"DEWINE Labs GmbH","4238":"Industrial Computing Limited","4239":"SkyCell AG",
+    "4240":"NAGANO KEIKI CO., LTD.","4241":"COSEL ELEKTRONIK OTOMASYON SISTEMLERI SANAYI VE TICARET LIMITED SIRKETI","4242":"BXB DIGITAL PTY LIMITED",
+    "4243":"Mindspire Limited","4244":"Personal Products Co., Ltd.","4245":"CardiaMetrics","4246":"Aktv8 LLC","4247":"Knox Associates, Inc.",
+    "4248":"smart-TEC GmbH & Co. KG","4249":"Selco GmbH","4250":"MONNIT CORPORATION","4251":"Tensoli GmbH","4252":"KIBLE","4253":"terumo",
+    "4254":"SHIBAURA ELECTRONICS CO., LTD.","4255":"Shenzhen Hali-Power Industrial Co., Ltd.","4256":"inContAlert GmbH","4257":"flexlog GmbH",
+    "4258":"Audio Research Corporation","4259":"BQT Solutions (NZ) Limited","4260":"RAPIDISE TECHNOLOGY PRIVATE LIMITED","4261":"Cebreo Medical A/S",
+    "4262":"Lightnovo ApS","4263":"Pedigree Technologies, LLC","4264":"Zhejiang Wanyou Intelligent Technology Co., Ltd.","4265":"Mallow",
+    "4266":"Sigenergy Technology Co., Ltd.","4267":"ObjectSpectrum, LLC","4268":"ATsens Co.,Ltd.","4269":"CoreHW Semiconductor Oy",
+    "4270":"Raycon Inc.","4271":"Hangzhou SDIC Microelectronics Inc.","4272":"VSC Synapse LLC","4273":"Senops Tracker, LLC",
+    "4274":"Shenzhen Xunzong Zhilian Technology Co., Ltd.","4275":"HOSEOTELNET Co., Ltd.","4276":"Solabs Technology (HK) Co., Limited",
+    "4277":"SpartanLync Technologies Corp.","4278":"SHENZHEN CHINA MICRO SEMICON CO.,LIMITED","4279":"Fosilicon Co., Ltd","4280":"Palarum LLC",
+    "4281":"CYNC Labs, Inc.","4282":"Noble HiFi, LLC","4283":"VERGESENSE INC","4284":"Harley-Davidson Motor Company",
+    "4285":"Variowell Development GmbH","4286":"UNIVERSAL REMOTE CONTROL, INC.","4287":"All Inspire Health, Inc.","4288":"Minda Corporation Ltd",
+    "4289":"Shenzhen ECO-NEWLEAF CO., LTD","4290":"SainStore Technology Co., Ltd.","4291":"TECH FASS s.r.o.","4292":"OPICA GmbH",
+    "4293":"Cardinal Scale Mfg","4294":"Piscisea Tech Inc","4295":"CHIYODA TECHNOL CORPORATION","4296":"mylife Diabetes Care AG",
+    "4297":"Tractian Technologies Inc.","4298":"FairPhone B.V","4299":"The90, Inc.","4300":"Linde GmbH","4301":"Kumho Tire",
+    "4302":"Inito Health Inc.","4303":"Tempur World, LLC","4304":"Band24, LLC","4305":"Acer Inc.","4306":"Hehku Company Oy","4307":"AGCO Corporation",
+    "4308":"Victor Hasselblad AB","4309":"IntelliDesign Pty Ltd","4310":"UltronSMART Inc.","4311":"Arashi Vision Inc.",
+    "4312":"Westfalen Aktiengesellschaft","4313":"Liebherr-Hausgeraete GmbH","4314":"SKAIChips Co.,Ltd","4315":"SZ Avinox Innovation Co., Ltd.",
+    "4316":"Spectra Precision (Kaiserslautern) GmbH","4317":"Triumph Designs Ltd","4318":"Gastron Co.,Ltd","4319":"Hawkeye Surgical Lighting LLC",
+    "4320":"Arnold & Richter Cine Technik GmbH & Co. Betriebs KG","4321":"Neurable, Inc","4322":"CAREHAWK INC.","4323":"Vybe Audio LLC",
+    "4324":"Smart Technologies ULC","4325":"Durin, inc.","4326":"KWANG YANG MOTOR CO., LTD.","4327":"Placenet Internet of Places S.L.",
+    "4328":"Liontron GmbH & Co. KG","4329":"Hankook Tire & Technology Co., Ltd.","4330":"Guangdong Youhong Medical Technology Co.,Ltd",
+    "4331":"Fontaine Fifth Wheel Company","4332":"ZELP LTD","4333":"BRITA SE","4334":"Shanghai XYLink Limited Corporation","4335":"Keto-Check Inc.",
+    "4336":"RFID N PRINT PTY LTD","4337":"Ralston Instruments, LLC","4338":"CHIGEE TECHNOLOGY CO., LTD.","4339":"EURODIMA GmbH & CoKG",
+    "4340":"SUPERARK LTD","4341":"Shenzhen DeepX Technology Co., Ltd.","4342":"Pressure Systems International, Inc.",
+    "4343":"HEX INNOVATE (UK) LIMITED","4344":"IONLINE INTERNET SERVICE PROVIDER","4345":"Even Realities Ltd.","4346":"QPlay Ltd",
+    "4347":"Hydratune Australia Pty Ltd","4348":"CITECH CO.,LTD.","4349":"Neurabody Inc.","4350":"Daisen Electronic Industrial Co., Ltd.",
+    "4351":"Sonus Faber spa","4352":"miThings","4353":"Nearfaces UG (haftungsbeschr\u00e4nkt)","4354":"Temple Private Limited",
+    "4355":"BRISANT SECURE LTD","4356":"Daiichi Elektronik Sanayi ve Ticaret. A.S.","4357":"Cirrus Design Corporation","4358":"Flicfit inc.",
+    "4359":"Optrel AG","4360":"BEMER Int. AG","4361":"Hamodaz Corporation","4362":"OnRace Motorsports","4363":"SIGMA CORPORATION",
+    "4364":"rescuetrack GmbH","4365":"ARETA AI INC.","4366":"Gigawit Electronics LTD","4367":"Nylint, LLC","4368":"Hamaton Inc.,",
+    "4369":"RAPSODO PTE. LTD.","4370":"JustTec GmbH","4371":"ONXMAPS, INC","4372":"Metabowerke GmbH","4373":"Thermia Aktiebolag",
+    "4374":"ALLRA LIMITED","4375":"Tive, Inc.","4376":"Villeroy & Boch AG","4377":"TSUKURUBAI, LIMITED LIABILITY COMPANY",
+    "4378":"BOKE Drivers Co., Ltd.","4379":"DIGITANIMAL S.L.","4380":"Techavtomatica","4381":"Commodore International Corporation",
+    "4382":"DS TAGS Group B.V.","4383":"iAppliance Inc.","4384":"PI-CRYSTAL INC.","4385":"ennos ag","4386":"FUSE BLUEJAY LIMITED","4387":"Hudl, Inc.",
+    "4388":"DOLLAR JUDGE INC","4389":"Wavarts Technologies, Co., Ltd","4390":"Hakemann GmbH & Co. KG","4391":"Permobil AB","4392":"NIC IMPEX",
+    "4393":"I.T.O. Vaarwegmarkering B.V.","4394":"Flowil International Lighting (Holding) B.V.","4395":"IXI Eyewear Oy",
+    "4396":"mees audio technology., co.ltd.","4397":"Aktiia SA","4398":"Oticon Medical AB","4399":"SECANDA Systems AG","4400":"Pi Variables, Inc.",
+    "4401":"Chirp Innovation, LLC","4402":"Nicrew Technology Co., Limited","4403":"THEKEEON Co., Ltd.","4404":"Barksdale, Inc.",
+    "4405":"Shenzhen GetD Technology Co.,Ltd.","4406":"Loop","4407":"Eberlein Innovations EOOD","4408":"Crane Aerospace & Electronics",
+    "4409":"NaturalCycles Nordic AB","4410":"Celadon, Inc.","4411":"ONiO AS","4412":"SOTI INC.","4413":"Venndelta Pty Ltd",
+    "4414":"Westinghouse Air Brake Technologies Corporation","4415":"Dreamarea Inc.","4416":"WEGZWEI GmbH","4417":"AXsensor AB (publ)",
+    "4418":"Eight Sleep Inc.","4419":"Shenzhen HJT Electronics Co., Ltd.","4420":"GENXUNITED HOLDINGS INC.","4421":"Hon Hai Precision Ind. Co., Ltd.",
+    "4422":"Murray Blair Pty Ltd","4423":"NESTLE PURINA PETCARE COMPANY","4424":"Revelyst, Inc.","4425":"ITOKI CORPORATION",
+    "4426":"ASIMUT SOFTWARE ApS","4427":"Triciti Coverage LLC","4428":"Acin Instrumenten B.V.",
+    "65535":"Bluetooth SIG Specification Reserved Default Vendor ID for Remote Devices Without Device ID Service Record."}.items()}
+BLE_APPEARANCE = {int(k): (v[0], {int(s): n for s, n in v[1].items()}) for k, v in {"0":["Unknown",{}],"1":["Phone",{}],"2":["Computer",{"1":"Desktop Workstation",
+    "2":"Server-class Computer","3":"Laptop","4":"Handheld PC/PDA (clamshell)","5":"Palm-size PC/PDA","6":"Wearable computer (watch size)",
+    "7":"Tablet","8":"Docking Station","9":"All in One","10":"Blade Server","11":"Convertible","12":"Detachable","13":"IoT Gateway","14":"Mini PC",
+    "15":"Stick PC"}],"3":["Watch",{"1":"Sports Watch",
+    "2":"Smartwatch"}],"4":["Clock",{}],"5":["Display",{}],"6":["Remote Control",{}],"7":["Eye-glasses",{}],"8":["Tag",{}],"9":["Keyring",{}],"10":["Media Player",{}],"11":["Barcode Scanner",{}],"12":["Thermometer",{"1":"Ear Thermometer"}],"13":["Heart Rate Sensor",{"1":"Heart Rate Belt"}],"14":["Blood Pressure",{"1":"Arm Blood Pressure",
+    "2":"Wrist Blood Pressure"}],"15":["Human Interface Device",{"1":"Keyboard","2":"Mouse","3":"Joystick","4":"Gamepad","5":"Digitizer Tablet",
+    "6":"Card Reader","7":"Digital Pen","8":"Barcode Scanner","9":"Touchpad",
+    "10":"Presentation Remote"}],"16":["Glucose Meter",{}],"17":["Running Walking Sensor",{"1":"In-Shoe Running Walking Sensor",
+    "2":"On-Shoe Running Walking Sensor","3":"On-Hip Running Walking Sensor"}],"18":["Cycling",{"1":"Cycling Computer","2":"Speed Sensor",
+    "3":"Cadence Sensor","4":"Power Sensor","5":"Speed and Cadence Sensor"}],"19":["Control Device",{"1":"Switch","2":"Multi-switch","3":"Button",
+    "4":"Slider","5":"Rotary Switch","6":"Touch Panel","7":"Single Switch","8":"Double Switch","9":"Triple Switch","10":"Battery Switch",
+    "11":"Energy Harvesting Switch","12":"Push Button","13":"Dial"}],"20":["Network Device",{"1":"Access Point","2":"Mesh Device",
+    "3":"Mesh Network Proxy"}],"21":["Sensor",{"1":"Motion Sensor","2":"Air quality Sensor","3":"Temperature Sensor","4":"Humidity Sensor",
+    "5":"Leak Sensor","6":"Smoke Sensor","7":"Occupancy Sensor","8":"Contact Sensor","9":"Carbon Monoxide Sensor","10":"Carbon Dioxide Sensor",
+    "11":"Ambient Light Sensor","12":"Energy Sensor","13":"Color Light Sensor","14":"Rain Sensor","15":"Fire Sensor","16":"Wind Sensor",
+    "17":"Proximity Sensor","18":"Multi-Sensor","19":"Flush Mounted Sensor","20":"Ceiling Mounted Sensor","21":"Wall Mounted Sensor",
+    "22":"Multisensor","23":"Energy Meter","24":"Flame Detector","25":"Vehicle Tire Pressure Sensor"}],"22":["Light Fixtures",{"1":"Wall Light",
+    "2":"Ceiling Light","3":"Floor Light","4":"Cabinet Light","5":"Desk Light","6":"Troffer Light","7":"Pendant Light","8":"In-ground Light",
+    "9":"Flood Light","10":"Underwater Light","11":"Bollard with Light","12":"Pathway Light","13":"Garden Light","14":"Pole-top Light",
+    "15":"Spotlight","16":"Linear Light","17":"Street Light","18":"Shelves Light","19":"Bay Light","20":"Emergency Exit Light",
+    "21":"Light Controller","22":"Light Driver","23":"Bulb","24":"Low-bay Light","25":"High-bay Light"}],"23":["Fan",{"1":"Ceiling Fan",
+    "2":"Axial Fan","3":"Exhaust Fan","4":"Pedestal Fan","5":"Desk Fan","6":"Wall Fan"}],"24":["HVAC",{"1":"Thermostat","2":"Humidifier",
+    "3":"De-humidifier","4":"Heater","5":"Radiator","6":"Boiler","7":"Heat Pump","8":"Infrared Heater","9":"Radiant Panel Heater","10":"Fan Heater",
+    "11":"Air Curtain"}],"25":["Air Conditioning",{}],"26":["Humidifier",{}],"27":["Heating",{"1":"Radiator","2":"Boiler","3":"Heat Pump",
+    "4":"Infrared Heater","5":"Radiant Panel Heater","6":"Fan Heater","7":"Air Curtain"}],"28":["Access Control",{"1":"Access Door","2":"Garage Door",
+    "3":"Emergency Exit Door","4":"Access Lock","5":"Elevator","6":"Window","7":"Entrance Gate","8":"Door Lock",
+    "9":"Locker"}],"29":["Motorized Device",{"1":"Motorized Gate","2":"Awning","3":"Blinds or Shades","4":"Curtains",
+    "5":"Screen"}],"30":["Power Device",{"1":"Power Outlet","2":"Power Strip","3":"Plug","4":"Power Supply","5":"LED Driver",
+    "6":"Fluorescent Lamp Gear","7":"HID Lamp Gear","8":"Charge Case","9":"Power Bank"}],"31":["Light Source",{"1":"Incandescent Light Bulb",
+    "2":"LED Lamp","3":"HID Lamp","4":"Fluorescent Lamp","5":"LED Array","6":"Multi-Color LED Array","7":"Low voltage halogen",
+    "8":"Organic light emitting diode (OLED)"}],"32":["Window Covering",{"1":"Window Shades","2":"Window Blinds","3":"Window Awning",
+    "4":"Window Curtain","5":"Exterior Shutter","6":"Exterior Screen"}],"33":["Audio Sink",{"1":"Standalone Speaker","2":"Soundbar",
+    "3":"Bookshelf Speaker","4":"Standmounted Speaker","5":"Speakerphone"}],"34":["Audio Source",{"1":"Microphone","2":"Alarm","3":"Bell","4":"Horn",
+    "5":"Broadcasting Device","6":"Service Desk","7":"Kiosk","8":"Broadcasting Room","9":"Auditorium"}],"35":["Motorized Vehicle",{"1":"Car",
+    "2":"Large Goods Vehicle","3":"2-Wheeled Vehicle","4":"Motorbike","5":"Scooter","6":"Moped","7":"3-Wheeled Vehicle","8":"Light Vehicle",
+    "9":"Quad Bike","10":"Minibus","11":"Bus","12":"Trolley","13":"Agricultural Vehicle","14":"Camper / Caravan",
+    "15":"Recreational Vehicle / Motor Home"}],"36":["Domestic Appliance",{"1":"Refrigerator","2":"Freezer","3":"Oven","4":"Microwave","5":"Toaster",
+    "6":"Washing Machine","7":"Dryer","8":"Coffee maker","9":"Clothes iron","10":"Curling iron","11":"Hair dryer","12":"Vacuum cleaner",
+    "13":"Robotic vacuum cleaner","14":"Rice cooker","15":"Clothes steamer"}],"37":["Wearable Audio Device",{"1":"Earbud","2":"Headset",
+    "3":"Headphones","4":"Neck Band"}],"38":["Aircraft",{"1":"Light Aircraft","2":"Microlight","3":"Paraglider",
+    "4":"Large Passenger Aircraft"}],"39":["AV Equipment",{"1":"Amplifier","2":"Receiver","3":"Radio","4":"Tuner","5":"Turntable","6":"CD Player",
+    "7":"DVD Player","8":"Bluray Player","9":"Optical Disc Player","10":"Set-Top Box"}],"40":["Display Equipment",{"1":"Television","2":"Monitor",
+    "3":"Projector"}],"41":["Hearing aid",{"1":"In-ear hearing aid","2":"Behind-ear hearing aid",
+    "3":"Cochlear Implant"}],"42":["Gaming",{"1":"Home Video Game Console","2":"Portable handheld console"}],"43":["Signage",{"1":"Digital Signage",
+    "2":"Electronic Label"}],"49":["Pulse Oximeter",{"1":"Fingertip Pulse Oximeter",
+    "2":"Wrist Worn Pulse Oximeter"}],"50":["Weight Scale",{}],"51":["Personal Mobility Device",{"1":"Powered Wheelchair",
+    "2":"Mobility Scooter"}],"52":["Continuous Glucose Monitor",{}],"53":["Insulin Pump",{"1":"Insulin Pump, durable pump",
+    "4":"Insulin Pump, patch pump",
+    "8":"Insulin Pen"}],"54":["Medication Delivery",{}],"55":["Spirometer",{"1":"Handheld Spirometer"}],"81":["Outdoor Sports Activity",{"1":"Location Display",
+    "2":"Location and Navigation Display","3":"Location Pod","4":"Location and Navigation Pod"}]}.items()}
+
+
+# ===============================================================================
+# SECTION 16b-10: BLUETOOTH - FULL NAMES AND VALUES, DESCRIPTORS, ADVERTISING,
+#   MESH BEACONS AND BLUETOOTH CLASSIC
+#   GATT read-all now names every assigned service, characteristic and
+#   descriptor (Bluetooth SIG assigned numbers, section 16b-9), decodes the
+#   values of the GATT Specification Supplement characteristics an audit
+#   reads (Device Information, Generic Access, Battery, Tx Power, PnP ID,
+#   System ID, time, environmental sensing ...), and reads the values of the
+#   descriptors (extended properties, user description, client / server
+#   configuration, presentation format, valid range). Reads only.
+#   ble_scan (new role): advertisements heard during a passive scan (the
+#   adapter never sends scan requests on the HCI path): addresses, names,
+#   flags, services, service data, manufacturer data with company names,
+#   iBeacon / Eddystone, Tx power, appearance, Bluetooth Mesh beacons and
+#   proxy / provisioning service data. Paths: HCI UART adapter (any OS), Linux
+#   kernel HCI socket (root or CAP_NET_RAW / CAP_NET_ADMIN), macOS
+#   CoreBluetooth. Windows reports advertisements to programs only through
+#   WinRT, which the Python standard library cannot reach: use an HCI adapter.
+#   bt_classic (new role): Bluetooth BR/EDR devices: inquiry (when no
+#   addresses are given), remote name, class of device, remote version and
+#   features, and the SDP service records (service classes, profiles,
+#   protocol channels, PnP Information). Paths: HCI UART adapter with a
+#   BR/EDR controller (any OS; pairing requests are refused), Linux (SDP over
+#   an L2CAP socket; name, version and inquiry with a kernel HCI socket),
+#   Windows (devices the Bluetooth stack knows and their installed services,
+#   Win32 Bluetooth API), macOS (IOBluetooth: name, class, SDP records).
+# ===============================================================================
+
+FINDING_CATALOG["ble_mesh_unprovisioned"] = _spec("Bluetooth Mesh device is waiting to be provisioned", "MEDIUM", "access", ["S1-DELIVER"],
+                                                 sr=["1.2", "2.1"], fix="Provision the device into the site mesh network (or switch its radio off) "
+                                                 "and use OOB authentication for provisioning.")
+FINDING_CATALOG["bt_classic_discoverable"] = _spec("Bluetooth BR/EDR device is discoverable", "LOW", "learn", ["S1-RECON"], sr=["7.7"],
+                                                  fix="Turn discoverable mode off outside commissioning.")
+FINDING_CATALOG["bt_serial_port_exposed"] = _spec("Bluetooth Serial Port Profile offered", "MEDIUM", "access", ["S1-DELIVER"], sr=["1.2", "2.1", "4.1"],
+                                                 fix="Turn off the Bluetooth serial service when it is not needed, or require authenticated, encrypted pairing.")
+for _rq in REQ_MAP:
+    for _new, _like in (("ble_mesh_unprovisioned", "ble_gatt_readable"), ("bt_classic_discoverable", "ble_gatt_readable"),
+                        ("bt_serial_port_exposed", "ble_gatt_readable")):
+        if _like in _rq[4] and _new not in _rq[4]:
+            _rq[4].append(_new)
+
+
+def _ble_name16(u):
+    k = f"{u:04X}"
+    return BLE_SIG_CHARS.get(k) or BLE_SIG_SERVICES.get(k) or BLE_SIG_DESCS.get(k) or BLE_UUID_NAMES.get(u)
+
+
+def _uuid_str(b):
+    """ATT-order UUID bytes -> text with the assigned name (Bluetooth SIG assigned numbers and known vendor UUIDs)."""
+    if len(b) == 2:
+        u = struct.unpack("<H", b)[0]
+        n = _ble_name16(u)
+        return f"0x{u:04X}" + (f" ({n})" if n else "")
+    if len(b) == 4:
+        u = struct.unpack("<I", b)[0]
+        return _uuid_str(struct.pack("<H", u)) if u <= 0xFFFF else f"0x{u:08X}"
+    h = b[::-1].hex()
+    s = f"{h[0:8]}-{h[8:12]}-{h[12:16]}-{h[16:20]}-{h[20:32]}"
+    if h.endswith("00001000800000805f9b34fb") and h.startswith("0000"):
+        return _uuid_str(bytes.fromhex(h[4:8])[::-1])
+    n = BLE_SIG_CHARS.get(s.upper()) or BLE_SIG_SERVICES.get(s.upper())
+    return s + (f" ({n})" if n else "")
+
+
+BLE_COMPANY_IDS.setdefault(0x004C, "Apple, Inc.")
+BLE_PRESENTATION_FORMATS = {0x01: "boolean", 0x02: "2bit", 0x03: "nibble", 0x04: "uint8", 0x05: "uint12", 0x06: "uint16", 0x07: "uint24", 0x08: "uint32",
+                            0x09: "uint48", 0x0A: "uint64", 0x0B: "uint128", 0x0C: "sint8", 0x0D: "sint12", 0x0E: "sint16", 0x0F: "sint24", 0x10: "sint32",
+                            0x11: "sint48", 0x12: "sint64", 0x13: "sint128", 0x14: "float32", 0x15: "float64", 0x16: "SFLOAT", 0x17: "FLOAT", 0x18: "duint16",
+                            0x19: "utf8s", 0x1A: "utf16s", 0x1B: "struct"}
+
+
+def _ble_printable(val):
+    return bool(val) and all(32 <= c < 127 or c in (9, 10, 13) for c in val.rstrip(b"\x00"))
+
+
+def ble_appearance_text(v):
+    cat, sub = v >> 6, v & 0x3F
+    name, subs = BLE_APPEARANCE.get(cat, (f"category {cat}", {}))
+    return f"{name}" + (f" / {subs.get(sub, f'subcategory {sub}')}" if sub else "") + f" (0x{v:04X})"
+
+
+def ble_value_text(u, val):
+    """Decoded value of a characteristic or descriptor with a 16-bit assigned UUID (GATT Specification Supplement formats); text or hex otherwise."""
+    if isinstance(u, str):
+        m = re.match(r"0x([0-9A-Fa-f]{4})\b", u)
+        u = int(m.group(1), 16) if m else None
+    try:
+        if u in (0x2A00, 0x2A24, 0x2A25, 0x2A26, 0x2A27, 0x2A28, 0x2A29, 0x2901, 0x2A87, 0x2A8A, 0x2A90, 0x2AB5, 0x2AB6):
+            return safe_decode(val.rstrip(b"\x00"))
+        if u == 0x2A01 and len(val) >= 2:
+            return ble_appearance_text(struct.unpack("<H", val[:2])[0])
+        if u == 0x2A19 and val:
+            return f"{val[0]} %"
+        if u == 0x2A07 and val:
+            return f"{struct.unpack('<b', val[:1])[0]} dBm"
+        if u == 0x2A04 and len(val) >= 8:
+            mn, mx, lat, to = struct.unpack("<HHHH", val[:8])
+            return f"interval {mn * 1.25:g}-{mx * 1.25:g} ms, latency {lat}, supervision timeout {to * 10} ms"
+        if u == 0x2A05 and len(val) >= 4:
+            return "handles 0x%04X-0x%04X" % struct.unpack("<HH", val[:4])
+        if u == 0x2A23 and len(val) >= 8:
+            return f"manufacturer identifier 0x{int.from_bytes(val[:5], 'little'):010X}, organizationally unique identifier {int.from_bytes(val[5:8], 'little'):06X}"
+        if u == 0x2A50 and len(val) >= 7:
+            src, vid, pid, ver = struct.unpack("<BHHH", val[:7])
+            vname = BLE_COMPANY_IDS.get(vid, "") if src == 1 else ""
+            return (f"vendor ID source {'Bluetooth SIG' if src == 1 else 'USB Implementer Forum' if src == 2 else src}, vendor 0x{vid:04X}"
+                    + (f" ({vname})" if vname else "") + f", product 0x{pid:04X}, version {ver >> 8}.{(ver >> 4) & 0xF}.{ver & 0xF}")
+        if u == 0x2A2A:
+            return val.hex()
+        if u in (0x2A6E, 0x2A1F) and len(val) >= 2:
+            return f"{struct.unpack('<h', val[:2])[0] / (100 if u == 0x2A6E else 10):g} °C"
+        if u == 0x2A6F and len(val) >= 2:
+            return f"{struct.unpack('<H', val[:2])[0] / 100:g} %"
+        if u == 0x2A6D and len(val) >= 4:
+            return f"{struct.unpack('<I', val[:4])[0] / 10:g} Pa"
+        if u in (0x2AA6, 0x2AC9) and val:
+            return "supported" if val[0] else "not supported"
+        if u == 0x2B29 and val:
+            return ", ".join(n for b, n in ((1, "robust caching"), (2, "enhanced ATT bearer"), (4, "multiple handle value notifications")) if val[0] & b) or "none"
+        if u == 0x2B3A and val:
+            return "enhanced ATT bearer supported" if val[0] & 1 else "none"
+        if u == 0x2B2A:
+            return val.hex()
+        if u in (0x2A2B, 0x2A08, 0x2A0A) and len(val) >= 7:
+            y, mo, d, h, mi, s = struct.unpack("<HBBBBB", val[:7])
+            return f"{y:04d}-{mo:02d}-{d:02d} {h:02d}:{mi:02d}:{s:02d}"
+        if u == 0x2A0F and len(val) >= 2:
+            tz, dst = struct.unpack("<bB", val[:2])
+            return f"UTC{'+' if tz >= 0 else '-'}{abs(tz) * 15 // 60:02d}:{abs(tz) * 15 % 60:02d}" + (f", DST offset {dst * 15} min" if dst not in (255,) else "")
+        if u == 0x2900 and len(val) >= 2:
+            v = struct.unpack("<H", val[:2])[0]
+            return ", ".join(n for b, n in ((1, "reliable write"), (2, "writable auxiliaries")) if v & b) or "none"
+        if u == 0x2902 and len(val) >= 2:
+            v = struct.unpack("<H", val[:2])[0]
+            return ", ".join(n for b, n in ((1, "notifications on"), (2, "indications on")) if v & b) or "notifications and indications off"
+        if u == 0x2903 and len(val) >= 2:
+            return "broadcasts on" if struct.unpack("<H", val[:2])[0] & 1 else "broadcasts off"
+        if u == 0x2904 and len(val) >= 7:
+            fmt, exp, unit, ns, desc = struct.unpack("<BbHBH", val[:7])
+            un = BLE_SIG_CHARS.get(f"{unit:04X}", "")
+            return f"format {BLE_PRESENTATION_FORMATS.get(fmt, fmt)}, exponent {exp}, unit 0x{unit:04X}{' ' + un if un else ''}, namespace {ns}, description 0x{desc:04X}"
+    except (struct.error, ValueError):
+        pass
+    return safe_decode(val) if _ble_printable(val) else val.hex()
+
+
+BLE_DESC_READ = {0x2900, 0x2901, 0x2902, 0x2903, 0x2904, 0x2906, 0x2907, 0x2908, 0x290A, 0x290B, 0x290C, 0x290D, 0x290E}
+
+
+def ble_gatt_enumerate(att):
+    """Every service, characteristic and descriptor; the decoded value of each readable characteristic and of the standard descriptors."""
+    att.exchange_mtu()
+    rows, readable_open, protected, writable = [], [], [], []
+    services = att.read_by_group()
+    secondary = att.read_by_group(uuid=0x2801)
+    for kind, lst in (("Service", services), ("Secondary service", secondary)):
+        for s, e, svc_uuid in lst:
+            rows.append(f"{kind} {_uuid_str(svc_uuid)} handles 0x{s:04X}-0x{e:04X}")
+            for ih, iv in att.read_by_type(s, e, 0x2802):
+                rows.append(f"  Included service handle 0x{ih:04X}: " + (f"0x{struct.unpack('<H', iv[0:2])[0]:04X}-0x{struct.unpack('<H', iv[2:4])[0]:04X}"
+                                                                         + (f" {_uuid_str(iv[4:])}" if len(iv) > 4 else "") if len(iv) >= 4 else iv.hex()))
+            chars = att.read_by_type(s, e)
+            for i, (decl, v) in enumerate(chars):
+                props, vh, cu = v[0], struct.unpack("<H", v[1:3])[0], v[3:]
+                pnames = [n for b, n in _BLE_PROPS if props & b] + (["extended properties"] if props & 0x80 else [])
+                cname = _uuid_str(cu)
+                line = f"  Characteristic {cname} value handle 0x{vh:04X} [{', '.join(pnames)}]"
+                if props & 0x02:
+                    val, err = att.read(vh)
+                    if val is not None:
+                        line += f" = {ble_value_text(cname, val)}"
+                        readable_open.append(cname)
+                    else:
+                        line += f" (read refused: {err})"
+                        if "authentication" in err or "encryption" in err or "authorization" in err:
+                            protected.append(cname)
+                if props & 0x4C:
+                    writable.append(cname)
+                rows.append(line)
+                nxt = chars[i + 1][0] - 1 if i + 1 < len(chars) else e
+                for dh, du in att.find_info(vh + 1, nxt) if vh < nxt else []:
+                    dname = _uuid_str(du)
+                    dline = f"    Descriptor {dname} handle 0x{dh:04X}"
+                    d16 = struct.unpack("<H", du)[0] if len(du) == 2 else None
+                    if d16 in BLE_DESC_READ:
+                        dval, derr = att.read(dh)
+                        dline += f" = {ble_value_text(d16, dval)}" if dval is not None else f" (read refused: {derr})"
+                    rows.append(dline)
+    if writable:
+        rows.append(f"Characteristics whose properties allow writing ({len(writable)}, not tested: the tool never writes): {', '.join(writable[:20])}")
+    return rows, readable_open, protected
+
+
+# ── advertising data ──────────────────────────────────────────────────────────
+
+BLE_AD_TYPES = {0x01: "flags", 0x02: "incomplete 16-bit services", 0x03: "complete 16-bit services", 0x04: "incomplete 32-bit services",
+                0x05: "complete 32-bit services", 0x06: "incomplete 128-bit services", 0x07: "complete 128-bit services", 0x08: "shortened name",
+                0x09: "complete name", 0x0A: "Tx power", 0x0D: "class of device", 0x10: "device ID", 0x12: "peripheral connection interval range",
+                0x14: "16-bit service solicitation", 0x15: "128-bit service solicitation", 0x16: "service data (16-bit)", 0x17: "public target address",
+                0x18: "random target address", 0x19: "appearance", 0x1A: "advertising interval", 0x1B: "LE device address", 0x1C: "LE role",
+                0x20: "service data (32-bit)", 0x21: "service data (128-bit)", 0x24: "URI", 0x27: "LE supported features", 0x29: "Mesh PB-ADV",
+                0x2A: "Mesh message", 0x2B: "Mesh beacon", 0x2C: "BIGInfo", 0x2D: "broadcast code", 0x2E: "resolvable set identifier",
+                0x30: "broadcast name", 0x31: "encrypted advertising data", 0xFF: "manufacturer data"}
+
+
+def ble_parse_ad(data):
+    """Advertising / scan response data (Core Supplement Part A) -> OrderedDict of decoded fields; 'mesh' holds Mesh beacon facts."""
+    out, p = OrderedDict(), 0
+    while p < len(data):
+        ln = data[p]
+        if ln == 0 or p + 1 + ln > len(data):
+            break
+        t, v = data[p + 1], data[p + 2:p + 1 + ln]
+        p += 1 + ln
+        key = BLE_AD_TYPES.get(t, f"AD type 0x{t:02X}")
+        if t == 0x01 and v:
+            txt = ", ".join(n for b, n in ((1, "LE limited discoverable"), (2, "LE general discoverable"), (4, "BR/EDR not supported"),
+                                           (8, "LE + BR/EDR controller"), (16, "LE + BR/EDR host")) if v[0] & b)
+        elif t in (0x02, 0x03, 0x14):
+            txt = ", ".join(_uuid_str(v[i:i + 2]) for i in range(0, len(v) - 1, 2))
+        elif t in (0x04, 0x05):
+            txt = ", ".join(_uuid_str(v[i:i + 4]) for i in range(0, len(v) - 3, 4))
+        elif t in (0x06, 0x07, 0x15):
+            txt = ", ".join(_uuid_str(v[i:i + 16]) for i in range(0, len(v) - 15, 16))
+        elif t in (0x08, 0x09, 0x30):
+            txt = safe_decode(v)
+        elif t == 0x0A and v:
+            txt = f"{struct.unpack('<b', v[:1])[0]} dBm"
+        elif t == 0x19 and len(v) >= 2:
+            txt = ble_appearance_text(struct.unpack("<H", v[:2])[0])
+        elif t == 0x16 and len(v) >= 2:
+            su = struct.unpack("<H", v[:2])[0]
+            txt = f"{_uuid_str(v[:2])}: {v[2:].hex()}"
+            if su == 0xFEAA and len(v) > 2:
+                txt += " " + _eddystone(v[2:])
+            if su in (0x1827, 0x1828):
+                out.setdefault("mesh", []).append(_mesh_service_data(su, v[2:]))
+        elif t == 0x2B and v:
+            txt = _mesh_beacon(v)
+            out.setdefault("mesh", []).append(txt)
+        elif t == 0xFF and len(v) >= 2:
+            cid = struct.unpack("<H", v[:2])[0]
+            txt = f"{BLE_COMPANY_IDS.get(cid, 'company')} (0x{cid:04X}): {v[2:].hex()}"
+            if cid == 0x004C and v[2:4] == b"\x02\x15" and len(v) >= 25:
+                txt += (f" iBeacon UUID {uuid.UUID(bytes=v[4:20])}, major {struct.unpack('>H', v[20:22])[0]}, minor {struct.unpack('>H', v[22:24])[0]},"
+                        f" measured power {struct.unpack('<b', v[24:25])[0]} dBm")
+        elif t == 0x24:
+            txt = safe_decode(v)
+        else:
+            txt = v.hex()
+        out[key] = (out[key] + "; " + txt) if key in out else txt
+    return out
+
+
+def _eddystone(v):
+    ft = v[0]
+    if ft == 0x00 and len(v) >= 18:
+        return f"(Eddystone-UID namespace {v[2:12].hex()}, instance {v[12:18].hex()})"
+    if ft == 0x10 and len(v) >= 3:
+        schemes = {0: "http://www.", 1: "https://www.", 2: "http://", 3: "https://"}
+        return f"(Eddystone-URL {schemes.get(v[2], '')}{safe_decode(v[3:])})"
+    if ft == 0x20:
+        return "(Eddystone-TLM" + (" encrypted)" if len(v) > 1 and v[1] == 1 else ")")
+    return "(Eddystone)"
+
+
+def _mesh_beacon(v):
+    if v[0] == 0x00 and len(v) >= 19:
+        oob = struct.unpack(">H", v[17:19])[0]
+        return f"unprovisioned device beacon: device UUID {uuid.UUID(bytes=v[1:17])}, OOB information 0x{oob:04X}" + (f", URI hash {v[19:23].hex()}" if len(v) >= 23 else "")
+    if v[0] == 0x01 and len(v) >= 14:
+        return f"secure network beacon: flags 0x{v[1]:02X} (key refresh {'on' if v[1] & 1 else 'off'}, IV update {'active' if v[1] & 2 else 'normal'}), network ID {v[2:10].hex()}, IV index {struct.unpack('>I', v[10:14])[0]}"
+    if v[0] == 0x02:
+        return "private beacon (Mesh 1.1)"
+    return f"mesh beacon type {v[0]}"
+
+
+def _mesh_service_data(su, d):
+    if su == 0x1827:
+        return f"Mesh Provisioning Service data: unprovisioned device, device UUID {uuid.UUID(bytes=d[:16]) if len(d) >= 16 else d.hex()}"
+    if d and d[0] == 0x00 and len(d) >= 9:
+        return f"Mesh Proxy Service data: network ID {d[1:9].hex()}"
+    if d and d[0] == 0x01:
+        return "Mesh Proxy Service data: node identity"
+    return f"Mesh Proxy Service data: {d.hex()}"
+
+
+def _ble_adv_record(self, link, devices, how):
+    """devices: {address: {'type': ..., 'rssi': ..., 'fields': OrderedDict}}"""
+    if not devices:
+        self._record(f"BLE advertising scan ({link['device']})", f"bluetooth:{link['device']}", f"No advertisements heard ({how}).", "info", protocol="Bluetooth LE")
+        return
+    self._record(f"BLE advertising scan ({link['device']})", f"bluetooth:{link['device']}", f"{len(devices)} advertiser(s) heard ({how})", "success",
+                 protocol="Bluetooth LE")
+    for addr, d in sorted(devices.items()):
+        key = f"ble:{addr.lower()}"
+        a = self.ctx.asset(key)
+        if _MAC_RX.match(addr):
+            a["mac"] = addr.lower()
+        a["kind"] = a.get("kind") or "iot"
+        a["sources"].add("ble advertising")
+        lines = [f"Address {addr}" + (f" ({d['type']})" if d.get("type") else "") + (f", RSSI {d['rssi']} dBm" if d.get("rssi") is not None else "")
+                 + (f", PDU {d['pdu']}" if d.get("pdu") else "")] + \
+            [f"{k}: {v}" for k, v in d["fields"].items() if k != "mesh"]
+        r = self._record(f"BLE advertisement ({addr})", key, "\n".join(lines), "success", protocol="Bluetooth LE")
+        name = d["fields"].get("complete name") or d["fields"].get("shortened name")
+        ident = {k: v for k, v in (("name", name), ("appearance", d["fields"].get("appearance")), ("manufacturer_data", d["fields"].get("manufacturer data"))) if v}
+        if ident:
+            self._identity(key, "BLE advertising", **ident)
+        if any(str(m).startswith(("unprovisioned", "Mesh Provisioning")) for m in d["fields"].get("mesh", [])):
+            self._finding("ble_mesh_unprovisioned", key, "The device advertises an unprovisioned Bluetooth Mesh beacon or the Mesh Provisioning Service.",
+                          r.check, 0, r)
+
+
+def _hci_report_parse(e, devices):
+    """LE Advertising Report (subevent 0x02) and LE Extended Advertising Report (0x0D) -> devices."""
+    sub = e[2]
+    p = e[3:]
+    n = p[0] if p else 0
+    pdu_names = {0: "ADV_IND", 1: "ADV_DIRECT_IND", 2: "ADV_SCAN_IND", 3: "ADV_NONCONN_IND", 4: "SCAN_RSP"}
+    try:
+        if sub == 0x02:
+            off = 1
+            if n == 1:
+                et, at = p[1], p[2]
+                addr = ":".join(f"{x:02x}" for x in p[3:9][::-1])
+                ln = p[9]
+                data, rssi = p[10:10 + ln], struct.unpack("<b", p[10 + ln:11 + ln])[0] if len(p) > 10 + ln else None
+                reps = [(et, at, addr, data, rssi)]
+            else:
+                ets, ats = p[off:off + n], p[off + n:off + 2 * n]
+                addrs = [p[off + 2 * n + 6 * i:off + 2 * n + 6 * i + 6] for i in range(n)]
+                lns = p[off + 8 * n:off + 9 * n]
+                q, datas = off + 9 * n, []
+                for ln in lns:
+                    datas.append(p[q:q + ln])
+                    q += ln
+                rssis = [struct.unpack("<b", p[q + i:q + i + 1])[0] for i in range(n)]
+                reps = [(ets[i], ats[i], ":".join(f"{x:02x}" for x in addrs[i][::-1]), datas[i], rssis[i]) for i in range(n)]
+            for et, at, addr, data, rssi in reps:
+                d = devices.setdefault(addr, {"type": "public" if at in (0, 2) else "random", "rssi": rssi, "fields": OrderedDict(), "pdu": pdu_names.get(et, et)})
+                for k, v in ble_parse_ad(data).items():
+                    if k == "mesh":
+                        d["fields"].setdefault("mesh", [])
+                        d["fields"]["mesh"] = list(dict.fromkeys(d["fields"]["mesh"] + v))
+                    else:
+                        d["fields"][k] = v
+        elif sub == 0x0D:
+            q = 1
+            for _i in range(n):
+                et, at = struct.unpack("<HB", p[q:q + 3])
+                addr = ":".join(f"{x:02x}" for x in p[q + 3:q + 9][::-1])
+                rssi = struct.unpack("<b", p[q + 13:q + 14])[0]
+                ln = p[q + 23]
+                data = p[q + 24:q + 24 + ln]
+                q += 24 + ln
+                d = devices.setdefault(addr, {"type": "public" if at in (0, 2) else "random", "rssi": rssi, "fields": OrderedDict(), "pdu": f"extended 0x{et:04X}"})
+                for k, v in ble_parse_ad(data).items():
+                    d["fields"][k] = v
+    except (IndexError, struct.error):
+        pass
+
+
+def ble_scan_hci_uart(port, baud, seconds):
+    hci = HCIUartATT(port, baud, 5)
+    devices = {}
+    try:
+        hci._cmd(0x200B, struct.pack("<BHHBB", 0x00, 0x0060, 0x0030, hci.own_type, 0x00))      # passive scan: no scan requests are sent
+        hci._cmd(0x200C, b"\x01\x00")
+        end = time.time() + seconds
+        while time.time() < end:
+            hci._pump(0.2)
+            for e in list(hci.events):
+                if e[0] == 0x3E and len(e) > 3 and e[2] in (0x02, 0x0D):
+                    hci.events.remove(e)
+                    _hci_report_parse(e, devices)
+        try:
+            hci._cmd(0x200C, b"\x00\x00")
+        except OSError:
+            pass
+        return devices, f"passive scan on the HCI adapter {hci.port}"
+    finally:
+        hci.close()
+
+
+class _LinuxHCI:
+    """Linux kernel HCI socket (needs root or CAP_NET_RAW and CAP_NET_ADMIN)."""
+
+    def __init__(self, dev_id):
+        if not hasattr(socket, "BTPROTO_HCI"):
+            raise OSError("this Python has no Bluetooth HCI sockets")
+        self.s = socket.socket(socket.AF_BLUETOOTH, socket.SOCK_RAW, socket.BTPROTO_HCI)
+        try:
+            self.s.bind((dev_id,))
+            self.s.setsockopt(getattr(socket, "SOL_HCI", 0), getattr(socket, "HCI_FILTER", 2),
+                              struct.pack("<IIIH2x", 1 << 4, 0xFFFFFFFF, 0xFFFFFFFF, 0))     # all events
+        except OSError as e:
+            self.s.close()
+            raise OSError(f"the kernel HCI socket was refused ({e}); it needs root or CAP_NET_RAW and CAP_NET_ADMIN")
+        self.s.settimeout(0.2)
+        self._held = []
+
+    def cmd(self, opcode, params=b"", wait=3.0, want=None):
+        self.s.send(b"\x01" + struct.pack("<HB", opcode, len(params)) + params)
+        end = time.time() + wait
+        while time.time() < end:
+            e = self.event(0.2)
+            if e and e[0] == 0x0E and struct.unpack("<H", e[3:5])[0] == opcode:
+                return e[5:]
+            if e and e[0] == 0x0F and struct.unpack("<H", e[4:6])[0] == opcode:
+                if e[2] != 0:
+                    raise OSError(f"HCI command 0x{opcode:04X} failed: status 0x{e[2]:02X}")
+                return e[2:3]
+            if e and want and want(e):
+                self._held.append(e)
+        raise OSError(f"no reply to HCI command 0x{opcode:04X}")
+
+    def event(self, wait):
+        if self._held:
+            return self._held.pop(0)
+        self.s.settimeout(wait)
+        try:
+            p = self.s.recv(1024)
+        except socket.timeout:
+            return None
+        return p[1:] if p[:1] == b"\x04" else None
+
+    def close(self):
+        self.s.close()
+
+
+def ble_scan_linux(dev_id, seconds):
+    h = _LinuxHCI(dev_id)
+    devices = {}
+    try:
+        h.cmd(0x200C, b"\x00\x00")
+        h.cmd(0x200B, struct.pack("<BHHBB", 0x00, 0x0060, 0x0030, 0x00, 0x00))
+        h.cmd(0x200C, b"\x01\x00")
+        end = time.time() + seconds
+        while time.time() < end:
+            e = h.event(0.3)
+            if e and e[0] == 0x3E and len(e) > 3 and e[2] in (0x02, 0x0D):
+                _hci_report_parse(e, devices)
+        h.cmd(0x200C, b"\x00\x00")
+    finally:
+        h.close()
+    return devices, f"passive scan on hci{dev_id} (Linux kernel HCI socket)"
+
+
+def ble_scan_macos(seconds):
+    oc = _ObjC.get()
+    ct = oc.ct
+    with _MAC_BLE_LOCK:
+        pool = oc.objc.objc_autoreleasePoolPush()
+        try:
+            cls = _mac_ble_delegate()
+            delegate = oc.send(oc.send(cls, "alloc"), "init")
+            _MAC_BLE_STATE.clear()
+            _MAC_BLE_STATE.update(want="", scan_only=True, adv={}, done=threading.Event(), seen={}, services=[], pending=0, delegate=delegate, values="public")
+            queue = oc.sysl.dispatch_queue_create(b"readonlyenum.blescan", None)
+            central = oc.send(oc.send(oc.cls("CBCentralManager"), "alloc"), "initWithDelegate:queue:", delegate, queue, argtypes=(ct.c_void_p, ct.c_void_p))
+            _MAC_BLE_STATE["done"].wait(seconds)
+            oc.send(central, "stopScan")
+            s = dict(_MAC_BLE_STATE)
+        finally:
+            oc.objc.objc_autoreleasePoolPop(pool)
+    if s.get("state") in (2, 3, 4, None):
+        raise OSError({2: "this Mac has no Bluetooth LE", 3: "Bluetooth permission is not granted to this program (System Settings > Privacy & Security > "
+                       "Bluetooth)", 4: "Bluetooth is turned off"}.get(s.get("state"), "Bluetooth did not start"))
+    return s.get("adv", {}), "CoreBluetooth scan (macOS names devices by identifier, not address)"
+
+
+def _ble_scan_role(self, link, st):
+    secs = float(st.get("seconds") or 10)
+    dev = link["device"].strip()
+    if _BLE_SERIAL_RX.match(dev):
+        devices, how = ble_scan_hci_uart(dev, st.get("ble_hci_baud") or 1000000, secs)
+    elif sys.platform.startswith("linux"):
+        devices, how = ble_scan_linux(int(re.sub(r"\D", "", dev) or 0), secs)
+    elif sys.platform == "darwin":
+        devices, how = ble_scan_macos(secs)
+    elif sys.platform == "win32":
+        raise OSError("Windows reports Bluetooth advertisements to programs only through WinRT, which the Python standard library cannot reach. "
+                      "Link an HCI USB adapter (its COM port) for advertising scans; GATT reads of paired devices work with device 'windows'")
+    else:
+        raise OSError("no Bluetooth scan method on this operating system")
+    _ble_adv_record(self, link, devices, how)
+
+
+DeviceLinkModule._ble_scan = _ble_scan_role
+DEVICE_ROLES["bluetooth"]["ble_scan"] = ("Bluetooth LE advertisements heard during a passive scan: names, flags, services, service and manufacturer data "
+                                        "(company names, iBeacon, Eddystone), Tx power, appearance, Bluetooth Mesh beacons. Device: an HCI adapter's serial "
+                                        "port (any OS), hci0 (Linux, root or CAP_NET_RAW) or macos")
+DEVICE_ROLE_SETTINGS["ble_scan"] = ["seconds", "ble_hci_baud"]
+
+
+# ── macOS delegate: scan-only collection ─────────────────────────────────────
+
+_orig_mac_ble_delegate = _mac_ble_delegate
+
+
+def _mac_ble_delegate():
+    """Adds advertisement collection to the CoreBluetooth delegate when the scan-only state is set."""
+    oc = _ObjC.get()
+    ct = oc.ct
+    existing = oc.cls("ROEBLEReader2")
+    if existing:
+        return existing
+    base = _orig_mac_ble_delegate()
+    cls = oc.objc.objc_allocateClassPair(base, b"ROEBLEReader2", 0)
+    V5 = ct.CFUNCTYPE(None, ct.c_void_p, ct.c_void_p, ct.c_void_p, ct.c_void_p, ct.c_void_p, ct.c_void_p)
+    oc.objc.class_getMethodImplementation.restype = ct.c_void_p
+    oc.objc.class_getMethodImplementation.argtypes = [ct.c_void_p, ct.c_void_p]
+    sel = oc.sel("centralManager:didDiscoverPeripheral:advertisementData:RSSI:")
+    _orig_discover = V5(oc.objc.class_getMethodImplementation(base, sel))
+
+    def nsdata(o):
+        return oc.data(o) if o else b""
+
+    def did_discover(self_, cmd, central, peripheral, adv, rssi):
+        s = _MAC_BLE_STATE
+        if not s.get("scan_only"):
+            return _orig_discover(self_, cmd, central, peripheral, adv, rssi)
+        ident = oc.string(oc.send(oc.send(peripheral, "identifier"), "UUIDString"))
+        fields = OrderedDict()
+        name = oc.string(oc.send(adv, "objectForKey:", oc.nsstring("kCBAdvDataLocalName"), argtypes=(ct.c_void_p,))) if adv else ""
+        if name:
+            fields["complete name"] = name
+        md = oc.send(adv, "objectForKey:", oc.nsstring("kCBAdvDataManufacturerData"), argtypes=(ct.c_void_p,)) if adv else None
+        if md:
+            v = nsdata(md)
+            if len(v) >= 2:
+                fields.update(ble_parse_ad(bytes([len(v) + 1, 0xFF]) + v))
+        su = oc.send(adv, "objectForKey:", oc.nsstring("kCBAdvDataServiceUUIDs"), argtypes=(ct.c_void_p,)) if adv else None
+        if su:
+            fields["services"] = ", ".join(oc.string(oc.send(u, "UUIDString")) for u in oc.array(su))
+        tx = oc.send(adv, "objectForKey:", oc.nsstring("kCBAdvDataTxPowerLevel"), argtypes=(ct.c_void_p,)) if adv else None
+        if tx:
+            fields["Tx power"] = f"{oc.send(tx, 'intValue', restype=ct.c_int)} dBm"
+        sd = oc.send(adv, "objectForKey:", oc.nsstring("kCBAdvDataServiceData"), argtypes=(ct.c_void_p,)) if adv else None
+        if sd:
+            for k in oc.array(oc.send(sd, "allKeys")):
+                ks = oc.string(oc.send(k, "UUIDString"))
+                v = nsdata(oc.send(sd, "objectForKey:", k, argtypes=(ct.c_void_p,)))
+                if re.fullmatch(r"[0-9A-Fa-f]{4}", ks):
+                    fields.update(ble_parse_ad(bytes([len(v) + 3, 0x16]) + struct.pack("<H", int(ks, 16)) + v))
+                else:
+                    fields[f"service data {ks}"] = v.hex()
+        conn = oc.send(adv, "objectForKey:", oc.nsstring("kCBAdvDataIsConnectable"), argtypes=(ct.c_void_p,)) if adv else None
+        if conn:
+            fields["connectable"] = "yes" if oc.send(conn, "intValue", restype=ct.c_int) else "no"
+        d = s["adv"].setdefault(ident, {"type": "macOS identifier", "rssi": oc.send(rssi, "intValue", restype=ct.c_int) if rssi else None, "fields": OrderedDict()})
+        d["fields"].update(fields)
+    _mac_ble_delegate.keep2 = V5(did_discover)
+    _mac_ble_delegate.keep3 = _orig_discover
+    oc.objc.class_addMethod(cls, sel, ct.cast(_mac_ble_delegate.keep2, ct.c_void_p), b"v@:@@@@")
+    oc.objc.objc_registerClassPair(cls)
+    return cls
+
+
+# ── Bluetooth Classic (BR/EDR) ────────────────────────────────────────────────
+
+BT_SDP_CLASSES = {0x1000: "Service Discovery Server", 0x1001: "Browse Group Descriptor", 0x1002: "Public Browse Root", 0x1101: "Serial Port",
+                  0x1102: "LAN Access Using PPP", 0x1103: "Dial-up Networking", 0x1104: "IrMC Sync", 0x1105: "OBEX Object Push",
+                  0x1106: "OBEX File Transfer", 0x1108: "Headset", 0x110A: "Audio Source", 0x110B: "Audio Sink", 0x110C: "A/V Remote Control Target",
+                  0x110D: "Advanced Audio Distribution", 0x110E: "A/V Remote Control", 0x110F: "A/V Remote Control Controller", 0x1112: "Headset Audio Gateway",
+                  0x1115: "PANU", 0x1116: "NAP", 0x1117: "GN", 0x1118: "Direct Printing", 0x111E: "Handsfree", 0x111F: "Handsfree Audio Gateway",
+                  0x1124: "Human Interface Device", 0x1126: "HCR Print", 0x112D: "SIM Access", 0x112E: "Phonebook Access PCE",
+                  0x112F: "Phonebook Access PSE", 0x1130: "Phonebook Access", 0x1131: "Headset HS", 0x1132: "Message Access Server",
+                  0x1133: "Message Notification Server", 0x1134: "Message Access Profile", 0x1200: "PnP Information", 0x1201: "Generic Networking",
+                  0x1202: "Generic File Transfer", 0x1203: "Generic Audio", 0x1204: "Generic Telephony", 0x1303: "Video Source", 0x1304: "Video Sink",
+                  0x1400: "HDP", 0x1401: "HDP Source", 0x1402: "HDP Sink", 0x1800: "Generic Access", 0x1801: "Generic Attribute",
+                  0x0001: "SDP", 0x0003: "RFCOMM", 0x0008: "OBEX", 0x000F: "BNEP", 0x0011: "HIDP", 0x0017: "AVCTP", 0x0019: "AVDTP", 0x0100: "L2CAP"}
+BT_COD_MAJOR = {0: "Miscellaneous", 1: "Computer", 2: "Phone", 3: "LAN / Network Access point", 4: "Audio/Video", 5: "Peripheral", 6: "Imaging",
+                7: "Wearable", 8: "Toy", 9: "Health", 31: "Uncategorized"}
+BT_LMP_VERSIONS = {0: "1.0b", 1: "1.1", 2: "1.2", 3: "2.0 + EDR", 4: "2.1 + EDR", 5: "3.0 + HS", 6: "4.0", 7: "4.1", 8: "4.2", 9: "5.0", 10: "5.1",
+                   11: "5.2", 12: "5.3", 13: "5.4", 14: "6.0", 15: "6.1"}
+
+
+def bt_cod_text(cod):
+    svc = [n for b, n in ((13, "limited discoverable"), (16, "positioning"), (17, "networking"), (18, "rendering"), (19, "capturing"),
+                          (20, "object transfer"), (21, "audio"), (22, "telephony"), (23, "information")) if cod & (1 << b)]
+    return f"{BT_COD_MAJOR.get((cod >> 8) & 0x1F, (cod >> 8) & 0x1F)} (minor {(cod >> 2) & 0x3F})" + (f", services: {', '.join(svc)}" if svc else "") + f" (0x{cod:06X})"
+
+
+def sdp_element(b, p=0):
+    """(value, next offset) of one SDP data element (Core Vol 3 Part B 3.2)."""
+    d = b[p]
+    t, si = d >> 3, d & 7
+    p += 1
+    if t == 0:
+        return None, p
+    if si < 5:
+        ln = [1, 2, 4, 8, 16][si]
+    else:
+        n = [1, 2, 4][si - 5]
+        ln = int.from_bytes(b[p:p + n], "big")
+        p += n
+    v = b[p:p + ln]
+    p += ln
+    if t == 1:
+        return int.from_bytes(v, "big"), p
+    if t == 2:
+        return int.from_bytes(v, "big", signed=True), p
+    if t == 3:
+        return ("uuid", int.from_bytes(v, "big") if ln <= 4 else str(uuid.UUID(bytes=v))), p
+    if t in (4, 8):
+        return safe_decode(v.rstrip(b"\x00")), p
+    if t == 5:
+        return bool(v[0]), p
+    if t in (6, 7):
+        out, q = [], 0
+        while q < len(v):
+            x, q = sdp_element(v, q)
+            out.append(x)
+        return out, p
+    return v.hex(), p
+
+
+def sdp_records(attr_lists):
+    """AttributeLists (sequence of sequences of id/value pairs) -> list of dict records with readable keys."""
+    recs = []
+    try:
+        lists, _p = sdp_element(attr_lists)
+    except (IndexError, ValueError):
+        return recs
+    for rec in lists or []:
+        if not isinstance(rec, list):
+            continue
+        d = OrderedDict()
+        for i in range(0, len(rec) - 1, 2):
+            aid, val = rec[i], rec[i + 1]
+            d[aid] = val
+        recs.append(d)
+    return recs
+
+
+def _uuid_name(u):
+    if isinstance(u, tuple):
+        u = u[1]
+    return f"{BT_SDP_CLASSES.get(u, '')} (0x{u:04X})".strip() if isinstance(u, int) else str(u)
+
+
+def sdp_record_lines(rec):
+    classes = [_uuid_name(x) for x in rec.get(0x0001, []) if isinstance(x, tuple)]
+    line = "SDP record: " + (", ".join(classes) or "(no service class)")
+    if rec.get(0x0100):
+        line += f" | name {rec[0x0100]}"
+    proto = []
+    for pd in rec.get(0x0004, []) or []:
+        if isinstance(pd, list) and pd and isinstance(pd[0], tuple):
+            proto.append(_uuid_name(pd[0]).split(" (")[0] + (f" {pd[1]}" if len(pd) > 1 and isinstance(pd[1], int) else ""))
+    if proto:
+        line += " | protocols " + ", ".join(proto)
+    prof = []
+    for pd in rec.get(0x0009, []) or []:
+        if isinstance(pd, list) and len(pd) >= 2 and isinstance(pd[0], tuple):
+            prof.append(f"{_uuid_name(pd[0]).split(' (')[0]} {pd[1] >> 8}.{pd[1] & 0xFF}" if isinstance(pd[1], int) else _uuid_name(pd[0]))
+    if prof:
+        line += " | profiles " + ", ".join(prof)
+    if any(isinstance(x, tuple) and x[1] == 0x1200 for x in rec.get(0x0001, [])):
+        vid, pid, ver, src = rec.get(0x0201), rec.get(0x0202), rec.get(0x0203), rec.get(0x0205)
+        if vid is not None:
+            line += (f" | vendor 0x{vid:04X}" + (f" {BLE_COMPANY_IDS.get(vid, '')}" if src == 1 else "") + f", product 0x{(pid or 0):04X}, version 0x{(ver or 0):04X}"
+                     + f", vendor ID source {'Bluetooth SIG' if src == 1 else 'USB' if src == 2 else src}")
+    return line
+
+
+SDP_REQUEST = (b"\x06\x00\x01" + struct.pack(">H", 15) + b"\x35\x03\x19\x10\x02" + struct.pack(">H", 0xFFFF) +
+               b"\x35\x05\x0A\x00\x00\xFF\xFF" + b"\x00")
+
+
+def sdp_query(send_recv, max_rounds=32):
+    """ServiceSearchAttributeRequest for the public browse root, all attributes, following continuation states."""
+    cont, data, tid = b"\x00", b"", 1
+    for _ in range(max_rounds):
+        params = b"\x35\x03\x19\x10\x02" + struct.pack(">H", 0xFFFF) + b"\x35\x05\x0A\x00\x00\xFF\xFF" + cont
+        rsp = send_recv(b"\x06" + struct.pack(">HH", tid, len(params)) + params)
+        if not rsp or rsp[0] != 0x07 or len(rsp) < 7:
+            break
+        cnt = struct.unpack(">H", rsp[5:7])[0]
+        data += rsp[7:7 + cnt]
+        cont = rsp[7 + cnt:] or b"\x00"
+        tid += 1
+        if cont[0] == 0:
+            break
+    return sdp_records(data)
+
+
+def bt_classic_linux(addr, dev_id, timeout):
+    out, recs = OrderedDict(), []
+    try:
+        h = _LinuxHCI(dev_id)
+        try:
+            bd = bytes.fromhex(addr.replace(":", ""))[::-1]
+            h.cmd(0x0419, bd + b"\x01\x00\x00\x00")
+            end = time.time() + timeout
+            while time.time() < end:
+                e = h.event(0.3)
+                if e and e[0] == 0x07 and e[3:9] == bd:
+                    if e[2] == 0:
+                        out["name"] = safe_decode(e[9:].split(b"\x00")[0])
+                    break
+        finally:
+            h.close()
+    except OSError as e:
+        out["name"] = f"(not read: {e})"
+    s = socket.socket(socket.AF_BLUETOOTH, socket.SOCK_SEQPACKET, socket.BTPROTO_L2CAP)
+    s.settimeout(timeout)
+    try:
+        s.connect((addr, 1))
+
+        def sr(pdu):
+            s.send(pdu)
+            return s.recv(4096)
+        recs = sdp_query(sr)
+    finally:
+        s.close()
+    return out, recs, f"Linux Bluetooth (hci{dev_id})"
+
+
+def bt_inquiry_linux(dev_id, seconds):
+    h = _LinuxHCI(dev_id)
+    found = {}
+    try:
+        h.cmd(0x0401, b"\x33\x8B\x9E" + bytes([max(1, min(48, int(seconds / 1.28)))]) + b"\x00")
+        end = time.time() + seconds + 2
+        while time.time() < end:
+            e = h.event(0.5)
+            if not e:
+                continue
+            if e[0] == 0x01:
+                break
+            _inquiry_results(e, found)
+    finally:
+        h.close()
+    return found
+
+
+def _inquiry_results(e, found):
+    code, p = e[0], e[2:]
+    if code == 0x02 and p:
+        n = p[0]
+        for i in range(n):
+            a = p[1 + 6 * i:7 + 6 * i]
+            cod = int.from_bytes(p[1 + 9 * n + 3 * i:1 + 9 * n + 3 * i + 3], "little")
+            found[":".join(f"{x:02x}" for x in a[::-1])] = {"class": cod}
+    elif code in (0x22, 0x2F) and p:
+        n = p[0] if code == 0x22 else 1
+        step = 14 if code == 0x22 else 254
+        for i in range(n):
+            r = p[1 + step * i:1 + step * (i + 1)]
+            if len(r) >= 14:
+                d = found.setdefault(":".join(f"{x:02x}" for x in r[0:6][::-1]), {})
+                d["class"] = int.from_bytes(r[8:11], "little")
+                d["rssi"] = struct.unpack("<b", r[13:14])[0]
+                if code == 0x2F:
+                    eir = ble_parse_ad(r[14:])
+                    if eir.get("complete name") or eir.get("shortened name"):
+                        d["name"] = eir.get("complete name") or eir.get("shortened name")
+
+
+class _HCIClassic(HCIUartATT):
+    """BR/EDR on an HCI UART adapter with a dual-mode controller: inquiry, name, connection, version, features and SDP over L2CAP. Pairing,
+    link key and PIN requests are answered with negative replies, so nothing is ever bonded."""
+
+    def _pump(self, wait):
+        HCIUartATT._pump(self, wait)
+        for e in list(self.events):
+            if e[0] in (0x16, 0x17, 0x31, 0x33) and len(e) >= 8:               # PIN, link key, IO capability, user confirmation requests
+                self.events.remove(e)
+                bd = e[2:8]
+                op = {0x16: 0x040E, 0x17: 0x040C, 0x31: 0x0434, 0x33: 0x042D}[e[0]]
+                self.sp.write(b"\x01" + struct.pack("<HB", op, 7 if op == 0x0434 else 6) + bd + (b"\x18" if op == 0x0434 else b""))
+        return None
+
+    def name(self, bd, wait=10):
+        self.sp.write(b"\x01" + struct.pack("<HB", 0x0419, 10) + bd + b"\x01\x00\x00\x00")
+        e = self._event(0x07, wait, lambda e: e[3:9] == bd)
+        return safe_decode(e[9:].split(b"\x00")[0]) if e and e[2] == 0 else ""
+
+    def connect_classic(self, bd, wait=15):
+        self.sp.write(b"\x01" + struct.pack("<HB", 0x0405, 13) + bd + struct.pack("<HBBHB", 0xCC18, 1, 0, 0, 1))
+        e = self._event(0x03, wait, lambda e: e[5:11] == bd)
+        if not e:
+            raise OSError("no connection (out of range or not connectable)")
+        if e[2] != 0:
+            raise OSError(f"connection refused: status 0x{e[2]:02X}")
+        self.handle = struct.unpack("<H", e[3:5])[0] & 0x0FFF
+        return {"encryption at connection": "on" if e[12] else "off"}
+
+    def remote_info(self):
+        out = {}
+        self.sp.write(b"\x01" + struct.pack("<HB", 0x041D, 2) + struct.pack("<H", self.handle))
+        e = self._event(0x0C, 5)
+        if e and e[2] == 0:
+            ver, mfr, sub = struct.unpack("<BHH", e[5:10])
+            out["Bluetooth version"] = BT_LMP_VERSIONS.get(ver, ver)
+            out["controller manufacturer"] = f"{BLE_COMPANY_IDS.get(mfr, '')} (0x{mfr:04X})".strip()
+            out["LMP subversion"] = f"0x{sub:04X}"
+        self.sp.write(b"\x01" + struct.pack("<HB", 0x041B, 2) + struct.pack("<H", self.handle))
+        e = self._event(0x0B, 5)
+        if e and e[2] == 0:
+            f = e[5:13]
+            out["features"] = ", ".join(n for (byte, bit), n in (((0, 2), "encryption"), ((5, 3), "simple pairing (controller)"), ((6, 3), "secure simple pairing"),
+                                                                 ((7, 0), "extended features"), ((4, 6), "LE supported")) if f[byte] & (1 << bit))
+        return out
+
+    def l2cap_sdp(self, wait=8):
+        sig = {"id": 1}
+        scid = 0x0040
+
+        def signal(code, data):
+            pdu = bytes([code, sig["id"]]) + struct.pack("<H", len(data)) + data
+            sig["id"] += 1
+            self._send_l2(1, pdu)
+        self.l2 = collections.deque()
+        signal(0x02, struct.pack("<HH", 0x0001, scid))                              # Connection Request, PSM 1 (SDP)
+        dcid = None
+        end = time.time() + wait
+        conf_out = conf_in = False
+        while time.time() < end and not (dcid and conf_out and conf_in):
+            self._pump(0.1)
+            while self.l2:
+                cid, p = self.l2.popleft()
+                if cid != 1 or len(p) < 4:
+                    continue
+                code, ident = p[0], p[1]
+                body = p[4:]
+                if code == 0x03 and len(body) >= 8:
+                    d, _s, res = struct.unpack("<HHH", body[:6])
+                    if res == 0:
+                        dcid = d
+                        signal(0x04, struct.pack("<HH", dcid, 0))                   # Configuration Request (defaults)
+                    elif res != 1:
+                        raise OSError(f"SDP channel refused (result {res})")
+                elif code == 0x04:
+                    self._send_l2(1, bytes([0x05, ident]) + struct.pack("<H", 6) + struct.pack("<HHH", dcid or 0, 0, 0))
+                    conf_in = True
+                elif code == 0x05:
+                    conf_out = True
+                elif code == 0x0A and len(body) >= 2:                                  # Information Request: not supported
+                    self._send_l2(1, bytes([0x0B, ident]) + struct.pack("<H", 4) + body[:2] + struct.pack("<H", 1))
+        if not dcid:
+            raise OSError("no SDP channel")
+
+        def sr(pdu):
+            self._send_l2(dcid, pdu)
+            t_end = time.time() + wait
+            while time.time() < t_end:
+                self._pump(0.1)
+                while self.l2:
+                    cid, p = self.l2.popleft()
+                    if cid == scid:
+                        return p
+            return b""
+        recs = sdp_query(sr)
+        signal(0x06, struct.pack("<HH", dcid, scid))                                 # Disconnection Request
+        return recs
+
+    def _send_l2(self, cid, pdu):
+        if self.handle is None:
+            return
+        data = struct.pack("<HH", len(pdu), cid) + pdu
+        first = True
+        while data:
+            part, data = data[:self.acl_len], data[self.acl_len:]
+            self.sp.write(b"\x02" + struct.pack("<HH", self.handle | ((2 if first else 1) << 12), len(part)) + part)
+            first = False
+
+    def _l2cap(self, cid, pdu):
+        if hasattr(self, "l2"):
+            self.l2.append((cid, pdu))
+        else:
+            HCIUartATT._l2cap(self, cid, pdu)
+
+    def inquiry(self, seconds):
+        found = {}
+        self._cmd(0x0401, b"\x33\x8B\x9E" + bytes([max(1, min(48, int(seconds / 1.28)))]) + b"\x00")
+        end = time.time() + seconds + 2
+        while time.time() < end:
+            self._pump(0.2)
+            for e in list(self.events):
+                if e[0] in (0x02, 0x22, 0x2F):
+                    self.events.remove(e)
+                    _inquiry_results(e, found)
+                elif e[0] == 0x01:
+                    self.events.remove(e)
+                    return found
+        return found
+
+
+def bt_classic_hci_uart(port, baud, addr, timeout):
+    hci = _HCIClassic(port, baud, timeout)
+    out, recs = OrderedDict(), []
+    try:
+        bd = bytes.fromhex(addr.replace(":", ""))[::-1]
+        out["name"] = hci.name(bd)
+        out.update(hci.connect_classic(bd))
+        out.update(hci.remote_info())
+        try:
+            recs = hci.l2cap_sdp()
+        except OSError as e:
+            out["SDP"] = f"not read: {e}"
+    finally:
+        hci.close()
+    return out, recs, f"HCI adapter on {hci.port}"
+
+
+def bt_classic_windows():
+    """Devices the Windows Bluetooth stack knows (paired, remembered, connected) and their installed services (Win32 Bluetooth API)."""
+    import ctypes
+    from ctypes import wintypes
+
+    class SYSTEMTIME(ctypes.Structure):
+        _fields_ = [(n, wintypes.WORD) for n in ("y", "mo", "dow", "d", "h", "mi", "s", "ms")]
+
+    class INFO(ctypes.Structure):
+        _fields_ = [("dwSize", wintypes.DWORD), ("Address", ctypes.c_ulonglong), ("ulClassofDevice", wintypes.ULONG), ("fConnected", wintypes.BOOL),
+                    ("fRemembered", wintypes.BOOL), ("fAuthenticated", wintypes.BOOL), ("stLastSeen", SYSTEMTIME), ("stLastUsed", SYSTEMTIME),
+                    ("szName", ctypes.c_wchar * 248)]
+
+    class PARAMS(ctypes.Structure):
+        _fields_ = [("dwSize", wintypes.DWORD), ("fReturnAuthenticated", wintypes.BOOL), ("fReturnRemembered", wintypes.BOOL),
+                    ("fReturnUnknown", wintypes.BOOL), ("fReturnConnected", wintypes.BOOL), ("fIssueInquiry", wintypes.BOOL),
+                    ("cTimeoutMultiplier", ctypes.c_ubyte), ("hRadio", wintypes.HANDLE)]
+
+    class GUID(ctypes.Structure):
+        _fields_ = [("d1", ctypes.c_uint32), ("d2", ctypes.c_uint16), ("d3", ctypes.c_uint16), ("d4", ctypes.c_ubyte * 8)]
+    bt = ctypes.WinDLL("BluetoothApis.dll")
+    bt.BluetoothFindFirstDevice.restype = ctypes.c_void_p
+    p = PARAMS(ctypes.sizeof(PARAMS), 1, 1, 0, 1, 0, 0, None)
+    info = INFO()
+    info.dwSize = ctypes.sizeof(INFO)
+    h = bt.BluetoothFindFirstDevice(ctypes.byref(p), ctypes.byref(info))
+    out = {}
+    if not h:
+        return out
+    try:
+        while True:
+            a = ":".join(f"{(info.Address >> (8 * i)) & 0xFF:02x}" for i in range(5, -1, -1))
+            n = ctypes.c_ulong(16)
+            guids = (GUID * 16)()
+            svc = []
+            if bt.BluetoothEnumerateInstalledServices(None, ctypes.byref(info), ctypes.byref(n), guids) == 0:
+                for g in guids[:n.value]:
+                    svc.append(_uuid_name(g.d1) if g.d2 == 0 and g.d3 == 0x1000 else f"{g.d1:08x}-{g.d2:04x}-{g.d3:04x}")
+            out[a] = {"name": info.szName, "class": info.ulClassofDevice, "connected": bool(info.fConnected), "paired": bool(info.fAuthenticated),
+                      "remembered": bool(info.fRemembered), "services": svc}
+            if not bt.BluetoothFindNextDevice(ctypes.c_void_p(h), ctypes.byref(info)):
+                break
+    finally:
+        bt.BluetoothFindDeviceClose(ctypes.c_void_p(h))
+    return out
+
+
+def bt_classic_macos(addr, seconds):
+    """IOBluetooth: name, class of device, and SDP records (performSDPQuery, run loop for up to `seconds`)."""
+    oc = _ObjC.get()
+    ct = oc.ct
+    ct.CDLL("/System/Library/Frameworks/IOBluetooth.framework/IOBluetooth")
+    cf = ct.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+    cf.CFRunLoopRunInMode.argtypes = [ct.c_void_p, ct.c_double, ct.c_bool]
+    mode = ct.c_void_p.in_dll(cf, "kCFRunLoopDefaultMode")
+    pool = oc.objc.objc_autoreleasePoolPush()
+    try:
+        dev = oc.send(oc.cls("IOBluetoothDevice"), "deviceWithAddressString:", oc.nsstring(addr.replace(":", "-")), argtypes=(ct.c_void_p,))
+        if not dev:
+            raise OSError("IOBluetooth did not accept the address")
+        oc.send(dev, "performSDPQuery:", None, argtypes=(ct.c_void_p,), restype=ct.c_int)
+        end = time.time() + seconds
+        while time.time() < end:
+            cf.CFRunLoopRunInMode(mode, 0.5, False)
+            if oc.array(oc.send(dev, "services")):
+                break
+        out = OrderedDict(name=oc.string(oc.send(dev, "name")), cls=oc.send(dev, "classOfDevice", restype=ct.c_uint32))
+        recs = []
+        for r in oc.array(oc.send(dev, "services")):
+            nm = oc.string(oc.send(r, "getServiceName"))
+            recs.append({0x0100: nm or "(no name)"})
+        return out, recs
+    finally:
+        oc.objc.objc_autoreleasePoolPop(pool)
+
+
+def _bt_classic_role(self, link, st):
+    dev = link["device"].strip()
+    devs = [d.strip().lower() for d in str(st.get("bt_devices") or "").split(",") if d.strip()]
+    timeout = float(st.get("timeout") or 10)
+    host_dev = f"bluetooth:{dev}"
+    if not devs:
+        if _BLE_SERIAL_RX.match(dev):
+            hci = _HCIClassic(dev, st.get("ble_hci_baud") or 115200, timeout)
+            try:
+                found = hci.inquiry(float(st.get("seconds") or 10))
+            finally:
+                hci.close()
+        elif sys.platform.startswith("linux"):
+            found = bt_inquiry_linux(int(re.sub(r"\D", "", dev) or 0), float(st.get("seconds") or 10))
+        elif sys.platform == "win32":
+            found = bt_classic_windows()
+        elif sys.platform == "darwin":
+            raise OSError("on macOS give the device addresses in bt_devices (IOBluetooth reads named devices)")
+        else:
+            raise OSError("no Bluetooth method on this operating system")
+        if not found:
+            self._record(f"Bluetooth BR/EDR devices ({dev})", host_dev, "No devices answered or are known.", "info", protocol="Bluetooth BR/EDR")
+            return
+        for a, d in found.items():
+            key = f"bt:{a}"
+            asset = self.ctx.asset(key)
+            asset["mac"], asset["kind"] = a, asset.get("kind") or "iot"
+            asset["sources"].add("bluetooth")
+            lines = [f"{k}: {bt_cod_text(v) if k == 'class' else ', '.join(v) if isinstance(v, list) else v}" for k, v in d.items()]
+            r = self._record(f"Bluetooth BR/EDR device {a}", key, "\n".join(lines), "success", protocol="Bluetooth BR/EDR")
+            if d.get("name"):
+                self._identity(key, "Bluetooth BR/EDR", name=d["name"], class_of_device=bt_cod_text(d.get("class", 0)))
+            if sys.platform != "win32" or "connected" not in d:
+                self._finding("bt_classic_discoverable", key, f"{a} answered an inquiry (discoverable mode on).", r.check, 0, r)
+            if any("Serial Port" in s for s in d.get("services", [])):
+                self._finding("bt_serial_port_exposed", key, f"{a} offers the Serial Port Profile.", r.check, 0, r)
+        return
+    for a in devs:
+        key = f"bt:{a}"
+        try:
+            if _BLE_SERIAL_RX.match(dev):
+                info, recs, how = bt_classic_hci_uart(dev, st.get("ble_hci_baud") or 115200, a, timeout)
+            elif sys.platform.startswith("linux"):
+                info, recs, how = bt_classic_linux(a, int(re.sub(r"\D", "", dev) or 0), timeout)
+            elif sys.platform == "darwin":
+                info, recs = bt_classic_macos(a, timeout)
+                how = "IOBluetooth"
+            elif sys.platform == "win32":
+                known = bt_classic_windows()
+                if a not in known:
+                    raise OSError(f"{a} is not known to Windows (pair it in Settings, or use an HCI adapter)")
+                info, recs, how = known[a], [], "Windows Bluetooth API (installed services of known devices)"
+            else:
+                raise OSError("no Bluetooth method on this operating system")
+        except (OSError, AttributeError, ValueError) as e:
+            self._record(f"Bluetooth BR/EDR read ({a})", key, f"Not read: {e}", "info", protocol="Bluetooth BR/EDR")
+            continue
+        asset = self.ctx.asset(key)
+        asset["mac"], asset["kind"] = a, asset.get("kind") or "iot"
+        asset["sources"].add("bluetooth")
+        lines = [f"{k}: {bt_cod_text(v) if k in ('class', 'cls') and isinstance(v, int) else ', '.join(v) if isinstance(v, list) else v}" for k, v in info.items()]
+        lines += [sdp_record_lines(r) for r in recs] + [f"Read through {how}"]
+        r = self._record(f"Bluetooth BR/EDR read ({a})", key, "\n".join(lines), "success", protocol="Bluetooth BR/EDR")
+        if info.get("name"):
+            self._identity(key, "Bluetooth BR/EDR", name=info["name"])
+        if any(isinstance(x, tuple) and x[1] == 0x1101 for rec in recs for x in rec.get(0x0001, [])) or \
+                any("Serial Port" in s for s in info.get("services", []) if isinstance(s, str)):
+            self._finding("bt_serial_port_exposed", key, f"{a} offers the Serial Port Profile (SDP record readable without pairing).", r.check, 0, r)
+
+
+DeviceLinkModule._bt_classic = _bt_classic_role
+DEVICE_LINK_SETTINGS.setdefault("bt_devices", "")
+DEVICE_ROLES["bluetooth"]["bt_classic"] = ("Bluetooth BR/EDR (Classic): with bt_devices, name, class, version, features and the SDP service records of each "
+                                          "device; without, an inquiry (Windows: the devices the Bluetooth stack knows). Pairing requests are refused")
+DEVICE_ROLE_SETTINGS["bt_classic"] = ["bt_devices", "seconds", "timeout", "ble_hci_baud"]
+DEVICE_SETTING_HELP["bt_devices"] = "Bluetooth BR/EDR addresses to read, comma-separated (empty: inquiry, or the devices Windows knows)"
+DeviceLinkModule.read_only_note += (" Bluetooth: passive advertising scans (no scan requests on the HCI and Linux paths), GATT and descriptor reads, BR/EDR "
+                                    "inquiry, remote name / version / features and SDP queries; pairing requests are refused.")
+NONIP_SCHEMES["bt"] = "Bluetooth BR/EDR device by address (name, version, SDP records)"
+_orig_parse_nonip_bt = parse_nonip_target
+
+
+def parse_nonip_target(t):
+    m = re.match(r"^bt:((?:[0-9a-f]{2}:){5}[0-9a-f]{2})(@[^?]+)?(\?.*)?$", (t or "").strip(), re.I)
+    if m:
+        default = "hci0" if sys.platform.startswith("linux") else "windows" if sys.platform == "win32" else "macos"
+        return "bt", {"raw": t, "value": m.group(1).lower(), "port": (m.group(2) or "@" + default)[1:],
+                      "settings": dict(urllib.parse.parse_qsl((m.group(3) or "?")[1:]))}
+    return _orig_parse_nonip_bt(t)
+
+
+_orig_nonip_key_bt = nonip_asset_key
+
+
+def nonip_asset_key(scheme, d):
+    return f"bt:{d['value']}" if scheme == "bt" else _orig_nonip_key_bt(scheme, d)
+
+
+_orig_run_nonip_bt = _run_nonip_target
+
+
+def _run_nonip_target(engine_or_mod, scheme, d, target, config, ctx):
+    if scheme != "bt":
+        return _orig_run_nonip_bt(engine_or_mod, scheme, d, target, config, ctx)
+    mod = DeviceLinkModule(config, ctx=ctx)
+    st = dict(d["settings"], bt_devices=d["value"])
+    link = _ephemeral_link(d["port"], "bluetooth", "bt_classic", st)
+    emit_event("module", host=target, module="device_links")
+    mod.run_link(link)
+    return mod.results
+
+
+# ===============================================================================
+# SECTION 16b-11: MORE ZIGBEE, Z-WAVE AND HART / WIRELESSHART READS
+#   Zigbee (ZNP coordinator): the output clusters of each simple descriptor;
+#     ZDO Power Descriptor; Mgmt_Lqi (neighbor table, including each
+#     neighbor's permit-joining state), Mgmt_Rtg (routing table) and
+#     Mgmt_Bind (binding table); ZCL Read Attributes of the clusters each
+#     endpoint has: Basic (all identification attributes), Power
+#     Configuration, Identify, Time, Diagnostics, and the OTA Upgrade client
+#     (current firmware version, image type, upgrade status). Reads only:
+#     never ZCL writes, commands, permit-join or Mgmt_Leave.
+#   Z-Wave (controller stick): controller capabilities and SUC; per node the
+#     Node Information Frame (supported command classes, S0 / S2 listed),
+#     neighbor (routing) list, and Gets for every listed command class that
+#     has a read-only report: VERSION_COMMAND_CLASS for each class,
+#     ASSOCIATION groupings and members, FIRMWARE_UPDATE_MD, WAKE_UP interval,
+#     NODE_NAMING name and location, PROTECTION state, and CONFIGURATION
+#     parameters you list (zw_config_params). Never Set or Report commands,
+#     never USER_CODE (PIN codes), never inclusion, exclusion or resets.
+#   HART-IP: Command 9 (device variables with status) at the deep level;
+#     WirelessHART gateways: Commands 13, 48 and 9 to each wireless
+#     sub-device through Command 77 when the option sub_device_reads is on
+#     (it adds traffic on the battery-powered mesh, so it is off by default).
+#     Layouts as Wireshark's packet-hartip.c decodes them.
+# ===============================================================================
+
+FINDING_CATALOG["zigbee_permit_join_open"] = _spec("Zigbee network accepts new devices (permit joining on)", "MEDIUM", "access", ["S1-DELIVER"],
+                                                  sr=["1.2", "2.1"], fix="Keep permit joining off except during an agreed commissioning window; use install codes.")
+FINDING_CATALOG["zwave_s0_only"] = _spec("Z-Wave node supports S0 security only", "MEDIUM", "intercept", ["S1-DELIVER"], sr=["3.1", "4.1"],
+                                        fix="Replace or re-include the node with S2 security; S0 exchanges its network key with a known temporary key.")
+for _rq in REQ_MAP:
+    for _new, _like in (("zigbee_permit_join_open", "identity_unauthenticated"), ("zwave_s0_only", "zwave_node_unsecured")):
+        if _like in _rq[4] and _new not in _rq[4]:
+            _rq[4].append(_new)
+
+ZCL_CLUSTER_NAMES = {0x0000: "Basic", 0x0001: "Power Configuration", 0x0002: "Device Temperature", 0x0003: "Identify", 0x0004: "Groups", 0x0005: "Scenes",
+                     0x0006: "On/Off", 0x0008: "Level Control", 0x000A: "Time", 0x0019: "OTA Upgrade", 0x0020: "Poll Control", 0x0101: "Door Lock",
+                     0x0102: "Window Covering", 0x0201: "Thermostat", 0x0300: "Color Control", 0x0400: "Illuminance Measurement",
+                     0x0402: "Temperature Measurement", 0x0403: "Pressure Measurement", 0x0405: "Relative Humidity", 0x0406: "Occupancy Sensing",
+                     0x0500: "IAS Zone", 0x0502: "IAS WD", 0x0702: "Metering", 0x0B04: "Electrical Measurement", 0x0B05: "Diagnostics", 0x1000: "Touchlink"}
+ZCL_READS = OrderedDict([
+    (0x0000, [(0x0000, "ZCL version"), (0x0001, "application version"), (0x0002, "stack version"), (0x0003, "hardware version"), (0x0004, "manufacturer name"),
+              (0x0005, "model identifier"), (0x0006, "date code"), (0x0007, "power source"), (0x0008, "generic device class"), (0x0009, "generic device type"),
+              (0x000A, "product code"), (0x000B, "product URL"), (0x0010, "location description"), (0x0011, "physical environment"),
+              (0x0012, "device enabled"), (0x0013, "alarm mask"), (0x4000, "software build ID")]),
+    (0x0001, [(0x0000, "mains voltage (100 mV)"), (0x0020, "battery voltage (100 mV)"), (0x0021, "battery percentage remaining (0.5 %)"),
+              (0x0031, "battery size"), (0x003E, "battery alarm state")]),
+    (0x0003, [(0x0000, "identify time (s)")]),
+    (0x000A, [(0x0000, "time (s since 2000-01-01 UTC)"), (0x0001, "time status"), (0x0007, "local time")]),
+    (0x0B05, [(0x0000, "number of resets"), (0x0001, "persistent memory writes"), (0x0100, "MAC RX broadcast"), (0x0101, "MAC TX broadcast"),
+              (0x0102, "MAC RX unicast"), (0x0103, "MAC TX unicast"), (0x0104, "MAC TX unicast retry"), (0x0105, "MAC TX unicast fail"),
+              (0x011C, "last message LQI"), (0x011D, "last message RSSI")]),
+])
+ZCL_OTA_CLIENT = [(0x0000, "OTA upgrade server ID"), (0x0001, "file offset"), (0x0002, "current file version"), (0x0003, "current stack version"),
+                  (0x0006, "image upgrade status"), (0x0007, "manufacturer ID"), (0x0008, "image type ID")]
+_ZCL_SIZES = {0x08: 1, 0x09: 2, 0x0A: 3, 0x0B: 4, 0x10: 1, 0x18: 1, 0x19: 2, 0x1A: 3, 0x1B: 4, 0x20: 1, 0x21: 2, 0x22: 3, 0x23: 4, 0x24: 5, 0x25: 6,
+              0x27: 8, 0x28: 1, 0x29: 2, 0x2A: 3, 0x2B: 4, 0x30: 1, 0x31: 2, 0x38: 2, 0x39: 4, 0xE0: 4, 0xE1: 4, 0xE2: 4, 0xE8: 2, 0xE9: 2, 0xEA: 4, 0xF0: 8,
+              0xF1: 16}
+
+
+def _zcl_val2(t, d, p):
+    if t in (0x41, 0x42):
+        n = d[p]
+        v = d[p + 1:p + 1 + n]
+        return (safe_decode(v) if t == 0x42 else v.hex()), p + 1 + n
+    n = _ZCL_SIZES.get(t, 1)
+    raw = d[p:p + n]
+    if t == 0xF0:
+        return raw[::-1].hex(":"), p + n
+    if t == 0x10:
+        return bool(raw[0]), p + n
+    if t in (0x28, 0x29, 0x2A, 0x2B):
+        return int.from_bytes(raw, "little", signed=True), p + n
+    if t == 0x23 and len(raw) == 4:
+        return f"0x{int.from_bytes(raw, 'little'):08X}", p + n
+    return int.from_bytes(raw, "little"), p + n
+
+
+def _zcl_read(z, nwk, ep, cluster, attrs, client=False):
+    tsn = random.randint(1, 250)
+    fc = 0x08 if client else 0x00                        # direction server-to-client reads the attributes of a client cluster
+    zcl = bytes([fc, tsn, 0x00]) + b"".join(struct.pack("<H", a) for a, _n in attrs)
+    req = struct.pack("<H", nwk) + bytes([ep, 0xC8]) + struct.pack("<H", cluster) + bytes([tsn, 0x00, 0x0F, len(zcl)]) + zcl
+    out = OrderedDict()
+    if z.sreq(0x24, 0x01, req) is None:
+        return out
+    im = z.wait_areq(0x44, 0x81, lambda x: x[2:4] == struct.pack("<H", cluster) and x[4:6] == struct.pack("<H", nwk), wait=6.0)
+    if not im or len(im) <= 17:
+        return out
+    zd = im[17:17 + im[16]]
+    names = dict(attrs)
+    p = 3
+    if zd[2:3] != b"\x01":
+        return out
+    try:
+        while p + 3 <= len(zd):
+            aid, st = struct.unpack("<H", zd[p:p + 2])[0], zd[p + 2]
+            p += 3
+            if st != 0:
+                continue
+            val, p = _zcl_val2(zd[p], zd, p + 1)
+            out[names.get(aid, f"0x{aid:04X}")] = val
+    except IndexError:
+        pass
+    return out
+
+
+def _zdo_table(z, req_cmd1, rsp_cmd1, nwk, parse, max_rounds=8):
+    rows, start = [], 0
+    for _ in range(max_rounds):
+        if z.sreq(0x25, req_cmd1, struct.pack("<H", nwk) + bytes([start])) is None:
+            break
+        r = z.wait_areq(0x45, rsp_cmd1, lambda x: x[0:2] == struct.pack("<H", nwk), wait=5.0)
+        if not r or len(r) < 6 or r[2] != 0:
+            break
+        total, idx, cnt = r[3], r[4], r[5]
+        rows += parse(r[6:], cnt)
+        start = idx + cnt
+        if cnt == 0 or start >= total:
+            break
+    return rows
+
+
+def _parse_lqi(b, cnt):
+    out = []
+    for i in range(cnt):
+        e = b[22 * i:22 * (i + 1)]
+        if len(e) < 22:
+            break
+        f = e[18]
+        dev = ("coordinator", "router", "end device", "unknown")[f & 0x03]
+        rel = ("parent", "child", "sibling", "none", "previous child")[(f >> 4) & 0x07] if (f >> 4) & 0x07 < 5 else "?"
+        pj = {0: "not accepting joins", 1: "accepting joins", 2: "unknown"}.get(e[19] & 0x03, "?")
+        out.append({"ieee": e[8:16][::-1].hex(":"), "nwk": f"0x{struct.unpack('<H', e[16:18])[0]:04X}", "type": dev, "relationship": rel,
+                    "permit_join": pj, "depth": e[20], "lqi": e[21]})
+    return out
+
+
+def _parse_rtg(b, cnt):
+    st = {0: "active", 1: "discovery underway", 2: "discovery failed", 3: "inactive", 4: "validation underway"}
+    return [f"destination 0x{struct.unpack('<H', b[5 * i:5 * i + 2])[0]:04X} via 0x{struct.unpack('<H', b[5 * i + 3:5 * i + 5])[0]:04X} "
+            f"({st.get(b[5 * i + 2] & 0x07, b[5 * i + 2])})" for i in range(cnt) if len(b) >= 5 * (i + 1)]
+
+
+def _parse_bind(b, cnt):
+    out, p = [], 0
+    for _i in range(cnt):
+        if p + 12 > len(b):
+            break
+        src, sep, cl, mode = b[p:p + 8][::-1].hex(":"), b[p + 8], struct.unpack("<H", b[p + 9:p + 11])[0], b[p + 11]
+        p += 12
+        if mode == 0x03:
+            dst, dep = b[p:p + 8][::-1].hex(":"), b[p + 8]
+            p += 9
+            out.append(f"{src} ep {sep} cluster 0x{cl:04X} -> {dst} ep {dep}")
+        else:
+            out.append(f"{src} ep {sep} cluster 0x{cl:04X} -> group 0x{struct.unpack('<H', b[p:p + 2])[0]:04X}")
+            p += 2
+    return out
+
+
+_RF_SIDE = threading.local()          # facts a survey passes to its role (permit-join, S0-only nodes, configuration parameters)
+_orig_zigbee_survey = zigbee_survey
+
+
+def zigbee_survey(port, nodes_filter=None, timeout=2.0):
+    out, per = _orig_zigbee_survey(port, nodes_filter, timeout)
+    z = ZNP(port, timeout)
+    coord = int(out.get("coordinator_nwk", "0x0000"), 16) if out.get("coordinator_nwk") else 0
+    neigh = _zdo_table(z, 0x31, 0xB1, coord, _parse_lqi)
+    if neigh:
+        out["coordinator_neighbors"] = "; ".join(f"{n['nwk']} {n['ieee']} {n['type']} ({n['relationship']}, {n['permit_join']}, LQI {n['lqi']})" for n in neigh)
+        _RF_SIDE.zb_coord_pj = [n["nwk"] for n in neigh if n["permit_join"] == "accepting joins"]
+    for nwk, d in per.items():
+        a = struct.pack("<HH", nwk, nwk)
+        if z.sreq(0x25, 0x03, a) is not None:
+            pd = z.wait_areq(0x45, 0x83, lambda x: x[0:2] == struct.pack("<H", nwk))
+            if pd and len(pd) >= 7 and pd[2] == 0:
+                modes = {0: "receiver on when idle", 1: "periodic receiver", 2: "receiver on when stimulated"}
+                srcs = [n for b, n in ((1, "mains"), (2, "rechargeable battery"), (4, "disposable battery")) if (pd[5] >> 4) & b]
+                lvl = {0: "critical", 4: "33 %", 8: "66 %", 12: "100 %"}.get(pd[6] >> 4, pd[6] >> 4)
+                d["power_descriptor"] = f"{modes.get(pd[5] & 0x0F, pd[5] & 0x0F)}, sources {', '.join(srcs) or '-'}, level {lvl}"
+        eps = [int(e) for e in str(d.get("endpoints", "")).split(", ") if e.isdigit()]
+        for ep in eps[:4]:
+            if z.sreq(0x25, 0x04, a + bytes([ep])) is None:
+                continue
+            sd = z.wait_areq(0x45, 0x84, lambda x: x[3:5] == struct.pack("<H", nwk))
+            if not sd or len(sd) < 13 or sd[2] != 0:
+                continue
+            nin = sd[12]
+            ins = [struct.unpack("<H", sd[13 + 2 * i:15 + 2 * i])[0] for i in range(nin)]
+            q = 13 + 2 * nin
+            nout = sd[q] if len(sd) > q else 0
+            outs = [struct.unpack("<H", sd[q + 1 + 2 * i:q + 3 + 2 * i])[0] for i in range(nout)]
+            d[f"endpoint_{ep}_clusters"] = ("input " + ", ".join(f"{ZCL_CLUSTER_NAMES.get(c, '')} 0x{c:04X}".strip() for c in ins) +
+                                            "; output " + ", ".join(f"{ZCL_CLUSTER_NAMES.get(c, '')} 0x{c:04X}".strip() for c in outs))
+            for cl, attrs in ZCL_READS.items():
+                if cl in ins:
+                    for k, v in _zcl_read(z, nwk, ep, cl, attrs).items():
+                        d[f"{ZCL_CLUSTER_NAMES[cl].lower()} {k}"] = v
+            if 0x0019 in outs:
+                for k, v in _zcl_read(z, nwk, ep, 0x0019, ZCL_OTA_CLIENT, client=True).items():
+                    d[f"ota upgrade {k}"] = v
+        if any(d.get("node_descriptor", "").startswith(f"logical type {t}") for t in ("router", "coordinator")):
+            nb = _zdo_table(z, 0x31, 0xB1, nwk, _parse_lqi, 4)
+            if nb:
+                d["neighbors"] = "; ".join(f"{n['nwk']} {n['type']} ({n['relationship']}, {n['permit_join']}, LQI {n['lqi']})" for n in nb)
+                if any(n["permit_join"] == "accepting joins" for n in nb):
+                    _RF_SIDE.zb_node_pj = getattr(_RF_SIDE, "zb_node_pj", []) + [f"0x{nwk:04X}"]
+            rt = _zdo_table(z, 0x32, 0xB2, nwk, _parse_rtg, 4)
+            if rt:
+                d["routing_table"] = "; ".join(rt)
+        bt = _zdo_table(z, 0x33, 0xB3, nwk, _parse_bind, 4)
+        if bt:
+            d["binding_table"] = "; ".join(bt)
+    return out, per
+
+
+_orig_zigbee_role = DeviceLinkModule._zigbee_znp
+
+
+def _zigbee_role_more(self, link, st):
+    before = len(self.results)
+    _RF_SIDE.zb_coord_pj, _RF_SIDE.zb_node_pj = [], []
+    _orig_zigbee_role(self, link, st)
+    who = list(_RF_SIDE.zb_coord_pj) + list(_RF_SIDE.zb_node_pj)
+    rec = next((r for r in self.results[before:] if r.check.startswith("Zigbee ZNP coordinator")), None)
+    if rec and who:
+        self._finding("zigbee_permit_join_open", rec.host, f"Neighbor tables show devices accepting joins: {', '.join(dict.fromkeys(who))}.", rec.check, 0, rec)
+
+
+DeviceLinkModule._zigbee_znp = _zigbee_role_more
+
+# ── Z-Wave ────────────────────────────────────────────────────────────────────
+
+ZW_CC_NAMES = {0x20: "BASIC", 0x22: "APPLICATION_STATUS", 0x25: "SWITCH_BINARY", 0x26: "SWITCH_MULTILEVEL", 0x27: "SWITCH_ALL", 0x2B: "SCENE_ACTIVATION",
+               0x2C: "SCENE_ACTUATOR_CONF", 0x30: "SENSOR_BINARY", 0x31: "SENSOR_MULTILEVEL", 0x32: "METER", 0x33: "SWITCH_COLOR", 0x40: "THERMOSTAT_MODE",
+               0x43: "THERMOSTAT_SETPOINT", 0x44: "THERMOSTAT_FAN_MODE", 0x55: "TRANSPORT_SERVICE", 0x56: "CRC_16_ENCAP", 0x59: "ASSOCIATION_GRP_INFO",
+               0x5A: "DEVICE_RESET_LOCALLY", 0x5B: "CENTRAL_SCENE", 0x5D: "ANTITHEFT", 0x5E: "ZWAVEPLUS_INFO", 0x60: "MULTI_CHANNEL", 0x62: "DOOR_LOCK",
+               0x63: "USER_CODE", 0x66: "BARRIER_OPERATOR", 0x6C: "SUPERVISION", 0x6F: "ENTRY_CONTROL", 0x70: "CONFIGURATION", 0x71: "NOTIFICATION",
+               0x72: "MANUFACTURER_SPECIFIC", 0x73: "POWERLEVEL", 0x75: "PROTECTION", 0x77: "NODE_NAMING", 0x7A: "FIRMWARE_UPDATE_MD", 0x80: "BATTERY",
+               0x81: "CLOCK", 0x84: "WAKE_UP", 0x85: "ASSOCIATION", 0x86: "VERSION", 0x87: "INDICATOR", 0x8A: "TIME", 0x8B: "TIME_PARAMETERS",
+               0x8E: "MULTI_CHANNEL_ASSOCIATION", 0x98: "SECURITY", 0x9F: "SECURITY_2", 0x7E: "ANTITHEFT_UNLOCK", 0x9A: "IP_CONFIGURATION"}
+DEVICE_LINK_SETTINGS.setdefault("zw_config_params", "")
+DEVICE_ROLE_SETTINGS["zwave_controller"] = list(dict.fromkeys(DEVICE_ROLE_SETTINGS.get("zwave_controller", []) + ["zw_config_params"]))
+DEVICE_SETTING_HELP["zw_config_params"] = "Z-Wave CONFIGURATION parameter numbers to read on each node, e.g. 1-10,20 (the device manual lists them)"
+
+
+def _zw_nif(zc, node, wait=6.0):
+    if zc.request(0x60, bytes([node])) is None:
+        return None
+    for fr in zc._frames(wait):
+        if fr[2] == 0x00 and fr[3] == 0x49 and len(fr) > 6:
+            if fr[4] == 0x84 and fr[5] == node:
+                ln = fr[6]
+                body = fr[7:7 + ln]
+                return body
+            if fr[4] == 0x81:
+                return b""
+        zc.unsolicited.append(fr)
+    return None
+
+
+def _zw_param_list(spec):
+    out = []
+    for part in re.split(r"[,\s]+", str(spec or "")):
+        m = re.fullmatch(r"(\d+)(?:-(\d+))?", part)
+        if m:
+            out += list(range(int(m.group(1)), int(m.group(2) or m.group(1)) + 1))
+    return out[:64]
+
+
+_orig_zwave_survey = zwave_survey
+
+
+def zwave_survey(port, nodes_filter=None, timeout=2.0):
+    config_params = getattr(_RF_SIDE, "zw_params", None)
+    out, per, unsecured = _orig_zwave_survey(port, nodes_filter, timeout)
+    zc = ZWaveController(port, timeout)
+    cap = zc.request(0x05)
+    if cap:
+        f = cap[0]
+        out["controller_capabilities"] = ", ".join(n for b, n in ((1, "secondary controller"), (2, "on other network"), (4, "SIS present"),
+                                                                  (8, "real primary"), (16, "SUC")) if f & b) or "primary"
+    suc = zc.request(0x56)
+    if suc:
+        out["suc_node_id"] = suc[0] or "none"
+    s0_only = []
+    for node, d in per.items():
+        nif = _zw_nif(zc, node)
+        ccs = []
+        if nif:
+            basic, generic, specific = nif[0:3]
+            lst = nif[3:]
+            sup = list(lst.split(b"\xEF")[0])
+            ccs = sup
+            d["node_information"] = f"basic 0x{basic:02X}, generic 0x{generic:02X}, specific 0x{specific:02X}; supported: " + \
+                ", ".join(ZW_CC_NAMES.get(c, f"0x{c:02X}") for c in sup)
+            d["security"] = "S2" if 0x9F in sup else "S0 only" if 0x98 in sup else "none listed"
+            if 0x98 in sup and 0x9F not in sup:
+                s0_only.append(node)
+        rt = zc.request(0x80, bytes([node, 0x00, 0x00, 0x03]))
+        if rt and len(rt) >= 29:
+            d["neighbors"] = ", ".join(str(i * 8 + b + 1) for i, byte in enumerate(rt[:29]) for b in range(8) if byte & (1 << b)) or "none"
+        if 0x86 in ccs:
+            vers = []
+            for cc in ccs[:40]:
+                r = zc.send_get(node, bytes([0x86, 0x13, cc]), bytes([0x86, 0x14, cc]), wait=3.0)
+                if r and len(r) >= 4:
+                    vers.append(f"{ZW_CC_NAMES.get(cc, f'0x{cc:02X}')} v{r[3]}")
+            if vers:
+                d["command_class_versions"] = ", ".join(vers)
+        if 0x85 in ccs:
+            r = zc.send_get(node, b"\x85\x05", b"\x85\x06")
+            if r and len(r) >= 3:
+                groups = []
+                for g in range(1, min(r[2], 8) + 1):
+                    a = zc.send_get(node, bytes([0x85, 0x02, g]), bytes([0x85, 0x03, g]))
+                    if a and len(a) >= 5:
+                        groups.append(f"group {g} (max {a[3]}): {', '.join(str(x) for x in a[5:]) or '-'}")
+                d["associations"] = f"{r[2]} group(s); " + "; ".join(groups)
+        if 0x7A in ccs:
+            r = zc.send_get(node, b"\x7A\x01", b"\x7A\x02")
+            if r and len(r) >= 8:
+                d["firmware_md"] = f"manufacturer 0x{struct.unpack('>H', r[2:4])[0]:04X}, firmware ID 0x{struct.unpack('>H', r[4:6])[0]:04X}, checksum 0x{struct.unpack('>H', r[6:8])[0]:04X}" + \
+                    (f", upgradable {'yes' if r[8] == 0xFF else 'no'}, additional targets {r[9]}" if len(r) >= 10 else "")
+        if 0x84 in ccs:
+            r = zc.send_get(node, b"\x84\x05", b"\x84\x06")
+            if r and len(r) >= 6:
+                d["wake_up_interval_s"] = int.from_bytes(r[2:5], "big")
+        if 0x77 in ccs:
+            for get, rep, label in ((b"\x77\x02", b"\x77\x03", "node_name"), (b"\x77\x05", b"\x77\x06", "node_location")):
+                r = zc.send_get(node, get, rep)
+                if r and len(r) >= 3:
+                    d[label] = safe_decode(r[3:]) if (r[2] & 0x07) != 2 else r[3:].decode("utf-16-be", "replace")
+        if 0x75 in ccs:
+            r = zc.send_get(node, b"\x75\x02", b"\x75\x03")
+            if r and len(r) >= 3:
+                d["protection"] = "local: " + {0: "unprotected", 1: "protection by sequence", 2: "no operation possible"}.get(r[2] & 0x0F, r[2]) + \
+                    (", RF: " + {0: "unprotected", 1: "no RF control", 2: "no RF response"}.get(r[3] & 0x0F, r[3]) if len(r) >= 4 else "")
+        if 0x70 in ccs and config_params:
+            vals = []
+            for prm in config_params:
+                r = zc.send_get(node, bytes([0x70, 0x05, prm]), bytes([0x70, 0x06, prm]), wait=3.0)
+                if r and len(r) >= 4:
+                    size = r[3] & 0x07
+                    vals.append(f"{prm}={int.from_bytes(r[4:4 + size], 'big', signed=True)}")
+            if vals:
+                d["configuration"] = ", ".join(vals)
+    _RF_SIDE.zw_s0 = s0_only
+    return out, per, unsecured
+
+
+_orig_zwave_role = DeviceLinkModule._zwave_controller
+
+
+def _zwave_role_more(self, link, st):
+    before = len(self.results)
+    _RF_SIDE.zw_params, _RF_SIDE.zw_s0 = _zw_param_list(st.get("zw_config_params")), []
+    _orig_zwave_role(self, link, st)
+    for node in _RF_SIDE.zw_s0:
+        rec = next((r for r in self.results[before:] if r.check == f"Z-Wave node {node}"), None)
+        if rec:
+            self._finding("zwave_s0_only", rec.host, f"Node {node} lists SECURITY (S0) but not SECURITY_2 in its node information frame.", rec.check, 0, rec)
+
+
+DeviceLinkModule._zwave_controller = _zwave_role_more
+
+# ── HART-IP Command 9 and WirelessHART sub-devices through Command 77 ──────────
+
+def hart_cmd9(d):
+    if len(d) < 9:
+        return {}
+    slots, p = [], 1
+    while p + 8 <= len(d) and len(slots) < 8:
+        code, cls, units = d[p], d[p + 1], d[p + 2]
+        val = struct.unpack(">f", d[p + 3:p + 7])[0]
+        status = d[p + 7]
+        slots.append(f"variable {code}: {val:.5g} (units {units}, class {cls}, status 0x{status:02X})")
+        p += 8
+    return {"extended_device_status": f"0x{d[0]:02X}", "device_variables": "; ".join(slots)}
+
+
+_orig_hart_identify_9 = HARTIPModule._identify_device
+
+
+def _hart_identify_9(self, host, port, c):
+    res = _orig_hart_identify_9(self, host, port, c)
+    if not res or self.level() != "deep":
+        return res
+    info, addr = res
+    self._pace()
+    rc = c.command(9, addr, bytes([0, 1, 2, 3]))
+    if rc and rc[1] in (0, 8, 30):
+        info.update(hart_cmd9(rc[3]))
+    return info, addr
+
+
+HARTIPModule._identify_device = _hart_identify_9
+WirelessHARTModule.options = OrderedDict(list(getattr(WirelessHARTModule, "options", OrderedDict()).items()) + [
+    ("sub_device_reads", {"type": "bool", "default": False,
+                          "help": "Read each wireless sub-device through the gateway (Command 77 with Commands 13, 48 and 9). Adds traffic on the battery-"
+                                  "powered mesh; off by default"}),
+    ("max_sub_devices", {"type": "int", "default": 50, "help": "Most sub-devices to read with sub_device_reads"})])
+
+
+def hart_cmd77(c, gw_addr, card, channel, sub_addr, cmd, data=b""):
+    req = bytes([card, channel, 5, 0x82]) + sub_addr + bytes([cmd, len(data)]) + data
+    rc = c.command(77, gw_addr, req)
+    if not rc or rc[1] != 0 or len(rc[3]) < 10:
+        return None
+    d = rc[3]
+    p = 2
+    delim = d[p]
+    p += 1 + (5 if delim & 0x80 else 1)
+    ecmd, bc = d[p], d[p + 1]
+    body = d[p + 2:p + 2 + bc]
+    if ecmd != cmd or len(body) < 2:
+        return None
+    return body[0], body[1], body[2:]
+
+
+_orig_whart_run = WirelessHARTModule.run
+
+
+def _whart_run_more(self, host, ports=None):
+    _orig_whart_run(self, host, ports)
+    if not self.opt("sub_device_reads") or self.level() == "identify":
+        return
+    for port in ports or self.default_ports:
+        c = HARTIPClient(host, port, self.config.timeout)
+        try:
+            if not c.open():
+                continue
+            r0 = c.command(0)
+            info0 = hart_cmd0(r0[3]) if r0 and r0[1] == 0 else None
+            if not info0:
+                continue
+            gw = info0["_long_address"]
+            r74 = c.command(74, gw)
+            if not r74 or r74[1] != 0 or len(r74[3]) < 5:
+                continue
+            count = struct.unpack(">H", r74[3][3:5])[0]
+            rows = []
+            for idx in range(1, min(count, int(self.opt("max_sub_devices") or 50)) + 1):
+                self._pace()
+                r84 = c.command(84, gw, struct.pack(">H", idx))
+                if not r84 or r84[1] != 0 or len(r84[3]) < 44:
+                    continue
+                s = r84[3]
+                card, ch = s[2], s[3]
+                edt = struct.unpack(">H", s[6:8])[0]
+                sub = bytes([0x80 | ((edt >> 8) & 0x3F), edt & 0xFF]) + s[8:11]
+                tag = s[12:44].decode("latin-1").strip(chr(0) + " ")
+                parts = [f"Sub-device {idx} ({tag or s[8:11].hex().upper()}, card {card}, channel {ch})"]
+                for cmd, data in ((13, b""), (48, b""), (9, bytes([0, 1, 2, 3]))):
+                    self._pace()
+                    r = hart_cmd77(c, gw, card, ch, sub, cmd, data)
+                    if not r:
+                        parts.append(f"Command {cmd}: no reply")
+                        continue
+                    rc_, _ds, d = r
+                    if cmd == 13 and len(d) >= 21:
+                        parts.append(f"tag {_packed_ascii(d[0:6])}, descriptor {_packed_ascii(d[6:18])}, date {d[18]:02d}/{d[19]:02d}/{1900 + d[20]}")
+                    elif cmd == 48:
+                        parts.append(f"additional status {d.hex()}" + (f" (response code {rc_})" if rc_ else ""))
+                    elif cmd == 9:
+                        parts.append("; ".join(f"{k.replace('_', ' ')}: {v}" for k, v in hart_cmd9(d).items()))
+                rows.append(" | ".join(parts))
+            if rows:
+                self._record(f"WirelessHART sub-devices through Command 77 (port {port})", host, "\n".join(rows), "success", port=port, protocol="WirelessHART")
+        finally:
+            c.close()
+
+
+WirelessHARTModule.run = _whart_run_more
+WirelessHARTModule.read_only_note += (" With sub_device_reads on: Command 77 carrying Commands 13, 48 and 9 to each sub-device listed by Command 84. "
+                                      "Deep read level adds Command 9 (device variables with status).")
+HARTIPModule.read_only_note += " Deep read level adds Command 9 (device variables with status)."
+
+
+# ===============================================================================
+# SECTION 16b-12: MORE RADIO PROTOCOLS THROUGH ADAPTERS AND THE NETWORK
+#   Thread: an OpenThread CLI device (ot-cli-ftd / ot-cli-mtd firmware, for
+#     example on an nRF52840 dongle) - role thread_ot_cli: version, state,
+#     network name, extended PAN ID, PAN ID, channel, leader data, router,
+#     child and neighbor tables, and an MLE Discovery scan of nearby Thread
+#     networks (joinable flag). Never networkkey, pskc, dataset, commissioner,
+#     joiner, factoryreset or any setting command.
+#   Thread border routers: module thread_br - OpenThread Border Router REST
+#     API GET /node and /diagnostics (never the dataset endpoints, which hold
+#     the network key).
+#   Matter and Thread service discovery: module matter_thread - one DNS-SD
+#     query (mDNS, legacy unicast) for _matter._tcp, _matterc._udp,
+#     _matterd._udp, _meshcop._udp and _trel._udp: commissionable devices
+#     (vendor / product, device type, commissioning mode, pairing hint),
+#     operational nodes, Thread border agents (network name, extended PAN ID,
+#     state bitmap, Thread version, vendor / model).
+#   EnOcean: role enocean_esp3 on a USB 300 / TCM 310 stick (EnOcean Serial
+#     Protocol 3): CO_RD_VERSION, CO_RD_IDBASE, then listening to radio
+#     telegrams (sender, EEP RORG, repeater level, secure or not). Never sends
+#     radio telegrams.
+#   Wireless M-Bus: role wmbus_receiver on a Wurth Elektronik / Amber Metis
+#     stick (AMB8465-M and compatible): firmware version, then received
+#     telegrams decoded per EN 13757-4 / -7 and OMS (manufacturer, meter ID,
+#     version, device type, access number, status, encryption mode).
+#   LoRa / LoRaWAN radio: role lora_rx on a Seeed LoRa-E5 / Wio-E5 (or
+#     RisingHF) module in AT test receive mode on the channel and spreading
+#     factor you set: received LoRaWAN frames decoded (message type, DevAddr,
+#     FCnt, FPort, ADR; Join Request JoinEUI / DevEUI / DevNonce). The module's
+#     previous mode is restored. Receive only.
+#   Cellular modules and routers: role cellular_at - 3GPP TS 27.007 read
+#     commands only (identity, firmware, SIM status and lock, registration,
+#     operator, signal, PDP contexts). The IMSI is masked.
+#   NFC / RFID: role nfc_pcsc on any PC/SC reader (Windows winscard, macOS
+#     PCSC framework, Linux pcsc-lite): reader, ATR, card type, UID, and the
+#     public pages of NFC Type 2 cards (Ultralight / NTAG). Never writes,
+#     never tries keys.
+#   Wi-Fi: the wifi module adds the connected network (authentication,
+#     cipher, BSSID, channel, radio type) and per-network WPA / RSN flags.
+# ===============================================================================
+
+for _code, _title, _sev, _sr, _fix in (
+        ("matter_commissioning_open", "Matter device is open for commissioning", "MEDIUM", ["1.2", "2.1"],
+         "Close the commissioning window after setup; keep the setup code off the device label where possible."),
+        ("thread_joinable", "Thread network accepts joiners", "MEDIUM", ["1.2", "2.1"], "Disable the joiner / commissioner except during commissioning."),
+        ("enocean_unsecured", "EnOcean device sends unsecured telegrams", "MEDIUM", ["3.1", "4.1"],
+         "Use EnOcean security (secure teach-in, encrypted and authenticated telegrams) for control and safety-related devices."),
+        ("wmbus_unencrypted", "Wireless M-Bus meter sends unencrypted data", "MEDIUM", ["4.1", "4.3"],
+         "Enable OMS security (mode 5 or 7 AES) with per-meter keys."),
+        ("cellular_sim_pin_off", "Cellular SIM has no PIN lock", "LOW", ["1.5", "1.7"], "Enable the SIM PIN and store it in the device configuration."),
+        ("rfid_weak_card", "NFC / RFID card type without modern cryptography", "MEDIUM", ["1.5", "1.9"],
+         "Use cards with AES mutual authentication (for example DESFire EV2/EV3) for access control."),
+        ("wifi_weak_wpa", "Wi-Fi network uses WPA (TKIP)", "MEDIUM", ["4.1", "4.3"], "Use WPA2-AES (CCMP) or WPA3 only.")):
+    FINDING_CATALOG[_code] = _spec(_title, _sev, "access", ["S1-DELIVER"], sr=_sr, fix=_fix)
+for _rq in REQ_MAP:
+    for _new, _like in (("matter_commissioning_open", "ble_gatt_readable"), ("thread_joinable", "ble_gatt_readable"),
+                        ("enocean_unsecured", "zwave_node_unsecured"), ("wmbus_unencrypted", "zwave_node_unsecured"),
+                        ("cellular_sim_pin_off", "os_password_policy_weak"), ("rfid_weak_card", "tls_weak_key"), ("wifi_weak_wpa", "wifi_open_or_wep")):
+        if _like in _rq[4] and _new not in _rq[4]:
+            _rq[4].append(_new)
+for _k, _v in (("thread_discover", True), ("enocean_baud", "57600"), ("wmbus_mode", ""), ("lora_freq", "868.1"), ("lora_sf", "SF7"), ("lora_bw", "125"),
+               ("at_baud", "115200"), ("lora_baud", "9600"), ("nfc_reader", ""), ("nfc_read_pages", True)):
+    DEVICE_LINK_SETTINGS.setdefault(_k, _v)
+DEVICE_SETTING_HELP.update({
+    "thread_discover": "Also run an MLE Discovery scan of nearby Thread networks (one discovery request per channel)",
+    "enocean_baud": "ESP3 serial speed (USB 300: 57600)",
+    "wmbus_mode": "Optional temporary receive mode for the Metis stick in command mode (S2, T2_other, C2_other, C2_T2_other); empty keeps the stick's mode",
+    "lora_freq": "LoRa receive frequency in MHz (one LoRaWAN uplink channel, e.g. 868.1, 903.9)",
+    "lora_sf": "Spreading factor to receive (SF7 ... SF12)",
+    "lora_bw": "Bandwidth in kHz (125, 250, 500)",
+    "at_baud": "AT command port speed",
+    "lora_baud": "LoRa-E5 AT port speed (default 9600)",
+    "nfc_reader": "PC/SC reader name (empty: the first reader with a card)",
+    "nfc_read_pages": "Read the public memory pages of NFC Type 2 cards (Ultralight / NTAG)"})
+
+
+# ── Thread: OpenThread CLI ────────────────────────────────────────────────────
+
+OT_CLI_READS = ["version", "state", "networkname", "extpanid", "panid", "channel", "rloc16", "extaddr", "leaderdata", "router table", "child table",
+                "neighbor table", "ipaddr", "netdata show", "joiner id", "commissioner state", "mode", "partitionid"]
+OT_CLI_REFUSED = re.compile(r"(?i)^(networkkey|masterkey|pskc|dataset|factoryreset|reset|commissioner\s+(start|stop|joiner)|joiner\s+(start|stop)|"
+                            r"ifconfig|thread\b|prefix\b|route\b|panid\s+\S|channel\s+\S|networkname\s+\S|extpanid\s+\S|mode\s+\S|key\b|coap|udp\b|"
+                            r"tcp\b|ping\b|bbr\b|srp\b|dns\b)")
+
+
+def ot_cli(sp, cmd, wait=3.0):
+    if cmd not in OT_CLI_READS and cmd != "discover" and not cmd.startswith("scan"):
+        raise ValueError(f"'{cmd}' is not an OpenThread read command")
+    if OT_CLI_REFUSED.match(cmd) and not cmd.startswith("commissioner state"):
+        raise ValueError(f"'{cmd}' is refused")
+    sp.write((cmd + "\r\n").encode())
+    out, end = "", time.time() + wait
+    while time.time() < end:
+        out += safe_decode(sp.read(timeout=0.3, idle=0.1))
+        if re.search(r"(?m)^(Done|Error \d+.*)\s*$", out):
+            break
+    lines = [l.strip() for l in out.replace("\r", "").split("\n")]
+    return [l for l in lines if l and l != cmd and not l.startswith(">") and l != "Done"]
+
+
+def _thread_ot_cli_role(self, link, st):
+    sp = self._serial(dict(st, baud=st.get("baud") or 115200), link["device"])
+    res = OrderedDict()
+    try:
+        sp.write(b"\r\n")
+        sp.read(timeout=0.5, idle=0.1)
+        for c in OT_CLI_READS:
+            self._pace()
+            r = ot_cli(sp, c)
+            if r and not r[0].startswith("Error"):
+                res[c] = "\n    ".join(r)
+        nets = []
+        if st.get("thread_discover", True):
+            r = ot_cli(sp, "discover", wait=float(st.get("seconds") or 10) + 5)
+            nets = [l for l in r if l.startswith("|") and not re.match(r"\|\s*J\s*\|", l) and "+--" not in l]
+            if nets:
+                res["discovered networks (J | network name | extended PAN | PAN | MAC | channel | dBm | LQI)"] = "\n    ".join(nets)
+    finally:
+        sp.close()
+    if not res:
+        self._record(f"Thread OpenThread CLI ({link['device']})", f"thread:{link['device']}", "No OpenThread CLI reply (check the port and that the "
+                     "firmware is ot-cli, not an RCP / NCP image).", "info")
+        return
+    host = f"thread:{res.get('extpanid', link['device']).split()[0]}"
+    r = self._record(f"Thread network through OpenThread CLI ({link['device']})", host, "\n".join(f"{k}: {v}" for k, v in res.items()), "success",
+                     protocol="Thread")
+    if res.get("networkname"):
+        self._identity(host, "OpenThread CLI", network_name=res["networkname"], extended_pan_id=res.get("extpanid", ""), version=res.get("version", ""))
+    joinable = [n for n in nets if re.match(r"\|\s*1\s*\|", n)]
+    if joinable:
+        self._finding("thread_joinable", host, f"MLE Discovery shows {len(joinable)} network(s) with the joiner flag set: " + "; ".join(joinable[:5]),
+                      r.check, 0, r)
+
+
+# ── Thread border router REST and Matter / Thread DNS-SD ──────────────────────
+
+class ThreadBorderRouterModule(BaseModule):
+    name = "thread_br"
+    category = ModuleCategory.WIRELESS_IOT
+    description = "OpenThread Border Router REST API: GET /node and /diagnostics (network name, role, leader, routers, extended PAN ID)"
+    default_ports = [8081]
+    protocol_label = "Thread Border Router"
+    read_only_note = "HTTP GET /node and /diagnostics only. Never the dataset endpoints (they hold the Thread network key) and never PUT / POST / DELETE."
+
+    def run(self, host, ports=None):
+        for port in ports or self.default_ports:
+            self._pace()
+            st, _h, body = self._http(host, port, "/node", False, {"Accept": "application/json"})
+            if st != 200:
+                self._record(f"Thread border router (port {port})", host, f"No OTBR REST reply ({st or body[:80]})", "skipped", port=port)
+                continue
+            try:
+                node = json.loads(body)
+            except ValueError:
+                self._record(f"Thread border router (port {port})", host, "Reply is not JSON", "info", port=port)
+                continue
+            self._service(host, port, self.protocol_label)
+            lines = [f"{k}: {v}" for k, v in (node.items() if isinstance(node, dict) else [])]
+            st2, _h2, body2 = self._http(host, port, "/diagnostics", False, {"Accept": "application/json"})
+            if st2 == 200:
+                try:
+                    diags = json.loads(body2)
+                    lines.append(f"diagnostics: {len(diags) if isinstance(diags, list) else 1} node record(s)")
+                    for dnode in (diags if isinstance(diags, list) else [diags])[:30]:
+                        if isinstance(dnode, dict):
+                            lines.append("  " + ", ".join(f"{k} {v}" for k, v in dnode.items() if k in ("ExtAddress", "Rloc16", "Mode", "Version",
+                                                                                                         "VendorName", "VendorModel", "VendorSwVersion")))
+                except ValueError:
+                    pass
+            r = self._record(f"Thread border router node (port {port})", host, "\n".join(lines), "success", port=port, protocol=self.protocol_label)
+            if isinstance(node, dict):
+                self._identity(host, "OTBR REST /node", thread_network_name=node.get("NetworkName", ""), thread_state=node.get("State", ""))
+                self._finding("identity_unauthenticated", host, "The border router REST API answered GET /node without authentication.", r.check, port, r)
+
+
+def _dns_name(b, p, depth=0):
+    labels = []
+    while p < len(b) and depth < 20:
+        n = b[p]
+        if n == 0:
+            return ".".join(labels), p + 1
+        if n & 0xC0 == 0xC0:
+            ptr = struct.unpack(">H", b[p:p + 2])[0] & 0x3FFF
+            rest, _ = _dns_name(b, ptr, depth + 1)
+            return ".".join(labels + ([rest] if rest else [])), p + 2
+        labels.append(safe_decode(b[p + 1:p + 1 + n]))
+        p += 1 + n
+    return ".".join(labels), p + 1
+
+
+def mdns_query(names, seconds=3.0, iface_ip=""):
+    """One mDNS PTR query (QU bit set, legacy unicast from an ephemeral port: no port 5353 needed). Returns parsed records."""
+    q = struct.pack(">HHHHHH", 0, 0, len(names), 0, 0, 0)
+    for n in names:
+        q += b"".join(bytes([len(x)]) + x.encode() for x in n.split(".")) + b"\x00" + struct.pack(">HH", 12, 0x8001)
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    recs = []
+    try:
+        if iface_ip:
+            s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(iface_ip))
+        s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 1)
+        s.sendto(q, ("224.0.0.251", 5353))
+        s.settimeout(0.5)
+        end = time.time() + seconds
+        while time.time() < end:
+            try:
+                b, addr = s.recvfrom(9000)
+            except socket.timeout:
+                continue
+            try:
+                _id, _fl, qd, an, ns, ar = struct.unpack(">HHHHHH", b[:12])
+                p = 12
+                for _i in range(qd):
+                    _n, p = _dns_name(b, p)
+                    p += 4
+                for _i in range(an + ns + ar):
+                    name, p = _dns_name(b, p)
+                    t, _c, _ttl, rl = struct.unpack(">HHIH", b[p:p + 10])
+                    p += 10
+                    rd = b[p:p + rl]
+                    if t == 12:
+                        val = _dns_name(b, p)[0]
+                    elif t == 33:
+                        val = (struct.unpack(">H", rd[4:6])[0], _dns_name(b, p + 6)[0])
+                    elif t == 16:
+                        val, q2 = {}, 0
+                        while q2 < len(rd):
+                            ln = rd[q2]
+                            kv = rd[q2 + 1:q2 + 1 + ln]
+                            q2 += 1 + ln
+                            k, _, v = kv.partition(b"=")
+                            val[safe_decode(k)] = v
+                    elif t == 1 and rl == 4:
+                        val = socket.inet_ntoa(rd)
+                    elif t == 28 and rl == 16:
+                        val = _ip6(rd)
+                    else:
+                        val = rd.hex()
+                    p += rl
+                    recs.append((addr[0], name, t, val))
+            except (struct.error, IndexError):
+                continue
+    finally:
+        s.close()
+    return recs
+
+
+MESHCOP_SB = [(0x07, "connection mode"), (0x18, "Thread interface status"), (0x60, "availability"), (0x80, "BBR active"), (0x100, "BBR primary")]
+
+
+def _txt_text(k, v):
+    try:
+        if k in ("xp", "xa"):
+            return v.hex()
+        if k == "sb" and len(v) == 4:
+            x = struct.unpack(">I", v)[0]
+            return f"0x{x:08X} (connection mode {x & 7}, interface status {(x >> 3) & 3}{', BBR active' if x & 0x80 else ''})"
+        if k in ("at", "pt") and len(v) in (4, 8):
+            return str(int.from_bytes(v, "big"))
+    except ValueError:
+        pass
+    return safe_decode(v)
+
+
+class MatterThreadDiscoveryModule(BaseModule):
+    name = "matter_thread"
+    category = ModuleCategory.WIRELESS_IOT
+    description = ("Matter and Thread DNS-SD discovery: commissionable Matter devices (vendor / product, device type, commissioning mode), operational "
+                   "nodes, Thread border agents (network name, extended PAN ID, state bitmap, vendor / model)")
+    default_ports = []
+    local_only = True
+    protocol_label = "Matter / Thread DNS-SD"
+    read_only_note = "One multicast DNS PTR query on the local link (no service registration, no commissioning)."
+    SERVICES = ["_matter._tcp.local", "_matterc._udp.local", "_matterd._udp.local", "_meshcop._udp.local", "_trel._udp.local"]
+
+    def _host(self, host):
+        return host                  # discovered devices are recorded under their own addresses
+
+    def run(self, host, ports=None):
+        recs = mdns_query(self.SERVICES, max(2.0, float(self._timeout())), SCAN_SOURCE.get("ip", ""))
+        inst = {}
+        for src, name, t, val in recs:
+            if t == 12 and any(name.endswith(sv) for sv in self.SERVICES):
+                inst.setdefault(val, {"src": src, "service": name, "txt": {}, "srv": None, "addrs": []})
+            elif t == 16:
+                inst.setdefault(name, {"src": src, "service": "", "txt": {}, "srv": None, "addrs": []})["txt"].update(val)
+            elif t == 33:
+                inst.setdefault(name, {"src": src, "service": "", "txt": {}, "srv": None, "addrs": []})["srv"] = val
+        hosts_a = {name: val for _s, name, t, val in recs if t in (1, 28)}
+        if not inst:
+            self._record("Matter / Thread DNS-SD", "local", "No Matter or Thread services answered on this link.", "info", protocol=self.protocol_label)
+            return
+        for name, d in inst.items():
+            ip = hosts_a.get(d["srv"][1]) if d["srv"] else None
+            key = ip or d["src"]
+            txt = {k: _txt_text(k, v) for k, v in d["txt"].items()}
+            svc = d["service"] or next((sv for sv in self.SERVICES if name.endswith(sv)), "")
+            kind = {"_matterc._udp.local": "Matter commissionable device", "_matterd._udp.local": "Matter commissioner",
+                    "_matter._tcp.local": "Matter operational node", "_meshcop._udp.local": "Thread border agent",
+                    "_trel._udp.local": "Thread radio encapsulation link"}.get(svc, svc)
+            lines = [f"{kind}: {name}", f"from {d['src']}" + (f", port {d['srv'][0]}" if d["srv"] else "")]
+            if "VP" in txt:
+                vp = txt["VP"].split("+")
+                lines.append(f"vendor ID {vp[0]}" + (f", product ID {vp[1]}" if len(vp) > 1 else ""))
+            names = {"D": "discriminator", "CM": "commissioning mode", "DT": "device type", "DN": "device name", "PH": "pairing hint", "PI": "pairing instruction",
+                     "SII": "sleepy idle interval (ms)", "SAI": "sleepy active interval (ms)", "T": "TCP supported", "ICD": "intermittently connected",
+                     "nn": "network name", "xp": "extended PAN ID", "tv": "Thread version", "sb": "state bitmap", "vn": "vendor", "mn": "model",
+                     "xa": "extended address", "at": "active timestamp", "pt": "partition ID", "dn": "domain name", "id": "border agent ID", "rv": "TXT version"}
+            lines += [f"{names.get(k, k)}: {v}" for k, v in txt.items() if k != "VP"]
+            self.ctx.note_service(key, d["srv"][0] if d["srv"] else 5353, kind, "scan", "udp", self.name)
+            r = self._record(f"{kind} ({name.split('.')[0]})", key, "\n".join(lines), "success", protocol=self.protocol_label)
+            ident = {k: v for k, v in (("matter_vendor_product", txt.get("VP")), ("device_name", txt.get("DN") or txt.get("mn")),
+                                       ("vendor", txt.get("vn")), ("thread_network_name", txt.get("nn"))) if v}
+            if ident:
+                self._identity(key, "DNS-SD (Matter / Thread)", **ident)
+            if svc == "_matterc._udp.local" and txt.get("CM") in ("1", "2"):
+                self._finding("matter_commissioning_open", key, f"{name} advertises commissioning mode {txt['CM']} (open commissioning window).", r.check, 0, r)
+
+
+# ── EnOcean ESP3 ──────────────────────────────────────────────────────────────
+
+def _crc8_esp3(data):
+    c = 0
+    for b in data:
+        c ^= b
+        for _ in range(8):
+            c = ((c << 1) ^ 0x07) & 0xFF if c & 0x80 else (c << 1) & 0xFF
+    return c
+
+
+def esp3_packet(ptype, data, opt=b""):
+    hdr = struct.pack(">HBB", len(data), len(opt), ptype)
+    return b"\x55" + hdr + bytes([_crc8_esp3(hdr)]) + data + opt + bytes([_crc8_esp3(data + opt)])
+
+
+def esp3_frames(buf):
+    out = []
+    while True:
+        i = buf.find(b"\x55")
+        if i < 0 or len(buf) < i + 6:
+            return out, buf[i:] if i >= 0 else b""
+        hdr = buf[i + 1:i + 5]
+        if _crc8_esp3(hdr) != buf[i + 5]:
+            buf = buf[i + 1:]
+            continue
+        dl, ol, pt = struct.unpack(">HBB", hdr)
+        total = 6 + dl + ol + 1
+        if len(buf) < i + total:
+            return out, buf[i:]
+        body = buf[i + 6:i + 6 + dl + ol]
+        if _crc8_esp3(body) == buf[i + total - 1]:
+            out.append((pt, body[:dl], body[dl:]))
+        buf = buf[i + total:]
+
+
+ENOCEAN_RORG = {0xF6: "RPS (repeated switch)", 0xD5: "1BS (1-byte sensor)", 0xA5: "4BS (4-byte sensor)", 0xD2: "VLD (variable length)",
+                0xD4: "UTE (universal teach-in)", 0xD1: "MSC (manufacturer specific)", 0xA6: "ADT (addressing destination)", 0xC5: "SYS_EX",
+                0xC6: "SM_LRN_REQ", 0xC7: "SM_LRN_ANS", 0xA7: "SM_REC", 0x30: "SEC (secure)", 0x31: "SEC_ENCAPS (secure encapsulated)",
+                0x32: "SECD (secure, decrypted)", 0x33: "SEC_CDM (secure chained)", 0x35: "SEC_TI (secure teach-in)", 0x40: "CDM (chained)"}
+
+
+def _enocean_role(self, link, st):
+    sp = self._serial(dict(st, baud=st.get("enocean_baud") or 57600), link["device"])
+    info, devs, buf = OrderedDict(), {}, b""
+    try:
+        for code, label in ((3, "version"), (8, "base ID")):
+            sp.write(esp3_packet(5, bytes([code])))
+            end = time.time() + 2
+            while time.time() < end:
+                buf += sp.read(timeout=0.3, idle=0.05)
+                frames, buf = esp3_frames(buf)
+                rsp = next((f for f in frames if f[0] == 2), None)
+                for f in frames:
+                    if f[0] == 1:
+                        _enocean_telegram(f, devs)
+                if rsp:
+                    d = rsp[1]
+                    if d[:1] == b"\x00" and code == 3 and len(d) >= 33:
+                        info["app version"] = ".".join(str(x) for x in d[1:5])
+                        info["API version"] = ".".join(str(x) for x in d[5:9])
+                        info["chip ID"] = d[9:13].hex().upper()
+                        info["chip version"] = d[13:17].hex().upper()
+                        info["application"] = safe_decode(d[17:33].rstrip(b"\x00"))
+                    elif d[:1] == b"\x00" and code == 8 and len(d) >= 5:
+                        info["base ID"] = d[1:5].hex().upper()
+                    break
+        end = time.time() + float(st.get("seconds") or 30)
+        while time.time() < end:
+            buf += sp.read(timeout=0.5, idle=0.05)
+            frames, buf = esp3_frames(buf)
+            for f in frames:
+                if f[0] == 1:
+                    _enocean_telegram(f, devs)
+    finally:
+        sp.close()
+    self._record(f"EnOcean stick ({link['device']})", f"enocean:{link['device']}", "\n".join(f"{k}: {v}" for k, v in info.items()) +
+                 f"\n{len(devs)} transmitter(s) heard in {st.get('seconds') or 30} s", "success" if info or devs else "info", protocol="EnOcean")
+    for sid, d in devs.items():
+        key = f"enocean:{sid}"
+        a = self.ctx.asset(key)
+        a["kind"] = a.get("kind") or "iot"
+        a["sources"].add("enocean")
+        r = self._record(f"EnOcean transmitter {sid}", key, "\n".join(f"{k}: {v}" for k, v in d.items()), "success", protocol="EnOcean")
+        if not d["secure"]:
+            self._finding("enocean_unsecured", key, f"{sid} sent {d['telegrams']} telegram(s) of type {d['types']} without EnOcean security.", r.check, 0, r)
+
+
+def _enocean_telegram(f, devs):
+    _pt, d, opt = f
+    if len(d) < 6:
+        return
+    rorg, sid, status = d[0], d[-5:-1].hex().upper(), d[-1]
+    e = devs.setdefault(sid, {"telegrams": 0, "types": "", "secure": False, "repeater level": 0, "last dBm": None})
+    e["telegrams"] += 1
+    t = ENOCEAN_RORG.get(rorg, f"RORG 0x{rorg:02X}")
+    if t not in e["types"]:
+        e["types"] = (e["types"] + ", " + t).strip(", ")
+    e["secure"] = e["secure"] or rorg in (0x30, 0x31, 0x32, 0x33, 0x35)
+    e["repeater level"] = status & 0x0F
+    if len(opt) >= 6:
+        e["last dBm"] = -opt[5]
+        e["destination"] = opt[1:5].hex().upper()
+    if rorg in (0xA5, 0xD5, 0xF6, 0xD2):
+        e["last data"] = d[1:-5].hex()
+
+
+# ── Wireless M-Bus (EN 13757-4 / OMS) ─────────────────────────────────────────
+
+WMBUS_TYPES = {0x00: "other", 0x01: "oil", 0x02: "electricity", 0x03: "gas", 0x04: "heat (outlet)", 0x05: "steam", 0x06: "warm water", 0x07: "water",
+               0x08: "heat cost allocator", 0x09: "compressed air", 0x0A: "cooling (outlet)", 0x0B: "cooling (inlet)", 0x0C: "heat (inlet)",
+               0x0D: "heat / cooling", 0x0E: "bus / system component", 0x0F: "unknown", 0x15: "hot water", 0x16: "cold water", 0x17: "dual water",
+               0x18: "pressure", 0x19: "A/D converter", 0x1A: "smoke detector", 0x1B: "room sensor", 0x1C: "gas detector", 0x20: "breaker",
+               0x21: "valve", 0x25: "customer display", 0x28: "waste water", 0x29: "garbage", 0x31: "communication controller",
+               0x32: "unidirectional repeater", 0x33: "bidirectional repeater", 0x36: "radio converter (system)", 0x37: "radio converter (meter)"}
+WMBUS_ENC = {0: "none", 5: "AES-128-CBC (mode 5)", 7: "AES-128-CBC with ephemeral key (mode 7)", 8: "AES-128-CTR (mode 8)", 9: "AES-128-GCM (mode 9)",
+             10: "AES-128-CCM (mode 10)", 13: "TLS (mode 13)"}
+WMBUS_MODES = {"S2": 0x03, "T2_other": 0x08, "C2_T2_other": 0x09, "C2_other": 0x0E}
+
+
+def wmbus_manufacturer(m):
+    return "".join(chr(((m >> s) & 0x1F) + 64) for s in (10, 5, 0))
+
+
+def wmbus_parse(t):
+    """A telegram that starts with its L field, link-layer CRCs removed (as the Metis stick outputs it)."""
+    if len(t) < 11:
+        return None
+    m = struct.unpack("<H", t[2:4])[0]
+    d = OrderedDict([("manufacturer", wmbus_manufacturer(m)), ("meter ID", t[4:8][::-1].hex().upper()), ("version", t[8]),
+                     ("device type", WMBUS_TYPES.get(t[9], f"0x{t[9]:02X}")), ("C field", f"0x{t[1]:02X}")])
+    p = 10
+    ci = t[p]
+    if ci in (0x8C, 0x8D):                                         # extended link layer
+        p += 3 if ci == 0x8C else 9
+        ci = t[p] if p < len(t) else 0
+    d["CI field"] = f"0x{ci:02X}"
+    cw = None
+    if ci == 0x7A and len(t) >= p + 5:
+        d["access number"], d["status"] = t[p + 1], f"0x{t[p + 2]:02X}"
+        cw = struct.unpack("<H", t[p + 3:p + 5])[0]
+    elif ci == 0x72 and len(t) >= p + 13:
+        d["application meter ID"] = t[p + 1:p + 5][::-1].hex().upper()
+        d["application manufacturer"] = wmbus_manufacturer(struct.unpack("<H", t[p + 5:p + 7])[0])
+        d["access number"], d["status"] = t[p + 9], f"0x{t[p + 10]:02X}"
+        cw = struct.unpack("<H", t[p + 11:p + 13])[0]
+    elif ci in (0x78, 0x79):
+        cw = 0
+    if cw is not None:
+        mode = (cw >> 8) & 0x1F
+        d["security mode"] = WMBUS_ENC.get(mode, f"mode {mode}")
+        d["_mode"] = mode
+    return d
+
+
+def _wmbus_role(self, link, st):
+    sp = self._serial(dict(st, baud=st.get("baud") or 9600), link["device"])
+    info, meters, buf = OrderedDict(), {}, b""
+    try:
+        sp.write(b"\xFF\x0C\x00\xF3")                                              # CMD_FWV_REQ
+        r = sp.read(timeout=1.0, idle=0.1)
+        cmd_mode = len(r) >= 7 and r[0] == 0xFF and r[1] == 0x8C
+        if cmd_mode:
+            info["firmware"] = ".".join(str(x) for x in r[3:6])
+            mode = WMBUS_MODES.get(str(st.get("wmbus_mode") or ""))
+            if mode:
+                f = bytes([0xFF, 0x04, 0x01, mode])
+                cs = 0
+                for x in f:
+                    cs ^= x
+                sp.write(f + bytes([cs]))                                       # CMD_SET_MODE_REQ (volatile, the stick only)
+                sp.read(timeout=0.5, idle=0.1)
+                info["receive mode (temporary)"] = st["wmbus_mode"]
+        info["output"] = "command mode (CMD_DATA_IND)" if cmd_mode else "transparent mode (L field first)"
+        buf = r[7:] if cmd_mode else r
+        end = time.time() + float(st.get("seconds") or 60)
+        while time.time() < end:
+            buf += sp.read(timeout=0.5, idle=0.05)
+            while buf:
+                if cmd_mode:
+                    if buf[0] != 0xFF:
+                        buf = buf[1:]
+                        continue
+                    if len(buf) < 3 or len(buf) < 3 + buf[2] + 1:
+                        break
+                    ln = buf[2]
+                    if buf[1] == 0x03:
+                        tele = bytes([ln]) + buf[3:3 + ln]
+                        _wmbus_add(meters, tele)
+                    buf = buf[3 + ln + 1:]
+                else:
+                    ln = buf[0]
+                    if ln < 10:
+                        buf = buf[1:]
+                        continue
+                    if len(buf) < ln + 1:
+                        break
+                    _wmbus_add(meters, buf[:ln + 1])
+                    buf = buf[ln + 1:]
+    finally:
+        sp.close()
+    self._record(f"Wireless M-Bus receiver ({link['device']})", f"wmbus:{link['device']}", "\n".join(f"{k}: {v}" for k, v in info.items()) +
+                 f"\n{len(meters)} meter(s) heard", "success" if meters or info else "info", protocol="Wireless M-Bus")
+    _wmbus_record(self, meters)
+
+
+def _wmbus_add(meters, tele):
+    d = wmbus_parse(tele)
+    if d:
+        key = f"wmbus:{d['manufacturer']}:{d['meter ID']}"
+        e = meters.setdefault(key, OrderedDict(telegrams=0))
+        e["telegrams"] += 1
+        e.update(d)
+
+
+def _wmbus_record(self, meters):
+    for key, d in meters.items():
+        a = self.ctx.asset(key)
+        a["kind"] = a.get("kind") or "meter"
+        a["sources"].add("wireless m-bus")
+        r = self._record(f"Wireless M-Bus meter {key[6:]}", key, "\n".join(f"{k}: {v}" for k, v in d.items() if not k.startswith("_")), "success",
+                         protocol="Wireless M-Bus")
+        self._identity(key, "Wireless M-Bus header", manufacturer=d["manufacturer"], device_type=d["device type"], version=d["version"])
+        if d.get("_mode") == 0:
+            self._finding("wmbus_unencrypted", key, f"Meter {key[6:]} sends application data with security mode 0 (no encryption).", r.check, 0, r)
+
+
+# ── LoRaWAN frames (LoRaWAN 1.0.x / 1.1 MAC layer) ────────────────────────────
+
+LORAWAN_MTYPES = {0: "Join Request", 1: "Join Accept", 2: "Unconfirmed Data Up", 3: "Unconfirmed Data Down", 4: "Confirmed Data Up",
+                  5: "Confirmed Data Down", 6: "Rejoin Request", 7: "Proprietary"}
+
+
+def lorawan_parse(p):
+    if not p:
+        return None
+    mt = p[0] >> 5
+    d = OrderedDict(type=LORAWAN_MTYPES[mt], major=p[0] & 3)
+    if mt == 0 and len(p) >= 23:
+        d["JoinEUI"] = p[1:9][::-1].hex().upper()
+        d["DevEUI"] = p[9:17][::-1].hex().upper()
+        d["DevNonce"] = struct.unpack("<H", p[17:19])[0]
+    elif mt in (2, 3, 4, 5) and len(p) >= 12:
+        d["DevAddr"] = p[1:5][::-1].hex().upper()
+        fc = p[5]
+        d["ADR"] = bool(fc & 0x80)
+        d["ACK"] = bool(fc & 0x20)
+        d["FCnt"] = struct.unpack("<H", p[6:8])[0]
+        fol = fc & 0x0F
+        if len(p) > 8 + fol + 4:
+            d["FPort"] = p[8 + fol]
+        d["payload bytes"] = max(0, len(p) - (9 + fol) - 4)
+    return d
+
+
+def _lorawan_devices_record(self, frames, how, src_key):
+    devs = {}
+    for f in frames:
+        k = f.get("DevEUI") and f"lorawan:{f['DevEUI']}" or f.get("DevAddr") and f"lorawan:addr:{f['DevAddr']}"
+        if not k:
+            continue
+        e = devs.setdefault(k, {"frames": 0, "types": set(), "fcnts": [], "nonces": []})
+        e["frames"] += 1
+        e["types"].add(f["type"])
+        if "FCnt" in f:
+            e["fcnts"].append(f["FCnt"])
+        if "DevNonce" in f:
+            e["nonces"].append(f["DevNonce"])
+        e["last"] = f
+    self._record(f"LoRaWAN frames ({how})", src_key, f"{len(frames)} frame(s), {len(devs)} device(s)", "success" if frames else "info", protocol="LoRaWAN")
+    for k, e in devs.items():
+        a = self.ctx.asset(k)
+        a["kind"] = a.get("kind") or "iot"
+        a["sources"].add("lorawan radio")
+        lines = [f"frames: {e['frames']}", f"types: {', '.join(sorted(e['types']))}"] + [f"{x}: {y}" for x, y in e["last"].items() if x != "type"]
+        if e["fcnts"]:
+            lines.append(f"FCnt values: {', '.join(map(str, e['fcnts'][-10:]))}")
+        r = self._record(f"LoRaWAN device {k.split(':')[-1]}", k, "\n".join(lines), "success", protocol="LoRaWAN")
+        resets = any(b < a_ for a_, b in zip(e["fcnts"], e["fcnts"][1:]) if a_ - b > 100)
+        if resets or len(e["nonces"]) != len(set(e["nonces"])):
+            self._finding("lorawan_replay_exposed", k, "Frame counter reset or repeated DevNonce seen on air: replayed frames may be accepted.", r.check, 0, r)
+
+
+def _lora_rx_role(self, link, st):
+    sp = self._serial(dict(st, baud=st.get("lora_baud") or 9600), link["device"])
+    frames, prev_mode = [], ""
+
+    def at(cmd, wait=1.5):
+        sp.write((cmd + "\r\n").encode())
+        return safe_decode(sp.read(timeout=wait, idle=0.2))
+    try:
+        r = at("AT+MODE")
+        m = re.search(r"\+MODE:\s*(\w+)", r)
+        prev_mode = m.group(1) if m else ""
+        ver = at("AT+VER")
+        if "+MODE" not in r and "+VER" not in ver:
+            self._record(f"LoRa receiver ({link['device']})", f"lora:{link['device']}", "No LoRa-E5 style AT reply (check the port and at_baud).", "info")
+            return
+        at("AT+MODE=TEST")
+        sf = re.sub(r"\D", "", str(st.get("lora_sf") or "SF7")) or "7"
+        cfg = f"AT+TEST=RFCFG,{st.get('lora_freq') or '868.1'},SF{sf},{st.get('lora_bw') or '125'},8,8,14,ON,OFF,ON"
+        rr = at(cfg)
+        sp.write(b"AT+TEST=RXLRPKT\r\n")
+        end, buf = time.time() + float(st.get("seconds") or 60), ""
+        while time.time() < end:
+            buf += safe_decode(sp.read(timeout=0.5, idle=0.1))
+            for hexdata in re.findall(r'\+TEST:\s*RX\s*"([0-9A-Fa-f]+)"', buf):
+                f = lorawan_parse(bytes.fromhex(hexdata))
+                if f:
+                    frames.append(f)
+            buf = buf[buf.rfind("\n") + 1:] if "\n" in buf else buf
+    finally:
+        try:
+            if prev_mode:
+                sp.write(f"AT+MODE={prev_mode}\r\n".encode())
+                sp.read(timeout=1.0, idle=0.2)
+        finally:
+            sp.close()
+    _lorawan_devices_record(self, frames, f"LoRa-E5 receive {cfg.split('=', 1)[1]}; firmware {ver.strip()[:40]}; restored mode {prev_mode or '-'}"
+                            + ("" if "+TEST: RFCFG" in rr else " (RF configuration not confirmed)"), f"lora:{link['device']}")
+
+
+# ── Cellular modules (3GPP TS 27.007 read commands) ───────────────────────────
+
+CELL_AT_READS = ["ATI", "AT+CGMI", "AT+CGMM", "AT+CGMR", "AT+CGSN", "AT+CCID", "AT+ICCID", "AT+CIMI", "AT+CPIN?", 'AT+CLCK="SC",2', "AT+CSQ", "AT+CESQ",
+                 "AT+CREG?", "AT+CEREG?", "AT+CGREG?", "AT+COPS?", "AT+CGDCONT?", "AT+CGPADDR", "AT+CGATT?", "AT+CFUN?", "AT+CCLK?"]
+
+
+def _cellular_role(self, link, st):
+    sp = self._serial(dict(st, baud=st.get("at_baud") or 115200), link["device"])
+    out = OrderedDict()
+    try:
+        sp.write(b"AT\r")
+        if "OK" not in safe_decode(sp.read(timeout=1.0, idle=0.2)):
+            self._record(f"Cellular module ({link['device']})", f"cellular:{link['device']}", "No AT reply (check the port and at_baud).", "info")
+            return
+        for c in CELL_AT_READS:
+            sp.write((c + "\r").encode())
+            r = safe_decode(sp.read(timeout=2.0, idle=0.3)).replace("\r", "")
+            lines = [l.strip() for l in r.split("\n") if l.strip() and l.strip() not in ("OK", c)]
+            if lines and not any(l.startswith(("ERROR", "+CME ERROR")) for l in lines):
+                v = " | ".join(lines)
+                if c == "AT+CIMI":
+                    v = re.sub(r"\b(\d{5})(\d+)(\d{2})\b", lambda m: m.group(1) + "*" * len(m.group(2)) + m.group(3), v)
+                out[c] = v
+    finally:
+        sp.close()
+    imei = re.search(r"\b(\d{15})\b", out.get("AT+CGSN", ""))
+    key = f"cellular:{imei.group(1) if imei else link['device']}"
+    a = self.ctx.asset(key)
+    a["kind"] = a.get("kind") or "gateway"
+    a["sources"].add("cellular module")
+    r = self._record(f"Cellular module ({link['device']})", key, "\n".join(f"{k}: {v}" for k, v in out.items()) or "No readable replies", "success" if out else "info",
+                     protocol="3GPP AT")
+    if out:
+        self._identity(key, "3GPP AT identification", manufacturer=out.get("AT+CGMI", ""), model=out.get("AT+CGMM", ""), firmware=out.get("AT+CGMR", ""))
+    m = re.search(r"\+CLCK:\s*(\d)", out.get('AT+CLCK="SC",2', ""))
+    if m and m.group(1) == "0":
+        self._finding("cellular_sim_pin_off", key, "AT+CLCK=\"SC\",2 reports the SIM PIN lock disabled.", r.check, 0, r)
+
+
+# ── NFC / RFID through PC/SC ──────────────────────────────────────────────────
+
+PCSC_CARD_NAMES = {0x0001: "MIFARE Classic 1K", 0x0002: "MIFARE Classic 4K", 0x0003: "MIFARE Ultralight", 0x0026: "MIFARE Mini",
+                   0x003A: "MIFARE Ultralight C", 0x0036: "MIFARE Plus SL1 2K", 0x0037: "MIFARE Plus SL1 4K", 0x0038: "MIFARE Plus SL2 2K",
+                   0x0039: "MIFARE Plus SL2 4K", 0x0030: "Topaz / Jewel", 0x0004: "SLE55R_XXXX", 0x0006: "SR176", 0x0007: "SRI X4K",
+                   0x000B: "PicoPass 2K", 0x0011: "FeliCa 212K", 0x0012: "FeliCa 424K"}
+WEAK_CARDS = ("MIFARE Classic", "MIFARE Ultralight", "MIFARE Mini", "Topaz", "PicoPass")
+
+
+class _PCSC:
+    def __init__(self):
+        import ctypes
+        import ctypes.util
+        self.ct = ctypes
+        if sys.platform == "win32":
+            self.lib, self.D, self.H, sfx = ctypes.WinDLL("winscard.dll"), ctypes.c_uint32, ctypes.c_size_t, "A"
+        elif sys.platform == "darwin":
+            self.lib, self.D, self.H, sfx = ctypes.CDLL("/System/Library/Frameworks/PCSC.framework/PCSC"), ctypes.c_uint32, ctypes.c_int32, ""
+        else:
+            name = ctypes.util.find_library("pcsclite") or "libpcsclite.so.1"
+            try:
+                self.lib = ctypes.CDLL(name)
+            except OSError:
+                raise OSError("pcsc-lite is not installed (Linux: the pcscd service and libpcsclite, part of most desktop installs)")
+            self.D, self.H, sfx = ctypes.c_ulong, ctypes.c_long, ""
+        self.list_readers = getattr(self.lib, "SCardListReaders" + sfx)
+        self.connect_fn = getattr(self.lib, "SCardConnect" + sfx)
+        self.ctx = self.H()
+        rc = self.lib.SCardEstablishContext(self.D(0), None, None, ctypes.byref(self.ctx))
+        if rc:
+            raise OSError(f"PC/SC service not available (0x{rc & 0xFFFFFFFF:08X})")
+
+    def readers(self):
+        ct = self.ct
+        n = self.D(0)
+        if self.list_readers(self.ctx, None, None, ct.byref(n)) or not n.value:
+            return []
+        buf = ct.create_string_buffer(n.value)
+        self.list_readers(self.ctx, None, buf, ct.byref(n))
+        return [x.decode(errors="replace") for x in buf.raw[:n.value].split(b"\x00") if x]
+
+    def connect(self, reader):
+        ct = self.ct
+        self.card, self.proto = self.H(), self.D(0)
+        rc = self.connect_fn(self.ctx, reader.encode(), self.D(2), self.D(3), ct.byref(self.card), ct.byref(self.proto))
+        if rc:
+            raise OSError(f"no card on {reader} (0x{rc & 0xFFFFFFFF:08X})")
+        atr, n, state, proto = ct.create_string_buffer(64), self.D(64), self.D(0), self.D(0)
+        rn = ct.create_string_buffer(256)
+        rl = self.D(256)
+        status = getattr(self.lib, "SCardStatus" + ("A" if sys.platform == "win32" else ""))
+        status(self.card, rn, ct.byref(rl), ct.byref(state), ct.byref(proto), atr, ct.byref(n))
+        return atr.raw[:n.value]
+
+    def apdu(self, cmd):
+        ct = self.ct
+        pci = ct.c_void_p.in_dll(self.lib, "g_rgSCardT1Pci" if self.proto.value == 2 else "g_rgSCardT0Pci")
+        rbuf, rl = ct.create_string_buffer(258), self.D(258)
+        rc = self.lib.SCardTransmit(self.card, ct.c_void_p(ct.addressof(pci)), cmd, self.D(len(cmd)), None, rbuf, ct.byref(rl))
+        if rc:
+            raise OSError(f"transmit failed (0x{rc & 0xFFFFFFFF:08X})")
+        return rbuf.raw[:rl.value]
+
+    def close(self):
+        try:
+            if getattr(self, "card", None):
+                self.lib.SCardDisconnect(self.card, self.D(0))
+        finally:
+            self.lib.SCardReleaseContext(self.ctx)
+
+
+def pcsc_card_name(atr):
+    i = atr.find(bytes.fromhex("A000000306"))
+    if i >= 0 and len(atr) >= i + 8:
+        return PCSC_CARD_NAMES.get(struct.unpack(">H", atr[i + 6:i + 8])[0], f"card name 0x{struct.unpack('>H', atr[i + 6:i + 8])[0]:04X}"), atr[i + 5]
+    return "ISO 7816 / ISO 14443-4 card (not a PC/SC storage card)", None
+
+
+def _nfc_role(self, link, st):
+    p = _PCSC()
+    try:
+        readers = p.readers()
+        want = str(st.get("nfc_reader") or "")
+        cand = [r for r in readers if want.lower() in r.lower()] if want else readers
+        if not cand:
+            self._record("NFC / RFID (PC/SC)", "nfc:readers", f"No PC/SC reader{' matching ' + want if want else ''} (readers: {', '.join(readers) or 'none'})", "info")
+            return
+        for reader in cand:
+            try:
+                atr = p.connect(reader)
+            except OSError as e:
+                self._record(f"NFC / RFID reader {reader}", "nfc:readers", str(e), "info")
+                continue
+            name, _std = pcsc_card_name(atr)
+            uid = p.apdu(b"\xFF\xCA\x00\x00\x00")
+            uid_hex = uid[:-2].hex().upper() if uid[-2:] == b"\x90\x00" else ""
+            lines = [f"reader: {reader}", f"ATR: {atr.hex().upper()}", f"card: {name}", f"UID: {uid_hex or 'not given by the reader'}"]
+            if st.get("nfc_read_pages", True) and ("Ultralight" in name or "NTAG" in name):
+                pages = []
+                for pg in range(0, 16, 4):
+                    r = p.apdu(bytes([0xFF, 0xB0, 0x00, pg, 0x10]))
+                    if r[-2:] != b"\x90\x00":
+                        break
+                    pages.append(r[:-2])
+                if pages:
+                    mem = b"".join(pages)
+                    lines.append(f"pages 0-{len(mem) // 4 - 1}: {mem.hex().upper()}")
+                    if len(mem) >= 16 and mem[12] == 0xE1:
+                        lines.append(f"NFC Forum capability container: version {mem[13] >> 4}.{mem[13] & 15}, data area {mem[14] * 8} bytes, access 0x{mem[15]:02X}"
+                                     + (" (read-only)" if mem[15] & 0x0F else " (writable)"))
+                    if len(mem) >= 12:
+                        lines.append(f"lock bytes: {mem[10:12].hex().upper()}" + (" (pages not locked)" if mem[10:12] == b"\x00\x00" else ""))
+            key = f"nfc:{uid_hex or atr.hex()[:16]}"
+            a = self.ctx.asset(key)
+            a["kind"] = a.get("kind") or "credential"
+            a["sources"].add("nfc")
+            r = self._record(f"NFC / RFID card ({reader})", key, "\n".join(lines), "success", protocol="ISO 14443 / PC/SC")
+            if any(w in name for w in WEAK_CARDS):
+                self._finding("rfid_weak_card", key, f"{name}: no modern mutual authentication (Crypto1 or none).", r.check, 0, r)
+            p.lib.SCardDisconnect(p.card, p.D(0))
+            p.card = None
+    finally:
+        p.close()
+
+
+# ── role registration ────────────────────────────────────────────────────────
+
+for _n, _f in (("_thread_ot_cli", _thread_ot_cli_role), ("_enocean_esp3", _enocean_role), ("_wmbus_receiver", _wmbus_role), ("_lora_rx", _lora_rx_role),
+               ("_cellular_at", _cellular_role), ("_nfc_pcsc", _nfc_role)):
+    setattr(DeviceLinkModule, _n, _f)
+DEVICE_ROLES["serial"]["thread_ot_cli"] = "Thread: OpenThread CLI device (ot-cli firmware): node, network and neighbor tables, MLE Discovery scan (read commands only)"
+DEVICE_ROLES["serial"]["enocean_esp3"] = "EnOcean USB 300 / TCM 310 (ESP3): version and base ID, then received telegrams (sender, EEP type, secure or not)"
+DEVICE_ROLES["serial"]["wmbus_receiver"] = "Wireless M-Bus Metis stick (AMB8465-M): received meter telegrams (manufacturer, ID, type, security mode)"
+DEVICE_ROLES["serial"]["lora_rx"] = "LoRa receive with a LoRa-E5 / Wio-E5 module (AT test mode): LoRaWAN frames on one channel and spreading factor"
+DEVICE_ROLES["serial"]["cellular_at"] = "Cellular module or router AT port: 3GPP TS 27.007 identification, SIM, registration and signal reads"
+DEVICE_ROLES.setdefault("nfc", OrderedDict())["nfc_pcsc"] = "NFC / RFID reader (PC/SC): card ATR, type and UID, public pages of NFC Type 2 cards"
+DEVICE_ROLE_SETTINGS.update({"thread_ot_cli": ["baud", "thread_discover", "seconds"], "enocean_esp3": ["enocean_baud", "seconds"],
+                             "wmbus_receiver": ["baud", "wmbus_mode", "seconds"], "lora_rx": ["lora_baud", "lora_freq", "lora_sf", "lora_bw", "seconds"],
+                             "cellular_at": ["at_baud"], "nfc_pcsc": ["nfc_reader", "nfc_read_pages"]})
+DeviceLinkModule.read_only_note += (" Thread CLI read commands; EnOcean, Wireless M-Bus and LoRa receive only (the stick's own version / mode commands only); "
+                                    "cellular AT read commands; PC/SC card identification and public page reads (no keys, no writes).")
+READ_BASIS["thread_br"] = ("config", [], "OpenThread Border Router REST API GET /node and /diagnostics (OpenThread documentation).")
+READ_BASIS["matter_thread"] = ("ident", [], "DNS-SD PTR query (RFC 6762 / 6763) for the service types of the Matter Core Specification and Thread MeshCoP.")
+
+
+# ── Wi-Fi: connected network and RSN / WPA flags ─────────────────────────────
+
+_orig_wifi_run = WifiModule.run
+
+
+def _wifi_run_more(self, host, ports=None):
+    _orig_wifi_run(self, host, ports)
+    lines, weak = [], []
+    if sys.platform.startswith("linux"):
+        out = self._os_cmd(["nmcli", "-t", "-f", "IN-USE,SSID,BSSID,MODE,CHAN,RATE,SIGNAL,SECURITY,WPA-FLAGS,RSN-FLAGS", "dev", "wifi", "list"])
+        for l in out.splitlines():
+            parts = re.split(r"(?<!\\):", l)
+            if len(parts) >= 10:
+                ssid, bssid = parts[1], parts[2].replace("\\", "")
+                sec, wpa, rsn = parts[7], parts[8], parts[9]
+                lines.append(f"{'* ' if parts[0] == '*' else ''}{ssid} {bssid} ch {parts[4]} security {sec} WPA {wpa or '-'} RSN {rsn or '-'}")
+                if "tkip" in (wpa + rsn).lower() and "ccmp" not in rsn.lower() or (wpa and not rsn):
+                    weak.append(ssid)
+    elif sys.platform == "win32":
+        out = self._os_cmd(["netsh", "wlan", "show", "interfaces"])
+        lines += [l.strip() for l in out.splitlines() if re.match(r"\s*(Name|SSID|BSSID|Radio type|Authentication|Cipher|Channel|Signal|State)\s*:", l)]
+        nets = self._os_cmd(["netsh", "wlan", "show", "networks", "mode=bssid"])
+        for block in re.split(r"\n(?=SSID \d+)", nets):
+            m = re.search(r"SSID \d+ : (.*)", block)
+            enc = re.search(r"Encryption\s*:\s*(.*)", block)
+            auth = re.search(r"Authentication\s*:\s*(.*)", block)
+            if m and enc and "TKIP" in enc.group(1):
+                weak.append(m.group(1).strip())
+            if m and auth and re.match(r"WPA-", auth.group(1).strip()):
+                weak.append(m.group(1).strip())
+    elif sys.platform == "darwin":
+        out = self._os_cmd(["system_profiler", "SPAirPortDataType"])
+        m = re.search(r"Current Network Information:\n(.*?)(?:\n\s*Other Local Wi-Fi Networks:|\Z)", out, re.S)
+        if m:
+            lines += [l.strip() for l in m.group(1).splitlines() if re.search(r"(PHY Mode|Channel|Security|Signal|Network Type|:$)", l)][:12]
+        weak += [n for n, sec in re.findall(r"\n\s{10,}([^\n:]+):\n(?:.*\n){0,6}?\s+Security: ([^\n]+)", out) if re.search(r"\bWPA Personal\b(?! Mixed)|TKIP", sec)]
+    if lines:
+        r = self._record("Wi-Fi connection and security details", host, "\n".join(lines), "success")
+        if weak:
+            self._finding("wifi_weak_wpa", host, "Networks offering WPA (TKIP): " + ", ".join(dict.fromkeys(weak)), r.check, 0, r)
+
+
+WifiModule.run = _wifi_run_more
+WifiModule.read_only_note = "Reads the OS's cached wireless scan list and the connected network's details (nmcli, netsh wlan, system_profiler). Never associates or transmits."
+
+
+_orig_detect_devices_rf = detect_devices
+
+
+def detect_devices():
+    out = _orig_detect_devices_rf()
+    try:
+        p = _PCSC()
+        try:
+            for r in p.readers():
+                out.append({"type": "nfc", "device": r, "description": "PC/SC smart card / NFC reader", "via": "PC/SC"})
+        finally:
+            p.close()
+    except (OSError, AttributeError, ValueError):
+        pass
+    for d in list(out):
+        desc = d.get("description", "")
+        if d["type"] != "serial":
+            continue
+        for rx, role in ((r"(?i)enocean|usb 300|tcm ?310", "enocean_esp3"), (r"(?i)metis|amb84|amber|wm-?bus", "wmbus_receiver"),
+                         (r"(?i)lora-?e5|wio-?e5|rak3172|risinghf", "lora_rx"), (r"(?i)quectel|sierra|telit|u-?blox|simcom|cellular|lte|modem", "cellular_at"),
+                         (r"(?i)openthread|ot-cli|nrf52840", "thread_ot_cli")):
+            if re.search(rx, desc):
+                d["description"] = f"{desc} (suggested role {role})"
+    return out
+
+
+# ===============================================================================
+# SECTION 16b-13: RADIO CAPTURES - 802.15.4, BLUETOOTH, Wi-Fi, LoRa, Z-WAVE
+#   Capture import (Import page, 'import', --import, watch_folder and live
+#   capture) now decodes the radio link types sniffers write:
+#     IEEE 802.15.4 (link types 195, 230, 215, 283): PAN IDs, addresses, frame
+#       types, MAC security; Zigbee network layer (version, NWK security) and
+#       beacons (association / permit-join); Thread beacons (network name,
+#       extended PAN ID, joining permitted) and 6LoWPAN traffic. Other upper
+#       layers (WirelessHART, ISA100, proprietary) are counted, not decoded.
+#     Bluetooth LE link layer (251, 256): advertisers and their advertising
+#       data, connections, LL encryption start, SMP pairing features.
+#     Bluetooth HCI (187, 201) and btsnoop files (Android / BlueZ HCI logs):
+#       advertising reports, remote names, connections, encryption changes,
+#       SMP pairing features.
+#     IEEE 802.11 (105, 127 radiotap): networks from beacons and probe
+#       responses (SSID, BSSID, channel, open / WEP / WPA / WPA2 / WPA3,
+#       ciphers, AKM, PMF required / capable, WPS), and SSIDs clients probe for.
+#     LoRa (270 LoRaTap) and the Semtech UDP packet forwarder (UDP 1700) in IP
+#       captures: gateways and their statistics, LoRaWAN frames and devices.
+#     Z-Wave (261, 262 Zniffer): home IDs, nodes, frames with and without
+#       S0 / S2 encapsulation.
+#   Receive-only analysis of files; nothing is sent.
+# ===============================================================================
+
+for _code, _title, _sev, _sr, _fix, _like in (
+        ("ble_pairing_weak", "Bluetooth LE pairing without man-in-the-middle protection or LE Secure Connections", "MEDIUM", ["1.2", "4.1"],
+         "Use LE Secure Connections with numeric comparison or passkey entry (authenticated pairing).", "ble_gatt_readable"),
+        ("wifi_wps_enabled", "Wi-Fi network has WPS enabled", "MEDIUM", ["1.2", "1.7"], "Disable WPS on the access point.", "wifi_open_or_wep"),
+        ("wifi_pmf_not_required", "Wi-Fi network does not require protected management frames", "LOW", ["3.1"],
+         "Require 802.11w PMF (mandatory with WPA3).", "wifi_open_or_wep"),
+        ("ieee802154_unsecured", "IEEE 802.15.4 network carries frames without security", "MEDIUM", ["3.1", "4.1"],
+         "Enable network-layer (Zigbee NWK) or MAC security for every frame.", "zwave_node_unsecured"),
+        ("lorawan_udp_forwarder", "LoRaWAN gateway uses the Semtech UDP packet forwarder", "MEDIUM", ["3.1", "4.1"],
+         "Use LoRa Basics Station (TLS with gateway authentication) between gateways and the network server.", "mqtt_cleartext")):
+    FINDING_CATALOG[_code] = _spec(_title, _sev, "intercept", ["S1-DELIVER"], sr=_sr, fix=_fix)
+    for _rq in REQ_MAP:
+        if _like in _rq[4] and _code not in _rq[4]:
+            _rq[4].append(_code)
+
+RF_LINKTYPES = {195: "IEEE 802.15.4 (FCS)", 230: "IEEE 802.15.4 (no FCS)", 215: "IEEE 802.15.4 (non-ASK PHY)", 283: "IEEE 802.15.4 TAP",
+                251: "Bluetooth LE link layer", 256: "Bluetooth LE link layer (pseudo-header)", 187: "Bluetooth HCI H4", 201: "Bluetooth HCI H4 (direction)",
+                105: "IEEE 802.11", 127: "IEEE 802.11 radiotap", 270: "LoRaTap", 261: "Z-Wave R1/R2", 262: "Z-Wave R3"}
+WIFI_CIPHERS = {1: "WEP-40", 2: "TKIP", 4: "CCMP", 5: "WEP-104", 8: "GCMP", 9: "GCMP-256", 10: "CCMP-256", 6: "BIP-CMAC", 11: "BIP-GMAC"}
+WIFI_AKM = {1: "802.1X", 2: "PSK", 3: "FT-802.1X", 4: "FT-PSK", 5: "802.1X-SHA256", 6: "PSK-SHA256", 8: "SAE", 9: "FT-SAE", 12: "802.1X-Suite-B-192",
+            18: "OWE", 24: "SAE-EXT-KEY"}
+
+
+def _rf_state(self):
+    if not hasattr(self, "rf"):
+        self.rf = {"154": {}, "ble": {}, "blepair": [], "wifi": {}, "probes": collections.Counter(), "lora": [], "gw": {}, "zw": {}, "bt": {}}
+    return self.rf
+
+
+# ── 802.15.4 ──────────────────────────────────────────────────────────────────
+
+def ieee802154_parse(fr):
+    if len(fr) < 3:
+        return None
+    fcf = struct.unpack("<H", fr[:2])[0]
+    ftype, sec, panc = fcf & 7, bool(fcf & 8), bool(fcf & 0x40)
+    dmode, ver, smode = (fcf >> 10) & 3, (fcf >> 12) & 3, (fcf >> 14) & 3
+    p = 3
+    d = {"type": {0: "beacon", 1: "data", 2: "ack", 3: "MAC command", 5: "multipurpose"}.get(ftype, ftype), "security": sec, "seq": fr[2]}
+    if dmode:
+        d["dst_pan"] = struct.unpack("<H", fr[p:p + 2])[0]
+        p += 2
+        n = 2 if dmode == 2 else 8
+        d["dst"] = f"0x{struct.unpack('<H', fr[p:p + 2])[0]:04X}" if n == 2 else fr[p:p + 8][::-1].hex(":")
+        p += n
+    if smode:
+        if not (panc and dmode):
+            d["src_pan"] = struct.unpack("<H", fr[p:p + 2])[0]
+            p += 2
+        else:
+            d["src_pan"] = d.get("dst_pan")
+        n = 2 if smode == 2 else 8
+        d["src"] = f"0x{struct.unpack('<H', fr[p:p + 2])[0]:04X}" if n == 2 else fr[p:p + 8][::-1].hex(":")
+        p += n
+    if sec and ver >= 1 and p < len(fr):
+        sc = fr[p]
+        kim = (sc >> 3) & 3
+        p += 1 + 4 + {0: 0, 1: 1, 2: 5, 3: 9}[kim]
+    d["payload"] = fr[p:]
+    return d
+
+
+def _rf_154(self, ts, lt, fr):
+    if lt == 283 and len(fr) >= 4:
+        fr = fr[struct.unpack("<H", fr[2:4])[0]:]
+    if lt == 195 and len(fr) > 2:
+        fr = fr[:-2]
+    m = ieee802154_parse(fr)
+    if not m:
+        return
+    self.stats["IEEE 802.15.4"] += 1
+    st = _rf_state(self)["154"]
+    pan = m.get("src_pan") if m.get("src_pan") is not None else m.get("dst_pan")
+    if pan is None:
+        return
+    e = st.setdefault(pan, {"frames": 0, "mac_secured": 0, "nwk_secured": 0, "nwk_plain": 0, "devices": set(), "upper": collections.Counter(), "beacons": []})
+    e["frames"] += 1
+    e["mac_secured"] += m["security"]
+    for k in ("src", "dst"):
+        if m.get(k) and m[k] not in ("0xFFFF",):
+            e["devices"].add(m[k])
+    pl = m["payload"]
+    if m["type"] == "beacon" and len(pl) >= 4:
+        sf = struct.unpack("<H", pl[:2])[0]
+        gts = pl[2] & 7
+        q = 3 + (1 + 3 * gts if gts else 0)
+        pend = pl[q] if q < len(pl) else 0
+        q += 1 + 2 * (pend & 7) + 8 * ((pend >> 4) & 7)
+        bp = pl[q:]
+        b = {"association permit": bool(sf & 0x8000), "PAN coordinator": bool(sf & 0x4000)}
+        if bp[:1] == b"\x00" and len(bp) >= 15:
+            b.update(protocol="Zigbee", stack_profile=bp[1] & 0x0F, router_capacity=bool(bp[2] & 0x04), end_device_capacity=bool(bp[2] & 0x80),
+                     extended_pan_id=bp[3:11][::-1].hex(":"))
+        elif bp[:1] == b"\x03" and len(bp) >= 26:
+            b.update(protocol="Thread", joining_permitted=bool(bp[1] & 0x01), network_name=safe_decode(bp[2:18].rstrip(b"\x00")),
+                     extended_pan_id=bp[18:26].hex())
+        e["beacons"].append(b)
+        e["upper"][f"{b.get('protocol', 'other')} beacon"] += 1
+        return
+    if m["type"] != "data" or m["security"] or not pl:
+        if m["security"]:
+            e["upper"]["MAC-secured data"] += 1
+        return
+    d0 = pl[0]
+    if d0 == 0x41 or 0x60 <= d0 <= 0x7F or 0xC0 <= d0 <= 0xC7 or 0xE0 <= d0 <= 0xE7 or 0x80 <= d0 <= 0xBF:
+        e["upper"]["6LoWPAN (Thread or other IPv6)"] += 1
+        return
+    if len(pl) >= 8:
+        nfc = struct.unpack("<H", pl[:2])[0]
+        if ((nfc >> 2) & 0x0F) in (1, 2, 3) and (nfc & 3) in (0, 1):
+            e["upper"]["Zigbee NWK"] += 1
+            if nfc & 0x0200:
+                e["nwk_secured"] += 1
+            else:
+                e["nwk_plain"] += 1
+            return
+    e["upper"]["not identified (WirelessHART, ISA100 or proprietary)"] += 1
+
+
+# ── Bluetooth LE link layer and HCI ───────────────────────────────────────────
+
+BLE_PDU = {0: "ADV_IND", 1: "ADV_DIRECT_IND", 2: "ADV_NONCONN_IND", 3: "SCAN_REQ", 4: "SCAN_RSP", 5: "CONNECT_IND", 6: "ADV_SCAN_IND", 7: "ADV_EXT_IND"}
+
+
+def _smp_features(op, p):
+    if op not in (0x01, 0x02) or len(p) < 6:
+        return None
+    io = {0: "DisplayOnly", 1: "DisplayYesNo", 2: "KeyboardOnly", 3: "NoInputNoOutput", 4: "KeyboardDisplay"}.get(p[0], p[0])
+    a = p[2]
+    return {"role": "pairing request" if op == 1 else "pairing response", "IO capability": io, "OOB": bool(p[1]), "bonding": bool(a & 3), "MITM": bool(a & 4),
+            "Secure Connections": bool(a & 8), "max key size": p[3]}
+
+
+def _rf_blell(self, ts, lt, fr):
+    if lt == 256:
+        fr = fr[10:]
+    if len(fr) < 6:
+        return
+    aa = struct.unpack("<I", fr[:4])[0]
+    hdr, ln = fr[4], fr[5]
+    pdu = fr[6:6 + ln]
+    st = _rf_state(self)
+    self.stats["Bluetooth LE"] += 1
+    if aa == 0x8E89BED6:
+        t = hdr & 0x0F
+        if t in (0, 2, 4, 6) and len(pdu) >= 6:
+            addr = pdu[:6][::-1].hex(":")
+            d = st["ble"].setdefault(addr, {"type": "random" if hdr & 0x40 else "public", "fields": OrderedDict(), "pdu": BLE_PDU.get(t)})
+            for k, v in ble_parse_ad(pdu[6:]).items():
+                if k == "mesh":
+                    d["fields"]["mesh"] = list(dict.fromkeys(d["fields"].get("mesh", []) + v))
+                else:
+                    d["fields"][k] = v
+        elif t == 5 and len(pdu) >= 12:
+            ini, adv = pdu[:6][::-1].hex(":"), pdu[6:12][::-1].hex(":")
+            st["ble"].setdefault(adv, {"type": "", "fields": OrderedDict(), "pdu": "connectable"})["fields"]["connection from"] = ini
+        return
+    llid = hdr & 3
+    if llid == 3 and pdu:
+        if pdu[0] in (0x03, 0x05):
+            st["blepair"].append({"role": "LL encryption start", "access address": f"0x{aa:08X}"})
+    elif llid == 2 and len(pdu) >= 5 and struct.unpack("<H", pdu[2:4])[0] == 6:
+        f = _smp_features(pdu[4], pdu[5:])
+        if f:
+            f["access address"] = f"0x{aa:08X}"
+            st["blepair"].append(f)
+
+
+def _rf_hci(self, ts, lt, fr):
+    if lt == 201:
+        fr = fr[4:]
+    if not fr:
+        return
+    st = _rf_state(self)
+    self.stats["Bluetooth HCI"] += 1
+    t = fr[0]
+    if t == 0x04 and len(fr) >= 3:
+        e = fr[1:]
+        if e[0] == 0x3E and len(e) > 3 and e[2] in (0x02, 0x0D):
+            _hci_report_parse(e, st["ble"])
+        elif e[0] == 0x07 and len(e) >= 9 and e[2] == 0:
+            st["bt"].setdefault(e[3:9][::-1].hex(":"), {})["name"] = safe_decode(e[9:].split(b"\x00")[0])
+        elif e[0] == 0x03 and len(e) >= 13 and e[2] == 0:
+            st["bt"].setdefault(e[5:11][::-1].hex(":"), {})["link"] = "ACL" if e[11] == 1 else f"type {e[11]}"
+        elif e[0] == 0x3E and len(e) >= 14 and e[2] in (0x01, 0x0A) and e[3] == 0:
+            st["ble"].setdefault(e[8:14][::-1].hex(":"), {"type": "", "fields": OrderedDict(), "pdu": "connected"})["fields"]["connected"] = "yes"
+        elif e[0] == 0x08 and len(e) >= 6:
+            st["blepair"].append({"role": "encryption change", "status": e[2], "encryption": "on" if e[5] else "off"})
+        elif e[0] in (0x31, 0x32) and len(e) >= 11:
+            st["blepair"].append({"role": "BR/EDR IO capability " + ("request" if e[0] == 0x31 else "response"), "address": e[2:8][::-1].hex(":"),
+                                  "IO capability": e[8], "MITM": bool(e[10] & 1)})
+    elif t == 0x02 and len(fr) >= 9:
+        cid = struct.unpack("<H", fr[7:9])[0]
+        if cid == 6 and len(fr) > 9:
+            f = _smp_features(fr[9], fr[10:])
+            if f:
+                st["blepair"].append(f)
+
+
+def iter_btsnoop(path):
+    """btsnoop (RFC 1761 style) HCI log: yields (timestamp, 187, H4 bytes)."""
+    with open(path, "rb") as f:
+        h = f.read(16)
+        if h[:8] != b"btsnoop\x00":
+            raise ValueError("not a btsnoop file")
+        dl = struct.unpack(">I", h[12:16])[0]
+        while True:
+            r = f.read(24)
+            if len(r) < 24:
+                return
+            _orig, incl, flags, _drops, tsus = struct.unpack(">IIIIq", r)
+            data = f.read(incl)
+            if dl == 1001:
+                kind = (0x04 if flags & 1 else 0x01) if flags & 2 else 0x02
+                data = bytes([kind]) + data
+            elif dl != 1002:
+                continue
+            yield (tsus - 0x00DCDDB30F2F8000) / 1e6, 187, data
+
+
+# ── 802.11 ────────────────────────────────────────────────────────────────────
+
+def _rf_80211(self, ts, lt, fr):
+    if lt == 127 and len(fr) >= 4:
+        fr = fr[struct.unpack("<H", fr[2:4])[0]:]
+    if len(fr) < 24:
+        return
+    fc = struct.unpack("<H", fr[:2])[0]
+    ftype, sub = (fc >> 2) & 3, (fc >> 4) & 0xF
+    self.stats["IEEE 802.11"] += 1
+    if ftype != 0 or sub not in (4, 5, 8):
+        return
+    st = _rf_state(self)
+    ies_at = 24 + (0 if sub == 4 else 12)
+    ies, p = {}, ies_at
+    vendor = []
+    while p + 2 <= len(fr):
+        i, n = fr[p], fr[p + 1]
+        v = fr[p + 2:p + 2 + n]
+        if i == 221:
+            vendor.append(v)
+        else:
+            ies.setdefault(i, v)
+        p += 2 + n
+    ssid = safe_decode(ies.get(0, b"")) if 0 in ies else ""
+    if sub == 4:
+        if ssid:
+            st["probes"][(fr[10:16].hex(":"), ssid)] += 1
+        return
+    bssid = fr[16:22].hex(":")
+    cap = struct.unpack("<H", fr[34:36])[0] if len(fr) >= 36 else 0
+    n = st["wifi"].setdefault(bssid, {"ssid": ssid or "(hidden)", "frames": 0})
+    n["frames"] += 1
+    if 3 in ies and ies[3]:
+        n["channel"] = ies[3][0]
+    rsn = ies.get(48)
+    wpa1 = next((v for v in vendor if v[:4] == b"\x00\x50\xf2\x01"), None)
+    n["wps"] = any(v[:4] == b"\x00\x50\xf2\x04" for v in vendor)
+    if rsn and len(rsn) >= 8:
+        q = 2
+        n["group cipher"] = WIFI_CIPHERS.get(rsn[q + 3], rsn[q + 3])
+        q += 4
+        cnt = struct.unpack("<H", rsn[q:q + 2])[0]
+        n["pairwise"] = ", ".join(str(WIFI_CIPHERS.get(rsn[q + 2 + 4 * i + 3], "?")) for i in range(cnt))
+        q += 2 + 4 * cnt
+        cnt = struct.unpack("<H", rsn[q:q + 2])[0] if len(rsn) >= q + 2 else 0
+        n["AKM"] = ", ".join(str(WIFI_AKM.get(rsn[q + 2 + 4 * i + 3], rsn[q + 2 + 4 * i + 3])) for i in range(cnt))
+        q += 2 + 4 * cnt
+        rc = struct.unpack("<H", rsn[q:q + 2])[0] if len(rsn) >= q + 2 else 0
+        n["PMF"] = "required" if rc & 0x40 and rc & 0x80 else "capable" if rc & 0x80 else "not supported"
+        n["security"] = "WPA3" if "SAE" in n["AKM"] and "PSK" not in n["AKM"] else "WPA2/WPA3" if "SAE" in n["AKM"] else "WPA2"
+        if wpa1:
+            n["security"] += " + WPA"
+    elif wpa1:
+        n["security"], n["pairwise"] = "WPA", "TKIP"
+    else:
+        n["security"] = "WEP" if cap & 0x10 else "Open"
+
+
+# ── LoRa and Z-Wave ───────────────────────────────────────────────────────────
+
+def _rf_loratap(self, ts, lt, fr):
+    if len(fr) < 4:
+        return
+    hl = struct.unpack(">H", fr[2:4])[0]
+    f = lorawan_parse(fr[hl:])
+    self.stats["LoRa"] += 1
+    if f:
+        _rf_state(self)["lora"].append(f)
+
+
+def _rf_zwave(self, ts, lt, fr):
+    if len(fr) < 10:
+        return
+    home, src, fcw, ln, dst = fr[0:4].hex().upper(), fr[4], struct.unpack(">H", fr[5:7])[0], fr[7], fr[8]
+    pl = fr[9:ln - (1 if lt == 261 else 2)] if ln <= len(fr) else fr[9:]
+    self.stats["Z-Wave"] += 1
+    z = _rf_state(self)["zw"].setdefault(home, {})
+    n = z.setdefault(src, {"frames": 0, "secure": 0, "plain_app": collections.Counter()})
+    n["frames"] += 1
+    if pl:
+        if pl[0] in (0x98, 0x9F):
+            n["secure"] += 1
+        elif pl[0] not in (0x00, 0x01):
+            n["plain_app"][ZW_CC_NAMES.get(pl[0], f"0x{pl[0]:02X}")] += 1
+
+
+# ── dispatch and report ───────────────────────────────────────────────────────
+
+_orig_pcap_frame = PcapImporter._frame
+
+
+def _pcap_frame_rf(self, ts, lt, fr):
+    if lt in (195, 230, 215, 283):
+        return _rf_154(self, ts, lt, fr)
+    if lt in (251, 256):
+        return _rf_blell(self, ts, lt, fr)
+    if lt in (187, 201):
+        return _rf_hci(self, ts, lt, fr)
+    if lt in (105, 127):
+        return _rf_80211(self, ts, lt, fr)
+    if lt == 270:
+        return _rf_loratap(self, ts, lt, fr)
+    if lt in (261, 262):
+        return _rf_zwave(self, ts, lt, fr)
+    return _orig_pcap_frame(self, ts, lt, fr)
+
+
+_orig_pcap_udp = PcapImporter._udp
+
+
+def _pcap_udp_rf(self, ts, src, sp, dst, dp, p):
+    if 1700 in (sp, dp) and len(p) >= 12 and p[0] in (1, 2) and p[3] in (0x00, 0x02, 0x03, 0x05):
+        st = _rf_state(self)
+        self.stats["Semtech UDP packet forwarder"] += 1
+        if p[3] in (0x00, 0x02) and len(p) >= 12:
+            eui = p[4:12].hex().upper()
+            g = st["gw"].setdefault(eui, {"address": src, "server": f"{dst}:{dp}", "push": 0, "stat": {}})
+            g["push"] += p[3] == 0x00
+            if p[3] == 0x00:
+                try:
+                    j = json.loads(p[12:].decode("utf-8", "replace"))
+                except ValueError:
+                    j = {}
+                g["stat"].update(j.get("stat", {}) or {})
+                for rx in j.get("rxpk", []) or []:
+                    try:
+                        f = lorawan_parse(base64.b64decode(rx.get("data", "")))
+                    except ValueError:
+                        f = None
+                    if f:
+                        f["gateway"] = eui
+                        st["lora"].append(f)
+        return
+    return _orig_pcap_udp(self, ts, src, sp, dst, dp, p)
+
+
+def _rf_report(self):
+    st = getattr(self, "rf", None)
+    if not st:
+        return
+    fl = self.flagged
+    for pan, e in st["154"].items():
+        key = f"ieee802154:pan:0x{pan:04X}"
+        a = self.ctx.asset(key)
+        a["kind"] = a.get("kind") or "wireless"
+        a["sources"].add("capture")
+        lines = [f"frames: {e['frames']}, MAC-secured: {e['mac_secured']}", f"Zigbee NWK frames secured / not: {e['nwk_secured']} / {e['nwk_plain']}",
+                 "upper layers: " + ", ".join(f"{k} x{v}" for k, v in e["upper"].most_common()), f"devices: {', '.join(sorted(e['devices'])[:40])}"]
+        lines += [f"beacon: {b}" for b in {json.dumps(b, sort_keys=True): b for b in e["beacons"]}.values()]
+        r = fl._record(f"IEEE 802.15.4 network PAN 0x{pan:04X} (capture)", key, "\n".join(lines), "success", protocol="IEEE 802.15.4")
+        if e["nwk_plain"]:
+            fl._finding("ieee802154_unsecured", key, f"{e['nwk_plain']} Zigbee NWK frame(s) without network-layer security.", r.check, 0, r)
+        if any(b.get("protocol") == "Zigbee" and b.get("association permit") for b in e["beacons"]):
+            fl._finding("zigbee_permit_join_open", key, "Zigbee beacons with association (permit join) on.", r.check, 0, r)
+        if any(b.get("protocol") == "Thread" and b.get("joining_permitted") for b in e["beacons"]):
+            fl._finding("thread_joinable", key, "Thread beacons with joining permitted.", r.check, 0, r)
+    if st["ble"]:
+        _ble_adv_record(fl, {"device": "capture"}, st["ble"], "Bluetooth capture")
+    for i, pr in enumerate(st["blepair"][:50]):
+        if "MITM" in pr:
+            key = f"ble:pairing:{pr.get('access address') or pr.get('address') or i}"
+            r = fl._record("Bluetooth pairing seen in capture", key, "\n".join(f"{k}: {v}" for k, v in pr.items()), "success", protocol="Bluetooth")
+            if not pr.get("MITM") or pr.get("Secure Connections") is False:
+                fl._finding("ble_pairing_weak", key, f"{pr['role']}: MITM {'yes' if pr.get('MITM') else 'no'}, Secure Connections "
+                            f"{'yes' if pr.get('Secure Connections') else 'no'}, IO capability {pr.get('IO capability')}.", r.check, 0, r)
+    enc = [p for p in st["blepair"] if "MITM" not in p]
+    if enc:
+        fl._record("Bluetooth encryption events in capture", "bluetooth:capture", "\n".join(json.dumps(p) for p in enc[:40]), "success", protocol="Bluetooth")
+    for a_, d in st["bt"].items():
+        fl._record(f"Bluetooth BR/EDR device {a_} (capture)", f"bt:{a_}", "\n".join(f"{k}: {v}" for k, v in d.items()), "success", protocol="Bluetooth BR/EDR")
+    for bssid, n in st["wifi"].items():
+        key = f"wifi:{bssid}"
+        a = self.ctx.asset(key)
+        a["mac"], a["kind"] = bssid, a.get("kind") or "wireless"
+        a["sources"].add("capture")
+        r = fl._record(f"Wi-Fi network {n['ssid']} ({bssid})", key, "\n".join(f"{k}: {v}" for k, v in n.items()), "success", protocol="IEEE 802.11")
+        sec = n.get("security", "")
+        if sec in ("Open", "WEP"):
+            fl._finding("wifi_open_or_wep", key, f"{n['ssid']}: {sec}.", r.check, 0, r)
+        if sec.startswith("WPA") and ("TKIP" in n.get("pairwise", "") or sec == "WPA" or "+ WPA" in sec):
+            fl._finding("wifi_weak_wpa", key, f"{n['ssid']}: {sec}, pairwise {n.get('pairwise')}.", r.check, 0, r)
+        if n.get("wps"):
+            fl._finding("wifi_wps_enabled", key, f"{n['ssid']} advertises Wi-Fi Protected Setup.", r.check, 0, r)
+        if sec.startswith("WPA2") and n.get("PMF") != "required":
+            fl._finding("wifi_pmf_not_required", key, f"{n['ssid']}: PMF {n.get('PMF')}.", r.check, 0, r)
+    if st["probes"]:
+        fl._record("Wi-Fi networks clients probe for (capture)", "wifi:probes", "\n".join(f"{c} looks for '{s}' x{v}" for (c, s), v in st["probes"].most_common(60)),
+                   "success", protocol="IEEE 802.11")
+    for eui, g in st["gw"].items():
+        key = f"lorawan-gw:{eui}"
+        a = self.ctx.asset(key)
+        a["kind"] = a.get("kind") or "gateway"
+        a["sources"].add("capture")
+        r = fl._record(f"LoRaWAN gateway {eui} (Semtech UDP, capture)", key, f"address: {g['address']}\nnetwork server: {g['server']}\nPUSH_DATA: {g['push']}\n"
+                       + "\n".join(f"stat {k}: {v}" for k, v in g["stat"].items()), "success", protocol="Semtech UDP")
+        fl._finding("lorawan_udp_forwarder", key, f"Gateway {eui} sends PUSH_DATA over UDP 1700 to {g['server']} (no authentication, no encryption).", r.check, 1700, r)
+    if st["lora"]:
+        _lorawan_devices_record(fl, st["lora"], "capture", "lorawan:capture")
+    for home, nodes in st["zw"].items():
+        for node, n in nodes.items():
+            key = f"zwave:{home}:node{node}"
+            r = fl._record(f"Z-Wave node {node} (capture)", key, f"home ID {home}\nframes: {n['frames']}, S0/S2-encapsulated: {n['secure']}\n"
+                           + "plain application frames: " + ", ".join(f"{k} x{v}" for k, v in n["plain_app"].items()), "success", protocol="Z-Wave")
+            if n["plain_app"]:
+                fl._finding("zwave_node_unsecured", key, f"Node {node} sent application commands without S0 / S2: {', '.join(n['plain_app'])}.", r.check, 0, r)
+
+
+_orig_pcap_ingest = PcapImporter.ingest
+
+
+def _pcap_ingest_rf(self, path):
+    n = _orig_pcap_ingest(self, path)
+    _rf_report(self)
+    return n
+
+
+PcapImporter._frame = _pcap_frame_rf
+PcapImporter._udp = _pcap_udp_rf
+PcapImporter.ingest = _pcap_ingest_rf
+_orig_iter_capture = iter_capture
+
+
+def iter_capture(path):
+    with open(path, "rb") as f:
+        head = f.read(8)
+    if head == b"btsnoop\x00":
+        yield from iter_btsnoop(path)
+        return
+    yield from _orig_iter_capture(path)
+
+
+_orig_import_bytes_rf = ConfigImporter.import_bytes
+
+
+def _import_bytes_rf(self, path, data, host_hint="", source=None, ext=None):
+    if data[:8] == b"btsnoop\x00":
+        return ("pcap", PcapImporter(self.ctx).ingest(path))
+    return _orig_import_bytes_rf(self, path, data, host_hint, source, ext)
+
+
+ConfigImporter.import_bytes = _import_bytes_rf
+for _m, _t in ((BLEModule, "Live: link a Bluetooth adapter (device links: ble_gatt, ble_scan, bt_classic) or use ble: / bt: targets. Captures: import a "
+                            "Bluetooth LE link-layer capture (link type 251 or 256), an HCI capture (187, 201) or a btsnoop log."),
+               (ZigbeeModule, "Live: link a Z-Stack ZNP coordinator (role zigbee_znp) or use zigbee: targets. Captures: import an IEEE 802.15.4 capture "
+                              "(link types 195, 230, 215, 283) for PAN IDs, addresses, Zigbee NWK security and beacons."),
+               (ZWaveModule, "Live: link a Z-Wave controller stick (role zwave_controller) or use zwave: targets. Captures: import a Zniffer capture "
+                             "(link types 261, 262)."),
+               (LoRaWANModule, "Live: lorawan_ns (network server API) and the lora_rx role (LoRa-E5 receive). Captures: LoRaTap (link type 270) and the "
+                               "Semtech packet forwarder on UDP 1700 are decoded.")):
+    _m.text = _t
+
+del _m, _t                               # module classes left in globals would be listed twice
+
+
+# Modules defined or patched after section 16b-8 also run with their name in the account context.
+for _cls in all_module_classes():
+    _bind_module_context(_cls)
+del _cls
 
 
 # ===============================================================================
@@ -43335,20 +47627,37 @@ USER_GUIDE = [
         "Import: files named <HOST>_<requirement>_<evidence name>.<ext> (how the Windows list names its output, for example WS01_SR-CR-1.1_Local-User-Accounts.csv) are recognized on the Import page, with the console 'import' or --import, recorded under that host and requirement and evaluated with the same rules and the same selection. <HOST>_00_Manifest_SHA256.csv is checked against the files beside it (changed or missing files are listed), the collection-info file and transcript are recorded, .evtx logs are hashed and listed (export them as text to analyze), Secure Boot .bin variables are checked for the PKfail test key.",
     ]),
     ("Targets without an IP address", [
-        "Many ICS, OT and IoT devices have no IP address. Give them as targets wherever you give hosts (Scan page, console 'target', command line -t), next to IP addresses: mac:<MAC>[@interface] (Layer 2: PROFINET DCP Identify, LLDP and the EtherTypes the device sends; Linux with root or CAP_NET_RAW, macOS with administrator rights or Wireshark's ChmodBPF, Windows with Npcap), pn:<name of station>[@interface] (PROFINET DCP Identify with a NameOfStation filter), modbus-rtu:<port>:<unit>, dnp3-serial:<port>:<address>, hart:<port>:<polling address>, sel:<port>, iec101:<port>:<link address>, canopen:<interface>:<node> and j1939:<interface>[:<address>] (both opt-in: add ?opt_in=true; the interface is a SocketCAN name, an SLCAN adapter's serial port or a PEAK channel such as PCAN_USBBUS1), ble:<address>[@adapter] (adapter: hci0, an HCI adapter's serial port, windows or macos; on macOS also ble:<identifier> or ble:name=<advertised name>), zwave:<port>:<node>, zigbee:<port>:<network address>.",
+        "Many ICS, OT and IoT devices have no IP address. Give them as targets wherever you give hosts (Scan page, console 'target', command line -t), next to IP addresses: mac:<MAC>[@interface] (Layer 2: PROFINET DCP Identify, LLDP and the EtherTypes the device sends; Linux with root or CAP_NET_RAW, macOS with administrator rights or Wireshark's ChmodBPF, Windows with Npcap), pn:<name of station>[@interface] (PROFINET DCP Identify with a NameOfStation filter), modbus-rtu:<port>:<unit>, dnp3-serial:<port>:<address>, hart:<port>:<polling address>, sel:<port>, iec101:<port>:<link address>, canopen:<interface>:<node> and j1939:<interface>[:<address>] (both opt-in: add ?opt_in=true; the interface is a SocketCAN name, an SLCAN adapter's serial port or a PEAK channel such as PCAN_USBBUS1), ble:<address>[@adapter] (adapter: hci0, an HCI adapter's serial port, windows or macos; on macOS also ble:<identifier> or ble:name=<advertised name>), bt:<address>[@adapter] (Bluetooth BR/EDR: name, version, SDP records), zwave:<port>:<node>, zigbee:<port>:<network address>.",
         "Line settings follow a question mark: modbus-rtu:/dev/ttyUSB0:2?baud=19200&parity=E&stopbits=1. Without them the settings of a device you linked on the same port are used, else 9600 8N1. Targets on the same port, CAN interface or network interface run one after the other (a bus has one master).",
         "Results are keyed the way captures and the Devices page key them: a bare MAC address, serial:<port>:unit<n>, dnp3:<port>:<address>, hart:<port>:poll<n>, iec101:<port>:<address>, can:<interface>:node<n>, ble:<address>, zwave:<home id>:node<n>, zigbee:<coordinator>:<network address>. A device read live and the same device in an imported capture appear as one asset. On the console, 'target mac:<MAC>' uses the IP address when one is known for that MAC, else keeps the Layer 2 target.",
     ]),
     ("Wireless and field networks through adapters", [
-        "Bluetooth LE (role ble_gatt on a bluetooth device, or a ble: target; Linux, macOS and Windows): GATT read-all of each address in ble_devices: every primary service, characteristic and descriptor, and the value of every characteristic whose properties allow Read, with Bluetooth SIG names for assigned numbers (Device Name, Manufacturer Name, Model, Serial, Firmware, Hardware and Software revision, PnP ID ...). Never writes, never pairs. Characteristics readable without pairing raise 'Bluetooth LE device exposes readable characteristics without pairing'; reads refused for authentication or encryption are listed as protected.",
+        "Bluetooth LE (role ble_gatt on a bluetooth device, or a ble: target; Linux, macOS and Windows): GATT read-all of each address in ble_devices: every primary service, characteristic and descriptor, and the value of every characteristic whose properties allow Read, with the names of every Bluetooth SIG assigned service, characteristic and descriptor and of well-known vendor UUIDs (Bluetooth assigned numbers from the Nordic Semiconductor Bluetooth Numbers Database), decoded values for the GATT Specification Supplement characteristics an audit reads (appearance, battery level, Tx power, PnP ID with the vendor name, System ID, connection parameters, time, temperature, humidity, pressure, client / server supported features, database hash), the values of the standard descriptors (extended properties, user description, client and server configuration, presentation format, valid range), secondary and included services, and a list of the characteristics whose properties allow writing (not tested: the tool never writes). Never pairs. Characteristics readable without pairing raise 'Bluetooth LE device exposes readable characteristics without pairing'; reads refused for authentication or encryption are listed as protected.",
         "Bluetooth adapters: hci0 (Linux kernel Bluetooth); the serial port of a USB BLE adapter that speaks standard HCI (H4) on any operating system, for example an nRF52840 dongle with Zephyr hci_uart or hci_usb_cdc firmware, an ESP32 HCI UART controller or a TI CC26x2 HCI image (setting ble_hci_baud; the tool is the Bluetooth host, answers pairing requests with 'pairing not supported' and rejects connection parameter changes); windows (the Windows Bluetooth GATT API, for BLE devices paired in Settings; Windows gives programs GATT access only to paired devices, so these reads run encrypted and raise no 'readable without pairing' finding; use an HCI adapter to read a device unpaired); macos (CoreBluetooth: devices are named by the identifier macOS assigns or by advertised name, because macOS does not show Bluetooth addresses; allow Bluetooth for the terminal in System Settings > Privacy & Security; ble_macos_values public reads the values of Generic Access, Device Information and Battery characteristics, all reads every readable one, and macOS may then start pairing by itself when a device protects a characteristic).",
-        "Z-Wave (role zwave_controller on the controller stick's serial port, or a zwave: target): controller version, home ID, manufacturer and node list; per node protocol info and VERSION_GET, MANUFACTURER_SPECIFIC_GET, ZWAVEPLUS_INFO_GET and BATTERY_GET. Never Set commands, inclusion or exclusion. A node that answers these Gets without S2 encapsulation raises 'Z-Wave node answers without S2 security'; nodes using S0 / S2 answer only inside their security session and are recorded as such.",
-        "Zigbee (role zigbee_znp on a TI Z-Stack ZNP coordinator stick that is the coordinator of the network to audit, or a zigbee: target): ZNP version, coordinator IEEE and network address, associated devices; per node the ZDO node, active endpoint and simple descriptors and a ZCL Read Attributes of the Basic cluster (manufacturer, model, versions, date code, power source, software build). It registers one probe endpoint (200) on the stick itself, which lasts until the stick restarts. Never permit-join, ZCL writes or commands.",
+        "Bluetooth LE advertising (role ble_scan): every advertiser heard during a passive scan (seconds): address, PDU type, RSSI, flags, names, 16 / 32 / 128-bit services, service data, manufacturer data with the company name, iBeacon and Eddystone, Tx power, appearance, Bluetooth Mesh unprovisioned and secure network beacons and the Mesh Provisioning / Proxy service data. On the HCI adapter and Linux paths the scan is passive: no scan requests are sent. Linux needs root or CAP_NET_RAW and CAP_NET_ADMIN for the kernel HCI socket; macOS uses CoreBluetooth; Windows reports advertisements to programs only through WinRT, which the Python standard library cannot reach, so on Windows use an HCI adapter. A device advertising as an unprovisioned Mesh node raises 'Bluetooth Mesh device is waiting to be provisioned'.",
+        "Bluetooth BR/EDR (Classic) (role bt_classic, or a bt:<address> target): with bt_devices, each device's name, class of device, Bluetooth version, controller manufacturer, LMP subversion and features, and its SDP service records (service classes, names, protocols and RFCOMM channels, profiles and versions, PnP Information vendor / product / version); without addresses, an inquiry (Windows: the devices the Bluetooth stack knows, with their installed services). Paths: an HCI adapter with a dual-mode controller (any OS; PIN, link key, IO capability and confirmation requests get negative replies, so nothing is bonded), Linux (SDP over an L2CAP socket, name and inquiry with the kernel HCI socket), Windows (Win32 Bluetooth API), macOS (IOBluetooth). Findings: 'Bluetooth BR/EDR device is discoverable' and 'Bluetooth Serial Port Profile offered'.",
+        "Z-Wave (role zwave_controller on the controller stick's serial port, or a zwave: target): controller version, home ID, manufacturer and node list; per node protocol info and VERSION_GET, MANUFACTURER_SPECIFIC_GET, ZWAVEPLUS_INFO_GET and BATTERY_GET. Never Set commands, inclusion or exclusion. A node that answers these Gets without S2 encapsulation raises 'Z-Wave node answers without S2 security'; nodes using S0 / S2 answer only inside their security session and are recorded as such. Also: controller capabilities and SUC node; per node the node information frame (every supported command class and whether S0 or S2 is listed; S0 without S2 raises 'Z-Wave node supports S0 security only'), the neighbor list, and Gets for each listed class that has a read-only report: the version of every command class, association groups and members, firmware update metadata (manufacturer, firmware ID, checksum, upgradable), wake-up interval, node name and location, protection state, and the CONFIGURATION parameters you list in zw_config_params (from the device manual). USER_CODE (PIN codes) is never read.",
+        "Zigbee (role zigbee_znp on a TI Z-Stack ZNP coordinator stick that is the coordinator of the network to audit, or a zigbee: target): ZNP version, coordinator IEEE and network address, associated devices; per node the ZDO node, active endpoint and simple descriptors and a ZCL Read Attributes of the Basic cluster (manufacturer, model, versions, date code, power source, software build). It registers one probe endpoint (200) on the stick itself, which lasts until the stick restarts. Never permit-join, ZCL writes or commands. Also: each endpoint's output clusters, the ZDO power descriptor, the neighbor tables of the coordinator and routers (Mgmt_Lqi, including each neighbor's permit-joining state; a device accepting joins raises 'Zigbee network accepts new devices'), routing tables (Mgmt_Rtg), binding tables (Mgmt_Bind), and ZCL Read Attributes of every Basic identification attribute and of the Power Configuration, Identify, Time and Diagnostics clusters an endpoint has, plus the OTA Upgrade client (current firmware version, image type, upgrade status, upgrade server). Never Mgmt_Leave.",
         "LoRaWAN network servers (module lorawan_ns): with an http account token, GET of gateways, applications, devices and device profiles from ChirpStack v3, ChirpStack v4 (REST API) or The Things Stack; never the key or activation endpoints. Devices with ABP activation or frame-counter checks off raise 'LoRaWAN device uses ABP or has frame-counter checks off'.",
-        "HART and WirelessHART over HART-IP: after Command 0 the standard read level adds Commands 7 (loop configuration), 8 (variable classifications), 12 (message), 14 (transducer information) and 16 (final assembly number); deep adds 1, 2 and 3 (process values), with the field layouts Wireshark decodes. ISA100 has no public read interface of its own: read its gateway with the Modbus, OPC UA or HART-IP modules and capture the radio with a supported sniffer.",
+        "HART and WirelessHART over HART-IP: after Command 0 the standard read level adds Commands 7 (loop configuration), 8 (variable classifications), 12 (message), 14 (transducer information) and 16 (final assembly number); deep adds 1, 2, 3 and 9 (process values; device variables with status), with the field layouts Wireshark decodes. WirelessHART gateways (wireless_hart) list their sub-devices with Commands 74 and 84; with the option sub_device_reads on, each sub-device is also read through Command 77 (Commands 13, 48 and 9) - off by default because it adds traffic on the battery-powered mesh. ISA100 has no public read interface of its own: read its gateway with the Modbus, OPC UA or HART-IP modules, and an 802.15.4 capture of its radio shows its PANs, addresses and security (the upper layer is counted, not decoded).",
+        "Thread: the role thread_ot_cli reads an OpenThread CLI device (ot-cli-ftd / -mtd firmware, for example on an nRF52840 dongle) with read commands only: version, state, network name, extended PAN ID, PAN ID, channel, addresses, leader data, router, child and neighbor tables, network data, commissioner state, and an MLE Discovery scan of nearby Thread networks (thread_discover; a joinable network raises 'Thread network accepts joiners'). networkkey, pskc, dataset, commissioner / joiner start and every setting command are refused. The module thread_br reads an OpenThread Border Router REST API (GET /node and /diagnostics; never the dataset endpoints, which hold the network key).",
+        "Matter and Thread service discovery (module matter_thread, run on target local): one DNS-SD query on the local link for commissionable Matter devices (vendor / product IDs, device type and name, commissioning mode, pairing hint; an open commissioning window raises 'Matter device is open for commissioning'), Matter operational nodes and commissioners, and Thread border agents (network name, extended PAN ID, state bitmap, Thread version, vendor / model).",
+        "EnOcean (role enocean_esp3 on a USB 300 / TCM 310 stick, EnOcean Serial Protocol 3): the stick's app and API versions, chip ID and base ID, then every transmitter heard for 'seconds': sender ID, telegram types (RPS, 1BS, 4BS, VLD, secure types), repeater level, signal and destination. A transmitter that sends only unsecured telegrams raises 'EnOcean device sends unsecured telegrams'. The tool never sends radio telegrams.",
+        "Wireless M-Bus (role wmbus_receiver on a Wurth Elektronik / Amber Metis stick such as the AMB8465-M): the stick's firmware, then every meter heard: manufacturer, meter ID, version, device type, access number, status and the security mode from the configuration word (EN 13757-4 / -7, OMS). Mode 0 raises 'Wireless M-Bus meter sends unencrypted data'. wmbus_mode can set a temporary receive mode on the stick (command mode only). rtl_433 also receives wM-Bus (rf roles).",
+        "LoRa radio (role lora_rx on a Seeed LoRa-E5 / Wio-E5 or RisingHF module): AT test receive mode on lora_freq, lora_sf and lora_bw (LoRaWAN public sync word), then every LoRaWAN frame heard: message type, DevAddr, FCnt, FPort, ADR, and Join Request JoinEUI / DevEUI / DevNonce; the module's previous mode is restored. A frame counter that drops back, or a repeated DevNonce, raises 'LoRaWAN device uses ABP or has frame-counter checks off'. One receiver hears one channel and spreading factor at a time.",
+        "Cellular modules and routers (role cellular_at on the AT port): 3GPP TS 27.007 read commands only: identification (ATI, manufacturer, model, firmware, IMEI), ICCID, IMSI (masked), SIM status and SIM PIN lock state (AT+CLCK=\"SC\",2 is a query), registration, operator, signal quality, PDP contexts and addresses. A SIM without a PIN lock raises 'Cellular SIM has no PIN lock'.",
+        "NFC / RFID (role nfc_pcsc on any PC/SC reader: Windows winscard, macOS PCSC framework, Linux pcsc-lite): reader name, card ATR, card type (MIFARE Classic / Ultralight / Plus, FeliCa, PicoPass ...), UID, and for NFC Type 2 cards (Ultralight / NTAG) the public pages, capability container and lock bytes (nfc_read_pages). No keys are tried and nothing is written. Card types without modern mutual authentication raise 'NFC / RFID card type without modern cryptography'.",
+        "Wi-Fi (module wifi): besides the networks in range, the connected network's authentication, cipher, BSSID, channel and radio type, and each network's WPA / RSN flags where the OS shows them. Networks offering WPA (TKIP) raise 'Wi-Fi network uses WPA (TKIP)'.",
         "Built-in capture: the live_capture role works without Wireshark on Linux (raw socket), macOS and BSD (/dev/bpf) and Windows (Npcap when installed, whole Ethernet frames; otherwise a raw IP socket with SIO_RCVALL: IP packets only, administrator rights). The capture filter applies only when dumpcap is used.",
         "Raw Ethernet (PROFINET DCP, mac: and pn: targets, GOOSE, SV and the other passive Layer 2 modules): Linux uses a packet socket (root or CAP_NET_RAW), macOS and BSD the kernel packet filter /dev/bpf (administrator, or the access_bpf group that Wireshark's ChmodBPF creates), Windows Npcap's wpcap.dll through ctypes (Windows has no other way for a program to send or receive whole Ethernet frames; Wireshark installs Npcap). scapy is used as a last resort when installed. Give the interface by name, Windows friendly name (Ethernet 2) or IPv4 address.",
         "Scan page: tick 'Also run my linked devices with this scan' to run every linked device after the targets.",
+    ]),
+    ("Radio captures", [
+        "Captures from radio sniffers are analyzed like network captures (Import page, console 'import', --import, a watch_folder link or the live_capture role). Link types decoded: IEEE 802.15.4 (195, 230, 215, 283), Bluetooth LE link layer (251, 256), Bluetooth HCI (187, 201) and btsnoop HCI logs (Android, BlueZ), IEEE 802.11 (105, radiotap 127), LoRaTap (270) and Z-Wave Zniffer captures (261, 262). In IP captures the Semtech UDP packet forwarder (UDP 1700) is decoded.",
+        "IEEE 802.15.4: per PAN the frame counts, MAC security, devices, Zigbee network-layer frames with and without NWK security ('IEEE 802.15.4 network carries frames without security'), Zigbee beacons (association permit raises 'Zigbee network accepts new devices'), Thread beacons (network name, extended PAN ID; joining permitted raises 'Thread network accepts joiners') and 6LoWPAN traffic. WirelessHART, ISA100 and proprietary upper layers are counted, not decoded.",
+        "Bluetooth: advertisers and their advertising data (as ble_scan shows them), connections, LL encryption starts, remote names, encryption changes and SMP pairing features; pairing without MITM protection or LE Secure Connections raises 'Bluetooth LE pairing without man-in-the-middle protection or LE Secure Connections'.",
+        "Wi-Fi: networks from beacons and probe responses (SSID, BSSID, channel, Open / WEP / WPA / WPA2 / WPA3, group and pairwise ciphers, AKM, PMF required / capable, WPS), and the SSIDs client devices probe for. Findings: open or WEP networks, WPA (TKIP), WPS enabled, PMF not required.",
+        "LoRa: LoRaWAN frames from LoRaTap captures and from packet-forwarder traffic, devices by DevEUI or DevAddr with their frame counters; gateways seen on UDP 1700 with their statistics raise 'LoRaWAN gateway uses the Semtech UDP packet forwarder' (no authentication or encryption). Z-Wave: per home ID and node the frames with and without S0 / S2; application commands sent without security raise 'Z-Wave node answers without S2 security'.",
     ]),
     ("Module options and community reads", [
         "Every module has options: ports (read only these ports), timeout, delay_ms (pacing between requests to the same host) and read_level (identify, standard or deep). Many modules have their own, for example iec104 interrogation, common_address and max_seconds; melsec read_devices (special registers to read, default SD0:1 and SD200:4); modbus_rtu read_registers, registers and units; snmp communities and skip_v1v2c; opc_ua allow_cleartext_password; ssh_config platform, commands, host_key, use_shell and audit_linux.",
@@ -43514,6 +47823,11 @@ WALKTHROUGHS = [
         {"page": "devices", "el": "devdetected", "text": "Connect the adapter and choose Refresh. Detected serial ports, CAN and network interfaces, USB adapters and capture tools are listed.", "console": "devices"},
         {"page": "devices", "el": "devlinkform", "text": "Link it: choose the type and role (the help line says what the role sends) and enter settings such as baud=19200,parity=E.", "console": "link /dev/ttyUSB0 serial modbus_rtu baud=19200,parity=E"},
         {"page": "devices", "el": "devlinks", "text": "Settings changes a link's settings. Type I AM AUTHORIZED and run one link or all. Results appear on the Dashboard and Assets like any scan; a scan_interface link makes every scan leave from that interface.", "console": "link set <id> k=v  /  links  /  runlink"},
+    ]},
+    {"title": "Read radio and wireless devices", "steps": [
+        {"page": "devices", "el": "devdetected", "text": "Connect the radio adapter: a Bluetooth HCI dongle, an OpenThread CLI dongle, an EnOcean, Wireless M-Bus, Zigbee or Z-Wave stick, a LoRa-E5 module, a cellular modem's AT port or a PC/SC NFC reader. Refresh lists it with a suggested role.", "console": "devices"},
+        {"page": "devices", "el": "devlinkform", "text": "Link it with its role: ble_scan, ble_gatt or bt_classic (bluetooth), thread_ot_cli, enocean_esp3, wmbus_receiver, lora_rx, cellular_at, zigbee_znp, zwave_controller (serial) or nfc_pcsc (nfc), with settings such as seconds=30 or lora_freq=868.1.", "console": "link COM7 bluetooth ble_scan seconds=20"},
+        {"page": "import", "el": "importform", "text": "Sniffer captures work too: drop an 802.15.4, Bluetooth LE, btsnoop, Wi-Fi radiotap, LoRaTap or Z-Wave capture on the Import page. Devices, security settings and findings appear on Assets and Findings.", "console": "import ble_sniff.pcapng"},
     ]},
     {"title": "See attack paths and MITRE EMB3D properties", "steps": [
         {"page": "maps", "filt": {"viz": "trees"}, "el": "mapview", "text": "Attack paths: for each asset, the entry point, each finding and the MITRE ATT&CK for ICS techniques it enables, in tactic order.", "console": "asset <host>"},
@@ -43779,7 +48093,7 @@ class InteractiveConsole:
 {B}                                            • Devices without an IP address (through linked adapters):
 {B}                                              mac:<MAC>[@iface]  pn:<station name>[@iface]  modbus-rtu:<port>:<unit>
 {B}                                              dnp3-serial:<port>:<addr>  hart:<port>:<poll>  sel:<port>  iec101:<port>:<addr>
-{B}                                              canopen:<iface|COMx|PCAN_USBBUS1>:<node>?opt_in=true  j1939:<iface>  ble:<address>[@hci0|COMx|windows|macos]  ble:name=<name>
+{B}                                              canopen:<iface|COMx|PCAN_USBBUS1>:<node>?opt_in=true  j1939:<iface>  ble:<address>[@hci0|COMx|windows|macos]  ble:name=<name>  bt:<address>
 {B}                                              zwave:<port>:<node>  zigbee:<port>:<nwk addr>   (line settings: ?baud=19200&parity=E)
 {B}  target{R} (no args)           Show current target(s)
 
@@ -44782,7 +49096,7 @@ def build_arg_parser():
     p.add_argument("--no-color", action="store_true", help="disable ANSI colors")
     p.add_argument("--db", help="SQLite project database file (always used, saved automatically as results arrive; default: <output folder>/<project>.db)")
     p.add_argument("--encrypt-db", action="store_true", help="keep the project database encrypted (opened in memory only; Python 3.11+)")
-    p.add_argument("-t", "--target", action="append", default=[], help="target (IP, IPv6, CIDR, range, host name, file:<path>, or a device without an IP address: mac:, pn:, modbus-rtu:, dnp3-serial:, hart:, sel:, iec101:, canopen:, j1939:, ble:, zwave:, zigbee:); repeatable")
+    p.add_argument("-t", "--target", action="append", default=[], help="target (IP, IPv6, CIDR, range, host name, file:<path>, or a device without an IP address: mac:, pn:, modbus-rtu:, dnp3-serial:, hart:, sel:, iec101:, canopen:, j1939:, ble:, bt:, zwave:, zigbee:); repeatable")
     p.add_argument("-m", "--use", dest="mods", default="", help="comma-separated modules or 'all' (discovery and analysis are added automatically)")
     p.add_argument("-p", "--ports", default="", help="discovery ports, e.g. 1-1024,5020 or all")
     p.add_argument("--profile", choices=["safe", "standard"], default="safe", help="scan profile: safe = paced, identification and reads (default); standard = only on systems known to tolerate it")
