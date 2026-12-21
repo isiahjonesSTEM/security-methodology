@@ -421,16 +421,38 @@ _SECRET_PATTERNS = [
 SESSION_SECRETS = set()          # credential values the operator supplied this session: always masked
 
 
+# Setting names that contain a key word but whose value is a state, not a secret (operating-system policy output such as
+# "PasswordRequired : True", "Minimum password length: 14", "PasswordLastSet : 1/2/2026 10:00:00 AM"). Session secrets are still masked.
+_BENIGN_SETTING = re.compile(r"(?im)^([ \t]*[\w .()/-]{0,60}" + _SECRET_KEY_WORDS + r"[\w .()/-]{0,40}[ \t]*[:=][ \t]*)([^\n]{0,40}?)[ \t\r]*$")
+_BENIGN_VALUE = re.compile(r"(?i)^(0|1|True|False|Yes|No|Enabled|Disabled|On|Off|Never|None|Unlimited|Required|Not required|Not set|Not configured|"
+                           r"\d{1,2}/\d{1,2}/\d{4}[ \d:]*(AM|PM)?|\d{4}-\d\d-\d\d[T \d:.Z+-]*)?$")
+_COUNT_KEY = re.compile(r"(?i)(length|age|history|count|threshold|minimum|maximum|days|_min|_max)\b[\w ()-]*[:=]")
+
+
 def mask_secrets(text):
     """Return text with credentials, keys, tokens and password hashes masked."""
     if not text:
         return text
     s = str(text)
+    keep = []
+
+    def _hold(m):
+        v = m.group(2).strip()
+        if not (_BENIGN_VALUE.match(v) or (re.fullmatch(r"\d{1,4}", v) and _COUNT_KEY.search(m.group(1)))):
+            return m.group(0)
+        keep.append(m.group(0))
+        return f"\x00KEEP{len(keep) - 1}\x00"
+    try:
+        s = _BENIGN_SETTING.sub(_hold, s)
+    except Exception:
+        pass
     for rx, fn in _SECRET_PATTERNS:
         try:
             s = rx.sub(fn, s)
         except Exception:
             pass
+    for i, line in enumerate(keep):
+        s = s.replace(f"\x00KEEP{i}\x00", line)
     for secret in sorted(SESSION_SECRETS, key=len, reverse=True):
         if secret in s:
             s = s.replace(secret, "[REDACTED]")
@@ -15210,7 +15232,7 @@ class OPCUAModule(BaseModule):
         if anon:
             self._finding("opcua_anonymous_token", host, "Anonymous user token offered on: " + ", ".join(dict.fromkeys(anon)), rec.check, port, rec)
         cred = CREDS.find("opcua", host)
-        if cred and app.get("_user_policy") and self.level() != "identify":
+        if cred and not (cred.get("client_cert") and not cred.get("password")) and app.get("_user_policy") and self.level() != "identify":
             pid, tpol = app["_user_policy"]
             if tpol in ("", "None") and not self.opt("allow_cleartext_password"):
                 rr = self._record(f"OPC UA user login (port {port})", host, f"The UserName token policy '{pid}' has no security policy, so the password would cross the network "
@@ -15742,7 +15764,7 @@ class BACnetSCModule(BaseModule):
                 self._record(f"BACnet/SC (port {port})", host, "Port closed or filtered", "skipped", port=port)
                 continue
             try:
-                ctx = _unverified_ctx()
+                ctx = _plain_unverified_ctx()
                 try:
                     ts = ctx.wrap_socket(s, server_hostname=host if not re.match(r"^[\d.:\[\]]+$", host) else None)
                 except ssl.SSLError as e:
@@ -15883,30 +15905,23 @@ class PROFINETModule(BaseModule):
                                    software_revision=im["software_revision"], vendor_id=im["vendor_id"])
                 elif im:
                     self._record(f"PROFINET I&M0 record (Read Implicit, UDP {port})", host, f"No I&M0 data: {im}", "info", port=port)
-        if sys.platform.startswith("linux") and is_elevated() and getattr(self.config, "interface", ""):
+        if l2_ready(self.config):
             self._dcp_identify(host)
         else:
-            self._record("PROFINET DCP Identify (Layer 2)", "local", "Skipped: DCP is a Layer 2 multicast and needs Linux with elevation and 'set interface'. "
-                         "Unprivileged alternative used: the RPC lookup above, or import a PCAP.", "skipped")
+            self._record("PROFINET DCP Identify (Layer 2)", "local", "Skipped: DCP is a Layer 2 multicast and needs a network interface ('set interface') and raw "
+                         "Ethernet access (Linux: root or CAP_NET_RAW; macOS: administrator or Wireshark's ChmodBPF; Windows: Npcap). "
+                         "Alternative used: the RPC lookup above, or import a PCAP.", "skipped")
 
     def _dcp_identify(self, host):
-        iface = self.config.interface
+        iface = self.config.interface or SCAN_SOURCE.get("iface", "")
         try:
-            s = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(0x8892))
-            s.bind((iface, 0))
-            src = s.getsockname()[4]
             xid = random.randint(1, 0xFFFFFFFF)
-            frame = (bytes.fromhex("010ecf000000") + src + b"\x88\x92" + b"\xFE\xFE" + bytes([0x05, 0x00]) + struct.pack(">IHH", xid, 1, 4)
+            frame = (bytes.fromhex("010ecf000000") + b"\x00" * 6 + b"\x88\x92" + b"\xFE\xFE" + bytes([0x05, 0x00]) + struct.pack(">IHH", xid, 1, 4)
                      + b"\xFF\xFF\x00\x00")
             frame += b"\x00" * max(0, 60 - len(frame))
-            s.sendto(frame, (iface, 0))
-            s.settimeout(0.5)
-            end, rows = time.time() + 3, []
-            while time.time() < end:
-                try:
-                    pkt = s.recv(1600)
-                except socket.timeout:
-                    continue
+            got, link = l2_exchange(iface, frame, 3, keep=lambda p: p[12:14] == b"\x88\x92")
+            rows = []
+            for _t, pkt in got:
                 if pkt[12:14] != b"\x88\x92" or pkt[14:16] != b"\xFE\xFF":
                     continue
                 mac = ":".join(f"{b:02x}" for b in pkt[6:12])
@@ -15930,8 +15945,7 @@ class PROFINETModule(BaseModule):
                     if info.get("name_of_station"):
                         a["hostname"] = info["name_of_station"]
                     self.ctx.set_identity(info["ip"], "PROFINET DCP", info, "dcp")
-            s.close()
-            self._record("PROFINET DCP Identify-All", "local", "\n".join(rows) or "No DCP responses on " + iface, "success" if rows else "info")
+            self._record("PROFINET DCP Identify-All", "local", "\n".join(dict.fromkeys(rows)) or f"No DCP responses on {iface} ({link.how})", "success" if rows else "info")
         except Exception as e:
             self._record("PROFINET DCP Identify-All", "local", f"Not run: {e}", "skipped")
 
@@ -16335,41 +16349,25 @@ def parse_goose(payload):
     return out
 
 
-def l2_sniff(iface, ethertypes, seconds=5):
-    """Receive-only capture of the given EtherTypes (Linux, elevated). Never transmits."""
-    s = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(0x0003))
-    s.bind((iface, 0))
-    s.settimeout(0.5)
-    out, end = [], time.time() + seconds
-    while time.time() < end:
-        try:
-            pkt = s.recv(2048)
-        except socket.timeout:
-            continue
-        et, off = struct.unpack(">H", pkt[12:14])[0], 14
-        if et == 0x8100:
-            et, off = struct.unpack(">H", pkt[16:18])[0], 18
-        if et in ethertypes:
-            out.append((et, pkt[6:12], pkt[0:6], pkt[off:]))
-    s.close()
-    return out
-
-
 class PassiveL2Module(BaseModule):
     """Protocols that ReadOnlyEnum never sends to. They are found in PCAP imports, or by a short
-    receive-only capture when running on Linux with elevation and an interface set."""
+    receive-only capture on an interface that is set (Linux, macOS, or Windows with Npcap)."""
     category = ModuleCategory.ICS_OT_PROTOCOL
     passive_only = True
     ethertypes = ()
     default_ports = []
 
     def run(self, host, ports=None):
-        if not (sys.platform.startswith("linux") and is_elevated() and getattr(self.config, "interface", "")):
+        if not l2_ready(self.config):
             self._record(f"{self.protocol_label} (passive)", "local",
                          f"Not probed: {self.protocol_label} is found passively. Import a PCAP or PCAPNG ('import pcap <file>'), "
-                         "or run on Linux with elevation and 'set interface' for a receive-only capture.", "skipped")
+                         "or 'set interface' for a receive-only capture (Linux, macOS, or Windows with Npcap).", "skipped")
             return
-        frames = l2_sniff(self.config.interface, set(self.ethertypes), 5)
+        try:
+            frames = l2_sniff(self.config.interface or SCAN_SOURCE.get("iface", ""), set(self.ethertypes), 5)
+        except L2Error as e:
+            self._record(f"{self.protocol_label} (passive)", "local", f"Receive-only capture not possible: {e}. Import a PCAP instead.", "skipped")
+            return
         rows = []
         for et, src, dst, payload in frames:
             mac = ":".join(f"{b:02x}" for b in src)
@@ -19959,6 +19957,10 @@ class SSHClient:
         ok, why = read_only_command(command)
         if not ok:
             raise SSHError(f"refused (not read-only): {why}")
+        return self._exec_checked(command, max_bytes, idle)
+
+    def _exec_checked(self, command, max_bytes=8 * 1024 * 1024, idle=None):
+        """Run a command the caller has already passed through a read-only guard."""
         self._open_session()
         if not self._chan_request("exec", _ssh_string(command)):
             self._close_chan()
@@ -20275,12 +20277,12 @@ class SSHConfigModule(_CredentialedShellModule):
                 c.close()
                 continue
             try:
-                c.auth_password(cred.get("username", ""), cred.get("password", ""))
-            except (SSHError, OSError) as e:
+                how = ssh_login(c, cred)
+            except (SSHError, OSError, ValueError) as e:
                 self._record(f"SSH login as {cred.get('username')} (port {port})", host, f"Login failed: {e}", "error", port=port)
                 c.close()
                 continue
-            self._record(f"SSH login as {cred.get('username')} (port {port})", host, "Logged in with the supplied read-only account." + (f"\nBanner: {c.banner.strip()}" if c.banner.strip() else ""),
+            self._record(f"SSH login as {cred.get('username')} (port {port})", host, f"Logged in with the supplied read-only account ({how})." + (f"\nBanner: {c.banner.strip()}" if c.banner.strip() else ""),
                          "success", port=port, protocol="SSH")
             shell_mode = bool(self.opt("use_shell"))
 
@@ -21210,6 +21212,3383 @@ class BRANSLModule(_VendorHostModule):
             self._finding("snmp_default_community" if comm in ("public", "private") else "snmp_v1v2c", host,
                           f"The B&R controller's SNMP agent answered community '{comm}' over SNMPv2c.", r.check, sp, r)
             break
+
+
+# ===============================================================================
+# SECTION 14e: OS EVIDENCE CATALOG - LINUX
+#   The Linux equivalent of the Windows 62443-3-3 / 4-2 SL-3 command list: one
+#   or more read-only commands per requirement (same 58 requirement labels and
+#   evidence names as the Windows list where a Linux equivalent exists).
+#   Commands only read files, settings, state and logs. Every one must pass
+#   read_only_posix() before it is sent. Never sudo: what the supplied account
+#   cannot read comes back as "Permission denied", which is kept as evidence
+#   (use an account with read access to the audit files for a full audit).
+# ===============================================================================
+
+OS_CATALOG = {}
+
+OS_CATALOG["linux"] = [
+    # FR 1
+    ("SR-CR-1.1", "Local-User-Accounts", "getent passwd"),
+    ("SR-CR-1.1", "Login-Shell-Accounts", "grep -Ev ':(/usr/sbin/nologin|/sbin/nologin|/bin/false)$' /etc/passwd"),
+    ("SR-CR-1.1", "UID0-Accounts", "awk -F: '$3==0{print $1}' /etc/passwd"),
+    ("SR-CR-1.1", "Empty-Password-Accounts", "awk -F: '$2==\"\"{print $1}' /etc/shadow"),
+    ("SR-CR-1.1", "Display-Manager-AutoLogin", "grep -rEi 'autologin|AutomaticLogin' /etc/gdm3 /etc/gdm /etc/lightdm /etc/sddm.conf /etc/sddm.conf.d"),
+    ("SR-CR-1.1", "Collector-Groups", "id"),
+    ("SR-CR-1.1", "Logged-On-Users", "who -a"),
+    ("SR-CR-1.1", "PAM-Auth-Stack", "grep -rhv '^#' /etc/pam.d/common-auth /etc/pam.d/system-auth /etc/pam.d/password-auth /etc/pam.d/login /etc/pam.d/sshd"),
+    ("SR-CR-1.2", "Service-RunAs-Accounts", "ps -eo user,pid,comm --sort=user"),
+    ("SR-CR-1.2", "Service-Units-User", "grep -rH '^User=' /etc/systemd/system /lib/systemd/system /usr/lib/systemd/system"),
+    ("SR-CR-1.2", "Cron-Jobs-System", "ls -la /etc/cron.d /etc/cron.daily /etc/cron.hourly /etc/cron.weekly /etc/cron.monthly"),
+    ("SR-CR-1.2", "Crontab-System", "cat /etc/crontab"),
+    ("SR-CR-1.2", "Systemd-Timers", "systemctl list-timers --all --no-pager"),
+    ("SR-CR-1.2", "Machine-Domain-Identity", "realm list"),
+    ("SR-CR-1.2", "SSSD-Config", "grep -rhv '^#' /etc/sssd/sssd.conf"),
+    ("SR-CR-1.2", "Wired-8021X-Status", "nmcli -f NAME,TYPE,802-1x.eap connection show"),
+    ("SR-CR-1.2", "IPsec-Status", "ipsec statusall"),
+    ("SR-CR-1.2", "Machine-ID", "cat /etc/machine-id"),
+    ("SR-CR-1.3", "Local-Administrators-sudo-group", "getent group sudo wheel admin"),
+    ("SR-CR-1.3", "Sudoers", "cat /etc/sudoers"),
+    ("SR-CR-1.3", "Sudoers-Dropins", "grep -rhv '^#' /etc/sudoers.d"),
+    ("SR-CR-1.3", "Local-Group-Members", "getent group"),
+    ("SR-CR-1.3", "Local-Users-Lifecycle", "lastlog"),
+    ("SR-CR-1.3", "Account-Aging-Defaults", "grep -E '^(PASS_MAX_DAYS|PASS_MIN_DAYS|PASS_WARN_AGE|UID_MIN|UID_MAX|ENCRYPT_METHOD|UMASK)' /etc/login.defs"),
+    ("SR-CR-1.3", "Inactive-Default", "grep -v '^#' /etc/default/useradd"),
+    ("SR-CR-1.4", "Duplicate-UIDs", "cut -d: -f3 /etc/passwd | sort | uniq -d"),
+    ("SR-CR-1.4", "Duplicate-User-Names", "cut -d: -f1 /etc/passwd | sort | uniq -d"),
+    ("SR-CR-1.4", "Duplicate-GIDs", "cut -d: -f3 /etc/group | sort | uniq -d"),
+    ("SR-CR-1.4", "System-Accounts-UID-lt-1000", "awk -F: '$3<1000{print $1\":\"$3\":\"$7}' /etc/passwd"),
+    ("SR-CR-1.5", "Password-Hashing-Method", "grep -E '^ENCRYPT_METHOD|^SHA_CRYPT|^YESCRYPT' /etc/login.defs"),
+    ("SR-CR-1.5", "Shadow-Hash-Types", "awk -F: '{print $1\":\"substr($2,1,3)}' /etc/shadow"),
+    ("SR-CR-1.5", "Shadow-Permissions", "ls -l /etc/shadow /etc/gshadow /etc/passwd /etc/group"),
+    ("SR-CR-1.5", "SSH-Host-Key-Permissions", "ls -l /etc/ssh"),
+    ("SR-CR-1.5", "Stored-Credential-Files", "find /root /home -maxdepth 3 -name .netrc -o -maxdepth 3 -name .pgpass -o -maxdepth 3 -name credentials"),
+    ("SR-1.6", "Network-Adapters", "ip -details link show"),
+    ("SR-1.6", "WLAN-Interfaces", "iw dev"),
+    ("SR-1.6", "WLAN-Profiles", "nmcli -f NAME,TYPE,AUTOCONNECT connection show"),
+    ("SR-1.6", "RF-Kill-State", "rfkill list"),
+    ("SR-1.6", "Bluetooth-Controller", "bluetoothctl show"),
+    ("SR-1.6", "Bluetooth-Devices", "bluetoothctl devices"),
+    ("SR-CR-1.7", "Password-Quality", "grep -rhv '^#' /etc/security/pwquality.conf /etc/security/pwquality.conf.d"),
+    ("SR-CR-1.7", "Password-Aging-Policy", "grep -E '^PASS_' /etc/login.defs"),
+    ("SR-CR-1.7", "Password-History", "grep -rh 'remember\\|pam_pwhistory' /etc/pam.d /etc/security/pwhistory.conf"),
+    ("SR-CR-1.7", "Account-Password-Expiry-Root", "chage -l root"),
+    ("SR-CR-1.8", "System-CA-Bundle-Files", "ls -l /etc/ssl/certs /etc/pki/tls/certs /etc/pki/ca-trust/source/anchors /usr/local/share/ca-certificates"),
+    ("SR-CR-1.8", "Web-Server-Cert-Paths", "grep -rhE 'ssl_certificate|SSLCertificateFile' /etc/nginx /etc/apache2 /etc/httpd"),
+    ("SR-CR-1.8", "SSH-Host-Certificates", "grep -E '^(HostCertificate|TrustedUserCAKeys)' /etc/ssh/sshd_config"),
+    ("SR-CR-1.9", "SSH-Effective-Config", "sshd -T"),
+    ("SR-CR-1.9", "OpenSSL-Version", "openssl version -a"),
+    ("SR-CR-1.9", "System-Crypto-Policy", "update-crypto-policies --show"),
+    ("SR-CR-1.9", "OpenSSL-Config", "grep -v '^#' /etc/ssl/openssl.cnf"),
+    ("SR-CR-1.9", "SmartCard-Readers", "pcsc_scan -r"),
+    ("SR-CR-1.10", "Login-Banner-Issue", "cat /etc/issue"),
+    ("SR-CR-1.10", "Display-Manager-User-List", "grep -rEi 'disable-user-list|greeter-hide-users' /etc/gdm3 /etc/lightdm /etc/dconf/db"),
+    ("SR-CR-1.11", "Faillock-Config", "grep -v '^#' /etc/security/faillock.conf"),
+    ("SR-CR-1.11", "PAM-Lockout-Modules", "grep -rh 'pam_faillock\\|pam_tally2' /etc/pam.d"),
+    ("SR-CR-1.11", "Failed-Logons", "lastb -n 50"),
+    ("SR-CR-1.11", "Failed-Logons-Journal", "journalctl -q --no-pager -n 100 -t sshd -g Failed"),
+    ("SR-CR-1.12", "Logon-Banner-Issue-Net", "cat /etc/issue.net"),
+    ("SR-CR-1.12", "Message-Of-The-Day", "cat /etc/motd"),
+    ("SR-CR-1.12", "SSH-Banner-Setting", "grep -i '^Banner' /etc/ssh/sshd_config"),
+    ("SR-1.13", "Remote-Access-Listeners", "ss -tulpn"),
+    ("SR-1.13", "OpenSSH-Server-Config", "grep -v '^#' /etc/ssh/sshd_config"),
+    ("SR-1.13", "OpenSSH-Server-Dropins", "grep -rhv '^#' /etc/ssh/sshd_config.d"),
+    ("SR-1.13", "VNC-RDP-Services", "systemctl list-units --type=service --no-pager --all vnc* xrdp* x11vnc* gnome-remote-desktop*"),
+    ("SR-1.13", "VPN-Connections", "nmcli -f NAME,TYPE connection show"),
+    ("SR-1.13", "WireGuard-Interfaces", "wg show interfaces"),
+    ("CR-1.14", "Kerberos-Config", "grep -v '^#' /etc/krb5.conf"),
+    ("CR-1.14", "Kerberos-Tickets-Collector", "klist"),
+    ("CR-1.14", "SSH-MACs-Ciphers", "sshd -T"),
+    # FR 2
+    ("SR-CR-2.1", "SELinux-Status", "sestatus"),
+    ("SR-CR-2.1", "AppArmor-Status", "aa-status"),
+    ("SR-CR-2.1", "Polkit-Rules", "ls -l /etc/polkit-1/rules.d /usr/share/polkit-1/rules.d"),
+    ("SR-CR-2.1", "World-Writable-Dirs-No-Sticky", "find / -xdev -type d -perm -0002 -not -perm -1000"),
+    ("SR-CR-2.2", "WLAN-Settings", "nmcli general"),
+    ("SR-CR-2.2", "WLAN-Drivers", "lsmod | grep -Ei 'cfg80211|mac80211|iwl|ath|rtl|brcm|bluetooth|btusb'"),
+    ("SR-CR-2.2", "Hotspot-Services", "systemctl list-units --type=service --no-pager --all hostapd* dnsmasq*"),
+    ("SR-2.3", "USB-Storage-Module-Policy", "grep -rh 'usb-storage\\|usb_storage' /etc/modprobe.d"),
+    ("SR-2.3", "USBGuard-Policy", "usbguard list-rules"),
+    ("SR-2.3", "USB-Devices", "lsusb"),
+    ("SR-2.3", "Block-Devices", "lsblk -o NAME,TRAN,RM,SIZE,TYPE,MOUNTPOINT"),
+    ("SR-2.3", "Automount-Policy", "gsettings get org.gnome.desktop.media-handling automount"),
+    ("SR-2.3", "USB-Storage-History", "journalctl -q --no-pager -k -g 'USB Mass Storage' -n 100"),
+    ("SR-HDR-2.4", "Interpreters-Installed", "ls -l /usr/bin/python3 /usr/bin/perl /usr/bin/ruby /usr/bin/node /usr/bin/php"),
+    ("SR-HDR-2.4", "Noexec-Mounts", "findmnt -no TARGET,OPTIONS /tmp /var/tmp /dev/shm /home"),
+    ("SR-HDR-2.4", "Fapolicyd-Status", "fapolicyd-cli --list"),
+    ("SR-HDR-2.4", "IMA-Policy", "cat /sys/kernel/security/ima/policy"),
+    ("SR-HDR-2.4", "Browser-Policies", "ls -R /etc/firefox/policies /etc/opt/chrome/policies /etc/chromium/policies"),
+    ("SR-CR-2.5", "Shell-Timeout", "grep -rh 'TMOUT' /etc/profile /etc/profile.d /etc/bash.bashrc /etc/bashrc"),
+    ("SR-CR-2.5", "Screen-Lock-Policy", "gsettings get org.gnome.desktop.screensaver lock-enabled"),
+    ("SR-CR-2.5", "Idle-Delay", "gsettings get org.gnome.desktop.session idle-delay"),
+    ("SR-CR-2.5", "Logind-Idle", "grep -E '^(IdleAction|IdleActionSec|StopIdleSessionSec)' /etc/systemd/logind.conf"),
+    ("SR-CR-2.6", "SSH-ClientAlive", "grep -Ei '^(ClientAliveInterval|ClientAliveCountMax)' /etc/ssh/sshd_config"),
+    ("SR-CR-2.6", "Active-Sessions", "loginctl list-sessions --no-pager"),
+    ("SR-CR-2.6", "Who-Sessions", "w"),
+    ("SR-CR-2.7", "Max-Logins-Limits", "grep -rh 'maxlogins\\|maxsyslogins' /etc/security/limits.conf /etc/security/limits.d"),
+    ("SR-CR-2.7", "SSH-MaxSessions", "grep -Ei '^(MaxSessions|MaxStartups)' /etc/ssh/sshd_config"),
+    ("SR-CR-2.7", "Logged-On-Users", "who"),
+    ("SR-CR-2.8", "Audit-Rules", "auditctl -l"),
+    ("SR-CR-2.8", "Audit-Status", "auditctl -s"),
+    ("SR-CR-2.8", "Audit-Rules-Files", "grep -rhv '^#' /etc/audit/rules.d"),
+    ("SR-CR-2.8", "Auditd-Service", "systemctl status auditd --no-pager"),
+    ("SR-CR-2.8", "Syslog-Config", "grep -rhv '^#' /etc/rsyslog.conf /etc/rsyslog.d /etc/syslog-ng/syslog-ng.conf"),
+    ("SR-CR-2.8", "Journald-Config", "grep -v '^#' /etc/systemd/journald.conf"),
+    ("SR-CR-2.9", "Auditd-Config", "grep -v '^#' /etc/audit/auditd.conf"),
+    ("SR-CR-2.9", "Journal-Disk-Usage", "journalctl --disk-usage"),
+    ("SR-CR-2.9", "Log-Rotation", "grep -v '^#' /etc/logrotate.conf"),
+    ("SR-CR-2.9", "Var-Log-Space", "df -h /var/log /var"),
+    ("SR-CR-2.10", "Auditd-Failure-Actions", "grep -E '^(space_left_action|admin_space_left_action|disk_full_action|disk_error_action|max_log_file_action)' /etc/audit/auditd.conf"),
+    ("SR-CR-2.10", "Audit-Failure-Mode", "auditctl -s"),
+    ("SR-CR-2.10", "Logging-Services", "systemctl is-active auditd rsyslog systemd-journald syslog-ng"),
+    ("SR-CR-2.11", "Time-Sync-Status", "timedatectl show"),
+    ("SR-CR-2.11", "Chrony-Sources", "chronyc sources -v"),
+    ("SR-CR-2.11", "Chrony-Config", "grep -v '^#' /etc/chrony/chrony.conf /etc/chrony.conf"),
+    ("SR-CR-2.11", "NTP-Peers", "ntpq -p"),
+    ("SR-CR-2.11", "Timesyncd-Config", "grep -v '^#' /etc/systemd/timesyncd.conf"),
+    ("SR-CR-2.11", "Time-Zone", "timedatectl status"),
+    ("SR-CR-2.12", "Sudo-Logging", "grep -rhE 'logfile|log_output|syslog' /etc/sudoers /etc/sudoers.d"),
+    ("SR-CR-2.12", "Shared-Account-Logins", "last -n 50"),
+    ("HDR-2.13", "Serial-Console-Getty", "systemctl list-units --no-pager --all serial-getty*"),
+    ("HDR-2.13", "Serial-Ports", "ls -l /dev/ttyS0 /dev/ttyUSB0 /dev/ttyACM0"),
+    ("HDR-2.13", "Kernel-Cmdline", "cat /proc/cmdline"),
+    ("HDR-2.13", "Kernel-Lockdown", "cat /sys/kernel/security/lockdown"),
+    ("HDR-2.13", "Debug-Sysctls", "sysctl kernel.kptr_restrict kernel.dmesg_restrict kernel.yama.ptrace_scope kernel.sysrq kernel.kexec_load_disabled"),
+    ("HDR-2.13", "Firmware-BIOS-Info", "cat /sys/class/dmi/id/bios_vendor /sys/class/dmi/id/bios_version /sys/class/dmi/id/bios_date"),
+    # FR 3
+    ("SR-CR-3.1", "Samba-Config", "testparm -s"),
+    ("SR-CR-3.1", "NFS-Exports", "cat /etc/exports"),
+    ("SR-CR-3.1", "SSH-MACs", "sshd -T"),
+    ("SR-CR-3.1", "LDAP-Client-TLS", "grep -rhiE 'TLS_REQCERT|ldap_tls_reqcert|ssl' /etc/ldap/ldap.conf /etc/openldap/ldap.conf /etc/sssd/sssd.conf"),
+    ("SR-HDR-3.2", "AV-Services", "systemctl list-units --type=service --no-pager --all clamav* falcon* mdatp* sentinel* ds_agent* cbagent*"),
+    ("SR-HDR-3.2", "ClamAV-Version", "clamscan --version"),
+    ("SR-HDR-3.2", "Defender-Linux-Health", "mdatp health"),
+    ("SR-CR-3.3", "Security-Services-State", "systemctl is-active auditd apparmor firewalld nftables ufw fail2ban aide.timer"),
+    ("SR-CR-3.3", "Failed-Units", "systemctl --failed --no-pager"),
+    ("SR-CR-3.4", "Secure-Boot-State", "mokutil --sb-state"),
+    ("SR-CR-3.4", "TPM-Devices", "ls -l /dev/tpm0 /dev/tpmrm0 /sys/class/tpm"),
+    ("SR-CR-3.4", "Package-Verify-rpm", "rpm -Va"),
+    ("SR-CR-3.4", "Package-Verify-dpkg", "dpkg --verify"),
+    ("SR-CR-3.4", "AIDE-Config", "grep -v '^#' /etc/aide/aide.conf /etc/aide.conf"),
+    ("SR-CR-3.4", "Kernel-Module-Signing", "cat /proc/sys/kernel/tainted"),
+    ("SR-CR-3.5", "ASLR-Setting", "sysctl kernel.randomize_va_space"),
+    ("SR-CR-3.5", "Exposed-Listening-TCP", "ss -tlnp"),
+    ("SR-CR-3.5", "NX-Support", "grep -m1 -o -w nx /proc/cpuinfo"),
+    ("SR-CR-3.6", "Panic-Reboot-Behavior", "sysctl kernel.panic kernel.panic_on_oops"),
+    ("SR-CR-3.7", "Core-Dump-Settings", "sysctl kernel.core_pattern fs.suid_dumpable"),
+    ("SR-CR-3.7", "Coredump-Config", "grep -v '^#' /etc/systemd/coredump.conf"),
+    ("SR-CR-3.7", "Core-Limits", "grep -rh 'core' /etc/security/limits.conf /etc/security/limits.d"),
+    ("SR-CR-3.7", "Crash-Dumps", "coredumpctl list --no-pager"),
+    ("SR-CR-3.8", "SSH-Session-Settings", "sshd -T"),
+    ("SR-CR-3.8", "Web-TLS-Protocols", "grep -rhiE 'ssl_protocols|SSLProtocol' /etc/nginx /etc/apache2 /etc/httpd"),
+    ("SR-CR-3.9", "Log-Folder-Permissions", "ls -la /var/log"),
+    ("SR-CR-3.9", "Audit-Log-Permissions", "ls -la /var/log/audit"),
+    ("SR-CR-3.9", "Audit-Config-Immutable", "auditctl -s"),
+    ("SR-CR-3.9", "Log-Cleared-Events", "journalctl -q --no-pager -n 50 -g 'Rotating|Vacuuming|truncat'"),
+    ("HDR-3.10", "Installed-Updates-apt", "grep -h ' install \\| upgrade ' /var/log/dpkg.log"),
+    ("HDR-3.10", "Installed-Updates-dnf", "rpm -qa --last"),
+    ("HDR-3.10", "OS-Release", "cat /etc/os-release"),
+    ("HDR-3.10", "Kernel-Version", "uname -a"),
+    ("HDR-3.10", "Unattended-Upgrades", "cat /etc/apt/apt.conf.d/20auto-upgrades"),
+    ("HDR-3.10", "DNF-Automatic", "systemctl status dnf-automatic.timer --no-pager"),
+    ("HDR-3.10", "Package-Sources-apt", "grep -rhv '^#' /etc/apt/sources.list /etc/apt/sources.list.d"),
+    ("HDR-3.10", "Package-Sources-yum", "grep -rh '^baseurl\\|^gpgcheck\\|^\\[' /etc/yum.repos.d"),
+    ("HDR-3.10", "Firmware-Updates", "fwupdmgr get-devices --no-unreported-check"),
+    ("HDR-3.11", "Disk-Encryption", "lsblk -o NAME,TYPE,FSTYPE,MOUNTPOINT"),
+    ("HDR-3.11", "LUKS-Status", "dmsetup status"),
+    ("HDR-3.11", "TPM-Device-Information", "cat /sys/class/tpm/tpm0/tpm_version_major /sys/class/tpm/tpm0/device/description"),
+    ("HDR-3.11", "Chassis-Intrusion", "cat /sys/class/dmi/id/chassis_type"),
+    ("HDR-3.12", "Secure-Boot-Enabled", "mokutil --sb-state"),
+    ("HDR-3.12", "Secure-Boot-db", "mokutil --db"),
+    ("HDR-3.12", "Secure-Boot-dbx", "mokutil --dbx"),
+    ("HDR-3.12", "Secure-Boot-PK", "mokutil --pk"),
+    ("HDR-3.12", "Secure-Boot-KEK", "mokutil --kek"),
+    ("HDR-3.12", "Package-Signing-Keys-apt", "ls -l /etc/apt/trusted.gpg.d /usr/share/keyrings /etc/apt/keyrings"),
+    ("HDR-3.12", "Package-Signing-Keys-rpm", "rpm -q gpg-pubkey --qf '%{NAME}-%{VERSION}-%{RELEASE}\\t%{SUMMARY}\\n'"),
+    ("HDR-3.13", "Machine-Owner-Keys", "mokutil --list-enrolled"),
+    ("HDR-3.13", "Trusted-Root-CAs-Local", "ls -l /usr/local/share/ca-certificates /etc/pki/ca-trust/source/anchors"),
+    ("HDR-3.14", "Boot-Integrity-Flags", "cat /proc/cmdline"),
+    ("HDR-3.14", "Measured-Boot-Log", "ls -l /sys/kernel/security/tpm0/binary_bios_measurements"),
+    ("HDR-3.14", "Bootloader-Password", "grep -rh 'password\\|superusers' /etc/grub.d/40_custom /etc/grub.d/01_users /boot/grub/grub.cfg /boot/grub2/grub.cfg"),
+    ("HDR-3.14", "Firmware-Type", "ls -d /sys/firmware/efi"),
+    # FR 4
+    ("SR-CR-4.1", "Encrypted-Volumes", "lsblk -f"),
+    ("SR-CR-4.1", "Crypttab", "cat /etc/crypttab"),
+    ("SR-CR-4.1", "Samba-Shares", "testparm -s"),
+    ("SR-CR-4.1", "NFS-Shares", "showmount -e localhost"),
+    ("SR-CR-4.1", "Home-Directory-Permissions", "ls -ld /home/*"),
+    ("SR-CR-4.2", "Swap-Devices", "swapon --show"),
+    ("SR-CR-4.2", "Tmp-Mount", "findmnt -no SOURCE,FSTYPE,OPTIONS /tmp"),
+    ("SR-CR-4.2", "Sleep-Hibernate-States", "cat /sys/power/state"),
+    ("SR-CR-4.2", "SSSD-Credential-Cache", "grep -i 'cache_credentials' /etc/sssd/sssd.conf"),
+    ("SR-CR-4.3", "Crypto-Policy", "update-crypto-policies --show"),
+    ("SR-CR-4.3", "FIPS-Mode", "cat /proc/sys/crypto/fips_enabled"),
+    ("SR-CR-4.3", "OpenSSL-Ciphers", "openssl ciphers -v"),
+    ("SR-CR-4.3", "SSH-KEX-Ciphers", "sshd -T"),
+    # FR 5
+    ("SR-CR-5.1", "Firewall-nftables", "nft list ruleset"),
+    ("SR-CR-5.1", "Firewall-iptables", "iptables -S"),
+    ("SR-CR-5.1", "Firewall-ip6tables", "ip6tables -S"),
+    ("SR-CR-5.1", "Firewall-firewalld", "firewall-cmd --list-all-zones"),
+    ("SR-CR-5.1", "Firewall-ufw", "ufw status verbose"),
+    ("SR-CR-5.1", "IP-Configuration", "ip addr show"),
+    ("SR-CR-5.1", "Routing-Table", "ip route show table all"),
+    ("SR-CR-5.1", "ARP-Neighbors", "ip neigh show"),
+    ("SR-5.2", "IP-Forwarding", "sysctl net.ipv4.ip_forward net.ipv6.conf.all.forwarding"),
+    ("SR-5.2", "Network-Bridges", "bridge link show"),
+    ("SR-5.2", "Proxy-Environment", "grep -rhi 'proxy' /etc/environment /etc/profile.d /etc/apt/apt.conf.d"),
+    ("SR-5.2", "Network-Hardening-Sysctls", "sysctl net.ipv4.conf.all.accept_redirects net.ipv4.conf.all.send_redirects net.ipv4.conf.all.accept_source_route net.ipv4.conf.all.rp_filter net.ipv4.tcp_syncookies"),
+    ("SR-5.3", "P2P-Messaging-Software", "dpkg-query -W -f '${Package} ${Version}\\n' | grep -Ei 'skype|teams|slack|discord|telegram|signal|zoom|whatsapp|thunderbird|pidgin'"),
+    ("SR-5.3", "P2P-Messaging-Software-rpm", "rpm -qa | grep -Ei 'skype|teams|slack|discord|telegram|signal|zoom|thunderbird|pidgin'"),
+    ("SR-5.3", "P2P-Messaging-Snaps-Flatpaks", "snap list"),
+    ("SR-5.3", "Flatpak-Apps", "flatpak list"),
+    ("SR-5.3", "P2P-Messaging-Processes", "ps -eo user,comm | grep -Ei 'skype|teams|slack|discord|telegram|signal|zoom|thunderbird|pidgin'"),
+    ("SR-5.4", "Virtualization", "systemd-detect-virt"),
+    ("SR-5.4", "Containers", "docker ps --all"),
+    ("SR-5.4", "Podman-Containers", "podman ps --all"),
+    ("SR-5.4", "Process-Owners", "ps -eo user,pid,ppid,comm"),
+    ("SR-5.4", "Namespaces", "lsns"),
+    # FR 6
+    ("SR-CR-6.1", "Log-Inventory", "ls -la /var/log"),
+    ("SR-CR-6.1", "Journal-Boots", "journalctl --list-boots --no-pager"),
+    ("SR-CR-6.2", "Remote-Syslog-Targets", "grep -rhE '@@?[A-Za-z0-9.-]+|omfwd|target=' /etc/rsyslog.conf /etc/rsyslog.d"),
+    ("SR-CR-6.2", "Monitoring-Agent-Services", "systemctl list-units --type=service --no-pager --all splunk* wazuh* ossec* filebeat* auditbeat* elastic* datadog* zabbix* nxlog* falcon* mdatp*"),
+    ("SR-CR-6.2", "Journal-Remote", "systemctl status systemd-journal-upload --no-pager"),
+    ("SR-CR-6.2", "Recent-Security-Events", "journalctl -q --no-pager -n 200 -p warning"),
+    # FR 7
+    ("SR-CR-7.1", "Listening-TCP-Ports", "ss -tlnp"),
+    ("SR-CR-7.1", "Listening-UDP-Ports", "ss -ulnp"),
+    ("SR-CR-7.1", "TCP-Global-Settings", "sysctl net.ipv4.tcp_syncookies net.ipv4.tcp_max_syn_backlog net.core.somaxconn"),
+    ("SR-CR-7.1", "Fail2ban-Status", "fail2ban-client status"),
+    ("SR-CR-7.2", "Memory-Capacity", "free -h"),
+    ("SR-CR-7.2", "CPU-Load", "uptime"),
+    ("SR-CR-7.2", "Top-Processes", "ps -eo pid,user,%cpu,%mem,comm --sort=-%cpu | head -25"),
+    ("SR-CR-7.2", "Disk-Space", "df -h"),
+    ("SR-CR-7.2", "Swap-Usage", "swapon --show"),
+    ("SR-CR-7.2", "Resource-Limits", "grep -rhv '^#' /etc/security/limits.conf /etc/security/limits.d"),
+    ("SR-CR-7.2", "Cgroup-Slices", "systemd-cgls --no-pager"),
+    ("SR-CR-7.3", "Backup-Software-Services", "systemctl list-units --type=service --no-pager --all bacula* bareos* veeam* borg* restic* rsnapshot* timeshift* amanda*"),
+    ("SR-CR-7.3", "Backup-Timers", "systemctl list-timers --all --no-pager"),
+    ("SR-CR-7.3", "LVM-Snapshots", "lvs"),
+    ("SR-CR-7.3", "Btrfs-Snapshots", "btrfs subvolume list /"),
+    ("SR-CR-7.3", "Timeshift-Snapshots", "timeshift --list"),
+    ("SR-CR-7.4", "Boot-Entries", "efibootmgr -v"),
+    ("SR-CR-7.4", "Kernel-Images", "ls -l /boot"),
+    ("SR-CR-7.4", "Rescue-Targets", "systemctl list-unit-files --no-pager rescue.target emergency.target"),
+    ("SR-CR-7.4", "Previous-Boot-Errors", "journalctl -q --no-pager -b -1 -p err"),
+    ("SR-7.5", "Power-Supply-Status", "ls /sys/class/power_supply"),
+    ("SR-7.5", "UPS-Software-Services", "systemctl list-units --type=service --no-pager --all nut* apcupsd* upsmon*"),
+    ("SR-7.5", "UPS-Status-apc", "apcaccess status"),
+    ("SR-7.5", "UPS-Status-nut", "upsc -l"),
+    ("SR-CR-7.6", "Sysctl-All", "sysctl -a"),
+    ("SR-CR-7.6", "Config-Files-Changed-dpkg", "dpkg --verify"),
+    ("SR-CR-7.6", "Firewall-Policy-Summary", "nft list ruleset"),
+    ("SR-CR-7.7", "Enabled-Services", "systemctl list-unit-files --type=service --state=enabled --no-pager"),
+    ("SR-CR-7.7", "Running-Services", "systemctl list-units --type=service --state=running --no-pager"),
+    ("SR-CR-7.7", "Netstat-Connections", "ss -tunap"),
+    ("SR-CR-7.7", "Listening-TCP-Ports", "ss -tlnp"),
+    ("SR-CR-7.7", "Startup-Commands", "ls -la /etc/rc.local /etc/init.d /etc/xdg/autostart"),
+    ("SR-CR-7.7", "Inetd-Services", "ls -la /etc/xinetd.d /etc/inetd.conf"),
+    ("SR-CR-7.7", "Loaded-Kernel-Modules", "lsmod"),
+    ("SR-CR-7.7", "Avahi-mDNS-LLMNR", "systemctl is-enabled avahi-daemon systemd-resolved cups rpcbind nfs-server smbd snmpd telnet.socket vsftpd"),
+    ("SR-CR-7.7", "Resolved-LLMNR", "grep -E '^(LLMNR|MulticastDNS)' /etc/systemd/resolved.conf"),
+    ("SR-CR-7.8", "SystemInfo", "hostnamectl"),
+    ("SR-CR-7.8", "OS-Release", "cat /etc/os-release"),
+    ("SR-CR-7.8", "Installed-Packages-dpkg", "dpkg-query -W -f '${Package}\\t${Version}\\t${Architecture}\\n'"),
+    ("SR-CR-7.8", "Installed-Packages-rpm", "rpm -qa --qf '%{NAME}\\t%{VERSION}-%{RELEASE}\\t%{ARCH}\\n'"),
+    ("SR-CR-7.8", "Installed-Snaps", "snap list"),
+    ("SR-CR-7.8", "Hardware-PCI", "lspci -nn"),
+    ("SR-CR-7.8", "Hardware-USB", "lsusb"),
+    ("SR-CR-7.8", "Processor-Info", "lscpu"),
+    ("SR-CR-7.8", "DMI-Product", "cat /sys/class/dmi/id/sys_vendor /sys/class/dmi/id/product_name /sys/class/dmi/id/product_serial"),
+]
+
+
+# ===============================================================================
+# SECTION 14f: OS EVIDENCE CATALOG - macOS
+#   macOS equivalents of the Windows 62443-3-3 / 4-2 SL-3 command list, using
+#   Apple's built-in read-only tools (dscl, defaults read, pwpolicy, fdesetup,
+#   spctl, csrutil, profiles, system_profiler, socketfilterfw, pmset, tmutil,
+#   security, log show, launchctl). Never sudo: settings the supplied account
+#   cannot read return an error message, which is kept as evidence.
+# ===============================================================================
+
+OS_CATALOG["macos"] = [
+    ("SR-CR-1.1", "Local-User-Accounts", "dscl . -list /Users UniqueID"),
+    ("SR-CR-1.1", "Guest-Account", "defaults read /Library/Preferences/com.apple.loginwindow GuestEnabled"),
+    ("SR-CR-1.1", "AutoLogin-User", "defaults read /Library/Preferences/com.apple.loginwindow autoLoginUser"),
+    ("SR-CR-1.1", "Collector-Groups", "id"),
+    ("SR-CR-1.1", "Logged-On-Users", "who -a"),
+    ("SR-CR-1.1", "Secure-Token-Status", "sysadminctl -secureTokenStatus root"),
+    ("SR-CR-1.2", "Launch-Daemons", "ls -l /Library/LaunchDaemons /Library/LaunchAgents"),
+    ("SR-CR-1.2", "Launchd-Services", "launchctl list"),
+    ("SR-CR-1.2", "Directory-Binding", "dsconfigad -show"),
+    ("SR-CR-1.2", "Kerberos-SSO-Profiles", "profiles show -type configuration"),
+    ("SR-CR-1.2", "Wired-8021X", "networksetup -listallnetworkservices"),
+    ("SR-CR-1.3", "Local-Administrators", "dscl . -read /Groups/admin GroupMembership"),
+    ("SR-CR-1.3", "Local-Groups", "dscl . -list /Groups PrimaryGroupID"),
+    ("SR-CR-1.3", "Sudoers", "cat /etc/sudoers"),
+    ("SR-CR-1.3", "Sudoers-Dropins", "ls -l /etc/sudoers.d"),
+    ("SR-CR-1.3", "Last-Logins", "last -n 50"),
+    ("SR-CR-1.4", "User-Identifiers", "dscl . -list /Users UniqueID"),
+    ("SR-CR-1.4", "User-GeneratedUID", "dscl . -list /Users GeneratedUID"),
+    ("SR-CR-1.5", "Keychain-List", "security list-keychains"),
+    ("SR-CR-1.5", "FileVault-Users", "fdesetup list"),
+    ("SR-CR-1.5", "Password-Hint-Setting", "defaults read /Library/Preferences/com.apple.loginwindow RetriesUntilHint"),
+    ("SR-1.6", "Network-Adapters", "networksetup -listallhardwareports"),
+    ("SR-1.6", "WLAN-Info", "system_profiler SPAirPortDataType"),
+    ("SR-1.6", "Preferred-Wireless-Networks", "networksetup -listpreferredwirelessnetworks en0"),
+    ("SR-1.6", "Bluetooth-Devices", "system_profiler SPBluetoothDataType"),
+    ("SR-CR-1.7", "Password-Policy", "pwpolicy getaccountpolicies"),
+    ("SR-CR-1.7", "Password-Policy-Profiles", "profiles show -type configuration"),
+    ("SR-CR-1.8", "System-Keychain-Certificates", "security find-certificate -a -p /Library/Keychains/System.keychain"),
+    ("SR-CR-1.8", "Admin-Trust-Settings", "security dump-trust-settings -d"),
+    ("SR-CR-1.9", "SSH-Effective-Config", "sshd -T"),
+    ("SR-CR-1.9", "LibreSSL-Version", "openssl version -a"),
+    ("SR-CR-1.9", "SmartCard-Pairing", "sc_auth identities"),
+    ("SR-CR-1.10", "Login-Window-Name-Password", "defaults read /Library/Preferences/com.apple.loginwindow SHOWFULLNAME"),
+    ("SR-CR-1.10", "Login-Window-Settings", "defaults read /Library/Preferences/com.apple.loginwindow"),
+    ("SR-CR-1.11", "Lockout-Policy", "pwpolicy getaccountpolicies"),
+    ("SR-CR-1.11", "Failed-Logons", "log show --style syslog --last 1d --predicate 'eventMessage CONTAINS \"Authentication failed\"'"),
+    ("SR-CR-1.12", "Login-Window-Text", "defaults read /Library/Preferences/com.apple.loginwindow LoginwindowText"),
+    ("SR-CR-1.12", "Policy-Banner", "ls -l /Library/Security/PolicyBanner.rtf /Library/Security/PolicyBanner.txt /Library/Security/PolicyBanner.rtfd"),
+    ("SR-1.13", "Remote-Login-SSH", "systemsetup -getremotelogin"),
+    ("SR-1.13", "Remote-Apple-Events", "systemsetup -getremoteappleevents"),
+    ("SR-1.13", "Screen-Sharing-ARD", "launchctl print-disabled system"),
+    ("SR-1.13", "OpenSSH-Server-Config", "grep -v '^#' /etc/ssh/sshd_config"),
+    ("SR-1.13", "VPN-Connections", "scutil --nc list"),
+    ("SR-1.13", "Listening-Services", "lsof -nP -iTCP -sTCP:LISTEN"),
+    ("CR-1.14", "Kerberos-Config", "cat /etc/krb5.conf"),
+    ("CR-1.14", "Kerberos-Tickets-Collector", "klist"),
+    ("SR-CR-2.1", "Gatekeeper-Status", "spctl --status"),
+    ("SR-CR-2.1", "Authorization-DB-System-Preferences", "security authorizationdb read system.preferences"),
+    ("SR-CR-2.2", "WLAN-Settings", "system_profiler SPAirPortDataType"),
+    ("SR-CR-2.2", "Internet-Sharing", "defaults read /Library/Preferences/SystemConfiguration/com.apple.nat"),
+    ("SR-2.3", "USB-Devices", "system_profiler SPUSBDataType"),
+    ("SR-2.3", "Removable-Media-Profiles", "profiles show -type configuration"),
+    ("SR-2.3", "Mounted-Volumes", "diskutil list"),
+    ("SR-HDR-2.4", "Gatekeeper-Status", "spctl --status"),
+    ("SR-HDR-2.4", "XProtect-Version", "system_profiler SPInstallHistoryDataType"),
+    ("SR-HDR-2.4", "Notarization-Assessment-Enabled", "spctl --status --verbose"),
+    ("SR-HDR-2.4", "System-Extensions", "systemextensionsctl list"),
+    ("SR-CR-2.5", "Screensaver-Idle-Time", "defaults -currentHost read com.apple.screensaver idleTime"),
+    ("SR-CR-2.5", "Screen-Lock-Status", "sysadminctl -screenLock status"),
+    ("SR-CR-2.5", "Display-Sleep", "pmset -g"),
+    ("SR-CR-2.6", "SSH-ClientAlive", "grep -Ei '^(ClientAliveInterval|ClientAliveCountMax)' /etc/ssh/sshd_config"),
+    ("SR-CR-2.6", "Active-Sessions", "w"),
+    ("SR-CR-2.7", "SSH-MaxSessions", "grep -Ei '^(MaxSessions|MaxStartups)' /etc/ssh/sshd_config"),
+    ("SR-CR-2.7", "Logged-On-Users", "who"),
+    ("SR-CR-2.8", "Audit-Control", "cat /etc/security/audit_control"),
+    ("SR-CR-2.8", "Audit-Daemon", "launchctl list com.apple.auditd"),
+    ("SR-CR-2.8", "Unified-Log-Config", "log config --status"),
+    ("SR-CR-2.9", "Audit-Storage", "ls -la /var/audit"),
+    ("SR-CR-2.9", "Log-Disk-Space", "df -h /var/log /var/audit"),
+    ("SR-CR-2.9", "ASL-Retention", "cat /etc/asl.conf"),
+    ("SR-CR-2.10", "Audit-Failure-Settings", "grep -E '^(minfree|expire-after|policy)' /etc/security/audit_control"),
+    ("SR-CR-2.11", "Network-Time-Enabled", "systemsetup -getusingnetworktime"),
+    ("SR-CR-2.11", "Network-Time-Server", "systemsetup -getnetworktimeserver"),
+    ("SR-CR-2.11", "Time-Zone", "systemsetup -gettimezone"),
+    ("SR-CR-2.12", "Sudo-Log", "log show --style syslog --last 1d --predicate 'process == \"sudo\"'"),
+    ("SR-CR-2.12", "Login-History", "last -n 50"),
+    ("HDR-2.13", "Firmware-Password", "firmwarepasswd -check"),
+    ("HDR-2.13", "Boot-Args", "nvram boot-args"),
+    ("HDR-2.13", "Hardware-Overview", "system_profiler SPHardwareDataType"),
+    ("SR-CR-3.1", "SMB-Server-Settings", "defaults read /Library/Preferences/SystemConfiguration/com.apple.smb.server"),
+    ("SR-CR-3.1", "SMB-Signing-Client", "cat /etc/nsmb.conf"),
+    ("SR-CR-3.1", "File-Sharing-Service", "launchctl print-disabled system"),
+    ("SR-HDR-3.2", "XProtect-Remediator-History", "system_profiler SPInstallHistoryDataType"),
+    ("SR-HDR-3.2", "Endpoint-Security-Extensions", "systemextensionsctl list"),
+    ("SR-CR-3.3", "SIP-Status", "csrutil status"),
+    ("SR-CR-3.3", "Gatekeeper-Status", "spctl --status"),
+    ("SR-CR-3.4", "SIP-Status", "csrutil status"),
+    ("SR-CR-3.4", "Authenticated-Root", "csrutil authenticated-root status"),
+    ("SR-CR-3.4", "Sealed-System-Volume", "diskutil apfs list"),
+    ("SR-CR-3.4", "Kernel-Extensions", "kmutil showloaded"),
+    ("SR-CR-3.5", "Library-Validation", "defaults read /Library/Preferences/com.apple.security.libraryvalidation DisableLibraryValidation"),
+    ("SR-CR-3.5", "Exposed-Listening-TCP", "lsof -nP -iTCP -sTCP:LISTEN"),
+    ("SR-CR-3.6", "Restart-After-Freeze", "systemsetup -getrestartfreeze"),
+    ("SR-CR-3.7", "Crash-Reporter-Settings", "defaults read '/Library/Application Support/CrashReporter/DiagnosticMessagesHistory'"),
+    ("SR-CR-3.7", "Crash-Reports", "ls -l /Library/Logs/DiagnosticReports"),
+    ("SR-CR-3.8", "SSH-Session-Settings", "sshd -T"),
+    ("SR-CR-3.9", "Audit-Log-Permissions", "ls -la /var/audit"),
+    ("SR-CR-3.9", "Log-Folder-Permissions", "ls -la /var/log"),
+    ("HDR-3.10", "OS-Version", "sw_vers"),
+    ("HDR-3.10", "Installed-Updates", "softwareupdate --history"),
+    ("HDR-3.10", "Software-Update-Settings", "defaults read /Library/Preferences/com.apple.SoftwareUpdate"),
+    ("HDR-3.10", "Install-History", "system_profiler SPInstallHistoryDataType"),
+    ("HDR-3.11", "FileVault-Status", "fdesetup status"),
+    ("HDR-3.11", "APFS-Encryption", "diskutil apfs list"),
+    ("HDR-3.11", "Secure-Enclave-Hardware", "system_profiler SPiBridgeDataType"),
+    ("HDR-3.12", "Boot-Policy-Apple-Silicon", "bputil -d"),
+    ("HDR-3.12", "Secure-Boot-T2", "system_profiler SPiBridgeDataType"),
+    ("HDR-3.13", "Trusted-Root-CAs-Admin", "security dump-trust-settings -d"),
+    ("HDR-3.13", "System-Roots", "security find-certificate -a -c Root /System/Library/Keychains/SystemRootCertificates.keychain"),
+    ("HDR-3.14", "SIP-Status", "csrutil status"),
+    ("HDR-3.14", "Boot-Policy", "bputil -d"),
+    ("HDR-3.14", "Firmware-Type", "system_profiler SPHardwareDataType"),
+    ("SR-CR-4.1", "FileVault-Status", "fdesetup status"),
+    ("SR-CR-4.1", "Shared-Folders", "sharing -l"),
+    ("SR-CR-4.1", "Home-Directory-Permissions", "ls -ld /Users/*"),
+    ("SR-CR-4.2", "Hibernate-Mode", "pmset -g"),
+    ("SR-CR-4.2", "Secure-Virtual-Memory", "sysctl vm.swapusage"),
+    ("SR-CR-4.3", "FIPS-Crypto-Modules", "system_profiler SPSoftwareDataType"),
+    ("SR-CR-4.3", "SSH-KEX-Ciphers", "sshd -T"),
+    ("SR-CR-5.1", "Application-Firewall-State", "/usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate"),
+    ("SR-CR-5.1", "Application-Firewall-Stealth", "/usr/libexec/ApplicationFirewall/socketfilterfw --getstealthmode"),
+    ("SR-CR-5.1", "Application-Firewall-Apps", "/usr/libexec/ApplicationFirewall/socketfilterfw --listapps"),
+    ("SR-CR-5.1", "PF-Rules", "pfctl -s rules"),
+    ("SR-CR-5.1", "IP-Configuration", "ifconfig -a"),
+    ("SR-CR-5.1", "Routing-Table", "netstat -rn"),
+    ("SR-CR-5.1", "ARP-Neighbors", "arp -an"),
+    ("SR-5.2", "IP-Forwarding", "sysctl net.inet.ip.forwarding net.inet6.ip6.forwarding"),
+    ("SR-5.2", "Proxy-Settings", "scutil --proxy"),
+    ("SR-5.2", "Internet-Sharing", "defaults read /Library/Preferences/SystemConfiguration/com.apple.nat"),
+    ("SR-5.3", "P2P-Messaging-Apps", "ls /Applications"),
+    ("SR-5.3", "P2P-Messaging-Processes", "ps -axo user,comm"),
+    ("SR-5.4", "Virtualization", "sysctl kern.hv_support"),
+    ("SR-5.4", "Process-Owners", "ps -axo user,pid,ppid,comm"),
+    ("SR-CR-6.1", "Log-Inventory", "ls -la /var/log /Library/Logs"),
+    ("SR-CR-6.2", "Remote-Syslog", "cat /etc/syslog.conf"),
+    ("SR-CR-6.2", "Monitoring-Agents", "systemextensionsctl list"),
+    ("SR-CR-7.1", "Listening-TCP-Ports", "lsof -nP -iTCP -sTCP:LISTEN"),
+    ("SR-CR-7.1", "Listening-UDP-Ports", "lsof -nP -iUDP"),
+    ("SR-CR-7.2", "Memory-Capacity", "sysctl hw.memsize"),
+    ("SR-CR-7.2", "CPU-Load", "uptime"),
+    ("SR-CR-7.2", "Top-Processes", "ps -axo pid,user,%cpu,%mem,comm -r | head -25"),
+    ("SR-CR-7.2", "Disk-Space", "df -h"),
+    ("SR-CR-7.3", "Time-Machine-Destinations", "tmutil destinationinfo"),
+    ("SR-CR-7.3", "Time-Machine-Latest", "tmutil latestbackup"),
+    ("SR-CR-7.3", "Local-Snapshots", "tmutil listlocalsnapshots /"),
+    ("SR-CR-7.4", "Recovery-Volume", "diskutil list"),
+    ("SR-CR-7.4", "Startup-Disk", "systemsetup -getstartupdisk"),
+    ("SR-7.5", "Power-Sources", "pmset -g ps"),
+    ("SR-7.5", "UPS-Settings", "pmset -g ups"),
+    ("SR-7.5", "Restart-After-Power-Failure", "systemsetup -getrestartpowerfailure"),
+    ("SR-CR-7.6", "Configuration-Profiles", "profiles show -type configuration"),
+    ("SR-CR-7.6", "MDM-Enrollment", "profiles status -type enrollment"),
+    ("SR-CR-7.7", "Sharing-Services", "launchctl print-disabled system"),
+    ("SR-CR-7.7", "Launch-Daemons", "launchctl list"),
+    ("SR-CR-7.7", "Netstat-Connections", "netstat -an"),
+    ("SR-CR-7.7", "Login-Items", "sfltool dumpbtm"),
+    ("SR-CR-7.8", "SystemInfo", "sw_vers"),
+    ("SR-CR-7.8", "Hardware-Overview", "system_profiler SPHardwareDataType"),
+    ("SR-CR-7.8", "Installed-Applications", "system_profiler SPApplicationsDataType"),
+    ("SR-CR-7.8", "Installed-Packages", "pkgutil --pkgs"),
+    ("SR-CR-7.8", "Kernel-Version", "uname -a"),
+]
+
+
+# ===============================================================================
+# SECTION 14g: OS EVIDENCE CATALOG - RTOS SHELLS
+#   RTOS that ship an interactive shell with show/status commands. Only these
+#   exact catalog commands are ever sent to an RTOS shell (the VxWorks kernel
+#   shell is a C interpreter that would run any routine name, so nothing else
+#   is allowed there). Commands that a target was built without answer
+#   "undefined symbol" / "command not found", which is kept as evidence.
+#   FreeRTOS, INTEGRITY and Nucleus have no standard command shell; their
+#   modules stay banner/HTTP based and they are audited from files and captures.
+#   Sources: VxWorks Reference Manual (netShow, iosShow, memShow, moduleShow,
+#   version), QNX Utilities Reference (pidin, sloginfo, ifconfig, netstat),
+#   Zephyr shell and net-shell documentation.
+# ===============================================================================
+
+OS_CATALOG["vxworks"] = [
+    ("SR-CR-1.1", "Shell-User", "whoami"),
+    ("SR-CR-1.2", "Tasks", "i"),
+    ("HDR-2.13", "Devices", "devs"),
+    ("HDR-2.13", "IO-Devices", "iosDevShow"),
+    ("HDR-2.13", "IO-Drivers", "iosDrvShow"),
+    ("SR-CR-2.6", "Open-File-Descriptors", "iosFdShow"),
+    ("SR-CR-3.4", "Loaded-Modules", "moduleShow"),
+    ("SR-CR-5.1", "Network-Interfaces", "ifShow"),
+    ("SR-CR-5.1", "Routing-Table", "routeShow"),
+    ("SR-CR-5.1", "Host-Table", "hostShow"),
+    ("SR-CR-5.1", "ARP-Table", "arpShow"),
+    ("SR-CR-7.1", "Socket-Connections", "inetstatShow"),
+    ("SR-CR-7.1", "IP-Statistics", "ipstatShow"),
+    ("SR-CR-7.1", "ICMP-Statistics", "icmpstatShow"),
+    ("SR-CR-7.1", "TCP-Statistics", "tcpstatShow"),
+    ("SR-CR-7.1", "UDP-Statistics", "udpstatShow"),
+    ("SR-CR-7.1", "Routing-Statistics", "routestatShow"),
+    ("SR-CR-7.2", "Memory", "memShow"),
+    ("SR-CR-7.7", "Tasks-And-Services", "i"),
+    ("SR-CR-7.8", "Version-And-Boot-Line", "version"),
+]
+
+OS_CATALOG["qnx"] = [
+    ("SR-CR-1.1", "Local-User-Accounts", "cat /etc/passwd"),
+    ("SR-CR-1.1", "Collector-Groups", "id"),
+    ("SR-CR-1.3", "Local-Groups", "cat /etc/group"),
+    ("SR-CR-1.5", "Shadow-Permissions", "ls -l /etc/shadow /etc/passwd /etc/group"),
+    ("SR-1.13", "Inetd-Services", "cat /etc/inetd.conf"),
+    ("SR-1.13", "SSH-Server-Config", "cat /etc/ssh/sshd_config"),
+    ("SR-CR-2.8", "System-Log", "sloginfo"),
+    ("SR-CR-2.11", "Date-Time", "date"),
+    ("HDR-2.13", "Devices", "ls -l /dev"),
+    ("SR-CR-3.4", "Startup-Scripts", "ls -l /etc/rc.d"),
+    ("SR-CR-5.1", "Network-Interfaces", "ifconfig -a"),
+    ("SR-CR-5.1", "Routing-Table", "netstat -rn"),
+    ("SR-CR-5.1", "PF-Rules", "pfctl -s rules"),
+    ("SR-CR-7.1", "Socket-Connections", "netstat -an"),
+    ("SR-CR-7.2", "System-Info-Memory", "pidin info"),
+    ("SR-CR-7.2", "Process-Memory", "pidin memory"),
+    ("SR-CR-7.7", "Processes-Arguments", "pidin arg"),
+    ("SR-CR-7.7", "Process-Families", "pidin family"),
+    ("SR-CR-7.8", "Kernel-Version", "uname -a"),
+    ("SR-CR-7.8", "System-Page", "pidin syspage"),
+    ("SR-CR-7.8", "Installed-Binaries", "ls -l /proc/boot"),
+]
+
+OS_CATALOG["zephyr"] = [
+    ("SR-CR-1.2", "Threads", "kernel threads"),
+    ("SR-CR-1.2", "Thread-List", "kernel thread list"),
+    ("HDR-2.13", "Devices", "device list"),
+    ("SR-CR-2.8", "Logging-Status", "log status"),
+    ("SR-CR-3.4", "MCUboot-Image-Info", "mcuboot"),
+    ("SR-CR-5.1", "Network-Interfaces", "net iface"),
+    ("SR-CR-5.1", "ARP-Cache", "net arp"),
+    ("SR-CR-5.1", "Routes", "net route"),
+    ("SR-CR-7.1", "Network-Connections", "net conn"),
+    ("SR-CR-7.1", "Network-Statistics", "net stats"),
+    ("SR-CR-7.2", "Stacks", "kernel stacks"),
+    ("SR-CR-7.2", "Uptime", "kernel uptime"),
+    ("SR-CR-7.8", "Kernel-Version", "kernel version"),
+]
+
+
+# ===============================================================================
+# SECTION 14d: OS EVIDENCE CATALOG - WINDOWS
+#   The per-requirement Windows command list for the ISA/IEC 62443-3-3 / 4-2
+#   SL-3 checklists (58 requirements). Every command only reads configuration,
+#   state and logs and must pass read_only_powershell() before it is sent.
+#   Tables are converted with ConvertTo-Csv instead of Export-Csv so nothing is
+#   written to the host. Commands the list wrote straight to a file are read
+#   from standard output instead (Secure Boot variables as Base64, event logs
+#   with wevtutil qe, the group policy result as text). secedit /export and
+#   msinfo32 /report can only write a file: they run only when the os_audit
+#   option temp_files is on (a temporary file that is read and then removed).
+#   Active Directory commands run only when include_ad is on (domain controller
+#   or where the domain is in scope).
+#   Never collected: BitLocker recovery passwords, Wi-Fi keys, the Winlogon
+#   DefaultPassword value (only whether one exists), password hashes.
+# ===============================================================================
+
+# (requirement, evidence name, output type, command, flags) - flags: csv, ad, temp
+OS_CATALOG["windows"] = [
+    ('SR-CR-1.1', 'Local-User-Accounts', 'csv', 'Get-LocalUser | Select-Object Name, Enabled, PasswordRequired, PasswordLastSet, PasswordExpires, UserMayChangePassword, LastLogon, PrincipalSource, SID, Description', ('csv',)),
+    ('SR-CR-1.1', 'Guest-Builtin-Account', 'txt', "Get-LocalUser | Where-Object { $_.SID -like 'S-1-5-21-*-501' } | Format-List *", ()),
+    ('SR-CR-1.1', 'Guest-net-user', 'txt', 'net user guest', ()),
+    ('SR-CR-1.1', 'Winlogon-AutoAdminLogon', 'txt', 'reg query "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon" /v AutoAdminLogon', ()),
+    ('SR-CR-1.1', 'Collector-Groups', 'txt', 'whoami /groups', ()),
+    ('SR-CR-1.1', 'Winlogon-AutoLogon', 'txt', "Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon' | Select-Object AutoAdminLogon, ForceAutoLogon, DefaultUserName, DefaultDomainName, CachedLogonsCount, @{n='DefaultPasswordPresent';e={[bool]$_.DefaultPassword}} | Format-List", ()),
+    ('SR-CR-1.1', 'Logon-Policy-System', 'txt', 'reg query "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System"', ()),
+    ('SR-CR-1.1', 'Blank-Password-Limit', 'txt', 'reg query "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa" /v LimitBlankPasswordUse', ()),
+    ('SR-CR-1.1', 'Logged-On-Users', 'txt', 'query user', ()),
+    ('SR-CR-1.2', 'Service-RunAs-Accounts', 'csv', 'Get-CimInstance Win32_Service | Select-Object Name, DisplayName, State, StartMode, StartName, PathName', ('csv',)),
+    ('SR-CR-1.2', 'ScheduledTask-RunAs', 'csv', "Get-ScheduledTask | Select-Object TaskPath, TaskName, State, @{n='RunAs';e={$_.Principal.UserId}}, @{n='GroupId';e={$_.Principal.GroupId}}, @{n='LogonType';e={$_.Principal.LogonType}}, @{n='RunLevel';e={$_.Principal.RunLevel}}", ('csv',)),
+    ('SR-CR-1.2', 'Machine-Domain-Identity', 'txt', 'Get-CimInstance Win32_ComputerSystem | Format-List Name, DNSHostName, Domain, PartOfDomain, DomainRole, Workgroup', ()),
+    ('SR-CR-1.2', 'Entra-AD-Join-Status', 'txt', 'dsregcmd /status', ()),
+    ('SR-CR-1.2', 'Wired-8021X-Status', 'txt', 'netsh lan show interfaces', ()),
+    ('SR-CR-1.2', 'IPsec-Rules-Active', 'csv', 'Get-NetIPsecRule -PolicyStore ActiveStore | Select-Object Name, DisplayName, Enabled, Mode, InboundSecurity, OutboundSecurity, Phase1AuthSet, Phase2AuthSet, PolicyStoreSourceType', ('csv',)),
+    ('SR-CR-1.2', 'AD-Computers', 'csv', 'Get-ADComputer -Filter * -Properties OperatingSystem, OperatingSystemServicePack, IPv4Address, LastLogonDate | Select-Object Name, DNSHostName, OperatingSystem, OperatingSystemServicePack, IPv4Address, LastLogonDate', ('ad', 'csv')),
+    ('SR-CR-1.2', 'AD-Managed-Service-Accounts', 'csv', 'Get-ADServiceAccount -Filter * | Select-Object Name, ObjectClass, Enabled, DistinguishedName', ('ad', 'csv')),
+    ('SR-CR-1.3', 'Local-Administrators', 'txt', 'net localgroup administrators', ()),
+    ('SR-CR-1.3', 'Local-Group-Members', 'csv', "Get-LocalGroup | ForEach-Object { $g = $_.Name; Get-LocalGroupMember -Group $g -ErrorAction SilentlyContinue | Select-Object @{n='Group';e={$g}}, Name, ObjectClass, PrincipalSource, SID }", ('csv',)),
+    ('SR-CR-1.3', 'Local-Users-Lifecycle', 'csv', 'Get-LocalUser | Select-Object Name, Enabled, LastLogon, PasswordLastSet, AccountExpires, Description, SID', ('csv',)),
+    ('SR-CR-1.3', 'LAPS-Policy', 'txt', "'HKLM:\\SOFTWARE\\Microsoft\\Policies\\LAPS', 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\LAPS', 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\LAPS\\Config', 'HKLM:\\SOFTWARE\\Policies\\Microsoft Services\\AdmPwd' | ForEach-Object { '== ' + $_; if (Test-Path $_) { Get-ItemProperty $_ | Format-List * } else { 'not present' } }", ()),
+    ('SR-CR-1.3', 'AD-Users', 'csv', 'Get-ADUser -Filter * -Properties DisplayName, Department, Title, EmailAddress, LastLogonDate, Enabled | Select-Object Name, SamAccountName, DisplayName, Department, Title, EmailAddress, LastLogonDate, Enabled', ('ad', 'csv')),
+    ('SR-CR-1.3', 'AD-Groups-And-Members', 'csv', "Get-ADGroup -Filter * | ForEach-Object { $group = $_.Name; Get-ADGroupMember -Identity $_ | Select-Object @{Name='GroupName';Expression={$group}}, Name, SamAccountName, ObjectClass }", ('ad', 'csv')),
+    ('SR-CR-1.4', 'Builtin-Accounts-500-501-503-504', 'txt', "Get-LocalUser | Where-Object { $_.SID -match '-(500|501|503|504)$' } | Format-List Name, Enabled, SID, Description, LastLogon", ()),
+    ('SR-CR-1.4', 'Local-Identifiers-SID', 'csv', 'Get-LocalUser | Select-Object Name, FullName, SID, Enabled, PrincipalSource', ('csv',)),
+    ('SR-CR-1.4', 'Local-User-Names', 'txt', 'net user', ()),
+    ('SR-CR-1.4', 'AD-Duplicate-UPN', 'csv', 'Get-ADUser -Filter * -Properties UserPrincipalName | Where-Object UserPrincipalName | Group-Object UserPrincipalName | Where-Object Count -gt 1 | Select-Object Name, Count', ('ad', 'csv')),
+    ('SR-CR-1.5', 'Credential-Guard-VBS', 'txt', 'Get-CimInstance -Namespace root\\Microsoft\\Windows\\DeviceGuard -ClassName Win32_DeviceGuard | Format-List *', ()),
+    ('SR-CR-1.5', 'LSA-Protection', 'txt', 'reg query "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa"', ()),
+    ('SR-CR-1.5', 'WDigest-Cleartext-Setting', 'txt', 'reg query "HKLM\\SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\WDigest" /v UseLogonCredential', ()),
+    ('SR-CR-1.5', 'Stored-Credential-Names', 'txt', 'cmdkey /list', ()),
+    ('SR-CR-1.5', 'WHfB-Policy', 'txt', 'reg query "HKLM\\SOFTWARE\\Policies\\Microsoft\\PassportForWork" /s', ()),
+    ('SR-CR-1.5', 'Security-Policy-Export', 'inf', "$f = Join-Path $env:TEMP ('roe_' + [guid]::NewGuid().ToString('N') + '.inf'); secedit /export /cfg $f /areas SECURITYPOLICY /quiet | Out-Null; Get-Content $f; Remove-Item $f", ('temp',)),
+    ('SR-1.6', 'Network-Adapters', 'csv', 'Get-NetAdapter -IncludeHidden | Select-Object Name, InterfaceDescription, MediaType, PhysicalMediaType, Status, MacAddress, LinkSpeed, HardwareInterface', ('csv',)),
+    ('SR-1.6', 'WLAN-Interfaces', 'txt', 'netsh wlan show interfaces', ()),
+    ('SR-1.6', 'WLAN-Profiles', 'txt', 'netsh wlan show profiles', ()),
+    ('SR-1.6', 'Bluetooth-Devices', 'csv', 'Get-PnpDevice -Class Bluetooth | Select-Object Status, FriendlyName, InstanceId', ('csv',)),
+    ('SR-CR-1.7', 'Password-Policy-net-accounts', 'txt', 'net accounts', ()),
+    ('SR-CR-1.7', 'Password-Length-Limits', 'txt', 'reg query "HKLM\\SYSTEM\\CurrentControlSet\\Control\\SAM" /v RelaxMinimumPasswordLengthLimits', ()),
+    ('SR-CR-1.7', 'AD-Default-Password-Policy', 'txt', 'Get-ADDefaultDomainPasswordPolicy | Format-List *', ('ad',)),
+    ('SR-CR-1.7', 'AD-Fine-Grained-Password-Policies', 'txt', 'Get-ADFineGrainedPasswordPolicy -Filter * | Format-List *', ('ad',)),
+    ('SR-CR-1.7', 'Password-Policy-Export', 'inf', "$f = Join-Path $env:TEMP ('roe_' + [guid]::NewGuid().ToString('N') + '.inf'); secedit /export /cfg $f /areas SECURITYPOLICY /quiet | Out-Null; Get-Content $f; Remove-Item $f", ('temp',)),
+    ('SR-CR-1.8', 'Machine-Certificates', 'csv', "Get-ChildItem Cert:\\LocalMachine\\My | Select-Object Subject, Issuer, Thumbprint, NotBefore, NotAfter, HasPrivateKey, @{n='SelfSigned';e={$_.Subject -eq $_.Issuer}}, @{n='EKU';e={($_.EnhancedKeyUsageList.FriendlyName) -join ';'}}, @{n='DNSNames';e={($_.DnsNameList.Unicode) -join ';'}}", ('csv',)),
+    ('SR-CR-1.8', 'Remote-Desktop-Certificate', 'txt', "Get-ChildItem 'Cert:\\LocalMachine\\Remote Desktop' | Format-List Subject, Issuer, Thumbprint, NotAfter", ()),
+    ('SR-CR-1.8', 'RDP-TLS-Settings', 'txt', 'Get-CimInstance -Namespace root\\cimv2\\TerminalServices -ClassName Win32_TSGeneralSetting -Filter "TerminalName=\'RDP-tcp\'" | Format-List TerminalName, SSLCertificateSHA1Hash, SecurityLayer, MinEncryptionLevel, UserAuthenticationRequired', ()),
+    ('SR-CR-1.8', 'WinRM-Listeners', 'txt', 'winrm enumerate winrm/config/listener', ()),
+    ('SR-CR-1.8', 'Cert-AutoEnrollment-Policy', 'txt', 'reg query "HKLM\\SOFTWARE\\Policies\\Microsoft\\Cryptography\\AutoEnrollment"', ()),
+    ('SR-CR-1.9', 'Schannel-Protocols-Ciphers', 'txt', 'reg query "HKLM\\SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\SCHANNEL" /s', ()),
+    ('SR-CR-1.9', 'Machine-Cert-Key-Strength', 'csv', "Get-ChildItem Cert:\\LocalMachine\\My | Select-Object Subject, Thumbprint, NotAfter, @{n='KeyAlgorithm';e={$_.PublicKey.Oid.FriendlyName}}, @{n='KeySize';e={ try { $_.PublicKey.Key.KeySize } catch { 'n/a' } }}, @{n='SignatureAlgorithm';e={$_.SignatureAlgorithm.FriendlyName}}", ('csv',)),
+    ('SR-CR-1.9', 'DotNet-StrongCrypto', 'txt', 'reg query "HKLM\\SOFTWARE\\Microsoft\\.NETFramework\\v4.0.30319" /v SchUseStrongCrypto', ()),
+    ('SR-CR-1.9', 'SmartCard-Readers', 'csv', 'Get-PnpDevice -Class SmartCardReader | Select-Object Status, FriendlyName, InstanceId', ('csv',)),
+    ('SR-CR-1.10', 'Logon-Last-User-Display', 'txt', 'reg query "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System" /v dontdisplaylastusername', ()),
+    ('SR-CR-1.10', 'Locked-User-Display', 'txt', 'reg query "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System" /v DontDisplayLockedUserId', ()),
+    ('SR-CR-1.10', 'Password-Reveal-Policy', 'txt', 'reg query "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\CredUI" /v DisablePasswordReveal', ()),
+    ('SR-CR-1.11', 'Lockout-Policy-net-accounts', 'txt', 'net accounts', ()),
+    ('SR-CR-1.11', 'Failed-Logons-4625-4740', 'csv', "Get-WinEvent -FilterHashtable @{LogName='Security'; Id=4625,4740} -MaxEvents 500 | Select-Object TimeCreated, Id, Message", ('csv',)),
+    ('SR-CR-1.12', 'Logon-Banner-Caption', 'txt', 'reg query "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System" /v legalnoticecaption', ()),
+    ('SR-CR-1.12', 'Logon-Banner-Text', 'txt', 'reg query "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System" /v legalnoticetext', ()),
+    ('SR-1.13', 'RDP-Enabled', 'txt', 'reg query "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server" /v fDenyTSConnections', ()),
+    ('SR-1.13', 'RDP-NLA-SecurityLayer', 'txt', 'Get-CimInstance -Namespace root\\cimv2\\TerminalServices -ClassName Win32_TSGeneralSetting -Filter "TerminalName=\'RDP-tcp\'" | Format-List TerminalName, UserAuthenticationRequired, SecurityLayer, MinEncryptionLevel', ()),
+    ('SR-1.13', 'Remote-Access-Firewall-Scope', 'csv', "Get-NetFirewallPortFilter | Where-Object { @($_.LocalPort) | Where-Object { $_ -in '22','3389','5900','5985','5986' } } | Get-NetFirewallRule | Select-Object Name, DisplayName, Enabled, Direction, Action, Profile, @{n='RemoteAddress';e={($_ | Get-NetFirewallAddressFilter).RemoteAddress -join ','}}", ('csv',)),
+    ('SR-1.13', 'VPN-Connections', 'csv', "Get-VpnConnection -AllUserConnection | Select-Object Name, ServerAddress, TunnelType, SplitTunneling, ConnectionStatus, @{n='AuthenticationMethod';e={$_.AuthenticationMethod -join ';'}}", ('csv',)),
+    ('SR-1.13', 'Remote-Access-Services', 'csv', "Get-Service | Where-Object { $_.Name -match 'TermService|sshd|WinRM|RemoteAccess|RemoteRegistry|vnc' -or $_.Name -match 'TeamViewer|AnyDesk|ScreenConnect|Splashtop|LogMeIn|RustDesk' } | Select-Object Name, DisplayName, Status, StartType", ('csv',)),
+    ('SR-1.13', 'Remote-Assistance', 'txt', 'reg query "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Remote Assistance" /v fAllowToGetHelp', ()),
+    ('SR-1.13', 'OpenSSH-Server-Config', 'txt', 'Get-Content "$env:ProgramData\\ssh\\sshd_config"', ()),
+    ('CR-1.14', 'Kerberos-Encryption-Types', 'txt', 'reg query "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\\Kerberos\\Parameters" /v SupportedEncryptionTypes', ()),
+    ('CR-1.14', 'LM-Compatibility-Level', 'txt', 'reg query "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa" /v LmCompatibilityLevel', ()),
+    ('CR-1.14', 'NTLM-Session-Security', 'txt', 'reg query "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa\\MSV1_0"', ()),
+    ('CR-1.14', 'Kerberos-Tickets-Machine', 'txt', 'klist -li 0x3e7', ()),
+    ('CR-1.14', 'Kerberos-Tickets-Collector', 'txt', 'klist', ()),
+    ('SR-CR-2.1', 'UAC-Settings', 'txt', "Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System' | Format-List EnableLUA, ConsentPromptBehaviorAdmin, ConsentPromptBehaviorUser, FilterAdministratorToken, EnableInstallerDetection, PromptOnSecureDesktop, LocalAccountTokenFilterPolicy", ()),
+    ('SR-CR-2.1', 'AppLocker-Effective-Policy', 'xml', 'Get-AppLockerPolicy -Effective -Xml', ()),
+    ('SR-CR-2.1', 'AppLocker-AppID-Service', 'txt', 'Get-Service AppIDSvc | Format-List Name, Status, StartType', ()),
+    ('SR-CR-2.1', 'User-Rights-Export', 'inf', "$f = Join-Path $env:TEMP ('roe_' + [guid]::NewGuid().ToString('N') + '.inf'); secedit /export /cfg $f /areas USER_RIGHTS /quiet | Out-Null; Get-Content $f; Remove-Item $f", ('temp',)),
+    ('SR-CR-2.2', 'WLAN-Settings', 'txt', 'netsh wlan show settings', ()),
+    ('SR-CR-2.2', 'WLAN-Drivers', 'txt', 'netsh wlan show drivers', ()),
+    ('SR-CR-2.2', 'Wireless-Network-Policy', 'txt', 'reg query "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Wireless\\GPTWirelessPolicy" /s', ()),
+    ('SR-CR-2.2', 'Mobile-Hotspot-Service', 'txt', 'Get-Service icssvc | Format-List Name, Status, StartType', ()),
+    ('SR-2.3', 'Removable-Storage-Policy', 'txt', 'reg query "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\RemovableStorageDevices" /s', ()),
+    ('SR-2.3', 'USB-Storage-Driver-Start', 'txt', 'reg query "HKLM\\SYSTEM\\CurrentControlSet\\Services\\USBSTOR" /v Start', ()),
+    ('SR-2.3', 'Device-Install-Restrictions', 'txt', 'reg query "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeviceInstall\\Restrictions" /s', ()),
+    ('SR-2.3', 'Defender-Device-Control', 'txt', 'Get-MpComputerStatus | Format-List DeviceControl*', ()),
+    ('SR-2.3', 'USB-Storage-History', 'txt', 'reg query "HKLM\\SYSTEM\\CurrentControlSet\\Enum\\USBSTOR"', ()),
+    ('SR-2.3', 'Portable-Devices', 'csv', 'Get-PnpDevice -Class DiskDrive, WPD, USB | Select-Object Status, Class, FriendlyName, InstanceId', ('csv',)),
+    ('SR-2.3', 'USB-Hubs-WMI', 'csv', 'Get-WmiObject Win32_USBHub | Select-Object DeviceID, Name, Status', ('csv',)),
+    ('SR-2.3', 'AutoRun-Policy', 'txt', 'reg query "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer" /v NoDriveTypeAutoRun', ()),
+    ('SR-HDR-2.4', 'WDAC-Policies-CiTool', 'txt', 'CiTool.exe --list-policies', ()),
+    ('SR-HDR-2.4', 'Code-Integrity-Enforcement', 'txt', 'Get-CimInstance -Namespace root\\Microsoft\\Windows\\DeviceGuard -ClassName Win32_DeviceGuard | Format-List CodeIntegrityPolicyEnforcementStatus, UsermodeCodeIntegrityPolicyEnforcementStatus, SecurityServicesRunning, VirtualizationBasedSecurityStatus', ()),
+    ('SR-HDR-2.4', 'AppLocker-Effective-Policy', 'xml', 'Get-AppLockerPolicy -Effective -Xml', ()),
+    ('SR-HDR-2.4', 'PowerShell-Execution-Policy', 'txt', 'Get-ExecutionPolicy -List', ()),
+    ('SR-HDR-2.4', 'PowerShell-Language-Mode', 'txt', '$ExecutionContext.SessionState.LanguageMode', ()),
+    ('SR-HDR-2.4', 'PowerShell-v2-Engine', 'txt', "Get-WindowsOptionalFeature -Online | Where-Object FeatureName -like '*PowerShellV2*' | Format-Table FeatureName, State -AutoSize", ()),
+    ('SR-HDR-2.4', 'SmartScreen-Policy', 'txt', 'reg query "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System" /v EnableSmartScreen', ()),
+    ('SR-HDR-2.4', 'Windows-Script-Host', 'txt', 'reg query "HKLM\\SOFTWARE\\Microsoft\\Windows Script Host\\Settings" /v Enabled', ()),
+    ('SR-CR-2.5', 'Machine-Inactivity-Limit', 'txt', 'reg query "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System" /v InactivityTimeoutSecs', ()),
+    ('SR-CR-2.5', 'ScreenSaver-Lock-Policy-User', 'txt', 'reg query "HKCU\\Software\\Policies\\Microsoft\\Windows\\Control Panel\\Desktop"', ()),
+    ('SR-CR-2.5', 'Display-Timeout-Power-Scheme', 'txt', 'powercfg /query SCHEME_CURRENT SUB_VIDEO', ()),
+    ('SR-CR-2.6', 'RDS-Session-Time-Limits', 'txt', 'reg query "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Terminal Services"', ()),
+    ('SR-CR-2.6', 'Active-Sessions', 'txt', 'query session', ()),
+    ('SR-CR-2.6', 'Sessions-qwinsta', 'txt', 'qwinsta', ()),
+    ('SR-CR-2.6', 'WinRM-Shell-Limits', 'txt', 'winrm get winrm/config/winrs', ()),
+    ('SR-CR-2.7', 'RDP-Single-Session', 'txt', 'reg query "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server" /v fSingleSessionPerUser', ()),
+    ('SR-CR-2.7', 'RDS-Connection-Limit-Policy', 'txt', 'reg query "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Terminal Services" /v MaxInstanceCount', ()),
+    ('SR-CR-2.7', 'WinRM-Service-Limits', 'txt', 'winrm get winrm/config/service', ()),
+    ('SR-CR-2.7', 'Logged-On-Users', 'txt', 'query user', ()),
+    ('SR-CR-2.8', 'Audit-Policy', 'txt', 'auditpol /get /category:*', ()),
+    ('SR-CR-2.8', 'Audit-Policy-Report', 'csv', 'auditpol /get /category:* /r', ()),
+    ('SR-CR-2.8', 'Audit-Subcategory-Override', 'txt', 'reg query "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa" /v SCENoApplyLegacyAuditPolicy', ()),
+    ('SR-CR-2.8', 'Process-CmdLine-Auditing', 'txt', 'reg query "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\\Audit" /v ProcessCreationIncludeCmdLine_Enabled', ()),
+    ('SR-CR-2.8', 'PowerShell-Logging-Policy', 'txt', 'reg query "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\PowerShell" /s', ()),
+    ('SR-CR-2.8', 'Security-Event-ID-Counts', 'csv', "Get-WinEvent -LogName Security -MaxEvents 5000 | Group-Object Id | Sort-Object Count -Descending | Select-Object @{n='EventId';e={$_.Name}}, Count", ('csv',)),
+    ('SR-CR-2.9', 'Security-Log-Config', 'txt', 'wevtutil gl Security', ()),
+    ('SR-CR-2.9', 'Event-Log-Sizes', 'csv', "Get-WinEvent -ListLog Security, System, Application, 'Windows PowerShell', 'Microsoft-Windows-PowerShell/Operational', 'Microsoft-Windows-Sysmon/Operational' -ErrorAction SilentlyContinue | Select-Object LogName, IsEnabled, LogMode, MaximumSizeInBytes, FileSize, RecordCount, IsLogFull, LogFilePath", ('csv',)),
+    ('SR-CR-2.9', 'EventLog-Policy', 'txt', 'reg query "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\EventLog" /s', ()),
+    ('SR-CR-2.9', 'Security-Log-Warning-Level', 'txt', 'reg query "HKLM\\SYSTEM\\CurrentControlSet\\Services\\Eventlog\\Security" /v WarningLevel', ()),
+    ('SR-CR-2.9', 'Fixed-Disk-Space', 'csv', "Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | Select-Object DeviceID, VolumeName, FileSystem, Size, FreeSpace", ('csv',)),
+    ('SR-CR-2.10', 'CrashOnAuditFail', 'txt', 'reg query "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa" /v CrashOnAuditFail', ()),
+    ('SR-CR-2.10', 'Security-Log-Retention', 'txt', 'reg query "HKLM\\SYSTEM\\CurrentControlSet\\Services\\EventLog\\Security"', ()),
+    ('SR-CR-2.10', 'Audit-Failure-Events', 'csv', "Get-WinEvent -FilterHashtable @{LogName='Security'; Id=1100,1101,1104,1105,1108} -MaxEvents 200 | Select-Object TimeCreated, Id, Message", ('csv',)),
+    ('SR-CR-2.10', 'EventLog-Service', 'txt', 'Get-Service EventLog | Format-List Name, Status, StartType', ()),
+    ('SR-CR-2.11', 'W32Time-Status', 'txt', 'w32tm /query /status', ()),
+    ('SR-CR-2.11', 'W32Time-Configuration', 'txt', 'w32tm /query /configuration', ()),
+    ('SR-CR-2.11', 'W32Time-Source', 'txt', 'w32tm /query /source', ()),
+    ('SR-CR-2.11', 'W32Time-Peers', 'txt', 'w32tm /query /peers', ()),
+    ('SR-CR-2.11', 'W32Time-Policy', 'txt', 'reg query "HKLM\\SOFTWARE\\Policies\\Microsoft\\W32Time" /s', ()),
+    ('SR-CR-2.11', 'Time-Zone', 'txt', 'Get-TimeZone | Format-List *', ()),
+    ('SR-CR-2.12', 'Attribution-Events', 'csv', "Get-WinEvent -FilterHashtable @{LogName='Security'; Id=4624,4634,4648,4672,4688,4719,4720,4726,4728,4732,4738,4756} -MaxEvents 1000 | Select-Object TimeCreated, Id, Message", ('csv',)),
+    ('SR-CR-2.12', 'Possible-Shared-Accounts', 'csv', "Get-LocalUser | Where-Object { $_.Name -match 'admin|operator|engineer|user|scada|hmi|service|test|guest' } | Select-Object Name, Enabled, LastLogon, Description", ('csv',)),
+    ('HDR-2.13', 'Boot-Debug-Settings', 'txt', "bcdedit /enum '{current}'", ()),
+    ('HDR-2.13', 'Boot-Manager-Settings', 'txt', "bcdedit /enum '{bootmgr}'", ()),
+    ('HDR-2.13', 'Serial-COM-Ports', 'csv', 'Get-PnpDevice -Class Ports | Select-Object Status, FriendlyName, InstanceId', ('csv',)),
+    ('HDR-2.13', 'Kernel-DMA-Policy', 'txt', 'reg query "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Kernel DMA Protection"', ()),
+    ('HDR-2.13', 'USB-Storage-Driver-Start', 'txt', 'reg query "HKLM\\SYSTEM\\CurrentControlSet\\Services\\USBSTOR" /v Start', ()),
+    ('HDR-2.13', 'Firmware-BIOS-Info', 'txt', 'Get-CimInstance Win32_BIOS | Format-List *', ()),
+    ('SR-CR-3.1', 'SMB-Server-Configuration', 'txt', 'Get-SmbServerConfiguration | Format-List *', ()),
+    ('SR-CR-3.1', 'SMB-Client-Configuration', 'txt', 'Get-SmbClientConfiguration | Format-List *', ()),
+    ('SR-CR-3.1', 'SMBv1-Feature', 'txt', 'Get-WindowsOptionalFeature -Online -FeatureName SMB1Protocol | Format-List FeatureName, State', ()),
+    ('SR-CR-3.1', 'SMB-Connections', 'txt', 'Get-SmbConnection | Format-List *', ()),
+    ('SR-CR-3.1', 'LDAP-Client-Signing', 'txt', 'reg query "HKLM\\SYSTEM\\CurrentControlSet\\Services\\LDAP" /v LDAPClientIntegrity', ()),
+    ('SR-CR-3.1', 'LDAP-Server-Signing', 'txt', 'reg query "HKLM\\SYSTEM\\CurrentControlSet\\Services\\NTDS\\Parameters" /v LDAPServerIntegrity', ()),
+    ('SR-HDR-3.2', 'Defender-Status', 'txt', 'Get-MpComputerStatus | Format-List *', ()),
+    ('SR-HDR-3.2', 'Defender-Preferences-ASR', 'txt', 'Get-MpPreference | Format-List *', ()),
+    ('SR-HDR-3.2', 'Defender-Threat-History', 'csv', "Get-MpThreatDetection | Select-Object InitialDetectionTime, ThreatID, ActionSuccess, ProcessName, DomainUser, @{n='Resources';e={$_.Resources -join ';'}}", ('csv',)),
+    ('SR-HDR-3.2', 'Registered-AV-Products', 'txt', 'Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntivirusProduct | Format-List displayName, productState, pathToSignedProductExe', ()),
+    ('SR-CR-3.3', 'Security-Services-State', 'csv', 'Get-Service WinDefend, mpssvc, BFE, EventLog, AppIDSvc, wscsvc, Sense, Sysmon, Sysmon64 -ErrorAction SilentlyContinue | Select-Object Name, DisplayName, Status, StartType', ('csv',)),
+    ('SR-CR-3.3', 'GPO-Last-Applied', 'txt', 'gpresult /r /scope computer', ()),
+    ('SR-CR-3.3', 'Defender-Protection-Health', 'txt', 'Get-MpComputerStatus | Format-List AMServiceEnabled, AntivirusEnabled, RealTimeProtectionEnabled, BehaviorMonitorEnabled, IoavProtectionEnabled, NISEnabled, IsTamperProtected, AntivirusSignatureLastUpdated, QuickScanEndTime, FullScanEndTime', ()),
+    ('SR-CR-3.4', 'Secure-Boot-State', 'txt', 'Confirm-SecureBootUEFI', ()),
+    ('SR-CR-3.4', 'Device-Guard-HVCI', 'txt', 'Get-CimInstance -Namespace root\\Microsoft\\Windows\\DeviceGuard -ClassName Win32_DeviceGuard | Format-List *', ()),
+    ('SR-CR-3.4', 'DeviceGuard-Registry', 'txt', 'reg query "HKLM\\SYSTEM\\CurrentControlSet\\Control\\DeviceGuard" /s', ()),
+    ('SR-CR-3.4', 'TPM-Status', 'txt', 'Get-Tpm | Format-List *', ()),
+    ('SR-CR-3.4', 'Driver-Signing', 'csv', 'Get-CimInstance Win32_PnPSignedDriver | Select-Object DeviceName, DriverProviderName, DriverVersion, DriverDate, IsSigned, Signer, InfName', ('csv',)),
+    ('SR-CR-3.4', 'Component-Store-Health', 'txt', 'DISM /Online /Cleanup-Image /CheckHealth', ()),
+    ('SR-CR-3.4', 'CodeIntegrity-Events', 'csv', "Get-WinEvent -LogName 'Microsoft-Windows-CodeIntegrity/Operational' -MaxEvents 500 | Select-Object TimeCreated, Id, LevelDisplayName, Message", ('csv',)),
+    ('SR-CR-3.5', 'Exploit-Protection-System', 'txt', 'Get-ProcessMitigation -System', ()),
+    ('SR-CR-3.5', 'DEP-Policy', 'txt', 'Get-CimInstance Win32_OperatingSystem | Format-List DataExecutionPrevention_Available, DataExecutionPrevention_32BitApplications, DataExecutionPrevention_Drivers, DataExecutionPrevention_SupportPolicy', ()),
+    ('SR-CR-3.5', 'Exposed-Listening-TCP', 'csv', "Get-NetTCPConnection -State Listen | Select-Object LocalAddress, LocalPort, OwningProcess, @{n='Process';e={(Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName}}", ('csv',)),
+    ('SR-CR-3.6', 'OS-Crash-Recovery-Behaviour', 'txt', 'Get-CimInstance Win32_OSRecoveryConfiguration | Format-List AutoReboot, DebugInfoType, WriteToSystemLog, SendAdminAlert, DebugFilePath', ()),
+    ('SR-CR-3.7', 'WER-Policy', 'txt', 'reg query "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Error Reporting" /s', ()),
+    ('SR-CR-3.7', 'WER-Settings', 'txt', 'reg query "HKLM\\SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting"', ()),
+    ('SR-CR-3.7', 'Crash-Dump-Settings', 'txt', 'reg query "HKLM\\SYSTEM\\CurrentControlSet\\Control\\CrashControl"', ()),
+    ('SR-CR-3.7', 'Crash-Dump-Files', 'csv', 'Get-ChildItem "$env:SystemRoot\\Minidump", "$env:SystemRoot\\MEMORY.DMP", "$env:ProgramData\\Microsoft\\Windows\\WER\\ReportArchive" -ErrorAction SilentlyContinue | Select-Object FullName, Length, LastWriteTime', ('csv',)),
+    ('SR-CR-3.7', 'Application-Errors', 'csv', "Get-WinEvent -FilterHashtable @{LogName='Application'; Level=1,2} -MaxEvents 500 | Select-Object TimeCreated, Id, ProviderName, LevelDisplayName, Message", ('csv',)),
+    ('SR-CR-3.8', 'RDP-Session-Security', 'txt', 'Get-CimInstance -Namespace root\\cimv2\\TerminalServices -ClassName Win32_TSGeneralSetting -Filter "TerminalName=\'RDP-tcp\'" | Format-List TerminalName, SecurityLayer, MinEncryptionLevel, UserAuthenticationRequired', ()),
+    ('SR-CR-3.8', 'RDS-Encryption-Policy', 'txt', "Get-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Terminal Services' | Format-List SecurityLayer, MinEncryptionLevel, fEncryptRPCTraffic, UserAuthentication", ()),
+    ('SR-CR-3.8', 'WinRM-Service-Auth-Encryption', 'txt', 'winrm get winrm/config/service', ()),
+    ('SR-CR-3.8', 'WinRM-Client-Auth-Encryption', 'txt', 'winrm get winrm/config/client', ()),
+    ('SR-CR-3.9', 'Event-Log-Folder-ACL', 'txt', 'icacls "$env:SystemRoot\\System32\\winevt\\Logs"', ()),
+    ('SR-CR-3.9', 'Security-Channel-Access', 'txt', 'wevtutil gl Security', ()),
+    ('SR-CR-3.9', 'Security-Log-Cleared-1102', 'csv', "Get-WinEvent -FilterHashtable @{LogName='Security'; Id=1102} -MaxEvents 100 | Select-Object TimeCreated, Id, Message", ('csv',)),
+    ('SR-CR-3.9', 'System-Log-Cleared-104', 'csv', "Get-WinEvent -FilterHashtable @{LogName='System'; Id=104} -MaxEvents 100 | Select-Object TimeCreated, Id, Message", ('csv',)),
+    ('SR-CR-3.9', 'Audit-Log-User-Rights', 'inf', "$f = Join-Path $env:TEMP ('roe_' + [guid]::NewGuid().ToString('N') + '.inf'); secedit /export /cfg $f /areas USER_RIGHTS /quiet | Out-Null; Get-Content $f; Remove-Item $f", ('temp',)),
+    ('HDR-3.10', 'Installed-Updates', 'csv', 'Get-HotFix | Select-Object HotFixID, Description, InstalledOn, InstalledBy', ('csv',)),
+    ('HDR-3.10', 'OS-Build-UBR', 'txt', "Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion' | Format-List ProductName, DisplayVersion, EditionID, InstallationType, CurrentBuild, UBR, ReleaseId", ()),
+    ('HDR-3.10', 'Windows-Update-Policy', 'txt', 'reg query "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate" /s', ()),
+    ('HDR-3.10', 'Update-Services', 'csv', 'Get-Service wuauserv, UsoSvc, BITS, TrustedInstaller | Select-Object Name, Status, StartType', ('csv',)),
+    ('HDR-3.10', 'WindowsUpdate-Client-Events', 'csv', "Get-WinEvent -LogName 'Microsoft-Windows-WindowsUpdateClient/Operational' -MaxEvents 300 | Select-Object TimeCreated, Id, LevelDisplayName, Message", ('csv',)),
+    ('HDR-3.10', 'Servicing-Packages', 'txt', 'DISM /Online /Get-Packages /Format:Table', ()),
+    ('HDR-3.11', 'BitLocker-Status', 'txt', 'manage-bde -status', ()),
+    ('HDR-3.11', 'BitLocker-Volumes', 'csv', "Get-BitLockerVolume | Select-Object MountPoint, VolumeType, VolumeStatus, ProtectionStatus, EncryptionMethod, EncryptionPercentage, LockStatus, @{n='KeyProtectorTypes';e={($_.KeyProtector.KeyProtectorType) -join ';'}}", ('csv',)),
+    ('HDR-3.11', 'TPM-Device-Information', 'txt', 'tpmtool getdeviceinformation', ()),
+    ('HDR-3.11', 'Chassis-Enclosure', 'txt', 'Get-CimInstance Win32_SystemEnclosure | Format-List Manufacturer, ChassisTypes, SerialNumber, SMBIOSAssetTag, SecurityStatus, LockPresent', ()),
+    ('HDR-3.11', 'System-Information-Report', 'txt', '$f = Join-Path $env:TEMP (\'roe_\' + [guid]::NewGuid().ToString(\'N\') + \'.txt\'); Start-Process -FilePath msinfo32.exe -ArgumentList (\'/report "\' + $f + \'"\') -Wait; Get-Content $f; Remove-Item $f', ('temp',)),
+    ('HDR-3.12', 'Secure-Boot-Enabled', 'txt', 'Confirm-SecureBootUEFI', ()),
+    ('HDR-3.12', 'SecureBoot-db-Windows-UEFI-CA-2023', 'txt', "[System.Text.Encoding]::ASCII.GetString((Get-SecureBootUEFI -Name db).Bytes) -match 'Windows UEFI CA 2023'", ()),
+    ('HDR-3.12', 'SecureBoot-KEK-2023-CA', 'txt', "[System.Text.Encoding]::ASCII.GetString((Get-SecureBootUEFI -Name KEK).Bytes) -match 'Microsoft Corporation KEK 2K CA 2023'", ()),
+    ('HDR-3.12', 'SecureBoot-PK-PKfail-Test', 'txt', "[System.Text.Encoding]::ASCII.GetString((Get-SecureBootUEFI -Name PK).Bytes) -match 'DO NOT TRUST|DO NOT SHIP'", ()),
+    ('HDR-3.12', 'SecureBoot-Servicing-Registry', 'txt', 'reg query "HKLM\\SYSTEM\\CurrentControlSet\\Control\\SecureBoot" /s', ()),
+    ('HDR-3.12', 'SecureBoot-db-Export', 'b64', '[Convert]::ToBase64String((Get-SecureBootUEFI -Name db).Bytes)', ()),
+    ('HDR-3.12', 'SecureBoot-dbx-Export', 'b64', '[Convert]::ToBase64String((Get-SecureBootUEFI -Name dbx).Bytes)', ()),
+    ('HDR-3.13', 'Trusted-Root-CAs', 'csv', 'Get-ChildItem Cert:\\LocalMachine\\Root | Select-Object Subject, Issuer, Thumbprint, NotBefore, NotAfter', ('csv',)),
+    ('HDR-3.13', 'Intermediate-CAs', 'csv', 'Get-ChildItem Cert:\\LocalMachine\\CA | Select-Object Subject, Issuer, Thumbprint, NotAfter', ('csv',)),
+    ('HDR-3.13', 'Enterprise-NTAuth-Store', 'txt', 'certutil -enterprise -store NTAuth', ()),
+    ('HDR-3.13', 'WDAC-Signed-Policies', 'txt', 'CiTool.exe --list-policies', ()),
+    ('HDR-3.13', 'SecureBoot-PK-Export', 'b64', '[Convert]::ToBase64String((Get-SecureBootUEFI -Name PK).Bytes)', ()),
+    ('HDR-3.13', 'SecureBoot-KEK-Export', 'b64', '[Convert]::ToBase64String((Get-SecureBootUEFI -Name KEK).Bytes)', ()),
+    ('HDR-3.14', 'Secure-Boot-Enabled', 'txt', 'Confirm-SecureBootUEFI', ()),
+    ('HDR-3.14', 'Boot-Integrity-Flags', 'txt', "bcdedit /enum '{current}'", ()),
+    ('HDR-3.14', 'Measured-Boot-Logs', 'csv', 'Get-ChildItem "$env:SystemRoot\\Logs\\MeasuredBoot" | Select-Object Name, Length, LastWriteTime', ('csv',)),
+    ('HDR-3.14', 'Early-Launch-AntiMalware-Policy', 'txt', 'reg query "HKLM\\SYSTEM\\CurrentControlSet\\Policies\\EarlyLaunch"', ()),
+    ('HDR-3.14', 'Firmware-Type', 'txt', 'Get-ComputerInfo -Property BiosFirmwareType, BiosSMBIOSBIOSVersion, BiosReleaseDate | Format-List', ()),
+    ('SR-CR-4.1', 'BitLocker-Encryption-Status', 'txt', 'manage-bde -status', ()),
+    ('SR-CR-4.1', 'BitLocker-Policy', 'txt', 'reg query "HKLM\\SOFTWARE\\Policies\\Microsoft\\FVE"', ()),
+    ('SR-CR-4.1', 'SMB-Shares', 'csv', 'Get-SmbShare | Select-Object Name, Path, Description, EncryptData, FolderEnumerationMode, CurrentUsers', ('csv',)),
+    ('SR-CR-4.1', 'SMB-Share-Permissions', 'csv', 'Get-SmbShare | Get-SmbShareAccess | Select-Object Name, AccountName, AccessControlType, AccessRight', ('csv',)),
+    ('SR-CR-4.1', 'SMB-Encryption-Setting', 'txt', 'Get-SmbServerConfiguration | Format-List EncryptData, RejectUnencryptedAccess', ()),
+    ('SR-CR-4.2', 'Clear-PageFile-At-Shutdown', 'txt', 'reg query "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management" /v ClearPageFileAtShutdown', ()),
+    ('SR-CR-4.2', 'Sleep-Hibernate-States', 'txt', 'powercfg /a', ()),
+    ('SR-CR-4.2', 'Cached-Logons-Count', 'txt', 'reg query "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon" /v CachedLogonsCount', ()),
+    ('SR-CR-4.3', 'TLS-Cipher-Suites', 'txt', 'Get-TlsCipherSuite | Format-Table Name, Exchange, Cipher, CipherLength, Hash -AutoSize', ()),
+    ('SR-CR-4.3', 'TLS-ECC-Curves', 'txt', 'Get-TlsEccCurve', ()),
+    ('SR-CR-4.3', 'Cipher-Suite-Order-Policy', 'txt', 'reg query "HKLM\\SOFTWARE\\Policies\\Microsoft\\Cryptography\\Configuration\\SSL\\00010002"', ()),
+    ('SR-CR-4.3', 'FIPS-Mode', 'txt', 'reg query "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa\\FipsAlgorithmPolicy" /v Enabled', ()),
+    ('SR-CR-5.1', 'Firewall-Profiles', 'txt', 'Get-NetFirewallProfile | Format-List *', ()),
+    ('SR-CR-5.1', 'Firewall-Rules', 'csv', 'Get-NetFirewallRule | Select-Object Name, DisplayName, Enabled, Profile, Direction, Action, PolicyStoreSourceType', ('csv',)),
+    ('SR-CR-5.1', 'Firewall-All-Profiles-netsh', 'txt', 'netsh advfirewall show allprofiles', ()),
+    ('SR-CR-5.1', 'Firewall-Rules-Verbose', 'txt', 'netsh advfirewall firewall show rule name=all verbose', ()),
+    ('SR-CR-5.1', 'IP-Configuration', 'txt', 'ipconfig /all', ()),
+    ('SR-CR-5.1', 'Routing-Table', 'txt', 'route print', ()),
+    ('SR-CR-5.1', 'ARP-Neighbors', 'txt', 'arp -a', ()),
+    ('SR-5.2', 'IP-Forwarding-Interfaces', 'csv', 'Get-NetIPInterface | Select-Object ifIndex, InterfaceAlias, AddressFamily, Forwarding, ConnectionState, Dhcp', ('csv',)),
+    ('SR-5.2', 'IP-Enable-Router', 'txt', 'reg query "HKLM\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters" /v IPEnableRouter', ()),
+    ('SR-5.2', 'Routing-ICS-Services', 'csv', 'Get-Service RemoteAccess, SharedAccess -ErrorAction SilentlyContinue | Select-Object Name, DisplayName, Status, StartType', ('csv',)),
+    ('SR-5.2', 'Network-Bridge-Adapters', 'csv', "Get-NetAdapter -IncludeHidden | Where-Object { $_.InterfaceDescription -match 'Bridge' } | Select-Object Name, InterfaceDescription, Status", ('csv',)),
+    ('SR-5.2', 'WinHTTP-Proxy', 'txt', 'netsh winhttp show proxy', ()),
+    ('SR-5.3', 'P2P-Messaging-Software', 'csv', "Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', 'HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' | Where-Object { $_.DisplayName -match 'Outlook|Thunderbird|Teams|Skype|Slack|Zoom|WhatsApp|Telegram' -or $_.DisplayName -match 'Discord|Signal|Webex|Chrome|Firefox|Edge|Opera|Brave' } | Select-Object DisplayName, DisplayVersion, Publisher, InstallDate", ('csv',)),
+    ('SR-5.3', 'P2P-Messaging-Store-Apps', 'csv', "Get-AppxPackage -AllUsers | Where-Object { $_.Name -match 'Teams|Skype|WhatsApp|Outlook|communicationsapps|Zoom|Telegram|Discord|Signal' } | Select-Object Name, Version, Publisher", ('csv',)),
+    ('SR-5.3', 'P2P-Messaging-Processes', 'csv', "Get-Process | Where-Object { $_.ProcessName -match 'outlook|thunderbird|teams|skype|slack|zoom|whatsapp|telegram' -or $_.ProcessName -match 'discord|signal|chrome|firefox|msedge|opera|brave' } | Select-Object ProcessName, Id, Path", ('csv',)),
+    ('SR-5.4', 'Virtualization-Partitioning', 'txt', 'Get-CimInstance Win32_ComputerSystem | Format-List Manufacturer, Model, HypervisorPresent', ()),
+    ('SR-5.4', 'Process-Owners', 'csv', 'Get-Process -IncludeUserName | Select-Object ProcessName, Id, UserName, Path', ('csv',)),
+    ('SR-5.4', 'Installed-Server-Roles', 'csv', 'Get-WindowsFeature | Where-Object Installed | Select-Object Name, DisplayName, FeatureType', ('csv',)),
+    ('SR-CR-6.1', 'Log-Inventory', 'csv', 'Get-WinEvent -ListLog * -ErrorAction SilentlyContinue | Where-Object { $_.RecordCount -gt 0 } | Select-Object LogName, IsEnabled, LogMode, RecordCount, FileSize, MaximumSizeInBytes, LastWriteTime', ('csv',)),
+    ('SR-CR-6.1', 'Security-Log', 'txt', 'wevtutil qe Security /c:1000 /rd:true /f:text', ()),
+    ('SR-CR-6.1', 'System-Log', 'txt', 'wevtutil qe System /c:1000 /rd:true /f:text', ()),
+    ('SR-CR-6.1', 'Application-Log', 'txt', 'wevtutil qe Application /c:1000 /rd:true /f:text', ()),
+    ('SR-CR-6.2', 'Event-Forwarding-Policy', 'txt', 'reg query "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\EventLog\\EventForwarding" /s', ()),
+    ('SR-CR-6.2', 'Monitoring-Agent-Services', 'csv', "Get-Service | Where-Object { $_.Name -match 'Sysmon|Sense|WinDefend|Wecsvc|WinRM' -or $_.DisplayName -match 'forward|agent|monitor|log collector' } | Select-Object Name, DisplayName, Status, StartType", ('csv',)),
+    ('SR-CR-6.2', 'Defender-Endpoint-Onboarding', 'txt', 'reg query "HKLM\\SOFTWARE\\Microsoft\\Windows Advanced Threat Protection\\Status" /v OnboardingState', ()),
+    ('SR-CR-6.2', 'Sysmon-Recent-Events', 'csv', "Get-WinEvent -LogName 'Microsoft-Windows-Sysmon/Operational' -MaxEvents 200 | Select-Object TimeCreated, Id, Message", ('csv',)),
+    ('SR-CR-6.2', 'WEF-Collector-Subscriptions', 'txt', 'wecutil es', ()),
+    ('SR-CR-7.1', 'Listening-TCP-Ports', 'csv', "Get-NetTCPConnection -State Listen | Select-Object LocalAddress, LocalPort, OwningProcess, @{n='Process';e={(Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName}}", ('csv',)),
+    ('SR-CR-7.1', 'Listening-UDP-Ports', 'csv', "Get-NetUDPEndpoint | Select-Object LocalAddress, LocalPort, OwningProcess, @{n='Process';e={(Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName}}", ('csv',)),
+    ('SR-CR-7.1', 'TCP-Global-Settings', 'txt', 'netsh int tcp show global', ()),
+    ('SR-CR-7.1', 'Firewall-Profiles', 'txt', 'Get-NetFirewallProfile | Format-List Name, Enabled, DefaultInboundAction, DefaultOutboundAction', ()),
+    ('SR-CR-7.2', 'Memory-Capacity', 'txt', 'Get-CimInstance Win32_OperatingSystem | Format-List TotalVisibleMemorySize, FreePhysicalMemory, TotalVirtualMemorySize, FreeVirtualMemory, LastBootUpTime', ()),
+    ('SR-CR-7.2', 'CPU-Load', 'txt', 'Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter "Name=\'_Total\'" | Format-List PercentProcessorTime, PercentPrivilegedTime, PercentInterruptTime', ()),
+    ('SR-CR-7.2', 'Top-Processes', 'csv', 'Get-Process | Sort-Object CPU -Descending | Select-Object -First 25 ProcessName, Id, CPU, WorkingSet64, Handles', ('csv',)),
+    ('SR-CR-7.2', 'Disk-Space', 'csv', "Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | Select-Object DeviceID, Size, FreeSpace", ('csv',)),
+    ('SR-CR-7.2', 'PageFile-Usage', 'txt', 'Get-CimInstance Win32_PageFileUsage | Format-List Name, AllocatedBaseSize, CurrentUsage, PeakUsage', ()),
+    ('SR-CR-7.2', 'Disk-Quotas-C', 'txt', 'fsutil quota query C:', ()),
+    ('SR-CR-7.3', 'Windows-Backup-Versions', 'txt', 'wbadmin get versions', ()),
+    ('SR-CR-7.3', 'Shadow-Copies', 'txt', 'vssadmin list shadows', ()),
+    ('SR-CR-7.3', 'VSS-Writers', 'txt', 'vssadmin list writers', ()),
+    ('SR-CR-7.3', 'System-Restore-Points', 'csv', 'Get-ComputerRestorePoint | Select-Object CreationTime, Description, SequenceNumber, RestorePointType', ('csv',)),
+    ('SR-CR-7.3', 'Windows-Server-Backup-Policy', 'txt', 'Get-WBPolicy | Format-List *', ()),
+    ('SR-CR-7.3', 'Backup-Software-Services', 'csv', "Get-Service | Where-Object { $_.DisplayName -match 'Backup|Veeam|Acronis|Macrium|Commvault|Veritas|Arcserve' } | Select-Object Name, DisplayName, Status, StartType", ('csv',)),
+    ('SR-CR-7.3', 'Backup-Events', 'csv', "Get-WinEvent -LogName 'Microsoft-Windows-Backup' -MaxEvents 100 | Select-Object TimeCreated, Id, LevelDisplayName, Message", ('csv',)),
+    ('SR-CR-7.4', 'Recovery-Environment', 'txt', 'reagentc /info', ()),
+    ('SR-CR-7.4', 'Shadow-Storage', 'txt', 'vssadmin list shadowstorage', ()),
+    ('SR-CR-7.4', 'Boot-Recovery-Entries', 'txt', 'bcdedit /enum all', ()),
+    ('SR-CR-7.4', 'Restart-Recovery-Events', 'csv', "Get-WinEvent -FilterHashtable @{LogName='System'; Id=41,1074,6005,6006,6008} -MaxEvents 100 | Select-Object TimeCreated, Id, ProviderName, Message", ('csv',)),
+    ('SR-7.5', 'Power-Sleep-States', 'txt', 'powercfg /a', ()),
+    ('SR-7.5', 'Active-Power-Scheme', 'txt', 'powercfg /getactivescheme', ()),
+    ('SR-7.5', 'Battery-UPS-Devices', 'txt', 'Get-CimInstance Win32_Battery | Format-List Name, DeviceID, BatteryStatus, EstimatedChargeRemaining, EstimatedRunTime', ()),
+    ('SR-7.5', 'UPS-Software-Services', 'csv', "Get-Service | Where-Object { $_.DisplayName -match 'UPS|PowerChute|PowerPanel|Intelligent Power' } | Select-Object Name, DisplayName, Status, StartType", ('csv',)),
+    ('SR-CR-7.6', 'Audit-Policy-Report', 'csv', 'auditpol /get /category:* /r', ()),
+    ('SR-CR-7.6', 'Firewall-Policy-Summary', 'txt', 'netsh advfirewall show allprofiles', ()),
+    ('SR-CR-7.6', 'Full-Security-Template', 'inf', "$f = Join-Path $env:TEMP ('roe_' + [guid]::NewGuid().ToString('N') + '.inf'); secedit /export /cfg $f /quiet | Out-Null; Get-Content $f; Remove-Item $f", ('temp',)),
+    ('SR-CR-7.6', 'GPResult-Computer', 'txt', 'gpresult /z /scope computer', ()),
+    ('SR-CR-7.6', 'GPResult-Report', 'txt', 'gpresult /z', ()),
+    ('SR-CR-7.7', 'Enabled-Optional-Features', 'csv', "Get-WindowsOptionalFeature -Online | Where-Object State -eq 'Enabled' | Select-Object FeatureName, State", ('csv',)),
+    ('SR-CR-7.7', 'Installed-Server-Features', 'csv', 'Get-WindowsFeature | Where-Object Installed | Select-Object Name, DisplayName, FeatureType', ('csv',)),
+    ('SR-CR-7.7', 'Services-All', 'csv', 'Get-Service | Select-Object Name, DisplayName, Status, StartType', ('csv',)),
+    ('SR-CR-7.7', 'Netstat-Connections', 'txt', 'netstat -ano', ()),
+    ('SR-CR-7.7', 'Listening-TCP-Ports', 'csv', "Get-NetTCPConnection -State Listen | Select-Object LocalAddress, LocalPort, OwningProcess, @{n='Process';e={(Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName}}", ('csv',)),
+    ('SR-CR-7.7', 'Startup-Commands', 'csv', 'Get-CimInstance Win32_StartupCommand | Select-Object Name, Command, Location, User', ('csv',)),
+    ('SR-CR-7.7', 'Adapter-Protocol-Bindings', 'csv', 'Get-NetAdapterBinding | Where-Object Enabled | Select-Object Name, DisplayName, ComponentID', ('csv',)),
+    ('SR-CR-7.7', 'NetBIOS-Over-TCPIP', 'csv', "Get-CimInstance Win32_NetworkAdapterConfiguration -Filter 'IPEnabled=True' | Select-Object Description, TcpipNetbiosOptions, @{n='IPAddress';e={$_.IPAddress -join ';'}}", ('csv',)),
+    ('SR-CR-7.7', 'LLMNR-Policy', 'txt', 'reg query "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient" /v EnableMulticast', ()),
+    ('SR-CR-7.8', 'SystemInfo', 'txt', 'systeminfo', ()),
+    ('SR-CR-7.8', 'Computer-Info', 'txt', 'Get-ComputerInfo', ()),
+    ('SR-CR-7.8', 'Installed-Software', 'csv', "Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', 'HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' | Where-Object DisplayName | Select-Object DisplayName, DisplayVersion, Publisher, InstallDate, InstallLocation", ('csv',)),
+    ('SR-CR-7.8', 'Installed-Store-Apps', 'csv', 'Get-AppxPackage -AllUsers | Select-Object Name, Version, Publisher, Architecture', ('csv',)),
+    ('SR-CR-7.8', 'Installed-Packages', 'csv', 'Get-Package -ProviderName Programs, msi | Select-Object Name, Version, ProviderName, Source', ('csv',)),
+    ('SR-CR-7.8', 'Hotfix-Inventory', 'csv', 'Get-HotFix | Select-Object HotFixID, Description, InstalledOn, InstalledBy', ('csv',)),
+    ('SR-CR-7.8', 'Hardware-Devices', 'csv', 'Get-PnpDevice -PresentOnly | Select-Object Class, FriendlyName, Manufacturer, Status, InstanceId', ('csv',)),
+    ('SR-CR-7.8', 'Processor-Info', 'txt', 'Get-CimInstance Win32_Processor | Format-List Name, Manufacturer, NumberOfCores, NumberOfLogicalProcessors', ()),
+]
+
+
+# ===============================================================================
+# SECTION 14h: READ-ONLY GUARDS FOR OS COMMANDS
+#   read_only_powershell(): Windows PowerShell and cmd tools. Every command name
+#   in the line must be a read cmdlet (Get-, Select-, Where-, Format-,
+#   ConvertTo-, Sort-, Group-, Measure-, ForEach-Object ...) or a native tool
+#   with a read-only subcommand (reg query, netsh ... show, auditpol /get ...).
+#   Refused: any other verb (Set-, New-, Remove-, Enable-, Disable-, Start-,
+#   Stop-, Invoke-, Export-, Out-File ...), redirection, the call operator,
+#   subexpressions in strings, method calls that change state, secrets
+#   (BitLocker recovery passwords, Wi-Fi keys, the Winlogon DefaultPassword
+#   value, SAM / SECURITY hives), Win32_Product, cipher, sfc.
+#   read_only_posix(): Linux, macOS, QNX and other Unix shells. Each command in
+#   a pipeline must be a read tool with read-only arguments; later commands
+#   must be text filters; no shell metacharacters outside single quotes; no
+#   sudo; no reads of password hashes or private keys.
+#   read_only_rtos(): RTOS shells only accept the exact catalog commands.
+# ===============================================================================
+
+# ── PowerShell / cmd ──────────────────────────────────────────────────────────
+
+_PS_READ_VERBS = {"get", "select", "where", "format", "convertto", "convertfrom", "measure", "sort", "group", "foreach",
+                  "compare", "resolve", "split", "join"}
+_PS_READ_CMDLETS = {"test-path", "confirm-securebootuefi", "out-string", "out-null"}
+_PS_DENY_CMDLETS = {"get-credential", "convertfrom-securestring", "get-clipboard"}
+_PS_ALIASES = {"dir", "ls", "gci", "gc", "cat", "type", "gp", "gpv", "gi", "gwmi", "gcim", "gsv", "gps", "ps", "select", "where", "?", "%",
+               "foreach", "ft", "fl", "fw", "sort", "group", "measure", "gcm", "gm", "gl", "pwd", "compare"}
+_PS_KEYWORDS = {"if", "else", "elseif", "foreach", "for", "while", "do", "try", "catch", "finally", "return", "in", "switch", "param",
+                "begin", "process", "end", "true", "false", "null"}
+_PS_SAFE_TYPES = {"system.text.encoding", "text.encoding", "convert", "system.convert", "math", "string", "datetime", "guid", "bitconverter",
+                  "bool", "int", "int32", "int64", "uint32", "byte[]", "string[]", "version", "timespan", "char", "ipaddress", "system.net.ipaddress"}
+_PS_SAFE_METHODS = {"getstring", "tostring", "tobase64string", "frombase64string", "contains", "startswith", "endswith", "split", "trim", "trimend",
+                    "trimstart", "tolower", "toupper", "replace", "substring", "indexof", "gettype", "equals", "join", "format", "tochararray",
+                    "padleft", "padright", "newguid", "touniversaltime", "tolocaltime", "parse", "tryparse", "getbytes", "count", "where", "foreach"}
+_PS_SECRET = re.compile(r"(?i)(RecoveryPassword|key\s*=\s*clear|-protectors\b|Win32_Product|HKLM:?\\+(SAM|SECURITY)(\\|\b)|"
+                        r"HKEY_LOCAL_MACHINE\\+(SAM|SECURITY)(\\|\b)|ConvertFrom-SecureString|NTDS\.dit|\bsekurlsa\b|lsass)")
+
+
+def _ps_native_ok(name, args):
+    """Native Windows tools allowed in PowerShell, each with its read-only arguments only."""
+    a = args.strip()
+    t = [x.lower() for x in re.findall(r'"[^"]*"|\'[^\']*\'|\S+', a)]
+    first = t[0] if t else ""
+    flags = [x for x in t if x.startswith(("/", "-"))]
+    plain = [x for x in t if not x.startswith(("/", "-"))]
+    if name == "reg":
+        return first == "query"
+    if name == "net":
+        if first in ("user", "users", "localgroup", "group"):
+            return all(f == "/domain" for f in flags) and len(plain) <= 2
+        if first in ("accounts", "start", "use", "session", "sessions"):
+            return all(f == "/domain" for f in flags) and len(plain) == 1
+        if first in ("share",):
+            return not flags and len(plain) <= 2
+        if first in ("config", "statistics"):
+            return not flags and len(plain) <= 2 and (len(plain) == 1 or plain[1] in ("workstation", "server"))
+        if first == "view":
+            return all(f in ("/all", "/domain") or f.startswith("/domain:") for f in flags)
+        return False
+    if name == "netsh":
+        bad = {"set", "add", "delete", "del", "reset", "install", "uninstall", "dump", "import", "export", "connect", "disconnect", "start",
+               "stop", "trace", "exec", "flush", "renew", "release", "init", "commit"}
+        return "show" in t and not (set(t) & bad) and "key=clear" not in a.lower().replace(" ", "")
+    if name == "auditpol":
+        return first in ("/get", "/list") and not any(f.startswith(("/set", "/clear", "/remove", "/backup", "/restore", "/resourcesacl")) for f in flags)
+    if name == "wevtutil":
+        return first in ("gl", "get-log", "el", "enum-logs", "qe", "query-events", "gli", "get-log-info", "gp", "get-publisher", "ep", "enum-publishers")
+    if name == "w32tm":
+        return first in ("/query", "/tz") and "/resync" not in t
+    if name == "bcdedit":
+        return first in ("/enum", "/v") and all(f in ("/enum", "/v") for f in flags)
+    if name == "manage-bde":
+        return first == "-status" and "-protectors" not in t
+    if name == "tpmtool":
+        return t == ["getdeviceinformation"]
+    if name == "certutil":
+        ok = {"-store", "-enterprise", "-user", "-silent", "-v", "-verifystore", "-viewstore"}
+        return bool(flags) and all(f in ok for f in flags) and ("-store" in flags or "-verifystore" in flags)
+    if name == "citool":
+        return bool(t) and all(x in ("--list-policies", "-lp", "--json") for x in t)
+    if name == "dism":
+        if "/online" not in t:
+            return False
+        acts = [f for f in flags if f not in ("/online", "/english") and not f.startswith("/format:")]
+        return all(f.startswith("/get-") for f in acts) and acts != [] or acts == ["/cleanup-image", "/checkhealth"]
+    if name == "dsregcmd":
+        return t == ["/status"]
+    if name == "winrm":
+        return first in ("get", "g", "enumerate", "e", "id", "identify", "help")
+    if name in ("whoami", "systeminfo", "driverquery", "tasklist", "getmac", "qwinsta", "quser", "hostname"):
+        return name != "hostname" or not t
+    if name == "query":
+        return first in ("user", "session", "process", "termserver")
+    if name == "klist":
+        return all(x in ("tickets", "sessions", "kcd_cache", "query_bind", "-li", "-lh") or re.fullmatch(r"0x[0-9a-f]+", x) for x in t)
+    if name == "cmdkey":
+        return bool(t) and all(x == "/list" or x.startswith("/list:") for x in t)
+    if name == "powercfg":
+        return first in ("/query", "/q", "/a", "/availablesleepstates", "/list", "/l", "/getactivescheme", "/devicequery", "/lastwake", "/waketimers")
+    if name == "gpresult":
+        return not ({"/h", "/x", "/f"} & set(t)) and bool({"/r", "/z", "/v"} & set(t))
+    if name == "ipconfig":
+        return all(x in ("/all", "/displaydns", "/allcompartments") for x in t)
+    if name == "route":
+        return bool(t) and t[0] == "print"
+    if name == "arp":
+        return bool(t) and all(x in ("-a", "-g", "-v") or re.fullmatch(r"[\d.]+", x) or x == "-n" for x in t)
+    if name == "icacls":
+        return len(plain) == 1 and all(f in ("/t", "/c", "/l", "/q") for f in flags)
+    if name == "wecutil":
+        return first in ("es", "enum-subscription", "gs", "get-subscription", "gr", "get-subscriptionruntimestatus")
+    if name == "sc.exe":
+        return first in ("query", "queryex", "qc", "qdescription", "qfailure", "qfailureflags", "qsidtype", "qprivs", "qtriggerinfo",
+                         "qpreferrednode", "qmanagedaccount", "qprotection", "quserservice", "sdshow", "getdisplayname", "getkeyname", "enumdepend", "showsid")
+    if name == "schtasks":
+        return first == "/query"
+    if name == "netstat":
+        return not any(re.fullmatch(r"\d+", x) for x in t)
+    if name == "fsutil":
+        return (len(t) >= 2 and t[0] in ("quota", "behavior", "dirty") and t[1] == "query") or first == "fsinfo"
+    if name == "wbadmin":
+        return first == "get"
+    if name == "vssadmin":
+        return first == "list"
+    if name == "reagentc":
+        return t == ["/info"]
+    if name == "pnputil":
+        return bool(t) and all(x.startswith("/enum-") or x in ("-e", "/connected", "/class") or not x.startswith(("/", "-")) for x in t)
+    if name == "nltest":
+        return bool(t) and all(re.match(r"/(dsgetdc|domain_trusts|sc_query|dclist|trusted_domains|parentdomain|dsgetsite)\b", x) or not x.startswith("/") for x in t)
+    return False
+
+
+_PS_NATIVE = {"reg", "net", "netsh", "auditpol", "wevtutil", "w32tm", "bcdedit", "manage-bde", "tpmtool", "certutil", "citool", "dism", "dsregcmd",
+              "winrm", "whoami", "systeminfo", "driverquery", "tasklist", "getmac", "qwinsta", "quser", "hostname", "query", "klist", "cmdkey",
+              "powercfg", "gpresult", "ipconfig", "route", "arp", "icacls", "wecutil", "sc.exe", "schtasks", "netstat", "fsutil", "wbadmin",
+              "vssadmin", "reagentc", "pnputil", "nltest"}
+
+
+def _ps_strip_strings(cmd):
+    """Replace quoted strings with a placeholder. Returns (text, reason) - reason set when a string could run code."""
+    out, i, n = [], 0, len(cmd)
+    while i < n:
+        ch = cmd[i]
+        if ch in "'\u2018\u2019":
+            j = i + 1
+            while j < n:
+                if cmd[j] in "'\u2018\u2019":
+                    if j + 1 < n and cmd[j + 1] in "'\u2018\u2019":
+                        j += 2
+                        continue
+                    break
+                j += 1
+            out.append("\x00")
+            i = j + 1
+        elif ch in '"\u201c\u201d':
+            j = i + 1
+            while j < n and cmd[j] not in '"\u201c\u201d':
+                if cmd[j] == "`":
+                    j += 1
+                j += 1
+            body = cmd[i + 1:j]
+            if "$(" in body or "@(" in body:
+                return None, "a double-quoted string contains a subexpression $( ), which runs code"
+            out.append("\x00")
+            i = j + 1
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out), ""
+
+
+def read_only_powershell(cmd):
+    """(ok, reason) for a Windows PowerShell / cmd line."""
+    c = (cmd or "").strip()
+    if not c:
+        return False, "empty command"
+    if _PS_SECRET.search(c):
+        return False, "would read a secret (recovery password, Wi-Fi key, SAM/SECURITY hive) or uses Win32_Product"
+    if re.search(r"(?i)DefaultPassword", c) and not re.search(r"(?i)\[bool\]\s*\$_\.DefaultPassword", c) and not re.search(r"(?i)DefaultPasswordPresent", c):
+        return False, "would read the Winlogon DefaultPassword value (only whether one exists may be read: [bool]$_.DefaultPassword)"
+    s, why = _ps_strip_strings(c)
+    if s is None:
+        return False, why
+    if "`" in s:
+        return False, "contains a backtick escape"
+    if re.search(r"[<>]", s):
+        return False, "contains redirection (> or <)"
+    if "&" in s:
+        return False, "contains the call operator & or &&"
+    if re.search(r"(?i)(^|[\s;|({])\.\s+\S", s):
+        return False, "dot-sources a script"
+    if re.search(r"(?i)-(OutputFilePath|OutFile|FilePath|LiteralPath\s+\S+\s+-Value|Repair|EncodedCommand|enc)\b", s):
+        return False, "has a parameter that writes a file, repairs or runs encoded code"
+    for m in re.finditer(r"\[([\w.\[\]]+)\]\s*::\s*(\w+)", s):
+        if m.group(1).lower() not in _PS_SAFE_TYPES:
+            return False, f"calls .NET type [{m.group(1)}]"
+    for m in re.finditer(r"\.(\w+)\s*\(", s):
+        if m.group(1).lower() not in _PS_SAFE_METHODS:
+            return False, f"calls the method .{m.group(1)}()"
+    for m in re.finditer(r"::\s*(\w+)\s*\(", s):
+        if m.group(1).lower() not in _PS_SAFE_METHODS:
+            return False, f"calls the method ::{m.group(1)}()"
+    # every Verb-Noun command name anywhere in the line
+    for m in re.finditer(r"(?<![\w$.:\\/-])([A-Za-z]+)-([A-Za-z][\w]*)", s):
+        verb, full = m.group(1).lower(), (m.group(1) + "-" + m.group(2)).lower()
+        if full in _PS_DENY_CMDLETS:
+            return False, f"{full} is not allowed"
+        if verb not in _PS_READ_VERBS and full not in _PS_READ_CMDLETS and full not in ("manage-bde",):
+            return False, f"'{m.group(0)}' is not a read-only command (only Get-, Select-, Where-, Format-, ConvertTo-, Sort-, Group-, Measure-, ForEach- ...)"
+    # the first word of every statement / pipeline element / script block
+    for seg in re.split(r"[|;{}()\n]", s):
+        w = seg.strip()
+        if not w or w[0] in "$@[-0123456789\x00.!,=+*/" or re.match(r"^\w+\s*=", w):
+            continue
+        name = re.split(r"\s+", w, 1)[0]
+        rest = w[len(name):]
+        low = name.lower()
+        base = re.split(r"[\\/]", low)[-1]
+        if base in _PS_KEYWORDS:
+            continue
+        if re.fullmatch(r"[a-z]+-[a-z]\w*", low):
+            continue  # checked above
+        if low in _PS_ALIASES:
+            continue
+        if base == "sc":
+            return False, "'sc' is the Set-Content alias in Windows PowerShell; use sc.exe with a query subcommand"
+        nat = base if base == "sc.exe" else base[:-4] if base.endswith(".exe") else base
+        if nat in _PS_NATIVE:
+            orig_rest = c[c.lower().find(name.lower()) + len(name):] if nat in ("netsh",) else rest
+            if not _ps_native_ok(nat, orig_rest.split("|")[0]):
+                return False, f"'{name}{rest.rstrip()}' is not a read-only use of {nat}"
+            continue
+        return False, f"'{name}' is not on the read-only command list"
+    return True, "read-only"
+
+
+# ── Linux / macOS / QNX / Unix shells ─────────────────────────────────────────
+
+_SECRET_PATH = re.compile(r"(?i)(/etc/g?shadow\b|/etc/master\.passwd|_key$|/id_(rsa|dsa|ecdsa|ed25519)$|\.pgpass$|\.netrc$|/\.aws/credentials$|"
+                          r"/etc/ssl/private/|\.pem$|\.key$|/keychains?/login\.keychain|/etc/wpa_supplicant|/NetworkManager/system-connections/|"
+                          r"/etc/ppp/(chap|pap)-secrets|/etc/sssd/.*\.keytab|\.keytab$)")
+_FILTERS = {"grep", "egrep", "fgrep", "head", "tail", "wc", "sort", "uniq", "cut", "tr", "column", "awk"}
+
+
+def _awk_ok(prog):
+    return not re.search(r"system\s*\(|getline|\|\s*\"|>\s*\"|>\s*[A-Za-z_/]|print\s*>|printf\s*>|close\s*\(|fflush\s*\(|ENVIRON", prog)
+
+
+def _sh_split(cmd):
+    """Split a command line into pipeline segments of tokens, honoring single and double quotes.
+    Returns (segments, reason). Shell metacharacters are refused outside single quotes."""
+    segs, cur, tok, i, n, intok = [], [], [], 0, len(cmd), False
+    while i < n:
+        ch = cmd[i]
+        if ch == "'":
+            j = cmd.find("'", i + 1)
+            if j < 0:
+                return None, "unbalanced quote"
+            tok.append(cmd[i + 1:j])
+            intok = True
+            i = j + 1
+            continue
+        if ch == '"':
+            j = i + 1
+            buf = []
+            while j < n and cmd[j] != '"':
+                if cmd[j] in "$`\\":
+                    if cmd[j] == "\\" and j + 1 < n and cmd[j + 1] in '"\\':
+                        buf.append(cmd[j + 1])
+                        j += 2
+                        continue
+                    return None, "a double-quoted string contains $, ` or \\ (use single quotes)"
+                buf.append(cmd[j])
+                j += 1
+            if j >= n:
+                return None, "unbalanced quote"
+            tok.append("".join(buf))
+            intok = True
+            i = j + 1
+            continue
+        if ch.isspace():
+            if intok:
+                cur.append("".join(tok))
+                tok, intok = [], False
+            i += 1
+            continue
+        if ch == "|":
+            if i + 1 < n and cmd[i + 1] == "|":
+                return None, "contains ||"
+            if intok:
+                cur.append("".join(tok))
+                tok, intok = [], False
+            segs.append(cur)
+            cur = []
+            i += 1
+            continue
+        if ch in ";&`<>$\\(){}\n" or (ch == "!" and not intok):
+            return None, f"contains the shell metacharacter {ch!r} outside single quotes"
+        tok.append(ch)
+        intok = True
+        i += 1
+    if intok:
+        cur.append("".join(tok))
+    segs.append(cur)
+    if any(not s for s in segs):
+        return None, "empty pipeline element"
+    return segs, ""
+
+
+def _posix_cmd_ok(t):
+    """Read-only check for one command (token list)."""
+    name = t[0].rsplit("/", 1)[-1]
+    a = t[1:]
+    joined = " ".join(a)
+    flags = [x for x in a if x.startswith("-")]
+    if name in ("cat", "ls", "stat", "file", "head", "tail", "wc", "strings", "readlink", "realpath", "md5sum", "sha256sum", "sha1sum", "grep", "egrep",
+                "fgrep", "zgrep", "zcat", "find", "awk", "cut", "sort", "uniq", "getent", "id", "who", "w", "last", "lastb", "lastlog", "uptime", "free",
+                "df", "du", "ps", "lsblk", "lscpu", "lsmod", "lspci", "lsusb", "lsns", "findmnt", "uname", "dmidecode", "hostnamectl", "timedatectl",
+                "sw_vers", "pkgutil", "kmutil", "kextstat", "csrutil", "fdesetup", "spctl", "pwpolicy", "dscl", "system_profiler", "launchctl", "pmset",
+                "tmutil", "sharing", "bputil", "systemextensionsctl", "sfltool", "dsconfigad", "sysadminctl", "firmwarepasswd", "nvram", "networksetup",
+                "scutil", "socketfilterfw", "diskutil", "security", "sc_auth", "profiles", "softwareupdate", "pidin", "sloginfo", "date", "hostname",
+                "netstat", "ss", "ip", "ifconfig", "arp", "route", "iw", "rfkill", "bluetoothctl", "nmcli", "wg", "realm", "testparm", "showmount",
+                "exportfs", "sestatus", "getenforce", "aa-status", "apparmor_status", "auditctl", "aureport", "journalctl", "systemctl", "loginctl",
+                "coredumpctl", "systemd-cgls", "systemd-detect-virt", "systemd-analyze", "sysctl", "mokutil", "efibootmgr", "dmsetup", "cryptsetup",
+                "swapon", "lvs", "vgs", "pvs", "btrfs", "timeshift", "rpm", "dpkg", "dpkg-query", "apt", "snap", "flatpak", "docker", "podman",
+                "chronyc", "ntpq", "openssl", "update-crypto-policies", "sshd", "ipsec", "usbguard", "fapolicyd-cli", "gsettings", "chage",
+                "fail2ban-client", "nft", "iptables", "ip6tables", "firewall-cmd", "ufw", "pfctl", "bridge", "clamscan", "mdatp", "pcsc_scan",
+                "fwupdmgr", "apcaccess", "upsc", "defaults", "log", "tr", "column", "lsof", "dmesg", "zypper", "yum", "dnf", "needs-restarting",
+                "aide", "getcap", "getfacl", "lsattr", "tpm2_getcap", "kubectl", "crictl", "ctr", "virsh", "klist", "systemsetup", "crontab"):
+        pass
+    else:
+        return f"'{name}' is not on the read-only command list"
+    if name == "awk":
+        prog = next((x for x in a if not x.startswith("-")), "")
+        if not _awk_ok(prog) or any(x.startswith(("-f", "--exec", "-i", "-E")) for x in a):
+            return "the awk program writes, runs commands or reads the environment"
+        files = a[a.index(prog) + 1:] if prog in a else []
+        if any(_SECRET_PATH.search(f) for f in files) and re.search(r"\$2(?!\s*==\s*\"\")", prog.replace("substr($2,1,3)", "")):
+            return "would print password hashes"
+        return None
+    if name in ("cat", "head", "tail", "strings", "grep", "egrep", "fgrep", "zgrep", "zcat", "cut", "sort", "uniq", "tr", "column", "file"):
+        for x in a:
+            if not x.startswith("-") and _SECRET_PATH.search(x):
+                return f"would read a secret file ({x})"
+    if name == "find" and re.search(r"(^|\s)-(exec|execdir|ok|okdir|delete|fprint\w*|fls|fprintf)\b", " " + joined):
+        return "find with -exec, -delete or -fprint changes or runs"
+    if name in ("sort",) and any(x.startswith(("-o", "--output")) for x in a):
+        return "sort -o writes a file"
+    if name == "date" and a and not all(x.startswith("+") or x in ("-u", "-R", "--utc", "-Iseconds") for x in a):
+        return "date with arguments can set the clock"
+    if name == "hostname" and a and not all(x in ("-f", "-s", "-d", "-i", "-I", "-A", "--fqdn") for x in a):
+        return "hostname with an argument sets the name"
+    if name in ("ip",) and re.search(r"\b(add|del|delete|change|replace|set|flush|append|restore|save|exec)\b", joined):
+        return "ip with a change subcommand"
+    if name == "ifconfig" and [x for x in a if not x.startswith("-")][1:]:
+        return "ifconfig with settings changes the interface"
+    if name in ("route",) and a and a[0] not in ("-n", "print", "-rn", "get", "show"):
+        return "route changes the routing table"
+    if name == "arp" and any(x in ("-s", "-d", "-f") for x in a):
+        return "arp -s/-d/-f changes the ARP table"
+    if name == "systemctl":
+        verb = next((x for x in a if not x.startswith("-")), "")
+        if verb not in ("status", "is-active", "is-enabled", "is-failed", "list-units", "list-unit-files", "list-timers", "list-sockets", "show", "cat",
+                        "list-dependencies", "get-default", ""):
+            return f"systemctl {verb} changes state"
+    if name == "journalctl" and re.search(r"--(vacuum|rotate|flush|sync|relinquish|setup-keys|update-catalog)", joined):
+        return "journalctl maintenance option changes the journal"
+    if name == "sysctl" and ("=" in joined or "-w" in a or "--write" in a or "-p" in a or "--load" in a or "--system" in a):
+        return "sysctl with = or -w/-p changes kernel settings"
+    if name == "auditctl" and not all(x in ("-l", "-s", "--list", "--status") for x in a):
+        return "auditctl only with -l or -s"
+    if name in ("nft",) and not (a[:1] == ["list"] or a[:2] in (["-a", "list"], ["-n", "list"])):
+        return "nft only with list"
+    if name in ("iptables", "ip6tables") and not all(x in ("-S", "-L", "-n", "-v", "--line-numbers", "-t", "filter", "nat", "mangle", "raw", "security", "-x")
+                                                    or re.fullmatch(r"[A-Z_][A-Z_-]*", x) for x in a):
+        return "iptables only with -S / -L"
+    if name == "firewall-cmd" and not all(re.match(r"--(list-\S+|get-\S+|state|info-\S+|zone=\S+|permanent)$", x) for x in a):
+        return "firewall-cmd only with --list/--get/--state/--info"
+    if name == "ufw" and a[:1] not in (["status"], ["show"]):
+        return "ufw only with status/show"
+    if name == "pfctl" and not all(x in ("-s", "-sr", "-sa", "-si", "-ss", "-sn", "-sT", "-v", "-vv") or x in ("rules", "nat", "info", "all", "states", "Tables", "Interfaces", "memory", "timeouts")
+                                   for x in a):
+        return "pfctl only with -s (show)"
+    if name == "swapon" and not all(x in ("--show", "-s", "--summary", "--noheadings", "--bytes") for x in a):
+        return "swapon without --show enables swap"
+    if name == "mokutil" and not all(x in ("--sb-state", "--db", "--dbx", "--pk", "--kek", "--list-enrolled", "--list-new", "--list-delete", "--test-key",
+                                           "--mokx", "--list-sbat-revocations", "--trust-mok") or not x.startswith("-") for x in a) or "--trust-mok" in a:
+        return "mokutil only with listing options"
+    if name == "efibootmgr" and not all(x in ("-v", "--verbose") for x in a):
+        return "efibootmgr only with -v"
+    if name == "dmsetup" and (not a or a[0] not in ("status", "info", "ls", "deps", "version", "targets") or "--showkeys" in a):
+        return "dmsetup only with status/info/ls"
+    if name == "cryptsetup" and (not a or a[0] not in ("status", "luksDump", "isLuks") or "--dump-master-key" in a or "--dump-volume-key" in a):
+        return "cryptsetup only with status/luksDump (never key dumps)"
+    if name in ("rpm",) and not re.match(r"^-(q|V)", a[0] if a else ""):
+        return "rpm only with -q or -V"
+    if name in ("dpkg",) and a[:1] not in (["-l"], ["--verify"], ["-V"], ["--list"], ["-s"], ["--status"], ["-L"], ["--listfiles"], ["--print-architecture"]):
+        return "dpkg only with -l/--verify/-s/-L"
+    if name == "dpkg-query" and a[:1] not in (["-W"], ["-l"], ["-s"], ["-L"], ["--show"], ["--list"], ["--status"]):
+        return "dpkg-query only with -W/-l/-s/-L"
+    if name == "apt" and a[:1] not in (["list"], ["policy"], ["show"]):
+        return "apt only with list/policy/show"
+    if name in ("yum", "dnf") and a[:1] not in (["list"], ["history"], ["repolist"], ["info"], ["check-update"], ["updateinfo"]) or name == "zypper" and \
+            not set(a) & {"lp", "list-patches", "lu", "list-updates", "lr", "repos", "se", "search", "if", "info", "pa", "packages"}:
+        return f"{name} only with list/info/history"
+    if name in ("snap", "flatpak") and a[:1] not in (["list"], ["info"], ["version"], ["remotes"]):
+        return f"{name} only with list/info"
+    if name in ("docker", "podman") and a[:1] not in (["ps"], ["images"], ["info"], ["version"], ["inspect"], ["network"], ["volume"]) or \
+            name in ("docker", "podman") and len(a) > 1 and a[0] in ("network", "volume") and a[1] not in ("ls", "inspect"):
+        return f"{name} only with ps/images/info/inspect/ls"
+    if name in ("kubectl",) and a[:1] not in (["get"], ["describe"], ["version"], ["config"]) or name == "kubectl" and a[:2] == ["config", "view"] and "--raw" in a:
+        return "kubectl only with get/describe/version"
+    if name == "kubectl" and a[:1] == ["get"] and re.search(r"\bsecrets?\b", joined):
+        return "kubectl get secrets is not allowed"
+    if name in ("crictl", "ctr", "virsh") and a[:1] not in (["ps"], ["images"], ["info"], ["version"], ["list"], ["pods"], ["containers"], ["dominfo"], ["net-list"]):
+        return f"{name} only with list/info"
+    if name == "chronyc" and a and a[-1] not in ("sources", "sourcestats", "tracking", "-v", "activity", "ntpdata", "serverstats", "authdata") and \
+            not all(x in ("sources", "sourcestats", "tracking", "-v", "-n", "activity", "ntpdata", "serverstats", "authdata") for x in a):
+        return "chronyc only with read reports"
+    if name == "ntpq" and not all(x in ("-p", "-n", "-c", "rv", "peers", "-pn") for x in a):
+        return "ntpq only with -p"
+    if name == "openssl" and a[:1] not in (["version"], ["ciphers"], ["list"], ["x509"], ["s_client"]) or name == "openssl" and a[:1] == ["x509"] and "-out" in a:
+        return "openssl only with version/ciphers/list/x509 (no -out)"
+    if name == "update-crypto-policies" and a != ["--show"]:
+        return "update-crypto-policies only with --show"
+    if name == "sshd" and a != ["-T"]:
+        return "sshd only with -T (print the effective configuration)"
+    if name == "ipsec" and a[:1] not in (["status"], ["statusall"], ["version"], ["listall"], ["listcerts"], ["listcacerts"]):
+        return "ipsec only with status/list"
+    if name == "usbguard" and a[:1] not in (["list-rules"], ["list-devices"], ["get-parameter"]):
+        return "usbguard only with list-*/get-parameter"
+    if name == "fapolicyd-cli" and not all(x in ("--list", "-l", "--check-config", "--check-status") for x in a):
+        return "fapolicyd-cli only with --list"
+    if name == "gsettings" and a[:1] not in (["get"], ["list-recursively"], ["list-keys"], ["list-schemas"], ["range"], ["describe"]):
+        return "gsettings only with get/list"
+    if name == "chage" and a[:1] != ["-l"]:
+        return "chage only with -l"
+    if name == "fail2ban-client" and a[:1] not in (["status"], ["version"], ["ping"], ["get"]):
+        return "fail2ban-client only with status/get"
+    if name == "bridge" and not re.search(r"\b(show|list)\b|^(link|fdb|vlan|mdb)$", joined):
+        return "bridge only with show"
+    if name == "bluetoothctl" and a[:1] not in (["show"], ["devices"], ["paired-devices"], ["info"], ["list"], ["version"]):
+        return "bluetoothctl only with show/devices/info/list"
+    if name == "nmcli" and (re.search(r"(^|\s)(-s|--show-secrets)\b", " " + joined) or re.search(r"\b(up|down|add|modify|delete|del|reload|load|import|export|edit|clone|on|off|connect|disconnect|rescan|set-hostname|hotspot)\b", joined)):
+        return "nmcli only to show (never --show-secrets)"
+    if name == "wg" and (a[:1] not in (["show"],) or a[-1:] == ["private-key"] or "private-key" in a or "preshared-keys" in a):
+        return "wg only with show (never keys)"
+    if name == "rfkill" and a[:1] not in ([], ["list"], ["event"]) or name == "rfkill" and a[:1] == ["event"]:
+        return "rfkill only with list"
+    if name == "iw" and not re.search(r"\b(dev|list|info|link|reg\s+get|station\s+dump|scan\s+dump|phy)\b", joined) or name == "iw" and re.search(r"\b(set|del|add|connect|disconnect|scan\s+trigger)\b", joined):
+        return "iw only with dev/list/info/link"
+    if name in ("realm",) and a[:1] not in (["list"], ["discover"]):
+        return "realm only with list"
+    if name == "testparm" and not all(x in ("-s", "--suppress-prompt", "-v") for x in a):
+        return "testparm only with -s"
+    if name in ("showmount",) and not all(x in ("-e", "-a", "-d", "localhost") or re.fullmatch(r"[\w.:-]+", x) for x in a):
+        return "showmount only with -e"
+    if name == "exportfs" and not all(x in ("-s", "-v") for x in a):
+        return "exportfs only with -s/-v"
+    if name == "lvs" or name == "vgs" or name == "pvs":
+        return None
+    if name == "btrfs" and not re.match(r"(subvolume\s+(list|show)|filesystem\s+(show|df|usage)|device\s+stats)", joined):
+        return "btrfs only with list/show"
+    if name == "timeshift" and a not in (["--list"], ["--list-devices"]):
+        return "timeshift only with --list"
+    if name == "clamscan" and a != ["--version"]:
+        return "clamscan only with --version"
+    if name == "mdatp" and a[:1] not in (["health"], ["version"], ["threat"]) or name == "mdatp" and a[:2] == ["threat", "quarantine"]:
+        return "mdatp only with health/version"
+    if name == "pcsc_scan" and a != ["-r"]:
+        return "pcsc_scan only with -r (list readers and exit)"
+    if name == "fwupdmgr" and a[:1] not in (["get-devices"], ["get-history"], ["get-remotes"], ["security"], ["--version"]):
+        return "fwupdmgr only with get-*/security"
+    if name == "apcaccess" and a[:1] not in ([], ["status"]):
+        return "apcaccess only with status"
+    if name == "upsc" and any(x.startswith("-") and x not in ("-l", "-L", "-c") for x in a):
+        return "upsc only to read"
+    if name in ("defaults",) and not (a[:1] == ["read"] or a[:2] == ["-currentHost", "read"] or a[:1] == ["read-type"]):
+        return "defaults only with read"
+    if name == "dscl" and not re.search(r"(^|\s)-(list|read|readall|search)\b", " " + joined) or name == "dscl" and re.search(r"-(create|delete|append|merge|change|passwd|auth)", joined):
+        return "dscl only with -list/-read"
+    if name == "pwpolicy" and a[:1] not in (["getaccountpolicies"], ["-getaccountpolicies"], ["-getglobalpolicy"], ["getglobalpolicy"], ["-u"]) or name == "pwpolicy" and re.search(r"\bset|clear|disable|enable", joined):
+        return "pwpolicy only with get*"
+    if name == "fdesetup" and a[:1] not in (["status"], ["list"], ["isactive"], ["hasinstitutionalrecoverykey"], ["haspersonalrecoverykey"], ["supportsauthrestart"], ["usingrecoverykey"]):
+        return "fdesetup only with status/list"
+    if name == "spctl" and not all(x in ("--status", "--verbose", "-v") for x in a):
+        return "spctl only with --status"
+    if name == "csrutil" and a not in (["status"], ["authenticated-root", "status"]):
+        return "csrutil only with status"
+    if name == "profiles" and a[:1] not in (["show"], ["status"], ["list"], ["-P"], ["-L"]):
+        return "profiles only with show/status/list"
+    if name == "launchctl" and a[:1] not in (["list"], ["print"], ["print-disabled"], ["print-cache"], ["blame"], ["dumpstate"], ["version"]):
+        return "launchctl only with list/print"
+    if name == "pmset" and a[:1] != ["-g"]:
+        return "pmset only with -g"
+    if name == "tmutil" and a[:1] not in (["destinationinfo"], ["latestbackup"], ["listbackups"], ["listlocalsnapshots"], ["listlocalsnapshotdates"], ["isexcluded"], ["machinedirectory"], ["version"]):
+        return "tmutil only with info/list"
+    if name == "sharing" and a != ["-l"]:
+        return "sharing only with -l"
+    if name == "bputil" and not all(x in ("-d", "--display-policy", "-v") for x in a):
+        return "bputil only with -d"
+    if name == "systemextensionsctl" and a != ["list"]:
+        return "systemextensionsctl only with list"
+    if name == "sfltool" and a[:1] != ["dumpbtm"]:
+        return "sfltool only with dumpbtm"
+    if name == "dsconfigad" and a not in (["-show"], ["-show", "-xml"]):
+        return "dsconfigad only with -show"
+    if name == "sysadminctl" and not (a[:1] == ["-secureTokenStatus"] or a == ["-screenLock", "status"] or a == ["-guestAccount", "status"] or a == ["-afpGuestAccess", "status"] or a == ["-smbGuestAccess", "status"]):
+        return "sysadminctl only with -secureTokenStatus or status queries"
+    if name == "firmwarepasswd" and a not in (["-check"], ["-mode"]):
+        return "firmwarepasswd only with -check/-mode"
+    if name == "nvram" and ("=" in joined or any(x in ("-d", "-c", "-f") for x in a)):
+        return "nvram with =, -d, -c or -f changes NVRAM"
+    if name == "networksetup" and (not a or not all(re.match(r"-(list|get|show|print|version)", x) or not x.startswith("-") for x in a)):
+        return "networksetup only with -list*/-get*"
+    if name == "scutil" and a[:1] not in (["--nc"], ["--proxy"], ["--dns"], ["--get"], ["-r"]) or name == "scutil" and a[:2] == ["--nc", "start"] or name == "scutil" and a[:2] == ["--nc", "stop"]:
+        return "scutil only with --proxy/--dns/--get/--nc list"
+    if name == "socketfilterfw" and not all(re.match(r"--(get\w+|listapps|version)$", x) for x in a):
+        return "socketfilterfw only with --get*/--listapps"
+    if name == "diskutil" and a[:1] not in (["list"], ["info"], ["apfs"], ["cs"], ["appleRAID"]) or name == "diskutil" and len(a) > 1 and a[0] == "apfs" and a[1] not in ("list", "listCryptoUsers", "listVolumeGroups", "listSnapshots"):
+        return "diskutil only with list/info"
+    if name == "security" and a[:1] not in (["list-keychains"], ["find-certificate"], ["dump-trust-settings"], ["authorizationdb"], ["verify-cert"], ["show-keychain-info"]) or \
+            name == "security" and a[:1] == ["authorizationdb"] and a[1:2] != ["read"] or name == "security" and re.search(r"find-(generic|internet)-password|-g\b|dump-keychain|export", joined):
+        return "security only with list/find-certificate/dump-trust-settings/authorizationdb read (never passwords)"
+    if name == "sc_auth" and a[:1] not in (["identities"], ["list"]):
+        return "sc_auth only with identities/list"
+    if name == "softwareupdate" and not all(x in ("--history", "--list", "-l", "--list-full-installers", "--all", "--no-scan") for x in a):
+        return "softwareupdate only with --history/--list"
+    if name == "log" and not (a[:1] == ["show"] or a[:2] == ["config", "--status"] or a[:1] == ["stats"]):
+        return "log only with show/config --status"
+    if name == "kmutil" and a[:1] not in (["showloaded"], ["inspect"]):
+        return "kmutil only with showloaded/inspect"
+    if name == "crontab" and not (a and a[-1] == "-l" and all(x in ("-l", "-u") or not x.startswith("-") for x in a)):
+        return "crontab only with -l"
+    if name == "klist" and not all(x in ("-l", "-A", "-e", "-f", "-a", "-n", "-s") for x in a):
+        return "klist only with listing options"
+    if name == "systemsetup" and not (a and all(re.match(r"-get\w+$", x) for x in a)):
+        return "systemsetup only with -get*"
+    if name == "sloginfo" and any(x in ("-c", "-C") for x in a):
+        return "sloginfo -c clears the log"
+    if name == "lsof" and any(x.startswith("+") and x not in ("+c",) for x in a):
+        return "lsof only with read options"
+    if name == "dmesg" and any(x in ("-c", "-C", "--clear", "--read-clear", "-n", "--console-level", "-D", "-E", "--console-off", "--console-on") for x in a):
+        return "dmesg only to read"
+    if name == "aide" and not all(x in ("--check", "-C", "--version", "-v", "--config-check", "-D") or x.startswith("--config=") for x in a):
+        return "aide only with --check"
+    if name == "getfacl" and "--restore" in joined:
+        return "getfacl --restore changes permissions"
+    if name == "loginctl" and a[:1] not in (["list-sessions"], ["list-users"], ["list-seats"], ["show-session"], ["show-user"], ["session-status"], ["user-status"], []):
+        return "loginctl only with list/show/status"
+    if name == "coredumpctl" and a[:1] not in (["list"], ["info"]):
+        return "coredumpctl only with list/info"
+    if name == "systemd-analyze" and a[:1] not in (["security"], ["verify"], ["time"], ["blame"], ["cat-config"], ["unit-paths"]):
+        return "systemd-analyze only with read reports"
+    if name in ("netstat", "ss", "ps", "who", "w", "last", "lastb", "lastlog", "uptime", "free", "df", "du", "lsblk", "lscpu", "lsmod", "lspci",
+                "lsusb", "lsns", "findmnt", "uname", "dmidecode", "hostnamectl", "timedatectl", "sw_vers", "pkgutil", "kextstat", "system_profiler",
+                "pidin", "sestatus", "getenforce", "aa-status", "apparmor_status", "aureport", "systemd-cgls", "systemd-detect-virt", "getcap",
+                "lsattr", "tpm2_getcap", "needs-restarting", "ls", "stat", "file", "readlink", "realpath", "md5sum", "sha256sum", "sha1sum", "cat",
+                "head", "tail", "wc", "strings", "grep", "egrep", "fgrep", "zgrep", "zcat", "cut", "uniq", "getent", "id", "tr", "column", "getfacl"):
+        if name == "timedatectl" and a[:1] not in ([], ["status"], ["show"], ["show-timesync"], ["timesync-status"], ["list-timezones"]):
+            return "timedatectl only with status/show"
+        if name == "hostnamectl" and a[:1] not in ([], ["status"], ["--static"], ["--transient"], ["--pretty"]):
+            return "hostnamectl only with status"
+        if name == "lastlog" and any(x in ("-C", "--clear", "-S", "--set") for x in a):
+            return "lastlog -C/-S changes the log"
+        return None
+    return None
+
+
+def read_only_posix(cmd):
+    """(ok, reason) for a Linux / macOS / QNX / Unix command line."""
+    c = (cmd or "").strip()
+    if not c:
+        return False, "empty command"
+    segs, why = _sh_split(c)
+    if segs is None:
+        return False, why
+    for i, t in enumerate(segs):
+        name = t[0].rsplit("/", 1)[-1]
+        if name in ("sudo", "su", "doas", "pkexec", "runuser"):
+            return False, "privilege elevation (sudo/su) is never used"
+        if i > 0 and name not in _FILTERS:
+            return False, f"pipe into '{name}' is not a text filter"
+        bad = _posix_cmd_ok(t)
+        if bad:
+            return False, bad
+    return True, "read-only"
+
+
+def read_only_rtos(platform, cmd):
+    """RTOS shells: only the exact catalog commands (and help)."""
+    c = re.sub(r"\s+", " ", (cmd or "").strip())
+    if c in ("help",) or c in {e[2] for e in OS_CATALOG.get(platform, [])}:
+        return True, "catalog command"
+    return False, f"only the {platform} catalog commands are sent to an RTOS shell"
+
+
+def os_command_guard(platform, cmd):
+    if platform == "windows":
+        return read_only_powershell(cmd)
+    if platform in ("vxworks", "zephyr"):
+        return read_only_rtos(platform, cmd)
+    return read_only_posix(cmd)
+
+
+# ===============================================================================
+# SECTION 14i: WINRM (WS-MANAGEMENT) CLIENT FOR READ-ONLY WINDOWS COMMANDS
+#   Standard library only. Authentication: NTLMv2 (MS-NLMP, with MIC, channel
+#   binding on HTTPS and message sealing on HTTP, as Windows requires when
+#   AllowUnencrypted is false), Basic (HTTPS only) or a client certificate
+#   (HTTPS only, WinRM certificate mapping). Kerberos is not implemented: use
+#   NTLM, or SSH to the Windows OpenSSH server.
+#   Runs only commands that pass read_only_powershell(): each command runs as
+#   powershell.exe -EncodedCommand in a cmd shell created for this session;
+#   the shell is closed afterwards. Nothing is configured on the host.
+# ===============================================================================
+
+def md4(data):
+    """MD4 (RFC 1320); hashlib's MD4 is missing from current OpenSSL builds."""
+    def f(x, y, z):
+        return (x & y) | (~x & z)
+
+    def g(x, y, z):
+        return (x & y) | (x & z) | (y & z)
+
+    def h(x, y, z):
+        return x ^ y ^ z
+
+    def rol(v, s):
+        v &= 0xFFFFFFFF
+        return ((v << s) | (v >> (32 - s))) & 0xFFFFFFFF
+    msg = bytearray(data)
+    ml = (8 * len(data)) & 0xFFFFFFFFFFFFFFFF
+    msg.append(0x80)
+    while len(msg) % 64 != 56:
+        msg.append(0)
+    msg += struct.pack("<Q", ml)
+    a, b, c, d = 0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476
+    for off in range(0, len(msg), 64):
+        X = list(struct.unpack("<16I", msg[off:off + 64]))
+        aa, bb, cc, dd = a, b, c, d
+        for i in range(16):
+            k = i
+            s = (3, 7, 11, 19)[i % 4]
+            if i % 4 == 0:
+                a = rol(a + f(b, c, d) + X[k], s)
+            elif i % 4 == 1:
+                d = rol(d + f(a, b, c) + X[k], s)
+            elif i % 4 == 2:
+                c = rol(c + f(d, a, b) + X[k], s)
+            else:
+                b = rol(b + f(c, d, a) + X[k], s)
+        for i in range(16):
+            k = (i % 4) * 4 + i // 4
+            s = (3, 5, 9, 13)[i % 4]
+            if i % 4 == 0:
+                a = rol(a + g(b, c, d) + X[k] + 0x5A827999, s)
+            elif i % 4 == 1:
+                d = rol(d + g(a, b, c) + X[k] + 0x5A827999, s)
+            elif i % 4 == 2:
+                c = rol(c + g(d, a, b) + X[k] + 0x5A827999, s)
+            else:
+                b = rol(b + g(c, d, a) + X[k] + 0x5A827999, s)
+        for i, k in enumerate((0, 8, 4, 12, 2, 10, 6, 14, 1, 9, 5, 13, 3, 11, 7, 15)):
+            s = (3, 9, 11, 15)[i % 4]
+            if i % 4 == 0:
+                a = rol(a + h(b, c, d) + X[k] + 0x6ED9EBA1, s)
+            elif i % 4 == 1:
+                d = rol(d + h(a, b, c) + X[k] + 0x6ED9EBA1, s)
+            elif i % 4 == 2:
+                c = rol(c + h(d, a, b) + X[k] + 0x6ED9EBA1, s)
+            else:
+                b = rol(b + h(c, d, a) + X[k] + 0x6ED9EBA1, s)
+        a, b, c, d = (a + aa) & 0xFFFFFFFF, (b + bb) & 0xFFFFFFFF, (c + cc) & 0xFFFFFFFF, (d + dd) & 0xFFFFFFFF
+    return struct.pack("<4I", a, b, c, d)
+
+
+class RC4:
+    def __init__(self, key):
+        S = list(range(256))
+        j = 0
+        for i in range(256):
+            j = (j + S[i] + key[i % len(key)]) & 0xFF
+            S[i], S[j] = S[j], S[i]
+        self.S, self.i, self.j = S, 0, 0
+
+    def update(self, data):
+        S, i, j = self.S, self.i, self.j
+        out = bytearray(len(data))
+        for n, ch in enumerate(data):
+            i = (i + 1) & 0xFF
+            j = (j + S[i]) & 0xFF
+            S[i], S[j] = S[j], S[i]
+            out[n] = ch ^ S[(S[i] + S[j]) & 0xFF]
+        self.i, self.j = i, j
+        return bytes(out)
+
+
+def _hmac_md5(k, m):
+    return hmac.new(k, m, hashlib.md5).digest()
+
+
+def _der_tlv(b, p):
+    tag = b[p]
+    n = b[p + 1]
+    p += 2
+    if n & 0x80:
+        k = n & 0x7F
+        n = int.from_bytes(b[p:p + k], "big")
+        p += k
+    return tag, p, p + n
+
+
+def tls_channel_binding(cert_der):
+    """RFC 5929 tls-server-end-point application data for a server certificate (DER)."""
+    algo = "sha256"
+    try:
+        _t, p, _e = _der_tlv(cert_der, 0)          # Certificate
+        _t, p2, e2 = _der_tlv(cert_der, p)          # tbsCertificate
+        _t, p3, _e3 = _der_tlv(cert_der, e2)        # signatureAlgorithm
+        _t, o, oe = _der_tlv(cert_der, p3)
+        oid = cert_der[o:oe].hex()
+        algo = {"2a864886f70d01010c": "sha384", "2a864886f70d01010d": "sha512", "2a8648ce3d040303": "sha384",
+                "2a8648ce3d040304": "sha512"}.get(oid, "sha256")
+    except Exception:
+        pass
+    return b"tls-server-end-point:" + hashlib.new(algo, cert_der).digest()
+
+
+NTLM_FLAGS = (0x80000000 | 0x40000000 | 0x20000000 | 0x02000000 | 0x00800000 | 0x00080000 | 0x00008000 | 0x00000200 |
+              0x00000020 | 0x00000010 | 0x00000004 | 0x00000001)
+
+
+class NTLMClient:
+    """NTLMv2 initiator (MS-NLMP 3.1, extended session security, key exchange, MIC, sealing)."""
+
+    def __init__(self, username, password, domain="", workstation="", channel_binding=None):
+        if "\\" in username and not domain:
+            domain, username = username.split("\\", 1)
+        elif "@" in username and not domain:
+            username, domain = username.split("@", 1)
+        self.user, self.password, self.domain = username, password, domain
+        self.workstation = workstation or ""
+        self.cb = channel_binding
+        self.negotiate_msg = self.challenge_msg = None
+        self.flags = 0
+        self.complete = False
+
+    @staticmethod
+    def _field(data, off):
+        return struct.pack("<HHI", len(data), len(data), off)
+
+    def negotiate(self):
+        self.negotiate_msg = b"NTLMSSP\x00" + struct.pack("<II", 1, NTLM_FLAGS) + b"\x00" * 16 + b"\x0a\x00\x63\x45\x00\x00\x00\x0f"
+        return self.negotiate_msg
+
+    def authenticate(self, challenge):
+        if challenge[:8] != b"NTLMSSP\x00" or struct.unpack("<I", challenge[8:12])[0] != 2:
+            raise ValueError("not an NTLM CHALLENGE message")
+        self.challenge_msg = challenge
+        flags = struct.unpack("<I", challenge[20:24])[0]
+        server_challenge = challenge[24:32]
+        tl, _tm, toff = struct.unpack("<HHI", challenge[40:48])
+        tinfo = challenge[toff:toff + tl]
+        avs, p, ts = [], 0, None
+        while p + 4 <= len(tinfo):
+            aid, alen = struct.unpack("<HH", tinfo[p:p + 4])
+            val = tinfo[p + 4:p + 4 + alen]
+            p += 4 + alen
+            if aid == 0:
+                break
+            if aid == 7:
+                ts = val
+            if aid not in (6, 10):
+                avs.append((aid, val))
+        if ts:
+            avs.append((6, struct.pack("<I", 2)))             # MIC present
+        avs.append((10, hashlib.md5(b"\x00" * 16 + struct.pack("<I", len(self.cb)) + self.cb).digest() if self.cb else b"\x00" * 16))
+        new_ti = b"".join(struct.pack("<HH", a, len(v)) + v for a, v in avs) + b"\x00\x00\x00\x00"
+        if not ts:
+            ts = struct.pack("<Q", (int(time.time()) + 11644473600) * 10000000)
+        cc = os.urandom(8)
+        nt_hash = md4(self.password.encode("utf-16-le"))
+        rk = _hmac_md5(nt_hash, (self.user.upper() + self.domain).encode("utf-16-le"))
+        temp = b"\x01\x01" + b"\x00" * 6 + ts + cc + b"\x00" * 4 + new_ti + b"\x00" * 4
+        proof = _hmac_md5(rk, server_challenge + temp)
+        nt_resp = proof + temp
+        lm_resp = b"\x00" * 24
+        base_key = _hmac_md5(rk, proof)
+        self.flags = flags & NTLM_FLAGS
+        if self.flags & 0x40000000:
+            self.session_key = os.urandom(16)
+            enc_key = RC4(base_key).update(self.session_key)
+        else:
+            self.session_key, enc_key = base_key, b""
+        dom, usr, ws = (x.encode("utf-16-le") for x in (self.domain, self.user, self.workstation))
+        off = 88
+        payload = b""
+        fields = b""
+        for item in (lm_resp, nt_resp, dom, usr, ws, enc_key):
+            fields += self._field(item, off + len(payload))
+            payload += item
+        msg = bytearray(b"NTLMSSP\x00" + struct.pack("<I", 3) + fields + struct.pack("<I", self.flags) + b"\x0a\x00\x63\x45\x00\x00\x00\x0f" +
+                        b"\x00" * 16 + payload)
+        mic = _hmac_md5(self.session_key, self.negotiate_msg + self.challenge_msg + bytes(msg))
+        msg[72:88] = mic
+        k = self.session_key
+
+        def mk(s):
+            return hashlib.md5(k + s).digest()
+        self.c_sign = mk(b"session key to client-to-server signing key magic constant\x00")
+        self.s_sign = mk(b"session key to server-to-client signing key magic constant\x00")
+        self.c_seal = RC4(mk(b"session key to client-to-server sealing key magic constant\x00"))
+        self.s_seal = RC4(mk(b"session key to server-to-client sealing key magic constant\x00"))
+        self.c_seq = self.s_seq = 0
+        self.complete = True
+        return bytes(msg)
+
+    def seal(self, msg):
+        """(signature16, sealed) for the next client message."""
+        sealed = self.c_seal.update(msg)
+        cks = _hmac_md5(self.c_sign, struct.pack("<I", self.c_seq) + msg)[:8]
+        if self.flags & 0x40000000:
+            cks = self.c_seal.update(cks)
+        sig = b"\x01\x00\x00\x00" + cks + struct.pack("<I", self.c_seq)
+        self.c_seq += 1
+        return sig, sealed
+
+    def unseal(self, sig, sealed):
+        msg = self.s_seal.update(sealed)
+        cks = sig[4:12]
+        if self.flags & 0x40000000:
+            cks = self.s_seal.update(cks)
+        want = _hmac_md5(self.s_sign, struct.pack("<I", self.s_seq) + msg)[:8]
+        if not hmac.compare_digest(cks, want) or struct.unpack("<I", sig[12:16])[0] != self.s_seq:
+            raise ValueError("NTLM signature of the server message does not verify")
+        self.s_seq += 1
+        return msg
+
+
+class WinRMError(Exception):
+    pass
+
+
+_WSMAN_NS = {"s": "http://www.w3.org/2003/05/soap-envelope", "rsp": "http://schemas.microsoft.com/wbem/wsman/1/windows/shell",
+             "wsman": "http://schemas.dmtf.org/wbem/wsman/1/wsman.xsd", "wsa": "http://schemas.xmlsoap.org/ws/2004/08/addressing"}
+_WSMAN_SHELL = "http://schemas.microsoft.com/wbem/wsman/1/windows/shell"
+_ENC_BOUNDARY = b"Encrypted Boundary"
+
+
+class WinRMClient:
+    """WS-Management shell client: open a cmd shell, run read-only PowerShell, close the shell."""
+
+    def __init__(self, host, port=5985, https=False, auth="ntlm", username="", password="", timeout=30, tls_context=None,
+                 verify_name=True):
+        self.host, self.port, self.https, self.auth = host, port, https, auth
+        self.username, self.password, self.timeout = username, password, timeout
+        self.ctx = tls_context
+        self.verify_name = verify_name
+        self.conn = None
+        self.ntlm = None
+        self.peer_cert = b""
+        hostpart = f"[{host}]" if ":" in host else host
+        self.endpoint = f"{'https' if https else 'http'}://{hostpart}:{port}/wsman"
+        self.server_info = ""
+        if auth in ("basic", "certificate") and not https:
+            raise WinRMError(f"{auth} authentication is only used over HTTPS (port 5986)")
+
+    def _connect(self):
+        import http.client
+        src = _src_for(self.host)
+        sa = (src, 0) if src else None
+        if self.https:
+            ctx = self.ctx or ssl.create_default_context()
+            if self.ctx is None:
+                ctx.check_hostname = False
+                ctx.verify_mode = ssl.CERT_NONE
+            self.conn = http.client.HTTPSConnection(self.host, self.port, timeout=self.timeout, context=ctx, source_address=sa)
+            self.conn.connect()
+            try:
+                self.peer_cert = self.conn.sock.getpeercert(binary_form=True) or b""
+            except Exception:
+                self.peer_cert = b""
+        else:
+            self.conn = http.client.HTTPConnection(self.host, self.port, timeout=self.timeout, source_address=sa)
+            self.conn.connect()
+
+    def _post(self, body, headers):
+        h = {"Host": f"{self.host}:{self.port}", "User-Agent": "Microsoft WinRM Client", "Connection": "Keep-Alive"}
+        h.update(headers)
+        h["Content-Length"] = str(len(body))
+        try:
+            self.conn.request("POST", "/wsman", body=body, headers=h)
+            r = self.conn.getresponse()
+            data = r.read()
+        except (OSError, Exception) as e:
+            if isinstance(e, WinRMError):
+                raise
+            raise WinRMError(f"HTTP error: {e}")
+        return r.status, {k.lower(): v for k, v in r.getheaders()}, data
+
+    def open(self):
+        self._connect()
+        if self.auth == "ntlm":
+            self.ntlm = NTLMClient(self.username, self.password, channel_binding=tls_channel_binding(self.peer_cert) if self.https and self.peer_cert else None)
+            st, hd, _d = self._post(b"", {"Authorization": "Negotiate " + base64.b64encode(self.ntlm.negotiate()).decode(),
+                                          "Content-Type": "application/soap+xml;charset=UTF-8"})
+            m = re.search(r"(?:Negotiate|NTLM)\s+([A-Za-z0-9+/=]+)", hd.get("www-authenticate", ""))
+            if st != 401 or not m:
+                raise WinRMError(f"the server did not offer NTLM (HTTP {st}, WWW-Authenticate: {hd.get('www-authenticate', '') or 'none'})")
+            tok = self.ntlm.authenticate(base64.b64decode(m.group(1)))
+            st, hd, _d = self._post(b"", {"Authorization": "Negotiate " + base64.b64encode(tok).decode(),
+                                          "Content-Type": "application/soap+xml;charset=UTF-8"})
+            if st in (401, 403):
+                raise WinRMError(f"NTLM login refused (HTTP {st}): wrong user name or password, or the account may not use WinRM")
+            self.server_info = hd.get("server", "")
+        self.shell_id = None
+        resp = self._soap("http://schemas.xmlsoap.org/ws/2004/09/transfer/Create",
+                          '<rsp:Shell><rsp:InputStreams>stdin</rsp:InputStreams><rsp:OutputStreams>stdout stderr</rsp:OutputStreams></rsp:Shell>',
+                          options={"WINRS_NOPROFILE": "TRUE", "WINRS_CODEPAGE": "65001"})
+        m = re.search(r"<(?:\w+:)?ShellId>([^<]+)<", resp) or re.search(r'Name="ShellId">([^<]+)<', resp)
+        if not m:
+            raise WinRMError("the server did not return a shell id")
+        self.shell_id = m.group(1)
+        return self
+
+    def _headers_auth(self):
+        if self.auth == "basic":
+            return {"Authorization": "Basic " + base64.b64encode(f"{self.username}:{self.password}".encode()).decode()}
+        if self.auth == "certificate":
+            return {"Authorization": "http://schemas.dmtf.org/wbem/wsman/1/wsman/secprofile/https/mutual"}
+        return {}
+
+    def _soap(self, action, body, options=None, shell=True, timeout_s=60):
+        import uuid
+        sel = f'<wsman:SelectorSet><wsman:Selector Name="ShellId">{self.shell_id}</wsman:Selector></wsman:SelectorSet>' if shell and self.shell_id else ""
+        opt = ("<wsman:OptionSet>" + "".join(f'<wsman:Option Name="{k}">{v}</wsman:Option>' for k, v in options.items()) + "</wsman:OptionSet>") if options else ""
+        env = (f'<s:Envelope xmlns:s="{_WSMAN_NS["s"]}" xmlns:wsa="{_WSMAN_NS["wsa"]}" xmlns:wsman="{_WSMAN_NS["wsman"]}" xmlns:rsp="{_WSMAN_SHELL}">'
+               f'<s:Header><wsa:To>{self.endpoint}</wsa:To><wsa:ReplyTo><wsa:Address s:mustUnderstand="true">'
+               f'http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</wsa:Address></wsa:ReplyTo>'
+               f'<wsman:MaxEnvelopeSize s:mustUnderstand="true">512000</wsman:MaxEnvelopeSize><wsa:MessageID>uuid:{str(uuid.uuid4()).upper()}</wsa:MessageID>'
+               f'<wsman:Locale xml:lang="en-US" s:mustUnderstand="false"/><wsman:OperationTimeout>PT{timeout_s}S</wsman:OperationTimeout>'
+               f'<wsman:ResourceURI s:mustUnderstand="true">{_WSMAN_SHELL}/cmd</wsman:ResourceURI>'
+               f'<wsa:Action s:mustUnderstand="true">{action}</wsa:Action>{sel}{opt}</s:Header><s:Body>{body}</s:Body></s:Envelope>').encode("utf-8")
+        if self.auth == "ntlm" and not self.https:
+            sig, enc = self.ntlm.seal(env)
+            payload = (b"--" + _ENC_BOUNDARY + b"\r\n\tContent-Type: application/HTTP-SPNEGO-session-encrypted\r\n"
+                       b"\tOriginalContent: type=application/soap+xml;charset=UTF-8;Length=" + str(len(env)).encode() + b"\r\n"
+                       b"--" + _ENC_BOUNDARY + b"\r\n\tContent-Type: application/octet-stream\r\n" + struct.pack("<I", len(sig)) + sig + enc +
+                       b"--" + _ENC_BOUNDARY + b"--\r\n")
+            ct = 'multipart/encrypted;protocol="application/HTTP-SPNEGO-session-encrypted";boundary="Encrypted Boundary"'
+            st, hd, data = self._post(payload, {"Content-Type": ct})
+            if "multipart/encrypted" in hd.get("content-type", ""):
+                data = self._decrypt(data)
+        else:
+            st, hd, data = self._post(env, dict(self._headers_auth(), **{"Content-Type": "application/soap+xml;charset=UTF-8"}))
+        text = data.decode("utf-8", "replace")
+        if st in (401, 403):
+            raise WinRMError(f"login refused (HTTP {st})")
+        if st >= 400:
+            code = re.search(r'WSManFault[^>]*Code="(\d+)"', text)
+            msg = re.search(r"<(?:\w+:)?Message[^>]*>(.*?)</(?:\w+:)?Message>", text, re.S)
+            m2 = re.sub(r"<[^>]+>", " ", msg.group(1)).strip() if msg else text[:300]
+            raise WinRMError(f"HTTP {st}" + (f" WSMan fault {code.group(1)}" if code else "") + f": {m2}")
+        return text
+
+    def _decrypt(self, data):
+        parts = data.split(b"--" + _ENC_BOUNDARY)
+        for part in parts:
+            i = part.find(b"application/octet-stream\r\n")
+            if i >= 0:
+                blob = part[i + len(b"application/octet-stream\r\n"):]
+                ln = struct.unpack("<I", blob[:4])[0]
+                return self.ntlm.unseal(blob[4:4 + ln], blob[4 + ln:])
+        raise WinRMError("encrypted reply without a payload")
+
+    def run_ps(self, script, timeout_s=120):
+        """Run one PowerShell script (already checked by the caller) and return (stdout, stderr, exit code)."""
+        enc = base64.b64encode(script.encode("utf-16-le")).decode()
+        resp = self._soap(f"{_WSMAN_SHELL}/Command",
+                          f'<rsp:CommandLine><rsp:Command>powershell.exe</rsp:Command><rsp:Arguments>-NoLogo -NoProfile -NonInteractive '
+                          f'-OutputFormat Text -EncodedCommand {enc}</rsp:Arguments></rsp:CommandLine>',
+                          options={"WINRS_CONSOLEMODE_STDIN": "TRUE", "WINRS_SKIP_CMD_SHELL": "FALSE"})
+        m = re.search(r"<(?:\w+:)?CommandId>([^<]+)<", resp)
+        if not m:
+            raise WinRMError("the server did not return a command id")
+        cid = m.group(1)
+        out, err, code, start = bytearray(), bytearray(), None, time.time()
+        while time.time() - start < timeout_s:
+            try:
+                r = self._soap(f"{_WSMAN_SHELL}/Receive", f'<rsp:Receive><rsp:DesiredStream CommandId="{cid}">stdout stderr</rsp:DesiredStream></rsp:Receive>',
+                               options={"WSMAN_CMDSHELL_OPTION_KEEPALIVE": "TRUE"}, timeout_s=20)
+            except WinRMError as e:
+                if "2150858793" in str(e):        # operation timeout: the command is still running
+                    continue
+                raise
+            for name, b64 in re.findall(r'<(?:\w+:)?Stream[^>]*Name="(stdout|stderr)"[^>]*>([^<]*)<', r):
+                (out if name == "stdout" else err).extend(base64.b64decode(b64))
+            if "CommandState/Done" in r:
+                mc = re.search(r"<(?:\w+:)?ExitCode>(-?\d+)<", r)
+                code = int(mc.group(1)) if mc else None
+                break
+        try:
+            self._soap(f"{_WSMAN_SHELL}/Signal", f'<rsp:Signal CommandId="{cid}"><rsp:Code>{_WSMAN_SHELL}/signal/terminate</rsp:Code></rsp:Signal>')
+        except WinRMError:
+            pass
+        return out.decode("utf-8", "replace"), err.decode("utf-8", "replace"), code
+
+    def close(self):
+        try:
+            if getattr(self, "shell_id", None):
+                self._soap("http://schemas.xmlsoap.org/ws/2004/09/transfer/Delete", "")
+        except Exception:
+            pass
+        try:
+            self.conn.close()
+        except Exception:
+            pass
+
+
+# ===============================================================================
+# SECTION 14j: PRIVATE KEYS AND CERTIFICATES FOR SECURE PROTOCOLS
+#   Keys and certificates the operator adds to an account (Accounts) so v4 can
+#   log in to assets that use certificate- or key-based authentication and
+#   encrypted sessions: SSH public-key login, TLS client certificates (HTTPS,
+#   WinRM, MQTT over TLS, Modbus/TCP Security, CIP Security, DNP3 / IEC 104 /
+#   MMS over TLS, BACnet/SC), and CA certificates to verify the asset.
+#   Held in memory only, like passwords: never written to the project
+#   database, reports, logs or exports, and masked wherever they would appear.
+#   Formats: OpenSSH private keys (unencrypted or bcrypt / aes256-ctr),
+#   PEM PKCS#1 RSA and SEC1 EC keys (unencrypted or AES-CBC DEK-Info),
+#   PKCS#8 (unencrypted or PBES2 with PBKDF2 and AES-CBC). Key types: RSA,
+#   ECDSA P-256 / P-384, Ed25519.
+# ===============================================================================
+
+class KeyError_(ValueError):
+    pass
+
+
+def _pem_blocks(text):
+    return [(m.group(1), m.group(2), m.group(3)) for m in
+            re.finditer(r"-----BEGIN ([A-Z0-9 ]+)-----\r?\n((?:[\w-]+:.*\r?\n)*)\r?\n?([A-Za-z0-9+/=\s]+?)-----END \1-----", text or "")]
+
+
+def _der_read(b, p):
+    """(tag, value bytes, next position)."""
+    tag = b[p]
+    n = b[p + 1]
+    p += 2
+    if n & 0x80:
+        k = n & 0x7F
+        n = int.from_bytes(b[p:p + k], "big")
+        p += k
+    return tag, b[p:p + n], p + n
+
+
+def _der_seq(b):
+    out, p = [], 0
+    while p < len(b):
+        t, v, p = _der_read(b, p)
+        out.append((t, v))
+    return out
+
+
+_OID_EC = "2a8648ce3d0201"
+_OID_RSA = "2a864886f70d010101"
+_OID_ED25519 = "2b6570"
+_OID_CURVES = {"2a8648ce3d030107": "nistp256", "2b81040022": "nistp384"}
+
+
+def _rsa_from_pkcs1(der):
+    v = [int.from_bytes(x, "big") for _t, x in _der_seq(_der_read(der, 0)[1])]
+    return {"type": "rsa", "n": v[1], "e": v[2], "d": v[3], "p": v[4], "q": v[5]}
+
+
+def _ec_from_sec1(der, curve=None):
+    items = _der_seq(_der_read(der, 0)[1])
+    d = int.from_bytes(items[1][1], "big")
+    for t, v in items[2:]:
+        if t == 0xA0 and not curve:
+            curve = _OID_CURVES.get(_der_read(v, 0)[1].hex())
+    if curve not in EC_CURVES:
+        raise KeyError_("EC key on an unsupported curve (P-256 and P-384 are supported)")
+    c = EC_CURVES[curve]
+    Q = _ec_mul(d, (c["gx"], c["gy"]), c)
+    return {"type": "ecdsa", "curve": curve, "d": d, "Q": Q}
+
+
+def _from_pkcs8(der):
+    items = _der_seq(_der_read(der, 0)[1])
+    alg = _der_seq(items[1][1])
+    oid = alg[0][1].hex()
+    if oid == _OID_RSA:
+        return _rsa_from_pkcs1(items[2][1])
+    if oid == _OID_EC:
+        return _ec_from_sec1(items[2][1], _OID_CURVES.get(alg[1][1].hex()))
+    if oid == _OID_ED25519:
+        seed = _der_read(items[2][1], 0)[1]
+        return {"type": "ed25519", "seed": seed, "pub": ed25519_public(seed)}
+    raise KeyError_("unsupported PKCS#8 key algorithm")
+
+
+def _pbes2_decrypt(der, passphrase):
+    items = _der_seq(_der_read(der, 0)[1])
+    alg = _der_seq(items[0][1])
+    if alg[0][1].hex() != "2a864886f70d01050d":
+        raise KeyError_("encrypted PKCS#8 key uses a scheme other than PBES2 (re-export with PBES2 / AES)")
+    kdf, enc = [_der_seq(v) for _t, v in _der_seq(alg[1][1])]
+    kp = _der_seq(kdf[1][1])
+    salt, iters = kp[0][1], int.from_bytes(kp[1][1], "big")
+    prf = "sha1"
+    for t, v in kp[2:]:
+        if t == 0x30:
+            prf = {"2a864886f70d0209": "sha256", "2a864886f70d020a": "sha384", "2a864886f70d020b": "sha512"}.get(_der_seq(v)[0][1].hex(), "sha1")
+    eoid = enc[0][1].hex()
+    klen = {"608648016503040102": 16, "608648016503040116": 24, "60864801650304012a": 32}.get(eoid)
+    if not klen:
+        raise KeyError_("encrypted PKCS#8 key uses a cipher other than AES-CBC")
+    key = hashlib.pbkdf2_hmac(prf, passphrase.encode(), salt, iters, klen)
+    return _unpad(AESCBC(key, enc[1][1], True).process(items[1][1]))
+
+
+def _unpad(b):
+    n = b[-1] if b else 0
+    if not 1 <= n <= 16 or b[-n:] != bytes([n]) * n:
+        raise KeyError_("wrong passphrase")
+    return b[:-n]
+
+
+def _evp_bytes_to_key(pw, salt, n):
+    out, prev = b"", b""
+    while len(out) < n:
+        prev = hashlib.md5(prev + pw + salt).digest()
+        out += prev
+    return out[:n]
+
+
+# ── Blowfish and bcrypt_pbkdf (OpenSSH encrypted private keys) ────────────────
+
+_BF_INIT = None
+
+
+def _bf_init():
+    """P-array and S-boxes: the hexadecimal digits of pi's fractional part (Schneier 1993)."""
+    global _BF_INIT
+    if _BF_INIT is None:
+        bits = 1042 * 32 + 64
+        one = 1 << (bits + 32)
+
+        def atan_inv(x):
+            s, t, k, x2, sign = 0, one // x, 1, x * x, 1
+            while t:
+                s += sign * (t // k)
+                t //= x2
+                k += 2
+                sign = -sign
+            return s
+        pi = 16 * atan_inv(5) - 4 * atan_inv(239)
+        frac = (pi - 3 * one) >> (32 + 64)
+        words = [(frac >> (bits - 64 - 32 * (i + 1))) & 0xFFFFFFFF for i in range(1042)]
+        _BF_INIT = (words[:18], [words[18 + 256 * k:18 + 256 * (k + 1)] for k in range(4)])
+    return list(_BF_INIT[0]), [list(s) for s in _BF_INIT[1]]
+
+
+def _bf_enc(P, S, l, r):
+    s0, s1, s2, s3 = S
+    for i in range(0, 16, 2):
+        l ^= P[i]
+        r ^= ((((s0[l >> 24] + s1[(l >> 16) & 0xFF]) & 0xFFFFFFFF) ^ s2[(l >> 8) & 0xFF]) + s3[l & 0xFF]) & 0xFFFFFFFF
+        r ^= P[i + 1]
+        l ^= ((((s0[r >> 24] + s1[(r >> 16) & 0xFF]) & 0xFFFFFFFF) ^ s2[(r >> 8) & 0xFF]) + s3[r & 0xFF]) & 0xFFFFFFFF
+    return r ^ P[17], l ^ P[16]
+
+
+def _stream_words(data):
+    n = len(data)
+    j = 0
+    while True:
+        w = 0
+        for _ in range(4):
+            w = (w << 8) | data[j]
+            j = (j + 1) % n
+        yield w
+
+
+def _bf_expand(P, S, key, data=None):
+    ks = _stream_words(key)
+    for i in range(18):
+        P[i] ^= next(ks)
+    ds = _stream_words(data) if data else None
+    l = r = 0
+    for i in range(0, 18, 2):
+        if ds:
+            l ^= next(ds)
+            r ^= next(ds)
+        l, r = _bf_enc(P, S, l, r)
+        P[i], P[i + 1] = l, r
+    for box in S:
+        for i in range(0, 256, 2):
+            if ds:
+                l ^= next(ds)
+                r ^= next(ds)
+            l, r = _bf_enc(P, S, l, r)
+            box[i], box[i + 1] = l, r
+
+
+def _bcrypt_hash(sha2pass, sha2salt):
+    P, S = _bf_init()
+    _bf_expand(P, S, sha2pass, sha2salt)
+    for _ in range(64):
+        _bf_expand(P, S, sha2salt)
+        _bf_expand(P, S, sha2pass)
+    cdata = list(struct.unpack(">8I", b"OxychromaticBlowfishSwatDynamite"))
+    for _ in range(64):
+        for j in range(0, 8, 2):
+            cdata[j], cdata[j + 1] = _bf_enc(P, S, cdata[j], cdata[j + 1])
+    return struct.pack("<8I", *cdata)
+
+
+def bcrypt_pbkdf(password, salt, keylen, rounds):
+    stride = (keylen + 31) // 32
+    amt = (keylen + stride - 1) // stride
+    key = bytearray(keylen)
+    sha2pass = hashlib.sha512(password).digest()
+    for count in range(1, stride + 1):
+        tmp = _bcrypt_hash(sha2pass, hashlib.sha512(salt + struct.pack(">I", count)).digest())
+        out = bytearray(tmp)
+        for _ in range(1, rounds):
+            tmp = _bcrypt_hash(sha2pass, hashlib.sha512(tmp).digest())
+            out = bytearray(a ^ b for a, b in zip(out, tmp))
+        for i in range(amt):
+            dest = i * stride + (count - 1)
+            if dest >= len(key):
+                break
+            key[dest] = out[i]
+    return bytes(key)
+
+
+def _openssh_key(blob, passphrase):
+    if not blob.startswith(b"openssh-key-v1\x00"):
+        raise KeyError_("not an OpenSSH private key")
+    r = _SSHReader(blob[15:])
+    cipher, kdf, kdfopts = r.string().decode(), r.string().decode(), r.string()
+    if r.u32() != 1:
+        raise KeyError_("OpenSSH key files with more than one key are not supported")
+    r.string()
+    priv = r.string()
+    if cipher != "none":
+        if kdf != "bcrypt" or cipher not in ("aes256-ctr", "aes256-cbc", "aes128-ctr", "aes192-ctr"):
+            raise KeyError_(f"OpenSSH key encrypted with {cipher}/{kdf} is not supported")
+        if not passphrase:
+            raise KeyError_("this private key is encrypted: enter its passphrase")
+        kr = _SSHReader(kdfopts)
+        salt, rounds = kr.string(), kr.u32()
+        klen = {"aes256-ctr": 32, "aes256-cbc": 32, "aes128-ctr": 16, "aes192-ctr": 24}[cipher]
+        km = bcrypt_pbkdf(passphrase.encode(), salt, klen + 16, rounds)
+        dec = AESCTR(km[:klen], km[klen:]) if cipher.endswith("ctr") else AESCBC(km[:klen], km[klen:], True)
+        priv = dec.process(priv)
+    pr = _SSHReader(priv)
+    if pr.u32() != pr.u32():
+        raise KeyError_("wrong passphrase")
+    kt = pr.string().decode()
+    if kt == "ssh-ed25519":
+        pub = pr.string()
+        sk = pr.string()
+        return {"type": "ed25519", "seed": sk[:32], "pub": pub}
+    if kt == "ssh-rsa":
+        n, e, d, _iqmp, p, q = (pr.mpint() for _ in range(6))
+        return {"type": "rsa", "n": n, "e": e, "d": d, "p": p, "q": q}
+    if kt.startswith("ecdsa-sha2-"):
+        curve = pr.string().decode()
+        pr.string()
+        d = pr.mpint()
+        c = EC_CURVES.get(curve)
+        if not c:
+            raise KeyError_(f"unsupported curve {curve}")
+        return {"type": "ecdsa", "curve": curve, "d": d, "Q": _ec_mul(d, (c["gx"], c["gy"]), c)}
+    raise KeyError_(f"unsupported key type {kt}")
+
+
+def load_private_key(text, passphrase=""):
+    """Parse a private key given as text. Returns a key dict; raises KeyError_ with a plain reason."""
+    blocks = _pem_blocks(text)
+    if not blocks:
+        raise KeyError_("no PEM or OpenSSH private key block found (paste the whole key including the BEGIN and END lines)")
+    for label, headers, body in blocks:
+        if "PRIVATE KEY" not in label:
+            continue
+        der = base64.b64decode(re.sub(r"\s+", "", body))
+        if label == "OPENSSH PRIVATE KEY":
+            return _openssh_key(der, passphrase)
+        if "ENCRYPTED" in headers:
+            m = re.search(r"DEK-Info:\s*AES-(128|192|256)-CBC,([0-9A-Fa-f]+)", headers)
+            if not m:
+                raise KeyError_("legacy PEM key encrypted with a cipher other than AES-CBC (convert it with ssh-keygen -p or openssl pkcs8)")
+            if not passphrase:
+                raise KeyError_("this private key is encrypted: enter its passphrase")
+            iv = bytes.fromhex(m.group(2))
+            der = _unpad(AESCBC(_evp_bytes_to_key(passphrase.encode(), iv[:8], int(m.group(1)) // 8), iv, True).process(der))
+        if label == "ENCRYPTED PRIVATE KEY":
+            if not passphrase:
+                raise KeyError_("this private key is encrypted: enter its passphrase")
+            return _from_pkcs8(_pbes2_decrypt(der, passphrase))
+        if label == "RSA PRIVATE KEY":
+            return _rsa_from_pkcs1(der)
+        if label == "EC PRIVATE KEY":
+            return _ec_from_sec1(der)
+        if label == "PRIVATE KEY":
+            return _from_pkcs8(der)
+    raise KeyError_("no private key block found")
+
+
+# ── Signing ───────────────────────────────────────────────────────────────────
+
+def _ed_encode(P):
+    zi = pow(P[2], _ED_P - 2, _ED_P)
+    x, y = P[0] * zi % _ED_P, P[1] * zi % _ED_P
+    return (y | ((x & 1) << 255)).to_bytes(32, "little")
+
+
+def _ed_base():
+    by = 4 * pow(5, _ED_P - 2, _ED_P) % _ED_P
+    bx = _ed_xrecover(by, 0)
+    return (bx, by, 1, bx * by % _ED_P)
+
+
+def ed25519_public(seed):
+    h = hashlib.sha512(seed).digest()
+    a = int.from_bytes(h[:32], "little")
+    a &= (1 << 254) - 8
+    a |= 1 << 254
+    return _ed_encode(_ed_mul(a, _ed_base()))
+
+
+def ed25519_sign(seed, msg):
+    h = hashlib.sha512(seed).digest()
+    a = int.from_bytes(h[:32], "little")
+    a &= (1 << 254) - 8
+    a |= 1 << 254
+    B = _ed_base()
+    A = _ed_encode(_ed_mul(a, B))
+    r = int.from_bytes(hashlib.sha512(h[32:] + msg).digest(), "little") % _ED_L
+    R = _ed_encode(_ed_mul(r, B))
+    k = int.from_bytes(hashlib.sha512(R + A + msg).digest(), "little") % _ED_L
+    return R + ((r + k * a) % _ED_L).to_bytes(32, "little")
+
+
+def rsa_sign_pkcs1(key, message, hash_name):
+    n = key["n"]
+    k = (n.bit_length() + 7) // 8
+    t = _DIGEST_INFO[hash_name] + hashlib.new(hash_name, message).digest()
+    em = b"\x00\x01" + b"\xff" * (k - len(t) - 3) + b"\x00" + t
+    m = int.from_bytes(em, "big")
+    p, q, d = key.get("p"), key.get("q"), key["d"]
+    if p and q:                                  # CRT
+        dp, dq, qinv = d % (p - 1), d % (q - 1), pow(q, -1, p)
+        m1, m2 = pow(m, dp, p), pow(m, dq, q)
+        s = (m2 + q * ((qinv * (m1 - m2)) % p))
+    else:
+        s = pow(m, d, n)
+    sig = s.to_bytes(k, "big")
+    if pow(s, key["e"], n) != m:
+        raise KeyError_("RSA signature self-check failed")
+    return sig
+
+
+def ecdsa_sign(key, message):
+    """ECDSA with a deterministic nonce (RFC 6979). Returns (r, s)."""
+    c = EC_CURVES[key["curve"]]
+    n, d, hname = c["n"], key["d"], c["hash"]
+    h1 = hashlib.new(hname, message).digest()
+    qlen = n.bit_length()
+    rlen = (qlen + 7) // 8
+    e = int.from_bytes(h1, "big") >> max(0, len(h1) * 8 - qlen)
+    x = d.to_bytes(rlen, "big")
+    h1o = (int.from_bytes(h1, "big") % n).to_bytes(rlen, "big")
+    V, K = b"\x01" * len(h1), b"\x00" * len(h1)
+    K = hmac.new(K, V + b"\x00" + x + h1o, hname).digest()
+    V = hmac.new(K, V, hname).digest()
+    K = hmac.new(K, V + b"\x01" + x + h1o, hname).digest()
+    V = hmac.new(K, V, hname).digest()
+    while True:
+        T = b""
+        while len(T) < rlen:
+            V = hmac.new(K, V, hname).digest()
+            T += V
+        k = int.from_bytes(T[:rlen], "big") >> max(0, rlen * 8 - qlen)
+        if 1 <= k < n:
+            R = _ec_mul(k, (c["gx"], c["gy"]), c)
+            r = R[0] % n
+            s = pow(k, n - 2, n) * (e + r * d) % n
+            if r and s:
+                return r, s
+        K = hmac.new(K, V + b"\x00", hname).digest()
+        V = hmac.new(K, V, hname).digest()
+
+
+# ── SSH public-key authentication (RFC 4252 section 7) ────────────────────────
+
+def ssh_public_blob(key):
+    if key["type"] == "ed25519":
+        return _ssh_string("ssh-ed25519") + _ssh_string(key["pub"])
+    if key["type"] == "rsa":
+        return _ssh_string("ssh-rsa") + _ssh_mpint(key["e"]) + _ssh_mpint(key["n"])
+    c = EC_CURVES[key["curve"]]
+    sz = (c["p"].bit_length() + 7) // 8
+    pt = b"\x04" + key["Q"][0].to_bytes(sz, "big") + key["Q"][1].to_bytes(sz, "big")
+    return _ssh_string("ecdsa-sha2-" + key["curve"]) + _ssh_string(key["curve"]) + _ssh_string(pt)
+
+
+def _ssh_sign(key, alg, data):
+    if key["type"] == "ed25519":
+        return _ssh_string("ssh-ed25519") + _ssh_string(ed25519_sign(key["seed"], data))
+    if key["type"] == "rsa":
+        return _ssh_string(alg) + _ssh_string(rsa_sign_pkcs1(key, data, {"rsa-sha2-512": "sha512", "rsa-sha2-256": "sha256"}.get(alg, "sha1")))
+    r, s = ecdsa_sign(key, data)
+    return _ssh_string(alg) + _ssh_string(_ssh_mpint(r) + _ssh_mpint(s))
+
+
+def _ssh_auth_publickey(self, username, key):
+    """Log in with a private key. The key never leaves this process; only a signature over this session's id is sent."""
+    if not getattr(self, "_userauth_requested", False):
+        self._send_packet(b"\x05" + _ssh_string("ssh-userauth"))
+        self._next(want={6})
+        self._userauth_requested = True
+    algs = {"ed25519": ["ssh-ed25519"], "rsa": ["rsa-sha2-512", "rsa-sha2-256", "ssh-rsa"]}.get(key["type"]) or ["ecdsa-sha2-" + key["curve"]]
+    blob = ssh_public_blob(key)
+    last = ""
+    for alg in algs:
+        data = (_ssh_string(self.session_id) + b"\x32" + _ssh_string(username) + _ssh_string("ssh-connection") + _ssh_string("publickey") + b"\x01" +
+                _ssh_string(alg) + _ssh_string(blob))
+        self._send_packet(b"\x32" + _ssh_string(username) + _ssh_string("ssh-connection") + _ssh_string("publickey") + b"\x01" + _ssh_string(alg) +
+                          _ssh_string(blob) + _ssh_string(_ssh_sign(key, alg, data)))
+        t, p = self._next(want={51, 52})
+        if t == 52:
+            return True
+        last = ", ".join(_SSHReader(p[1:]).namelist())
+    raise SSHError("public-key login refused (methods offered: " + last + ")")
+
+
+SSHClient.auth_publickey = _ssh_auth_publickey
+_orig_auth_password = SSHClient.auth_password
+
+
+def _ssh_auth_password_once(self, username, password):
+    if getattr(self, "_userauth_requested", False):
+        self._send_packet(b"\x32" + _ssh_string(username) + _ssh_string("ssh-connection") + _ssh_string("password") + b"\x00" + _ssh_string(password))
+        t, _p = self._next(want={51, 52, 60})
+        if t == 52:
+            return True
+        raise SSHError("authentication failed")
+    return _orig_auth_password(self, username, password)
+
+
+SSHClient.auth_password = _ssh_auth_password_once
+
+
+# ── TLS contexts with the operator's client certificate and CA ────────────────
+
+def _load_chain_memory(ctx, cert_pem, key_pem, passphrase):
+    """load_cert_chain needs a file name: on Linux an anonymous in-memory file (memfd) is used; elsewhere a temporary
+    file readable only by this user that is deleted straight after loading."""
+    data = (cert_pem.strip() + "\n" + key_pem.strip() + "\n").encode()
+    pw = passphrase or None
+    if hasattr(os, "memfd_create") and os.path.isdir("/proc/self/fd"):
+        fd = os.memfd_create("roe_tls", 0)
+        try:
+            os.write(fd, data)
+            ctx.load_cert_chain(f"/proc/self/fd/{fd}", password=pw)
+        finally:
+            os.close(fd)
+        return
+    import tempfile
+    fd, path = tempfile.mkstemp(prefix="roe_", suffix=".pem")
+    try:
+        os.chmod(path, 0o600)
+        os.write(fd, data)
+        os.close(fd)
+        fd = -1
+        ctx.load_cert_chain(path, password=pw)
+    finally:
+        if fd >= 0:
+            os.close(fd)
+        try:
+            with open(path, "r+b") as f:
+                f.write(b"\x00" * len(data))
+        except OSError:
+            pass
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
+def tls_client_context(cred, server_name_check=False):
+    """SSLContext for a credential that may carry client_cert / client_key / key_passphrase / ca_cert.
+    Without a CA certificate the server certificate is read but not verified (the report says so)."""
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    if cred and cred.get("ca_cert"):
+        ctx.load_verify_locations(cadata=cred["ca_cert"])
+        ctx.check_hostname = bool(server_name_check)
+        ctx.verify_mode = ssl.CERT_REQUIRED
+    else:
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+    if cred and cred.get("client_cert") and cred.get("client_key"):
+        _load_chain_memory(ctx, cred["client_cert"], cred["client_key"], cred.get("key_passphrase", ""))
+    elif cred and cred.get("client_cert") and "PRIVATE KEY" in cred["client_cert"]:
+        _load_chain_memory(ctx, cred["client_cert"], "", cred.get("key_passphrase", ""))
+    return ctx
+
+
+def cert_text_summary(pem):
+    """Subject, issuer and validity of a PEM certificate for display (no secrets)."""
+    try:
+        blk = next(b for b in _pem_blocks(pem) if b[0] == "CERTIFICATE")
+        d = cert_details(base64.b64decode(re.sub(r"\s+", "", blk[2])))
+        return f"{d.get('subject', '?')} (issuer {d.get('issuer', '?')}, valid to {d.get('not_after', '?')})"
+    except Exception:
+        return "certificate (could not be summarized)"
+
+
+# ===============================================================================
+# SECTION 14k: OS EVIDENCE CATALOG AUDIT (os_audit) AND ITS ANALYSIS RULES
+#   Additive to the existing host modules (windows_config, linux_config,
+#   macos_config, ssh_config ...): with an account for the asset, os_audit runs
+#   the per-requirement catalog for the asset's operating system over SSH,
+#   WinRM or Telnet, records every output as evidence under its 62443
+#   requirement, and evaluates the outputs with the rules below. The same
+#   rules evaluate catalog output files imported later (Import page, console
+#   'import', --import). Platforms, requirements and single commands can be
+#   selected or deselected (module options; the same selection applies to
+#   imports). Every command passes the platform's read-only guard first.
+# ===============================================================================
+
+OS_PLATFORMS = OrderedDict([("windows", "Windows (PowerShell and cmd tools)"), ("linux", "Linux"), ("macos", "macOS"),
+                            ("qnx", "QNX Neutrino"), ("vxworks", "VxWorks kernel shell"), ("zephyr", "Zephyr shell")])
+
+
+def os_catalog(platform):
+    out = []
+    for r in OS_CATALOG.get(platform, []):
+        if platform == "windows":
+            req, name, ext, cmd, flags = r
+        else:
+            (req, name, cmd), ext, flags = r, "txt", ()
+        out.append({"req": req, "name": name, "ext": ext, "cmd": cmd, "flags": list(flags), "platform": platform})
+    return out
+
+
+def os_req_label(req):
+    m = re.match(r"^([A-Z]+(?:-[A-Z]+)*)-(\d+\.\d+)$", req or "")
+    return f"{m.group(1).replace('-', '/')} {m.group(2)}" if m else req
+
+
+def os_req_title(req):
+    num = (re.search(r"(\d+\.\d+)$", req or "") or [None, ""])[1]
+    return SR_NAMES.get(num) or CR_NAMES.get(num) or DEVICE_REQ_NAMES.get(num) or ""
+
+
+def _norm_req(x):
+    x = str(x).strip().upper().replace("/", "-").replace(" ", "-")
+    m = re.search(r"(\d+\.\d+)$", x)
+    return (x, m.group(1) if m else "")
+
+
+def os_selection(opts, platform, for_import=False):
+    """(selected entries, skipped [(entry, reason)]) for a platform under the os_audit selection options.
+    for_import: files already collected - the include_ad and temp_files limits (which protect the live host) do not apply."""
+    reqs = [_norm_req(r) for r in (opts.get("requirements") or [])]
+    excl = [str(x).strip().lower() for x in (opts.get("exclude") or [])]
+    only = [str(x).strip().lower() for x in (opts.get("only") or [])]
+    plats = [str(p).lower() for p in (opts.get("platforms") or [])]
+    sel, skip = [], []
+    for e in os_catalog(platform):
+        num = _norm_req(e["req"])[1]
+        if plats and platform not in plats:
+            skip.append((e, f"platform {platform} deselected"))
+        elif reqs and not any(full == e["req"] or (n == num and full in (num, f"SR-{num}", f"CR-{num}", e["req"])) or full == f"FR{num.split('.')[0]}" for full, n in reqs):
+            skip.append((e, "requirement not selected"))
+        elif e["name"].lower() in excl or e["req"].lower() in excl or os_req_label(e["req"]).lower() in excl or num in excl:
+            skip.append((e, "deselected"))
+        elif only and e["name"].lower() not in only:
+            skip.append((e, "not in the selected command list"))
+        elif "ad" in e["flags"] and not opts.get("include_ad") and not for_import:
+            skip.append((e, "Active Directory command (turn on include_ad on a domain controller)"))
+        elif "temp" in e["flags"] and not opts.get("temp_files") and not for_import:
+            skip.append((e, "writes a temporary file on the host (turn on temp_files to allow)"))
+        else:
+            sel.append(e)
+    return sel, skip
+
+
+def os_command_text(e):
+    return e["cmd"] + (" | ConvertTo-Csv -NoTypeInformation" if "csv" in e["flags"] else "")
+
+
+_PS_PRELUDE = "$ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; "
+
+
+def os_ps_script(cmd):
+    return _PS_PRELUDE + "& { " + cmd + " } *>&1 | Out-String -Width 4096"
+
+
+def os_ps_ssh_command(cmd):
+    return "powershell.exe -NoLogo -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand " + base64.b64encode(os_ps_script(cmd).encode("utf-16-le")).decode()
+
+
+# ── Findings these rules can raise (the existing host codes plus these) ───────
+
+for _code, _spec_args, _like in [
+    ("os_guest_enabled", ("Guest account enabled", "HIGH", "access", ["S1-EXPLOIT"], ["1.1", "1.3"], "Disable the built-in Guest account."), "os_empty_password"),
+    ("os_autologon_enabled", ("Automatic logon configured", "HIGH", "access", ["S1-EXPLOIT"], ["1.1", "1.5"],
+                              "Turn off automatic logon; use a named account and, for kiosk HMIs, the vendor's assigned-access mode."), "os_empty_password"),
+    ("os_uac_disabled", ("User Account Control disabled", "HIGH", "access", ["S1-EXPLOIT"], ["2.1"], "Set EnableLUA = 1 (User Account Control on)."), "os_ssh_root_login"),
+    ("os_lsa_unprotected", ("Credential store not protected (LSA protection or Credential Guard off)", "MEDIUM", "access", ["S1-EXPLOIT"], ["1.5"],
+                            "Enable LSA protection (RunAsPPL) and, where supported, Credential Guard."), "secret_exposed"),
+    ("os_ntlm_weak", ("LM or NTLMv1 authentication accepted", "MEDIUM", "intercept", ["S1-EXPLOIT"], ["1.5", "4.3"],
+                      "Set LmCompatibilityLevel = 5 (send NTLMv2 only, refuse LM and NTLM)."), "tls_legacy_version"),
+    ("os_legacy_tls_enabled", ("Legacy SSL/TLS versions enabled in the operating system", "MEDIUM", "intercept", ["S1-DELIVER"], ["3.1", "4.3"],
+                               "Disable SSL 2.0, SSL 3.0, TLS 1.0 and TLS 1.1 (Schannel / system crypto policy)."), "tls_legacy_version"),
+    ("os_llmnr_netbios_enabled", ("LLMNR or NetBIOS name resolution enabled", "MEDIUM", "intercept", ["S1-DELIVER"], ["7.7"],
+                                  "Disable LLMNR (policy EnableMulticast = 0) and NetBIOS over TCP/IP on every adapter."), "unneeded_services"),
+    ("os_powershell_v2_enabled", ("PowerShell 2.0 engine installed", "MEDIUM", "evade", ["S1-INSTALL"], ["7.7"],
+                                  "Remove the Windows PowerShell 2.0 optional feature (it bypasses logging and constrained language mode)."), "unneeded_services"),
+    ("os_autorun_enabled", ("AutoRun not disabled for all drives", "MEDIUM", "evade", ["S1-DELIVER"], ["2.3"], "Set NoDriveTypeAutoRun = 0xFF (255)."),
+     "os_malware_protection_off"),
+    ("os_usb_storage_allowed", ("USB mass storage allowed", "MEDIUM", "evade", ["S1-DELIVER"], ["2.3"],
+                                "Block USB mass storage (removable storage policy, USBSTOR Start = 4, usb-storage blacklist or USBGuard) "
+                                "except for approved devices."), "os_malware_protection_off"),
+    ("os_no_login_banner", ("No system use notification (logon banner)", "LOW", "learn", ["S1-RECON"], ["1.12"],
+                            "Configure the site's system use notification at logon (interactive and remote)."), "os_no_lockout"),
+    ("os_no_session_lock", ("No session lock after inactivity", "MEDIUM", "access", ["S1-EXPLOIT"], ["2.5"],
+                            "Lock sessions after the site's inactivity period (15 minutes or less is common)."), "os_no_lockout"),
+    ("os_log_size_small", ("Audit log too small", "LOW", "evade", ["S1-ACT"], ["2.9"],
+                           "Size the security log for the retention the site needs (DISA STIG uses 1,024,000 KB for the Windows Security log)."),
+     "os_audit_disabled"),
+    ("os_no_remote_logging", ("Logs not forwarded to a central collector", "MEDIUM", "evade", ["S1-ACT"], ["6.2"],
+                              "Forward security logs (Windows Event Forwarding, rsyslog/syslog-ng to a collector, or a monitoring agent)."),
+     "os_audit_disabled"),
+    ("os_ip_forwarding", ("Host forwards IP packets between interfaces", "MEDIUM", "disrupt", ["S1-DELIVER"], ["5.1", "5.2"],
+                          "Turn off IP forwarding unless the host is an approved router or container host."), "os_firewall_off"),
+    ("os_memory_protection_weak", ("Memory exploit protection weakened (ASLR or DEP off)", "MEDIUM", "evade", ["S1-EXPLOIT"], ["3.5"],
+                                   "Use full address space layout randomization and DEP (OptIn or AlwaysOn)."), "os_secure_boot_off"),
+    ("os_core_dumps_enabled", ("Core dumps of privileged programs allowed", "LOW", "intercept", ["S1-ACT"], ["4.2"],
+                               "Set fs.suid_dumpable = 0 and limit core dumps."), "os_disk_unencrypted"),
+    ("os_duplicate_id", ("Duplicate or shared account identifier", "MEDIUM", "access", ["S1-EXPLOIT"], ["1.1", "1.4"],
+                         "Give every account a unique identifier; only root may have UID 0."), "os_empty_password"),
+    ("os_secure_boot_test_key", ("Secure Boot platform key is an untrusted test key (PKfail)", "HIGH", "evade", ["S1-INSTALL"], ["3.4"],
+                                 "Replace the platform key with the manufacturer's production key (firmware update from the vendor)."), "os_secure_boot_off"),
+    ("os_world_writable_dirs", ("World-writable directories without the sticky bit", "LOW", "manipulate", ["S1-INSTALL"], ["2.1"],
+                                "Remove world write permission or set the sticky bit."), "os_ssh_root_login"),
+]:
+    _t, _sev, _br, _ch, _sr, _fix = _spec_args
+    FINDING_CATALOG[_code] = _spec(_t, _sev, _br, _ch, sr=_sr, fix=_fix)
+    for _rq in REQ_MAP:
+        if _like in _rq[4] and _code not in _rq[4]:
+            _rq[4].append(_code)
+
+OS_AUDIT_CODES = set()
+
+
+# ── Parsing helpers ───────────────────────────────────────────────────────────
+
+def _regv(text, name):
+    """Value of a registry value in reg query output (int for DWORD/QWORD), None when absent."""
+    m = re.search(r"(?im)^\s*" + re.escape(name) + r"\s+REG_(\w+)\s*(.*?)\s*$", text or "")
+    if not m:
+        return None
+    v = m.group(2)
+    if m.group(1) in ("DWORD", "QWORD") and v.lower().startswith("0x"):
+        return int(v, 16)
+    return v
+
+
+def _fl(text, key):
+    m = re.search(r"(?im)^\s*" + re.escape(key) + r"\s*:\s*(.*?)\s*$", text or "")
+    return m.group(1) if m else None
+
+
+def _kv(text, key, sep=r"\s*[=:]\s*"):
+    m = re.search(r"(?im)^\s*" + re.escape(key) + sep + r"(.*?)\s*$", text or "")
+    return m.group(1) if m else None
+
+
+def _csv_rows(text):
+    try:
+        lines = [x for x in (text or "").splitlines() if x.strip()]
+        i = next(k for k, x in enumerate(lines) if x.startswith('"'))
+        return list(csv.DictReader(lines[i:]))
+    except Exception:
+        return []
+
+
+_UNUSABLE = re.compile(r"(?i)(is not recognized as (the name of a cmdlet|an internal or external command)|command not found|: not found\b|"
+                       r"Access is denied|access denied|permission denied|Operation not permitted|not supported on this (platform|system)|"
+                       r"Unknown command|undefined symbol|Get-\w+ : The term|requires elevation|must be run as administrator|"
+                       r"The requested operation requires elevation)")
+
+
+def os_output_state(text):
+    """('ok' | 'missing' | 'denied' | 'empty', reason)."""
+    t = (text or "").strip()
+    if not t:
+        return "empty", "no output"
+    if re.search(r"(?i)Access is denied|permission denied|Operation not permitted|requires elevation|must be run as administrator", t) and len(t) < 600:
+        return "denied", "the account could not read this (needs more rights)"
+    if re.search(r"(?i)is not recognized as|command not found|: not found\b|Unknown command|undefined symbol|The term '.*' is not recognized", t) and len(t) < 600:
+        return "missing", "the command or feature is not present on this system"
+    return "ok", ""
+
+
+# ── Rules: (platform, evidence name) -> function(text, items) -> [(result, code, observed, expected)] ───
+
+def _r(res, code, obs, exp=""):
+    return (res, code, obs, exp)
+
+
+def _w_net_accounts_len(t, items):
+    m = re.search(r"(?im)Minimum password length[^\d\n]*(\d+)", t)
+    if not m:
+        return []
+    n = int(m.group(1))
+    return [_r("fail" if n < 12 else "pass", "os_password_policy_weak", f"Minimum password length: {n}", "12 or more (or the site policy)")]
+
+
+def _w_lockout(t, items):
+    m = re.search(r"(?im)Lockout threshold:\s*(\S+)", t)
+    if not m:
+        return []
+    v = m.group(1)
+    bad = v.lower() in ("never", "0")
+    return [_r("fail" if bad else "pass", "os_no_lockout", f"Lockout threshold: {v}", "a lockout threshold (DISA STIG: 3 or fewer)")]
+
+
+def _w_guest(t, items):
+    v = _fl(t, "Enabled")
+    if v is None:
+        return []
+    return [_r("fail" if v.lower() == "true" else "pass", "os_guest_enabled", f"Built-in Guest (RID 501) Enabled: {v}", "Enabled: False")]
+
+
+def _w_autologon(t, items):
+    out = []
+    v = _fl(t, "AutoAdminLogon")
+    if v is not None:
+        out.append(_r("fail" if v.strip() == "1" else "pass", "os_autologon_enabled", f"AutoAdminLogon: {v or '(not set)'}", "not 1"))
+    p = _fl(t, "DefaultPasswordPresent")
+    if p is not None:
+        out.append(_r("fail" if p.lower() == "true" else "pass", "secret_exposed",
+                      "A Winlogon DefaultPassword value exists (stored readable in the registry; its value was not read)" if p.lower() == "true"
+                      else "No Winlogon DefaultPassword value", "no DefaultPassword value"))
+    return out
+
+
+def _w_uac(t, items):
+    v = _fl(t, "EnableLUA")
+    if v is None or v == "":
+        return []
+    return [_r("fail" if v.strip() == "0" else "pass", "os_uac_disabled", f"EnableLUA: {v}", "EnableLUA: 1")]
+
+
+def _w_lsa(t, items):
+    v = _regv(t, "RunAsPPL")
+    cg = items.get("Credential-Guard-VBS", "")
+    cg_on = bool(re.search(r"(?im)^\s*SecurityServicesRunning\s*:\s*\{?[^}\n]*\b1\b", cg))
+    ok = (v in (1, 2)) or cg_on
+    return [_r("pass" if ok else "fail", "os_lsa_unprotected",
+               f"RunAsPPL = {v if v is not None else 'not set'}" + ("; Credential Guard running" if cg_on else ""), "RunAsPPL = 1 or 2, or Credential Guard running")]
+
+
+def _w_wdigest(t, items):
+    v = _regv(t, "UseLogonCredential")
+    return [_r("fail" if v == 1 else "pass", "secret_exposed", f"WDigest UseLogonCredential = {v if v is not None else 'not set (0 on current Windows)'}",
+               "0 or not set")]
+
+
+def _w_lmcompat(t, items):
+    v = _regv(t, "LmCompatibilityLevel")
+    lv = 3 if v is None else v
+    return [_r("fail" if lv < 5 else "pass", "os_ntlm_weak", f"LmCompatibilityLevel = {v if v is not None else 'not set (Windows default 3)'}", "5")]
+
+
+def _w_llmnr(t, items):
+    v = _regv(t, "EnableMulticast")
+    return [_r("pass" if v == 0 else "fail", "os_llmnr_netbios_enabled", f"Policy EnableMulticast = {v if v is not None else 'not set (LLMNR on)'}", "0")]
+
+
+def _w_netbios(t, items):
+    rows = _csv_rows(t)
+    if not rows:
+        return []
+    on = [r.get("Description", "?") for r in rows if str(r.get("TcpipNetbiosOptions", "")).strip() in ("0", "1")]
+    return [_r("fail" if on else "pass", "os_llmnr_netbios_enabled",
+               ("NetBIOS over TCP/IP not disabled on: " + "; ".join(on)) if on else "NetBIOS over TCP/IP disabled on every IP adapter", "TcpipNetbiosOptions = 2")]
+
+
+def _w_schannel(t, items):
+    on, off = [], []
+    for proto in ("SSL 2.0", "SSL 3.0", "TLS 1.0", "TLS 1.1"):
+        m = re.search(r"(?is)\\Protocols\\" + re.escape(proto) + r"\\Server\s*\n(.*?)(?:\n\s*\n|\Z)", t)
+        if m:
+            en = _regv(m.group(1), "Enabled")
+            if en is not None:
+                (on if en != 0 else off).append(proto)
+    if on:
+        return [_r("fail", "os_legacy_tls_enabled", "Schannel server protocols explicitly enabled: " + ", ".join(on), "SSL 2.0/3.0, TLS 1.0/1.1 Enabled = 0")]
+    if len(off) == 4:
+        return [_r("pass", "os_legacy_tls_enabled", "SSL 2.0, SSL 3.0, TLS 1.0 and TLS 1.1 disabled for the Schannel server", "disabled")]
+    return []
+
+
+def _w_psv2(t, items):
+    m = re.search(r"(?im)PowerShellV2\w*\s+(\w+)", t)
+    if not m:
+        return []
+    return [_r("fail" if m.group(1).lower() == "enabled" else "pass", "os_powershell_v2_enabled", f"MicrosoftWindowsPowerShellV2: {m.group(1)}", "Disabled")]
+
+
+def _w_autorun(t, items):
+    v = _regv(t, "NoDriveTypeAutoRun")
+    return [_r("pass" if v == 255 else "fail", "os_autorun_enabled", f"NoDriveTypeAutoRun = {hex(v) if isinstance(v, int) else 'not set (default 0x91)'}", "0xff")]
+
+
+def _w_usbstor(t, items):
+    v = _regv(t, "Start")
+    pol = items.get("Removable-Storage-Policy", "")
+    denied = bool(re.search(r"(?im)^\s*Deny_All\s+REG_DWORD\s+0x1\b", pol)) or bool(re.search(r"(?ims)\{53f5630d-b6bf-11d0-94f2-00a0c91efb8b\}.*?Deny_(Read|Write)\s+REG_DWORD\s+0x1", pol))
+    if v is None and not pol:
+        return []
+    ok = v == 4 or denied
+    return [_r("pass" if ok else "fail", "os_usb_storage_allowed", f"USBSTOR Start = {v if v is not None else 'not read'}" + ("; removable storage denied by policy" if denied else ""),
+               "USBSTOR Start = 4 or a removable storage deny policy")]
+
+
+def _w_banner(t, items):
+    v = _regv(t, "legalnoticetext")
+    cap = _regv(items.get("Logon-Banner-Caption", ""), "legalnoticecaption")
+    has = bool((v or "").strip()) or bool((cap or "").strip())
+    return [_r("pass" if has else "fail", "os_no_login_banner", "Logon banner text " + ("set" if has else "not set"), "legalnoticetext set")]
+
+
+def _w_inactivity(t, items):
+    v = _regv(t, "InactivityTimeoutSecs")
+    ok = isinstance(v, int) and 0 < v <= 900
+    return [_r("pass" if ok else "fail", "os_no_session_lock", f"InactivityTimeoutSecs = {v if v is not None else 'not set'}", "1 to 900 seconds")]
+
+
+def _w_auditpol(t, items):
+    rows = _csv_rows(t)
+    if not rows:
+        return []
+    key = {"Logon", "User Account Management", "Audit Policy Change", "Security Group Management", "Process Creation", "Account Lockout"}
+    off = [r.get("Subcategory", "") for r in rows if r.get("Subcategory", "").strip() in key and "No Auditing" in r.get("Inclusion Setting", "")]
+    return [_r("fail" if off else "pass", "os_audit_disabled", ("No auditing for: " + ", ".join(off)) if off else
+               "Logon, account, group, policy change, process creation and lockout events audited", "success/failure auditing for these subcategories")]
+
+
+def _w_seclog(t, items):
+    m = re.search(r"(?im)^\s*maxSize:\s*(\d+)", t)
+    if not m:
+        return []
+    kb = int(m.group(1)) // 1024
+    return [_r("fail" if kb < 1024000 else "pass", "os_log_size_small", f"Security log maximum size {kb:,} KB", "1,024,000 KB or more (DISA STIG) or the site value")]
+
+
+def _w_forwarding(t, items):
+    svc = items.get("Monitoring-Agent-Services", "")
+    sub = bool(re.search(r"(?i)SubscriptionManager", t))
+    agents = [r.get("Name") for r in _csv_rows(svc) if r.get("Status") == "Running" and re.search(r"(?i)sense|splunk|nxlog|winlogbeat|wazuh|ossec|elastic|"
+                                                                                                    r"qualys|tenable|nessus|crowd|sentinel|cbdefense|forward",
+                                                                                                    (r.get("Name", "") + " " + r.get("DisplayName", "")))]
+    ok = sub or bool(agents)
+    return [_r("pass" if ok else "fail", "os_no_remote_logging", ("Event forwarding subscription manager set" if sub else "") +
+               ("; agents running: " + ", ".join(agents) if agents else "") if ok else "No event forwarding policy and no log or monitoring agent running",
+               "Windows Event Forwarding or a running log/monitoring agent")]
+
+
+def _w_firewall(t, items):
+    names = re.findall(r"(?im)^\s*Name\s*:\s*(\w+)", t)
+    en = re.findall(r"(?im)^\s*Enabled\s*:\s*(\w+)", t)
+    if not en:
+        return []
+    off = [n for n, e in zip(names, en) if e.lower() == "false"]
+    return [_r("fail" if off else "pass", "os_firewall_off", ("Firewall profile off: " + ", ".join(off)) if off else "Domain, Private and Public profiles enabled", "all profiles enabled")]
+
+
+def _w_smb1(t, items):
+    st = _fl(t, "State")
+    if not st:
+        return []
+    return [_r("fail" if st.lower() == "enabled" else "pass", "smb1_enabled", f"SMB1Protocol feature: {st}", "Disabled")]
+
+
+def _w_smbserver(t, items):
+    out = []
+    v = _fl(t, "EnableSMB1Protocol")
+    if v:
+        out.append(_r("fail" if v.lower() == "true" else "pass", "smb1_enabled", f"EnableSMB1Protocol: {v}", "False"))
+    s = _fl(t, "RequireSecuritySignature")
+    if s:
+        out.append(_r("fail" if s.lower() == "false" else "pass", "smb_signing_not_required", f"SMB server RequireSecuritySignature: {s}", "True"))
+    return out
+
+
+def _w_nla(t, items):
+    v = _fl(t, "UserAuthenticationRequired")
+    rdp = _regv(items.get("RDP-Enabled", ""), "fDenyTSConnections")
+    if v is None or rdp == 1:
+        return []
+    return [_r("fail" if v.strip() == "0" else "pass", "rdp_no_nla", f"UserAuthenticationRequired: {v} (RDP {'on' if rdp == 0 else 'state not read'})", "1")]
+
+
+def _w_secureboot(t, items):
+    s = (t or "").strip()
+    if re.search(r"(?im)^\s*True\s*$", s):
+        return [_r("pass", "os_secure_boot_off", "Confirm-SecureBootUEFI: True", "True")]
+    if re.search(r"(?im)^\s*False\s*$", s):
+        return [_r("fail", "os_secure_boot_off", "Confirm-SecureBootUEFI: False (UEFI, Secure Boot off)", "True")]
+    if re.search(r"(?i)not supported on this platform", s):
+        return [_r("fail", "os_secure_boot_off", "Confirm-SecureBootUEFI: not supported on this platform (legacy BIOS boot, no Secure Boot)", "UEFI with Secure Boot")]
+    return []
+
+
+def _w_bitlocker(t, items):
+    rows = _csv_rows(t)
+    os_rows = [r for r in rows if r.get("VolumeType") == "OperatingSystem"]
+    if not os_rows:
+        return []
+    r = os_rows[0]
+    on = r.get("ProtectionStatus") == "On"
+    return [_r("pass" if on else "fail", "os_disk_unencrypted", f"{r.get('MountPoint')}: {r.get('VolumeStatus')}, protection {r.get('ProtectionStatus')}, {r.get('EncryptionMethod')}",
+               "operating system volume encrypted with protection on")]
+
+
+def _w_defender(t, items):
+    rt, av = _fl(t, "RealTimeProtectionEnabled"), _fl(t, "AntivirusEnabled")
+    if rt is None and av is None:
+        return []
+    third = []
+    for name, state in re.findall(r"(?ims)displayName\s*:\s*(.*?)\s*$.*?productState\s*:\s*(\d+)", items.get("Registered-AV-Products", "")):
+        if (int(state) >> 12) & 0xF == 1 and "defender" not in name.lower():
+            third.append(name)
+    bad = (rt or "").lower() == "false" or (av or "").lower() == "false"
+    if bad and third:
+        return [_r("pass", "os_malware_protection_off", f"Defender off; active third-party antivirus: {', '.join(third)}", "malware protection on")]
+    return [_r("fail" if bad else "pass", "os_malware_protection_off", f"AntivirusEnabled: {av}; RealTimeProtectionEnabled: {rt}", "True / True")]
+
+
+def _w_timesource(t, items):
+    s = (t or "").strip()
+    if not s:
+        return []
+    bad = bool(re.search(r"(?i)Local CMOS Clock|Free-running System Clock", s))
+    return [_r("fail" if bad else "pass", "os_time_not_synced", f"W32Time source: {s.splitlines()[0]}", "a network time source")]
+
+
+def _w_pkfail(t, items):
+    s = (t or "").strip()
+    if re.search(r"(?im)^\s*True\s*$", s):
+        return [_r("fail", "os_secure_boot_test_key", "The Secure Boot PK contains 'DO NOT TRUST' / 'DO NOT SHIP' (AMI test key)", "a production platform key")]
+    if re.search(r"(?im)^\s*False\s*$", s):
+        return [_r("pass", "os_secure_boot_test_key", "No test-key marker in the Secure Boot PK", "a production platform key")]
+    return []
+
+
+def _w_pk_export(t, items):
+    raw = (t or "").strip()
+    try:
+        data = base64.b64decode(raw, validate=True) if re.fullmatch(r"[A-Za-z0-9+/=\s]+", raw) else raw.encode("latin-1", "replace")
+    except (ValueError, binascii.Error):
+        data = raw.encode("latin-1", "replace")
+    if len(data) < 64:
+        return []
+    bad = re.search(rb"DO NOT (TRUST|SHIP)", data)
+    return [_r("fail" if bad else "pass", "os_secure_boot_test_key", "PK variable contains 'DO NOT TRUST' / 'DO NOT SHIP' (test key)" if bad
+               else "No test-key marker in the PK variable", "a production platform key")]
+
+
+def _w_iprouter(t, items):
+    v = _regv(t, "IPEnableRouter")
+    if v is None:
+        return []
+    return [_r("fail" if v == 1 else "pass", "os_ip_forwarding", f"IPEnableRouter = {v}", "0")]
+
+
+def _w_dep(t, items):
+    v = _fl(t, "DataExecutionPrevention_SupportPolicy")
+    if v is None or not v.strip().isdigit():
+        return []
+    return [_r("fail" if v.strip() == "0" else "pass", "os_memory_protection_weak", f"DEP support policy {v} ({ {'0': 'AlwaysOff', '1': 'AlwaysOn', '2': 'OptIn', '3': 'OptOut'}.get(v.strip(), '?') })",
+               "OptIn, OptOut or AlwaysOn")]
+
+
+def _w_localusers(t, items):
+    rows = _csv_rows(t)
+    if not rows:
+        return []
+    bad = [r["Name"] for r in rows if r.get("Enabled") == "True" and r.get("PasswordRequired") == "False"]
+    return [_r("fail" if bad else "pass", "os_empty_password", ("Enabled accounts with PasswordRequired False: " + ", ".join(bad)) if bad else
+               "Every enabled local account requires a password", "PasswordRequired True")]
+
+
+def _w_secedit(t, items):
+    out = []
+    ml = _kv(t, "MinimumPasswordLength")
+    if ml and ml.isdigit():
+        out.append(_r("fail" if int(ml) < 12 else "pass", "os_password_policy_weak", f"MinimumPasswordLength = {ml}", "12 or more"))
+    lb = _kv(t, "LockoutBadCount")
+    if lb and lb.isdigit():
+        out.append(_r("fail" if lb == "0" else "pass", "os_no_lockout", f"LockoutBadCount = {lb}", "1 to 3"))
+    ct = _kv(t, "ClearTextPassword")
+    if ct and ct.isdigit():
+        out.append(_r("fail" if ct == "1" else "pass", "secret_exposed", f"ClearTextPassword (store passwords with reversible encryption) = {ct}", "0"))
+    ga = _kv(t, "EnableGuestAccount")
+    if ga and ga.isdigit():
+        out.append(_r("fail" if ga == "1" else "pass", "os_guest_enabled", f"EnableGuestAccount = {ga}", "0"))
+    return out
+
+
+# Linux
+def _l_list_names(code, what):
+    def f(t, items):
+        names = [x.strip() for x in (t or "").splitlines() if x.strip() and not re.search(r"(?i)denied|no such|not permitted", x)]
+        if re.search(r"(?i)permission denied", t or ""):
+            return []
+        if code == "os_duplicate_id" and what == "uid0":
+            names = [n for n in names if n != "root"]
+        return [_r("fail" if names else "pass", code, (f"{what} (" + ", ".join(names[:30]) + ")") if names else f"no {what}", f"no {what}")]
+    return f
+
+
+def _l_pwquality(t, items):
+    if os_output_state(t)[0] != "ok":
+        return []
+    m = re.search(r"(?im)^\s*minlen\s*=\s*(\d+)", t)
+    n = int(m.group(1)) if m else 8
+    return [_r("fail" if n < 12 else "pass", "os_password_policy_weak", f"pam_pwquality minlen = {n}" + ("" if m else " (not set: default 8)"), "12 or more")]
+
+
+def _l_lockout(t, items):
+    mods = items.get("PAM-Lockout-Modules", "")
+    if os_output_state(mods)[0] == "denied":
+        return []
+    has = bool(re.search(r"pam_faillock|pam_tally2", mods))
+    m = re.search(r"(?im)^\s*deny\s*=\s*(\d+)", t or "")
+    deny = int(m.group(1)) if m else (3 if has else 0)
+    ok = has and deny > 0
+    return [_r("pass" if ok else "fail", "os_no_lockout", ("pam_faillock/pam_tally2 in the PAM stack" if has else "no pam_faillock or pam_tally2 in the PAM stack") +
+               (f", deny = {deny}" if has else ""), "pam_faillock with deny = 1 to 3")]
+
+
+def _l_sshd(t, items):
+    if not re.search(r"(?im)^permitrootlogin\s", t or ""):
+        return []
+    out = []
+    prl = _kv(t, "permitrootlogin", r"\s+")
+    out.append(_r("fail" if prl == "yes" else "pass", "os_ssh_root_login", f"PermitRootLogin {prl}", "no (or prohibit-password)"))
+    pep = _kv(t, "permitemptypasswords", r"\s+")
+    if pep:
+        out.append(_r("fail" if pep == "yes" else "pass", "os_empty_password", f"PermitEmptyPasswords {pep}", "no"))
+    weak = []
+    for k in ("ciphers", "macs", "kexalgorithms"):
+        v = _kv(t, k, r"\s+") or ""
+        weak += [x for x in v.split(",") if re.search(r"3des|arcfour|blowfish|cast128|-cbc$|hmac-md5|hmac-sha1(-96)?$|group1-sha1|group-exchange-sha1|group14-sha1", x)]
+    out.append(_r("fail" if weak else "pass", "ssh_weak_algorithms", ("sshd offers: " + ", ".join(weak)) if weak else "No weak ciphers, MACs or key exchanges in sshd -T",
+                  "no CBC, 3DES, RC4, MD5 or SHA-1 algorithms"))
+    b = _kv(t, "banner", r"\s+")
+    if b is not None:
+        out.append(_r("fail" if b == "none" else "pass", "os_no_login_banner", f"sshd Banner {b}", "a banner file"))
+    return out
+
+
+def _l_firewall(t, items):
+    nft, ipt, ufw, fwd = (items.get(k, "") for k in ("Firewall-nftables", "Firewall-iptables", "Firewall-ufw", "Firewall-firewalld"))
+    states = [os_output_state(x)[0] for x in (nft, ipt, ufw, fwd)]
+    if all(s in ("denied", "missing", "empty") for s in states):
+        return []
+    active = bool(re.search(r"(?m)^\s*(chain|table)\b", nft) and re.search(r"(?m)policy drop|\b(drop|reject)\b", nft)) or \
+        bool(re.search(r"(?m)^-P INPUT (DROP|REJECT)|^-A INPUT .*-j (DROP|REJECT)", ipt)) or "Status: active" in ufw or \
+        bool(re.search(r"(?m)^\S+.*\(active\)|^\s*target: (DROP|REJECT|%%REJECT%%)", fwd))
+    return [_r("pass" if active else "fail", "os_firewall_off", "An inbound filtering firewall is active" if active else
+               "No active inbound filtering found in nftables, iptables, ufw or firewalld", "an active host firewall")]
+
+
+def _l_audit(t, items):
+    if os_output_state(t)[0] != "ok":
+        st = items.get("Auditd-Service", "")
+        if "active (running)" in st:
+            return [_r("pass", "os_audit_disabled", "auditd active (running)", "enabled")]
+        if re.search(r"could not be found|inactive|dead", st):
+            return [_r("fail", "os_audit_disabled", "auditd not running: " + st.strip().splitlines()[0][:120], "auditd running, auditing enabled")]
+        return []
+    m = re.search(r"(?m)^enabled\s+(\d)", t)
+    if not m:
+        return []
+    return [_r("fail" if m.group(1) == "0" else "pass", "os_audit_disabled", f"auditctl -s: enabled {m.group(1)}", "enabled 1 or 2")]
+
+
+def _l_timesync(t, items):
+    v = _kv(t, "NTPSynchronized", r"=")
+    if v is None:
+        return []
+    return [_r("fail" if v != "yes" else "pass", "os_time_not_synced", f"NTPSynchronized={v}", "yes")]
+
+
+def _l_sb(t, items):
+    s = t or ""
+    if "SecureBoot enabled" in s:
+        return [_r("pass", "os_secure_boot_off", "mokutil: SecureBoot enabled", "enabled")]
+    if "SecureBoot disabled" in s:
+        return [_r("fail", "os_secure_boot_off", "mokutil: SecureBoot disabled", "enabled")]
+    if re.search(r"(?i)EFI variables are not supported", s):
+        return [_r("fail", "os_secure_boot_off", "EFI variables not supported (legacy BIOS boot)", "UEFI with Secure Boot")]
+    return []
+
+
+def _l_crypt(t, items):
+    if os_output_state(t)[0] != "ok":
+        return []
+    luks = "crypto_LUKS" in t or bool(re.search(r"(?m)\bcrypt\b", items.get("Disk-Encryption", "")))
+    return [_r("pass" if luks else "fail", "os_disk_unencrypted", "LUKS volume present" if luks else "No LUKS (crypto_LUKS) volume found", "system disk encrypted")]
+
+
+def _l_sysctl(key, code, good, label):
+    def f(t, items):
+        m = re.search(r"(?m)^" + re.escape(key) + r"\s*=\s*(\S+)", t or "")
+        if not m:
+            return []
+        return [_r("pass" if m.group(1) in good else "fail", code, f"{key} = {m.group(1)}", label)]
+    return f
+
+
+def _l_tmout(t, items):
+    if os_output_state(t)[0] == "denied":
+        return []
+    m = re.search(r"TMOUT=(\d+)", t or "")
+    ok = bool(m) and 0 < int(m.group(1)) <= 900
+    return [_r("pass" if ok else "fail", "os_no_session_lock", f"TMOUT={m.group(1)}" if m else "TMOUT not set for shells", "TMOUT 1 to 900 seconds")]
+
+
+def _l_remote_log(t, items):
+    agents = items.get("Monitoring-Agent-Services", "")
+    fwd = bool((t or "").strip()) and os_output_state(t)[0] == "ok"
+    ag = re.findall(r"(?m)^\s*(\S+\.service)\s+loaded\s+active", agents)
+    ok = fwd or bool(ag)
+    return [_r("pass" if ok else "fail", "os_no_remote_logging", ("syslog forwarding configured" if fwd else "") + ("; agents: " + ", ".join(ag) if ag else "") if ok
+               else "No remote syslog target and no log/monitoring agent active", "logs forwarded to a collector")]
+
+
+def _l_usb(t, items):
+    guard = items.get("USBGuard-Policy", "")
+    blk = bool(re.search(r"(?m)^\s*(install\s+usb[-_]storage\s+/bin/(true|false)|blacklist\s+usb[-_]storage)", t or ""))
+    ug = bool(re.search(r"(?m)^\s*\d+: (allow|block|reject)", guard))
+    if os_output_state(t)[0] == "denied":
+        return []
+    return [_r("pass" if blk or ug else "fail", "os_usb_storage_allowed", "usb-storage blocked" if blk else "USBGuard rules present" if ug else
+               "usb-storage module not blocked and no USBGuard rules", "usb-storage blacklisted or USBGuard policy")]
+
+
+def _l_llmnr(t, items):
+    if os_output_state(t)[0] != "ok":
+        return []
+    m = re.search(r"(?m)^\s*LLMNR\s*=\s*(\w+)", t)
+    v = m.group(1) if m else "not set (systemd-resolved default yes)"
+    return [_r("pass" if v == "no" else "fail", "os_llmnr_netbios_enabled", f"LLMNR={v}", "no")]
+
+
+def _l_banner_issue(t, items):
+    s = (t or "").strip()
+    if os_output_state(s)[0] in ("denied", "missing"):
+        return []
+    generic = not s or bool(re.match(r"(?i)^(Ubuntu|Debian|Red Hat|CentOS|Rocky|AlmaLinux|Fedora|SUSE|Kernel)\b", s)) or \
+        (len(s) < 80 and bool(re.search(r"\\[rnlmsv]", s)))
+    return [_r("fail" if generic else "pass", "os_no_login_banner", "/etc/issue.net: " + ("empty or only the distribution name" if generic else "site text present"),
+               "a system use notification")]
+
+
+# macOS
+def _m_simple(code, rx_bad, rx_good, label, expected):
+    def f(t, items):
+        if re.search(rx_bad, t or ""):
+            return [_r("fail", code, f"{label}: {(t or '').strip().splitlines()[0][:160]}", expected)]
+        if re.search(rx_good, t or ""):
+            return [_r("pass", code, f"{label}: {(t or '').strip().splitlines()[0][:160]}", expected)]
+        return []
+    return f
+
+
+def _m_pwpolicy(t, items):
+    if "policyAttribute" not in (t or ""):
+        return [] if os_output_state(t)[0] != "ok" else [_r("fail", "os_password_policy_weak", "No account password policy (pwpolicy) set", "minimum length 12 or more")]
+    m = re.search(r"\{(\d+),\}", t)
+    n = int(m.group(1)) if m else 0
+    out = [_r("fail" if n < 12 else "pass", "os_password_policy_weak", f"Password length policy {n or 'not set'}", "12 or more")]
+    f = re.search(r"policyAttributeMaximumFailedAuthentications\D*(\d+)", t)
+    out.append(_r("pass" if f and int(f.group(1)) > 0 else "fail", "os_no_lockout",
+                  f"MaximumFailedAuthentications {f.group(1)}" if f else "no failed-login limit", "a lockout threshold"))
+    return out
+
+
+def _m_idle(t, items):
+    m = re.search(r"^\s*(\d+)\s*$", (t or "").strip())
+    if not m:
+        return []
+    v = int(m.group(1))
+    return [_r("pass" if 0 < v <= 900 else "fail", "os_no_session_lock", f"Screen saver idleTime {v} s", "1 to 900 seconds")]
+
+
+def _m_audit(t, items):
+    m = re.search(r"(?m)^flags:\s*(\S*)", t or "")
+    if not m:
+        return []
+    fl = m.group(1)
+    ok = "lo" in fl and ("aa" in fl or "ad" in fl)
+    return [_r("pass" if ok else "fail", "os_audit_disabled", f"audit_control flags: {fl or '(none)'}", "lo, aa, ad and the site's classes")]
+
+
+def _q_inetd(t, items):
+    if os_output_state(t)[0] != "ok":
+        return []
+    on = re.findall(r"(?m)^\s*(telnet|ftp|tftp|rlogin|rsh|rexec)\s", t)
+    return [_r("fail" if on else "pass", "cfg_cleartext_service", ("inetd starts: " + ", ".join(sorted(set(on)))) if on else "No cleartext services in inetd.conf",
+               "no telnet, ftp, tftp or r-services")]
+
+
+OS_RULES = {
+    ("windows", "Password-Policy-net-accounts"): _w_net_accounts_len, ("windows", "Lockout-Policy-net-accounts"): _w_lockout,
+    ("windows", "Guest-Builtin-Account"): _w_guest, ("windows", "Winlogon-AutoLogon"): _w_autologon, ("windows", "UAC-Settings"): _w_uac,
+    ("windows", "LSA-Protection"): _w_lsa, ("windows", "WDigest-Cleartext-Setting"): _w_wdigest, ("windows", "LM-Compatibility-Level"): _w_lmcompat,
+    ("windows", "LLMNR-Policy"): _w_llmnr, ("windows", "NetBIOS-Over-TCPIP"): _w_netbios, ("windows", "Schannel-Protocols-Ciphers"): _w_schannel,
+    ("windows", "PowerShell-v2-Engine"): _w_psv2, ("windows", "AutoRun-Policy"): _w_autorun, ("windows", "USB-Storage-Driver-Start"): _w_usbstor,
+    ("windows", "Logon-Banner-Text"): _w_banner, ("windows", "Machine-Inactivity-Limit"): _w_inactivity, ("windows", "Audit-Policy-Report"): _w_auditpol,
+    ("windows", "Security-Log-Config"): _w_seclog, ("windows", "Event-Forwarding-Policy"): _w_forwarding, ("windows", "Firewall-Profiles"): _w_firewall,
+    ("windows", "SMBv1-Feature"): _w_smb1, ("windows", "SMB-Server-Configuration"): _w_smbserver, ("windows", "RDP-NLA-SecurityLayer"): _w_nla,
+    ("windows", "Secure-Boot-State"): _w_secureboot, ("windows", "BitLocker-Volumes"): _w_bitlocker, ("windows", "Defender-Protection-Health"): _w_defender,
+    ("windows", "W32Time-Source"): _w_timesource, ("windows", "IP-Enable-Router"): _w_iprouter, ("windows", "DEP-Policy"): _w_dep,
+    ("windows", "Local-User-Accounts"): _w_localusers, ("windows", "Security-Policy-Export"): _w_secedit, ("windows", "Password-Policy-Export"): _w_secedit,
+    ("windows", "Full-Security-Template"): _w_secedit, ("windows", "SecureBoot-PK-PKfail-Test"): _w_pkfail,
+    ("windows", "SecureBoot-PK-Export"): _w_pk_export,
+    ("linux", "Empty-Password-Accounts"): _l_list_names("os_empty_password", "accounts with an empty password"),
+    ("linux", "UID0-Accounts"): _l_list_names("os_duplicate_id", "uid0"), ("linux", "Duplicate-UIDs"): _l_list_names("os_duplicate_id", "duplicate UIDs"),
+    ("linux", "Duplicate-User-Names"): _l_list_names("os_duplicate_id", "duplicate user names"),
+    ("linux", "World-Writable-Dirs-No-Sticky"): _l_list_names("os_world_writable_dirs", "world-writable directories without the sticky bit"),
+    ("linux", "Password-Quality"): _l_pwquality, ("linux", "Faillock-Config"): _l_lockout, ("linux", "SSH-Effective-Config"): _l_sshd,
+    ("linux", "Firewall-nftables"): _l_firewall, ("linux", "Audit-Status"): _l_audit, ("linux", "Time-Sync-Status"): _l_timesync,
+    ("linux", "Secure-Boot-State"): _l_sb, ("linux", "Encrypted-Volumes"): _l_crypt,
+    ("linux", "IP-Forwarding"): _l_sysctl("net.ipv4.ip_forward", "os_ip_forwarding", ("0",), "0 (unless an approved router or container host)"),
+    ("linux", "ASLR-Setting"): _l_sysctl("kernel.randomize_va_space", "os_memory_protection_weak", ("2",), "2"),
+    ("linux", "Core-Dump-Settings"): _l_sysctl("fs.suid_dumpable", "os_core_dumps_enabled", ("0",), "0"),
+    ("linux", "Shell-Timeout"): _l_tmout, ("linux", "Remote-Syslog-Targets"): _l_remote_log, ("linux", "USB-Storage-Module-Policy"): _l_usb,
+    ("linux", "Resolved-LLMNR"): _l_llmnr, ("linux", "Logon-Banner-Issue-Net"): _l_banner_issue,
+    ("macos", "Guest-Account"): _m_simple("os_guest_enabled", r"^\s*1\s*$", r"^\s*0\s*$|does not exist", "GuestEnabled", "0"),
+    ("macos", "AutoLogin-User"): _m_simple("os_autologon_enabled", r"^\s*[A-Za-z0-9._-]+\s*$", r"does not exist", "autoLoginUser", "not set"),
+    ("macos", "Application-Firewall-State"): _m_simple("os_firewall_off", r"(?i)disabled|State = 0", r"(?i)enabled|State = [12]", "Application firewall", "enabled"),
+    ("macos", "FileVault-Status"): _m_simple("os_disk_unencrypted", r"FileVault is Off", r"FileVault is On", "FileVault", "On"),
+    ("macos", "Gatekeeper-Status"): _m_simple("os_malware_protection_off", r"assessments disabled", r"assessments enabled", "Gatekeeper", "assessments enabled"),
+    ("macos", "Network-Time-Enabled"): _m_simple("os_time_not_synced", r"Network Time: Off", r"Network Time: On", "Network time", "On"),
+    ("macos", "Login-Window-Text"): _m_simple("os_no_login_banner", r"does not exist", r"\S", "LoginwindowText", "set"),
+    ("macos", "IP-Forwarding"): _m_simple("os_ip_forwarding", r"net\.inet\.ip\.forwarding: 1", r"net\.inet\.ip\.forwarding: 0", "IP forwarding", "0"),
+    ("macos", "Password-Policy"): _m_pwpolicy, ("macos", "Screensaver-Idle-Time"): _m_idle, ("macos", "Audit-Control"): _m_audit,
+    ("qnx", "Inetd-Services"): _q_inetd,
+}
+for (_p, _n), _f in list(OS_RULES.items()):
+    try:
+        for _res in _f("", {}) or []:
+            OS_AUDIT_CODES.add(_res[1])
+    except Exception:
+        pass
+OS_AUDIT_CODES |= {"os_password_policy_weak", "os_no_lockout", "os_guest_enabled", "os_autologon_enabled", "secret_exposed", "os_uac_disabled",
+                   "os_lsa_unprotected", "os_ntlm_weak", "os_llmnr_netbios_enabled", "os_legacy_tls_enabled", "os_powershell_v2_enabled",
+                   "os_autorun_enabled", "os_usb_storage_allowed", "os_no_login_banner", "os_no_session_lock", "os_audit_disabled", "os_log_size_small",
+                   "os_no_remote_logging", "os_firewall_off", "smb1_enabled", "smb_signing_not_required", "rdp_no_nla", "os_secure_boot_off",
+                   "os_disk_unencrypted", "os_malware_protection_off", "os_time_not_synced", "os_ip_forwarding", "os_memory_protection_weak",
+                   "os_empty_password", "os_duplicate_id", "os_secure_boot_test_key", "os_world_writable_dirs", "os_ssh_root_login", "ssh_weak_algorithms", "os_core_dumps_enabled",
+                   "cfg_cleartext_service"}
+
+
+def os_stig_family(platform, items):
+    if platform == "windows":
+        info = items.get("SystemInfo", "") + items.get("Computer-Info", "") + items.get("OS-Build-UBR", "")
+        return "windows_server" if re.search(r"(?i)Windows Server", info) else "windows"
+    if platform == "linux":
+        return _linux_family(items.get("OS-Release", ""))
+    if platform == "macos":
+        m = re.search(r"ProductVersion:\s*(\d+)", items.get("SystemInfo", "") + items.get("OS-Version", ""))
+        fam = f"macos{m.group(1)}" if m else "macos"
+        return fam if fam in STIG_HOST_FAMILIES else ("macos" if "macos" in STIG_HOST_FAMILIES else "")
+    return ""
+
+
+_TOOL_ERR = re.compile(r"(?m)^(grep|egrep|cat|ls|awk|find|head|tail|stat|sysctl|systemctl|journalctl|defaults|getent): .*"
+                       r"(No such file or directory|cannot access|not found|does not exist|cannot open)[^\n]*\n?")
+
+
+def _clean_posix(t):
+    """Drop 'No such file' lines from POSIX tool output so a missing optional file is not read as content."""
+    return _TOOL_ERR.sub("", t or "")
+
+
+def analyze_os_evidence(mod, host, platform, items, records, source="OS audit"):
+    """Run the rules on collected or imported outputs. items: name -> text; records: name -> result record."""
+    counts = collections.Counter()
+    if platform != "windows":
+        items = OrderedDict((k, _clean_posix(v)) for k, v in items.items())
+    for (plat, name), fn in OS_RULES.items():
+        if plat != platform or name not in items:
+            continue
+        text = items[name]
+        state, why = os_output_state(text)
+        if state in ("denied", "missing") and name not in ("Secure-Boot-State",):
+            counts["not evaluated"] += 1
+            continue
+        try:
+            res = fn(text, items) or []
+        except Exception as e:
+            mod._record(f"OS evidence rule error: {name}", host, f"{type(e).__name__}: {e}", "error")
+            continue
+        r = records.get(name)
+        for result, code, observed, expected in res:
+            if code not in FINDING_CATALOG:
+                continue
+            d = ev(source, check=r.check if r else name, result_id=r.result_id if r else "", observed=observed, expected=expected, module=mod.name,
+                   values=[f"{os_req_label(next((e['req'] for e in os_catalog(platform) if e['name'] == name), ''))} {name}: {observed}"])
+            if result == "fail":
+                mod._finding(code, host, f"{name} - {observed}\nExpected - {expected}", r.check if r else name, 0, r, details=d)
+                counts["gap"] += 1
+            else:
+                mod.ctx.mark_checked(mod._host(host), code, d)
+                counts["no gap"] += 1
+    return counts
+
+
+# ── The module ────────────────────────────────────────────────────────────────
+
+OS_AUDIT_OPTIONS = OrderedDict([
+    ("platform", {"type": "choice", "default": "auto", "choices": ["auto"] + list(OS_PLATFORMS),
+                  "help": "Operating system of the asset (auto: detected over the session)"}),
+    ("transport", {"type": "choice", "default": "auto", "choices": ["auto", "ssh", "winrm", "winrm_https", "telnet"],
+                   "help": "auto: SSH if an SSH account matches, else WinRM (5986 if open, else 5985) with a WinRM account, else Telnet with a Telnet account"}),
+    ("platforms", {"type": "list", "default": [], "help": "Platforms whose catalog may run or be analyzed on import (empty: all). Example: windows,linux"}),
+    ("requirements", {"type": "list", "default": [], "help": "Requirements to collect (empty: all 58). Examples: SR-CR-1.1, 1.7, HDR-3.12, FR2"}),
+    ("exclude", {"type": "list", "default": [], "help": "Deselect commands by evidence name or requirement. Example: Installed-Software,SR-CR-7.8"}),
+    ("only", {"type": "list", "default": [], "help": "Run only these evidence names (empty: every selected command)"}),
+    ("include_ad", {"type": "bool", "default": False, "help": "Run the Active Directory commands (Get-AD*) - only on a domain controller or where the domain is in scope"}),
+    ("temp_files", {"type": "bool", "default": False,
+                    "help": "Allow secedit /export and msinfo32 /report, which can only write a file: a temporary file is written, read and removed"}),
+    ("custom_commands", {"type": "list", "default": [], "help": "Extra read-only commands, comma-separated (each must pass the platform's read-only guard)"}),
+    ("analyze", {"type": "bool", "default": True, "help": "Evaluate the outputs with the built-in rules (findings and Pass evidence) and link the OS STIG rules"}),
+    ("analyze_imports", {"type": "bool", "default": True, "help": "Also evaluate imported catalog output files (<HOST>_<requirement>_<name>.<ext>) with the same selection"}),
+    ("command_timeout", {"type": "int", "default": 120, "help": "Seconds to wait for one command"}),
+    ("max_output_kb", {"type": "int", "default": 1024, "help": "Keep at most this much output per command (KB)"}),
+    ("ssh_port", {"type": "int", "default": 22, "help": "SSH port"}),
+    ("winrm_port", {"type": "int", "default": 5985, "help": "WinRM HTTP port"}),
+    ("winrm_https_port", {"type": "int", "default": 5986, "help": "WinRM HTTPS port"}),
+    ("telnet_port", {"type": "int", "default": 23, "help": "Telnet port"}),
+    ("tls_verify", {"type": "choice", "default": "auto", "choices": ["auto", "yes", "no"],
+                    "help": "WinRM over HTTPS: verify the server certificate (auto: when the account has a CA certificate)"}),
+])
+
+
+class OSAuditModule(BaseModule):
+    name = "os_audit"
+    category = ModuleCategory.IT_PROTOCOL
+    description = ("Credentialed OS evidence catalog per ISA/IEC 62443-3-3 / 4-2 requirement (Windows 287 commands, Linux, macOS, QNX, VxWorks, Zephyr) over "
+                   "SSH, WinRM or Telnet; evaluates the outputs and links the OS STIG rules. Additive to the host modules.")
+    default_ports = [22, 5985, 5986, 23]
+    protocol_label = "OS audit"
+    asset_kind = "host"
+    options = OS_AUDIT_OPTIONS
+    read_only_note = ("Only with an account you supply (SSH, WinRM or Telnet): logs in, runs the selected catalog commands - each must pass the platform's "
+                      "read-only guard (read cmdlets and tools only; no Set-/New-/Remove-/Start-/Stop-, no redirection, no sudo, no secrets) - and logs out. "
+                      "secedit and msinfo32 run only with temp_files on; Active Directory commands only with include_ad on. Without an account it sends nothing.")
+
+    def _ev_source(self):
+        return "OS audit"
+
+    def _opts(self):
+        return {k: self.opt(k) for k in OS_AUDIT_OPTIONS}
+
+    def run(self, host, ports=None):
+        o = self._opts()
+        pm = {"ssh": int(o["ssh_port"]), "winrm": int(o["winrm_port"]), "winrm_https": int(o["winrm_https_port"]), "telnet": int(o["telnet_port"])}
+        self._pm = pm
+        ports = list(ports or pm.values())
+        creds = {k: CREDS.find(k, host) for k in ("ssh", "winrm", "telnet")}
+        tr = o["transport"]
+        order = []
+        if tr in ("auto", "ssh") and creds["ssh"] and pm["ssh"] in ports:
+            order.append("ssh")
+        if tr in ("auto", "winrm_https", "winrm") and creds["winrm"] and pm["winrm_https"] in ports:
+            order.append("winrm_https")
+        if tr in ("auto", "winrm") and creds["winrm"] and pm["winrm"] in ports:
+            order.append("winrm")
+        if tr in ("auto", "telnet") and creds["telnet"] and pm["telnet"] in ports:
+            order.append("telnet")
+        if not order:
+            have = [k for k, v in creds.items() if v]
+            self._record("OS evidence catalog", host, ("No SSH, WinRM or Telnet account matches this host, so nothing was sent. Add one under Accounts "
+                                                       "(console: cred add ssh|winrm|telnet <scope>)." if not have else
+                                                       f"An account exists ({', '.join(have)}) but its port is not open or not selected ({', '.join(map(str, ports))})."),
+                         "skipped")
+            return
+        for t in order:
+            try:
+                if self._session(host, t, creds, o):
+                    return
+            except (SSHError, WinRMError, OSError, ValueError) as e:
+                self._record(f"OS evidence catalog over {t}", host, f"Session failed: {e}", "error")
+
+    def _session(self, host, transport, creds, o):
+        tmo = int(o["command_timeout"] or 120)
+        if transport == "ssh":
+            sp = self._pm["ssh"]
+            c = SSHClient(host, sp, self._timeout())
+            c.connect()
+            how = ssh_login(c, creds["ssh"])
+            self._record("OS audit SSH login", host, f"Logged in as {creds['ssh'].get('username')} ({how}); host key {c.host_key_type} {c.host_key_fp}", "success", port=sp, protocol="SSH")
+            platform = o["platform"]
+            if platform == "auto":
+                uname = c._exec_checked("uname -s", idle=20)[0] if read_only_posix("uname -s")[0] else ""
+                platform = "linux" if "Linux" in uname else "macos" if "Darwin" in uname else "qnx" if "QNX" in uname else \
+                    "windows" if (not uname.strip() or re.search(r"(?i)not recognized", uname)) else "linux"
+
+            def runner(cmd):
+                send = os_ps_ssh_command(cmd) if platform == "windows" else cmd
+                o_, e_, _s = c._exec_checked(send, idle=tmo)
+                return o_ + (("\n" + e_) if e_.strip() else "")
+            try:
+                self._collect(host, platform, "SSH", runner, o, sp)
+            finally:
+                c.close()
+            return True
+        if transport in ("winrm", "winrm_https"):
+            cr = creds["winrm"]
+            https = transport == "winrm_https"
+            verify = o["tls_verify"] == "yes" or (o["tls_verify"] == "auto" and cr.get("ca_cert"))
+            ctx = tls_client_context(dict(cr, ca_cert=cr.get("ca_cert") if verify else "")) if https else None
+            wp = self._pm["winrm_https" if https else "winrm"]
+            w = WinRMClient(host, wp, https, cr.get("auth") or "ntlm", cr.get("username", ""), cr.get("password", ""),
+                            timeout=max(self._timeout(), 30), tls_context=ctx)
+            w.open()
+            self._record("OS audit WinRM session", host, f"Shell opened as {cr.get('username')} over {'HTTPS' if https else 'HTTP with NTLM message encryption'} "
+                         f"({cr.get('auth') or 'ntlm'})" + (f"; server certificate {'verified against your CA' if verify else 'not verified (no CA certificate)'}" if https else ""),
+                         "success", port=wp, protocol="WinRM")
+            try:
+                self._collect(host, "windows", "WinRM", lambda cmd: "\n".join(x for x in w.run_ps(os_ps_script(cmd), tmo)[:2] if x), o, wp)
+            finally:
+                w.close()
+            return True
+        if transport == "telnet":
+            cr = creds["telnet"]
+            tp = self._pm["telnet"]
+            t = TelnetClient(host, tp, self._timeout())
+            after = t.login(cr.get("username", ""), cr.get("password", ""))
+            platform = o["platform"]
+            if platform == "auto":
+                ban = (getattr(t, "banner", "") or "") + after
+                platform = "vxworks" if re.search(r"(?i)vxworks|->\s*$", ban) else "zephyr" if re.search(r"(?i)zephyr|uart:~\$", ban) else \
+                    "qnx" if re.search(r"(?i)qnx", ban) else "linux"
+            r = self._record("OS audit Telnet login", host, f"Logged in as {cr.get('username')} (cleartext protocol); platform {platform}", "success", port=tp, protocol="Telnet")
+            self._finding("telnet_enabled", host, "Telnet accepted a login; the user name and password crossed the network in cleartext.", r.check, tp, r)
+
+            def runner(cmd):
+                t.sock.sendall(cmd.encode() + b"\r\n")
+                out = t._read(idle=3.0, until=r"\n[^\n]*[#>$%]\s*$", total=tmo)
+                lines = out.splitlines()
+                return "\n".join(lines[1:-1]) if len(lines) > 2 else out
+            try:
+                self._collect(host, platform, "Telnet", runner, o, tp)
+            finally:
+                t.close()
+            return True
+        return False
+
+    def _collect(self, host, platform, transport, runner, o, port):
+        sel, skip = os_selection(o, platform)
+        items, records = OrderedDict(), {}
+        cap = int(o["max_output_kb"] or 1024) * 1024
+        self._identity(host, f"{transport} session", os=OS_PLATFORMS.get(platform, platform))
+        done = 0
+        for e in sel:
+            if not JOBS.checkpoint(item=host):
+                break
+            cmd = os_command_text(e)
+            if "temp" not in e["flags"]:
+                ok, why = os_command_guard(platform, cmd)
+                if not ok:
+                    self._record(f"OS evidence {os_req_label(e['req'])} {e['name']}", host, f"Not sent: {why}", "skipped", port=port)
+                    continue
+            try:
+                out = runner(cmd)
+            except (SSHError, WinRMError, OSError) as ex:
+                out = f"(not run: {ex})"
+            out = out[:cap]
+            state, why = os_output_state(out)
+            r = self._record(f"OS evidence {os_req_label(e['req'])} {e['name']}", host, f"Command: {e['cmd']}\n\n{out}" if out.strip() else f"Command: {e['cmd']}\n\n(no output)",
+                             "success" if state == "ok" else "info", port=port, protocol=f"{OS_PLATFORMS.get(platform, platform)} over {transport}",
+                             notes=f"{os_req_label(e['req'])} {os_req_title(e['req'])}".strip() + (f"; {why}" if why else ""))
+            items[e["name"]], records[e["name"]] = out, r
+            done += 1
+        for c in o.get("custom_commands") or []:
+            c = str(c)
+            ok, why = os_command_guard(platform, c)
+            if not ok:
+                self._record(f"OS custom command refused: {c}", host, f"Not sent: {why}", "skipped", port=port)
+                continue
+            try:
+                out = runner(c)[:cap]
+            except (SSHError, WinRMError, OSError) as ex:
+                out = f"(not run: {ex})"
+            self._record(f"OS custom command: {c}", host, out or "(no output)", "success" if out.strip() else "info", port=port)
+        self._record(f"OS evidence catalog summary ({OS_PLATFORMS.get(platform, platform)})", host,
+                     f"{done} of {len(sel) + len(skip)} catalog commands collected over {transport}; {len(skip)} not selected:\n" +
+                     "\n".join(f"  {os_req_label(e['req'])} {e['name']}: {why}" for e, why in skip[:400]), "success", port=port)
+        if o.get("analyze", True):
+            cnt = analyze_os_evidence(self, host, platform, items, records)
+            fam = os_stig_family(platform, items)
+            if fam:
+                evaluate_host_stigs(self.ctx, fam, self._host(host))
+            self._record("OS evidence analysis", host, f"Built-in rules: {cnt['gap']} gap(s), {cnt['no gap']} check(s) without a gap, "
+                         f"{cnt['not evaluated']} not evaluated (the account could not read the setting or the feature is absent)" +
+                         (f"; DISA STIG rules linked for {fam}" if fam else ""), "success", port=port)
+        return items
 
 
 # ===============================================================================
@@ -23122,6 +26501,145 @@ class ITConfigReaderModule(ConfigFileReaderModule):
 class DeviceLogReaderModule(ConfigFileReaderModule):
     name = "device_logs"
     description = "Offline import of device and system logs (syslog text, exported event logs) - use 'import <file>'"
+
+
+# ===============================================================================
+# SECTION 13b: IMPORT OF OS EVIDENCE CATALOG OUTPUT FILES
+#   Files named <HOST>_<requirement>_<evidence name>.<ext> (the naming of the
+#   Windows per-requirement command list, e.g. WS01_SR-CR-1.1_Local-User-
+#   Accounts.csv, and of the Linux / macOS / RTOS catalogs) are recorded under
+#   the host and requirement and evaluated with the same rules as a live
+#   os_audit session, using the os_audit selection (platforms, requirements,
+#   exclude, only, analyze_imports). <HOST>_00_Manifest_SHA256.csv is checked
+#   against the files beside it; <HOST>_00_Collection-Info.txt and the
+#   transcript are recorded. Binary .evtx logs are hashed and listed (open
+#   them in Event Viewer); Secure Boot .bin variables are checked for the
+#   PKfail test-key marker.
+# ===============================================================================
+
+ACTIVE_CONFIG = [None]          # the scan configuration in use (web, console or command line) - for the import selection
+_OS_FILE_RX = re.compile(r"^(?P<host>.+?)_(?P<req>(?:SR|CR|HDR|EDR|NDR|SAR)(?:-(?:SR|CR|HDR|EDR|NDR|SAR))*-\d+\.\d+)_(?P<name>[A-Za-z0-9][A-Za-z0-9-]*)"
+                         r"\.(?P<ext>txt|csv|xml|inf|html?|evtx|bin|b64|log)$", re.I)
+_OS_META_RX = re.compile(r"^(?P<host>.+?)_00_(?P<what>Collection-Info|Manifest_SHA256|Transcript)\.(txt|csv)$", re.I)
+
+
+def _os_import_opts():
+    cfg = ACTIVE_CONFIG[0] or ScanConfig()
+    mo = (getattr(cfg, "module_options", {}) or {}).get("os_audit") or {}
+    return {k: (mo[k] if k in mo and mo[k] not in (None, "", []) else spec["default"]) for k, spec in OS_AUDIT_OPTIONS.items()}
+
+
+def _os_platform_for(req, name, text):
+    hits = [p for p in OS_PLATFORMS if any(e["req"] == req and e["name"] == name for e in os_catalog(p))]
+    if len(hits) == 1:
+        return hits[0]
+    if re.search(r"HKEY_LOCAL_MACHINE|REG_(DWORD|SZ)|The command completed|^\s*\w[\w ]*\s+:\s|\r\n|PSComputerName|^\"[\w ]+\",\"", text or "", re.M):
+        return "windows" if (not hits or "windows" in hits) else hits[0]
+    if re.search(r"ProductName:\s*macOS|Darwin|com\.apple\.", text or ""):
+        return "macos" if (not hits or "macos" in hits) else hits[0]
+    return hits[0] if hits else "windows"
+
+
+_orig_import_bytes = ConfigImporter.import_bytes
+_orig_import_path = ConfigImporter.import_path
+
+
+def _os_import_bytes(self, path, data, host_hint="", source=None, ext=None):
+    base = os.path.basename(path)
+    m, mm = _OS_FILE_RX.match(base), _OS_META_RX.match(base)
+    if not (m or mm):
+        return _orig_import_bytes(self, path, data, host_hint, source, ext)
+    digest = hashlib.sha256(data).hexdigest()
+    self.mod.name = "config_files"
+    host = host_hint or (m or mm).group("host")
+    if mm:
+        what = mm.group("what")
+        text = data.decode("utf-8-sig", "replace")
+        if what.lower().startswith("manifest"):
+            return ("os_manifest", self._os_manifest(path, text, digest, host))
+        r = self.mod._record(f"OS evidence {what.replace('_', ' ')}: {base}", host, f"File SHA-256: {digest}\n{text}", "success", protocol="OS evidence file")
+        return ("os_evidence_meta", r)
+    req, name, fext = m.group("req").upper(), m.group("name"), m.group("ext").lower()
+    if fext in ("evtx",):
+        text = (f"Binary Windows event log ({len(data):,} bytes). Not parsed here: open it in Event Viewer or export it as text "
+                f"(wevtutil qe <file> /lf:true /f:text) and import the text.")
+    elif fext == "bin":
+        strs = [s for s in printable_strings(data, 6)][:200]
+        text = base64.b64encode(data).decode()
+        shown = "Printable strings:\n" + "\n".join(strs)
+    else:
+        text = data.decode("utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig", "replace")
+        if fext in ("html", "htm"):
+            text = html.unescape(re.sub(r"(?s)<(script|style)\b.*?</\1>|<[^>]+>", " ", text))
+            text = re.sub(r"[ \t]+", " ", re.sub(r"\n\s*\n+", "\n", text))
+    platform = _os_platform_for(req, name, text if fext != "bin" else "")
+    opts = _os_import_opts()
+    sel, skip = os_selection(opts, platform, for_import=True)
+    chosen = any(e["req"] == req and e["name"] == name for e in sel)
+    known = any(e["req"] == req and e["name"] == name for e in os_catalog(platform))
+    status = "success" if os_output_state(text)[0] == "ok" else "info"
+    note = f"{os_req_label(req)} {os_req_title(req)}".strip() + ("" if known else "; evidence name not in the built-in catalog (recorded, no rule)")
+    shown = shown if fext == "bin" else text
+    r = self.mod._record(f"OS evidence {os_req_label(req)} {name}", host, f"File: {base}\nSHA-256: {digest}\n\n{shown}", status if chosen or not known else "skipped",
+                         protocol=f"OS evidence file ({OS_PLATFORMS.get(platform, platform)})",
+                         notes=note if chosen or not known else note + "; deselected by the os_audit selection, not analyzed")
+    if chosen and opts.get("analyze_imports", True):
+        batch = getattr(self, "_os_batch", None)
+        if batch is None:
+            self._os_batch = batch = {}
+        b = batch.setdefault((host, platform), {"items": OrderedDict(), "records": {}})
+        b["items"][name], b["records"][name] = text, r
+    return ("os_evidence", r)
+
+
+def _os_manifest(self, path, text, digest, host):
+    folder = os.path.dirname(os.path.abspath(path))
+    rows = _csv_rows(text) or list(csv.DictReader(io.StringIO(text)))
+    ok, bad, missing = [], [], []
+    for row in rows:
+        f, h = (row.get("File") or "").strip(), (row.get("Hash") or "").strip().lower()
+        if not f:
+            continue
+        p = os.path.join(folder, f)
+        if not os.path.isfile(p):
+            missing.append(f)
+            continue
+        with open(p, "rb") as fh:
+            got = hashlib.sha256(fh.read()).hexdigest()
+        (ok if got == h else bad).append(f)
+    out = (f"Manifest SHA-256: {digest}\n{len(ok)} file(s) match the manifest hash; {len(bad)} do not; {len(missing)} listed but not in the folder." +
+           ("\nHash differs (the file changed after collection): " + ", ".join(bad) if bad else "") +
+           ("\nNot found: " + ", ".join(missing) if missing else ""))
+    return self.mod._record(f"OS evidence manifest check: {os.path.basename(path)}", host, out, "fail" if bad else "success", protocol="OS evidence file")
+
+
+def _os_import_path(self, path, host_hint=""):
+    self._os_batch = {}
+    try:
+        done = _orig_import_path(self, path, host_hint)
+    finally:
+        batch, self._os_batch = self._os_batch, None
+    for (host, plat), b in (batch or {}).items():
+        mod = self.mod
+        mod.name = "config_files"
+        store = getattr(self.ctx, "os_evidence", None)
+        if store is None:
+            self.ctx.os_evidence = store = {}
+        allitems = store.setdefault((host, plat), OrderedDict())
+        allitems.update(b["items"])
+        cnt = analyze_os_evidence(mod, host, plat, allitems, b["records"], source="OS evidence file")
+        fam = os_stig_family(plat, allitems)
+        if fam:
+            evaluate_host_stigs(self.ctx, fam, host)
+        mod._record(f"OS evidence analysis ({OS_PLATFORMS.get(plat, plat)} files)", host,
+                    f"{len(b['items'])} file(s) analyzed: {cnt['gap']} gap(s), {cnt['no gap']} check(s) without a gap, {cnt['not evaluated']} not evaluated" +
+                    (f"; DISA STIG rules linked for {fam}" if fam else ""), "success")
+    return done
+
+
+ConfigImporter.import_bytes = _os_import_bytes
+ConfigImporter.import_path = _os_import_path
+ConfigImporter._os_manifest = _os_manifest
 
 # ===============================================================================
 # SECTION 13B: DISA STIG MAP AND BUILT-IN CONFIGURATION CHECKS
@@ -29612,6 +33130,1249 @@ def add_custom_read(e):
 
 
 # ===============================================================================
+# SECTION 15d-2: CERTIFICATES AND KEYS ON ACCOUNTS
+#   Additive: each account type keeps its fields; keys and certificates are
+#   extra, optional fields. Two account types are added: winrm (Windows remote
+#   management) and tls (a client certificate for TLS-secured industrial
+#   protocols: Modbus/TCP Security, CIP Security, DNP3 / IEC 104 / IEC 61850
+#   MMS over TLS (IEC 62351-3/4), BACnet/SC, and any TLS port a module reads).
+#   PEM fields accept the pasted text or @path to a file; the text is read once
+#   into memory. Private keys, passphrases and pasted keys are secrets: masked
+#   everywhere and never stored. Certificates are public; their subject is shown.
+# ===============================================================================
+
+_PEM_HELP = "PEM text, or @path to a file (read into memory only)"
+CRED_KINDS["ssh"]["fields"] += ["private_key", "key_passphrase"]
+CRED_KINDS["ssh"]["secret"] += ["private_key", "key_passphrase"]
+CRED_KINDS["ssh"]["used_by"] += "; os_audit (OS evidence catalog over SSH). A private key (OpenSSH, PEM or PKCS#8; RSA, ECDSA, Ed25519) logs in by public key"
+for _k in ("http", "mqtt"):
+    CRED_KINDS[_k]["fields"] += ["client_cert", "client_key", "key_passphrase", "ca_cert"]
+    CRED_KINDS[_k]["secret"] += ["client_key", "key_passphrase"]
+CRED_KINDS["http"]["used_by"] += "; HTTPS with a client certificate (mutual TLS) and server verification against your CA"
+CRED_KINDS["mqtt"]["used_by"] += "; MQTT over TLS (8883) with a client certificate"
+CRED_KINDS["winrm"] = {"label": "WinRM (Windows remote management, 5985 / 5986)",
+                       "fields": ["username", "password", "auth", "client_cert", "client_key", "key_passphrase", "ca_cert"],
+                       "secret": ["password", "client_key", "key_passphrase"], "choices": {"auth": ["ntlm", "basic", "certificate"]},
+                       "used_by": "os_audit (Windows evidence catalog: read-only PowerShell and cmd tools). ntlm works on 5985 (message encryption) and "
+                                  "5986; basic and certificate only on 5986 (HTTPS). User name as DOMAIN\\user or user@domain for domain accounts"}
+CRED_KINDS["tls"] = {"label": "TLS client certificate (industrial protocols over TLS)",
+                     "fields": ["username", "client_cert", "client_key", "key_passphrase", "ca_cert", "check_name"],
+                     "secret": ["client_key", "key_passphrase"], "choices": {"check_name": ["no", "yes"]},
+                     "used_by": "Modbus/TCP Security (802), CIP Security (2221), DNP3 over TLS (19999), IEC 104 over TLS (19998), MMS over TLS (3782), "
+                                "BACnet/SC and every TLS check: mutual-TLS handshake, server certificate verified against your CA, then the "
+                                "protocol's read requests over the secured connection. username is a label only"}
+PEM_FIELDS = {"private_key", "client_cert", "client_key", "ca_cert"}
+for _k, _sp in CRED_KINDS.items():
+    _sp["pem"] = [f for f in _sp["fields"] if f in PEM_FIELDS]
+_PARSED_KEYS = {}      # credential id -> parsed private key (memory only)
+
+
+def _read_pem_value(v):
+    v = str(v)
+    if v.startswith("@") and "-----BEGIN" not in v:
+        path = os.path.expanduser(v[1:].strip())
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            v = f.read()
+    return v
+
+
+_orig_creds_add = CredentialStore.add
+
+
+def _creds_add_with_keys(self, kind, scope="*", **fields):
+    for k in list(fields):
+        if k in PEM_FIELDS and fields[k]:
+            try:
+                fields[k] = _read_pem_value(fields[k])
+            except OSError as e:
+                raise ValueError(f"{k}: could not read {fields[k]}: {e}")
+            if "-----BEGIN" not in fields[k]:
+                raise ValueError(f"{k}: expected PEM text (-----BEGIN ...) or @path to a PEM / OpenSSH file")
+    if kind == "tls" and not fields.get("username"):
+        fields["username"] = "tls client"
+    if kind == "winrm" and fields.get("auth") == "certificate" and not fields.get("username"):
+        fields["username"] = "certificate"
+    key = None
+    if fields.get("private_key"):
+        try:
+            key = load_private_key(fields["private_key"], fields.get("key_passphrase", ""))
+        except KeyError_ as e:
+            raise ValueError(f"private_key: {e}")
+    if fields.get("client_key"):
+        try:
+            load_private_key(fields["client_key"], fields.get("key_passphrase", ""))
+        except KeyError_ as e:
+            raise ValueError(f"client_key: {e}")
+        if not fields.get("client_cert"):
+            raise ValueError("client_key needs its client_cert")
+    if fields.get("client_cert") and fields.get("client_key"):
+        try:
+            tls_client_context(fields)
+        except (ssl.SSLError, OSError, ValueError) as e:
+            raise ValueError(f"client certificate and key do not load together: {e}")
+    if fields.get("ca_cert"):
+        try:
+            ssl.create_default_context(cadata=fields["ca_cert"])
+        except (ssl.SSLError, ValueError) as e:
+            raise ValueError(f"ca_cert: {e}")
+    for k in ("private_key", "client_key"):
+        if fields.get(k):
+            body = re.sub(r"-----[^-]+-----|\s", "", fields[k])
+            for i in range(0, len(body), 64):
+                if len(body[i:i + 64]) >= 16:
+                    SESSION_SECRETS.add(body[i:i + 64])
+    cid = _orig_creds_add(self, kind, scope, **fields)
+    if key:
+        _PARSED_KEYS[cid] = key
+    return cid
+
+
+CredentialStore.add = _creds_add_with_keys
+_orig_creds_public = CredentialStore.public
+
+
+def _creds_public_with_certs(self):
+    rows = _orig_creds_public(self)
+    with self._lock:
+        by = {c["id"]: c for c in self._items}
+    for r in rows:
+        f = by.get(r["id"], {}).get("fields", {})
+        for k in ("client_cert", "ca_cert"):
+            if k in r["options"]:
+                r["options"][k] = cert_text_summary(f[k])
+    return rows
+
+
+CredentialStore.public = _creds_public_with_certs
+_orig_creds_remove, _orig_creds_clear = CredentialStore.remove, CredentialStore.clear
+
+
+def _creds_remove(self, cid):
+    _PARSED_KEYS.pop(cid, None)
+    return _orig_creds_remove(self, cid)
+
+
+def _creds_clear(self):
+    _PARSED_KEYS.clear()
+    return _orig_creds_clear(self)
+
+
+CredentialStore.remove, CredentialStore.clear = _creds_remove, _creds_clear
+
+
+def parsed_key_for(cred):
+    """The already-parsed private key of an account (encrypted OpenSSH keys take seconds to decrypt, so once only)."""
+    cid = (cred or {}).get("_id")
+    if cid and cid in _PARSED_KEYS:
+        return _PARSED_KEYS[cid]
+    return load_private_key(cred["private_key"], cred.get("key_passphrase", ""))
+
+
+def ssh_login(client, cred):
+    """Log in with the account's private key when one is set (then its password, if the key is refused and a password is set)."""
+    user = cred.get("username", "")
+    if cred.get("private_key"):
+        key = parsed_key_for(cred)
+        try:
+            client.auth_publickey(user, key)
+            return "public key (" + {"ed25519": "Ed25519", "rsa": f"RSA {key.get('n', 0).bit_length()} bit"}.get(key["type"], "ECDSA " + key.get("curve", "")) + ")"
+        except SSHError:
+            if not cred.get("password"):
+                raise
+    client.auth_password(user, cred.get("password", ""))
+    return "password"
+
+
+# ===============================================================================
+# SECTION 15d-3: TLS-SECURED PROTOCOLS WITH THE OPERATOR'S CLIENT CERTIFICATE
+#   When a 'tls' account (client certificate, key, CA) matches the host, every
+#   TLS check a module makes (Modbus/TCP Security 802, CIP Security 2221, DNP3
+#   over TLS 19999, IEC 104 over TLS 19998, MMS over TLS 3782, IEC 62351-3
+#   profiles and other TLS ports) is followed by a mutual-TLS handshake with
+#   that certificate. The record shows whether the device accepted the
+#   certificate and whether its own certificate verifies against your CA.
+#   Then the protocol's identification read goes over the secured connection:
+#   Modbus Read Device Identification (FC 43/14), EtherNet/IP ListIdentity,
+#   DNP3 Request Link Status, IEC 104 TESTFR. MMS / IEC 61850 over TLS:
+#   handshake and certificate evidence only.
+# ===============================================================================
+
+FINDING_CATALOG["tls_cert_untrusted"] = _spec("Device certificate does not verify against the site CA", "MEDIUM", "intercept", ["S1-DELIVER"],
+                                             sr=["1.8", "1.9"], fix="Issue the device a certificate from the site PKI (or add the right CA) and check the name it carries.")
+FINDING_CATALOG["tls_no_client_auth"] = _spec("TLS service accepts connections without a client certificate", "MEDIUM", "access", ["S1-DELIVER"],
+                                             sr=["1.2", "2.1"], fix="Require client certificates (mutual TLS) on the device's secured protocol port.")
+for _rq in REQ_MAP:
+    for _new, _like in (("tls_cert_untrusted", "tls_cert_self_signed"), ("tls_no_client_auth", "bacnet_sc_no_client_cert")):
+        if _like in _rq[4] and _new not in _rq[4]:
+            _rq[4].append(_new)
+
+# port -> (label, request bytes, reply check, reply summary)
+def _tls_modbus_req():
+    return struct.pack(">HHHB", 0x5245, 0, 5, 0xFF) + b"\x2b\x0e\x01\x00"
+
+
+def _tls_modbus_parse(b):
+    if len(b) < 9 or b[7] != 0x2B:
+        return "" if len(b) < 9 else f"exception 0x{b[8]:02X}" if b[7] & 0x80 else ""
+    objs, p, n = [], 14, b[13] if len(b) > 13 else 0
+    for _ in range(n):
+        if p + 2 > len(b):
+            break
+        ln = b[p + 1]
+        objs.append(safe_decode(b[p + 2:p + 2 + ln]))
+        p += 2 + ln
+    return "Read Device Identification: " + " | ".join(objs)
+
+
+def _tls_enip_parse(b):
+    li = _enip_list_identity_parse(b)
+    return f"ListIdentity: {li.get('vendor')} {li.get('product_name')} (revision {li.get('revision', '?')})" if li else ""
+
+
+def _tls_dnp3_parse(b):
+    return f"Link Status from outstation {struct.unpack('<H', b[6:8])[0]}" if len(b) >= 10 and b[:2] == b"\x05\x64" and (b[3] & 0x0F) == 0x0B else ""
+
+
+def _tls_104_parse(b):
+    return "TESTFR con" if b[:6] == b"\x68\x04\x83\x00\x00\x00" else ""
+
+
+TLS_PROTOCOL_READS = {
+    802: ("Modbus/TCP Security", _tls_modbus_req, _tls_modbus_parse),
+    2221: ("CIP Security", lambda: _enip(0x63), _tls_enip_parse),
+    19999: ("DNP3 over TLS", lambda: dnp3_link_status_request(0xFFFF, 3), _tls_dnp3_parse),
+    19998: ("IEC 104 over TLS", lambda: b"\x68\x04\x43\x00\x00\x00", _tls_104_parse),
+}
+
+
+def tls_mutual_read(host, port, cred, timeout):
+    """Mutual-TLS handshake with the account's certificate, then the protocol's identification read. Returns a dict."""
+    out = {"accepted": False, "verified": None, "error": "", "reply": "", "cipher": "", "version": ""}
+    try:
+        ctx = tls_client_context(cred, server_name_check=(cred.get("check_name") == "yes"))
+    except (ssl.SSLError, ValueError, OSError) as e:
+        out["error"] = f"client certificate could not be loaded: {e}"
+        return out
+    try:
+        with socket.create_connection((host.strip("[]"), port), timeout=timeout, source_address=_src_for(host)) as sock:
+            with ctx.wrap_socket(sock, server_hostname=host if cred.get("check_name") == "yes" else None) as ss:
+                out.update(accepted=True, cipher=(ss.cipher() or [""])[0], version=ss.version() or "")
+                out["verified"] = True if cred.get("ca_cert") else None
+                spec = TLS_PROTOCOL_READS.get(port)
+                if spec:
+                    ss.settimeout(timeout)
+                    ss.sendall(spec[1]())
+                    try:
+                        data = ss.recv(4096)
+                    except (socket.timeout, ssl.SSLError, OSError):
+                        data = b""
+                    out["reply"] = spec[2](data) if data else ""
+                    out["raw"] = data
+    except ssl.SSLCertVerificationError as e:
+        out.update(verified=False, error=f"server certificate does not verify against your CA: {e.verify_message or e}")
+    except ssl.SSLError as e:
+        out["error"] = f"TLS refused: {e.reason or e}"
+    except OSError as e:
+        out["error"] = f"connection failed: {e}"
+    return out
+
+
+def tls_accepts_without_cert(host, port, timeout):
+    """True when the service keeps a TLS session open without a client certificate. In TLS 1.3 the server rejects a missing
+    certificate only after the handshake, so a protocol read is sent and an alert ('certificate required') means refused."""
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
+    try:
+        with socket.create_connection((host.strip("[]"), port), timeout=timeout, source_address=_src_for(host)) as sock:
+            with ctx.wrap_socket(sock, server_hostname=None) as ss:
+                spec = TLS_PROTOCOL_READS.get(port)
+                ss.settimeout(min(timeout, 3))
+                try:
+                    if spec:
+                        ss.sendall(spec[1]())
+                    ss.recv(1)
+                except socket.timeout:
+                    return True
+                except ssl.SSLError as e:
+                    return not re.search(r"(?i)certificate|alert|handshake", str(e))
+                except OSError:
+                    return False
+                return True
+    except (ssl.SSLError, OSError):
+        return False
+
+
+_orig_base_tls = BaseModule._tls
+
+
+def _tls_with_client_cert(self, host, port, label="TLS"):
+    info = _orig_base_tls(self, host, port, label)
+    cred = CREDS.find("tls", host, port, self.name) or tls_identity_for(host, port, self.name)
+    if not cred:
+        return info
+    self._pace()
+    res = tls_mutual_read(host, port, cred, self._timeout())
+    if not res["accepted"] and res["verified"] is False:
+        # the handshake failed on our verification of the device's certificate: retry without verification for the protocol read
+        r0 = self._record(f"{label} certificate check against your CA (port {port})", host, res["error"], "warn", port=port, protocol=label)
+        self._finding("tls_cert_untrusted", host, res["error"], r0.check, port, r0)
+        res2 = tls_mutual_read(host, port, dict(cred, ca_cert=""), self._timeout())
+        res2["verified"] = False
+        res = res2
+    lines = [f"Client certificate: {cert_text_summary(cred.get('client_cert', ''))}" if cred.get("client_cert") else
+             f"TLS pre-shared key (identity {cred.get('psk_identity')})" if cred.get("psk") else "No client certificate in the account (CA check only)"]
+    if res["accepted"]:
+        lines.append(f"Mutual TLS handshake completed ({res['version']}, {res['cipher']})")
+        lines.append("Device certificate verified against your CA" if res["verified"] else
+                     "Device certificate NOT verified against your CA" if res["verified"] is False else "No CA certificate in the account: device certificate not verified")
+        if res.get("reply"):
+            lines.append(f"Read over the secured connection: {res['reply']}")
+        elif port in TLS_PROTOCOL_READS:
+            lines.append(f"{TLS_PROTOCOL_READS[port][0]} read sent over the secured connection: no reply")
+    else:
+        lines.append(f"Mutual TLS handshake not completed: {res['error']}")
+    r = self._record(f"{label} with your client certificate (port {port})", host, "\n".join(lines), "success" if res["accepted"] else "info", port=port,
+                     protocol=label, raw=res.get("raw"))
+    no_cert_ok = bool(info) and tls_accepts_without_cert(host, port, self._timeout()) if res["accepted"] and (cred.get("client_cert") or cred.get("psk")) else False
+    if no_cert_ok:
+        self._finding("tls_no_client_auth", host, f"Port {port} completed a TLS handshake without a client certificate as well as with yours.", r.check, port, r)
+    elif res["accepted"] and (cred.get("client_cert") or cred.get("psk")):
+        self.ctx.mark_checked(self._host(host), "tls_no_client_auth", ev("scan", check=r.check, result_id=r.result_id, port=port,
+                                                                          observed="handshake without a client certificate refused; with yours accepted"))
+    if res["verified"]:
+        self.ctx.mark_checked(self._host(host), "tls_cert_untrusted", ev("scan", check=r.check, result_id=r.result_id, port=port,
+                                                                          observed="device certificate verified against the site CA"))
+    return info if info else ({"version": res["version"], "cipher": res["cipher"], "cert": {}, "mutual_only": True} if res["accepted"] else None)
+
+
+BaseModule._tls = _tls_with_client_cert
+CIPSecurityModule.read_only_note += (" With a TLS client-certificate account for the host: also a mutual-TLS handshake with your certificate and a "
+                                     "ListIdentity (encapsulation command, not a CIP message) over the secured connection.")
+
+
+# ── HTTPS with an http account's client certificate / CA (Redfish, Niagara, web APIs, custom URLs) ──
+
+_orig_base_http = BaseModule._http
+
+
+def _http_with_client_cert(self, host, port=80, path="/", use_ssl=False, headers=None):
+    cred = CREDS.find("http", host, port, self.name) if use_ssl else None
+    if use_ssl and not (cred and (cred.get("client_cert") or cred.get("ca_cert"))):
+        cred = tls_identity_for(host, port, self.name)          # a tls (or bound any) account's certificate / PSK on HTTPS
+    if not cred or not (cred.get("client_cert") or cred.get("ca_cert") or cred.get("psk")):
+        return _orig_base_http(self, host, port, path, use_ssl, headers)
+    self._pace()
+    try:
+        ctx = tls_client_context(cred)
+        conn = http.client.HTTPSConnection(host.strip("[]"), port, timeout=self.config.timeout, context=ctx)
+        hdrs = {"User-Agent": USER_AGENT, "Accept": "*/*"}
+        hdrs.update(headers or {})
+        conn.request("GET", path, headers=hdrs)
+        resp = conn.getresponse()
+        body = resp.read().decode("utf-8", errors="replace")
+        out = (resp.status, dict(resp.getheaders()), body)
+        conn.close()
+        return out
+    except ssl.SSLCertVerificationError as e:
+        return (0, {}, f"server certificate does not verify against your CA: {e.verify_message or e}")
+    except Exception as e:
+        return (0, {}, str(e))
+
+
+BaseModule._http = _http_with_client_cert
+
+
+# ── MQTT over TLS (8883) with the mqtt account (user name / password and / or client certificate) ──
+
+_orig_mqtt_run = MQTTModule.run
+
+
+def _mqtt_run_tls(self, host, ports=None):
+    _orig_mqtt_run(self, host, ports)
+    cred = CREDS.find("mqtt", host)
+    for port in ports or self.default_ports:
+        if port != 8883 or not cred:
+            continue
+        self._pace()
+        try:
+            ctx = tls_client_context(cred)
+            with socket.create_connection((host.strip("[]"), port), timeout=self._timeout(), source_address=_src_for(host)) as sock:
+                with ctx.wrap_socket(sock, server_hostname=None) as s:
+                    s.sendall(mqtt_connect_packet(f"roe4-{secrets.token_hex(3)}", 30, cred.get("username") if cred.get("password") else None, cred.get("password")))
+                    t, body = mqtt_read_packet(s, self._timeout())
+                    codes = {0: "accepted", 1: "unacceptable protocol version", 2: "identifier rejected", 3: "server unavailable", 4: "bad user name or password", 5: "not authorized"}
+                    if t != 0x20 or len(body) < 2:
+                        self._record(f"MQTT over TLS with your account (port {port})", host, "TLS session opened; no CONNACK", "info", port=port)
+                        continue
+                    ver = ""
+                    if body[1] == 0:
+                        top = _ua_str_be(b"$SYS/broker/version") + b"\x00"
+                        s.sendall(b"\x82" + _mqtt_len(2 + len(top)) + b"\x00\x01" + top)
+                        end = time.time() + 3
+                        while time.time() < end and not ver:
+                            try:
+                                t2, b2 = mqtt_read_packet(s, 1)
+                            except Exception:
+                                t2 = None
+                            if t2 and t2 >> 4 == 3 and len(b2) > 2:
+                                ver = safe_decode(b2[2 + struct.unpack(">H", b2[:2])[0]:])
+                        s.sendall(b"\xE0\x00")
+                    r = self._record(f"MQTT over TLS with your account (port {port})", host,
+                                     f"{'Client certificate ' + cert_text_summary(cred['client_cert']) + '; ' if cred.get('client_cert') else ''}"
+                                     f"CONNECT{' as ' + cred['username'] if cred.get('password') else ''}: {codes.get(body[1], body[1])}"
+                                     + (f"\nBroker version ($SYS): {ver}" if ver else ""), "success", port=port, protocol="MQTT over TLS")
+                    if ver:
+                        self._identity(host, "MQTT $SYS over TLS", broker_version=ver)
+                        self._finding("version_disclosed", host, f"$SYS/broker/version: {ver}", r.check, port, r)
+        except ssl.SSLCertVerificationError as e:
+            self._record(f"MQTT over TLS with your account (port {port})", host, f"Broker certificate does not verify against your CA: {e.verify_message or e}", "warn", port=port)
+        except (ssl.SSLError, OSError, ValueError) as e:
+            self._record(f"MQTT over TLS with your account (port {port})", host, f"Not connected: {e}", "info", port=port)
+
+
+MQTTModule.run = _mqtt_run_tls
+MQTTModule.read_only_note += " With an MQTT account on 8883: CONNECT over TLS with your user name / password and client certificate, SUBSCRIBE $SYS only."
+
+
+# ===============================================================================
+# SECTION 15d-4: OPC UA SECURE CHANNEL WITH YOUR APPLICATION INSTANCE CERTIFICATE
+#   OPC UA Part 6 (UA Secure Conversation) and Part 7 security policies:
+#   Basic256Sha256, Aes128_Sha256_RsaOaep, Aes256_Sha256_RsaPss and the
+#   deprecated Basic256 and Basic128Rsa15; message security modes Sign and
+#   SignAndEncrypt. With an opcua account that holds a client certificate and
+#   key, the module opens a secure channel to the server's most secure
+#   endpoint it supports, creates and activates a session as an X.509 user
+#   (user_cert / user_key), a UserName user (password encrypted for the server)
+#   or Anonymous (only where offered), reads the same Server object attributes
+#   as the None channel read, and closes. Read only: no browse, no process
+#   values, no writes, no method calls. Many servers first reject an unknown
+#   client certificate: add it to the server's trusted list, then scan again.
+# ===============================================================================
+
+UA_SEC = OrderedDict([
+    ("Aes256_Sha256_RsaPss", {"enc": "oaep-sha256", "sign": "pss-sha256", "h": "sha256", "sig_key": 32, "enc_key": 32}),
+    ("Basic256Sha256", {"enc": "oaep-sha1", "sign": "pkcs1-sha256", "h": "sha256", "sig_key": 32, "enc_key": 32}),
+    ("Aes128_Sha256_RsaOaep", {"enc": "oaep-sha1", "sign": "pkcs1-sha256", "h": "sha256", "sig_key": 32, "enc_key": 16}),
+    ("Basic256", {"enc": "oaep-sha1", "sign": "pkcs1-sha1", "h": "sha1", "sig_key": 24, "enc_key": 32}),
+    ("Basic128Rsa15", {"enc": "pkcs1", "sign": "pkcs1-sha1", "h": "sha1", "sig_key": 16, "enc_key": 16}),
+])
+UA_SIGN_URI = {"pss-sha256": "http://opcfoundation.org/UA/security/rsa-pss-sha2-256", "pkcs1-sha256": "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
+               "pkcs1-sha1": "http://www.w3.org/2000/09/xmldsig#rsa-sha1"}
+UA_ENC_URI = {"oaep-sha256": "http://opcfoundation.org/UA/security/rsa-oaep-sha2-256", "oaep-sha1": "http://www.w3.org/2001/04/xmlenc#rsa-oaep",
+              "pkcs1": "http://www.w3.org/2001/04/xmlenc#rsa-1_5"}
+UA_STATUS = {0x80130000: "BadSecurityChecksFailed", 0x801A0000: "BadCertificateUntrusted", 0x80170000: "BadCertificateUriInvalid",
+             0x80550000: "BadSecurityPolicyRejected", 0x80210000: "BadIdentityTokenRejected", 0x801F0000: "BadUserAccessDenied",
+             0x80200000: "BadIdentityTokenInvalid", 0x80180000: "BadCertificateUseNotAllowed", 0x80140000: "BadCertificateTimeInvalid",
+             0x80160000: "BadCertificateHostNameInvalid", 0x801B0000: "BadCertificateRevocationUnknown", 0x80120000: "BadCertificateInvalid",
+             0x80560000: "BadSecurityModeRejected", 0x80240000: "BadApplicationSignatureInvalid", 0x80220000: "BadNonceInvalid"}
+
+
+def _rsa_bytes(key):
+    return (key["n"].bit_length() + 7) // 8
+
+
+def rsa_oaep_decrypt(key, ct, hash_name="sha1"):
+    k = _rsa_bytes(key)
+    em = pow(int.from_bytes(ct, "big"), key["d"], key["n"]).to_bytes(k, "big")
+    hl = hashlib.new(hash_name).digest_size
+    ms, mdb = em[1:1 + hl], em[1 + hl:]
+    seed = bytes(a ^ b for a, b in zip(ms, _mgf1(mdb, hl, hash_name)))
+    db = bytes(a ^ b for a, b in zip(mdb, _mgf1(seed, k - hl - 1, hash_name)))
+    if em[0] != 0 or db[:hl] != hashlib.new(hash_name, b"").digest():
+        raise ValueError("RSA-OAEP decryption failed")
+    i = db.index(b"\x01", hl)
+    return db[i + 1:]
+
+
+def rsa_pkcs1v15_encrypt(n, e, msg):
+    k = (n.bit_length() + 7) // 8
+    ps = bytes(b % 255 + 1 for b in os.urandom(k - len(msg) - 3))
+    return pow(int.from_bytes(b"\x00\x02" + ps + b"\x00" + msg, "big"), e, n).to_bytes(k, "big")
+
+
+def rsa_pkcs1v15_decrypt(key, ct):
+    k = _rsa_bytes(key)
+    em = pow(int.from_bytes(ct, "big"), key["d"], key["n"]).to_bytes(k, "big")
+    if em[:2] != b"\x00\x02":
+        raise ValueError("RSA PKCS#1 v1.5 decryption failed")
+    return em[em.index(b"\x00", 2) + 1:]
+
+
+def rsa_pss_sign(key, msg, hash_name="sha256"):
+    n = key["n"]
+    mod_bits = n.bit_length()
+    em_len = (mod_bits - 1 + 7) // 8
+    mh = hashlib.new(hash_name, msg).digest()
+    hl = len(mh)
+    salt = os.urandom(hl)
+    h = hashlib.new(hash_name, b"\x00" * 8 + mh + salt).digest()
+    db = b"\x00" * (em_len - hl - hl - 2) + b"\x01" + salt
+    mdb = bytearray(a ^ b for a, b in zip(db, _mgf1(h, em_len - hl - 1, hash_name)))
+    mdb[0] &= 0xFF >> (8 * em_len - (mod_bits - 1))
+    em = bytes(mdb) + h + b"\xbc"
+    return pow(int.from_bytes(em, "big"), key["d"], n).to_bytes(_rsa_bytes(key), "big")
+
+
+def rsa_pss_verify(n, e, sig, msg, hash_name="sha256"):
+    mod_bits = n.bit_length()
+    em_len = (mod_bits - 1 + 7) // 8
+    em = pow(int.from_bytes(sig, "big"), e, n).to_bytes((n.bit_length() + 7) // 8, "big")[-em_len:]
+    mh = hashlib.new(hash_name, msg).digest()
+    hl = len(mh)
+    if em[-1:] != b"\xbc":
+        return False
+    mdb, h = em[:em_len - hl - 1], em[em_len - hl - 1:-1]
+    db = bytearray(a ^ b for a, b in zip(mdb, _mgf1(h, em_len - hl - 1, hash_name)))
+    db[0] &= 0xFF >> (8 * em_len - (mod_bits - 1))
+    i = bytes(db).find(b"\x01")
+    if i < 0 or any(db[:i]):
+        return False
+    salt = bytes(db[i + 1:])
+    return hmac.compare_digest(hashlib.new(hash_name, b"\x00" * 8 + mh + salt).digest(), h)
+
+
+def _ua_asym_sign(alg, key, data):
+    if alg == "pss-sha256":
+        return rsa_pss_sign(key, data, "sha256")
+    return rsa_sign_pkcs1(key, data, "sha256" if alg == "pkcs1-sha256" else "sha1")
+
+
+def _ua_asym_verify(alg, n, e, sig, data):
+    if alg == "pss-sha256":
+        return rsa_pss_verify(n, e, sig, data, "sha256")
+    return rsa_verify_pkcs1(n, e, sig, data, "sha256" if alg == "pkcs1-sha256" else "sha1")
+
+
+def _ua_asym_encrypt(alg, n, e, data):
+    if alg == "pkcs1":
+        return rsa_pkcs1v15_encrypt(n, e, data)
+    return rsa_oaep_encrypt(n, e, data, "sha256" if alg == "oaep-sha256" else "sha1")
+
+
+def _ua_asym_decrypt(alg, key, data):
+    if alg == "pkcs1":
+        return rsa_pkcs1v15_decrypt(key, data)
+    return rsa_oaep_decrypt(key, data, "sha256" if alg == "oaep-sha256" else "sha1")
+
+
+def _ua_plain_block(alg, kbytes):
+    return kbytes - {"oaep-sha256": 66, "oaep-sha1": 42, "pkcs1": 11}[alg]
+
+
+def ua_p_hash(h, secret, seed, n):
+    out, a = b"", seed
+    while len(out) < n:
+        a = hmac.new(secret, a, h).digest()
+        out += hmac.new(secret, a + seed, h).digest()
+    return out[:n]
+
+
+def _pem_der(pem, label="CERTIFICATE"):
+    blk = next((b for b in _pem_blocks(pem or "") if b[0] == label), None)
+    return base64.b64decode(re.sub(r"\s+", "", blk[2])) if blk else b""
+
+
+def cert_san_uri(der):
+    """The first URI in a certificate's subjectAltName (the OPC UA application URI), or ''."""
+    i = der.find(bytes.fromhex("0603551d11"))
+    if i < 0:
+        return ""
+    m = re.search(rb"\x86([\x01-\x7f])", der[i:i + 600])
+    if not m:
+        return ""
+    s = i + m.start() + 2
+    return safe_decode(der[s:s + m.group(1)[0]])
+
+
+def cert_signed_by(cert_der, ca_der):
+    """True when the certificate's signature verifies with the CA certificate's RSA key (issuer check for OPC UA certificates)."""
+    try:
+        _t, p, _e = _der_tlv(cert_der, 0)
+        _t, tp, te = _der_tlv(cert_der, p)
+        tbs = cert_der[p:te]
+        _t, ap, ae = _der_tlv(cert_der, te)
+        _t, op, oe = _der_tlv(cert_der, ap)
+        oid = cert_der[op:oe].hex()
+        _t, sp, se = _der_tlv(cert_der, ae)
+        sig = cert_der[sp + 1:se]
+        key = der_rsa_public_key(ca_der)
+        if not key:
+            return False
+        h = {"2a864886f70d01010b": "sha256", "2a864886f70d01010c": "sha384", "2a864886f70d01010d": "sha512", "2a864886f70d010105": "sha1"}.get(oid)
+        if h:
+            return rsa_verify_pkcs1(key[0], key[1], sig, tbs, h)
+        if oid == "2a864886f70d01010a":
+            return rsa_pss_verify(key[0], key[1], sig, tbs, "sha256")
+    except Exception:
+        return False
+    return False
+
+
+class UAError(Exception):
+    pass
+
+
+class UASecureChannel:
+    """One OPC UA secure channel over an open _Session (Hello already acknowledged)."""
+
+    def __init__(self, sess, policy, mode, ckey, ccert_der, scert_der):
+        self.sess, self.policy, self.mode = sess, policy, mode
+        self.p = UA_SEC[policy]
+        self.ckey, self.ccert, self.scert = ckey, ccert_der, scert_der
+        self.spub = der_rsa_public_key(scert_der)
+        if not self.spub:
+            raise UAError("the server certificate has no RSA key")
+        self.seq, self.req = 0, 0
+        self.chan, self.token = 0, 0
+        self.server_sig_ok = None
+
+    def _next(self):
+        self.seq += 1
+        self.req += 1
+        return struct.pack("<II", self.seq, self.req)
+
+    def open(self, lifetime=600000):
+        self.cnonce = os.urandom(16 if self.policy == "Basic128Rsa15" else 32)
+        body = (_ua_nodeid(446) + _ua_req_header(1) + struct.pack("<III", 0, 0, self.mode) + _ua_str(self.cnonce) + struct.pack("<I", lifetime))
+        sechdr = _ua_str(UA_POLICY + self.policy) + _ua_str(self.ccert) + _ua_str(hashlib.sha1(self.scert).digest())
+        data = self._next() + body
+        skb, ckb = (self.spub[0].bit_length() + 7) // 8, _rsa_bytes(self.ckey)
+        pb = _ua_plain_block(self.p["enc"], skb)
+        extra = 2 if skb > 256 else 1
+        rem = (len(data) + ckb + extra) % pb
+        rem = (pb - rem) % pb
+        pad = bytes([rem % 256]) * (rem + 1) + (bytes([rem >> 8]) if skb > 256 else b"")
+        plain_len = len(data) + len(pad) + ckb
+        size = 12 + len(sechdr) + plain_len // pb * skb
+        hdr = b"OPNF" + struct.pack("<II", size, 0)
+        sig = _ua_asym_sign(self.p["sign"], self.ckey, hdr + sechdr + data + pad)
+        plain = data + pad + sig
+        enc = b"".join(_ua_asym_encrypt(self.p["enc"], self.spub[0], self.spub[1], plain[i:i + pb]) for i in range(0, len(plain), pb))
+        self.sess.send(hdr + sechdr + enc)
+        typ, body = self._recv()
+        if typ != "OPN":
+            raise UAError(body if isinstance(body, str) else "no OpenSecureChannel response")
+        r = _UaReader(body)
+        r.nodeid()
+        st = r.response_header()
+        if st:
+            raise UAError(f"OpenSecureChannel refused: 0x{st:08X} {UA_STATUS.get(st, '')}")
+        r.u32()
+        self.chan, self.token = r.u32(), r.u32()
+        r.take(8)
+        r.u32()
+        snonce = r.bstr() or b""
+        h, sk, ek = self.p["h"], self.p["sig_key"], self.p["enc_key"]
+        ck = ua_p_hash(h, snonce, self.cnonce, sk + ek + 16)
+        sv = ua_p_hash(h, self.cnonce, snonce, sk + ek + 16)
+        self.c_sig, self.c_enc, self.c_iv = ck[:sk], ck[sk:sk + ek], ck[sk + ek:]
+        self.s_sig, self.s_enc, self.s_iv = sv[:sk], sv[sk:sk + ek], sv[sk + ek:]
+        self.hlen = hashlib.new(h).digest_size
+        return self
+
+    def _recv(self):
+        body_all, typ = b"", None
+        for _ in range(256):
+            hdr = self.sess.recv_exact(8)
+            if len(hdr) < 8:
+                return None, "connection closed"
+            typ, chunk, size = hdr[:3].decode("latin-1"), chr(hdr[3]), struct.unpack("<I", hdr[4:8])[0]
+            rest = self.sess.recv_exact(size - 8)
+            if typ == "ERR":
+                code = struct.unpack("<I", rest[:4])[0] if len(rest) >= 4 else 0
+                return "ERR", f"server error 0x{code:08X} {UA_STATUS.get(code, '')} {_UaReader(rest, 4).string() if len(rest) > 8 else ''}".strip()
+            if typ == "OPN":
+                r = _UaReader(rest, 4)
+                r.string()
+                scert = r.bstr() or b""
+                r.bstr()
+                head = hdr + rest[:r.p]
+                enc = rest[r.p:]
+                ckb = _rsa_bytes(self.ckey)
+                plain = b"".join(_ua_asym_decrypt(self.p["enc"], self.ckey, enc[i:i + ckb]) for i in range(0, len(enc), ckb))
+                spub = der_rsa_public_key(scert) or self.spub
+                skb = (spub[0].bit_length() + 7) // 8
+                self.server_sig_ok = _ua_asym_verify(self.p["sign"], spub[0], spub[1], plain[-skb:], head + plain[:-skb])
+                if not self.server_sig_ok:
+                    raise UAError("the server's OpenSecureChannel signature does not verify against its certificate")
+                plain = plain[:-skb]
+                if ckb > 256:
+                    pad = plain[-2] | (plain[-1] << 8)
+                    plain = plain[:-(pad + 2)]
+                else:
+                    plain = plain[:-(plain[-1] + 1)]
+                body_all += plain[8:]
+            else:
+                head, payload = hdr + rest[:8], rest[8:]
+                if self.mode == 3:
+                    payload = AESCBC(self.s_enc, self.s_iv, True).process(payload)
+                sig, payload = payload[-self.hlen:], payload[:-self.hlen]
+                if not hmac.compare_digest(sig, hmac.new(self.s_sig, head + payload, self.p["h"]).digest()):
+                    raise UAError("message signature from the server does not verify")
+                if self.mode == 3:
+                    payload = payload[:-(payload[-1] + 1)]
+                body_all += payload[8:]
+            if chunk == "F":
+                return typ, body_all
+            if chunk == "A":
+                return "ABORT", "the server aborted the message"
+        return typ, body_all
+
+    def _send_sym(self, mtype, body):
+        sechdr = struct.pack("<I", self.token)
+        data = self._next() + body
+        if self.mode == 3:
+            rem = (len(data) + self.hlen + 1) % 16
+            rem = (16 - rem) % 16
+            pad = bytes([rem]) * (rem + 1)
+            size = 12 + 4 + len(data) + len(pad) + self.hlen
+        else:
+            pad = b""
+            size = 12 + 4 + len(data) + self.hlen
+        hdr = mtype + b"F" + struct.pack("<II", size, self.chan)
+        sig = hmac.new(self.c_sig, hdr + sechdr + data + pad, self.p["h"]).digest()
+        payload = data + pad + sig
+        if self.mode == 3:
+            payload = AESCBC(self.c_enc, self.c_iv, False).process(payload)
+        self.sess.send(hdr + sechdr + payload)
+
+    def call(self, body):
+        self._send_sym(b"MSG", body)
+        typ, resp = self._recv()
+        if typ != "MSG":
+            raise UAError(resp if isinstance(resp, str) else "no response")
+        r = _UaReader(resp)
+        r.nodeid()
+        return r, r.response_header()
+
+    def close(self):
+        try:
+            self._send_sym(b"CLO", _ua_nodeid(452) + _ua_req_header(99))
+        except Exception:
+            pass
+
+
+def _ua_parse_endpoint(r):
+    e = {"url": r.string()}
+    r.string()
+    r.string()
+    r.ltext()
+    r.u32()
+    r.string()
+    r.string()
+    r.str_array()
+    e["cert"] = r.bstr() or b""
+    e["mode"] = r.u32()
+    e["policy"] = (r.string() or "").replace(UA_POLICY, "")
+    toks = []
+    for _t in range(max(0, r.i32())):
+        pid, tt = r.string(), r.u32()
+        r.string()
+        r.string()
+        toks.append((pid, tt, (r.string() or "").replace(UA_POLICY, "")))
+    e["tokens"] = toks
+    r.string()
+    e["level"] = r.u8()
+    return e
+
+
+def ua_get_endpoints(host, port, timeout):
+    """Endpoints over a SecurityPolicy None channel (discovery): list of dicts, or raises UAError."""
+    sess = _Session(host, port, timeout)
+    if not sess.ok:
+        raise UAError("port closed")
+    url = f"opc.tcp://{host}:{port}"
+    try:
+        hel = struct.pack("<IIIII", 0, 65536, 65536, 0, 0) + _ua_str(url)
+        sess.send(b"HELF" + struct.pack("<I", 8 + len(hel)) + hel)
+        typ, _b = _ua_read_message(sess)
+        if typ != "ACK":
+            raise UAError("no Acknowledge to Hello")
+        req = _ua_nodeid(446) + _ua_req_header(1) + struct.pack("<III", 0, 0, 1) + _ua_str(b"") + struct.pack("<I", 600000)
+        opn = struct.pack("<I", 0) + _ua_str(UA_POLICY + "None") + _ua_str(None) + _ua_str(None) + struct.pack("<II", 1, 1) + req
+        sess.send(b"OPNF" + struct.pack("<I", 8 + len(opn)) + opn)
+        typ, body = _ua_read_message(sess)
+        if typ != "OPN":
+            raise UAError("the server refused a None channel for discovery")
+        r = _UaReader(body)
+        r.nodeid()
+        r.response_header()
+        r.u32()
+        ch, tk = r.u32(), r.u32()
+        gep = _ua_nodeid(428) + _ua_req_header(2) + _ua_str(url) + struct.pack("<ii", -1, -1)
+        msg = struct.pack("<IIII", ch, tk, 2, 2) + gep
+        sess.send(b"MSGF" + struct.pack("<I", 8 + len(msg)) + msg)
+        typ, body = _ua_read_message(sess)
+        r = _UaReader(body)
+        r.nodeid()
+        if r.response_header():
+            raise UAError("GetEndpoints failed")
+        eps = [_ua_parse_endpoint(r) for _i in range(max(0, r.i32()))]
+        clo = struct.pack("<IIII", ch, tk, 3, 3) + _ua_nodeid(452) + _ua_req_header(3)
+        sess.send(b"CLOF" + struct.pack("<I", 8 + len(clo)) + clo)
+        return eps
+    finally:
+        sess.close()
+
+
+CRED_KINDS["opcua"]["fields"] += ["client_cert", "client_key", "key_passphrase", "ca_cert", "user_cert", "user_key", "user_key_passphrase"]
+CRED_KINDS["opcua"]["secret"] += ["client_key", "key_passphrase", "user_key", "user_key_passphrase"]
+CRED_KINDS["opcua"]["pem"] = [f for f in CRED_KINDS["opcua"]["fields"] if f in ("client_cert", "client_key", "ca_cert", "user_cert", "user_key")]
+CRED_KINDS["opcua"]["used_by"] += ("; with client_cert and client_key (the application instance certificate, RSA): a Sign or SignAndEncrypt secure channel "
+                                   "(Basic256Sha256, Aes128_Sha256_RsaOaep, Aes256_Sha256_RsaPss, Basic256, Basic128Rsa15) and a session as an X.509 user "
+                                   "(user_cert / user_key), your UserName user, or Anonymous where offered")
+PEM_FIELDS |= {"user_cert", "user_key"}
+OPCUAModule.options["security_policy"] = {"type": "choice", "default": "auto", "choices": ["auto"] + list(UA_SEC),
+                                          "help": "Secure channel policy with your client certificate (auto: the most secure one the server offers)"}
+OPCUAModule.options["security_mode"] = {"type": "choice", "default": "auto", "choices": ["auto", "SignAndEncrypt", "Sign"],
+                                        "help": "Message security mode with your client certificate (auto: SignAndEncrypt when offered)"}
+OPCUAModule.read_only_note += (" With an OPC UA account that holds a client certificate and key: OpenSecureChannel with that certificate (Sign or SignAndEncrypt), "
+                               "CreateSession, ActivateSession (X.509 user, your UserName user or Anonymous), the same Read, CloseSession, CloseSecureChannel.")
+_orig_opcua_run = OPCUAModule.run
+
+
+def _opcua_run_secure(self, host, ports=None):
+    _orig_opcua_run(self, host, ports)
+    cred = CREDS.find("opcua", host)
+    if not cred or not (cred.get("client_cert") and cred.get("client_key")) or self.level() == "identify":
+        return
+    for port in ports or self.default_ports:
+        try:
+            self._ua_secure_session(host, port, cred)
+        except (UAError, ValueError, OSError, KeyError_) as e:
+            msg = f"Not completed: {e}"
+            if "Untrusted" in str(e) or "SecurityChecksFailed" in str(e):
+                msg += ("\nThe server does not trust your client certificate yet. Ask the server owner to move it from the server's rejected "
+                        "certificates to its trusted list, then scan again.")
+            self._record(f"OPC UA secure session with your certificate (port {port})", host, msg, "info", port=port, protocol=self.protocol_label)
+
+
+def _ua_secure_session(self, host, port, cred):
+    try:
+        eps = ua_get_endpoints(host, port, self.config.timeout)
+    except UAError as e:
+        if "port closed" in str(e):
+            return
+        raise
+    want_pol, want_mode = self.opt("security_policy"), self.opt("security_mode")
+    cands = [e for e in eps if e["policy"] in UA_SEC and e["mode"] in (2, 3) and e["url"]]
+    if want_pol != "auto":
+        cands = [e for e in cands if e["policy"] == want_pol]
+    if want_mode != "auto":
+        cands = [e for e in cands if e["mode"] == (3 if want_mode == "SignAndEncrypt" else 2)]
+    if not cands:
+        self._record(f"OPC UA secure session with your certificate (port {port})", host,
+                     "The server offers no Sign or SignAndEncrypt endpoint with a supported RSA policy" + (f" matching {want_pol} / {want_mode}" if want_pol != "auto" or want_mode != "auto" else "") +
+                     " (ECC policies are not supported).", "info", port=port, protocol=self.protocol_label)
+        return
+    order = list(UA_SEC)
+    ep = sorted(cands, key=lambda e: (-(e["mode"] == 3), order.index(e["policy"]), -e["level"]))[0]
+    ckey = load_private_key(cred["client_key"], cred.get("key_passphrase", ""))
+    if ckey["type"] != "rsa":
+        raise UAError("OPC UA RSA security policies need an RSA client key")
+    ccert = _pem_der(cred["client_cert"])
+    app_uri = cert_san_uri(ccert) or "urn:readonlyenum:client"
+    lines = [f"Endpoint: {ep['url']} | Policy: {ep['policy']} | Mode: {UA_MODES.get(ep['mode'])}",
+             f"Client certificate: {cert_text_summary(cred['client_cert'])} | Application URI: {app_uri}"]
+    if cred.get("ca_cert"):
+        ok = cert_signed_by(ep["cert"], _pem_der(cred["ca_cert"]))
+        lines.append("Server application certificate " + ("verified against your CA" if ok else "NOT signed by your CA"))
+    sess = _Session(host, port, self.config.timeout)
+    url = f"opc.tcp://{host}:{port}"
+    try:
+        hel = struct.pack("<IIIII", 0, 65536, 65536, 0, 0) + _ua_str(url)
+        sess.send(b"HELF" + struct.pack("<I", 8 + len(hel)) + hel)
+        if _ua_read_message(sess)[0] != "ACK":
+            raise UAError("no Acknowledge to Hello")
+        self._pace()
+        ch = UASecureChannel(sess, ep["policy"], ep["mode"], ckey, ccert, ep["cert"])
+        try:
+            ch.open()
+        except UAError as e:
+            msg = f"Secure channel refused: {e}"
+            if "Untrusted" in str(e) or "SecurityChecksFailed" in str(e):
+                msg += ("\nThe server does not trust your client certificate yet. Ask the server owner to move it from the server's rejected "
+                        "certificates to its trusted list, then scan again.")
+            self._record(f"OPC UA secure session with your certificate (port {port})", host, "\n".join(lines + [msg]), "info",
+                         port=port, protocol=self.protocol_label)
+            return
+        lines.append(f"Secure channel opened (channel {ch.chan}); server signature verified")
+        try:
+            values, who = self._ua_secure_read(ch, ep, cred, url, ccert, app_uri, ckey)
+        finally:
+            ch.close()
+    finally:
+        sess.close()
+    lines.append(f"Session as {who}")
+    status = "success" if values else "info"
+    rec = self._record(f"OPC UA secure session with your certificate (port {port})", host, "\n".join(lines + [f"{k}: {v}" for k, v in values.items()]), status,
+                       port=port, protocol=self.protocol_label)
+    if cred.get("ca_cert") and any("NOT signed by your CA" in x for x in lines):
+        self._finding("tls_cert_untrusted", host, "The OPC UA server's application certificate is not signed by the CA in your account.", rec.check, port, rec)
+    if values:
+        self._identity(host, "OPC UA Read (secure session)", product=values.get("Product name"), vendor=values.get("Manufacturer"),
+                       version=values.get("Software version"), opcua_server_state=values.get("Server state"), opcua_auditing=values.get("Auditing"))
+        if values.get("Auditing") is False:
+            self._finding("cfg_no_logging", host, "OPC UA Server.Auditing is false: the server does not generate audit events.", rec.check, port, rec)
+
+
+def _ua_secure_read(self, ch, ep, cred, url, ccert, app_uri, ckey):
+    client = (_ua_str(app_uri) + _ua_str("urn:readonlyenum") + b"\x02" + _ua_str("ReadOnlyEnum") + struct.pack("<I", 1) + _ua_str(None) + _ua_str(None) +
+              struct.pack("<i", -1))
+    cnonce = os.urandom(16 if ch.policy == "Basic128Rsa15" else 32)
+    cs = (_ua_nodeid(461) + _ua_req_header(4) + client + _ua_str(None) + _ua_str(ep["url"] or url) + _ua_str("ReadOnlyEnum audit (read only)") +
+          _ua_str(cnonce) + _ua_str(ccert) + struct.pack("<dI", 60000.0, 4 * 1024 * 1024))
+    self._pace()
+    r, st = ch.call(cs)
+    if st:
+        raise UAError(f"CreateSession refused: 0x{st:08X} {UA_STATUS.get(st, '')}")
+    r.nodeid()
+    a0 = r.p
+    r.nodeid()
+    auth = r.d[a0:r.p]
+    r.take(8)
+    snonce, scert = r.bstr() or b"", r.bstr() or ep["cert"]
+    psign = ch.p["sign"]
+    server_sig = None
+    try:
+        for _i in range(max(0, r.i32())):
+            _ua_parse_endpoint(r)
+        for _i in range(max(0, r.i32())):
+            r.bstr()
+            r.bstr()
+        r.string()
+        sig = r.bstr() or b""
+        spub = der_rsa_public_key(scert)
+        server_sig = bool(sig and spub and _ua_asym_verify(psign, spub[0], spub[1], sig, ccert + cnonce))
+    except (ValueError, IndexError, struct.error):
+        server_sig = None
+    if server_sig is False:
+        raise UAError("the server's CreateSession signature does not verify against its certificate")
+    csig = _ua_str(UA_SIGN_URI[psign]) + _ua_str(_ua_asym_sign(psign, ckey, scert + snonce))
+    toks = ep["tokens"]
+    tok = None
+    if cred.get("user_cert") and cred.get("user_key"):
+        t = next((t for t in toks if t[1] == 2), None)
+        if t:
+            ukey = load_private_key(cred["user_key"], cred.get("user_key_passphrase", ""))
+            upol = UA_SEC.get(t[2] or ep["policy"], ch.p)
+            body = _ua_str(t[0]) + _ua_str(_pem_der(cred["user_cert"]))
+            tok = (_ua_nodeid(327) + b"\x01" + struct.pack("<i", len(body)) + body,
+                   _ua_str(UA_SIGN_URI[upol["sign"]]) + _ua_str(_ua_asym_sign(upol["sign"], ukey, scert + snonce)), f"X.509 user {cert_text_summary(cred['user_cert'])}")
+    if tok is None and cred.get("username") and cred.get("password"):
+        t = next((t for t in toks if t[1] == 1), None)
+        if t:
+            pwb = cred["password"].encode()
+            if t[2] == "None":
+                if ep["mode"] == 3 or self.opt("allow_cleartext_password"):
+                    body = _ua_str(t[0]) + _ua_str(cred["username"]) + _ua_str(pwb) + _ua_str(None)
+                    tok = (_ua_nodeid(324) + b"\x01" + struct.pack("<i", len(body)) + body, _ua_str(None) + _ua_str(None),
+                           f"user {cred['username']} (token policy None" + (", inside the encrypted channel)" if ep["mode"] == 3 else ", Sign mode: password readable on the wire)"))
+            else:
+                pol = t[2] or ep["policy"]
+                enc = UA_SEC[pol]["enc"] if pol in UA_SEC else ch.p["enc"]
+                spub = der_rsa_public_key(scert)
+                blob = _ua_asym_encrypt(enc, spub[0], spub[1], struct.pack("<I", len(pwb) + len(snonce)) + pwb + snonce)
+                body = _ua_str(t[0]) + _ua_str(cred["username"]) + _ua_str(blob) + _ua_str(UA_ENC_URI[enc])
+                tok = (_ua_nodeid(324) + b"\x01" + struct.pack("<i", len(body)) + body, _ua_str(None) + _ua_str(None), f"user {cred['username']}")
+    if tok is None:
+        t = next((t for t in toks if t[1] == 0), None)
+        if not t:
+            raise UAError("no user token this account can use (offered: " + ", ".join(UA_TOKENS.get(x[1], str(x[1])) for x in toks) + ")")
+        body = _ua_str(t[0])
+        tok = (_ua_nodeid(321) + b"\x01" + struct.pack("<i", len(body)) + body, _ua_str(None) + _ua_str(None), "Anonymous")
+    act = _ua_nodeid(467) + self._ua_hdr(auth, 5) + csig + struct.pack("<ii", -1, -1) + tok[0] + tok[1]
+    self._pace()
+    r, st = ch.call(act)
+    if st:
+        raise UAError(f"ActivateSession as {tok[2]} refused: 0x{st:08X} {UA_STATUS.get(st, '')}")
+    if server_sig:
+        tok = tok[:2] + (tok[2] + "; server session signature verified",)
+    nodes = b"".join(_ua_nodeid(n) + struct.pack("<I", 13) + _ua_str(None) + struct.pack("<H", 0) + _ua_str(None) for n, _l in self.UA_SERVER_NODES)
+    rd = _ua_nodeid(631) + self._ua_hdr(auth, 6) + struct.pack("<dI", 0.0, 3) + struct.pack("<i", len(self.UA_SERVER_NODES)) + nodes
+    self._pace()
+    r, st = ch.call(rd)
+    values = OrderedDict()
+    if st == 0:
+        try:
+            for (_nid, label), _i in zip(self.UA_SERVER_NODES, range(max(0, r.i32()))):
+                values[label] = _ua_datavalue(r)
+        except ValueError as e:
+            values["(decoding stopped)"] = str(e)
+    if isinstance(values.get("Server state"), int):
+        values["Server state"] = self.UA_STATES.get(values["Server state"], values["Server state"])
+    if isinstance(values.get("Redundancy support"), int):
+        values["Redundancy support"] = self.UA_REDUNDANCY.get(values["Redundancy support"], values["Redundancy support"])
+    try:
+        ch.call(_ua_nodeid(473) + self._ua_hdr(auth, 7) + b"\x01")
+    except (UAError, ValueError):
+        pass
+    return values, tok[2]
+
+
+OPCUAModule.run = _opcua_run_secure
+OPCUAModule._ua_secure_session = _ua_secure_session
+OPCUAModule._ua_secure_read = _ua_secure_read
+
+
+_creds_add_before_opcua = CredentialStore.add
+
+
+def _creds_add_opcua(self, kind, scope="*", **fields):
+    if kind == "opcua":
+        for k in ("user_cert", "user_key"):
+            if fields.get(k):
+                try:
+                    fields[k] = _read_pem_value(fields[k])
+                except OSError as e:
+                    raise ValueError(f"{k}: could not read {fields[k]}: {e}")
+        if fields.get("user_key"):
+            if not fields.get("user_cert"):
+                raise ValueError("user_key needs its user_cert")
+            try:
+                if load_private_key(fields["user_key"], fields.get("user_key_passphrase", ""))["type"] != "rsa":
+                    raise ValueError("user_key: OPC UA X.509 user tokens here need an RSA key")
+            except KeyError_ as e:
+                raise ValueError(f"user_key: {e}")
+            body = re.sub(r"-----[^-]+-----|\s", "", fields["user_key"])
+            for i in range(0, len(body), 64):
+                if len(body[i:i + 64]) >= 16:
+                    SESSION_SECRETS.add(body[i:i + 64])
+        if fields.get("client_cert") and not fields.get("username"):
+            fields["username"] = "(certificate)"
+    return _creds_add_before_opcua(self, kind, scope, **fields)
+
+
+CredentialStore.add = _creds_add_opcua
+
+
+# ===============================================================================
+# SECTION 15d-5: ACCOUNTS AND CERTIFICATES FOR ANY PROTOCOL OR DEVICE
+#   - Every account type gains two optional fields: ports (e.g. 2221, 4840,
+#     8000-8100) and modules (module names, e.g. opc_ua, cip_security). With
+#     them an account applies only to those ports or modules on the hosts in
+#     its scope; without them it applies as before.
+#   - A generic account type 'any' carries whatever a device needs: user name,
+#     password, token, PIN, TLS pre-shared key (identity and key), client
+#     certificate and key, CA certificate. It must be bound to modules or ports,
+#     so a password is never offered to every protocol on a host. A module that
+#     finds no account of its own type uses a bound 'any' account.
+#   - TLS everywhere: when a 'tls' or bound 'any' account matches the host and
+#     port, every TLS connection any module opens to it presents the client
+#     certificate (or the pre-shared key), including HTTPS reads (Docker,
+#     Kubernetes, kubelet, etcd, Redfish, Niagara, web APIs), MQTT, AMQP, Fox,
+#     LDAPS and the industrial TLS ports. Checks that test whether a service
+#     accepts connections WITHOUT a client certificate keep using none.
+#   - TLS-PSK needs Python 3.13 or later (ssl pre-shared key callbacks).
+# ===============================================================================
+
+_CRED_CTX = threading.local()
+_BIND_HELP = "ports: comma list or ranges (e.g. 2221, 4840, 8000-8100); modules: module names (e.g. opc_ua, cip_security). Empty: every port and module"
+for _k, _sp in CRED_KINDS.items():
+    for _f in ("ports", "modules"):
+        if _f not in _sp["fields"]:
+            _sp["fields"].append(_f)
+CRED_KINDS["tls"]["fields"][CRED_KINDS["tls"]["fields"].index("ports"):CRED_KINDS["tls"]["fields"].index("ports")] = ["psk_identity", "psk"]
+CRED_KINDS["tls"]["secret"] += ["psk"]
+CRED_KINDS["tls"]["used_by"] += ("; also presented on every other TLS connection to the host (HTTPS APIs, MQTT, AMQP, Fox, LDAPS ...). "
+                                 "psk_identity / psk (hex): TLS pre-shared key instead of a certificate (Python 3.13+)")
+CRED_KINDS["any"] = {"label": "Any protocol or device (generic account, bound to modules or ports)",
+                     "fields": ["username", "password", "token", "pin", "psk_identity", "psk", "client_cert", "client_key", "key_passphrase", "ca_cert",
+                                "check_name", "ports", "modules"],
+                     "secret": ["password", "token", "pin", "psk", "client_key", "key_passphrase"], "choices": {"check_name": ["no", "yes"]},
+                     "pem": ["client_cert", "client_key", "ca_cert"],
+                     "used_by": "the modules or ports you bind it to (required): it stands in for that module's own account type (user name / password, "
+                                "token, client certificate and key, CA, TLS pre-shared key) and its certificate or PSK is presented on TLS connections "
+                                "to those ports. " + _BIND_HELP}
+CRED_KINDS["tls"]["used_by"] += ". " + _BIND_HELP
+_NO_ANY_FALLBACK = {"snmpv3"}                         # needs its own protocol fields
+
+
+def _port_set(spec):
+    out = set()
+    for part in re.split(r"[,\s]+", str(spec or "").strip()):
+        if not part:
+            continue
+        m = re.fullmatch(r"(\d+)(?:-(\d+))?", part)
+        if not m:
+            raise ValueError(f"ports: '{part}' is not a port or range")
+        a, b = int(m.group(1)), int(m.group(2) or m.group(1))
+        if not (0 < a <= b <= 65535):
+            raise ValueError(f"ports: '{part}' is out of range")
+        out.update(range(a, b + 1))
+    return out
+
+
+def _bind_ok(fields, port, module):
+    ports, mods = str(fields.get("ports") or "").strip(), str(fields.get("modules") or "").strip()
+    if ports and port is not None and int(port) not in _port_set(ports):
+        return False
+    if mods and module and module not in {m.strip() for m in re.split(r"[,\s]+", mods) if m.strip()}:
+        return False
+    return True
+
+
+def cred_context(module=None, port=None, host=None):
+    if module is not None:
+        _CRED_CTX.module = module
+    if port is not None:
+        _CRED_CTX.port = port
+    if host is not None:
+        _CRED_CTX.host = host
+
+
+_orig_creds_add_any = CredentialStore.add
+
+
+def _creds_add_any(self, kind, scope="*", **fields):
+    if fields.get("ports"):
+        _port_set(fields["ports"])
+    if fields.get("modules"):
+        names = {c.name for c in all_module_classes()} if "all_module_classes" in globals() else set()
+        bad = [m for m in re.split(r"[,\s]+", fields["modules"]) if m and names and m not in names]
+        if bad:
+            raise ValueError(f"modules: unknown module name(s): {', '.join(bad)}")
+    if fields.get("psk"):
+        try:
+            bytes.fromhex(re.sub(r"[\s:]", "", fields["psk"]))
+        except ValueError:
+            raise ValueError("psk: give the pre-shared key as hexadecimal")
+        if not fields.get("psk_identity"):
+            raise ValueError("psk needs its psk_identity")
+    if kind == "any":
+        if not (str(fields.get("ports") or "").strip() or str(fields.get("modules") or "").strip()):
+            raise ValueError("an 'any' account must be bound to modules or ports, so its secrets are offered only where you intend")
+        if not fields.get("username"):
+            fields["username"] = "(certificate)" if fields.get("client_cert") else "(psk)" if fields.get("psk") else "(token)" if fields.get("token") else ""
+        if not fields.get("username"):
+            raise ValueError("give at least a user name, token, PIN, pre-shared key or client certificate")
+    if kind == "tls" and fields.get("psk") and not fields.get("username"):
+        fields["username"] = "tls psk"
+    return _orig_creds_add_any(self, kind, scope, **fields)
+
+
+_orig_creds_find_any = CredentialStore.find
+
+
+def _creds_find_any(self, kind, host, port=None, module=None):
+    port = port if port is not None else getattr(_CRED_CTX, "port", None)
+    module = module or getattr(_CRED_CTX, "module", None)
+    with self._lock:
+        items = list(self._items)
+    for c in items:
+        if c["kind"] == kind and _scope_match(c["scope"], host) and _bind_ok(c["fields"], port, module):
+            return dict(c["fields"], _id=c["id"])
+    if kind not in _NO_ANY_FALLBACK and kind != "any":
+        for c in items:
+            f = c["fields"]
+            if c["kind"] == "any" and _scope_match(c["scope"], host) and _bind_ok(f, port, module) and \
+                    ((f.get("modules") and module) or (f.get("ports") and port is not None)):
+                d = dict(f, _id=c["id"], _via_any=True)
+                if kind == "telnet" and not d.get("password") and d.get("pin"):
+                    d["password"] = d["pin"]
+                return d
+    return None
+
+
+CredentialStore.add = _creds_add_any
+CredentialStore.find = _creds_find_any
+
+
+def _psk_bytes(cred):
+    return bytes.fromhex(re.sub(r"[\s:]", "", cred.get("psk") or ""))
+
+
+def apply_tls_identity(ctx, cred):
+    """Add the account's client certificate or pre-shared key to an SSLContext. Returns what was added (text) or ''."""
+    if not cred:
+        return ""
+    if cred.get("psk") and cred.get("psk_identity"):
+        if not hasattr(ctx, "set_psk_client_callback"):
+            raise ValueError("TLS pre-shared keys need Python 3.13 or later")
+        ident, key = cred["psk_identity"], _psk_bytes(cred)
+        if ctx.maximum_version in (ssl.TLSVersion.MAXIMUM_SUPPORTED, ssl.TLSVersion.TLSv1_3):
+            ctx.maximum_version = ssl.TLSVersion.TLSv1_2                  # TLS 1.2 PSK suites; lower bounds set by a version probe are kept
+        ctx.set_ciphers("PSK")
+        ctx.set_psk_client_callback(lambda _hint: (ident, key))
+        return f"TLS pre-shared key (identity {ident})"
+    if cred.get("client_cert") and (cred.get("client_key") or "PRIVATE KEY" in cred["client_cert"]):
+        _load_chain_memory(ctx, cred["client_cert"], cred.get("client_key", ""), cred.get("key_passphrase", ""))
+        return "client certificate " + cert_text_summary(cred["client_cert"])
+    return ""
+
+
+_orig_tls_client_context = tls_client_context
+
+
+def tls_client_context(cred, server_name_check=False):
+    if cred and cred.get("psk") and cred.get("psk_identity"):
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
+        apply_tls_identity(ctx, cred)
+        return ctx
+    return _orig_tls_client_context(cred, server_name_check)
+
+
+def tls_identity_for(host, port=None, module=None):
+    """The tls account, else a bound 'any' account with a certificate or PSK, for this host / port / module."""
+    for kind in ("tls", "any"):
+        c = CREDS.find(kind, host, port, module)
+        if c and (c.get("client_cert") or c.get("psk")):
+            return c
+    return None
+
+
+def _plain_unverified_ctx():
+    """No client identity: for checks that test whether a service accepts a connection without one."""
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
+    return ctx
+
+
+class _IdentityCtx(ssl.SSLContext):
+    """An unverified client context that, at wrap time, presents the client certificate or PSK of the account bound to the peer."""
+
+    def wrap_socket(self, sock, *a, **kw):
+        try:
+            peer = sock.getpeername()
+            ip, port = peer[0], peer[1]
+            cands = [ip]
+            th = getattr(_CRED_CTX, "host", None)
+            if th and th.strip("[]") != ip and getattr(_CRED_CTX, "port", None) == port:
+                cands.append(th)
+            for h in cands:
+                cred = tls_identity_for(h, port, getattr(_CRED_CTX, "module", None))
+                if cred:
+                    apply_tls_identity(self, cred)
+                    break
+        except (OSError, ssl.SSLError, ValueError, IndexError):
+            pass
+        return super().wrap_socket(sock, *a, **kw)
+
+
+def _unverified_ctx():
+    ctx = _IdentityCtx(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
+    return ctx
+
+
+_orig_tcp_connect = tcp_connect
+
+
+def tcp_connect(host, port, timeout=5):
+    cred_context(port=port, host=host)
+    return _orig_tcp_connect(host, port, timeout)
+
+
+_orig_http_get = http_get
+
+
+def http_get(host, port=80, path="/", use_ssl=False, timeout=5, headers=None):
+    cred_context(port=port, host=host)
+    return _orig_http_get(host, port, path, use_ssl, timeout, headers)
+
+
+# ===============================================================================
 # SECTION 16: ANALYSIS - footprint, drift, expected state, requirement coverage,
 #   blind spots, remediation verification
 # ===============================================================================
@@ -30230,6 +34991,18 @@ def evaluation(ctx=None):
     stig_rows = stig_requirements(ctx)
     out = {"cidx": cidx, "requirements": req_rows, "frameworks": fw_rows, "stig": stig_rows, "crossmap": crossmap(ctx, req_rows, fw_rows, stig_rows)}
     _EVAL_CACHE["eval"] = (key, out)
+    return out
+
+
+# ── os_audit and imported OS evidence files: the finding codes their rules can raise (the rules pass codes as values,
+#    so the source scan in codes_by_module() cannot see them)
+_orig_codes_by_module = codes_by_module
+
+
+def codes_by_module():
+    out = _orig_codes_by_module()
+    out["os_audit"] |= OS_AUDIT_CODES
+    out["config_files"] |= OS_AUDIT_CODES
     return out
 
 
@@ -30994,6 +35767,10 @@ def _iface_ipv4(name):
                 s.close()
         except (OSError, ImportError):
             pass
+    if sys.platform == "win32":
+        out = run_os_cmd(["netsh", "interface", "ipv4", "show", "addresses", f"name={name}"], 10) or ""
+        m = re.search(r"IP Address:\s+(\d+\.\d+\.\d+\.\d+)", out)
+        return m.group(1) if m else ""
     out = run_os_cmd(["ip", "-4", "-o", "addr", "show", "dev", name], 5) or ""
     m = re.search(r"inet (\d+\.\d+\.\d+\.\d+)", out)
     if m:
@@ -31269,6 +36046,150 @@ DeviceLinkModule.read_only_note += (" Extended roles: serial_scan sends the same
 
 
 # ===============================================================================
+# SECTION 16b-2: RECEIVE-ONLY CAPTURE WITHOUT EXTRA SOFTWARE
+#   The live_capture role used Wireshark's dumpcap or, on Linux, a raw
+#   AF_PACKET socket. Added: macOS / BSD through the kernel packet filter
+#   (/dev/bpf*), and Windows through a raw IP socket with SIO_RCVALL (IP
+#   packets only, no Ethernet header; needs administrator rights). Only the
+#   standard library is used (on Windows, Npcap's wpcap.dll is used through
+#   ctypes when installed, for whole Ethernet frames); the capture is written as a pcap file and
+#   analyzed like an imported capture. Nothing is transmitted.
+# ===============================================================================
+
+_orig_live_capture = DeviceLinkModule._live_capture
+
+
+def _pcap_header(linktype):
+    return struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, linktype)
+
+
+def _capture_bpf(dev, secs, path):
+    """macOS / FreeBSD / OpenBSD: /dev/bpf*, BIOCSETIF, immediate mode, promiscuous (to see mirrored traffic)."""
+    import fcntl
+    fd = None
+    for i in range(256):
+        try:
+            fd = os.open(f"/dev/bpf{i}", os.O_RDONLY)
+            break
+        except FileNotFoundError:
+            break
+        except OSError:
+            continue
+    if fd is None:
+        raise PermissionError("no /dev/bpf device could be opened (needs administrator rights or the access_bpf group)")
+    try:
+        ifr = struct.pack("16s16x", dev.encode()[:15])
+        fcntl.ioctl(fd, 0x8020426C, ifr)                               # BIOCSETIF
+        fcntl.ioctl(fd, 0x80044270, struct.pack("I", 1))               # BIOCIMMEDIATE
+        try:
+            fcntl.ioctl(fd, 0x20004269)                                # BIOCPROMISC
+        except OSError:
+            pass
+        blen = struct.unpack("I", fcntl.ioctl(fd, 0x40044266, struct.pack("I", 0)))[0]   # BIOCGBLEN
+        mac64 = sys.platform == "darwin"
+        n = 0
+        with open(path, "wb") as f:
+            f.write(_pcap_header(1))
+            end = time.time() + secs
+            while time.time() < end:
+                r, _w, _x = select.select([fd], [], [], 0.5)
+                if not r:
+                    continue
+                buf = os.read(fd, blen)
+                p = 0
+                while p + 18 <= len(buf):
+                    if mac64:                                          # struct bpf_hdr with timeval32
+                        sec, usec, caplen, datalen, hdrlen = struct.unpack_from("<iiIIH", buf, p)
+                    else:                                              # FreeBSD 64-bit: struct timeval (16 bytes)
+                        sec, usec, caplen, datalen, hdrlen = struct.unpack_from("<qqIIH", buf, p)
+                    pkt = buf[p + hdrlen:p + hdrlen + caplen]
+                    f.write(struct.pack("<IIII", int(sec), int(usec), len(pkt), datalen) + pkt)
+                    n += 1
+                    p += (hdrlen + caplen + 3) & ~3                    # BPF_WORDALIGN
+        return n
+    finally:
+        os.close(fd)
+
+
+def _capture_sio_rcvall(dev, secs, path):
+    """Windows: raw IP socket with SIO_RCVALL (receives every IP packet on the interface whose address is given)."""
+    ip = dev if re.match(r"^\d+\.\d+\.\d+\.\d+$", dev) else (SCAN_SOURCE.get("ip") or socket.gethostbyname(socket.gethostname()))
+    s = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_IP)
+    n = 0
+    try:
+        s.bind((ip, 0))
+        s.setsockopt(socket.IPPROTO_IP, socket.IP_HDRINCL, 1)
+        s.ioctl(socket.SIO_RCVALL, socket.RCVALL_ON)
+        s.settimeout(0.5)
+        with open(path, "wb") as f:
+            f.write(_pcap_header(101))                                 # LINKTYPE_RAW (IPv4 without a link header)
+            end = time.time() + secs
+            while time.time() < end:
+                try:
+                    pkt = s.recv(65535)
+                except socket.timeout:
+                    continue
+                t = time.time()
+                f.write(struct.pack("<IIII", int(t), int((t % 1) * 1e6), len(pkt), len(pkt)) + pkt)
+                n += 1
+    finally:
+        try:
+            s.ioctl(socket.SIO_RCVALL, socket.RCVALL_OFF)
+        except (OSError, AttributeError):
+            pass
+        s.close()
+    return n
+
+
+def _capture_l2link(dev, secs, path):
+    """Any OS with a raw Ethernet link (Windows: Npcap through ctypes): receive only, written as pcap."""
+    link = l2_open(dev)
+    n = 0
+    try:
+        with open(path, "wb") as f:
+            f.write(_pcap_header(1))
+            end = time.time() + secs
+            while time.time() < end:
+                pkt = link.recv(min(0.5, max(0.01, end - time.time())))
+                if pkt:
+                    t = time.time()
+                    f.write(struct.pack("<IIII", int(t), int((t % 1) * 1e6), len(pkt), len(pkt)) + pkt)
+                    n += 1
+        return n, link.how
+    finally:
+        link.close()
+
+
+def _live_capture_native(self, link, st):
+    if shutil.which("dumpcap") or hasattr(socket, "AF_PACKET"):
+        return _orig_live_capture(self, link, st)
+    secs = int(st["seconds"])
+    safe = re.sub(r"[^\w.-]", "_", link["device"])
+    path = os.path.join(self.config.output_dir or ".", f"capture_{safe}_{time.strftime('%Y%m%d_%H%M%S')}.pcap")
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    try:
+        if sys.platform == "darwin" or "bsd" in sys.platform:
+            n, how = _capture_bpf(link["device"], secs, path), "BPF (/dev/bpf)"
+        elif sys.platform == "win32" and _wpcap():
+            n, how = _capture_l2link(link["device"], secs, path)
+        elif sys.platform == "win32" and hasattr(socket, "SIO_RCVALL"):
+            n, how = _capture_sio_rcvall(link["device"], secs, path), "raw IP socket (SIO_RCVALL; IP packets only, no Ethernet header; install Npcap for whole frames)"
+        else:
+            raise PermissionError("no built-in capture method on this platform")
+    except (PermissionError, OSError) as e:
+        self._record(f"Live capture ({link['device']})", "local", f"Not captured: {e}. Run with administrator rights, install Wireshark (dumpcap / Npcap), "
+                     "or capture elsewhere and import the file.", "skipped")
+        return
+    if st.get("capture_filter"):
+        self._record(f"Live capture ({link['device']})", "local", "Note: the capture filter is applied only by dumpcap; the built-in capture kept every frame.", "info")
+    self._record(f"Live capture ({link['device']}, {secs} s)", "local", f"Receive-only capture with {how}: {n} frame(s) written to {path}; analyzing it now.", "success")
+    ConfigImporter(self.ctx).import_path(path)
+
+
+DeviceLinkModule._live_capture = _live_capture_native
+
+
+# ===============================================================================
 # SECTION 15f: TANK GAUGES AND THE READ BASIS CATALOG
 #   ATG: Veeder-Root TLS automatic tank gauges (inventory inquiry only).
 #   READ_BASIS: for every module, why it reads what it reads (the group shown
@@ -31341,7 +36262,7 @@ READ_BASIS = {
     "foundation_fieldbus": ("ident", [], "FOUNDATION Fieldbus HSE FDA System Management Identify (Wireshark packet-ff.c, FF-588 message layout)."),
     "fox": ("handshake", [], "Tridium Fox hello (as read by the Nmap fox-info script). Station login is not attempted."),
     "ge_srtp": ("tool", [], "GE SRTP service requests 0x43, 0x00, 0x25 and 0x03 (returns only), layout from the public packet-ge-srtp Wireshark dissector and the uGESRTP open-source client."),
-    "hart_ip": ("config", [], "FieldComm Group HART-IP and HART universal and common-practice commands 0, 13, 15, 20 and 48."),
+    "hart_ip": ("config", [], "FieldComm Group HART-IP and HART universal and common-practice commands 0, 13, 15, 20 and 48; standard read level adds 7, 8, 12, 14 and 16, deep adds 1, 2 and 3 (field layouts as decoded by Wireshark packet-hartip.c)."),
     "iccp": ("ident", [], "IEC 60870-6 TASE.2 over ISO 9506 MMS: association, Identify and GetNameList."),
     "iec101": ("ident", [], "IEC 60870-5-101 and -2 FT1.2: Request Status of Link (function 9)."),
     "iec104": ("ident", ["optin"], "IEC 60870-5-104: TESTFR by default; STARTDT, one station interrogation (C_IC_NA_1) and STOPDT when the 'interrogation' option is on (the sequence the Nmap iec-identify script uses)."),
@@ -31391,6 +36312,8 @@ READ_BASIS = {
     "smb": ("handshake", [], "Microsoft MS-SMB2 / MS-SMB: NEGOTIATE only."),
     "snmp": ("config", ["cred"], "RFC 3416 and RFC 3418 (GET, GETNEXT of standard MIBs); SNMPv3 USM RFC 3414 and AES RFC 3826 with your account."),
     "ssh": ("handshake", [], "RFC 4253: version exchange and KEXINIT."),
+    "os_audit": ("cred", [], "Per-requirement ISA/IEC 62443-3-3 / 4-2 command catalog: the Windows list (287 commands) and its Linux, macOS, QNX (Utilities Reference), VxWorks (Reference Manual show routines) and Zephyr (shell documentation) equivalents; SSH (RFC 4251-4254), WinRM (WS-Management, MS-NLMP NTLMv2 with message sealing) or Telnet."),
+    "lorawan_ns": ("cred", [], "ChirpStack v3 / v4 and The Things Stack REST API references: GET of gateways, applications, devices and device profiles."),
     "ssh_config": ("cred", [], "RFC 4251-4254, 5656, 8709 and 8731 with the host key signature verified; read-only show/display commands from each vendor's CLI reference."),
     "telnet": ("handshake", [], "RFC 854 option negotiation (all options refused) and the login banner."),
     "telnet_config": ("cred", [], "RFC 854 login with your account; the same read-only command guard as SSH."),
@@ -31458,8 +36381,7 @@ def read_basis(name, cls=None):
 def save_access_state(store, config):
     if store:
         store.set_meta("access_state", json.dumps({"module_options": config.module_options, "community_reads": bool(config.community_reads),
-                                                   "cip_safety": ("config", [], "CIP Safety Supervisor object (class 0x39) attributes read with Get_Attribute_Single; attribute numbers from the Wireshark packet-cipsafety.c dissector (CIP Networks Library Vol. 5). Only with safety reads on."),
-    "custom_reads": CUSTOM_READS, "device_links": DEVICE_LINKS}))
+                                                   "custom_reads": CUSTOM_READS, "device_links": DEVICE_LINKS}))
 
 
 def load_access_state(store, config):
@@ -31538,6 +36460,2685 @@ def run_device_links(config, ids=None):
         if not ids or ln["id"] in ids:
             mod.run_link(ln)
     return mod.results
+
+
+# ===============================================================================
+# SECTION 16c: TARGETS WITHOUT AN IP ADDRESS
+#   Many ICS / OT / IoT devices have no IP address: they are reached by MAC
+#   address (PROFINET, GOOSE, EtherCAT, LLDP), by a station name, or by a bus
+#   or node address on a serial line, CAN bus or radio network. Such targets
+#   can be given wherever hosts are given (web Scan page, console 'target',
+#   command line -t) and are scanned through the linked adapters with the same
+#   read-only roles as the Devices page. Results, findings, reports and the
+#   database key them the way captures and imports do (a bare MAC address,
+#   serial:<port>:unit<n>, dnp3:<port>:<address>, hart:<port>:poll<n>,
+#   iec101:<port>:<address>, can:<interface>:node<n> ...), so live reads and
+#   imported captures of the same device land on the same asset.
+#
+#   mac:<MAC>[@iface]                 Layer 2: PROFINET DCP Identify, LLDP and the EtherTypes the device sends
+#   pn:<name of station>[@iface]      PROFINET DCP Identify with a NameOfStation filter
+#   modbus-rtu:<port>:<unit>          Modbus RTU FC 43/14 and FC 17 (registers only with ?read_registers=true)
+#   dnp3-serial:<port>:<address>      DNP3 Request Link Status on a serial line
+#   hart:<port>:<polling address>     HART Command 0 through a HART modem
+#   sel:<port>                        SEL relay ID at Access Level 0
+#   iec101:<port>:<link address>      IEC 60870-5-101 Request Status of Link
+#   canopen:<iface>:<node>            CANopen SDO upload of 0x1018 / 0x1008 (opt-in: ?opt_in=true)
+#   j1939:<iface>[:<source address>]  J1939 Request for software / component ID (opt-in: ?opt_in=true)
+#   Line settings may follow: ?baud=19200&parity=E&stopbits=1&timeout=2
+# ===============================================================================
+
+NONIP_SCHEMES = OrderedDict([
+    ("mac", "Ethernet device by MAC address (Layer 2)"),
+    ("pn", "PROFINET device by name of station (Layer 2)"),
+    ("modbus-rtu", "Modbus RTU unit on a serial line"),
+    ("dnp3-serial", "DNP3 outstation on a serial line"),
+    ("hart", "HART field device through a HART modem"),
+    ("sel", "SEL relay serial port"),
+    ("iec101", "IEC 60870-5-101 station on a serial line"),
+    ("canopen", "CANopen node on a CAN bus"),
+    ("j1939", "J1939 ECU on a CAN bus"),
+])
+_MAC_RX = re.compile(r"^([0-9a-f]{2}[:-]){5}[0-9a-f]{2}$", re.I)
+
+
+def parse_nonip_target(t):
+    """(scheme, dict) for a non-IP target string, else None."""
+    t = (t or "").strip()
+    m = re.match(r"^([a-z0-9-]+):(.+)$", t, re.I)
+    if not m or m.group(1).lower() not in NONIP_SCHEMES:
+        return None
+    scheme, rest = m.group(1).lower(), m.group(2)
+    rest, _, query = rest.partition("?")
+    settings = dict(urllib.parse.parse_qsl(query)) if query else {}
+    d = {"raw": t, "settings": settings}
+    if scheme in ("mac", "pn"):
+        name, _, iface = rest.partition("@")
+        if scheme == "mac":
+            if not _MAC_RX.match(name):
+                raise ValueError(f"'{name}' is not a MAC address (aa:bb:cc:dd:ee:ff)")
+            name = name.lower().replace("-", ":")
+        d.update(value=name, iface=iface)
+        return scheme, d
+    if scheme == "sel":
+        d.update(port=rest)
+        return scheme, d
+    port, _, addr = rest.rpartition(":")
+    if scheme == "j1939" and not port:
+        port, addr = rest, ""
+    if not port:
+        raise ValueError(f"{scheme} target needs <port or interface>:<address>")
+    d.update(port=port, address=addr)
+    return scheme, d
+
+
+def is_nonip_target(h):
+    try:
+        return parse_nonip_target(h) is not None
+    except ValueError:
+        return True
+
+
+def nonip_asset_key(scheme, d):
+    """The asset key the results use (the same key captures and the Devices page use)."""
+    if scheme == "mac":
+        return d["value"]
+    if scheme == "pn":
+        return f"pn:{d['value']}"
+    if scheme == "modbus-rtu":
+        return f"serial:{d['port']}:unit{d['address']}"
+    if scheme == "dnp3-serial":
+        return f"dnp3:{d['port']}:{d['address'] or 1}"
+    if scheme == "hart":
+        return f"hart:{d['port']}:poll{d['address'] or 0}"
+    if scheme == "iec101":
+        return f"iec101:{d['port']}:{d['address'] or 1}"
+    if scheme == "sel":
+        return f"serial:{d['port']}"
+    if scheme == "canopen":
+        return f"can:{d['port']}:node{d['address']}"
+    return f"can:{d['port']}" + (f":sa{d['address']}" if d.get("address") else "")
+
+
+def _ephemeral_link(device, dtype, role, settings):
+    st = dict(DEVICE_LINK_SETTINGS)
+    for k, v in settings.items():
+        if k in st:
+            st[k] = parse_option_value({"type": "bool" if isinstance(st[k], bool) else "int" if isinstance(st[k], int) else "str"}, v)
+    base = next((l for l in DEVICE_LINKS if l["device"] == device), None)
+    if base:                                           # line settings of an already linked adapter on the same port
+        for k in ("baud", "bytesize", "parity", "stopbits", "timeout"):
+            if k not in settings:
+                st[k] = base["settings"].get(k, st[k])
+    return {"id": "target", "device": device, "type": dtype, "role": role, "settings": st}
+
+
+def _l2_target(mod, scheme, d, config):
+    iface = d.get("iface") or getattr(config, "interface", "") or SCAN_SOURCE.get("iface", "")
+    key = d["value"] if scheme == "mac" else f"pn:{d['value']}"
+    if not iface:
+        mod._record(f"Layer 2 target {d['raw']}", key, "Not read: Layer 2 targets need a network interface (mac:<MAC>@<interface>, 'set interface', "
+                    "or a scan_interface device link). Alternative: import a capture of the segment; devices are then listed by MAC address.", "skipped")
+        return
+    rows = []
+    try:
+        xid = random.randint(1, 0xFFFFFFFF)
+        if scheme == "pn":
+            nm = d["value"].encode()
+            blk = b"\x02\x02" + struct.pack(">H", len(nm)) + nm + (b"\x00" if len(nm) % 2 else b"")
+        else:
+            blk = b"\xFF\xFF\x00\x00"
+        frame = bytes.fromhex("010ecf000000") + b"\x00" * 6 + b"\x88\x92" + b"\xFE\xFE" + bytes([0x05, 0x00]) + struct.pack(">IHH", xid, 1, len(blk)) + blk
+        frame += b"\x00" * max(0, 60 - len(frame))
+        got, link = l2_exchange(iface, frame, float(d["settings"].get("seconds", 5)))
+        seen_et = collections.Counter()
+        info = {}
+        for _t, pkt in got:
+            smac = ":".join(f"{b:02x}" for b in pkt[6:12])
+            et = struct.unpack(">H", pkt[12:14])[0]
+            if pkt[12:14] == b"\x88\x92" and pkt[14:16] == b"\xFE\xFF" and struct.unpack(">I", pkt[18:22])[0] == xid:
+                off, endb = 26, 26 + struct.unpack(">H", pkt[24:26])[0]
+                ri = {}
+                while off + 4 <= min(endb, len(pkt)):
+                    opt, sub, ln = pkt[off], pkt[off + 1], struct.unpack(">H", pkt[off + 2:off + 4])[0]
+                    val = pkt[off + 6:off + 4 + ln]
+                    if opt == 2 and sub == 1:
+                        ri["type_of_station"] = safe_decode(val)
+                    elif opt == 2 and sub == 2:
+                        ri["name_of_station"] = safe_decode(val)
+                    elif opt == 2 and sub == 3 and len(val) >= 4:
+                        ri["vendor_device_id"] = f"0x{struct.unpack('>H', val[0:2])[0]:04X}/0x{struct.unpack('>H', val[2:4])[0]:04X}"
+                    elif opt == 2 and sub == 4 and len(val) >= 2:
+                        ri["device_role"] = f"0x{val[0]:02X}"
+                    elif opt == 1 and sub == 2 and len(val) >= 12:
+                        ri["ip"], ri["netmask"], ri["gateway"] = socket.inet_ntoa(val[0:4]), socket.inet_ntoa(val[4:8]), socket.inet_ntoa(val[8:12])
+                    off += 4 + ln + (ln % 2)
+                if scheme == "pn" or smac == d["value"]:
+                    info, d["mac_found"] = ri, smac
+            if scheme == "mac" and smac == d["value"] or scheme == "pn" and smac == d.get("mac_found"):
+                seen_et[f"0x{et:04X}"] += 1
+                if et == 0x88CC and "lldp" not in info:
+                    p, tl = pkt[14:], []
+                    while len(p) >= 2:
+                        t, ln = p[0] >> 1, ((p[0] & 1) << 8) | p[1]
+                        v = p[2:2 + ln]
+                        if t == 0:
+                            break
+                        if t in (5, 6):
+                            tl.append(("system name" if t == 5 else "system description") + ": " + safe_decode(v))
+                        elif t == 4:
+                            tl.append("port description: " + safe_decode(v))
+                        p = p[2 + ln:]
+                    info["lldp"] = "; ".join(tl)
+        if scheme == "pn" and d.get("mac_found"):
+            key = d["mac_found"]                      # the same key a capture of this device uses
+        a = mod.ctx.asset(key)
+        a["mac"] = key if _MAC_RX.match(key) else a.get("mac", "")
+        a["sources"].add("layer 2 scan")
+        if scheme == "pn":
+            a["hostname"] = a.get("hostname") or d["value"]
+        if info:
+            rows += [f"{k.replace('_', ' ')}: {v}" for k, v in info.items()]
+            mod.ctx.set_identity(key, "PROFINET DCP / LLDP (Layer 2 target)", {k: v for k, v in info.items() if k != "lldp"}, "dcp")
+            if info.get("name_of_station"):
+                a["hostname"] = info["name_of_station"]
+        if seen_et:
+            rows.append("EtherTypes sent by the device during the window: " + ", ".join(f"{k} x{v}" for k, v in seen_et.items()))
+        found = bool(rows)
+        rows = (rows or ["No DCP reply and no frames from this device during the window"]) + [f"Raw Ethernet through {link.how}"]
+        r = mod._record(f"Layer 2 target {d['raw']} on {iface}", key, "\n".join(rows), "success" if found else "info", protocol="Layer 2")
+        if info.get("name_of_station") or info.get("type_of_station"):
+            mod._finding("identity_unauthenticated", key, "The device answered a PROFINET DCP Identify with its station name and identity without authentication.", r.check, 0, r)
+    except OSError as e:
+        mod._record(f"Layer 2 target {d['raw']}", key, f"Not read: {e}", "skipped" if isinstance(e, L2Error) else "error")
+
+
+_ADAPTER_LOCKS = collections.defaultdict(threading.Lock)
+
+
+def run_nonip_target(engine_or_mod, target, config, ctx):
+    """Targets on the same serial port, CAN interface or network interface run one at a time (a bus has one master)."""
+    scheme, d = parse_nonip_target(target)
+    with _ADAPTER_LOCKS[d.get("port") or d.get("iface") or getattr(config, "interface", "") or "l2"]:
+        return _run_nonip_target(engine_or_mod, scheme, d, target, config, ctx)
+
+
+def _run_nonip_target(engine_or_mod, scheme, d, target, config, ctx):
+    mod = DeviceLinkModule(config, ctx=ctx)
+    if scheme in ("mac", "pn"):
+        return _l2_target(mod, scheme, d, config)
+    st = dict(d["settings"])
+    if scheme == "modbus-rtu":
+        st["units"] = d["address"] or "1"
+        link = _ephemeral_link(d["port"], "serial", "modbus_rtu", st)
+    elif scheme == "dnp3-serial":
+        st.update(protocols="dnp3", dnp3_address=d["address"] or "1", bauds=st.get("baud", "9600"), parities=st.get("parity", "N"),
+                  listen_seconds=st.get("listen_seconds", "0"))
+        link = _ephemeral_link(d["port"], "serial", "serial_scan", st)
+    elif scheme == "hart":
+        st["address"] = d["address"] or "0"
+        link = _ephemeral_link(d["port"], "serial", "hart_modem", st)
+    elif scheme == "sel":
+        link = _ephemeral_link(d["port"], "serial", "sel_ascii", st)
+    elif scheme == "iec101":
+        st["link_address"] = d["address"] or "1"
+        link = _ephemeral_link(d["port"], "serial", "iec101", st)
+    elif scheme == "canopen":
+        st["nodes"] = d["address"]
+        link = _ephemeral_link(d["port"], "can", "canopen_sdo", st)
+    else:
+        if d.get("address"):
+            st.setdefault("units", d["address"])
+        link = _ephemeral_link(d["port"], "can", "j1939_request", st)
+    emit_event("module", host=target, module="device_links")
+    if link["type"] == "serial":
+        try:                                           # drop bytes left on the line by an earlier target on the same port
+            st0 = link["settings"]
+            sp = SerialPort(link["device"], st0["baud"], st0["bytesize"], st0["parity"], st0["stopbits"], 0.2).open()
+            sp.read(timeout=0.3, idle=0.3)
+            sp.close()
+        except (OSError, ValueError):
+            pass
+    mod.run_link(link)
+    key = nonip_asset_key(scheme, d)
+    if not any(r.host == key and r.status == "success" for r in mod.results) and not (key in ctx.assets and ctx.assets[key].get("services")):
+        a = ctx.asset(key)
+        a["sources"].add("target")
+        mod._record(f"{NONIP_SCHEMES[scheme]} {d['raw']}", key, "No reply from this address with these line settings (see the adapter result above).", "info")
+    return mod.results
+
+
+_orig_scan_host = ScanEngine.scan_host
+
+
+def _scan_host_nonip(self, host, modules, target_ports=None):
+    if not is_nonip_target(host):
+        return _orig_scan_host(self, host, modules, target_ports)
+    prog = self.progress.setdefault(host, {"state": "queued", "module": "", "done": 0, "total": 1})
+    if not JOBS.checkpoint(host=host) or self.stop.is_set():
+        prog["state"] = "stopped"
+        return
+    prog.update(state="running", module="device_links", total=1)
+    emit_event("host_start", host=host)
+    try:
+        run_nonip_target(self, host, self.config, self.ctx)
+    except (ValueError, OSError) as e:
+        BaseModule(self.config, ctx=self.ctx)._record(f"Target {host}", host, f"Not read: {e}", "error")
+    prog.update(state="done", module="", done=1)
+    emit_event("host_done", host=host)
+
+
+ScanEngine.scan_host = _scan_host_nonip
+
+
+# ===============================================================================
+# SECTION 16b-3: WIRELESS AND FIELD-NETWORK READS THROUGH LINKED ADAPTERS
+#   Standard library only; the adapter is the only thing to add.
+#   BLE (Linux, the computer's Bluetooth adapter): GATT read-all over the
+#     Attribute Protocol - primary services, characteristics, descriptors and
+#     the value of every characteristic whose properties allow Read (as
+#     gatttool --char-read / bettercap ble.enum do). Bluetooth SIG names are
+#     shown for assigned UUIDs. Never writes, never pairs.
+#   Z-Wave (USB controller stick, Serial API): controller version, home ID,
+#     node list and protocol info; per node VERSION_GET, MANUFACTURER_SPECIFIC
+#     _GET, ZWAVEPLUS_INFO_GET and BATTERY_GET. Never Set commands, never
+#     inclusion / exclusion. Nodes using S0 / S2 security answer only inside
+#     their security session; a missing report is recorded as such.
+#   Zigbee (TI Z-Stack ZNP coordinator stick on that network): SYS_VERSION,
+#     UTIL_GET_DEVICE_INFO, ZDO Node / Active Endpoint / Simple Descriptor
+#     requests and a ZCL Read Attributes of the Basic cluster (manufacturer,
+#     model, versions, date code, power source, SW build). Never permit-join,
+#     never ZCL writes or commands.
+#   LoRaWAN network servers (ChirpStack v3 / v4, The Things Stack): REST GET of
+#     gateways, applications, devices and device profiles with an http account
+#     token; never the key or activation endpoints.
+#   HART / WirelessHART: further read commands decoded by Wireshark's
+#     packet-hartip.c (1, 2, 3, 7, 8, 12, 14, 16) after Command 0.
+# ===============================================================================
+
+FINDING_CATALOG["ble_gatt_readable"] = _spec("Bluetooth LE device exposes readable characteristics without pairing", "LOW", "learn", ["S1-RECON"],
+                                            sr=["1.2", "2.1"], fix="Require pairing / bonding with encryption for every characteristic that is not meant to be public.")
+FINDING_CATALOG["zwave_node_unsecured"] = _spec("Z-Wave node answers without S2 security", "MEDIUM", "intercept", ["S1-DELIVER"],
+                                               sr=["3.1", "4.1"], fix="Include the node with S2 Authenticated (or S2 Access Control) security.")
+FINDING_CATALOG["lorawan_replay_exposed"] = _spec("LoRaWAN device uses ABP or has frame-counter checks off", "MEDIUM", "manipulate", ["S1-DELIVER"],
+                                                 sr=["3.1", "3.8"], fix="Use OTAA join and keep frame-counter validation on.")
+for _rq in REQ_MAP:
+    for _new, _like in (("ble_gatt_readable", "identity_unauthenticated"), ("zwave_node_unsecured", "wifi_open_or_wep"),
+                        ("lorawan_replay_exposed", "mqtt_cleartext")):
+        if _like in _rq[4] and _new not in _rq[4]:
+            _rq[4].append(_new)
+
+BLE_UUID_NAMES = {
+    0x1800: "Generic Access", 0x1801: "Generic Attribute", 0x180A: "Device Information", 0x180F: "Battery", 0x1805: "Current Time", 0x1809: "Health Thermometer",
+    0x180D: "Heart Rate", 0x1812: "Human Interface Device", 0x181A: "Environmental Sensing", 0x1816: "Cycling Speed and Cadence", 0x181C: "User Data",
+    0x1802: "Immediate Alert", 0x1803: "Link Loss", 0x1804: "Tx Power", 0x1819: "Location and Navigation", 0x181B: "Body Composition", 0x1827: "Mesh Provisioning",
+    0x1828: "Mesh Proxy", 0xFE59: "Nordic Secure DFU", 0x2A00: "Device Name", 0x2A01: "Appearance", 0x2A04: "Peripheral Preferred Connection Parameters",
+    0x2A05: "Service Changed", 0x2A19: "Battery Level", 0x2A23: "System ID", 0x2A24: "Model Number String", 0x2A25: "Serial Number String",
+    0x2A26: "Firmware Revision String", 0x2A27: "Hardware Revision String", 0x2A28: "Software Revision String", 0x2A29: "Manufacturer Name String",
+    0x2A2A: "IEEE 11073-20601 Regulatory Certification Data List", 0x2A50: "PnP ID", 0x2AA6: "Central Address Resolution", 0x2AC9: "Resolvable Private Address Only",
+    0x2B29: "Client Supported Features", 0x2B2A: "Database Hash", 0x2B3A: "Server Supported Features", 0x2A07: "Tx Power Level", 0x2A6E: "Temperature",
+    0x2A6F: "Humidity", 0x2A37: "Heart Rate Measurement", 0x2A2B: "Current Time", 0x2902: "Client Characteristic Configuration",
+    0x2901: "Characteristic User Description", 0x2904: "Characteristic Presentation Format", 0x2803: "Characteristic", 0x2800: "Primary Service",
+}
+_BLE_PROPS = [(0x02, "read"), (0x04, "write without response"), (0x08, "write"), (0x10, "notify"), (0x20, "indicate"), (0x40, "signed write"), (0x01, "broadcast")]
+_ATT_ERR = {0x01: "invalid handle", 0x02: "read not permitted", 0x05: "insufficient authentication", 0x06: "request not supported", 0x08: "insufficient authorization",
+            0x0A: "attribute not found", 0x0C: "insufficient encryption key size", 0x0E: "unlikely error", 0x0F: "insufficient encryption"}
+
+
+def _uuid_str(b):
+    if len(b) == 2:
+        u = struct.unpack("<H", b)[0]
+        return f"0x{u:04X}" + (f" ({BLE_UUID_NAMES[u]})" if u in BLE_UUID_NAMES else "")
+    h = b[::-1].hex()
+    s = f"{h[0:8]}-{h[8:12]}-{h[12:16]}-{h[16:20]}-{h[20:32]}"
+    if h.endswith("00001000800000805f9b34fb") and h.startswith("0000"):
+        return _uuid_str(bytes.fromhex(h[4:8])[::-1])
+    return s
+
+
+class ATTClient:
+    """Attribute Protocol client (Bluetooth Core Vol 3 Part F) over any object with send(bytes) / recv(n)."""
+
+    def __init__(self, sock, timeout=5):
+        self.s, self.timeout, self.mtu = sock, timeout, 23
+
+    def _req(self, pdu, want):
+        self.s.send(pdu)
+        end = time.time() + self.timeout
+        while time.time() < end:
+            r = self.s.recv(1024)
+            if not r:
+                raise OSError("link closed")
+            if r[0] in (want, 0x01):
+                return r
+            # notifications / indications that arrive between requests are skipped (indications are never confirmed: read-only)
+        raise OSError("ATT timeout")
+
+    def exchange_mtu(self, mtu=247):
+        r = self._req(b"\x02" + struct.pack("<H", mtu), 0x03)
+        if r[0] == 0x03:
+            self.mtu = max(23, min(mtu, struct.unpack("<H", r[1:3])[0]))
+        return self.mtu
+
+    def read_by_group(self, start=1, end=0xFFFF, uuid=0x2800):
+        out = []
+        while start <= end:
+            r = self._req(b"\x10" + struct.pack("<HHH", start, end, uuid), 0x11)
+            if r[0] == 0x01:
+                break
+            ln = r[1]
+            items = [r[i:i + ln] for i in range(2, len(r) - ln + 1, ln)]
+            for it in items:
+                s, e = struct.unpack("<HH", it[:4])
+                out.append((s, e, it[4:]))
+            if not items or items[-1][2:4] == b"\xff\xff":
+                break
+            start = struct.unpack("<H", items[-1][2:4])[0] + 1
+        return out
+
+    def read_by_type(self, start, end, uuid=0x2803):
+        out = []
+        while start <= end:
+            r = self._req(b"\x08" + struct.pack("<HHH", start, end, uuid), 0x09)
+            if r[0] == 0x01:
+                break
+            ln = r[1]
+            items = [r[i:i + ln] for i in range(2, len(r) - ln + 1, ln)]
+            for it in items:
+                out.append((struct.unpack("<H", it[:2])[0], it[2:]))
+            if not items:
+                break
+            start = out[-1][0] + 1
+        return out
+
+    def find_info(self, start, end):
+        out = []
+        while start <= end:
+            r = self._req(b"\x04" + struct.pack("<HH", start, end), 0x05)
+            if r[0] == 0x01:
+                break
+            step = 4 if r[1] == 1 else 18
+            items = [r[i:i + step] for i in range(2, len(r) - step + 1, step)]
+            for it in items:
+                out.append((struct.unpack("<H", it[:2])[0], it[2:]))
+            if not items:
+                break
+            start = out[-1][0] + 1
+        return out
+
+    def read(self, handle):
+        """(value bytes, error text)."""
+        r = self._req(b"\x0A" + struct.pack("<H", handle), 0x0B)
+        if r[0] == 0x01:
+            return None, _ATT_ERR.get(r[4], f"error 0x{r[4]:02X}")
+        val = r[1:]
+        while len(r) - 1 == self.mtu - 1 and len(val) < 512:            # long value: Read Blob
+            rb = self._req(b"\x0C" + struct.pack("<HH", handle, len(val)), 0x0D)
+            if rb[0] == 0x01 or len(rb) <= 1:
+                break
+            val += rb[1:]
+            r = rb
+        return val, ""
+
+
+def ble_gatt_enumerate(att):
+    """Every service, characteristic and descriptor, and the value of each readable characteristic."""
+    att.exchange_mtu()
+    rows, readable_open, protected = [], [], []
+    services = att.read_by_group()
+    for s, e, svc_uuid in services:
+        rows.append(f"Service {_uuid_str(svc_uuid)} handles 0x{s:04X}-0x{e:04X}")
+        chars = att.read_by_type(s, e)
+        for i, (decl, v) in enumerate(chars):
+            props, vh, cu = v[0], struct.unpack("<H", v[1:3])[0], v[3:]
+            pnames = [n for b, n in _BLE_PROPS if props & b]
+            line = f"  Characteristic {_uuid_str(cu)} value handle 0x{vh:04X} [{', '.join(pnames)}]"
+            if props & 0x02:
+                val, err = att.read(vh)
+                if val is not None:
+                    txt = safe_decode(val) if val and all(32 <= c < 127 for c in val.rstrip(b"\x00")) else val.hex()
+                    line += f" = {txt}"
+                    readable_open.append(_uuid_str(cu))
+                else:
+                    line += f" (read refused: {err})"
+                    if "authentication" in err or "encryption" in err or "authorization" in err:
+                        protected.append(_uuid_str(cu))
+            rows.append(line)
+            nxt = chars[i + 1][0] - 1 if i + 1 < len(chars) else e
+            for dh, du in att.find_info(vh + 1, nxt) if vh < nxt else []:
+                rows.append(f"    Descriptor {_uuid_str(du)} handle 0x{dh:04X}")
+    return rows, readable_open, protected
+
+
+def ble_l2cap_att_socket(bdaddr, addr_type="public", hci_dev=0, timeout=10):
+    """Linux: an L2CAP socket on the ATT fixed channel (CID 4) to an LE device. Python's L2CAP address has no CID or
+    address type, so bind and connect take a struct sockaddr_l2 through libc (ctypes)."""
+    import ctypes
+    import ctypes.util
+    AF_BT, BTPROTO_L2CAP = 31, 0
+    s = socket.socket(AF_BT, socket.SOCK_SEQPACKET, BTPROTO_L2CAP)
+    libc = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
+
+    class SockaddrL2(ctypes.Structure):
+        _fields_ = [("family", ctypes.c_ushort), ("psm", ctypes.c_ushort), ("bdaddr", ctypes.c_ubyte * 6), ("cid", ctypes.c_ushort), ("atype", ctypes.c_ubyte)]
+
+    def sa(mac, atype):
+        a = SockaddrL2()
+        a.family, a.psm, a.cid, a.atype = AF_BT, 0, 4, atype
+        for i, b in enumerate(bytes.fromhex(mac.replace(":", ""))[::-1]):
+            a.bdaddr[i] = b
+        return a
+    loc = sa("00:00:00:00:00:00", 1)
+    if libc.bind(s.fileno(), ctypes.byref(loc), ctypes.sizeof(loc)) != 0:
+        e = ctypes.get_errno()
+        s.close()
+        raise OSError(e, f"bind to the Bluetooth adapter failed: {os.strerror(e)}")
+    rem = sa(bdaddr, 1 if addr_type == "public" else 2)
+    s.settimeout(timeout)
+    if libc.connect(s.fileno(), ctypes.byref(rem), ctypes.sizeof(rem)) != 0:
+        e = ctypes.get_errno()
+        if e != 115:                                               # EINPROGRESS on a socket with a timeout
+            s.close()
+            raise OSError(e, f"LE connection to {bdaddr} failed: {os.strerror(e)}")
+        select.select([], [s], [], timeout)
+    return s
+
+
+# ── Z-Wave Serial API ─────────────────────────────────────────────────────────
+
+def zw_frame(func, payload=b""):
+    body = bytes([3 + len(payload), 0x00, func]) + payload
+    ck = 0xFF
+    for b in body:
+        ck ^= b
+    return b"\x01" + body + bytes([ck])
+
+
+class ZWaveController:
+    def __init__(self, port, timeout=2.0):
+        self.port, self.timeout, self.cb = port, timeout, 0
+        self.buf = b""
+        self.unsolicited = []
+
+    def _frames(self, wait):
+        end = time.time() + wait
+        while time.time() < end:
+            self.buf += self.port.read(timeout=0.2, idle=0.05) or b""
+            while self.buf:
+                if self.buf[0] in (0x06, 0x15, 0x18):
+                    self.buf = self.buf[1:]
+                    continue
+                if self.buf[0] != 0x01:
+                    self.buf = self.buf[1:]
+                    continue
+                if len(self.buf) < 2 or len(self.buf) < self.buf[1] + 2:
+                    break
+                fr, self.buf = self.buf[:self.buf[1] + 2], self.buf[self.buf[1] + 2:]
+                self.port.write(b"\x06")                               # ACK every frame received
+                yield fr
+
+    def request(self, func, payload=b"", wait=None):
+        self.port.write(zw_frame(func, payload))
+        for fr in self._frames(wait or self.timeout):
+            if fr[2] == 0x01 and fr[3] == func:
+                return fr[4:-1]
+            self.unsolicited.append(fr)
+        return None
+
+    def send_get(self, node, cc_bytes, report_prefix, wait=4.0):
+        """SendData with a Get; returns the node's report payload (ApplicationCommandHandler) or None."""
+        self.cb = self.cb % 250 + 1
+        self.port.write(zw_frame(0x13, bytes([node, len(cc_bytes)]) + cc_bytes + bytes([0x25, self.cb])))
+        for fr in self._frames(wait):
+            if fr[2] == 0x00 and fr[3] == 0x04 and len(fr) > 7 and fr[5] == node:
+                cmd = fr[7:7 + fr[6]]
+                if cmd[:len(report_prefix)] == report_prefix:
+                    return cmd
+        return None
+
+
+def zwave_survey(port, nodes_filter=None, timeout=2.0):
+    zc = ZWaveController(port, timeout)
+    out, nodes, unsecured = {}, [], []
+    v = zc.request(0x15)
+    if v:
+        out["controller_library"] = safe_decode(v[:12].split(b"\x00")[0]) + f" (library type {v[12] if len(v) > 12 else '?'})"
+    mid = zc.request(0x20)
+    if mid and len(mid) >= 5:
+        out["home_id"], out["controller_node_id"] = mid[:4].hex().upper(), mid[4]
+    cap = zc.request(0x07)
+    if cap and len(cap) >= 8:
+        out["controller_manufacturer_product"] = f"manufacturer 0x{struct.unpack('>H', cap[2:4])[0]:04X}, product type 0x{struct.unpack('>H', cap[4:6])[0]:04X}, id 0x{struct.unpack('>H', cap[6:8])[0]:04X}"
+    init = zc.request(0x02)
+    if init and len(init) >= 3:
+        n = init[2]
+        bm = init[3:3 + n]
+        nodes = [i * 8 + b + 1 for i, byte in enumerate(bm) for b in range(8) if byte & (1 << b)]
+    if nodes_filter:
+        nodes = [n for n in nodes if n in nodes_filter] or list(nodes_filter)
+    per = {}
+    for node in nodes:
+        if node == out.get("controller_node_id"):
+            continue
+        d = {}
+        pi = zc.request(0x41, bytes([node]))
+        if pi and len(pi) >= 6:
+            d["protocol_info"] = f"listening {'yes' if pi[0] & 0x80 else 'no'}, basic 0x{pi[3]:02X}, generic 0x{pi[4]:02X}, specific 0x{pi[5]:02X}"
+        r = zc.send_get(node, b"\x86\x11", b"\x86\x12")
+        if r and len(r) >= 7:
+            d["version"] = f"library {r[2]}, protocol {r[3]}.{r[4]:02d}, application {r[5]}.{r[6]:02d}"
+        r = zc.send_get(node, b"\x72\x04", b"\x72\x05")
+        if r and len(r) >= 8:
+            d["manufacturer_specific"] = f"manufacturer 0x{struct.unpack('>H', r[2:4])[0]:04X}, product type 0x{struct.unpack('>H', r[4:6])[0]:04X}, product id 0x{struct.unpack('>H', r[6:8])[0]:04X}"
+        r = zc.send_get(node, b"\x5E\x01", b"\x5E\x02")
+        if r and len(r) >= 7:
+            d["zwave_plus"] = f"version {r[2]}, role type {r[3]}, node type {r[4]}"
+        r = zc.send_get(node, b"\x80\x02", b"\x80\x03")
+        if r and len(r) >= 3:
+            d["battery_level"] = "low battery warning" if r[2] == 0xFF else f"{r[2]} %"
+        if d.get("manufacturer_specific") or d.get("version"):
+            unsecured.append(node)
+        per[node] = d
+    return out, per, unsecured
+
+
+# ── Zigbee: TI Z-Stack Monitor and Test (ZNP) ─────────────────────────────────
+
+def znp_frame(cmd0, cmd1, data=b""):
+    body = bytes([len(data), cmd0, cmd1]) + data
+    fcs = 0
+    for b in body:
+        fcs ^= b
+    return b"\xFE" + body + bytes([fcs])
+
+
+class ZNP:
+    def __init__(self, port, timeout=2.0):
+        self.port, self.timeout, self.buf, self.areq = port, timeout, b"", []
+
+    def _frames(self, wait):
+        end = time.time() + wait
+        while time.time() < end:
+            self.buf += self.port.read(timeout=0.2, idle=0.05) or b""
+            while True:
+                i = self.buf.find(b"\xFE")
+                if i < 0 or len(self.buf) < i + 5:
+                    break
+                ln = self.buf[i + 1]
+                if len(self.buf) < i + 5 + ln:
+                    break
+                fr, self.buf = self.buf[i:i + 5 + ln], self.buf[i + 5 + ln:]
+                yield fr[2], fr[3], fr[4:4 + ln]
+
+    def sreq(self, cmd0, cmd1, data=b""):
+        self.port.write(znp_frame(cmd0, cmd1, data))
+        for c0, c1, d in self._frames(self.timeout):
+            if c0 == (cmd0 & 0x1F) | 0x60 and c1 == cmd1:
+                return d
+            self.areq.append((c0, c1, d))
+        return None
+
+    def wait_areq(self, cmd0, cmd1, match=None, wait=4.0):
+        for i, (c0, c1, d) in enumerate(self.areq):
+            if c0 == cmd0 and c1 == cmd1 and (not match or match(d)):
+                return self.areq.pop(i)[2]
+        for c0, c1, d in self._frames(wait):
+            if c0 == cmd0 and c1 == cmd1 and (not match or match(d)):
+                return d
+            self.areq.append((c0, c1, d))
+        return None
+
+
+ZCL_BASIC_ATTRS = OrderedDict([(0x0000, "ZCL version"), (0x0001, "application version"), (0x0002, "stack version"), (0x0003, "hardware version"),
+                               (0x0004, "manufacturer name"), (0x0005, "model identifier"), (0x0006, "date code"), (0x0007, "power source"),
+                               (0x4000, "software build ID")])
+
+
+def _zcl_value(t, d, p):
+    """(value, next position) for a ZCL attribute data type (ZCL 2.6.2)."""
+    if t in (0x42, 0x41):
+        n = d[p]
+        return safe_decode(d[p + 1:p + 1 + n]), p + 1 + n
+    size = {0x10: 1, 0x18: 1, 0x20: 1, 0x28: 1, 0x30: 1, 0x08: 1, 0x21: 2, 0x29: 2, 0x31: 2, 0x09: 2, 0x22: 3, 0x23: 4, 0x2B: 4, 0x0B: 4}.get(t, 1)
+    return int.from_bytes(d[p:p + size], "little"), p + size
+
+
+def zigbee_survey(port, nodes_filter=None, timeout=2.0):
+    z = ZNP(port, timeout)
+    out, per = {}, {}
+    v = z.sreq(0x21, 0x02)
+    if v and len(v) >= 5:
+        out["znp_version"] = f"transport {v[0]}, product {v[1]}, release {v[2]}.{v[3]}.{v[4]}"
+    di = z.sreq(0x27, 0x00)
+    nodes = []
+    if di and len(di) >= 14:
+        out["coordinator_ieee"] = di[1:9][::-1].hex(":")
+        out["coordinator_nwk"] = f"0x{struct.unpack('<H', di[9:11])[0]:04X}"
+        out["device_state"] = di[12]
+        n = di[13]
+        nodes = [struct.unpack("<H", di[14 + 2 * i:16 + 2 * i])[0] for i in range(n) if 16 + 2 * i <= len(di)]
+    if nodes_filter:
+        nodes = list(nodes_filter)
+    reg = z.sreq(0x24, 0x00, bytes([0xC8]) + struct.pack("<HH", 0x0104, 0x0005) + b"\x00\x00\x01" + struct.pack("<H", 0x0000) + b"\x00")
+    out["probe_endpoint"] = "registered 200 on the coordinator (local, until the stick restarts)" if reg and reg[0] in (0x00, 0xB8) else "not registered"
+    for nwk in nodes:
+        d = {}
+        a = struct.pack("<HH", nwk, nwk)
+        if z.sreq(0x25, 0x02, a) is not None:
+            nd = z.wait_areq(0x45, 0x82, lambda x: x[3:5] == struct.pack("<H", nwk))
+            if nd and len(nd) >= 10 and nd[2] == 0:
+                d["node_descriptor"] = f"logical type {('coordinator', 'router', 'end device')[nd[5] & 0x07] if (nd[5] & 0x07) < 3 else nd[5] & 0x07}, manufacturer code 0x{struct.unpack('<H', nd[8:10])[0]:04X}"
+        eps = []
+        if z.sreq(0x25, 0x05, a) is not None:
+            ae = z.wait_areq(0x45, 0x85, lambda x: x[3:5] == struct.pack("<H", nwk))
+            if ae and len(ae) >= 6 and ae[2] == 0:
+                eps = list(ae[6:6 + ae[5]])
+                d["endpoints"] = ", ".join(map(str, eps))
+        for ep in eps[:4]:
+            if z.sreq(0x25, 0x04, a + bytes([ep])) is not None:
+                sd = z.wait_areq(0x45, 0x84, lambda x: x[3:5] == struct.pack("<H", nwk))
+                if sd and len(sd) >= 13 and sd[2] == 0:
+                    prof, dev = struct.unpack("<HH", sd[7:11])
+                    nin = sd[12]
+                    ins = [struct.unpack("<H", sd[13 + 2 * i:15 + 2 * i])[0] for i in range(nin)]
+                    d[f"endpoint_{ep}"] = f"profile 0x{prof:04X}, device 0x{dev:04X}, input clusters {', '.join(f'0x{c:04X}' for c in ins)}"
+        if eps:
+            tsn = random.randint(1, 250)
+            zcl = bytes([0x00, tsn, 0x00]) + b"".join(struct.pack("<H", k) for k in ZCL_BASIC_ATTRS)
+            req = struct.pack("<H", nwk) + bytes([eps[0], 0xC8]) + struct.pack("<H", 0x0000) + bytes([tsn, 0x00, 0x0F, len(zcl)]) + zcl
+            if z.sreq(0x24, 0x01, req) is not None:
+                im = z.wait_areq(0x44, 0x81, lambda x: x[2:4] == b"\x00\x00" and x[4:6] == struct.pack("<H", nwk), wait=6.0)
+                if im and len(im) > 17:
+                    zd = im[17:17 + im[16]]
+                    p, basic = 3, {}
+                    while zd[2:3] == b"\x01" and p + 3 <= len(zd):
+                        aid, st = struct.unpack("<H", zd[p:p + 2])[0], zd[p + 2]
+                        p += 3
+                        if st != 0:
+                            continue
+                        val, p = _zcl_value(zd[p], zd, p + 1)
+                        basic[ZCL_BASIC_ATTRS.get(aid, f"0x{aid:04X}")] = val
+                    d.update({f"basic {k}": v for k, v in basic.items()})
+        per[nwk] = d
+    return out, per
+
+
+# ── Device-link roles ─────────────────────────────────────────────────────────
+
+DEVICE_ROLES.setdefault("bluetooth", OrderedDict())
+DEVICE_ROLES["bluetooth"]["ble_gatt"] = ("Bluetooth LE GATT read-all of the devices you list (addresses): services, characteristics, descriptors and every "
+                                        "readable value; never writes or pairs (Linux, the computer's Bluetooth adapter)")
+DEVICE_ROLES["serial"]["zwave_controller"] = ("Z-Wave USB controller (Serial API): controller version, home ID, node list, and per node VERSION, "
+                                             "MANUFACTURER_SPECIFIC, ZWAVEPLUS_INFO and BATTERY Get commands")
+DEVICE_ROLES["serial"]["zigbee_znp"] = ("Zigbee coordinator stick with TI Z-Stack ZNP firmware, on the network to audit: version, device info, ZDO node / "
+                                       "endpoint / simple descriptors and ZCL Basic cluster attributes")
+for _k, _v in (("ble_devices", ""), ("ble_addr_type", "public"), ("zw_nodes", ""), ("zb_nodes", "")):
+    DEVICE_LINK_SETTINGS.setdefault(_k, _v)
+DEVICE_ROLE_SETTINGS["ble_gatt"] = ["ble_devices", "ble_addr_type", "timeout"]
+DEVICE_ROLE_SETTINGS["zwave_controller"] = ["baud", "timeout", "zw_nodes"]
+DEVICE_ROLE_SETTINGS["zigbee_znp"] = ["baud", "timeout", "zb_nodes"]
+DEVICE_SETTING_HELP.update({"ble_devices": "BLE device addresses to read, comma-separated (aa:bb:cc:dd:ee:ff)",
+                            "ble_addr_type": "public or random (the device's LE address type)",
+                            "zw_nodes": "Z-Wave node IDs to read (empty: every node in the controller's list)",
+                            "zb_nodes": "Zigbee network addresses to read, e.g. 0x1A2B (empty: the coordinator's associated devices)"})
+
+
+def _ble_gatt_role(self, link, st):
+    devs = [d.strip() for d in str(st.get("ble_devices") or "").split(",") if d.strip()]
+    if not devs:
+        raise ValueError("set ble_devices to the address(es) to read")
+    hci = int(re.sub(r"\D", "", link["device"]) or 0)
+    for mac in devs:
+        key = f"ble:{mac.lower()}"
+        try:
+            s = ble_l2cap_att_socket(mac, st.get("ble_addr_type") or "public", hci, float(st.get("timeout") or 10))
+        except (OSError, AttributeError) as e:
+            self._record(f"BLE GATT read-all ({mac})", key, f"Not connected: {e}", "info", protocol="Bluetooth LE")
+            continue
+        try:
+            rows, open_, protected = ble_gatt_enumerate(ATTClient(s, float(st.get("timeout") or 5)))
+        except OSError as e:
+            rows, open_, protected = [f"GATT read stopped: {e}"], [], []
+        finally:
+            s.close()
+        a = self.ctx.asset(key)
+        a["mac"], a["kind"] = mac.lower(), a.get("kind") or "iot"
+        a["sources"].add("ble gatt")
+        r = self._record(f"BLE GATT read-all ({mac})", key, "\n".join(rows), "success" if rows else "info", protocol="Bluetooth LE")
+        ident = {n: v for n, v in (re.findall(r"\((Device Name|Manufacturer Name String|Model Number String|Serial Number String|Firmware Revision String|"
+                                                r"Hardware Revision String|Software Revision String)\).* = (.*)$", "\n".join(rows), re.M))}
+        if ident:
+            self._identity(key, "BLE GATT", **{k.lower().replace(" ", "_"): v for k, v in ident.items()})
+        if open_:
+            self._finding("ble_gatt_readable", key, f"{len(open_)} characteristic(s) read without pairing: {', '.join(open_[:12])}"
+                          + (f"; {len(protected)} protected (needed authentication or encryption)" if protected else ""), r.check, 0, r)
+
+
+def _zwave_role(self, link, st):
+    sp = self._serial(dict(st, baud=st.get("baud") or 115200), link["device"])
+    try:
+        nf = [int(x, 0) for x in str(st.get("zw_nodes") or "").replace(" ", "").split(",") if x]
+        out, per, unsecured = zwave_survey(sp, nf, float(st.get("timeout") or 2))
+    finally:
+        sp.close()
+    host = f"zwave:{out.get('home_id', link['device'])}"
+    if not out:
+        self._record(f"Z-Wave controller ({link['device']})", f"zwave:{link['device']}", "No Serial API reply (check the port and that no other program has the stick open).", "info")
+        return
+    self._record(f"Z-Wave controller ({link['device']})", host, "\n".join(f"{k.replace('_', ' ')}: {v}" for k, v in out.items()), "success", protocol="Z-Wave")
+    for node, d in per.items():
+        nk = f"{host}:node{node}"
+        r = self._record(f"Z-Wave node {node}", nk, "\n".join(f"{k.replace('_', ' ')}: {v}" for k, v in d.items()) or
+                         "No report to the unencrypted Gets (the node may use S0 / S2 security, or is asleep)", "success" if d else "info", protocol="Z-Wave")
+        if node in unsecured:
+            self._identity(nk, "Z-Wave Get reports", **{k: v for k, v in d.items() if k in ("version", "manufacturer_specific", "zwave_plus")})
+            self._finding("zwave_node_unsecured", nk, f"Node {node} answered VERSION / MANUFACTURER_SPECIFIC Gets sent without S2 encapsulation.", r.check, 0, r)
+
+
+def _zigbee_role(self, link, st):
+    sp = self._serial(dict(st, baud=st.get("baud") or 115200), link["device"])
+    try:
+        nf = [int(x, 0) for x in str(st.get("zb_nodes") or "").replace(" ", "").split(",") if x]
+        out, per = zigbee_survey(sp, nf, float(st.get("timeout") or 2))
+    finally:
+        sp.close()
+    if not out:
+        self._record(f"Zigbee ZNP coordinator ({link['device']})", f"zigbee:{link['device']}", "No ZNP reply (check the port, the baud rate and that the stick runs Z-Stack ZNP firmware).", "info")
+        return
+    pan = out.get("coordinator_ieee", link["device"])
+    self._record(f"Zigbee ZNP coordinator ({link['device']})", f"zigbee:{pan}", "\n".join(f"{k.replace('_', ' ')}: {v}" for k, v in out.items()), "success", protocol="Zigbee")
+    for nwk, d in per.items():
+        nk = f"zigbee:{pan}:0x{nwk:04X}"
+        r = self._record(f"Zigbee node 0x{nwk:04X}", nk, "\n".join(f"{k.replace('_', ' ')}: {v}" for k, v in d.items()) or "No ZDO / ZCL reply (sleeping end device?)",
+                         "success" if d else "info", protocol="Zigbee")
+        if any(k.startswith("basic ") for k in d):
+            self._identity(nk, "ZCL Basic cluster", **{k[6:].replace(" ", "_"): v for k, v in d.items() if k.startswith("basic ")})
+            self._finding("identity_unauthenticated", nk, "The node returned its ZCL Basic cluster identity to a read on the network.", r.check, 0, r)
+
+
+DeviceLinkModule._ble_gatt = _ble_gatt_role
+DeviceLinkModule._zwave_controller = _zwave_role
+DeviceLinkModule._zigbee_znp = _zigbee_role
+DeviceLinkModule.read_only_note += (" Wireless adapters: BLE GATT reads only (no writes, no pairing); Z-Wave Serial API Get commands only (no Set, no inclusion); "
+                                    "Zigbee ZNP status, ZDO descriptor requests and ZCL Read Attributes only (no permit-join, no writes).")
+NONIP_SCHEMES.update([("ble", "Bluetooth LE device by address"), ("zwave", "Z-Wave node through a controller stick"),
+                      ("zigbee", "Zigbee node through a ZNP coordinator stick")])
+_orig_parse_nonip = parse_nonip_target
+_orig_nonip_key = nonip_asset_key
+_orig_run_nonip = _run_nonip_target
+
+
+def parse_nonip_target(t):
+    m = re.match(r"^(ble):(([0-9a-f]{2}:){5}[0-9a-f]{2})(@hci\d+)?(\?.*)?$", (t or "").strip(), re.I)
+    if m:
+        return "ble", {"raw": t, "value": m.group(2).lower(), "port": (m.group(4) or "@hci0")[1:],
+                       "settings": dict(urllib.parse.parse_qsl((m.group(5) or "?")[1:]))}
+    return _orig_parse_nonip(t)
+
+
+def nonip_asset_key(scheme, d):
+    if scheme == "ble":
+        return f"ble:{d['value']}"
+    if scheme in ("zwave", "zigbee"):
+        return f"{scheme}:{d['port']}:{d['address']}"
+    return _orig_nonip_key(scheme, d)
+
+
+def _run_nonip_target(engine_or_mod, scheme, d, target, config, ctx):
+    if scheme not in ("ble", "zwave", "zigbee"):
+        return _orig_run_nonip(engine_or_mod, scheme, d, target, config, ctx)
+    mod = DeviceLinkModule(config, ctx=ctx)
+    st = dict(d["settings"])
+    if scheme == "ble":
+        st["ble_devices"] = d["value"]
+        link = _ephemeral_link(d["port"], "bluetooth", "ble_gatt", st)
+    elif scheme == "zwave":
+        st["zw_nodes"] = d["address"]
+        link = _ephemeral_link(d["port"], "serial", "zwave_controller", st)
+    else:
+        st["zb_nodes"] = d["address"]
+        link = _ephemeral_link(d["port"], "serial", "zigbee_znp", st)
+    emit_event("module", host=target, module="device_links")
+    mod.run_link(link)
+    return mod.results
+
+
+# ===============================================================================
+# SECTION 16b-4: LORAWAN NETWORK SERVERS AND MORE HART READ COMMANDS
+# ===============================================================================
+
+class LoRaWANNSModule(BaseModule):
+    name = "lorawan_ns"
+    category = ModuleCategory.WIRELESS_IOT
+    description = ("LoRaWAN network server REST API (ChirpStack v3 / v4, The Things Stack): gateways, applications, devices and device profiles "
+                   "with your http account token; flags ABP activation and frame-counter checks turned off")
+    default_ports = [8080, 8090, 1885, 8885, 443]
+    protocol_label = "LoRaWAN network server"
+    asset_kind = "gateway"
+    read_only_note = ("HTTP GET only, with the http account token you supply (Bearer). Reads gateways, applications, devices and device profiles; never the "
+                      "device key or activation endpoints and never POST, PUT or DELETE. Without a token: one unauthenticated GET to identify the API.")
+    options = OrderedDict([("max_devices", {"type": "int", "default": 500, "help": "Stop after this many devices"})])
+
+    def _get(self, host, port, path, hdr):
+        st, _h, body = self._http(host, port, path, port in (443, 8885), hdr)
+        try:
+            return st, json.loads(body) if body and body.strip()[:1] in "{[" else None
+        except ValueError:
+            return st, None
+
+    def run(self, host, ports=None):
+        cred = CREDS.find("http", host)
+        tok = (cred or {}).get("token") or (cred or {}).get("password") or ""
+        hdr = {"Authorization": f"Bearer {tok}", "Grpc-Metadata-Authorization": f"Bearer {tok}", "Accept": "application/json"} if tok else {"Accept": "application/json"}
+        for port in ports or self.default_ports:
+            st_tts, tts = self._get(host, port, "/api/v3/auth_info", hdr)
+            st_cs, cs = self._get(host, port, "/api/gateways?limit=1", hdr)
+            st_t4, _t4 = self._get(host, port, "/api/tenants?limit=1", hdr)
+            kind = "tts" if st_tts in (200, 401) and (tts is not None or st_tts == 401) else "chirpstack4" if st_t4 in (200, 401) else \
+                "chirpstack3" if st_cs in (200, 401) and (cs is not None or st_cs == 401) else ""
+            if not kind:
+                continue
+            label = {"tts": "The Things Stack", "chirpstack4": "ChirpStack v4", "chirpstack3": "ChirpStack v3"}[kind]
+            self._service(host, port, f"LoRaWAN network server ({label})")
+            if not tok:
+                self._record(f"LoRaWAN network server (port {port})", host, f"{label} API found; no http account token for this host, so only this identification "
+                             f"GET was sent (HTTP {st_tts if kind == 'tts' else st_cs}).", "info", port=port, protocol=self.protocol_label)
+                continue
+            gws, devs, bad = [], [], []
+            mx = int(self.opt("max_devices") or 500)
+            if kind == "tts":
+                _s, g = self._get(host, port, "/api/v3/gateways?field_mask=name", hdr)
+                gws = [f"{x.get('ids', {}).get('gateway_id')} (EUI {x.get('ids', {}).get('eui', '?')})" for x in (g or {}).get("gateways", [])]
+                _s, a = self._get(host, port, "/api/v3/applications", hdr)
+                for app in (a or {}).get("applications", []):
+                    aid = app.get("ids", {}).get("application_id")
+                    _s, ds = self._get(host, port, f"/api/v3/applications/{aid}/devices?field_mask=supports_join,lorawan_version,mac_settings", hdr)
+                    for dv in (ds or {}).get("end_devices", [])[:mx - len(devs)]:
+                        ids = dv.get("ids", {})
+                        abp = dv.get("supports_join") is False
+                        fr = bool((dv.get("mac_settings") or {}).get("resets_f_cnt"))
+                        devs.append(f"{aid}/{ids.get('device_id')} DevEUI {ids.get('dev_eui', '?')} {dv.get('lorawan_version', '')}"
+                                    f"{' ABP' if abp else ' OTAA'}{' frame-counter resets allowed' if fr else ''}")
+                        if abp or fr:
+                            bad.append(devs[-1])
+            else:
+                v4 = kind == "chirpstack4"
+                tenants = [None]
+                if v4:
+                    _s, t = self._get(host, port, "/api/tenants?limit=100", hdr)
+                    tenants = [x.get("id") for x in (t or {}).get("result", [])] or [None]
+                for tid in tenants:
+                    q = f"&tenantId={tid}" if tid else ""
+                    _s, g = self._get(host, port, f"/api/gateways?limit=100{q}", hdr)
+                    gws += [f"{x.get('gatewayId') or x.get('id')} {x.get('name', '')}" for x in (g or {}).get("result", [])]
+                    _s, a = self._get(host, port, f"/api/applications?limit=100{q}" if v4 else "/api/applications?limit=100", hdr)
+                    for app in (a or {}).get("result", []):
+                        _s, ds = self._get(host, port, f"/api/devices?limit=100&{'applicationId' if v4 else 'applicationID'}={app.get('id')}", hdr)
+                        for dv in (ds or {}).get("result", [])[:mx - len(devs)]:
+                            eui = dv.get("devEui") or dv.get("devEUI")
+                            _s, full = self._get(host, port, f"/api/devices/{eui}", hdr)
+                            d = (full or {}).get("device", {})
+                            pid = dv.get("deviceProfileId") or dv.get("deviceProfileID") or d.get("deviceProfileId") or d.get("deviceProfileID")
+                            _s, prof = self._get(host, port, f"/api/device-profiles/{pid}", hdr) if pid else (0, None)
+                            p = (prof or {}).get("deviceProfile", {})
+                            otaa = p.get("supportsOtaa", p.get("supportsJoin"))
+                            skip = bool(d.get("skipFcntCheck", d.get("skipFCntCheck")))
+                            devs.append(f"{app.get('name')}/{dv.get('name')} DevEUI {eui} {p.get('macVersion', '')}"
+                                        f"{' ABP' if otaa is False else ' OTAA' if otaa else ''}{' frame-counter check off' if skip else ''}")
+                            if otaa is False or skip:
+                                bad.append(devs[-1])
+            r = self._record(f"LoRaWAN network server inventory ({label}, port {port})", host,
+                             f"Gateways ({len(gws)}):\n" + "\n".join(f"  {x}" for x in gws) + f"\nDevices ({len(devs)}):\n" + "\n".join(f"  {x}" for x in devs),
+                             "success", port=port, protocol=self.protocol_label)
+            self._identity(host, "LoRaWAN network server API", server=label, gateways=len(gws), devices=len(devs))
+            if bad:
+                self._finding("lorawan_replay_exposed", host, f"{len(bad)} device(s) with ABP activation or frame-counter checks off: " + "; ".join(bad[:10]), r.check, port, r)
+            elif devs:
+                self.ctx.mark_checked(self._host(host), "lorawan_replay_exposed", ev("scan", check=r.check, result_id=r.result_id, port=port,
+                                                                                       observed=f"{len(devs)} device(s): OTAA with frame-counter checks on"))
+
+
+# ── HART: more read commands after Command 0 (field layouts from Wireshark packet-hartip.c) ──
+
+def hart_more_reads(cmd, d):
+    if cmd == 1 and len(d) >= 5:
+        return {"pv": f"{struct.unpack('>f', d[1:5])[0]:.4g} (units code {d[0]})"}
+    if cmd == 2 and len(d) >= 8:
+        a, pct = struct.unpack(">ff", d[0:8])
+        return {"loop_current_ma": round(a, 4), "percent_of_range": round(pct, 2)}
+    if cmd == 3 and len(d) >= 24:
+        v = struct.unpack(">fBfBfBfBf", d[0:24])
+        return {"loop_current_ma": round(v[0], 4), "pv_sv_tv_qv": ", ".join(f"{v[i]:.4g} (units {v[i - 1]})" for i in (2, 4, 6, 8))}
+    if cmd == 7 and len(d) >= 2:
+        return {"polling_address": d[0], "loop_current_mode": "enabled" if d[1] else "disabled (multidrop)"}
+    if cmd == 8 and len(d) >= 4:
+        return {"variable_classifications": ", ".join(str(x) for x in d[:4])}
+    if cmd == 12 and len(d) >= 24:
+        return {"message": _packed_ascii(d[0:24])}
+    if cmd == 14 and len(d) >= 16:
+        up, lo, span = struct.unpack(">fff", d[4:16])
+        return {"transducer_serial": d[0:3].hex(), "transducer_limits": f"{lo:.4g} to {up:.4g}, minimum span {span:.4g} (units {d[3]})"}
+    if cmd == 16 and len(d) >= 3:
+        return {"final_assembly_number": int.from_bytes(d[0:3], "big")}
+    return {}
+
+
+_orig_hart_identify = HARTIPModule._identify_device
+
+
+def _hart_identify_more(self, host, port, c):
+    res = _orig_hart_identify(self, host, port, c)
+    if not res or self.level() == "identify":
+        return res
+    info, addr = res
+    cmds = (7, 8, 12, 14, 16) + ((1, 2, 3) if self.level() == "deep" else ())
+    for cmd in cmds:
+        self._pace()
+        rc = c.command(cmd, addr)
+        if rc and rc[1] in (0, 8):
+            info.update(hart_more_reads(cmd, rc[3]))
+    return info, addr
+
+
+HARTIPModule._identify_device = _hart_identify_more
+HARTIPModule.read_only_note = HARTIPModule.read_only_note.rstrip(".") + (". Standard read level adds Commands 7, 8, 12, 14 and 16; deep adds 1, 2 and 3 "
+                                                                         "(process values). All are read commands.") if getattr(HARTIPModule, "read_only_note", "") else ""
+WirelessHARTModule.read_only_note = WirelessHARTModule.read_only_note.rstrip(".") + (". Standard read level adds Commands 7, 8, 12, 14 and 16; deep adds 1, 2 "
+                                                                                     "and 3 (process values).")
+
+
+# ===============================================================================
+# SECTION 16b-4: RAW ETHERNET ON LINUX, macOS AND WINDOWS
+#   One Layer 2 link for every feature that sends or receives whole Ethernet
+#   frames (PROFINET DCP Identify, mac: / pn: targets, LLDP, GOOSE / SV /
+#   other passive Layer 2 protocols, live capture):
+#     Linux        raw packet socket (AF_PACKET; root or CAP_NET_RAW)
+#     macOS / BSD  kernel packet filter /dev/bpf* (root, or the access_bpf
+#                  group that Wireshark's ChmodBPF sets up)
+#     Windows      Npcap (or WinPcap) wpcap.dll through ctypes - the driver
+#                  Wireshark installs. Windows itself has no other way for a
+#                  program to send or receive whole Ethernet frames.
+#     Any OS       scapy, when it is installed, as a last resort.
+#   The interface may be given by name, by friendly name or description
+#   (Windows "Ethernet 2"), by Npcap device name, or by its IPv4 address.
+# ===============================================================================
+
+class L2Error(OSError):
+    pass
+
+
+def _mac_text(b):
+    return ":".join(f"{x:02x}" for x in b)
+
+
+def _win_adapters():
+    """Windows: [{guid, friendly, description, mac, index}] from GetAdaptersAddresses (iphlpapi, ctypes)."""
+    import ctypes
+    from ctypes import wintypes
+
+    class IP_ADAPTER_ADDRESSES(ctypes.Structure):
+        pass
+    IP_ADAPTER_ADDRESSES._fields_ = [("Length", wintypes.ULONG), ("IfIndex", wintypes.DWORD), ("Next", ctypes.POINTER(IP_ADAPTER_ADDRESSES)),
+                                     ("AdapterName", ctypes.c_char_p), ("FirstUnicastAddress", ctypes.c_void_p), ("FirstAnycastAddress", ctypes.c_void_p),
+                                     ("FirstMulticastAddress", ctypes.c_void_p), ("FirstDnsServerAddress", ctypes.c_void_p), ("DnsSuffix", ctypes.c_wchar_p),
+                                     ("Description", ctypes.c_wchar_p), ("FriendlyName", ctypes.c_wchar_p), ("PhysicalAddress", ctypes.c_ubyte * 8),
+                                     ("PhysicalAddressLength", wintypes.DWORD)]
+    ip = ctypes.windll.iphlpapi
+    size = wintypes.ULONG(32768)
+    for _ in range(3):
+        buf = ctypes.create_string_buffer(size.value)
+        rc = ip.GetAdaptersAddresses(0, 0x10, None, buf, ctypes.byref(size))       # AF_UNSPEC, GAA_FLAG_INCLUDE_PREFIX
+        if rc == 0:
+            break
+        if rc != 111:                                                             # ERROR_BUFFER_OVERFLOW
+            return []
+    else:
+        return []
+    out = []
+    p = ctypes.cast(buf, ctypes.POINTER(IP_ADAPTER_ADDRESSES))
+    while p:
+        a = p.contents
+        out.append({"guid": (a.AdapterName or b"").decode(errors="replace"), "friendly": a.FriendlyName or "", "description": a.Description or "",
+                    "mac": bytes(a.PhysicalAddress[:a.PhysicalAddressLength]), "index": a.IfIndex})
+        p = a.Next
+    return out
+
+
+def _wpcap():
+    import ctypes
+    sysdir = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32")
+    for d in (os.path.join(sysdir, "Npcap"), sysdir):
+        if os.path.isfile(os.path.join(d, "wpcap.dll")):
+            try:
+                if hasattr(os, "add_dll_directory"):
+                    os.add_dll_directory(d)
+                return ctypes.CDLL(os.path.join(d, "wpcap.dll"))
+            except OSError:
+                continue
+    return None
+
+
+class _NpcapLink:
+    """Windows: Npcap / WinPcap through ctypes."""
+
+    def __init__(self, iface):
+        import ctypes
+        self.ct = ctypes
+        lib = _wpcap()
+        if not lib:
+            raise L2Error("Npcap is not installed. Windows gives programs whole Ethernet frames only through a capture driver: install Npcap "
+                          "(npcap.com; Wireshark installs it) or import a capture of the segment instead.")
+        self.lib = lib
+
+        class sockaddr(ctypes.Structure):
+            _fields_ = [("family", ctypes.c_ushort), ("data", ctypes.c_ubyte * 14)]
+
+        class pcap_addr(ctypes.Structure):
+            pass
+        pcap_addr._fields_ = [("next", ctypes.POINTER(pcap_addr)), ("addr", ctypes.POINTER(sockaddr)), ("netmask", ctypes.POINTER(sockaddr)),
+                              ("broadaddr", ctypes.POINTER(sockaddr)), ("dstaddr", ctypes.POINTER(sockaddr))]
+
+        class pcap_if(ctypes.Structure):
+            pass
+        pcap_if._fields_ = [("next", ctypes.POINTER(pcap_if)), ("name", ctypes.c_char_p), ("description", ctypes.c_char_p),
+                            ("addresses", ctypes.POINTER(pcap_addr)), ("flags", ctypes.c_uint)]
+
+        class timeval(ctypes.Structure):
+            _fields_ = [("sec", ctypes.c_long), ("usec", ctypes.c_long)]
+
+        class pcap_pkthdr(ctypes.Structure):
+            _fields_ = [("ts", timeval), ("caplen", ctypes.c_uint), ("len", ctypes.c_uint)]
+        self.pkthdr = pcap_pkthdr
+        lib.pcap_findalldevs.argtypes = [ctypes.POINTER(ctypes.POINTER(pcap_if)), ctypes.c_char_p]
+        lib.pcap_open_live.restype = ctypes.c_void_p
+        lib.pcap_open_live.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_char_p]
+        lib.pcap_sendpacket.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
+        lib.pcap_next_ex.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.POINTER(pcap_pkthdr)), ctypes.POINTER(ctypes.POINTER(ctypes.c_ubyte))]
+        lib.pcap_close.argtypes = [ctypes.c_void_p]
+        err = ctypes.create_string_buffer(512)
+        devs = ctypes.POINTER(pcap_if)()
+        if lib.pcap_findalldevs(ctypes.byref(devs), err) != 0:
+            raise L2Error(f"Npcap could not list interfaces: {err.value.decode(errors='replace')}")
+        adapters = {a["guid"].upper(): a for a in _win_adapters()}
+        want, chosen = iface.strip().lower(), None
+        p, names = devs, []
+        while p:
+            d = p.contents
+            name = (d.name or b"").decode(errors="replace")
+            guid = name[name.find("{"):].upper() if "{" in name else ""
+            ad = adapters.get(guid, {})
+            ips = []
+            a = d.addresses
+            while a:
+                sa = a.contents.addr
+                if sa and sa.contents.family == 2:
+                    ips.append(".".join(str(x) for x in sa.contents.data[2:6]))
+                a = a.contents.next
+            names.append(ad.get("friendly") or name)
+            if want in (name.lower(), guid.lower(), (ad.get("friendly") or "").lower(), (d.description or b"").decode(errors="replace").lower(),
+                        (ad.get("description") or "").lower()) or want in ips or (want and want in (ad.get("friendly") or "").lower()):
+                chosen = (name, ad)
+                break
+            p = d.next
+        lib.pcap_freealldevs(devs)
+        if not chosen:
+            raise L2Error(f"interface '{iface}' not found by Npcap (interfaces: {', '.join(names) or 'none'})")
+        self.name, ad = chosen
+        self.mac = ad.get("mac") or b"\x00" * 6
+        self.h = lib.pcap_open_live(self.name.encode(), 65535, 1, 100, err)
+        if not self.h:
+            raise L2Error(f"Npcap could not open {iface}: {err.value.decode(errors='replace')} (Npcap may be set to administrators only)")
+        self.how = f"Npcap ({ad.get('friendly') or self.name})"
+
+    def send(self, frame):
+        if self.lib.pcap_sendpacket(self.h, frame, len(frame)) != 0:
+            raise L2Error("Npcap could not send the frame")
+
+    def recv(self, timeout):
+        ct = self.ct
+        hdr, data = ct.POINTER(self.pkthdr)(), ct.POINTER(ct.c_ubyte)()
+        end = time.time() + timeout
+        while time.time() < end:
+            rc = self.lib.pcap_next_ex(self.h, ct.byref(hdr), ct.byref(data))
+            if rc == 1:
+                return ct.string_at(data, hdr.contents.caplen)
+            if rc < 0:
+                raise L2Error("Npcap read failed")
+        return None
+
+    def close(self):
+        if getattr(self, "h", None):
+            self.lib.pcap_close(self.h)
+            self.h = None
+
+
+class _AFPacketLink:
+    def __init__(self, iface):
+        try:
+            self.s = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(0x0003))
+            self.s.bind((iface, 0))
+        except PermissionError:
+            raise L2Error("raw Ethernet on Linux needs root or the CAP_NET_RAW capability "
+                          "(for example: sudo setcap cap_net_raw+ep on the Python interpreter, done by an administrator)")
+        except OSError as e:
+            raise L2Error(f"interface '{iface}': {e}")
+        self.mac, self.how = self.s.getsockname()[4], f"Linux packet socket ({iface})"
+
+    def send(self, frame):
+        self.s.send(frame)
+
+    def recv(self, timeout):
+        self.s.settimeout(max(0.01, timeout))
+        try:
+            return self.s.recv(65535)
+        except socket.timeout:
+            return None
+
+    def close(self):
+        self.s.close()
+
+
+class _BPFLink:
+    """macOS and the BSDs: /dev/bpf*, header-complete mode so the frames carry our own source address."""
+
+    def __init__(self, iface):
+        import fcntl
+        fd = None
+        for i in range(256):
+            try:
+                fd = os.open(f"/dev/bpf{i}", os.O_RDWR)
+                break
+            except FileNotFoundError:
+                break
+            except OSError:
+                continue
+        if fd is None:
+            raise L2Error("no /dev/bpf device could be opened: run as administrator, or install Wireshark with ChmodBPF "
+                          "(which gives the access_bpf group read and write access)")
+        self.fd = fd
+        try:
+            fcntl.ioctl(fd, 0x8020426C, struct.pack("16s16x", iface.encode()[:15]))     # BIOCSETIF
+            fcntl.ioctl(fd, 0x80044270, struct.pack("I", 1))                             # BIOCIMMEDIATE
+            fcntl.ioctl(fd, 0x80044275, struct.pack("I", 1))                             # BIOCSHDRCMPLT
+            try:
+                fcntl.ioctl(fd, 0x80044277, struct.pack("I", 0))                         # BIOCSSEESENT off: not our own frames
+            except OSError:
+                pass
+            try:
+                fcntl.ioctl(fd, 0x20004269)                                              # BIOCPROMISC (mirror ports)
+            except OSError:
+                pass
+            self.blen = struct.unpack("I", fcntl.ioctl(fd, 0x40044266, struct.pack("I", 0)))[0]   # BIOCGBLEN
+        except OSError as e:
+            os.close(fd)
+            raise L2Error(f"interface '{iface}': {e}")
+        self.queue = collections.deque()
+        out = run_os_cmd(["ifconfig", iface], 5) or ""
+        m = re.search(r"(?:ether|lladdr|address:)\s+([0-9a-f]{2}(?::[0-9a-f]{2}){5})", out, re.I)
+        self.mac = bytes.fromhex(m.group(1).replace(":", "")) if m else b"\x00" * 6
+        self.how = f"BPF ({iface})"
+
+    def send(self, frame):
+        os.write(self.fd, frame)
+
+    def recv(self, timeout):
+        end = time.time() + timeout
+        while not self.queue:
+            left = end - time.time()
+            if left <= 0:
+                return None
+            r, _w, _x = select.select([self.fd], [], [], min(left, 0.5))
+            if not r:
+                continue
+            buf = os.read(self.fd, self.blen)
+            p = 0
+            while p + 18 <= len(buf):
+                if sys.platform == "darwin":
+                    caplen, _dl, hdrlen = struct.unpack_from("<IIH", buf, p + 8)
+                else:
+                    caplen, _dl, hdrlen = struct.unpack_from("<IIH", buf, p + 16)
+                self.queue.append(buf[p + hdrlen:p + hdrlen + caplen])
+                p += (hdrlen + caplen + 3) & ~3
+        return self.queue.popleft()
+
+    def close(self):
+        os.close(self.fd)
+
+
+class _ScapyLink:
+    """Any OS with scapy installed (scapy uses Npcap on Windows)."""
+
+    def __init__(self, iface):
+        try:
+            from scapy.config import conf
+        except ImportError:
+            raise L2Error("scapy is not installed")
+        try:
+            self.s = conf.L2socket(iface=iface)
+        except Exception as e:
+            raise L2Error(f"scapy could not open {iface}: {e}")
+        try:
+            from scapy.arch import get_if_hwaddr
+            self.mac = bytes.fromhex(get_if_hwaddr(iface).replace(":", ""))
+        except Exception:
+            self.mac = b"\x00" * 6
+        self.how = f"scapy ({iface})"
+
+    def send(self, frame):
+        from scapy.layers.l2 import Ether
+        self.s.send(Ether(frame))
+
+    def recv(self, timeout):
+        try:
+            from scapy.supersocket import SuperSocket
+            ready = SuperSocket.select([self.s], timeout)
+        except Exception:
+            ready = [self.s]
+        if not ready:
+            return None
+        p = self.s.recv()
+        return bytes(p) if p is not None else None
+
+    def close(self):
+        try:
+            self.s.close()
+        except Exception:
+            pass
+
+
+def l2_open(iface):
+    """Open a raw Ethernet link on this OS. Raises L2Error with the reason and the fix."""
+    if not iface:
+        raise L2Error("no network interface set (mac:<MAC>@<interface>, 'set interface', or a network device link)")
+    errors = []
+    if sys.platform.startswith("linux") and hasattr(socket, "AF_PACKET"):
+        backends = [_AFPacketLink]
+    elif sys.platform == "darwin" or "bsd" in sys.platform:
+        backends = [_BPFLink]
+    elif sys.platform == "win32":
+        backends = [_NpcapLink]
+    else:
+        backends = []
+    for b in backends + [_ScapyLink]:
+        try:
+            return b(iface)
+        except L2Error as e:
+            errors.append(str(e))
+    raise L2Error(errors[0] if errors else "no raw Ethernet method on this operating system")
+
+
+def l2_exchange(iface, frame, seconds, keep=None):
+    """Send one frame (or none) and collect the frames received during `seconds`. keep(frame) filters."""
+    link = l2_open(iface)
+    got = []
+    try:
+        if frame is not None:
+            if frame[6:12] == b"\x00" * 6:
+                frame = frame[:6] + link.mac + frame[12:]
+            link.send(frame)
+        end = time.time() + seconds
+        while time.time() < end:
+            pkt = link.recv(min(0.5, max(0.01, end - time.time())))
+            if pkt and (keep is None or keep(pkt)):
+                got.append((time.time(), pkt))
+        return got, link
+    finally:
+        link.close()
+
+
+def l2_ready(config):
+    iface = getattr(config, "interface", "") or SCAN_SOURCE.get("iface", "")
+    return bool(iface)
+
+
+def l2_sniff(iface, ethertypes, seconds=5):
+    """Receive-only capture of the given EtherTypes on Linux, macOS or Windows (Npcap). Never transmits."""
+    out = []
+    frames, _l = l2_exchange(iface, None, seconds)
+    for _t, pkt in frames:
+        et, off = struct.unpack(">H", pkt[12:14])[0], 14
+        if et == 0x8100:
+            et, off = struct.unpack(">H", pkt[16:18])[0], 18
+        if et in ethertypes:
+            out.append((et, pkt[6:12], pkt[0:6], pkt[off:]))
+    return out
+
+
+# ===============================================================================
+# SECTION 16b-5: CAN ADAPTERS ON LINUX, macOS AND WINDOWS
+#   The CAN roles (passive listen, opt-in J1939 requests, opt-in CANopen SDO
+#   identity uploads) run through any of these, chosen by the device name:
+#     SocketCAN interface (Linux):          can0, vcan0
+#     SLCAN / Lawicel serial-line adapter   COM5, /dev/tty.usbmodem1101,
+#       (any OS; CANable, USBtin, CANUSB):  /dev/ttyACM0, or slcan:<port>
+#     PEAK PCAN-Basic (Windows PCANBasic.dll from the PEAK driver package,
+#       macOS libPCBUSB from MacCAN, Linux libpcanbasic):  PCAN_USBBUS1 ... 16
+#   The passive role opens the adapter in listen-only mode (SLCAN 'L', PCAN
+#   PCAN_LISTEN_ONLY, so the adapter does not even acknowledge frames). Only
+#   the two opt-in roles send frames. Never writes CANopen objects, never
+#   sends J1939 commands other than the Request PGN.
+# ===============================================================================
+
+CAN_BITRATES = {10000: ("S0", 0x672F), 20000: ("S1", 0x532F), 50000: ("S2", 0x472F), 100000: ("S3", 0x432F), 125000: ("S4", 0x031C),
+                250000: ("S5", 0x011C), 500000: ("S6", 0x001C), 800000: ("S7", 0x0016), 1000000: ("S8", 0x0014)}
+DEVICE_LINK_SETTINGS.setdefault("can_bitrate", "250000")
+for _role in ("passive_listen", "j1939_request", "canopen_sdo"):
+    if "can_bitrate" not in DEVICE_ROLE_SETTINGS.get(_role, []):
+        DEVICE_ROLE_SETTINGS.setdefault(_role, []).append("can_bitrate")
+DEVICE_SETTING_HELP["can_bitrate"] = ("CAN bit rate for SLCAN and PCAN adapters (10000 ... 1000000; J1939 is usually 250000 or 500000). "
+                                      "SocketCAN interfaces keep the rate set on the interface.")
+_SERIAL_DEV_RX = re.compile(r"^(slcan:)?(COM\d+|\\\\\.\\COM\d+|/dev/(tty|cu)[\w.\-]+|/dev/pts/\d+|/dev/serial/[\w./:\-]+)$", re.I)
+
+
+class _SLCAN:
+    """Lawicel / SLCAN ASCII protocol over a serial port."""
+
+    def __init__(self, port, bitrate, listen_only, baud=115200):
+        port = port[6:] if port.lower().startswith("slcan:") else port
+        self.sp = SerialPort(port, baud, 8, "N", 1, 0.2).open()
+        self.timeout, self.buf, self.q = 0.2, b"", collections.deque()
+        code = CAN_BITRATES.get(int(bitrate))
+        if not code:
+            self.sp.close()
+            raise OSError(f"CAN bit rate {bitrate} is not one of {', '.join(str(b) for b in CAN_BITRATES)}")
+        for cmd in (b"\r\r\r", b"C\r"):
+            self.sp.write(cmd)
+            self.sp.read(timeout=0.2, idle=0.05)
+        self.sp.write(code[0].encode() + b"\r")
+        if self.sp.read(timeout=0.5, idle=0.05)[-1:] == b"\x07":
+            self.sp.close()
+            raise OSError(f"the SLCAN adapter on {port} refused bit rate {bitrate}")
+        self.sp.write(b"L\r" if listen_only else b"O\r")
+        r = self.sp.read(timeout=0.5, idle=0.05)
+        if r[-1:] == b"\x07":
+            self.sp.close()
+            raise OSError(f"the SLCAN adapter on {port} refused to open the channel" + (" in listen-only mode" if listen_only else ""))
+        self.how = f"SLCAN adapter on {port} ({'listen-only, ' if listen_only else ''}{bitrate} bit/s)"
+
+    def settimeout(self, t):
+        self.timeout = t
+
+    def _parse(self, line):
+        try:
+            if line[:1] in (b"t", b"r"):
+                cid, dlc = int(line[1:4], 16), int(line[4:5], 16)
+                data = bytes.fromhex(line[5:5 + dlc * 2].decode()) if line[:1] == b"t" else b""
+                return struct.pack("=IB3x8s", cid | (0x40000000 if line[:1] == b"r" else 0), dlc, data.ljust(8, b"\x00"))
+            if line[:1] in (b"T", b"R"):
+                cid, dlc = int(line[1:9], 16), int(line[9:10], 16)
+                data = bytes.fromhex(line[10:10 + dlc * 2].decode()) if line[:1] == b"T" else b""
+                return struct.pack("=IB3x8s", cid | 0x80000000 | (0x40000000 if line[:1] == b"R" else 0), dlc, data.ljust(8, b"\x00"))
+        except ValueError:
+            return None
+        return None
+
+    def recv(self, _n=16):
+        end = time.time() + self.timeout
+        while not self.q:
+            if time.time() > end:
+                raise socket.timeout()
+            self.buf += self.sp.read(timeout=0.05, idle=0.01)
+            while b"\r" in self.buf:
+                line, self.buf = self.buf.split(b"\r", 1)
+                line = line.lstrip(b"\x07")
+                f = self._parse(line)
+                if f:
+                    self.q.append(f)
+        return self.q.popleft()
+
+    def send(self, raw):
+        cid, dlc = struct.unpack("=IB3x", raw[:8])
+        data = raw[8:8 + dlc]
+        if cid & 0x80000000:
+            line = f"T{cid & 0x1FFFFFFF:08X}{dlc}{data.hex().upper()}\r"
+        else:
+            line = f"t{cid & 0x7FF:03X}{dlc}{data.hex().upper()}\r"
+        self.sp.write(line.encode())
+        return len(raw)
+
+    def close(self):
+        try:
+            self.sp.write(b"C\r")
+        finally:
+            self.sp.close()
+
+
+def _pcan_lib():
+    import ctypes
+    import ctypes.util
+    names = {"win32": ["PCANBasic.dll"], "darwin": ["libPCBUSB.dylib", "/usr/local/lib/libPCBUSB.dylib", "/opt/homebrew/lib/libPCBUSB.dylib"]}.get(
+        sys.platform, ["libpcanbasic.so", ctypes.util.find_library("pcanbasic") or "libpcanbasic.so"])
+    for n in names:
+        try:
+            return ctypes.CDLL(n) if sys.platform != "win32" else ctypes.WinDLL(n)
+        except OSError:
+            continue
+    return None
+
+
+def _pcan_channel(name):
+    m = re.match(r"^PCAN_USBBUS(\d+)$", name.strip(), re.I)
+    if not m or not 1 <= int(m.group(1)) <= 16:
+        return None
+    n = int(m.group(1))
+    return 0x50 + n if n <= 8 else 0x500 + n
+
+
+class _PCAN:
+    def __init__(self, name, bitrate, listen_only):
+        import ctypes
+        self.ct = ctypes
+        self.lib = _pcan_lib()
+        if not self.lib:
+            raise OSError("the PEAK PCAN-Basic library is not installed (Windows: PEAK's driver package installs PCANBasic.dll; "
+                          "macOS: MacCAN PCBUSB library; Linux: use the SocketCAN interface, for example can0)")
+        self.ch = _pcan_channel(name)
+        code = CAN_BITRATES.get(int(bitrate))
+        if not code:
+            raise OSError(f"CAN bit rate {bitrate} is not one of {', '.join(str(b) for b in CAN_BITRATES)}")
+
+        class TPCANMsg(ctypes.Structure):
+            _fields_ = [("ID", ctypes.c_uint32), ("MSGTYPE", ctypes.c_ubyte), ("LEN", ctypes.c_ubyte), ("DATA", ctypes.c_ubyte * 8)]
+
+        class TPCANTimestamp(ctypes.Structure):
+            _fields_ = [("millis", ctypes.c_uint32), ("millis_overflow", ctypes.c_uint16), ("micros", ctypes.c_uint16)]
+        self.Msg, self.Ts = TPCANMsg, TPCANTimestamp
+        if listen_only:
+            on = ctypes.c_uint32(1)
+            self.lib.CAN_SetValue(ctypes.c_uint16(self.ch), ctypes.c_ubyte(0x08), ctypes.byref(on), 4)      # PCAN_LISTEN_ONLY
+        st = self.lib.CAN_Initialize(ctypes.c_uint16(self.ch), ctypes.c_uint16(code[1]), 0, 0, 0)
+        if st != 0:
+            raise OSError(f"PCAN channel {name} could not be initialized (status 0x{st:X}; is it connected and free?)")
+        self.timeout = 0.2
+        self.how = f"PEAK PCAN-Basic {name} ({'listen-only, ' if listen_only else ''}{bitrate} bit/s)"
+
+    def settimeout(self, t):
+        self.timeout = t
+
+    def recv(self, _n=16):
+        ct = self.ct
+        m, ts = self.Msg(), self.Ts()
+        end = time.time() + self.timeout
+        while True:
+            st = self.lib.CAN_Read(ct.c_uint16(self.ch), ct.byref(m), ct.byref(ts))
+            if st == 0 and not m.MSGTYPE & 0x80:                                              # not a status message
+                cid = m.ID | (0x80000000 if m.MSGTYPE & 0x02 else 0) | (0x40000000 if m.MSGTYPE & 0x01 else 0)
+                return struct.pack("=IB3x8s", cid, m.LEN, bytes(m.DATA))
+            if st not in (0, 0x20) and st & 0x20 == 0:                                          # 0x20: receive queue empty
+                raise OSError(f"PCAN read status 0x{st:X}")
+            if time.time() > end:
+                raise socket.timeout()
+            time.sleep(0.005)
+
+    def send(self, raw):
+        cid, dlc = struct.unpack("=IB3x", raw[:8])
+        m = self.Msg()
+        m.ID, m.MSGTYPE, m.LEN = cid & 0x1FFFFFFF, 0x02 if cid & 0x80000000 else 0x00, dlc
+        for i, b in enumerate(raw[8:8 + dlc]):
+            m.DATA[i] = b
+        st = self.lib.CAN_Write(self.ct.c_uint16(self.ch), self.ct.byref(m))
+        if st != 0:
+            raise OSError(f"PCAN write status 0x{st:X}")
+        return len(raw)
+
+    def close(self):
+        self.lib.CAN_Uninitialize(self.ct.c_uint16(self.ch))
+
+
+def can_open(device, bitrate=250000, listen_only=True):
+    """A CAN adapter with SocketCAN-style 16-byte frames (recv / send / settimeout / close) on any OS."""
+    if _pcan_channel(device) is not None:
+        return _PCAN(device, bitrate, listen_only)
+    if _SERIAL_DEV_RX.match(device.strip()):
+        return _SLCAN(device.strip(), bitrate, listen_only)
+    if not hasattr(socket, "AF_CAN"):
+        raise OSError(f"'{device}' is not a CAN adapter this OS can open: use an SLCAN adapter's serial port (COM5, /dev/tty.usbmodem...) "
+                      "or a PEAK adapter channel (PCAN_USBBUS1); SocketCAN names such as can0 exist on Linux only")
+    s = socket.socket(socket.AF_CAN, socket.SOCK_RAW, socket.CAN_RAW)
+    if listen_only:
+        pass                                     # SocketCAN listen-only is an interface setting (ip link ... listen-only on), made by an administrator
+    s.bind((device,))
+    s.settimeout(0.2)
+    return s
+
+
+_orig_run_link_can = DeviceLinkModule.run_link
+
+
+def _run_link_with_ctx(self, link):
+    self._cur_link = link
+    return _orig_run_link_can(self, link)
+
+
+def _can_socket_xplat(self, iface):
+    link = getattr(self, "_cur_link", None) or {}
+    st = link.get("settings") or {}
+    return can_open(iface, int(str(st.get("can_bitrate") or 250000)), listen_only=link.get("role") == "passive_listen")
+
+
+DeviceLinkModule.run_link = _run_link_with_ctx
+DeviceLinkModule._can_socket = _can_socket_xplat
+_orig_detect_devices_can = detect_devices
+
+
+def detect_devices():
+    out = _orig_detect_devices_can()
+    if sys.platform != "linux" and _pcan_lib():
+        if any("PEAK" in (d.get("description") or "") for d in out) or sys.platform == "win32":
+            out.append({"type": "can", "device": "PCAN_USBBUS1", "description": "PEAK PCAN-Basic channel 1 (PCAN_USBBUS2 ... for more adapters)",
+                        "via": "PCAN-Basic"})
+    for d in list(out):
+        if d["type"] == "serial" and re.search(r"(?i)canable|usbtin|slcan|lawicel|canusb|cantact", d.get("description", "")):
+            out.append({"type": "can", "device": d["device"], "description": f"SLCAN adapter ({d['description']})", "via": d["via"]})
+    return out
+
+
+# ===============================================================================
+# SECTION 16b-6: BLUETOOTH LE GATT READS ON LINUX, macOS AND WINDOWS
+#   The ble_gatt role and ble: targets choose the path from the device:
+#     hci0, hci1 ...        Linux kernel Bluetooth (L2CAP ATT socket, as before)
+#     COM7, /dev/tty..., /dev/cu.usbmodem..., hci-uart:<port>
+#                           any OS: a USB BLE adapter that speaks standard HCI
+#                           over its serial port (H4), e.g. an nRF52840 dongle
+#                           with Zephyr hci_uart / hci_usb_cdc firmware, an ESP32
+#                           with the HCI UART controller, a TI CC26x2 HCI image.
+#                           The tool is the Bluetooth host: LE Create Connection,
+#                           ATT over L2CAP CID 4, Disconnect. Pairing requests
+#                           from the device are answered 'pairing not
+#                           supported', so nothing is ever bonded.
+#     windows               Windows Bluetooth GATT API (BluetoothApis.dll,
+#                           ctypes) for BLE devices paired in Windows Settings.
+#                           Windows gives desktop programs GATT access only to
+#                           paired devices; use an HCI adapter (above) to read
+#                           a device without pairing.
+#     macos                 CoreBluetooth through the Objective-C runtime
+#                           (ctypes). macOS does not show Bluetooth addresses:
+#                           devices are named by the identifier macOS assigns,
+#                           or by advertised name (ble:name=<name>).
+#   Reads only: service, characteristic and descriptor discovery and ATT Read /
+#   Read Blob. Never writes, never subscribes, never confirms indications.
+# ===============================================================================
+
+DEVICE_LINK_SETTINGS.setdefault("ble_hci_baud", "1000000")
+DEVICE_LINK_SETTINGS.setdefault("ble_macos_values", "public")
+DEVICE_ROLE_SETTINGS["ble_gatt"] = list(dict.fromkeys(DEVICE_ROLE_SETTINGS.get("ble_gatt", []) + ["ble_hci_baud", "ble_macos_values"]))
+DEVICE_SETTING_HELP.update({
+    "ble_hci_baud": "Serial speed of an HCI UART adapter (USB CDC adapters such as the nRF52840 dongle ignore it)",
+    "ble_macos_values": "macOS only: 'public' reads values of Generic Access, Device Information and Battery characteristics; 'all' reads every "
+                        "readable characteristic (macOS may then start pairing by itself when a device protects one)",
+    "ble_devices": "BLE devices to read, comma-separated: addresses (aa:bb:cc:dd:ee:ff), macOS identifiers, or name=<advertised name>",
+})
+_BLE_SERIAL_RX = re.compile(r"^(hci-uart:)?(COM\d+|\\\\\.\\COM\d+|/dev/(tty|cu)[\w.\-]+|/dev/pts/\d+|/dev/serial/[\w./:\-]+)$", re.I)
+_BLE_PUBLIC_UUIDS = {0x2A00, 0x2A01, 0x2A04, 0x2A19, 0x2A23, 0x2A24, 0x2A25, 0x2A26, 0x2A27, 0x2A28, 0x2A29, 0x2A2A, 0x2A50}
+
+
+def _ble_rows_note(how, paired):
+    return f"Read through {how}" + ("; the device is paired with this computer, so these reads ran on an encrypted link" if paired else "")
+
+
+# ── HCI over UART (H4): any OS ────────────────────────────────────────────────
+
+class HCIUartATT:
+    """Minimal LE host on an H4 HCI adapter: connect, ATT over L2CAP CID 4 (send / recv like a socket), disconnect."""
+
+    def __init__(self, port, baud=1000000, timeout=10):
+        port = port[9:] if port.lower().startswith("hci-uart:") else port
+        try:
+            self.sp = SerialPort(port, int(baud), 8, "N", 1, 0.2).open()
+        except OSError as e:
+            if "not supported" not in str(e):
+                raise
+            self.sp = SerialPort(port, 115200, 8, "N", 1, 0.2).open()    # USB CDC adapters ignore the rate
+        self.port, self.timeout, self.buf = port, timeout, b""
+        self.events, self.att, self.handle, self.acl_part = collections.deque(), collections.deque(), None, b""
+        self.acl_len = 27
+        try:
+            self._cmd(0x0C03)                                                           # HCI_Reset (the adapter only)
+            self._cmd(0x0C01, struct.pack("<Q", 0x3DBFF807FFFBFFFF))                  # Set_Event_Mask incl. LE Meta
+            self._cmd(0x2001, struct.pack("<Q", 0x1F))                                # LE_Set_Event_Mask
+            r = self._cmd(0x2002)                                                     # LE_Read_Buffer_Size
+            if len(r) >= 3 and struct.unpack("<H", r[1:3])[0]:
+                self.acl_len = struct.unpack("<H", r[1:3])[0]
+            bd = self._cmd(0x1009)[1:7]                                               # Read_BD_ADDR
+            self.own_type = 0
+            if bd == b"\x00" * 6:
+                rnd = bytearray(os.urandom(6))
+                rnd[5] |= 0xC0                                                       # static random address
+                self._cmd(0x2005, bytes(rnd))
+                self.own_type, bd = 1, bytes(rnd)
+            self.addr = ":".join(f"{b:02x}" for b in bd[::-1])
+        except OSError:
+            self.sp.close()
+            raise
+
+    # H4 stream
+    def _pump(self, wait):
+        self.buf += self.sp.read(timeout=wait, idle=0.01)
+        while self.buf:
+            t = self.buf[0]
+            if t == 0x04 and len(self.buf) >= 3 and len(self.buf) >= 3 + self.buf[2]:
+                e = self.buf[1:3 + self.buf[2]]
+                if e[0] == 0x3E and len(e) >= 6 and e[2] in (0x01, 0x0A) and e[3] == 0:
+                    self.handle = struct.unpack("<H", e[4:6])[0] & 0x0FFF          # so the link's first L2CAP requests can be answered
+                self.events.append(e)
+                self.buf = self.buf[3 + self.buf[2]:]
+            elif t == 0x02 and len(self.buf) >= 5 and len(self.buf) >= 5 + struct.unpack("<H", self.buf[3:5])[0]:
+                n = struct.unpack("<H", self.buf[3:5])[0]
+                self._acl(self.buf[1:5], self.buf[5:5 + n])
+                self.buf = self.buf[5 + n:]
+            elif t not in (0x02, 0x04):
+                self.buf = self.buf[1:]                                               # resynchronize
+            else:
+                break
+
+    def _acl(self, hdr, data):
+        hf = struct.unpack("<H", hdr[:2])[0]
+        pb = (hf >> 12) & 3
+        self.acl_part = data if pb in (0, 2) else self.acl_part + data
+        while len(self.acl_part) >= 4 and len(self.acl_part) >= 4 + struct.unpack("<H", self.acl_part[:2])[0]:
+            ln, cid = struct.unpack("<HH", self.acl_part[:4])
+            pdu, self.acl_part = self.acl_part[4:4 + ln], self.acl_part[4 + ln:]
+            self._l2cap(cid, pdu)
+
+    def _l2cap(self, cid, pdu):
+        if cid == 4 and pdu:
+            op = pdu[0]
+            if op == 0x02:                                                             # the device asks our MTU
+                self._send_l2(4, b"\x03" + struct.pack("<H", 23))
+            elif op in (0x04, 0x06, 0x08, 0x0A, 0x0C, 0x0E, 0x10, 0x12, 0x16, 0x18, 0x20):   # requests to our (empty) server
+                self._send_l2(4, b"\x01" + bytes([op]) + b"\x00\x00\x06")
+            elif op == 0x1D:
+                pass                                                                   # indication: never confirmed (read only)
+            else:
+                self.att.append(pdu)
+        elif cid == 6 and pdu[:1] in (b"\x01", b"\x0B"):                               # SMP Pairing / Security Request
+            self._send_l2(6, b"\x05\x05")                                              # Pairing Failed: pairing not supported
+        elif cid == 5 and pdu:
+            if pdu[0] == 0x12:                                                         # Connection Parameter Update Request
+                self._send_l2(5, bytes([0x13, pdu[1]]) + struct.pack("<HH", 2, 1))     # rejected
+            elif pdu[0] not in (0x01, 0x13):
+                self._send_l2(5, bytes([0x01, pdu[1]]) + struct.pack("<HH", 2, 0))     # Command Not Understood
+
+    def _send_l2(self, cid, pdu):
+        if self.handle is None:
+            return
+        data = struct.pack("<HH", len(pdu), cid) + pdu
+        first = True
+        while data:
+            part, data = data[:self.acl_len], data[self.acl_len:]
+            hf = self.handle | ((0 if first else 1) << 12)
+            self.sp.write(b"\x02" + struct.pack("<HH", hf, len(part)) + part)
+            first = False
+
+    def _event(self, want, wait, match=None):
+        end = time.time() + wait
+        while time.time() < end:
+            for e in list(self.events):
+                if e[0] == want and (match is None or match(e)):
+                    self.events.remove(e)
+                    return e
+            self._pump(0.05)
+        return None
+
+    def _cmd(self, opcode, params=b"", wait=3.0):
+        self.sp.write(b"\x01" + struct.pack("<HB", opcode, len(params)) + params)
+        e = self._event(0x0E, wait, lambda e: len(e) >= 5 and struct.unpack("<H", e[3:5])[0] == opcode)
+        if e is None:
+            e = self._event(0x0F, 0.01, lambda e: len(e) >= 6 and struct.unpack("<H", e[4:6])[0] == opcode)
+            if e is not None:
+                if e[2] != 0:
+                    raise OSError(f"HCI command 0x{opcode:04X} failed: status 0x{e[2]:02X}")
+                return e[2:3]
+            raise OSError(f"no reply from the HCI adapter on {self.port} (is it running HCI UART firmware? check ble_hci_baud)")
+        if e[5] != 0:
+            raise OSError(f"HCI command 0x{opcode:04X} failed: status 0x{e[5]:02X}")
+        return e[5:]
+
+    def connect(self, mac, addr_type="public"):
+        peer = bytes.fromhex(mac.replace(":", ""))[::-1]
+        p = struct.pack("<HHB", 0x0060, 0x0030, 0) + bytes([0 if addr_type == "public" else 1]) + peer + bytes([self.own_type]) + \
+            struct.pack("<HHHHHH", 0x0018, 0x0028, 0, 0x01F4, 0, 0)
+        self.sp.write(b"\x01" + struct.pack("<HB", 0x200D, len(p)) + p)
+        st = self._event(0x0F, 3, lambda e: len(e) >= 6 and struct.unpack("<H", e[4:6])[0] == 0x200D)
+        if st is None or st[2] != 0:
+            raise OSError(f"LE Create Connection refused (status 0x{st[2]:02X})" if st else "no reply to LE Create Connection")
+        e = self._event(0x3E, self.timeout, lambda e: len(e) >= 3 and e[2] in (0x01, 0x0A))
+        if e is None:
+            self._cmd(0x200E)                                                         # LE_Create_Connection_Cancel
+            self._event(0x3E, 2, lambda e: len(e) >= 3 and e[2] in (0x01, 0x0A))
+            raise OSError(f"{mac} did not accept a connection within {self.timeout:.0f} s (out of range, not advertising connectable, or wrong address type)")
+        if e[3] != 0:
+            raise OSError(f"LE connection to {mac} failed: status 0x{e[3]:02X}")
+        self.handle = struct.unpack("<H", e[4:6])[0] & 0x0FFF
+        self.acl_part = b""
+        return self
+
+    # socket-like interface for ATTClient
+    def send(self, pdu):
+        self._send_l2(4, pdu)
+        return len(pdu)
+
+    def recv(self, _n=1024):
+        end = time.time() + self.timeout
+        while not self.att:
+            if time.time() > end:
+                raise OSError("ATT timeout")
+            for e in list(self.events):
+                if e[0] == 0x05 and len(e) >= 5 and self.handle is not None and struct.unpack("<H", e[3:5])[0] & 0x0FFF == self.handle:
+                    self.events.remove(e)
+                    self.handle = None
+                    return b""
+            self._pump(0.05)
+        return self.att.popleft()
+
+    def close(self):
+        try:
+            if self.handle is not None:
+                self.sp.write(b"\x01" + struct.pack("<HB", 0x0406, 3) + struct.pack("<HB", self.handle, 0x13))
+                self._event(0x05, 2)
+        finally:
+            self.handle = None
+            self.sp.close()
+
+
+def ble_hci_uart_read(port, mac, addr_type, baud, timeout):
+    hci = HCIUartATT(port, baud, timeout)
+    try:
+        hci.connect(mac, addr_type)
+        rows, open_, protected = ble_gatt_enumerate(ATTClient(hci, min(timeout, 5)))
+        return rows, open_, protected, f"HCI adapter on {hci.port} (host address {hci.addr})", False
+    finally:
+        hci.close()
+
+
+# ── Windows: Bluetooth GATT API (paired devices) ──────────────────────────────
+
+def _win_ble_paths():
+    """[(device interface path, address)] of BLE devices Windows knows (paired)."""
+    import ctypes
+    from ctypes import wintypes
+
+    class GUID(ctypes.Structure):
+        _fields_ = [("d1", ctypes.c_uint32), ("d2", ctypes.c_uint16), ("d3", ctypes.c_uint16), ("d4", ctypes.c_ubyte * 8)]
+
+    class SP_DEVICE_INTERFACE_DATA(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.DWORD), ("InterfaceClassGuid", GUID), ("Flags", wintypes.DWORD), ("Reserved", ctypes.c_void_p)]
+    g = GUID(0x781AEE18, 0x7733, 0x4CE4, (ctypes.c_ubyte * 8)(0xAD, 0xD0, 0x91, 0xF4, 0x1C, 0x67, 0xB5, 0x92))   # GUID_BLUETOOTHLE_DEVICE_INTERFACE
+    sa = ctypes.windll.setupapi
+    sa.SetupDiGetClassDevsW.restype = ctypes.c_void_p
+    sa.SetupDiGetClassDevsW.argtypes = [ctypes.POINTER(GUID), ctypes.c_wchar_p, ctypes.c_void_p, wintypes.DWORD]
+    sa.SetupDiEnumDeviceInterfaces.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(GUID), wintypes.DWORD, ctypes.POINTER(SP_DEVICE_INTERFACE_DATA)]
+    sa.SetupDiGetDeviceInterfaceDetailW.argtypes = [ctypes.c_void_p, ctypes.POINTER(SP_DEVICE_INTERFACE_DATA), ctypes.c_void_p, wintypes.DWORD,
+                                                    ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p]
+    sa.SetupDiDestroyDeviceInfoList.argtypes = [ctypes.c_void_p]
+    h = sa.SetupDiGetClassDevsW(ctypes.byref(g), None, None, 0x12)                    # DIGCF_PRESENT | DIGCF_DEVICEINTERFACE
+    out = []
+    if not h or h == ctypes.c_void_p(-1).value:
+        return out
+    try:
+        i = 0
+        while True:
+            d = SP_DEVICE_INTERFACE_DATA()
+            d.cbSize = ctypes.sizeof(d)
+            if not sa.SetupDiEnumDeviceInterfaces(h, None, ctypes.byref(g), i, ctypes.byref(d)):
+                break
+            need = wintypes.DWORD(0)
+            sa.SetupDiGetDeviceInterfaceDetailW(h, ctypes.byref(d), None, 0, ctypes.byref(need), None)
+            buf = ctypes.create_string_buffer(need.value + 4)
+            struct.pack_into("<I", buf, 0, 8 if ctypes.sizeof(ctypes.c_void_p) == 8 else 6)   # SP_DEVICE_INTERFACE_DETAIL_DATA_W.cbSize
+            if sa.SetupDiGetDeviceInterfaceDetailW(h, ctypes.byref(d), buf, need, None, None):
+                path = ctypes.wstring_at(ctypes.addressof(buf) + 4)
+                m = re.search(r"dev_([0-9a-f]{12})", path, re.I)
+                mac = ":".join(m.group(1)[k:k + 2] for k in range(0, 12, 2)).lower() if m else ""
+                out.append((path, mac))
+            i += 1
+    finally:
+        sa.SetupDiDestroyDeviceInfoList(h)
+    return out
+
+
+def ble_windows_read(mac, timeout):
+    import ctypes
+    from ctypes import wintypes
+    paths = _win_ble_paths()
+    path = next((p for p, m in paths if m == mac.lower()), None)
+    if not path:
+        raise OSError(f"{mac} is not a Bluetooth LE device paired with this Windows computer (paired: {', '.join(m for _p, m in paths if m) or 'none'}). "
+                      "Pair it in Settings > Bluetooth & devices, or read it unpaired through an HCI adapter (device COMx)")
+
+    class BTH_LE_UUID(ctypes.Structure):
+        _fields_ = [("IsShortUuid", ctypes.c_ubyte), ("_pad", ctypes.c_ubyte * 3), ("Uuid", ctypes.c_ubyte * 16)]
+
+    class SERVICE(ctypes.Structure):
+        _fields_ = [("ServiceUuid", BTH_LE_UUID), ("AttributeHandle", ctypes.c_ushort), ("_pad", ctypes.c_ushort)]
+
+    class CHAR(ctypes.Structure):
+        _fields_ = [("ServiceHandle", ctypes.c_ushort), ("_pad", ctypes.c_ushort), ("CharacteristicUuid", BTH_LE_UUID), ("AttributeHandle", ctypes.c_ushort),
+                    ("CharacteristicValueHandle", ctypes.c_ushort), ("IsBroadcastable", ctypes.c_ubyte), ("IsReadable", ctypes.c_ubyte),
+                    ("IsWritable", ctypes.c_ubyte), ("IsWritableWithoutResponse", ctypes.c_ubyte), ("IsSignedWritable", ctypes.c_ubyte),
+                    ("IsNotifiable", ctypes.c_ubyte), ("IsIndicatable", ctypes.c_ubyte), ("HasExtendedProperties", ctypes.c_ubyte)]
+
+    class DESC(ctypes.Structure):
+        _fields_ = [("ServiceHandle", ctypes.c_ushort), ("CharacteristicHandle", ctypes.c_ushort), ("DescriptorType", ctypes.c_int),
+                    ("DescriptorUuid", BTH_LE_UUID), ("AttributeHandle", ctypes.c_ushort), ("_pad", ctypes.c_ushort)]
+
+    def uuid_bytes(u):
+        if u.IsShortUuid:
+            return bytes(u.Uuid[0:2])
+        d1, d2, d3 = struct.unpack("<IHH", bytes(u.Uuid[0:8]))
+        be = struct.pack(">IHH", d1, d2, d3) + bytes(u.Uuid[8:16])
+        return be[::-1]                                                               # ATT order (little endian)
+    bt = ctypes.WinDLL("BluetoothApis.dll")
+    k = ctypes.windll.kernel32
+    k.CreateFileW.restype = ctypes.c_void_p
+    h = k.CreateFileW(path, 0x80000000, 3, None, 3, 0, None)                         # GENERIC_READ, share read/write, OPEN_EXISTING
+    if not h or h == ctypes.c_void_p(-1).value:
+        raise OSError(f"Windows could not open {mac} (error {k.GetLastError()})")
+    h = ctypes.c_void_p(h)
+    rows, open_, protected = [], [], []
+    try:
+        n = ctypes.c_ushort(0)
+        bt.BluetoothGATTGetServices(h, 0, None, ctypes.byref(n), 0)
+        svcs = (SERVICE * max(1, n.value))()
+        hr = bt.BluetoothGATTGetServices(h, n.value, svcs, ctypes.byref(n), 0)
+        if hr != 0:
+            raise OSError(f"BluetoothGATTGetServices failed (HRESULT 0x{hr & 0xFFFFFFFF:08X}); is the device in range?")
+        for s in svcs[:n.value]:
+            rows.append(f"Service {_uuid_str(uuid_bytes(s.ServiceUuid))} handle 0x{s.AttributeHandle:04X}")
+            cn = ctypes.c_ushort(0)
+            bt.BluetoothGATTGetCharacteristics(h, ctypes.byref(s), 0, None, ctypes.byref(cn), 0)
+            if not cn.value:
+                continue
+            chars = (CHAR * cn.value)()
+            if bt.BluetoothGATTGetCharacteristics(h, ctypes.byref(s), cn.value, chars, ctypes.byref(cn), 0) != 0:
+                continue
+            for c in chars[:cn.value]:
+                props = [n_ for f, n_ in ((c.IsBroadcastable, "broadcast"), (c.IsReadable, "read"), (c.IsWritableWithoutResponse, "write without response"),
+                                          (c.IsWritable, "write"), (c.IsNotifiable, "notify"), (c.IsIndicatable, "indicate"), (c.IsSignedWritable, "signed write")) if f]
+                cu = _uuid_str(uuid_bytes(c.CharacteristicUuid))
+                line = f"  Characteristic {cu} value handle 0x{c.CharacteristicValueHandle:04X} [{', '.join(props)}]"
+                if c.IsReadable:
+                    need = ctypes.c_ushort(0)
+                    bt.BluetoothGATTGetCharacteristicValue(h, ctypes.byref(c), 0, None, ctypes.byref(need), 4)     # FORCE_READ_FROM_DEVICE
+                    buf = ctypes.create_string_buffer(max(8, need.value))
+                    hr = bt.BluetoothGATTGetCharacteristicValue(h, ctypes.byref(c), ctypes.sizeof(buf), buf, None, 4) & 0xFFFFFFFF
+                    if hr == 0:
+                        size = struct.unpack_from("<I", buf.raw, 0)[0]
+                        val = buf.raw[4:4 + size]
+                        txt = safe_decode(val) if val and all(32 <= x < 127 for x in val.rstrip(b"\x00")) else val.hex()
+                        line += f" = {txt}"
+                        open_.append(cu)
+                    else:
+                        err = _ATT_ERR.get(hr & 0xFF, f"HRESULT 0x{hr:08X}") if hr >> 16 == 0x8065 else f"HRESULT 0x{hr:08X}"
+                        line += f" (read refused: {err})"
+                        if any(w in err for w in ("authentication", "encryption", "authorization")):
+                            protected.append(cu)
+                rows.append(line)
+                dn = ctypes.c_ushort(0)
+                bt.BluetoothGATTGetDescriptors(h, ctypes.byref(c), 0, None, ctypes.byref(dn), 0)
+                if dn.value:
+                    ds = (DESC * dn.value)()
+                    if bt.BluetoothGATTGetDescriptors(h, ctypes.byref(c), dn.value, ds, ctypes.byref(dn), 0) == 0:
+                        for d in ds[:dn.value]:
+                            rows.append(f"    Descriptor {_uuid_str(uuid_bytes(d.DescriptorUuid))} handle 0x{d.AttributeHandle:04X}")
+    finally:
+        k.CloseHandle(h)
+    return rows, open_, protected, "the Windows Bluetooth GATT API", True
+
+
+# ── macOS: CoreBluetooth through the Objective-C runtime ──────────────────────
+
+class _ObjC:
+    _inst = None
+
+    def __init__(self):
+        import ctypes
+        self.ct = ctypes
+        self.objc = ctypes.CDLL("/usr/lib/libobjc.A.dylib")
+        ctypes.CDLL("/System/Library/Frameworks/Foundation.framework/Foundation")
+        ctypes.CDLL("/System/Library/Frameworks/CoreBluetooth.framework/CoreBluetooth")
+        self.sysl = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
+        o = self.objc
+        for fn, rt, at in (("objc_getClass", ctypes.c_void_p, [ctypes.c_char_p]), ("sel_registerName", ctypes.c_void_p, [ctypes.c_char_p]),
+                           ("objc_allocateClassPair", ctypes.c_void_p, [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t]),
+                           ("objc_registerClassPair", None, [ctypes.c_void_p]),
+                           ("class_addMethod", ctypes.c_bool, [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p]),
+                           ("objc_getProtocol", ctypes.c_void_p, [ctypes.c_char_p]), ("class_addProtocol", ctypes.c_bool, [ctypes.c_void_p, ctypes.c_void_p]),
+                           ("objc_autoreleasePoolPush", ctypes.c_void_p, []), ("objc_autoreleasePoolPop", None, [ctypes.c_void_p])):
+            f = getattr(o, fn)
+            f.restype, f.argtypes = rt, at
+        self.sysl.dispatch_queue_create.restype = ctypes.c_void_p
+        self.sysl.dispatch_queue_create.argtypes = [ctypes.c_char_p, ctypes.c_void_p]
+        self.msg_addr = ctypes.cast(o.objc_msgSend, ctypes.c_void_p).value
+        self._protos = {}
+
+    @classmethod
+    def get(cls):
+        if cls._inst is None:
+            cls._inst = cls()
+        return cls._inst
+
+    def cls(self, name):
+        return self.objc.objc_getClass(name.encode())
+
+    def sel(self, name):
+        return self.objc.sel_registerName(name.encode())
+
+    def send(self, obj, sel, *args, restype=None, argtypes=()):
+        ct = self.ct
+        key = (restype or ct.c_void_p, tuple(argtypes))
+        f = self._protos.get(key)
+        if f is None:
+            f = self._protos[key] = ct.CFUNCTYPE(restype or ct.c_void_p, ct.c_void_p, ct.c_void_p, *argtypes)(self.msg_addr)
+        return f(obj, self.sel(sel), *args)
+
+    def string(self, nsstr):
+        if not nsstr:
+            return ""
+        b = self.send(nsstr, "UTF8String", restype=self.ct.c_char_p)
+        return b.decode("utf-8", "replace") if b else ""
+
+    def nsstring(self, s):
+        return self.send(self.cls("NSString"), "stringWithUTF8String:", s.encode(), argtypes=(self.ct.c_char_p,))
+
+    def array(self, nsarr):
+        if not nsarr:
+            return []
+        n = self.send(nsarr, "count", restype=self.ct.c_ulong)
+        return [self.send(nsarr, "objectAtIndex:", i, argtypes=(self.ct.c_ulong,)) for i in range(n)]
+
+    def data(self, nsdata):
+        if not nsdata:
+            return b""
+        n = self.send(nsdata, "length", restype=self.ct.c_ulong)
+        p = self.send(nsdata, "bytes")
+        return self.ct.string_at(p, n) if p and n else b""
+
+
+_MAC_BLE_STATE = {}
+
+
+def _mac_ble_delegate():
+    """The delegate class (created once per process) whose methods drive a GATT read-all from CoreBluetooth's own queue."""
+    oc = _ObjC.get()
+    ct = oc.ct
+    existing = oc.cls("ROEBLEReader")
+    if existing:
+        return existing
+    cls = oc.objc.objc_allocateClassPair(oc.cls("NSObject"), b"ROEBLEReader", 0)
+    V2 = ct.CFUNCTYPE(None, ct.c_void_p, ct.c_void_p, ct.c_void_p)
+    V3 = ct.CFUNCTYPE(None, ct.c_void_p, ct.c_void_p, ct.c_void_p, ct.c_void_p)
+    V4 = ct.CFUNCTYPE(None, ct.c_void_p, ct.c_void_p, ct.c_void_p, ct.c_void_p, ct.c_void_p)
+    V5 = ct.CFUNCTYPE(None, ct.c_void_p, ct.c_void_p, ct.c_void_p, ct.c_void_p, ct.c_void_p, ct.c_void_p)
+
+    def st():
+        return _MAC_BLE_STATE
+
+    def did_update_state(_self, _cmd, central):
+        s = st()
+        s["state"] = oc.send(central, "state", restype=ct.c_long)
+        if s["state"] == 5 and not s.get("scanning"):
+            s["scanning"] = True
+            oc.send(central, "scanForPeripheralsWithServices:options:", None, None, argtypes=(ct.c_void_p, ct.c_void_p))
+        elif s["state"] in (2, 3, 4):
+            s["done"].set()
+
+    def did_discover(_self, _cmd, central, peripheral, adv, _rssi):
+        s = st()
+        ident = oc.string(oc.send(oc.send(peripheral, "identifier"), "UUIDString"))
+        name = oc.string(oc.send(peripheral, "name"))
+        if not name and adv:
+            name = oc.string(oc.send(adv, "objectForKey:", oc.nsstring("kCBAdvDataLocalName"), argtypes=(ct.c_void_p,)))
+        s["seen"][ident] = name
+        want = s["want"]
+        if s.get("peripheral") or not (ident.lower() == want or (want.startswith("name=") and name.lower() == want[5:])):
+            return
+        s["peripheral"], s["ident"], s["name"] = oc.send(peripheral, "retain"), ident, name
+        oc.send(central, "stopScan")
+        oc.send(central, "connectPeripheral:options:", peripheral, None, argtypes=(ct.c_void_p, ct.c_void_p))
+
+    def did_connect(_self, _cmd, _central, peripheral):
+        oc.send(peripheral, "setDelegate:", st()["delegate"], argtypes=(ct.c_void_p,))
+        st()["pending"] = 1
+        oc.send(peripheral, "discoverServices:", None, argtypes=(ct.c_void_p,))
+
+    def did_fail(_self, _cmd, _central, _peripheral, err):
+        s = st()
+        s["error"] = "connection failed: " + (oc.string(oc.send(err, "localizedDescription")) if err else "unknown")
+        s["done"].set()
+
+    def _dec(s):
+        s["pending"] -= 1
+        if s["pending"] <= 0:
+            s["done"].set()
+
+    def did_services(_self, _cmd, peripheral, err):
+        s = st()
+        for svc in oc.array(oc.send(peripheral, "services")):
+            u = oc.string(oc.send(oc.send(svc, "UUID"), "UUIDString"))
+            s["services"].append({"uuid": u, "chars": [], "obj": svc})
+            s["pending"] += 1
+            oc.send(peripheral, "discoverCharacteristics:forService:", None, svc, argtypes=(ct.c_void_p, ct.c_void_p))
+        _dec(s)
+
+    def did_chars(_self, _cmd, peripheral, svc, err):
+        s = st()
+        entry = next((x for x in s["services"] if x["obj"] == svc), None)
+        for c in oc.array(oc.send(svc, "characteristics")):
+            u = oc.string(oc.send(oc.send(c, "UUID"), "UUIDString"))
+            props = oc.send(c, "properties", restype=ct.c_ulong)
+            ch = {"uuid": u, "props": props, "obj": c, "value": None, "error": "", "descriptors": []}
+            if entry is not None:
+                entry["chars"].append(ch)
+            short = int(u, 16) if re.fullmatch(r"[0-9A-Fa-f]{4}", u) else None
+            if props & 0x02 and (s["values"] == "all" or short in _BLE_PUBLIC_UUIDS):
+                s["pending"] += 1
+                oc.send(peripheral, "readValueForCharacteristic:", c, argtypes=(ct.c_void_p,))
+            elif props & 0x02:
+                ch["error"] = "not read (ble_macos_values=public)"
+            s["pending"] += 1
+            oc.send(peripheral, "discoverDescriptorsForCharacteristic:", c, argtypes=(ct.c_void_p,))
+        _dec(s)
+
+    def _find_char(s, c):
+        for svc in s["services"]:
+            for ch in svc["chars"]:
+                if ch["obj"] == c:
+                    return ch
+        return None
+
+    def did_value(_self, _cmd, _peripheral, c, err):
+        s = st()
+        ch = _find_char(s, c)
+        if ch is not None:
+            if err:
+                ch["error"] = _ATT_ERR.get(oc.send(err, "code", restype=ct.c_long), oc.string(oc.send(err, "localizedDescription")))
+            else:
+                ch["value"] = oc.data(oc.send(c, "value"))
+        _dec(s)
+
+    def did_descs(_self, _cmd, _peripheral, c, err):
+        s = st()
+        ch = _find_char(s, c)
+        if ch is not None:
+            ch["descriptors"] = [oc.string(oc.send(oc.send(d, "UUID"), "UUIDString")) for d in oc.array(oc.send(c, "descriptors"))]
+        _dec(s)
+    imps = [("centralManagerDidUpdateState:", V2(did_update_state), b"v@:@"),
+            ("centralManager:didDiscoverPeripheral:advertisementData:RSSI:", V5(did_discover), b"v@:@@@@"),
+            ("centralManager:didConnectPeripheral:", V3(did_connect), b"v@:@@"),
+            ("centralManager:didFailToConnectPeripheral:error:", V4(did_fail), b"v@:@@@"),
+            ("peripheral:didDiscoverServices:", V3(did_services), b"v@:@@"),
+            ("peripheral:didDiscoverCharacteristicsForService:error:", V4(did_chars), b"v@:@@@"),
+            ("peripheral:didUpdateValueForCharacteristic:error:", V4(did_value), b"v@:@@@"),
+            ("peripheral:didDiscoverDescriptorsForCharacteristic:error:", V4(did_descs), b"v@:@@@")]
+    for name, imp, types in imps:
+        oc.objc.class_addMethod(cls, oc.sel(name), ct.cast(imp, ct.c_void_p), types)
+    for p in (b"CBCentralManagerDelegate", b"CBPeripheralDelegate"):
+        proto = oc.objc.objc_getProtocol(p)
+        if proto:
+            oc.objc.class_addProtocol(cls, proto)
+    oc.objc.objc_registerClassPair(cls)
+    _mac_ble_delegate.keep = imps                                                      # the callbacks must stay alive
+    return cls
+
+
+_MAC_BLE_LOCK = threading.Lock()
+
+
+def ble_macos_read(want, timeout, values="public"):
+    oc = _ObjC.get()
+    ct = oc.ct
+    with _MAC_BLE_LOCK:
+        pool = oc.objc.objc_autoreleasePoolPush()
+        try:
+            cls = _mac_ble_delegate()
+            delegate = oc.send(oc.send(cls, "alloc"), "init")
+            _MAC_BLE_STATE.clear()
+            _MAC_BLE_STATE.update(want=want.lower(), done=threading.Event(), seen={}, services=[], pending=0, delegate=delegate, values=values)
+            queue = oc.sysl.dispatch_queue_create(b"readonlyenum.ble", None)
+            central = oc.send(oc.send(oc.cls("CBCentralManager"), "alloc"), "initWithDelegate:queue:", delegate, queue,
+                              argtypes=(ct.c_void_p, ct.c_void_p))
+            _MAC_BLE_STATE["done"].wait(timeout)
+            s = dict(_MAC_BLE_STATE)
+            if s.get("peripheral"):
+                oc.send(central, "cancelPeripheralConnection:", s["peripheral"], argtypes=(ct.c_void_p,))
+            else:
+                oc.send(central, "stopScan")
+        finally:
+            oc.objc.objc_autoreleasePoolPop(pool)
+    state = s.get("state")
+    if state in (2, 3, 4) or state is None:
+        raise OSError({2: "this Mac has no Bluetooth LE", 3: "Bluetooth permission is not granted to this program (System Settings > Privacy & Security > "
+                       "Bluetooth: allow the terminal or Python)", 4: "Bluetooth is turned off"}.get(state, "Bluetooth did not start"))
+    if not s.get("peripheral"):
+        seen = "; ".join(f"{i} ({n or 'no name'})" for i, n in list(s["seen"].items())[:20]) or "none"
+        raise OSError(f"'{want}' was not found while scanning for {timeout:.0f} s. macOS shows devices by identifier, not by Bluetooth address. "
+                      f"Devices seen: {seen}")
+    if s.get("error"):
+        raise OSError(s["error"])
+    rows, open_, protected = [], [], []
+
+    def u2s(u):
+        if re.fullmatch(r"[0-9A-Fa-f]{4}", u):
+            return _uuid_str(struct.pack("<H", int(u, 16)))
+        return u.lower()
+    for svc in s["services"]:
+        rows.append(f"Service {u2s(svc['uuid'])}")
+        for ch in svc["chars"]:
+            pnames = [n for b, n in _BLE_PROPS if ch["props"] & b]
+            line = f"  Characteristic {u2s(ch['uuid'])} [{', '.join(pnames)}]"
+            if ch["value"] is not None:
+                v = ch["value"]
+                line += " = " + (safe_decode(v) if v and all(32 <= c < 127 for c in v.rstrip(b"\x00")) else v.hex())
+                open_.append(u2s(ch["uuid"]))
+            elif ch["error"]:
+                line += f" ({ch['error']})" if ch["error"].startswith("not read") else f" (read refused: {ch['error']})"
+                if any(w in ch["error"] for w in ("authentication", "encryption", "authorization")):
+                    protected.append(u2s(ch["uuid"]))
+            rows.append(line)
+            for d in ch["descriptors"]:
+                rows.append(f"    Descriptor {u2s(d)}")
+    how = f"CoreBluetooth (identifier {s['ident']}" + (f", name {s['name']}" if s.get("name") else "") + ")"
+    return rows, open_, protected, how, False
+
+
+# ── role and targets ──────────────────────────────────────────────────────────
+
+def ble_read_any(device, dev_id, st):
+    timeout = float(st.get("timeout") or 10)
+    if _BLE_SERIAL_RX.match(device.strip()):
+        if not _MAC_RX.match(dev_id):
+            raise OSError("an HCI adapter reads a device by its Bluetooth address (aa:bb:cc:dd:ee:ff)")
+        return ble_hci_uart_read(device.strip(), dev_id, st.get("ble_addr_type") or "public", st.get("ble_hci_baud") or 1000000, max(timeout, 5))
+    if sys.platform == "win32":
+        if not _MAC_RX.match(dev_id):
+            raise OSError("on Windows, name the device by its Bluetooth address (aa:bb:cc:dd:ee:ff)")
+        return ble_windows_read(dev_id, timeout)
+    if sys.platform == "darwin":
+        return ble_macos_read(dev_id, max(timeout, 10), st.get("ble_macos_values") or "public")
+    if not _MAC_RX.match(dev_id):
+        raise OSError("on Linux, name the device by its Bluetooth address (aa:bb:cc:dd:ee:ff)")
+    hci = int(re.sub(r"\D", "", device) or 0)
+    s = ble_l2cap_att_socket(dev_id, st.get("ble_addr_type") or "public", hci, timeout)
+    try:
+        rows, open_, protected = ble_gatt_enumerate(ATTClient(s, min(timeout, 5)))
+    finally:
+        s.close()
+    return rows, open_, protected, f"Linux Bluetooth (hci{hci})", False
+
+
+def _ble_gatt_role_xplat(self, link, st):
+    devs = [d.strip() for d in str(st.get("ble_devices") or "").split(",") if d.strip()]
+    if not devs:
+        raise ValueError("set ble_devices to the device(s) to read (addresses, macOS identifiers, or name=<advertised name>)")
+    for dev in devs:
+        dev_id = dev.lower() if _MAC_RX.match(dev) or not dev.lower().startswith("name=") else "name=" + dev[5:].lower()
+        key = f"ble:{dev_id}"
+        try:
+            rows, open_, protected, how, paired = ble_read_any(link["device"], dev_id, st)
+        except (OSError, AttributeError, ValueError) as e:
+            self._record(f"BLE GATT read-all ({dev})", key, f"Not read: {e}", "info", protocol="Bluetooth LE")
+            continue
+        a = self.ctx.asset(key)
+        if _MAC_RX.match(dev_id):
+            a["mac"] = dev_id
+        a["kind"] = a.get("kind") or "iot"
+        a["sources"].add("ble gatt")
+        r = self._record(f"BLE GATT read-all ({dev})", key, "\n".join(rows + [_ble_rows_note(how, paired)]), "success" if rows else "info", protocol="Bluetooth LE")
+        ident = {n: v for n, v in (re.findall(r"\((Device Name|Manufacturer Name String|Model Number String|Serial Number String|Firmware Revision String|"
+                                                r"Hardware Revision String|Software Revision String)\).* = (.*)$", "\n".join(rows), re.M))}
+        if ident:
+            self._identity(key, "BLE GATT", **{k.lower().replace(" ", "_"): v for k, v in ident.items()})
+        if open_ and not paired:
+            self._finding("ble_gatt_readable", key, f"{len(open_)} characteristic(s) read without pairing: {', '.join(open_[:12])}"
+                          + (f"; {len(protected)} protected (needed authentication or encryption)" if protected else ""), r.check, 0, r)
+
+
+DeviceLinkModule._ble_gatt = _ble_gatt_role_xplat
+DEVICE_ROLES["bluetooth"]["ble_gatt"] = ("Bluetooth LE GATT read-all of the devices you list: services, characteristics, descriptors and every readable "
+                                        "value. Device: hci0 (Linux), an HCI UART adapter's serial port (any OS), windows (paired devices) or macos")
+_orig_parse_nonip_ble = parse_nonip_target
+
+
+def parse_nonip_target(t):
+    m = re.match(r"^ble:((?:[0-9a-f]{2}:){5}[0-9a-f]{2}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|name=[^@?]+)(@[^?]+)?(\?.*)?$",
+                 (t or "").strip(), re.I)
+    if m:
+        v = m.group(1)
+        v = "name=" + v[5:].lower() if v.lower().startswith("name=") else v.lower()
+        default = "hci0" if sys.platform.startswith("linux") else "windows" if sys.platform == "win32" else "macos"
+        return "ble", {"raw": t, "value": v, "port": (m.group(2) or "@" + default)[1:], "settings": dict(urllib.parse.parse_qsl((m.group(3) or "?")[1:]))}
+    return _orig_parse_nonip_ble(t)
+
+
+_orig_detect_devices_ble = detect_devices
+
+
+def detect_devices():
+    out = _orig_detect_devices_ble()
+    if sys.platform.startswith("linux"):
+        for p in sorted(glob.glob("/sys/class/bluetooth/hci*")):
+            out.append({"type": "bluetooth", "device": os.path.basename(p), "description": "Bluetooth adapter (Linux)", "via": "/sys/class/bluetooth"})
+    elif sys.platform == "win32":
+        out.append({"type": "bluetooth", "device": "windows", "description": "Windows Bluetooth (GATT reads of paired BLE devices)", "via": "BluetoothApis"})
+    elif sys.platform == "darwin":
+        out.append({"type": "bluetooth", "device": "macos", "description": "macOS Bluetooth (CoreBluetooth)", "via": "CoreBluetooth"})
+    for d in list(out):
+        if d["type"] == "serial" and re.search(r"(?i)nrf52|zephyr|hci|bluetooth|esp32|cc26", d.get("description", "")):
+            out.append({"type": "bluetooth", "device": d["device"], "description": f"HCI UART adapter? ({d['description']})", "via": d["via"]})
+    return out
+
+
+# ===============================================================================
+# SECTION 16b-7: macOS LOGS (the Windows and Linux log readers' counterpart)
+#   Reads the unified log for the last hour (log show, no administrator rights)
+#   and the classic log files the user can already read. Never changes or
+#   erases logs (never 'log erase', never 'log config').
+# ===============================================================================
+
+class MacOSLogReaderModule(_LocalLogModule):
+    name = "macos_logs"
+    description = "macOS logs readable without administrator rights: the unified log for the last hour, /var/log/system.log, install.log, wifi.log"
+    read_only_note = "Runs log show --last 1h (read only). Never runs log erase or log config."
+
+    def run(self, host, ports=None):
+        if sys.platform != "darwin":
+            self._record("macOS logs", host, "Not a macOS host", "skipped")
+            return
+        imp = ConfigImporter(self.ctx)
+        out = self._os_cmd(["log", "show", "--last", "1h", "--style", "syslog", "--predicate",
+                            'eventType == logEvent AND (messageType == error OR messageType == fault OR subsystem CONTAINS "security" '
+                            'OR process == "sshd" OR process == "sudo" OR process == "loginwindow" OR process == "authd")'])
+        if out.strip():
+            imp._log("unified log (last hour)", "\n".join(out.splitlines()[-5000:]), hashlib.sha256(out.encode()).hexdigest(), "local")
+        n = 0
+        for f in ("/var/log/system.log", "/var/log/install.log", "/var/log/wifi.log"):
+            t = _read_text(f)
+            if t is not None:
+                imp._log(f, "\n".join(t.splitlines()[-5000:]), hashlib.sha256(t.encode()).hexdigest(), "local")
+                n += 1
+        self._record("macOS logs", "local", f"Unified log: {len(out.splitlines())} line(s) from the last hour; {n} log file(s) read.", "success" if out.strip() or n else "info")
+
+
+READ_BASIS["macos_logs"] = ("local", [], "This computer's logs.")
+
+
+# ===============================================================================
+# SECTION 16b-8: DEEPER READS WITH YOUR CERTIFICATES AND KEYS
+#   CIP Security (TLS 2221, with a tls or bound 'any' account's client
+#     certificate or pre-shared key): RegisterSession, then Get_Attribute_Single
+#     of the Identity object, the CIP Security object (0x5D: State, Security
+#     Profiles), the EtherNet/IP Security object (0x5E: State, Capability
+#     Flags, Available and Allowed Cipher Suites, Active Device Certificates,
+#     Trusted Authorities, CRL, Verify Client Certificate, Send Certificate
+#     Chain, Check Expiration, Trusted Identities, Pull Model Enable / Status,
+#     DTLS Timeout, Check Subject Alternative Name) and the Certificate
+#     Management object (0x5F class: Capability Flags, Certificate List,
+#     Encodings; instances: Name, State, Device / CA Certificate, Encoding).
+#     Attribute numbers from Wireshark's packet-enip.c. Never attribute 5 of
+#     0x5E (Pre-Shared Keys), never Begin / Kick / Apply / Abort Config or
+#     Create, never a Set service.
+#   BACnet/SC (with a certificate): WebSocket with your certificate, then a
+#     BVLC-SC Connect-Request and Disconnect-Request (ASHRAE 135 Annex AB):
+#     the hub's VMAC, device UUID and maximum lengths. No BACnet messages.
+#   SSH user certificates (OpenSSH *-cert-v01@openssh.com): an ssh account's
+#     'certificate' field logs in with the certificate and its private key.
+#   Every module runs with its name in the account context, so accounts bound
+#     with 'modules' apply exactly where intended.
+# ===============================================================================
+
+FINDING_CATALOG["cip_security_not_configured"] = _spec("CIP Security is in its factory default or an unfinished configuration", "MEDIUM", "access",
+                                                      ["S1-DELIVER"], sr=["1.2", "4.1", "7.6"],
+                                                      fix="Commission CIP Security with the site's certificates and security profile (FactoryTalk Policy Manager or the vendor tool).")
+for _rq in REQ_MAP:
+    if "cip_cleartext_alongside_security" in _rq[4] and "cip_security_not_configured" not in _rq[4]:
+        _rq[4].append("cip_security_not_configured")
+
+CIP_SEC_STATE = {0: "Factory Default Configuration", 1: "Configuration In Progress", 2: "Configured", 3: "Incomplete Configuration"}
+EIP_SEC_STATE = {0: "Factory Default Configuration", 1: "Configuration In Progress", 2: "Configured", 3: "Pull Model In Progress",
+                 4: "Pull Model Completed", 5: "Pull Model Disabled"}
+CIP_SEC_PROFILES = [(0x0001, "EtherNet/IP Integrity"), (0x0002, "EtherNet/IP Confidentiality"), (0x0004, "CIP Authorization"),
+                    (0x0008, "CIP User Authentication"), (0x0010, "Resource-Constrained CIP Security")]
+EIP_CERT_STATE = {0: "Non-Existent", 1: "Created", 2: "Configuring", 3: "Verified", 4: "Invalid"}
+EIP_CERT_STATUS = {0: "Not Verified", 1: "Verified", 2: "Invalid"}
+TLS_SUITE_NAMES = {0x0001: "TLS_RSA_WITH_NULL_MD5", 0x0002: "TLS_RSA_WITH_NULL_SHA", 0x003B: "TLS_RSA_WITH_NULL_SHA256", 0x002F: "TLS_RSA_WITH_AES_128_CBC_SHA",
+                   0x003C: "TLS_RSA_WITH_AES_128_CBC_SHA256", 0x003D: "TLS_RSA_WITH_AES_256_CBC_SHA256", 0xC006: "TLS_ECDHE_ECDSA_WITH_NULL_SHA",
+                   0xC023: "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256", 0xC02B: "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
+                   0xC02C: "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384", 0xC0AC: "TLS_ECDHE_ECDSA_WITH_AES_128_CCM", 0xC0AE: "TLS_ECDHE_ECDSA_WITH_AES_128_CCM_8",
+                   0xC02F: "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256", 0xC030: "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384", 0x00B0: "TLS_PSK_WITH_NULL_SHA256",
+                   0x00AE: "TLS_PSK_WITH_AES_128_CBC_SHA256", 0xC0A4: "TLS_PSK_WITH_AES_128_CCM", 0xC0A8: "TLS_PSK_WITH_AES_128_CCM_8",
+                   0x00A8: "TLS_PSK_WITH_AES_128_GCM_SHA256", 0xCCAB: "TLS_PSK_WITH_CHACHA20_POLY1305_SHA256", 0xC037: "TLS_ECDHE_PSK_WITH_AES_128_CBC_SHA256",
+                   0x1301: "TLS_AES_128_GCM_SHA256", 0x1302: "TLS_AES_256_GCM_SHA384", 0x1303: "TLS_CHACHA20_POLY1305_SHA256"}
+CIP_SECURITY_READS = [  # (class, instance, attribute, label, kind)
+    (0x01, 1, 1, "Identity: Vendor ID", "uint"), (0x01, 1, 2, "Identity: Device Type", "uint"), (0x01, 1, 3, "Identity: Product Code", "uint"),
+    (0x01, 1, 4, "Identity: Revision", "rev"), (0x01, 1, 6, "Identity: Serial Number", "udint_hex"), (0x01, 1, 7, "Identity: Product Name", "sstring"),
+    (0x5D, 1, 1, "CIP Security: State", "cipstate"), (0x5D, 1, 2, "CIP Security: Security Profiles", "profiles"),
+    (0x5E, 1, 1, "EtherNet/IP Security: State", "eipstate"), (0x5E, 1, 2, "EtherNet/IP Security: Capability Flags", "capflags"),
+    (0x5E, 1, 3, "EtherNet/IP Security: Available Cipher Suites", "suites"), (0x5E, 1, 4, "EtherNet/IP Security: Allowed Cipher Suites", "suites"),
+    (0x5E, 1, 6, "EtherNet/IP Security: Active Device Certificates", "hex"), (0x5E, 1, 7, "EtherNet/IP Security: Trusted Authorities", "hex"),
+    (0x5E, 1, 8, "EtherNet/IP Security: Certificate Revocation List", "hex"), (0x5E, 1, 9, "EtherNet/IP Security: Verify Client Certificate", "bool"),
+    (0x5E, 1, 10, "EtherNet/IP Security: Send Certificate Chain", "bool"), (0x5E, 1, 11, "EtherNet/IP Security: Check Expiration", "bool"),
+    (0x5E, 1, 12, "EtherNet/IP Security: Trusted Identities", "hex"), (0x5E, 1, 13, "EtherNet/IP Security: Pull Model Enable", "bool"),
+    (0x5E, 1, 14, "EtherNet/IP Security: Pull Model Status", "uint_hex"), (0x5E, 1, 15, "EtherNet/IP Security: DTLS Timeout (s)", "uint"),
+    (0x5E, 1, 17, "EtherNet/IP Security: Check Subject Alternative Name", "bool"),
+    (0x5F, 0, 8, "Certificate Management: Capability Flags", "certcap"), (0x5F, 0, 9, "Certificate Management: Certificate List", "hex"),
+    (0x5F, 0, 10, "Certificate Management: Certificate Encodings Flag", "udint_hex"),
+    (0x5F, 1, 1, "Certificate Management instance 1: Name", "sstring"), (0x5F, 1, 2, "Certificate Management instance 1: State", "certstate"),
+    (0x5F, 1, 3, "Certificate Management instance 1: Device Certificate", "certref"), (0x5F, 1, 4, "Certificate Management instance 1: CA Certificate", "certref"),
+    (0x5F, 1, 5, "Certificate Management instance 1: Certificate Encoding", "certenc"),
+]
+assert not any(c == 0x5E and a == 5 for c, _i, a, _l, _k in CIP_SECURITY_READS)        # never the pre-shared keys
+
+
+def _cip_sec_value(kind, d):
+    if not d:
+        return "(empty)"
+    if kind == "uint":
+        return str(struct.unpack("<H", d[:2])[0]) if len(d) >= 2 else d.hex()
+    if kind == "uint_hex":
+        return f"0x{struct.unpack('<H', d[:2])[0]:04X}" if len(d) >= 2 else d.hex()
+    if kind == "udint_hex":
+        return f"0x{struct.unpack('<I', d[:4])[0]:08X}" if len(d) >= 4 else d.hex()
+    if kind == "rev":
+        return f"{d[0]}.{d[1]:03d}" if len(d) >= 2 else d.hex()
+    if kind == "sstring":
+        return safe_decode(d[1:1 + d[0]])
+    if kind == "bool":
+        return "true" if d[0] else "false"
+    if kind == "cipstate":
+        return CIP_SEC_STATE.get(d[0], f"state {d[0]}")
+    if kind == "eipstate":
+        return EIP_SEC_STATE.get(d[0], f"state {d[0]}")
+    if kind == "certstate":
+        return EIP_CERT_STATE.get(d[0], f"state {d[0]}")
+    if kind == "profiles":
+        v = struct.unpack("<H", d[:2])[0] if len(d) >= 2 else d[0]
+        return ", ".join(n for b, n in CIP_SEC_PROFILES if v & b) or "none"
+    if kind == "capflags":
+        v = struct.unpack("<I", d[:4])[0] if len(d) >= 4 else 0
+        return "Secure Renegotiation supported" if v & 1 else "Secure Renegotiation not supported"
+    if kind == "certcap":
+        v = struct.unpack("<I", d[:4])[0] if len(d) >= 4 else 0
+        return "Push model supported" if v & 1 else "Push model not supported"
+    if kind == "suites":
+        n = d[0]
+        ids = [struct.unpack(">H", d[1 + 2 * i:3 + 2 * i])[0] for i in range(n) if len(d) >= 3 + 2 * i]
+        return ", ".join(TLS_SUITE_NAMES.get(x, f"0x{x:04X}") for x in ids) or "none"
+    if kind == "certref":
+        return EIP_CERT_STATUS.get(d[0], f"status {d[0]}") + (f"; path {d[1:].hex()}" if len(d) > 1 else "")
+    if kind == "certenc":
+        return {0: "PEM", 1: "PKCS#7"}.get(d[0], f"encoding {d[0]}")
+    return d.hex()
+
+
+def cip_security_tls_read(host, port, cred, timeout):
+    """Mutual TLS with the account's identity, RegisterSession, Get_Attribute_Single of the CIP Security attributes, UnRegisterSession."""
+    ctx = tls_client_context(dict(cred, ca_cert=""))
+    out, errs = OrderedDict(), []
+    with socket.create_connection((host.strip("[]"), port), timeout=timeout, source_address=_src_for(host)) as sock:
+        with ctx.wrap_socket(sock, server_hostname=None) as ss:
+            ss.settimeout(timeout)
+            ss.sendall(_enip(0x65, struct.pack("<HH", 1, 0)))
+            reg = recv_exact(ss, 24, timeout)
+            reg += recv_exact(ss, struct.unpack("<H", reg[2:4])[0], timeout) if len(reg) == 24 else b""
+            if len(reg) < 28 or struct.unpack("<H", reg[:2])[0] != 0x65 or struct.unpack("<I", reg[8:12])[0] != 0:
+                raise OSError("RegisterSession refused over the secured connection")
+            session = struct.unpack("<I", reg[4:8])[0]
+            ver, cipher = ss.version() or "", (ss.cipher() or [""])[0]
+            for cls, inst, attr, label, kind in CIP_SECURITY_READS:
+                ss.sendall(_enip_rr(session, _cip_get_attr(cls, inst, attr)))
+                hdr = recv_exact(ss, 24, timeout)
+                if len(hdr) < 24:
+                    errs.append(f"{label}: no reply")
+                    break
+                resp = hdr + recv_exact(ss, struct.unpack("<H", hdr[2:4])[0], timeout)
+                rr = _enip_rr_reply(resp)
+                if rr is None:
+                    errs.append(f"{label}: reply not decoded")
+                    continue
+                st, data = rr
+                if st == 0:
+                    out[label] = _cip_sec_value(kind, data)
+                elif st not in (0x05, 0x08, 0x14, 0x16):            # path unknown, service not supported, attribute not supported, object missing
+                    errs.append(f"{label}: CIP status 0x{st:02X}")
+            try:
+                ss.sendall(_enip(0x66, b"", session))
+            except OSError:
+                pass
+    return out, errs, ver, cipher
+
+
+_orig_cip_security_run = CIPSecurityModule.run
+
+
+def _cip_security_run_deep(self, host, ports=None):
+    _orig_cip_security_run(self, host, ports)
+    if self.level() == "identify":
+        return
+    for port in ports or self.default_ports:
+        cred = tls_identity_for(host, port, self.name)
+        if not cred:
+            continue
+        self._pace()
+        try:
+            vals, errs, ver, cipher = cip_security_tls_read(host, port, cred, self._timeout())
+        except (OSError, ssl.SSLError, ValueError) as e:
+            self._record(f"CIP Security configuration over TLS (port {port})", host, f"Not read: {e}", "info", port=port, protocol=self.protocol_label)
+            continue
+        who = cert_text_summary(cred["client_cert"]) if cred.get("client_cert") else f"pre-shared key identity {cred.get('psk_identity')}"
+        lines = [f"Secured with your {('client certificate ' + who) if cred.get('client_cert') else who} ({ver}, {cipher})"] + \
+            [f"{k}: {v}" for k, v in vals.items()] + errs
+        r = self._record(f"CIP Security configuration over TLS (port {port})", host, "\n".join(lines), "success" if vals else "info", port=port,
+                         protocol=self.protocol_label)
+        ident = {k.split(": ", 1)[1].lower().replace(" ", "_"): v for k, v in vals.items() if k.startswith("Identity: ")}
+        if ident:
+            self._identity(host, "CIP Identity over CIP Security", **ident)
+        st = vals.get("EtherNet/IP Security: State", "")
+        if st.startswith(("Factory Default", "Configuration In Progress")) or vals.get("CIP Security: State", "").startswith(("Factory Default", "Incomplete")):
+            self._finding("cip_security_not_configured", host, f"EtherNet/IP Security State: {st or '-'}; CIP Security State: {vals.get('CIP Security: State', '-')}",
+                          r.check, port, r)
+        if vals.get("EtherNet/IP Security: Verify Client Certificate") == "false":
+            self._finding("tls_no_client_auth", host, "EtherNet/IP Security object attribute 9 (Verify Client Certificate) is false.", r.check, port, r)
+        if "NULL" in vals.get("EtherNet/IP Security: Allowed Cipher Suites", ""):
+            self._record(f"CIP Security integrity-only cipher suites (port {port})", host,
+                         "Allowed cipher suites include NULL-encryption suites (EtherNet/IP Integrity profile without confidentiality): "
+                         + vals["EtherNet/IP Security: Allowed Cipher Suites"], "warn", port=port, protocol=self.protocol_label)
+
+
+CIPSecurityModule.run = _cip_security_run_deep
+CIPSecurityModule.read_only_note += (" With a tls (or bound 'any') account's certificate or pre-shared key: RegisterSession and Get_Attribute_Single of "
+                                     "the Identity, CIP Security (0x5D), EtherNet/IP Security (0x5E, never attribute 5 Pre-Shared Keys) and Certificate "
+                                     "Management (0x5F) attributes over the secured connection, then UnRegisterSession.")
+
+
+# ── BACnet/SC Connect-Request with your certificate ───────────────────────────
+
+def _ws_frame(payload):
+    mask = os.urandom(4)
+    n = len(payload)
+    hdr = b"\x82" + (bytes([0x80 | n]) if n < 126 else bytes([0x80 | 126]) + struct.pack(">H", n))
+    return hdr + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+
+
+def _ws_read(ss, timeout):
+    h = recv_exact(ss, 2, timeout)
+    if len(h) < 2:
+        return None
+    n = h[1] & 0x7F
+    if n == 126:
+        n = struct.unpack(">H", recv_exact(ss, 2, timeout))[0]
+    elif n == 127:
+        n = struct.unpack(">Q", recv_exact(ss, 8, timeout))[0]
+    mask = recv_exact(ss, 4, timeout) if h[1] & 0x80 else b""
+    data = recv_exact(ss, n, timeout)
+    return bytes(b ^ mask[i % 4] for i, b in enumerate(data)) if mask else data
+
+
+def bacnet_sc_connect(host, port, cred, timeout):
+    ctx = tls_client_context(dict(cred, ca_cert=""))
+    vmac = bytes([(os.urandom(1)[0] & 0xF0) | 0x02]) + os.urandom(5)          # random-48 VMAC (locally administered, unicast)
+    my_uuid = uuid.uuid4().bytes
+    with socket.create_connection((host.strip("[]"), port), timeout=timeout, source_address=_src_for(host)) as sock:
+        with ctx.wrap_socket(sock, server_hostname=None) as ss:
+            key = base64.b64encode(os.urandom(16)).decode()
+            ss.sendall((f"GET / HTTP/1.1\r\nHost: {host}:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {key}\r\n"
+                        f"Sec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: hub.bsc.bacnet.org\r\nUser-Agent: {USER_AGENT}\r\n\r\n").encode())
+            resp = b""
+            while b"\r\n\r\n" not in resp and len(resp) < 8192:
+                c = ss.recv(1024)
+                if not c:
+                    break
+                resp += c
+            status = safe_decode(resp.split(b"\r\n", 1)[0])
+            if " 101 " not in status:
+                return {"websocket": status or "no reply"}
+            msg_id = random.randint(1, 0xFFFF)
+            ss.sendall(_ws_frame(bytes([0x06, 0x00]) + struct.pack(">H", msg_id) + vmac + my_uuid + struct.pack(">HH", 1497, 1497)))   # Connect-Request
+            out = {"websocket": status}
+            end = time.time() + timeout
+            while time.time() < end:
+                m = _ws_read(ss, timeout)
+                if not m:
+                    break
+                if m[0] == 0x07 and len(m) >= 4 + 26:                              # Connect-Accept
+                    p = m[4:]
+                    out.update(hub_vmac=p[0:6].hex(":"), hub_uuid=str(uuid.UUID(bytes=p[6:22])), max_bvlc=struct.unpack(">H", p[22:24])[0],
+                               max_npdu=struct.unpack(">H", p[24:26])[0])
+                    break
+                if m[0] == 0x00 and len(m) >= 5:                                   # BVLC-Result NAK
+                    out["result"] = f"NAK for function 0x{m[5] if len(m) > 5 else 0:02X}"
+                    break
+            ss.sendall(_ws_frame(bytes([0x08, 0x00]) + struct.pack(">H", (msg_id + 1) & 0xFFFF)))                                  # Disconnect-Request
+            try:
+                _ws_read(ss, 2)
+            except OSError:
+                pass
+    return out
+
+
+_orig_bacnet_sc_run = BACnetSCModule.run
+
+
+def _bacnet_sc_run_cert(self, host, ports=None):
+    _orig_bacnet_sc_run(self, host, ports)
+    if self.level() == "identify":
+        return
+    for port in ports or self.default_ports:
+        cred = tls_identity_for(host, port, self.name)
+        if not cred or not cred.get("client_cert"):
+            continue
+        self._pace()
+        try:
+            res = bacnet_sc_connect(host, port, cred, self._timeout())
+        except (OSError, ssl.SSLError, ValueError) as e:
+            self._record(f"BACnet/SC connect with your certificate (port {port})", host, f"Not completed: {e}", "info", port=port, protocol=self.protocol_label)
+            continue
+        ok = "hub_uuid" in res
+        r = self._record(f"BACnet/SC connect with your certificate (port {port})", host,
+                         f"Client certificate: {cert_text_summary(cred['client_cert'])}\n" + "\n".join(f"{k.replace('_', ' ')}: {v}" for k, v in res.items()) +
+                         ("\nConnect-Accept received, then Disconnect-Request sent." if ok else ""), "success" if ok else "info", port=port, protocol=self.protocol_label)
+        if ok:
+            self._service(host, port, self.protocol_label)
+            self._identity(host, "BACnet/SC Connect-Accept", bacnet_sc_vmac=res["hub_vmac"], bacnet_sc_device_uuid=res["hub_uuid"])
+            self.ctx.mark_checked(self._host(host), "bacnet_sc_no_client_cert", ev("scan", check=r.check, result_id=r.result_id, port=port,
+                                                                                    observed="hub connection made with a site certificate"))
+
+
+BACnetSCModule.run = _bacnet_sc_run_cert
+BACnetSCModule.read_only_note += (" With a tls (or bound 'any') account's certificate: WebSocket with that certificate, BVLC-SC Connect-Request, "
+                                  "Disconnect-Request (no BACnet messages).")
+
+
+# ── SSH user certificates ─────────────────────────────────────────────────────
+
+CRED_KINDS["ssh"]["fields"].insert(CRED_KINDS["ssh"]["fields"].index("key_passphrase") + 1, "certificate")
+CRED_KINDS["ssh"]["used_by"] += ("; certificate: an OpenSSH user certificate (the *-cert.pub line, or @path) signed by the site CA, used with "
+                                 "private_key")
+_orig_creds_add_sshcert = CredentialStore.add
+
+
+def _creds_add_sshcert(self, kind, scope="*", **fields):
+    if kind == "ssh" and fields.get("certificate"):
+        v = str(fields["certificate"]).strip()
+        if v.startswith("@"):
+            with open(os.path.expanduser(v[1:].strip()), "r", encoding="utf-8", errors="replace") as f:
+                v = f.read().strip()
+        parts = v.split()
+        if len(parts) < 2 or "-cert-v01@openssh.com" not in parts[0]:
+            raise ValueError("certificate: expected an OpenSSH certificate line (ssh-ed25519-cert-v01@openssh.com AAAA...)")
+        try:
+            base64.b64decode(parts[1], validate=True)
+        except ValueError:
+            raise ValueError("certificate: the certificate data is not valid base64")
+        if not fields.get("private_key"):
+            raise ValueError("certificate needs the private_key it was issued for")
+        fields["certificate"] = parts[0] + " " + parts[1]
+    return _orig_creds_add_sshcert(self, kind, scope, **fields)
+
+
+CredentialStore.add = _creds_add_sshcert
+
+
+def _ssh_auth_certificate(self, username, key, cert_line):
+    alg_cert, blob = cert_line.split()[0], base64.b64decode(cert_line.split()[1])
+    if not getattr(self, "_userauth_requested", False):
+        self._send_packet(b"\x05" + _ssh_string("ssh-userauth"))
+        self._next(want={6})
+        self._userauth_requested = True
+    if alg_cert.startswith("ssh-rsa-cert"):
+        pairs = [("rsa-sha2-512-cert-v01@openssh.com", "rsa-sha2-512"), ("rsa-sha2-256-cert-v01@openssh.com", "rsa-sha2-256"), (alg_cert, "ssh-rsa")]
+    else:
+        pairs = [(alg_cert, alg_cert.replace("-cert-v01@openssh.com", ""))]
+    last = ""
+    for alg, sig_alg in pairs:
+        data = (_ssh_string(self.session_id) + b"\x32" + _ssh_string(username) + _ssh_string("ssh-connection") + _ssh_string("publickey") + b"\x01" +
+                _ssh_string(alg) + _ssh_string(blob))
+        self._send_packet(b"\x32" + _ssh_string(username) + _ssh_string("ssh-connection") + _ssh_string("publickey") + b"\x01" + _ssh_string(alg) +
+                          _ssh_string(blob) + _ssh_string(_ssh_sign(key, sig_alg, data)))
+        t, p = self._next(want={51, 52})
+        if t == 52:
+            return True
+        last = ", ".join(_SSHReader(p[1:]).namelist())
+    raise SSHError("certificate login refused (methods offered: " + last + ")")
+
+
+SSHClient.auth_certificate = _ssh_auth_certificate
+_orig_ssh_login = ssh_login
+
+
+def ssh_login(client, cred):
+    if cred.get("certificate") and cred.get("private_key"):
+        key = parsed_key_for(cred)
+        try:
+            client.auth_certificate(cred.get("username", ""), key, cred["certificate"])
+            return f"OpenSSH user certificate ({cred['certificate'].split()[0]})"
+        except SSHError:
+            if not cred.get("password"):
+                raise
+    return _orig_ssh_login(client, cred)
+
+
+# ── every module runs with its name in the account context ────────────────────
+
+def _bind_module_context(cls):
+    run = cls.__dict__.get("run")
+    if not run or getattr(run, "_cred_bound", False):
+        return
+
+    def run_bound(self, *a, _run=run, **kw):
+        prev = getattr(_CRED_CTX, "module", None)
+        _CRED_CTX.module, _CRED_CTX.port, _CRED_CTX.host = self.name, None, None
+        try:
+            return _run(self, *a, **kw)
+        finally:
+            _CRED_CTX.module = prev
+    run_bound._cred_bound = True
+    run_bound.__doc__ = run.__doc__
+    cls.run = run_bound
+
+
+for _cls in all_module_classes():
+    _bind_module_context(_cls)
+del _cls                                  # a module class left in a global would be listed twice by all_module_classes()
 
 
 # ===============================================================================
@@ -34615,7 +42216,7 @@ class WebApp:
                 "imports": [{k: v for k, v in j.items() if k not in ("path", "cleanup")} for j in self.imports[-200:]], "working_run": self.working_run}
 
     # -- actions shared with the console
-    def start_scan(self, targets, modules, ports=None, profile=None, authorized_phrase="", safety_reads=None):
+    def start_scan(self, targets, modules, ports=None, profile=None, authorized_phrase="", safety_reads=None, device_links=False):
         if authorized_phrase.strip() != "I AM AUTHORIZED" and not self.config.authorized:
             raise PermissionError("Type the phrase I AM AUTHORIZED to confirm you have written permission to scan these targets.")
         self.config.authorized = True
@@ -34640,6 +42241,8 @@ class WebApp:
             QUIET.on = True
             try:
                 self.engine.run(hosts, mods, ports)
+                if device_links and DEVICE_LINKS:
+                    run_device_links(self.config)
                 analyze_after_scan(self.store)
                 if self.store:
                     self.working_run = self.store.save_run(CTX, self.config, started=started, targets=" ".join(targets), modules=",".join(mods),
@@ -34927,7 +42530,7 @@ class WebHandler(http.server.BaseHTTPRequestHandler):
             if "community_reads" in b:
                 app.config.community_reads = bool(b["community_reads"])
                 save_access_state(st, app.config)
-            return app.start_scan(b.get("targets", []), b.get("modules", []), ports, b.get("profile"), b.get("authorized", ""), b.get("safety_reads"))
+            return app.start_scan(b.get("targets", []), b.get("modules", []), ports, b.get("profile"), b.get("authorized", ""), b.get("safety_reads"), bool(b.get("device_links")))
         if p == "/api/cred":
             act = b.get("action", "add")
             if act == "remove":
@@ -35218,7 +42821,7 @@ main{flex:1;padding:16px 20px;min-width:0}h2{margin:4px 0 12px}h3{margin:18px 0 
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px}
 table{border-collapse:collapse;width:100%;background:var(--panel)}th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
 th{position:sticky;top:44px;background:var(--panel);font-weight:600}tr.click:hover{background:var(--accent2);cursor:pointer}
-.bar{height:10px;background:var(--accent);border-radius:5px}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+.bar{height:10px;background:var(--accent);border-radius:5px}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}.pemset{flex-basis:100%}
 input,select,textarea,button{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
 button{background:var(--accent);color:#fff;border:none;cursor:pointer}button.sec{background:var(--accent2);color:var(--accent)}button:disabled{opacity:.5}
 .sev-CRITICAL{color:var(--crit);font-weight:700}.sev-HIGH{color:var(--high);font-weight:700}.sev-MEDIUM{color:var(--med);font-weight:600}.sev-LOW{color:var(--low)}.sev-NONE{color:var(--none)}
@@ -35464,13 +43067,13 @@ R.drift=async()=>{const r=await api("/api/runs");return `<h2>Drift and saved run
 async function drift(){try{const d=await api("/api/drift",{base:db.value,current:dc.value,raise:!dc.value});document.getElementById("dr").innerHTML=`<div class=panel>${Object.entries(d).map(([k,v])=>`<div><b>${E(k.replace(/_/g," "))}</b>: ${E(JSON.stringify(v))}</div>`).join("")}</div>`;}catch(e){alert(e.message);}}
 let MODS=[],ACC={};
 R.scan=async()=>{const m=await api("/api/modules");MODS=m;ACC=await api("/api/access");const cats=[...new Set(m.map(x=>x.category))];
- return `<h2>Scan</h2><div class="panel" id="scanform"><div class="row"><textarea id="tg" rows="3" cols="60" placeholder="Targets: 192.168.10.5, 10.0.0.0/24, 10.0.0.1-50, plc01.site.local, fe80::1">${E(filt.t||"")}</textarea></div>
+ return `<h2>Scan</h2><div class="panel" id="scanform"><div class="row"><textarea id="tg" rows="3" cols="60" placeholder="Targets: 192.168.10.5, 10.0.0.0/24, 10.0.0.1-50, plc01.site.local, fe80::1, mac:00:1b:1b:aa:bb:cc@eth1, pn:plc-line1, modbus-rtu:/dev/ttyUSB0:2, dnp3-serial:COM3:10, hart:/dev/ttyUSB1:0, canopen:can0:5?opt_in=true">${E(filt.t||"")}</textarea></div><div class="row"><span class=muted>Devices without an IP address: mac:, pn:, modbus-rtu:, dnp3-serial:, hart:, sel:, iec101:, canopen:, j1939:, ble:, zwave:, zigbee: (reached through your linked adapters; line settings after ?, for example ?baud=19200&amp;parity=E). See Help, Targets without an IP address.</span></div><div class="row"><label><input type="checkbox" id="dlk"> Also run my linked devices (Devices page) with this scan</label></div>
  <div class="row"><input id="pt" placeholder="Ports (blank = curated list; 'all' = 1-65535)"><select id="pf"><option value="safe">Safe profile (paced, identification and reads)</option><option value="standard">Standard profile (wider reads)</option></select></div>
  <div class="row"><label><input type="checkbox" id="sr" checked> Safety reads</label><span class=muted>On by default. Sends the same read-only identification and configuration reads (S7, EtherNet/IP, Modbus and so on) to assets classified as safety systems. Untick to leave safety systems out of active reads; their captures, configuration files and logs are analyzed either way.</span></div>
  <div class="row"><b>Presets:</b><button class="sec" onclick="preset('ics')">ICS/OT discovery</button><button class="sec" onclick="preset('it')">IT services</button><button class="sec" onclick="preset('host')">This computer's hardening</button><button class="sec" onclick="preset('all')">Everything</button></div>
  ${cats.map(c=>`<details><summary>${E(c)}</summary>${m.filter(x=>x.category==c).map(x=>`<label style="display:block"><input type="checkbox" class="mod" value="${x.name}" data-cat="${E(c)}"> <b>${x.name}</b> <span class="pill" title="${E(x.basis.why)}">${E(x.basis.label)}</span>${x.basis.also.map(a=>`<span class="pill" title="also">${E(a)}</span>`).join("")} <span class=muted>${E(x.description)}</span> <a onclick="event.preventDefault();modOpt('${x.name}')">options${ACC.module_options[x.name]?" *":""}</a><div class=muted style="margin-left:24px">Sends: ${E(x.read_only)}${x.basis.source?`<br>Source: ${E(x.basis.source)}`:""}</div></label>`).join("")}</details>`).join("")}
  <div class="row" id="crrow"><label><input type="checkbox" id="crd" ${ACC.community_reads?"checked":""} onchange="api('/api/community_reads',{on:this.checked})"> Community-documented reads</label><span class=muted>On by default. Sends read requests documented by public research, dissectors and open-source tools rather than the vendor (Crimson v3 fingerprint, UMAS 0x04 read PLC information). Untick to leave them out. Each module's 'options' link sets its ports, timeout, pacing, read level and its own reads.</span></div>
- <details class="panel" id="credpanel" ${ACC.creds.length?"open":""}><summary><b>Read-only accounts (${ACC.creds.length})</b> <span class=muted>for modules that read more with a login: SSH and Telnet configuration audits, SNMPv3, OPC UA, HTTP (Redfish, oBIX, custom URLs), MQTT</span></summary>
+ <details class="panel" id="credpanel" ${ACC.creds.length?"open":""}><summary><b>Read-only accounts (${ACC.creds.length})</b> <span class=muted>for modules that read more with a login: SSH and Telnet configuration audits, SNMPv3, OPC UA, HTTP (Redfish, oBIX, custom URLs), MQTT; WinRM and the OS evidence catalog; TLS client certificates and SSH keys for encrypted protocols</span></summary>
  <p class=muted>Use read-only or audit accounts. Accounts stay in memory for this session only: they are never saved to the project database or files, and every password is masked in results, logs and reports.</p>
  <div class="row"><select id="ck" onchange="credFields()">${Object.entries(ACC.cred_kinds).map(([k,v])=>`<option value="${k}">${E(v.label)}</option>`).join("")}</select><input id="cs" placeholder="Scope: * or IP, CIDR, range" size="22"></div>
  <div class="row" id="cf"></div><div class="row"><button onclick="credAdd()">Add account</button><button class="sec" onclick="api('/api/cred',{action:'clear'}).then(render)">Remove all</button></div><div id="cl">${credList()}</div></details>
@@ -35484,8 +43087,9 @@ R.scan=async()=>{const m=await api("/api/modules");MODS=m;ACC=await api("/api/ac
  <div class="row"><input id="au" size="30" placeholder="Type I AM AUTHORIZED"><span class=muted>Confirms you have written permission for these targets (rules of engagement).</span></div>
  <div class="row"><button id="go" onclick="scan()">Start scan</button><button class="sec" onclick="api('/api/stop',{})">Stop</button></div></div><div class="feed panel" id="feed"></div>`;};
 function credList(){return ACC.creds.length?`<table><tr><th>ID</th><th>Type</th><th>Scope</th><th>User</th><th>Secrets set</th><th></th></tr>${ACC.creds.map(c=>`<tr><td>${E(c.id)}</td><td>${E(c.kind)}</td><td>${E(c.scope)}</td><td>${E(c.username)}</td><td>${E(c.set.join(", "))}</td><td><button class="sec" onclick="api('/api/cred',{action:'remove',id:'${E(c.id)}'}).then(render)">Remove</button></td></tr>`).join("")}</table>`:"<p class=muted>No accounts yet.</p>";}
-function credFields(){const k=document.getElementById("ck");if(!k)return;const sp=ACC.cred_kinds[k.value];document.getElementById("cf").innerHTML=sp.fields.map(f=>{const ch=(sp.choices||{})[f];return ch?`<select id="cf_${f}" title="${f}">${ch.map(c=>`<option>${c}</option>`).join("")}</select>`:`<input id="cf_${f}" placeholder="${f}" type="${sp.secret.includes(f)?"password":"text"}" autocomplete="off">`;}).join("")+`<span class=muted>Used by: ${E(sp.used_by)}</span>`;}
-async function credAdd(){const k=ck.value,sp=ACC.cred_kinds[k],f={};sp.fields.forEach(n=>{const el=document.getElementById("cf_"+n);if(el&&el.value)f[n]=el.value;});try{await api("/api/cred",{action:"add",kind:k,scope:cs.value||"*",fields:f});sp.fields.forEach(n=>{const el=document.getElementById("cf_"+n);if(el&&el.tagName=="INPUT")el.value="";});await render();document.getElementById("credpanel").open=true;}catch(e){alert(e.message);}}
+function credFields(){const k=document.getElementById("ck");if(!k)return;const sp=ACC.cred_kinds[k.value];const pem=sp.pem||[];document.getElementById("cf").innerHTML=sp.fields.filter(f=>!pem.includes(f)).map(f=>{const ch=(sp.choices||{})[f];return ch?`<label class=muted>${f} <select id="cf_${f}" title="${f}">${ch.map(c=>`<option>${c}</option>`).join("")}</select></label>`:`<input id="cf_${f}" placeholder="${f}" type="${sp.secret.includes(f)?"password":"text"}" autocomplete="off">`;}).join("")+(pem.length?`<details class="pemset"><summary>Certificates and keys (optional)</summary>${pem.map(f=>`<div class="pemrow"><label>${f}${sp.secret.includes(f)?" (secret)":""}</label> <input type="file" accept=".pem,.crt,.cer,.key,.txt,*" onchange="pemLoad(this,'${f}')"><br><textarea id="cf_${f}" rows="3" cols="64" placeholder="Paste PEM / OpenSSH text or choose a file - kept in memory only" autocomplete="off" spellcheck="false"></textarea></div>`).join("")}</details>`:"")+`<span class=muted>Used by: ${E(sp.used_by)}</span>`;}
+function pemLoad(inp,f){const fl=inp.files[0];if(!fl)return;const rd=new FileReader();rd.onload=()=>{document.getElementById("cf_"+f).value=rd.result;inp.value="";};rd.readAsText(fl);}
+async function credAdd(){const k=ck.value,sp=ACC.cred_kinds[k],f={};sp.fields.forEach(n=>{const el=document.getElementById("cf_"+n);if(el&&el.value)f[n]=el.value;});try{await api("/api/cred",{action:"add",kind:k,scope:cs.value||"*",fields:f});sp.fields.forEach(n=>{const el=document.getElementById("cf_"+n);if(el&&(el.tagName=="INPUT"||el.tagName=="TEXTAREA"))el.value="";});await render();document.getElementById("credpanel").open=true;}catch(e){alert(e.message);}}
 function customEntry(){const e={name:xn.value,transport:xt.value,port:xp.value,hosts:xh.value||"*",protocol:xpr.value,payload_hex:xd.value,command:xc.value,path:xu.value,can_id:xid.value,expect_regex:xe.value,fail_regex:xf.value,source:xs.value,description:xdesc.value,allow_safety:xsafe.checked,unknown_protocol_ok:xunk.checked};Object.keys(e).forEach(k=>{if(e[k]===""||e[k]===false)delete e[k];});return e;}
 async function customCheck(){const r=await api("/api/custom_read",{action:"validate",entry:customEntry()});xmsg.textContent=(r.ok?"Read-only check passed: ":"Refused: ")+r.reason;xmsg.style.color=r.ok?"":"var(--high)";}
 async function customAdd(){try{await api("/api/custom_read",{action:"add",entry:customEntry()});await render();document.getElementById("custompanel").open=true;}catch(e){xmsg.textContent="Refused: "+e.message;xmsg.style.color="var(--high)";}}
@@ -35511,8 +43115,8 @@ function devLinkForm(dev,t){ldev.value=dev;ltyp.value=t;devRoles();document.getE
 function kv(t){const o={};(t||"").split(/,(?=\s*[\w.]+=)/).forEach(p=>{const i=p.indexOf("=");if(i>0)o[p.slice(0,i).trim()]=p.slice(i+1).trim();});return o;}
 async function devLink(){try{await api("/api/device_link",{device:ldev.value,type:ltyp.value,role:lrole.value,settings:kv(lset.value)});await render();}catch(e){alert(e.message);}}
 async function devRun(ids){try{const r=await api("/api/device_run",{ids:ids,authorized:document.getElementById("dau").value});dmsg.textContent=`Running ${r.started} link(s). Results appear live on the Dashboard.`;since=0;}catch(e){alert(e.message);}}
-function preset(p){document.querySelectorAll(".mod").forEach(c=>{const cat=c.dataset.cat;c.checked=p=="all"||(p=="ics"&&(cat.startsWith("ICS")||["attack_surface","service_id","fingerprint","device_profile","snmp","http"].includes(c.value)))||(p=="it"&&(cat.startsWith("IT")||["attack_surface","service_id","fingerprint"].includes(c.value)))||(p=="host"&&(cat.startsWith("OS")||["interfaces","windows_logs","linux_logs"].includes(c.value)));});}
-async function scan(){const mods=[...document.querySelectorAll(".mod:checked")].map(c=>c.value);try{const r=await api("/api/scan",{community_reads:crd.checked,targets:tg.value.split(/[\s,]+/).filter(Boolean),modules:mods,ports:pt.value=="all"?"1-65535":pt.value,profile:pf.value,authorized:au.value,safety_reads:sr.checked});
+function preset(p){document.querySelectorAll(".mod").forEach(c=>{const cat=c.dataset.cat;c.checked=p=="all"||(p=="ics"&&(cat.startsWith("ICS")||["attack_surface","service_id","fingerprint","device_profile","snmp","http"].includes(c.value)))||(p=="it"&&(cat.startsWith("IT")||["attack_surface","service_id","fingerprint"].includes(c.value)))||(p=="host"&&(cat.startsWith("OS")||["interfaces","windows_logs","linux_logs","macos_logs"].includes(c.value)));});}
+async function scan(){const mods=[...document.querySelectorAll(".mod:checked")].map(c=>c.value);try{const r=await api("/api/scan",{community_reads:crd.checked,targets:tg.value.split(/[\s,]+/).filter(Boolean),modules:mods,ports:pt.value=="all"?"1-65535":pt.value,profile:pf.value,authorized:au.value,safety_reads:sr.checked,device_links:(document.getElementById("dlk")||{}).checked});
  document.getElementById("feed").innerHTML=`<div>Scanning ${r.hosts} hosts with ${r.modules} modules. Results appear live on the Dashboard.</div>`;since=0;}catch(e){alert(e.message);}}
 R.import=async()=>`<h2>Import</h2><div class="panel" id="importform"><p>Drop or choose files: PCAP/PCAPNG, device description files (GSDML, GSD, EDS, IODD, ESI, FDI/EDD, SCL, AutomationML, L5X, PLCopen XML, OPC UA NodeSet, BACnet EDE), network device configurations (Cisco IOS/IOS-XE, IOS XR, NX-OS, ASA, Arista EOS, Junos, FortiOS, Dell OS10, RUCKUS ICX, HPE Comware, Nokia SR OS, HPE Aruba AOS, F5 BIG-IP), server configurations (PostgreSQL, MySQL, MongoDB, NGINX, Apache), nmap XML, logs, expected-state inventories (CSV/JSON), or a ZIP of many.</p>
  <div class="row"><input type="file" id="fi" multiple><select id="fk"><option value="auto">Detect type automatically</option><option value="benchmark">SCAP / XCCDF / OVAL benchmark</option></select><input id="fh" placeholder="Asset address (optional)"><input id="fp" placeholder="Benchmark profile ID (optional)"><button onclick="up()">Import</button></div><div id="ir"></div></div>`;
@@ -35698,10 +43302,53 @@ USER_GUIDE = [
         "Each module's read basis and the source of its requests are listed on the Scan page, by --list and in Appendix A of the PDF user guide.",
     ]),
     ("Read-only accounts (credentials)", [
-        "Some protocols read much more with a login. Add a read-only or audit account on the Scan page (Read-only accounts), in the console ('cred add <type> [scope]', 'creds', 'cred remove <id>', 'cred load <file.json>') or on the command line (--cred-file <file.json>). Types: ssh, telnet, snmpv3, opcua, http and mqtt. Scope limits an account to *, one address, a CIDR or a range.",
+        "Some protocols read much more with a login. Add a read-only or audit account on the Scan page (Read-only accounts), in the console ('cred add <type> [scope]', 'creds', 'cred remove <id>', 'cred load <file.json>') or on the command line (--cred-file <file.json>). Types: ssh, telnet, snmpv3, opcua, http, mqtt, winrm, tls and any (see Certificates and keys on accounts, and Accounts for any protocol or device). Scope limits an account to *, one address, a CIDR or a range.",
         "What each account is used for: SSH (ssh_config) verifies the host key signature, logs in and runs only commands that pass the read-only command guard (show, display, get, cat and similar; configuration, write, delete, reload and shell escapes are refused), detects the platform (Cisco IOS/IOS-XE, IOS XR, Junos, Arista EOS, FortiOS, HPE Comware, Huawei VRP, Dell OS10, RUCKUS ICX, HPE Aruba AOS, Nokia SR OS, F5 BIG-IP, MikroTik RouterOS, Hirschmann HiOS, Linux), reads the running configuration and audits it like an imported file (configuration checks and DISA STIG rules); on Linux hosts it also runs the Linux hardening checks remotely. Telnet (telnet_config, sel_ascii) does the same over Telnet, where SSH is not available. SNMPv3 (snmp) reads the same system, interface, LLDP and other tables as v1/v2c with USM authentication (MD5, SHA, SHA-256, SHA-512) and AES privacy. OPC UA (opc_ua) logs in with a UserName token, encrypting the password with the server's certificate as its user token policy requires, and refuses to send a password in cleartext unless you turn on the module's allow_cleartext_password option. HTTP (redfish, niagara_obix, custom reads) adds Basic or Bearer authentication to GET requests. MQTT (mqtt, sparkplug_b) connects with the account and only subscribes.",
         "SEL relays: give a Telnet account with the user name ACC and the Access Level 1 password to add STATUS after ID. Higher access levels are never used.",
         "Accounts are kept in memory for the session only. They are never written to the project database, reports, exports or logs, and every password, key and token is masked wherever results are shown or saved. In a credentials file, write \"env:NAME\" instead of a password to read it from an environment variable.",
+    ]),
+    ("Certificates and keys on accounts", [
+        "Accounts can also carry the keys and certificates that secure protocols need, so v4 can log in to assets that use key- or certificate-based authentication and encrypted sessions and audit them in depth. They are optional fields: an account keeps working with only a user name and password.",
+        "ssh: private_key (OpenSSH, PEM PKCS#1 / SEC1 or PKCS#8; RSA, ECDSA P-256 / P-384 or Ed25519) and key_passphrase. Encrypted OpenSSH keys (bcrypt) take about 10 seconds to open, once per session. The key never leaves this computer: only a signature over the session is sent. If the key is refused and the account also has a password, the password is tried.",
+        "winrm (new type): user name and password with auth ntlm (works on 5985 with WinRM message encryption and on 5986 with channel binding), basic (5986 only) or certificate (5986 only, a client certificate mapped to a Windows account), plus ca_cert to verify the server. Domain accounts: DOMAIN\\user or user@domain.",
+        "tls (new type): client_cert, client_key, key_passphrase, ca_cert and check_name. Used by every TLS check: Modbus/TCP Security (802), CIP Security (2221), DNP3 over TLS (19999), IEC 104 over TLS (19998), MMS over TLS (3782), BACnet/SC and other TLS ports. The record shows whether the device accepted your certificate, whether its own certificate verifies against your CA (finding: Device certificate does not verify against the site CA) and whether it also accepts connections without a client certificate (finding: TLS service accepts connections without a client certificate; in TLS 1.3 this is tested with a protocol read, because the server refuses a missing certificate only after the handshake). Then the protocol's identification read goes over the secured connection: Modbus Read Device Identification, EtherNet/IP ListIdentity, DNP3 Request Link Status, IEC 104 TESTFR. psk_identity and psk (hexadecimal) give a TLS pre-shared key instead of a certificate (Python 3.13 or later). The tls account is also presented on every other TLS connection a module opens to the host (HTTPS APIs such as Docker, Kubernetes, kubelet, etcd, Redfish and Niagara, MQTT, AMQP, Fox, LDAPS); checks that test whether a service accepts connections without a client certificate still use none.",
+        "opcua: client_cert and client_key (the RSA application instance certificate and key; its subjectAltName URI is used as the application URI), key_passphrase, ca_cert (verifies the server's application certificate), user_cert, user_key and user_key_passphrase (an X.509 user identity). With a client certificate opc_ua opens a Sign or SignAndEncrypt secure channel (Aes256_Sha256_RsaPss, Basic256Sha256, Aes128_Sha256_RsaOaep, and the deprecated Basic256 and Basic128Rsa15), creates and activates a session as the X.509 user, your UserName user (password encrypted for the server) or Anonymous where offered, reads the Server object and closes. Options security_policy and security_mode choose the endpoint (auto: the most secure one). Servers usually reject an unknown client certificate at first: the record says so, and the server owner moves it to the trusted list. ECC policies are not supported.",
+        "CIP Security with a certificate or pre-shared key: besides the handshake, cip_security registers a session over TLS on 2221 and reads the Identity object, the CIP Security object (State, Security Profiles), the EtherNet/IP Security object (State, capability flags, available and allowed cipher suites, active device certificates, trusted authorities, CRL, Verify Client Certificate, Send Certificate Chain, Check Expiration, trusted identities, pull model, DTLS timeout, Check Subject Alternative Name) and the Certificate Management object, with Get_Attribute_Single only. Attribute 5 of the EtherNet/IP Security object (the pre-shared keys) is never read. Findings: CIP Security is in its factory default or an unfinished configuration; TLS service accepts connections without a client certificate (Verify Client Certificate false); NULL-encryption suites are reported.",
+        "BACnet/SC with a certificate: a WebSocket with your certificate, a BVLC-SC Connect-Request and a Disconnect-Request: the hub's VMAC, device UUID and maximum lengths (no BACnet messages).",
+        "ssh: certificate is an OpenSSH user certificate (the *-cert.pub line, or @path) signed by the site CA; with private_key it logs in by certificate (Ed25519, ECDSA and RSA certificates).",
+        "http and mqtt: client_cert, client_key, key_passphrase and ca_cert for HTTPS with mutual TLS (Redfish, Niagara, web APIs) and MQTT over TLS on 8883 (CONNECT with your user name, password and certificate, SUBSCRIBE $SYS only).",
+        "Enter keys and certificates as PEM text, or choose the file (web page), or give @path (console prompts, credentials file, command line). They are read into memory once. Private keys, passphrases and pasted key text are secrets: never stored in the project database, reports, exports or logs and masked wherever they would appear. Certificates are public: the account list shows their subject, issuer and expiry. Python loads a client certificate for TLS only from a file name: on Linux an anonymous in-memory file is used; on Windows and macOS a temporary file readable only by you is written, loaded and overwritten and removed at once."
+    ]),
+    ("Accounts for any protocol or device", [
+        "Every account type has two optional fields: ports (for example 2221, 4840 or 8000-8100) and modules (module names such as opc_ua or cip_security). With them the account is used only on those ports or by those modules, on the hosts in its scope. Without them it is used as before.",
+        "The any type is a generic account for whatever a device needs: username, password, token, pin, psk_identity and psk (TLS pre-shared key, hexadecimal), client_cert, client_key, key_passphrase, ca_cert and check_name. It must be bound to modules or ports, so its secrets are offered only where you intend. A module that finds no account of its own type uses a matching any account (snmpv3 needs its own type), and its certificate or pre-shared key is presented on TLS connections to those ports.",
+        "Example: an any account with scope 10.10.3.20, ports 4911 and a client certificate makes the Niagara Fox TLS read present that certificate; an any account with modules mqtt and a user name and password logs in to the broker on 10.10.3.0/24.",
+    ]),
+    ("OS evidence catalog (os_audit)", [
+        "os_audit runs the per-requirement command catalog for ISA/IEC 62443-3-3 and 62443-4-2 SL-3 (58 requirements) on the operating system of an asset you have an account for, records every output as evidence under its requirement and evaluates it. It is an addition: windows_config, linux_config, macos_config, ssh_config and the other host modules are unchanged and still run when selected.",
+        "Catalogs: Windows (the 287 commands of the Windows per-requirement list: PowerShell cmdlets and cmd tools), Linux (266), macOS (161), QNX Neutrino (21, Utilities Reference), VxWorks kernel shell (20, Reference Manual show routines) and Zephyr shell (13). FreeRTOS, INTEGRITY and Nucleus have no standard command shell: audit them from files and captures.",
+        "Transports: SSH with an ssh account (password or private key; Windows OpenSSH runs each command as powershell.exe -EncodedCommand), WinRM with a winrm account (5985 or 5986), Telnet with a telnet account (VxWorks, Zephyr, QNX and older Unix shells). Kerberos is not implemented: use NTLM, a certificate or SSH.",
+        "Read-only guards: every command must pass the guard for its platform before it is sent. Windows: only read cmdlets (Get-, Select-, Where-, Format-, ConvertTo-, Sort-, Group-, Measure-, ForEach-Object, Test-Path, Confirm-SecureBootUEFI) and native tools with their read subcommands (reg query, netsh ... show, auditpol /get, wevtutil gl / qe, w32tm /query, bcdedit /enum, manage-bde -status, certutil -store, CiTool --list-policies, DISM /Get-*, winrm get, sc.exe query and similar); redirection, the call operator, subexpressions, state-changing methods and any other verb (Set-, New-, Remove-, Enable-, Disable-, Start-, Stop-, Invoke-, Export-, Out-File) are refused. Linux, macOS and QNX: read tools with read-only arguments, pipes only into text filters, no shell metacharacters outside single quotes, never sudo. VxWorks and Zephyr: only the exact catalog commands (the VxWorks shell would run any routine name).",
+        "Never collected: BitLocker recovery passwords, Wi-Fi keys, the Winlogon DefaultPassword value (only whether one exists), password hashes (the Linux shadow rules print account names and hash type only), private keys, SAM and SECURITY hives, Kubernetes secrets. Never used: Win32_Product, cipher /w, sfc /scannow.",
+        "Selection (module options, the 'options' link of os_audit): platform and transport (auto detects them), platforms (catalogs allowed to run), requirements (for example SR-CR-1.1, 1.7, HDR-3.12 or FR2), exclude (evidence names or requirements to deselect), only (run just these evidence names), include_ad (the Active Directory commands, on a domain controller only), temp_files (secedit /export and msinfo32 /report, which can only write a file: a temporary file is written, read and removed), custom_commands (your own read commands, each through the guard), analyze, analyze_imports, command_timeout, max_output_kb, the ports and tls_verify.",
+        "Analysis: built-in rules turn the outputs into findings or Pass evidence: password length and lockout, Guest account, automatic logon, UAC, LSA protection, WDigest, NTLM level, LLMNR and NetBIOS, legacy Schannel protocols, PowerShell 2.0, AutoRun, USB storage, logon banner, inactivity lock, audit policy, log size, event forwarding, firewall profiles, SMBv1 and SMB signing, RDP NLA, Secure Boot and the PKfail test key, BitLocker, Defender, time source, IP forwarding, DEP, empty or duplicate accounts, sshd settings and algorithms, firewall state, auditd, time sync, LUKS, ASLR, core dumps, shell timeout, remote syslog, usb-storage, world-writable directories, macOS FileVault, Gatekeeper, application firewall and pwpolicy, QNX inetd. The OS DISA STIG rules are then linked to these results. Settings the account could not read are listed as not evaluated, never as Pass.",
+        "Import: files named <HOST>_<requirement>_<evidence name>.<ext> (how the Windows list names its output, for example WS01_SR-CR-1.1_Local-User-Accounts.csv) are recognized on the Import page, with the console 'import' or --import, recorded under that host and requirement and evaluated with the same rules and the same selection. <HOST>_00_Manifest_SHA256.csv is checked against the files beside it (changed or missing files are listed), the collection-info file and transcript are recorded, .evtx logs are hashed and listed (export them as text to analyze), Secure Boot .bin variables are checked for the PKfail test key.",
+    ]),
+    ("Targets without an IP address", [
+        "Many ICS, OT and IoT devices have no IP address. Give them as targets wherever you give hosts (Scan page, console 'target', command line -t), next to IP addresses: mac:<MAC>[@interface] (Layer 2: PROFINET DCP Identify, LLDP and the EtherTypes the device sends; Linux with root or CAP_NET_RAW, macOS with administrator rights or Wireshark's ChmodBPF, Windows with Npcap), pn:<name of station>[@interface] (PROFINET DCP Identify with a NameOfStation filter), modbus-rtu:<port>:<unit>, dnp3-serial:<port>:<address>, hart:<port>:<polling address>, sel:<port>, iec101:<port>:<link address>, canopen:<interface>:<node> and j1939:<interface>[:<address>] (both opt-in: add ?opt_in=true; the interface is a SocketCAN name, an SLCAN adapter's serial port or a PEAK channel such as PCAN_USBBUS1), ble:<address>[@adapter] (adapter: hci0, an HCI adapter's serial port, windows or macos; on macOS also ble:<identifier> or ble:name=<advertised name>), zwave:<port>:<node>, zigbee:<port>:<network address>.",
+        "Line settings follow a question mark: modbus-rtu:/dev/ttyUSB0:2?baud=19200&parity=E&stopbits=1. Without them the settings of a device you linked on the same port are used, else 9600 8N1. Targets on the same port, CAN interface or network interface run one after the other (a bus has one master).",
+        "Results are keyed the way captures and the Devices page key them: a bare MAC address, serial:<port>:unit<n>, dnp3:<port>:<address>, hart:<port>:poll<n>, iec101:<port>:<address>, can:<interface>:node<n>, ble:<address>, zwave:<home id>:node<n>, zigbee:<coordinator>:<network address>. A device read live and the same device in an imported capture appear as one asset. On the console, 'target mac:<MAC>' uses the IP address when one is known for that MAC, else keeps the Layer 2 target.",
+    ]),
+    ("Wireless and field networks through adapters", [
+        "Bluetooth LE (role ble_gatt on a bluetooth device, or a ble: target; Linux, macOS and Windows): GATT read-all of each address in ble_devices: every primary service, characteristic and descriptor, and the value of every characteristic whose properties allow Read, with Bluetooth SIG names for assigned numbers (Device Name, Manufacturer Name, Model, Serial, Firmware, Hardware and Software revision, PnP ID ...). Never writes, never pairs. Characteristics readable without pairing raise 'Bluetooth LE device exposes readable characteristics without pairing'; reads refused for authentication or encryption are listed as protected.",
+        "Bluetooth adapters: hci0 (Linux kernel Bluetooth); the serial port of a USB BLE adapter that speaks standard HCI (H4) on any operating system, for example an nRF52840 dongle with Zephyr hci_uart or hci_usb_cdc firmware, an ESP32 HCI UART controller or a TI CC26x2 HCI image (setting ble_hci_baud; the tool is the Bluetooth host, answers pairing requests with 'pairing not supported' and rejects connection parameter changes); windows (the Windows Bluetooth GATT API, for BLE devices paired in Settings; Windows gives programs GATT access only to paired devices, so these reads run encrypted and raise no 'readable without pairing' finding; use an HCI adapter to read a device unpaired); macos (CoreBluetooth: devices are named by the identifier macOS assigns or by advertised name, because macOS does not show Bluetooth addresses; allow Bluetooth for the terminal in System Settings > Privacy & Security; ble_macos_values public reads the values of Generic Access, Device Information and Battery characteristics, all reads every readable one, and macOS may then start pairing by itself when a device protects a characteristic).",
+        "Z-Wave (role zwave_controller on the controller stick's serial port, or a zwave: target): controller version, home ID, manufacturer and node list; per node protocol info and VERSION_GET, MANUFACTURER_SPECIFIC_GET, ZWAVEPLUS_INFO_GET and BATTERY_GET. Never Set commands, inclusion or exclusion. A node that answers these Gets without S2 encapsulation raises 'Z-Wave node answers without S2 security'; nodes using S0 / S2 answer only inside their security session and are recorded as such.",
+        "Zigbee (role zigbee_znp on a TI Z-Stack ZNP coordinator stick that is the coordinator of the network to audit, or a zigbee: target): ZNP version, coordinator IEEE and network address, associated devices; per node the ZDO node, active endpoint and simple descriptors and a ZCL Read Attributes of the Basic cluster (manufacturer, model, versions, date code, power source, software build). It registers one probe endpoint (200) on the stick itself, which lasts until the stick restarts. Never permit-join, ZCL writes or commands.",
+        "LoRaWAN network servers (module lorawan_ns): with an http account token, GET of gateways, applications, devices and device profiles from ChirpStack v3, ChirpStack v4 (REST API) or The Things Stack; never the key or activation endpoints. Devices with ABP activation or frame-counter checks off raise 'LoRaWAN device uses ABP or has frame-counter checks off'.",
+        "HART and WirelessHART over HART-IP: after Command 0 the standard read level adds Commands 7 (loop configuration), 8 (variable classifications), 12 (message), 14 (transducer information) and 16 (final assembly number); deep adds 1, 2 and 3 (process values), with the field layouts Wireshark decodes. ISA100 has no public read interface of its own: read its gateway with the Modbus, OPC UA or HART-IP modules and capture the radio with a supported sniffer.",
+        "Built-in capture: the live_capture role works without Wireshark on Linux (raw socket), macOS and BSD (/dev/bpf) and Windows (Npcap when installed, whole Ethernet frames; otherwise a raw IP socket with SIO_RCVALL: IP packets only, administrator rights). The capture filter applies only when dumpcap is used.",
+        "Raw Ethernet (PROFINET DCP, mac: and pn: targets, GOOSE, SV and the other passive Layer 2 modules): Linux uses a packet socket (root or CAP_NET_RAW), macOS and BSD the kernel packet filter /dev/bpf (administrator, or the access_bpf group that Wireshark's ChmodBPF creates), Windows Npcap's wpcap.dll through ctypes (Windows has no other way for a program to send or receive whole Ethernet frames; Wireshark installs Npcap). scapy is used as a last resort when installed. Give the interface by name, Windows friendly name (Ethernet 2) or IPv4 address.",
+        "Scan page: tick 'Also run my linked devices with this scan' to run every linked device after the targets.",
     ]),
     ("Module options and community reads", [
         "Every module has options: ports (read only these ports), timeout, delay_ms (pacing between requests to the same host) and read_level (identify, standard or deep). Many modules have their own, for example iec104 interrogation, common_address and max_seconds; melsec read_devices (special registers to read, default SD0:1 and SD200:4); modbus_rtu read_registers, registers and units; snmp communities and skip_v1v2c; opc_ua allow_cleartext_password; ssh_config platform, commands, host_key, use_shell and audit_linux.",
@@ -35716,11 +43363,11 @@ USER_GUIDE = [
         "Example (Modbus TCP, read holding registers 0-1 of unit 1): {\"name\": \"Unit 1 registers 0-1\", \"transport\": \"tcp\", \"port\": 502, \"hosts\": \"10.10.1.0/24\", \"protocol\": \"modbus\", \"payload_hex\": \"000100000006010300000002\"}.",
     ]),
     ("External devices (serial, CAN, taps, RF)", [
-        "Connect the adapter to this computer and let the operating system detect it, then open the Devices page (console 'devices'; command line --list-devices). It lists serial ports (USB-to-serial adapters, built-in ports), SocketCAN interfaces, network interfaces (for a tap, SPAN or mirror port), known USB adapters (FTDI, Prolific, Silicon Labs, WCH, RTL-SDR, HackRF, Ubertooth, CC2531, PEAK, Kvaser, candleLight) and capture tools on the PATH (dumpcap, tshark, rtl_433).",
-        "Link a device with a role (Link button; console 'link <device> <type> <role> [k=v,...]'; command line --device-link \"device=/dev/ttyUSB0,type=serial,role=modbus_rtu,baud=19200,parity=E\"). Serial roles: passive_monitor (listen only, decodes Modbus RTU frames), modbus_rtu (FC 43/14 and FC 17; holding registers only with read_registers on), hart_modem (HART Command 0), sel_ascii (ID), iec101 (Request Status of Link), custom. serial_scan sweeps the baud rates, parities and unit addresses you list (listening first at each setting) and runs the Modbus RTU, DNP3 link status, IEC 101 and SEL identification reads, recording which line settings answered; sel_settings collects SEL relay settings with the SHO (show) commands you list at Access Level 1, using a Telnet account named ACC, and keeps them as configuration evidence. CAN roles: passive_listen (CAN IDs, J1939 PGNs and source addresses, CANopen heartbeats), j1939_request and canopen_sdo (both need opt_in=true). Network roles: scan_interface makes every scan and read leave from that interface or the source_ip you set (a second card on an OT VLAN, a tap or SPAN host port); live_capture (receive-only capture for 'seconds', then analyzed like an imported capture; needs capture permission, for example Wireshark's dumpcap) with an optional capture filter and snap length, tool_capture and watch_folder. RF roles: rtl_433_run (the tool starts rtl_433, receive only, with your frequency, gain, sample rate and protocol settings), tool_capture (the tool starts an allow-listed receive-only capture tool, dumpcap, tshark, whsniff for CC2531 Zigbee sniffers or zbdump, with your arguments and analyzes the capture), rtl_433_udp (run rtl_433 -F syslog:127.0.0.1:1433 and every decoded RF device is recorded) and watch_folder.",
+        "Connect the adapter to this computer and let the operating system detect it, then open the Devices page (console 'devices'; command line --list-devices). It lists serial ports (USB-to-serial adapters, built-in ports), CAN adapters (SocketCAN interfaces, SLCAN serial adapters, PEAK PCAN-Basic channels), Bluetooth adapters (hci0, windows, macos, HCI serial adapters), network interfaces (for a tap, SPAN or mirror port), known USB adapters (FTDI, Prolific, Silicon Labs, WCH, RTL-SDR, HackRF, Ubertooth, CC2531, PEAK, Kvaser, candleLight) and capture tools on the PATH (dumpcap, tshark, rtl_433).",
+        "Link a device with a role (Link button; console 'link <device> <type> <role> [k=v,...]'; command line --device-link \"device=/dev/ttyUSB0,type=serial,role=modbus_rtu,baud=19200,parity=E\"). Serial roles: passive_monitor (listen only, decodes Modbus RTU frames), modbus_rtu (FC 43/14 and FC 17; holding registers only with read_registers on), hart_modem (HART Command 0), sel_ascii (ID), iec101 (Request Status of Link), custom. serial_scan sweeps the baud rates, parities and unit addresses you list (listening first at each setting) and runs the Modbus RTU, DNP3 link status, IEC 101 and SEL identification reads, recording which line settings answered; sel_settings collects SEL relay settings with the SHO (show) commands you list at Access Level 1, using a Telnet account named ACC, and keeps them as configuration evidence. CAN roles: passive_listen (CAN IDs, J1939 PGNs and source addresses, CANopen heartbeats), j1939_request and canopen_sdo (both need opt_in=true). CAN adapters on every operating system: a SocketCAN interface (can0, Linux), the serial port of an SLCAN / Lawicel adapter (CANable, USBtin, CANUSB: COM5, /dev/tty.usbmodem..., /dev/ttyACM0) or a PEAK channel (PCAN_USBBUS1 ... 16, with PEAK's PCAN-Basic library: PCANBasic.dll on Windows, MacCAN PCBUSB on macOS). Setting can_bitrate (10000 to 1000000) applies to SLCAN and PCAN; passive_listen opens them in listen-only mode, so the adapter does not even acknowledge frames. Network roles: scan_interface makes every scan and read leave from that interface or the source_ip you set (a second card on an OT VLAN, a tap or SPAN host port); live_capture (receive-only capture for 'seconds', then analyzed like an imported capture; needs capture permission, for example Wireshark's dumpcap) with an optional capture filter and snap length, tool_capture and watch_folder. RF roles: rtl_433_run (the tool starts rtl_433, receive only, with your frequency, gain, sample rate and protocol settings), tool_capture (the tool starts an allow-listed receive-only capture tool, dumpcap, tshark, whsniff for CC2531 Zigbee sniffers or zbdump, with your arguments and analyzes the capture), rtl_433_udp (run rtl_433 -F syslog:127.0.0.1:1433 and every decoded RF device is recorded) and watch_folder.",
         "Settings: baud, bytesize, parity (N, E, O), stopbits, timeout, seconds (listen time), units (Modbus unit addresses, for example 1-3), read_registers and registers, address (HART polling address), link_address and addr_size (IEC 101), udp_port (rtl_433), folder and pattern (watch_folder), nodes (CANopen), opt_in, pgns (J1939 PGNs to request), bauds, parities, unit_range, protocols and listen_seconds (serial_scan), sel_commands, source_ip, capture_filter, snaplen, frequency, gain, sample_rate, rtl_protocols, tool and args. The Devices page shows the settings each role uses with their defaults; Settings on a linked device (console: link set <id> k=v,...) changes them.",
         "Run linked devices from the Devices page (type I AM AUTHORIZED), with 'runlink' in the console, or with --device-link and --authorize in a batch run. Results, identities and findings appear on the Dashboard, Assets and in reports like any scan. Links (never credentials) are saved in the project database.",
-        "Permissions: on Linux add your user to the dialout group for serial ports (sudo usermod -aG dialout $USER, then sign in again); live capture needs dumpcap with capture permission. On macOS use the /dev/cu.* device. On Windows use the COM port name (COM3).",
+        "Permissions: on Linux add your user to the dialout group for serial ports (sudo usermod -aG dialout $USER, then sign in again); live capture needs dumpcap with capture permission. On macOS use the /dev/cu.* device. On Windows use the COM port name (COM3). Raw Ethernet: macOS needs administrator rights or Wireshark's ChmodBPF; Windows needs Npcap.",
     ]),
     ("Step 4 - Review and classify", [
         "Dashboard: key numbers, Pass / Fail across all requirement sources, live operations, the activity feed and metrics charts (findings by severity, technical checks by evidence source, requirement results by source, findings by asset, STIG and benchmark rules by asset, remediation status, assets by kind, kill chain steps, traffic flags, and open findings across saved runs). Click any number, row or bar to drill into what is behind it. Assets: filter by kind, 62443-4-2 component type (EDR, HDR, NDR, SAR), zone, label, protocol or source; open an asset to see identity, services, likely products (confirm on the device), every technical check on it with Pass or Fail and its evidence, findings with why-it-matters and fix text, its attack tree and every raw result.",
@@ -35832,6 +43479,26 @@ WALKTHROUGHS = [
         {"page": "scan", "el": "credpanel", "text": "Open Read-only accounts. Choose the type (SSH, Telnet, SNMPv3, OPC UA, HTTP or MQTT) and limit its scope to an address, CIDR or range.", "console": "cred add ssh 10.10.1.0/24"},
         {"page": "scan", "el": "credpanel", "text": "Type the user name and password (hidden), then Add account. Only the user name and which secrets are set are ever shown; accounts stay in memory for this session.", "console": "creds"},
         {"page": "scan", "el": "scanform", "text": "Select the modules that use it (ssh_config, snmp, opc_ua and so on) and scan as usual.", "console": "use ssh_config,snmp  /  scan"},
+    ]},
+    {"title": "Add certificates and keys to an account", "steps": [
+        {"page": "scan", "el": "credpanel", "text": "Open Read-only accounts and choose the type: ssh (private key or OpenSSH certificate), winrm, tls (client certificate or pre-shared key for industrial protocols over TLS), opcua (application instance and X.509 user certificates), http, mqtt or any. Open 'Certificates and keys (optional)'.", "console": "cred add tls 10.10.5.0/24"},
+        {"page": "scan", "el": "credpanel", "text": "Choose each file (or paste the PEM text) and type the key passphrase. Add account checks that the key opens and matches the certificate. Keys stay in memory only; the list shows the certificate subject.", "console": "creds"},
+        {"page": "scan", "el": "scanform", "text": "Scan as usual: modules with a TLS check complete a mutual-TLS handshake with your certificate and read over the secured connection; ssh_config and os_audit log in with the key.", "console": "use modbus_tcp,cip_security,dnp3  /  scan"},
+    ]},
+    {"title": "Add an account for any protocol or device", "steps": [
+        {"page": "scan", "el": "credpanel", "text": "Open Read-only accounts and choose 'Any protocol or device'. Fill only what the device needs: user name and password, token, PIN, a TLS pre-shared key (psk_identity and psk), or a client certificate and key under 'Certificates and keys (optional)'.", "console": "cred add any 10.10.3.20"},
+        {"page": "scan", "el": "credpanel", "text": "Bind it: modules (for example opc_ua, cip_security, mqtt) and / or ports (for example 2221, 4840, 8000-8100). An any account without a binding is refused, so its secrets go only where you intend. Any other account type can be bound the same way.", "console": "creds"},
+        {"page": "scan", "el": "scanform", "text": "Scan as usual: the bound modules use the account when they have none of their own type, and its certificate or pre-shared key is presented on every TLS connection to the bound ports.", "console": "use opc_ua,cip_security  /  scan"},
+    ]},
+    {"title": "Run the OS evidence catalog", "steps": [
+        {"page": "scan", "el": "credpanel", "text": "Add an account for the asset: ssh (Linux, macOS, Windows OpenSSH), winrm (Windows) or telnet (VxWorks, Zephyr, QNX).", "console": "cred add winrm 10.10.2.15"},
+        {"page": "scan", "el": "scanform", "text": "Tick os_audit and open its options to select the platforms and requirements, or deselect single commands with exclude. include_ad and temp_files stay off unless you need them.", "console": "use os_audit  /  option os_audit.requirements SR-CR-1.7,SR-CR-2.8"},
+        {"page": "findings", "el": "findtable", "text": "Each output is evidence under its requirement; the rules raise findings or record Pass evidence, and the OS STIG rules are linked. Imported output files named <HOST>_<requirement>_<name>.<ext> are analyzed the same way.", "console": "findings  /  import <folder>"},
+    ]},
+    {"title": "Scan a device without an IP address", "steps": [
+        {"page": "devices", "el": "devdetected", "text": "Connect the adapter (USB-to-serial, CAN, Bluetooth, Z-Wave or Zigbee stick, or a network card on the segment).", "console": "devices"},
+        {"page": "scan", "el": "scanform", "text": "Type the target with its scheme, for example modbus-rtu:/dev/ttyUSB0:2?baud=19200&parity=E, mac:00:1b:1b:aa:bb:cc@eth1, hart:COM4:0 or ble:aa:bb:cc:dd:ee:ff, next to IP targets.", "console": "target modbus-rtu:/dev/ttyUSB0:2?baud=19200"},
+        {"page": "assets", "el": "assetfilters", "text": "Type I AM AUTHORIZED and Start scan. The device appears under its MAC or bus address, merged with captures of the same device.", "console": "scan  /  assets"},
     ]},
     {"title": "Set module options and community reads", "steps": [
         {"page": "scan", "el": "scanform", "text": "Each module shows its read basis label and an 'options' link. The link opens its ports, timeout, pacing, read level and its own options.", "console": "modules  /  options iec104"},
@@ -36016,6 +43683,7 @@ class InteractiveConsole:
 
     def __init__(self, config=None, store=None):
         self.config = config or ScanConfig()
+        ACTIVE_CONFIG[0] = self.config
         self.target = ScanTarget()
         self.selected_modules: List[str] = []
         self.store = store
@@ -36108,6 +43776,11 @@ class InteractiveConsole:
 {B}                                            • Host names: plc01.site.local
 {B}                                            • A targets file: target file:targets.txt
 {B}                                            • Station names or MACs seen in imports: target name:PLC-01
+{B}                                            • Devices without an IP address (through linked adapters):
+{B}                                              mac:<MAC>[@iface]  pn:<station name>[@iface]  modbus-rtu:<port>:<unit>
+{B}                                              dnp3-serial:<port>:<addr>  hart:<port>:<poll>  sel:<port>  iec101:<port>:<addr>
+{B}                                              canopen:<iface|COMx|PCAN_USBBUS1>:<node>?opt_in=true  j1939:<iface>  ble:<address>[@hci0|COMx|windows|macos]  ble:name=<name>
+{B}                                              zwave:<port>:<node>  zigbee:<port>:<nwk addr>   (line settings: ?baud=19200&parity=E)
 {B}  target{R} (no args)           Show current target(s)
 
 {B}  set ports <ports>{R}          Ports for discovery (protocols are identified on any port)
@@ -36117,7 +43790,7 @@ class InteractiveConsole:
 
 {box("READ-ONLY ACCOUNTS, MODULE OPTIONS AND CUSTOM READS")}
 {B}  creds{R}                      List the read-only accounts for this session (secrets are never shown)
-{B}  cred add <type> [scope]{R}     Add an account: ssh, telnet, snmpv3, opcua, http or mqtt; scope = *, IP, CIDR or range
+{B}  cred add <type> [scope]{R}     Add an account: ssh, telnet, snmpv3, opcua, http, mqtt, winrm, tls or any (keys, certificates, PSK optional; ports / modules bind it); scope = *, IP, CIDR or range
                                             (prompts for each field; passwords are typed hidden, kept in memory only)
 {B}  cred load <file.json>{R}      Load accounts from JSON ("env:NAME" values read environment variables)
 {B}  cred remove <id> | cred clear{R}
@@ -36145,7 +43818,7 @@ class InteractiveConsole:
 {B}  set profile <safe|standard>{R} Safe: paced, identification and reads (default)
 {B}  set delay <ms>{R}             Pause between requests to the same host (default 200)
 {B}  set privileged <true/false>{R} Optional elevated checks; never required (default false)
-{B}  set interface <name>{R}       Optional: receive-only Layer 2 capture (Linux with elevation)
+{B}  set interface <name>{R}       Optional: Layer 2 interface (Linux root/CAP_NET_RAW, macOS BPF, Windows Npcap)
 {B}  set domain <name>{R}          Optional: DNS zone-transfer check (standard profile)
 {B}  set verbose <true/false>{R}    Show verbose debug output (default false)
 {B}  set safety_reads <true/false>{R} Read-only requests to assets classified as safety systems (default true)
@@ -36315,7 +43988,7 @@ class InteractiveConsole:
     def _cmd_creds(self, args):
         rows = CREDS.public()
         if not rows:
-            print_color("  No accounts. Add one with: cred add <ssh|telnet|snmpv3|opcua|http|mqtt> [scope]", Colors.GRAY)
+            print_color("  No accounts. Add one with: cred add <ssh|telnet|snmpv3|opcua|http|mqtt|winrm|tls|any> [scope]", Colors.GRAY)
         for c in rows:
             print(f"  {c['id']:4s} {c['kind']:7s} scope {c['scope']:18s} user {c['username'] or '-':14s} set: {', '.join(c['set']) or '-'}"
                   + (f"  {c['options']}" if c['options'] else ""))
@@ -36336,6 +44009,11 @@ class InteractiveConsole:
             fields = {}
             for f in spec["fields"]:
                 ch = spec.get("choices", {}).get(f)
+                if f in spec.get("pem", []):
+                    v = input(f"  {f} (path to a PEM / OpenSSH file; Enter to skip): ").strip()
+                    if v:
+                        fields[f] = "@" + v
+                    continue
                 prompt = f"  {f}" + (f" ({'/'.join(ch)})" if ch else "") + ": "
                 v = getpass.getpass(prompt) if f in spec["secret"] else input(prompt).strip()
                 if v:
@@ -36523,7 +44201,17 @@ class InteractiveConsole:
                             hosts += parse_hosts(line)
             elif item.startswith(("name:", "mac:")):
                 key = item.split(":", 1)[1].lower()
-                hosts += [h for h, a in CTX.assets.items() if key in (a.get("hostname", "").lower(), a.get("mac", "").lower()) and re.match(r"^[\d.:a-f]+$", h)]
+                known = [h for h, a in CTX.assets.items() if key in (a.get("hostname", "").lower(), a.get("mac", "").lower()) and re.match(r"^[\d.:a-f]+$", h)
+                         and not _MAC_RX.match(h)]
+                hosts += known or ([item] if item.startswith("mac:") else [])
+                if not known and item.startswith("mac:"):
+                    print_color(f"  {item}: no IP address known for this MAC - kept as a Layer 2 target", Colors.GRAY)
+            elif is_nonip_target(item):
+                try:
+                    parse_nonip_target(item)
+                    hosts.append(item)
+                except ValueError as e:
+                    print_color(f"  {item}: {e}", Colors.RED)
             else:
                 hosts += parse_hosts(item)
         self.target.hosts = list(dict.fromkeys(hosts))
@@ -37094,7 +44782,7 @@ def build_arg_parser():
     p.add_argument("--no-color", action="store_true", help="disable ANSI colors")
     p.add_argument("--db", help="SQLite project database file (always used, saved automatically as results arrive; default: <output folder>/<project>.db)")
     p.add_argument("--encrypt-db", action="store_true", help="keep the project database encrypted (opened in memory only; Python 3.11+)")
-    p.add_argument("-t", "--target", action="append", default=[], help="target (IP, IPv6, CIDR, range, host name, file:<path>); repeatable")
+    p.add_argument("-t", "--target", action="append", default=[], help="target (IP, IPv6, CIDR, range, host name, file:<path>, or a device without an IP address: mac:, pn:, modbus-rtu:, dnp3-serial:, hart:, sel:, iec101:, canopen:, j1939:, ble:, zwave:, zigbee:); repeatable")
     p.add_argument("-m", "--use", dest="mods", default="", help="comma-separated modules or 'all' (discovery and analysis are added automatically)")
     p.add_argument("-p", "--ports", default="", help="discovery ports, e.g. 1-1024,5020 or all")
     p.add_argument("--profile", choices=["safe", "standard"], default="safe", help="scan profile: safe = paced, identification and reads (default); standard = only on systems known to tolerate it")
@@ -37217,6 +44905,7 @@ def main(argv=None):
         return 0
     config = ScanConfig(project=args.project, output_dir=args.output, profile=args.profile, timeout=args.timeout, threads=args.threads,
                         safety_reads=args.safety_reads)
+    ACTIVE_CONFIG[0] = config
     store = open_store(args)
     if store and args.label:
         store.set_meta("project_label", args.label)
