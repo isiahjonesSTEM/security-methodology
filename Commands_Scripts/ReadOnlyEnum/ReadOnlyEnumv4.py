@@ -37,6 +37,7 @@ import queue
 import random
 import re
 import secrets
+import glob
 import shutil
 import select
 import socket
@@ -241,6 +242,8 @@ class ScanConfig:
     safety_reads: bool = True     # send the same read-only identification and configuration reads to assets classified as safety systems (turn off with --no-safety-reads)
     import_paths: List[str] = field(default_factory=list)   # files queued for offline import
     domain: str = ""              # optional DNS domain for the zone-transfer check (standard profile)
+    module_options: Dict[str, Dict[str, Any]] = field(default_factory=dict)   # per-module options (ports, timeout, read level, module-specific)
+    community_reads: bool = False  # also send read requests documented by public research and open-source dissectors (not vendor-published)
 
 
 # ===============================================================================
@@ -414,6 +417,9 @@ _SECRET_PATTERNS = [
 ]
 
 
+SESSION_SECRETS = set()          # credential values the operator supplied this session: always masked
+
+
 def mask_secrets(text):
     """Return text with credentials, keys, tokens and password hashes masked."""
     if not text:
@@ -424,6 +430,9 @@ def mask_secrets(text):
             s = rx.sub(fn, s)
         except Exception:
             pass
+    for secret in sorted(SESSION_SECRETS, key=len, reverse=True):
+        if secret in s:
+            s = s.replace(secret, "[REDACTED]")
     return s
 
 
@@ -14115,11 +14124,16 @@ class ModbusTCPModule(BaseModule):
 class ModbusRTUModule(BaseModule):
     name = "modbus_rtu"
     category = ModuleCategory.ICS_OT_PROTOCOL
-    description = "Modbus RTU frames (with CRC) through raw TCP serial gateways: FC 43/14 and FC 17"
+    description = "Modbus RTU frames (with CRC) through raw TCP serial gateways: FC 43/14 and FC 17; opt-in holding register reads"
     default_ports = [4001, 950, 10001]
     protocol_label = "Modbus RTU"
     asset_kind = "gateway"
-    read_only_note = "Sends RTU frames FC 43/14 and FC 17 to a small set of unit addresses. Never sends write functions. Data sent to a serial gateway port reaches the serial devices behind it, so only identification frames are used."
+    read_only_note = ("Sends RTU frames FC 43/14 and FC 17 to a small set of unit addresses. Never sends write functions. Data sent to a serial gateway port "
+                      "reaches the serial devices behind it, so by default only identification frames are used; register reads (FC 3) are an opt-in option.")
+    options = OrderedDict([("read_registers", {"type": "bool", "default": False, "help": "Opt-in: also read holding registers (FC 3) from each unit that answers. "
+                                                                                          "The request reaches the serial device behind the gateway; agree it with operations first."}),
+                           ("registers", {"type": "str", "default": "0:1", "help": "Holding registers to read as START:COUNT (count up to 16)"}),
+                           ("units", {"type": "list", "default": [], "help": "Unit addresses to try (default 1-3, standard profile 1-16)"})])
 
     @staticmethod
     def _rtu(unit, pdu):
@@ -14138,7 +14152,7 @@ class ModbusRTUModule(BaseModule):
         return None
 
     def run(self, host, ports=None):
-        units = [1, 2, 3] if self.config.profile == "safe" else list(range(1, 17))
+        units = [int(u) for u in (self.opt("units") or [])] or ([1, 2, 3] if self.config.profile == "safe" else list(range(1, 17)))
         for port in ports or self.default_ports:
             self._pace()
             if not is_port_open(host, port, self.config.timeout):
@@ -14167,6 +14181,16 @@ class ModbusRTUModule(BaseModule):
                                          f"Unit {unit} answered (function 0x{pdu[0]:02X}); CRC verified.", "success", port=port, protocol=self.protocol_label, raw=resp)
                     self._finding("ics_protocol_unauthenticated", host,
                                   f"A serial Modbus RTU device (unit {unit}) answered through the gateway on TCP {port} with no authentication.", r.check, port, r)
+                    if self.opt("read_registers") and self.level() != "identify":
+                        m = re.fullmatch(r"(\d+):(\d+)", str(self.opt("registers") or "0:1"))
+                        start, count = (int(m.group(1)), min(16, int(m.group(2)))) if m else (0, 1)
+                        rr = self._tcp(host, port, self._rtu(unit, struct.pack(">BHH", 3, start, count)))
+                        if self._valid(rr, unit) and rr[1] == 3:
+                            vals = [struct.unpack(">H", rr[3 + 2 * i:5 + 2 * i])[0] for i in range(rr[2] // 2)]
+                            self._record(f"Modbus RTU holding registers {start}-{start + count - 1} (unit {unit}, opt-in, port {port})", host,
+                                         "\n".join(f"{start + i}: {v}" for i, v in enumerate(vals)), "success", port=port, protocol=self.protocol_label)
+                        elif rr and self._valid(rr, unit):
+                            self._record(f"Modbus RTU holding registers (unit {unit}, opt-in, port {port})", host, f"Exception reply 0x{rr[1]:02X} code {rr[2]}", "info", port=port)
                     break
             if not found:
                 self._record(f"Modbus RTU gateway (port {port})", host,
@@ -14179,11 +14203,13 @@ class ModbusRTUModule(BaseModule):
 class UMASModule(BaseModule):
     name = "umas"
     category = ModuleCategory.ICS_OT_PROTOCOL
-    description = "Schneider Electric UMAS (Modbus FC 90): Read PLC identification (UMAS function 0x02)"
+    description = "Schneider Electric UMAS (Modbus FC 90): Read PLC identification (UMAS function 0x02); with community reads on, read PLC information (0x04)"
     default_ports = [502]
     protocol_label = "Schneider UMAS"
     asset_kind = "plc"
-    read_only_note = "Sends one Modbus FC 90 request with UMAS function 0x02 (read identification). Never sends reservation (0x10), download, start/stop or write functions."
+    read_only_note = ("Sends one Modbus FC 90 request with UMAS function 0x02 (read identification); with community reads on, also UMAS 0x04 "
+                      "(read PLC information) as documented by public research (Schneider does not publish UMAS). Never sends reservation (0x10), "
+                      "download, start/stop or write functions.")
 
     def run(self, host, ports=None):
         for port in ports or self.default_ports:
@@ -14204,6 +14230,13 @@ class UMASModule(BaseModule):
                 if strs:
                     self._identity(host, "UMAS", reported_strings=" | ".join(strs[:4]))
                 self._finding("ics_engineering_access", host, "The UMAS engineering function answered an unauthenticated client.", rec.check, port, rec)
+                if self.config.community_reads and self.level() != "identify":
+                    r4 = _mb_pdu(self._tcp(host, port, _mbap(0x5A04, 0x00, b"\x5A\x00\x04")))
+                    if r4 and r4[1][:1] == b"\x5A" and len(r4[1]) > 2 and r4[1][2] == 0xFE:
+                        s4 = printable_strings(r4[1][3:], 3)
+                        self._record(f"UMAS read PLC information (community read, port {port})", host,
+                                     f"UMAS function 0x04 answered (status 0xFE).\nReadable strings: {', '.join(s4) or '(none)'}\nRaw reply kept; the layout is not vendor-published.",
+                                     "success", port=port, protocol=self.protocol_label, raw=r4[1])
             elif pdu[:1] in (b"\x5A", b"\xDA"):
                 self._record(f"UMAS (port {port})", host, f"UMAS reply without success status: {hex_full(pdu[:8])}", "info", port=port, protocol=self.protocol_label)
             else:
@@ -14614,18 +14647,79 @@ class CIPSecurityModule(BaseModule):
                               r.check, 44818, r)
 
 
+def pccc_diag_request(session, tns=0x0101):
+    """EtherNet/IP SendRRData carrying CIP Execute PCCC (0x4B, class 0x67 instance 1) with PCCC Diagnostic Status (CMD 0x06, FNC 0x03)."""
+    req_id = bytes([7]) + struct.pack("<HI", 0x0001, 0x52454F4E)                  # requester ID: length, vendor ID, serial number
+    cip = b"\x4B\x02\x20\x67\x24\x01" + req_id + bytes([0x06, 0x00]) + struct.pack("<H", tns) + b"\x03"
+    cpf = struct.pack("<IHH", 0, 10, 2) + struct.pack("<HH", 0x0000, 0) + struct.pack("<HH", 0x00B2, len(cip)) + cip
+    return _enip(0x6F, cpf, session)
+
+
+def pccc_diag_parse(resp):
+    if not resp or len(resp) < 40 or struct.unpack("<H", resp[:2])[0] != 0x6F:
+        return None
+    j = resp.find(b"\xb2\x00", 24)
+    if j < 0 or resp[j + 4] != 0xCB or resp[j + 6] != 0:
+        return {"error": f"CIP status 0x{resp[j + 6]:02X}" if j >= 0 and len(resp) > j + 6 else "no CIP reply"}
+    p = j + 8 + resp[j + 7] * 2 + 7                                                   # skip reply header and requester ID
+    if p + 4 > len(resp):
+        return None
+    cmd, sts = resp[p], resp[p + 1]
+    data = resp[p + 4:]
+    return {"cmd": cmd, "sts": sts, "data": data}
+
+
 class ABEthModule(BaseModule):
     name = "ab_eth"
     category = ModuleCategory.ICS_OT_PROTOCOL
-    description = "Allen-Bradley Ethernet (CSP, TCP 2222) used by PLC-5 and SLC 500: presence only"
-    default_ports = [2222]
-    protocol_label = "Allen-Bradley CSP"
+    description = ("Allen-Bradley PLC-5 and SLC 500: CSP (TCP 2222) presence; PCCC Diagnostic Status over EtherNet/IP (TCP 44818) per the public DF1 "
+                   "Protocol and Command Set Reference Manual")
+    default_ports = [2222, 44818]
+    protocol_label = "Allen-Bradley PCCC"
     asset_kind = "plc"
-    read_only_note = "Connects and closes only. No CSP or PCCC data is sent (no verified read-only request is published)."
+    read_only_note = ("CSP (2222): connects and closes only (CSP is not published). EtherNet/IP (44818): RegisterSession, then CIP Execute PCCC with the "
+                      "PCCC Diagnostic Status command (CMD 06, FNC 03), then UnRegisterSession. Never sends PCCC writes, mode changes or downloads.")
 
     def run(self, host, ports=None):
         for port in ports or self.default_ports:
-            self._presence_only(host, port, self.protocol_label, "no published read-only CSP request")
+            if port != 44818:
+                self._presence_only(host, port, "Allen-Bradley CSP", "CSP is not published; PCCC is read over EtherNet/IP on 44818 instead")
+                continue
+            if self.level() == "identify":
+                continue
+            self._pace()
+            s = tcp_connect(host, port, self._timeout())
+            if not s:
+                self._record(f"PCCC over EtherNet/IP (port {port})", host, "Port closed or filtered", "skipped", port=port)
+                continue
+            try:
+                s.sendall(_enip(0x65, struct.pack("<HH", 1, 0)))
+                reg = s.recv(4096)
+                if len(reg) < 8 or struct.unpack("<H", reg[:2])[0] != 0x65:
+                    self._record(f"PCCC over EtherNet/IP (port {port})", host, "RegisterSession refused", "info", port=port)
+                    continue
+                session = struct.unpack("<I", reg[4:8])[0]
+                s.sendall(pccc_diag_request(session))
+                info = pccc_diag_parse(s.recv(8192))
+                s.sendall(_enip(0x66, b"", session))
+            except OSError as e:
+                self._record(f"PCCC over EtherNet/IP (port {port})", host, f"Error: {e}", "error", port=port)
+                continue
+            finally:
+                s.close()
+            if not info or "data" not in info:
+                self._record(f"PCCC Diagnostic Status (port {port})", host, f"No PCCC reply ({(info or {}).get('error', 'the device may not support PCCC')})", "info", port=port)
+                continue
+            strs = printable_strings(info["data"], 3)
+            r = self._record(f"PCCC Diagnostic Status (port {port})", host,
+                             f"Reply command 0x{info['cmd']:02X}, status 0x{info['sts']:02X}\nReadable fields: {', '.join(strs) or '(none)'}\n"
+                             "The Diagnostic Status layout depends on the processor family (DF1 manual, Diagnostic Status reply); the raw reply is kept.",
+                             "success", port=port, protocol=self.protocol_label, raw=info["data"])
+            if info["sts"] == 0:
+                self._service(host, port, self.protocol_label)
+                if strs:
+                    self._identity(host, "PCCC Diagnostic Status", reported=" | ".join(strs[:4]))
+                self._finding("ics_protocol_unauthenticated", host, "The controller answered a PCCC command over EtherNet/IP without authentication.", r.check, port, r)
 
 
 # ── DNP3 ──────────────────────────────────────────────────────────────────────
@@ -14971,8 +15065,11 @@ class OPCUAModule(BaseModule):
     default_ports = [4840, 4843, 48010, 49320, 53530, 62541]
     protocol_label = "OPC UA"
     read_only_note = ("Sends Hello, OpenSecureChannel (SecurityPolicy None), GetEndpoints and CloseSecureChannel. Only when the server "
-                      "offers the Anonymous token on a None endpoint: CreateSession, ActivateSession (anonymous), one Read of Server object attributes, CloseSession. "
-                      "Never logs in with credentials, browses the address space, reads process values, writes or calls methods.")
+                      "offers the Anonymous token on a None endpoint, or with your OPC UA user (password encrypted with the server certificate, RSA-OAEP): "
+                      "CreateSession, ActivateSession, one Read of Server object attributes, CloseSession. "
+                      "Never browses the address space, reads process values, writes or calls methods.")
+    options = OrderedDict([("allow_cleartext_password", {"type": "bool", "default": False,
+                                                         "help": "Send your OPC UA user's password on a user token policy without security (cleartext). Off by default."})])
 
     @classmethod
     def identify(cls, host, port, timeout=3):
@@ -15071,11 +15168,13 @@ class OPCUAModule(BaseModule):
                 r.string()
                 r.string()
                 tpol = (r.string() or "").replace(UA_POLICY, "")
+                if ttype == 1 and (mode == 1 or policy == "None") and not app.get("_user_policy"):
+                    app["_user_policy"] = (pid, tpol or "None")
                 tokens.append(UA_TOKENS.get(ttype, str(ttype)) + (f" ({tpol})" if tpol else ""))
             r.string()
             level = r.u8()
             app = {"application_name": app_name, "application_uri": app_uri, "product_uri": prod_uri, "type": UA_APP_TYPES.get(app_type, app_type),
-                   "_anon_policy": app.get("_anon_policy")}
+                   "_anon_policy": app.get("_anon_policy"), "_user_policy": app.get("_user_policy")}
             cert_der = cert_der or cert
             lines.append(f"Endpoint {i + 1}: {ep_url}\n  Security mode: {UA_MODES.get(mode, mode)} | Policy: {policy} | Security level: {level}\n  User tokens: {', '.join(tokens) or '(none)'}")
             if mode == 1 or policy == "None":
@@ -15095,7 +15194,20 @@ class OPCUAModule(BaseModule):
             self._finding("opcua_deprecated_policy", host, "Deprecated policies offered: " + ", ".join(dict.fromkeys(deprecated)), rec.check, port, rec)
         if anon:
             self._finding("opcua_anonymous_token", host, "Anonymous user token offered on: " + ", ".join(dict.fromkeys(anon)), rec.check, port, rec)
-        if app.get("_anon_policy"):
+        cred = CREDS.find("opcua", host)
+        if cred and app.get("_user_policy") and self.level() != "identify":
+            pid, tpol = app["_user_policy"]
+            if tpol in ("", "None") and not self.opt("allow_cleartext_password"):
+                rr = self._record(f"OPC UA user login (port {port})", host, f"The UserName token policy '{pid}' has no security policy, so the password would cross the network "
+                                  "unencrypted. Not sent (turn on the opc_ua option allow_cleartext_password to allow it).", "info", port=port, protocol=self.protocol_label)
+                self._finding("opcua_password_cleartext", host, f"UserName token policy '{pid}' sends passwords without encryption on a None endpoint.", rr.check, port, rr)
+            else:
+                try:
+                    self._server_config(host, port, sess, url, channel, token, pid, user=(cred.get("username", ""), cred.get("password", ""), tpol, cert_der))
+                except ValueError:
+                    self._record(f"OPC UA server configuration (port {port})", host, "Session reply ended early or could not be decoded", "info", port=port,
+                                 protocol=self.protocol_label)
+        elif app.get("_anon_policy"):
             try:
                 self._server_config(host, port, sess, url, channel, token, app["_anon_policy"])
             except ValueError:
@@ -15136,8 +15248,9 @@ class OPCUAModule(BaseModule):
     def _ua_hdr(auth, handle):
         return auth + struct.pack("<qIIiI", _ua_now(), handle, 0, -1, 10000) + b"\x00\x00\x00"
 
-    def _server_config(self, host, port, sess, url, channel, token, anon_policy):
-        """Anonymous session (only offered-anonymous servers) and one Read of Server object attributes; then CloseSession."""
+    def _server_config(self, host, port, sess, url, channel, token, anon_policy, user=None):
+        """Anonymous session (only offered-anonymous servers), or a session as the operator's OPC UA user, and one Read of Server object
+        attributes; then CloseSession."""
         client = _ua_str("urn:readonlyenum:client") + _ua_str("urn:readonlyenum") + b"\x02" + _ua_str("ReadOnlyEnum") + struct.pack("<I", 1) + \
             _ua_str(None) + _ua_str(None) + struct.pack("<i", -1)
         cs = (_ua_nodeid(461) + _ua_req_header(4) + client + _ua_str(None) + _ua_str(url) + _ua_str("ReadOnlyEnum audit (read only)") +
@@ -15151,14 +15264,35 @@ class OPCUAModule(BaseModule):
         a0 = r.p
         r.nodeid()
         auth = r.d[a0:r.p]
-        act = (_ua_nodeid(467) + self._ua_hdr(auth, 5) + _ua_str(None) + _ua_str(None) + struct.pack("<ii", -1, -1) +
-               _ua_nodeid(321) + b"\x01" + struct.pack("<i", len(_ua_str(anon_policy))) + _ua_str(anon_policy) + _ua_str(None) + _ua_str(None))
+        if user:
+            r.take(8)
+            nonce, scert = r.bstr() or b"", r.bstr() or b""
+            uname, pw, tpol, ep_cert = user
+            pwb = pw.encode("utf-8")
+            if tpol in ("", "None"):
+                blob, alg = pwb, None
+            else:
+                key = der_rsa_public_key(scert or ep_cert or b"")
+                if not key or tpol == "Basic128Rsa15":
+                    self._record(f"OPC UA user login (port {port})", host, f"Cannot encrypt the password for token policy {tpol} "
+                                 f"({'Basic128Rsa15 uses RSA-PKCS1 v1.5, not supported' if key else 'no RSA server certificate'}); nothing sent.", "info", port=port)
+                    return
+                h = "sha256" if tpol == "Aes256_Sha256_RsaPss" else "sha1"
+                alg = "http://opcfoundation.org/UA/security/rsa-oaep-sha2-256" if h == "sha256" else "http://www.w3.org/2001/04/xmlenc#rsa-oaep"
+                blob = rsa_oaep_encrypt(key[0], key[1], struct.pack("<I", len(pwb) + len(nonce)) + pwb + nonce, h)
+            tok = _ua_str(anon_policy) + _ua_str(uname) + _ua_str(blob) + _ua_str(alg)
+            ident = _ua_nodeid(324) + b"\x01" + struct.pack("<i", len(tok)) + tok
+        else:
+            ident = _ua_nodeid(321) + b"\x01" + struct.pack("<i", len(_ua_str(anon_policy))) + _ua_str(anon_policy)
+        act = (_ua_nodeid(467) + self._ua_hdr(auth, 5) + _ua_str(None) + _ua_str(None) + struct.pack("<ii", -1, -1) + ident + _ua_str(None) + _ua_str(None))
         self._pace()
         r, st = self._ua_call(sess, channel, token, 5, act)
         if st != 0:
-            self._record(f"OPC UA server configuration (port {port})", host, f"Anonymous ActivateSession refused: 0x{st:08X}", "info", port=port,
-                         protocol=self.protocol_label)
+            self._record(f"OPC UA server configuration (port {port})", host, f"{'ActivateSession as ' + user[0] if user else 'Anonymous ActivateSession'} refused: 0x{st:08X}",
+                         "error" if user else "info", port=port, protocol=self.protocol_label)
             return
+        if user and user[2] in ("", "None"):
+            self._finding("opcua_password_cleartext", host, f"The server accepted user {user[0]}'s password sent without encryption.", f"OPC UA user login (port {port})", port)
         nodes = b"".join(_ua_nodeid(n) + struct.pack("<I", 13) + _ua_str(None) + struct.pack("<H", 0) + _ua_str(None) for n, _l in self.UA_SERVER_NODES)
         rd = _ua_nodeid(631) + self._ua_hdr(auth, 6) + struct.pack("<dI", 0.0, 3) + struct.pack("<i", len(self.UA_SERVER_NODES)) + nodes
         self._pace()
@@ -15182,7 +15316,8 @@ class OPCUAModule(BaseModule):
         if isinstance(values.get("Redundancy support"), int):
             values["Redundancy support"] = self.UA_REDUNDANCY.get(values["Redundancy support"], values["Redundancy support"])
         rec = self._record(f"OPC UA server configuration (port {port})", host,
-                           "Read through an anonymous session (the server offers the Anonymous token):\n" +
+                           (f"Read through a session as user {user[0]} (password encrypted with the server certificate, {user[2]}):\n" if user and user[2] not in ("", "None")
+                            else f"Read through a session as user {user[0]}:\n" if user else "Read through an anonymous session (the server offers the Anonymous token):\n") +
                            "\n".join(f"{k}: {v}" for k, v in values.items()), "success", port=port, protocol=self.protocol_label)
         self._identity(host, "OPC UA Read", product=values.get("Product name"), vendor=values.get("Manufacturer"), version=values.get("Software version"),
                        opcua_server_state=values.get("Server state"), opcua_auditing=values.get("Auditing"), opcua_redundancy=values.get("Redundancy support"))
@@ -15652,17 +15787,51 @@ def _cl_rpc_parse(resp):
     off = 24 + 12 + 16 + 4
     alen = struct.unpack("<I", body[off + 4:off + 8])[0] if len(body) >= off + 8 else 0
     ann = body[off + 8:off + 8 + alen].replace(b"\x00", b"").decode("latin-1", "replace").strip()
+    _cl_rpc_parse.last_object = body[36:52] if len(body) >= 52 else b""
     return ann, handle
+
+
+PNIO_DEVICE_IF = "dea00001-6c97-11d1-8271-00a02442df7d"
+
+
+def pnio_read_implicit(obj_le, index=0xAFF0, slot=0, subslot=1, seq=1):
+    """PROFINET IO (IEC 61158-6-10) Read Implicit request (opnum 5): IODReadReqHeader for one record index, no AR (read only)."""
+    blk = struct.pack(">HHBBH", 0x0009, 60, 1, 0, seq) + b"\x00" * 16 + struct.pack(">IHHHHI", 0, slot, subslot, 0, index, 4096) + b"\x00" * 16 + b"\x00" * 8
+    body = struct.pack("<IIIII", 4096, len(blk), 4096, 0, len(blk)) + blk
+    hdr = struct.pack("<BBBB3sB16s16s16sIIIHHHHHBB", 4, 0, 0x20, 0, b"\x10\x00\x00", 0, obj_le, uuid.UUID(PNIO_DEVICE_IF).bytes_le,
+                      uuid.uuid4().bytes_le, 0, 1, seq, 5, 0xFFFF, 0xFFFF, len(body), 0, 0, 0)
+    return hdr + body
+
+
+def pnio_im0_parse(resp):
+    """I&M0 record (block type 0x0020) from a Read Implicit response, or a dict with the PNIO status."""
+    if not resp or len(resp) < 80 + 20 or resp[0] != 4 or resp[1] != 2:
+        return None
+    body = resp[80:]
+    status = body[:4]
+    if status != b"\x00\x00\x00\x00":
+        return {"pnio_status": status.hex()}
+    i = body.find(b"\x00\x20", 20)
+    if i < 0 or len(body) < i + 6 + 54:
+        return {"pnio_status": "00000000", "note": "no I&M0 block in the reply"}
+    d = body[i + 6:]
+    sw = d[40:44]
+    return {"vendor_id": f"0x{struct.unpack('>H', d[0:2])[0]:04X}", "order_id": safe_decode(d[2:22]).strip(),
+            "serial_number": safe_decode(d[22:38]).strip(), "hardware_revision": str(struct.unpack(">H", d[38:40])[0]),
+            "software_revision": f"{chr(sw[0]) if 32 <= sw[0] < 127 else ''}{sw[1]}.{sw[2]}.{sw[3]}", "revision_counter": str(struct.unpack(">H", d[44:46])[0]),
+            "profile_id": f"0x{struct.unpack('>H', d[46:48])[0]:04X}", "im_supported": f"0x{struct.unpack('>H', d[52:54])[0]:04X}"}
 
 
 class PROFINETModule(BaseModule):
     name = "profinet"
     category = ModuleCategory.ICS_OT_PROTOCOL
-    description = "PROFINET IO: DCE/RPC endpoint lookup on UDP 34964 (device annotation: type, order number, hardware and firmware revision); DCP Identify-All on Linux with elevation (optional)"
+    description = "PROFINET IO: DCE/RPC endpoint lookup on UDP 34964 (device annotation: type, order number, hardware and firmware revision) and Read Implicit of the I&M0 record (order ID, serial number, revisions); DCP Identify-All on Linux with elevation (optional)"
     default_ports = [34964]
     transport = "udp"
     protocol_label = "PROFINET"
-    read_only_note = "Sends a connectionless DCE/RPC ept_lookup to UDP 34964 (unprivileged). With Linux elevation and an interface set, also sends one DCP Identify-All on the local segment. Never sends DCP Set, Connect, Write or Control requests."
+    read_only_note = ("Sends a connectionless DCE/RPC ept_lookup to UDP 34964 (unprivileged), then a Read Implicit of the I&M0 record (index 0xAFF0: order ID, "
+                      "serial number, hardware and software revision) without an application relation. With Linux elevation and an interface set, also sends one DCP "
+                      "Identify-All on the local segment. Never sends DCP Set, Connect, Write or Control requests.")
 
     @classmethod
     def identify(cls, host, port, timeout=3):
@@ -15689,6 +15858,16 @@ class PROFINETModule(BaseModule):
             r = self._record(f"PROFINET device annotation (UDP {port})", host, "\n".join(dict.fromkeys(notes)), "success", port=port, protocol=self.protocol_label)
             self._identity(host, "PROFINET RPC annotation", annotation=notes[0])
             self._finding("identity_unauthenticated", host, "The PROFINET endpoint mapper returned the device type, order number and revisions without authentication.", r.check, port, r)
+            obj = getattr(_cl_rpc_parse, "last_object", b"")
+            if obj and self.level() != "identify" and str(uuid.UUID(bytes_le=obj)).startswith("dea00000-6c97-11d1-8271"):
+                im = pnio_im0_parse(self._udp(host, port, pnio_read_implicit(obj)))
+                if im and im.get("order_id"):
+                    r0 = self._record(f"PROFINET I&M0 record (Read Implicit, UDP {port})", host, "\n".join(f"{k.replace('_', ' ')}: {v}" for k, v in im.items()),
+                                      "success", port=port, protocol=self.protocol_label)
+                    self._identity(host, "PROFINET I&M0", order_id=im["order_id"], serial_number=im["serial_number"], hardware_revision=im["hardware_revision"],
+                                   software_revision=im["software_revision"], vendor_id=im["vendor_id"])
+                elif im:
+                    self._record(f"PROFINET I&M0 record (Read Implicit, UDP {port})", host, f"No I&M0 data: {im}", "info", port=port)
         if sys.platform.startswith("linux") and is_elevated() and getattr(self.config, "interface", ""):
             self._dcp_identify(host)
         else:
@@ -15747,11 +15926,16 @@ class PROFINETModule(BaseModule):
 class IEC104Module(BaseModule):
     name = "iec104"
     category = ModuleCategory.ICS_OT_PROTOCOL
-    description = "IEC 60870-5-104: TESTFR act/con link test only; TLS (IEC 62351-3) on 19998"
+    description = "IEC 60870-5-104: TESTFR link test; opt-in station interrogation; TLS (IEC 62351-3) on 19998"
     default_ports = [2404]
     protocol_label = "IEC 60870-5-104"
     asset_kind = "rtu"
-    read_only_note = "Sends only the U-format TESTFR act frame. Never sends STARTDT (it can take over data transfer from a redundant master), interrogation, clock sync or any command ASDU."
+    read_only_note = ("Sends only the U-format TESTFR act frame by default. Opt-in (off by default): STARTDT, one station interrogation (C_IC_NA_1, type 100) "
+                      "for the common address you set, then STOPDT. STARTDT can take data transfer over from a redundant master, so agree it with operations first. "
+                      "Never sends clock sync, commands or set-points.")
+    options = OrderedDict([("interrogation", {"type": "bool", "default": False, "help": "Opt-in: STARTDT, station interrogation (type 100), STOPDT. Can take data transfer over from a redundant master."}),
+                           ("common_address", {"type": "int", "default": 65535, "help": "ASDU common address for the interrogation (65535 = broadcast)"}),
+                           ("max_seconds", {"type": "int", "default": 10, "help": "Stop reading the interrogation reply after this many seconds"})])
 
     @classmethod
     def identify(cls, host, port, timeout=3):
@@ -15774,6 +15958,8 @@ class IEC104Module(BaseModule):
                 self._finding("ics_protocol_unauthenticated", host,
                               "IEC 104 accepted a TCP connection and link test from an unlisted client over cleartext; IEC 104 has no authentication unless IEC 62351-5 or TLS is used.",
                               r.check, port, r)
+                if self.opt("interrogation") and self.level() != "identify":
+                    self._interrogate(host, port)
             else:
                 self._record(f"IEC 104 (port {port})", host, f"Unexpected reply: {hex_full(resp[:16])}", "info", port=port)
         if self._tls(host, 19998, "IEC 104 over TLS (IEC 62351-3)") is None:
@@ -15829,6 +16015,67 @@ class IEC101Module(BaseModule):
             else:
                 self._record(f"IEC 101 gateway (port {port})", host, "Port open; no valid FT1.2 reply from the link addresses tried", "info", port=port)
 
+
+
+def _iec104_interrogate(self, host, port):
+    """STARTDT act/con, C_IC_NA_1 activation (QOI 20), read until activation termination, acknowledge with S-frames, STOPDT."""
+    s = tcp_connect(host, port, self._timeout())
+    if not s:
+        return
+    types, ioas, recv_n = collections.Counter(), set(), 0
+    status = "no STARTDT confirmation"
+    try:
+        s.settimeout(self._timeout())
+        s.sendall(b"\x68\x04\x07\x00\x00\x00")
+        if s.recv(6)[:3] != b"\x68\x04\x0b":
+            raise OSError("STARTDT not confirmed")
+        ca = int(self.opt("common_address") or 65535) & 0xFFFF
+        s.sendall(b"\x68\x0e\x00\x00\x00\x00" + bytes([100, 1, 6, 0]) + struct.pack("<H", ca) + b"\x00\x00\x00\x14")
+        status, buf, end = "no activation termination", b"", time.time() + max(2, int(self.opt("max_seconds") or 10))
+        s.settimeout(1.0)
+        while time.time() < end:
+            try:
+                chunk = s.recv(65535)
+            except socket.timeout:
+                continue
+            if not chunk:
+                break
+            buf += chunk
+            while len(buf) >= 2 and buf[0] == 0x68 and len(buf) >= 2 + buf[1]:
+                apdu, buf = buf[:2 + buf[1]], buf[2 + buf[1]:]
+                if apdu[2] & 0x01 == 0 and len(apdu) >= 12:          # I-frame
+                    recv_n += 1
+                    t, vsq, cot = apdu[6], apdu[7], apdu[8] & 0x3F
+                    if t == 100 and cot == 10:
+                        status = "activation terminated (complete)"
+                        end = 0
+                    elif t != 100:
+                        types[t] += vsq & 0x7F
+                        ioas.add(apdu[12:15] if len(apdu) >= 15 else b"")
+                    if recv_n % 8 == 0:
+                        s.sendall(b"\x68\x04\x01\x00" + struct.pack("<H", (recv_n << 1) & 0xFFFF))
+                elif apdu[2] == 0x43:                                   # TESTFR act from the station
+                    s.sendall(b"\x68\x04\x83\x00\x00\x00")
+        s.sendall(b"\x68\x04\x01\x00" + struct.pack("<H", (recv_n << 1) & 0xFFFF))
+        s.sendall(b"\x68\x04\x13\x00\x00\x00")
+        try:
+            s.recv(64)
+        except OSError:
+            pass
+    except OSError as e:
+        status = f"stopped: {e}"
+    finally:
+        s.close()
+    names = {1: "single-point", 3: "double-point", 5: "step position", 7: "bitstring", 9: "measured normalized", 11: "measured scaled",
+             13: "measured float", 15: "integrated totals", 30: "single-point with time", 31: "double-point with time", 36: "float with time"}
+    out = [f"Interrogation status: {status}", f"I-frames received: {recv_n}", "Information objects by type:"] + \
+          [f"  type {t} ({names.get(t, 'see IEC 60870-5-101/104')}): {n}" for t, n in sorted(types.items())]
+    r = self._record(f"IEC 104 station interrogation (opt-in, port {port})", host, "\n".join(out), "success" if recv_n else "info", port=port, protocol=self.protocol_label)
+    if recv_n:
+        self._finding("ics_protocol_unauthenticated", host, f"IEC 104 station interrogation returned {sum(types.values())} information objects to an unlisted client.", r.check, port, r)
+
+
+IEC104Module._interrogate = _iec104_interrogate
 
 # ── IEC 61850 MMS and ICCP (TASE.2) ───────────────────────────────────────────
 
@@ -16488,14 +16735,34 @@ def _slmp_parse(resp):
             "model_code": f"0x{struct.unpack('<H', resp[27:29])[0]:04X}" if len(resp) >= 29 else ""}
 
 
+SLMP_DEVICE_CODES = {"SD": 0xA9, "SM": 0x91, "D": 0xA8, "W": 0xB4, "R": 0xAF, "M": 0x90, "X": 0x9C, "Y": 0x9D, "B": 0xA0, "L": 0x92}
+
+
+def slmp_read_words(device, head, points):
+    """SLMP 3E binary Batch Read in word units: command 0401, subcommand 0000 (read only)."""
+    body = struct.pack("<HHH", 0x0010, 0x0401, 0x0000) + head.to_bytes(3, "little") + bytes([SLMP_DEVICE_CODES[device]]) + struct.pack("<H", points)
+    return bytes.fromhex("500000ffff0300") + struct.pack("<H", len(body)) + body
+
+
+def slmp_words(resp, points):
+    if not resp or len(resp) < 11 or resp[:2] != b"\xD0\x00" or struct.unpack("<H", resp[9:11])[0] != 0:
+        return None
+    data = resp[11:11 + 2 * points]
+    return [struct.unpack("<H", data[i:i + 2])[0] for i in range(0, len(data) - 1, 2)]
+
+
 class MELSECModule(BaseModule):
     name = "melsec"
     category = ModuleCategory.ICS_OT_PROTOCOL
-    description = "Mitsubishi SLMP / MC protocol 3E binary: Read Type Name (command 0101) over TCP and UDP"
+    description = "Mitsubishi SLMP / MC protocol 3E binary: Read Type Name (command 0101) and Batch Read (command 0401) of the special registers you choose, over TCP and UDP"
     default_ports = [5007, 5006, 5562]
     protocol_label = "Mitsubishi SLMP"
     asset_kind = "plc"
-    read_only_note = "Sends SLMP command 0101 (Read Type Name). Never sends device write (1401), remote run/stop/reset (1001-1006) or file commands."
+    read_only_note = ("Sends SLMP command 0101 (Read Type Name) and command 0401 (Batch Read, word units) of the diagnostic registers SD0 (latest "
+                      "self-diagnostic error code) and SD200-SD203 (switch and CPU operating status). Never sends device write (1401), remote run/stop/reset "
+                      "(1001-1006) or file commands.")
+    options = OrderedDict([("read_devices", {"type": "list", "default": ["SD0:1", "SD200:4"],
+                                             "help": "Devices to read as DEVICE+HEAD:POINTS (SD, SM, D, W, R, M, X, Y, B, L), for example SD0:1,SD200:4,D100:10"})])
 
     @classmethod
     def identify(cls, host, port, timeout=3):
@@ -16514,10 +16781,43 @@ class MELSECModule(BaseModule):
                                      "\n".join(f"{k.replace('_', ' ').title()}: {v}" for k, v in info.items()), "success", port=port, protocol=self.protocol_label)
                     if info.get("cpu_model"):
                         self._identity(host, "SLMP 0101", model=info["cpu_model"], model_code=info["model_code"])
+                    if transport == "tcp" and self.level() != "identify":
+                        self._slmp_reads(host, port)
                         self._finding("ics_protocol_unauthenticated", host, "SLMP answered with no authentication (remote password not enforced for this port).", r.check, port, r)
                     break
             else:
                 self._record(f"Mitsubishi SLMP (port {port})", host, "No SLMP reply", "skipped", port=port)
+
+
+def _melsec_reads(self, host, port):
+    lines, vals = [], {}
+    for spec in self.opt("read_devices") or []:
+        m = re.fullmatch(r"([A-Z]{1,2})(\d+):(\d+)", str(spec).upper())
+        if not m or m.group(1) not in SLMP_DEVICE_CODES:
+            lines.append(f"{spec}: not a DEVICE+HEAD:POINTS entry; skipped")
+            continue
+        dev, head, pts = m.group(1), int(m.group(2)), min(int(m.group(3)), 64)
+        w = slmp_words(self._tcp(host, port, slmp_read_words(dev, head, pts)), pts)
+        if w is None:
+            lines.append(f"{dev}{head}-{dev}{head + pts - 1}: no data (end code not 0, or the CPU does not accept this device)")
+            continue
+        for i, v in enumerate(w):
+            vals[f"{dev}{head + i}"] = v
+            lines.append(f"{dev}{head + i} = {v} (0x{v:04X})")
+    if vals:
+        note = []
+        if "SD0" in vals:
+            note.append(f"SD0 latest self-diagnostic error code: {'none' if vals['SD0'] == 0 else hex(vals['SD0'])}")
+        if "SD203" in vals:
+            note.append(f"SD203 CPU operating status (low bits): {vals['SD203'] & 0x0F} (see the CPU user's manual: commonly 0 RUN, 2 STOP, 3 PAUSE)")
+        r = self._record(f"SLMP diagnostic register read (port {port})", host, "\n".join(lines + [""] + note), "success", port=port, protocol=self.protocol_label)
+        self._identity(host, "SLMP 0401", **{k.lower(): str(v) for k, v in list(vals.items())[:8]})
+        self._finding("cfg_controller_unprotected", host, "SLMP device memory was readable without a remote password.", r.check, port, r)
+    elif lines:
+        self._record(f"SLMP diagnostic register read (port {port})", host, "\n".join(lines), "info", port=port)
+
+
+MELSECModule._slmp_reads = _melsec_reads
 
 
 # ── GE / Emerson SRTP ─────────────────────────────────────────────────────────
@@ -16969,9 +17269,10 @@ def _mqtt_len(n):
             return out
 
 
-def mqtt_connect_packet(client_id, keepalive=30):
-    vh = _ua_str_be(b"MQTT") + b"\x04\x02" + struct.pack(">H", keepalive)
-    pl = _ua_str_be(client_id.encode())
+def mqtt_connect_packet(client_id, keepalive=30, username=None, password=None):
+    flags = 0x02 | (0x80 if username else 0) | (0x40 if username and password else 0)
+    vh = _ua_str_be(b"MQTT") + b"\x04" + bytes([flags]) + struct.pack(">H", keepalive)
+    pl = _ua_str_be(client_id.encode()) + (_ua_str_be(username.encode()) if username else b"") + (_ua_str_be(password.encode()) if username and password else b"")
     return b"\x10" + _mqtt_len(len(vh) + len(pl)) + vh + pl
 
 
@@ -17055,7 +17356,7 @@ def sparkplug_metric_names(payload):
 class SparkplugBModule(BaseModule):
     name = "sparkplug_b"
     category = ModuleCategory.WIRELESS_IOT
-    description = "MQTT Sparkplug B: anonymous CONNECT and a read-only SUBSCRIBE to spBv1.0/# - groups, edge nodes, devices and metric names"
+    description = "MQTT Sparkplug B: anonymous CONNECT (or with your MQTT account) and a read-only SUBSCRIBE to spBv1.0/# - groups, edge nodes, devices and metric names"
     default_ports = [1883, 8883]
     protocol_label = "MQTT"
     read_only_note = "Sends CONNECT (no credentials), SUBSCRIBE spBv1.0/# and STATE/#, then DISCONNECT. Never publishes (no NCMD, DCMD or STATE messages)."
@@ -17074,7 +17375,8 @@ class SparkplugBModule(BaseModule):
                     except Exception:
                         self._record(f"Sparkplug B (port {port})", host, "TLS refused without a client certificate", "info", port=port)
                         continue
-                s.sendall(mqtt_connect_packet(f"roe4-{secrets.token_hex(3)}"))
+                cred = CREDS.find("mqtt", host) or {}
+                s.sendall(mqtt_connect_packet(f"roe4-{secrets.token_hex(3)}", 30, cred.get("username"), cred.get("password")))
                 t, body = mqtt_read_packet(s, self.config.timeout)
                 if t != 0x20 or len(body) < 2 or body[1] != 0:
                     self._record(f"Sparkplug B (port {port})", host, "Broker refused an anonymous client" if t == 0x20 else "No MQTT CONNACK", "info", port=port)
@@ -17144,8 +17446,37 @@ def _presence(name, label, ports, desc, kind="", why=None, finding=None, tls_por
     return type(f"{name.title().replace('_', '')}Module", (PresenceOnlyModule,), attrs)
 
 
-CrimsonV3Module = _presence("crimson_v3", "Red Lion Crimson v3", [789], "Red Lion Crimson v3 programming port: presence only", "hmi",
-                            finding="ics_engineering_access")
+class CrimsonV3Module(BaseModule):
+    name = "crimson_v3"
+    category = ModuleCategory.ICS_OT_PROTOCOL
+    description = "Red Lion Crimson v3 programming port (TCP 789): presence; with community reads on, manufacturer and model requests"
+    default_ports = [789]
+    protocol_label = "Red Lion Crimson v3"
+    asset_kind = "hmi"
+    read_only_note = ("Connects and closes. With community reads turned on, sends the two read requests used by the Nmap cr3-fingerprint script "
+                      "(manufacturer 0x012B and model 0x012A); Red Lion does not publish the protocol. Never sends downloads or writes.")
+    CR3_REQS = (("manufacturer", bytes.fromhex("0004012b1b00")), ("model", bytes.fromhex("0004012a1a00")))
+
+    def run(self, host, ports=None):
+        for port in ports or self.default_ports:
+            if not self.config.community_reads or self.level() == "identify":
+                self._presence_only(host, port, self.protocol_label, "Red Lion does not publish the protocol; turn on community reads to send the "
+                                    "requests documented by the Nmap cr3-fingerprint script", "ics_engineering_access")
+                continue
+            vals = {}
+            for label, req in self.CR3_REQS:
+                resp = self._tcp(host, port, req)
+                strs = printable_strings(resp[4:] if resp else b"", 3)
+                if strs:
+                    vals[label] = strs[0]
+            if vals:
+                self._service(host, port, self.protocol_label)
+                r = self._record(f"Crimson v3 identity (community read, port {port})", host, "\n".join(f"{k}: {v}" for k, v in vals.items()),
+                                 "success", port=port, protocol=self.protocol_label)
+                self._identity(host, "Crimson v3", vendor=vals.get("manufacturer"), model=vals.get("model"))
+                self._finding("ics_engineering_access", host, "The Crimson v3 programming port answered identity requests without authentication.", r.check, port, r)
+            else:
+                self._presence_only(host, port, self.protocol_label, "no reply to the community read requests", "ics_engineering_access")
 
 
 # ── Emerson ROC Plus ──────────────────────────────────────────────────────────
@@ -17465,12 +17796,15 @@ def snmpv3_engine(resp):
 class SNMPModule(BaseModule):
     name = "snmp"
     category = ModuleCategory.IT_PROTOCOL
-    description = "SNMP: v3 engine discovery (no credentials), v1/v2c system group, LLDP neighbors, ARP and interface tables"
+    description = "SNMP: v3 engine discovery (no credentials), v1/v2c system group, LLDP neighbors, ARP and interface tables; the same reads over SNMPv3 with your account"
     default_ports = [161]
     transport = "udp"
     protocol_label = "SNMP"
     read_only_note = ("Sends SNMPv3 discovery, and v1/v2c GET and GETNEXT with community 'public' (standard profile also tries 'private') over the system, interface, "
-                      "LLDP, ARP, ENTITY (firmware, software, serial, model), TCP/UDP listener and installed-software tables. Never sends SET.")
+                      "LLDP, ARP, ENTITY (firmware, software, serial, model), TCP/UDP listener and installed-software tables. With your SNMPv3 user "
+                      "(SHA/SHA-2 authentication, AES privacy), reads the same tables over SNMPv3. Never sends SET.")
+    options = OrderedDict([("communities", {"type": "list", "default": [], "help": "v1/v2c communities to try (default: public; standard profile adds private)"}),
+                           ("skip_v1v2c", {"type": "bool", "default": False, "help": "Use only SNMPv3 (with your SNMPv3 user)"})])
 
     @classmethod
     def identify(cls, host, port, timeout=3):
@@ -17478,10 +17812,10 @@ class SNMPModule(BaseModule):
             return "SNMPv3 report with an authoritative engine ID"
         return None
 
-    def _walk(self, host, port, community, version, base, limit):
+    def _walk(self, host, port, community, version, base, limit, v3=None):
         rows, oid = [], base
         for _ in range(limit):
-            p = snmp_parse(self._udp(host, port, snmp_request(community, [oid], 0xA1, version)))
+            p = v3.request([oid], 0xA1) if v3 else snmp_parse(self._udp(host, port, snmp_request(community, [oid], 0xA1, version)))
             if not p or p[0] != 0 or not p[1]:
                 break
             noid, val = p[1][0]
@@ -17501,7 +17835,34 @@ class SNMPModule(BaseModule):
                              "success", port=port, protocol="SNMPv3")
                 if eng.get("engine_mac"):
                     self.ctx.asset(self._host(host))["mac"] = self.ctx.asset(self._host(host))["mac"] or eng["engine_mac"]
-            communities = ["public"] if self.config.profile == "safe" else ["public", "private"]
+            v3 = None
+            cred = CREDS.find("snmpv3", host)
+            if cred and eng:
+                v3 = SNMPv3Session(self, host, port, cred, bytes.fromhex(eng["engine_id"]), eng["engine_boots"], eng["engine_time_s"])
+                p = v3.request([o for o, _n in SNMP_SYSTEM])
+                lvl = "authPriv" if v3.kpriv else ("authNoPriv" if v3.hname else "noAuthNoPriv")
+                if p and p[0] == 0:
+                    sysg = dict(zip([n for _o, n in SNMP_SYSTEM], [v for _o, v in p[1]]))
+                    r = self._record(f"SNMPv3 system group as {cred.get('username')} ({lvl}, UDP {port})", host,
+                                     "\n".join(f"{k}: {v}" for k, v in sysg.items() if v is not None), "success", port=port, protocol="SNMPv3")
+                    self._identity(host, "SNMP system group", description=sysg.get("sysDescr"), object_id=sysg.get("sysObjectID"),
+                                   name=sysg.get("sysName"), location=sysg.get("sysLocation"))
+                    if lvl != "authPriv":
+                        self._finding("snmpv3_auth_no_priv", host, f"The device answered SNMPv3 requests at {lvl} (no encryption) for user {cred.get('username')}.", r.check, port, r)
+                    if self.level() != "identify":
+                        for key, (base, label) in SNMP_TABLES.items():
+                            rows = self._walk(host, port, "", 3, base, limit, v3)
+                            if rows:
+                                self._record(f"SNMPv3 {label} (UDP {port})", host, "\n".join(f"{i}: {v}" for i, v in rows), "success", port=port, protocol="SNMPv3")
+                else:
+                    self._record(f"SNMPv3 as {cred.get('username')} ({lvl}, UDP {port})", host, "No answer" + (f": {v3.last_report}" if v3.last_report else
+                                  " (agents silently drop requests they cannot authenticate or decrypt: check the user name, both passwords, the "
+                                  "authentication and privacy protocols, and the context name if the agent uses one)"), "error", port=port)
+            elif cred and not eng:
+                self._record(f"SNMPv3 (UDP {port})", host, "An SNMPv3 account was supplied but the device did not answer SNMPv3 discovery.", "info", port=port)
+            if self.opt("skip_v1v2c"):
+                continue
+            communities = [str(c) for c in (self.opt("communities") or [])] or (["public"] if self.config.profile == "safe" else ["public", "private"])
             got = None
             for community in communities:
                 for version in (1, 0):
@@ -18168,12 +18529,13 @@ class RedfishModule(BaseModule):
                    "session timeout); records whether each needs authentication")
     default_ports = [443, 8443]
     protocol_label = "Redfish"
-    read_only_note = ("Sends GET /redfish/v1/, /Systems, /Managers, /Managers/<first>/NetworkProtocol, /AccountService and /SessionService. "
-                      "Never sends POST, PATCH, DELETE or actions.")
+    read_only_note = ("Sends GET /redfish/v1/, /Systems, /Managers, /Managers/<first>/NetworkProtocol, /AccountService and /SessionService, "
+                      "with your HTTP account (Basic or Bearer) when one is supplied for the host. Never sends POST, PATCH, DELETE or actions.")
 
     def run(self, host, ports=None):
+        self._auth = http_auth_header(CREDS.find("http", host))
         for port in ports or self.default_ports:
-            st, _h, body = self._http(host, port, "/redfish/v1/", True)
+            st, _h, body = self._http(host, port, "/redfish/v1/", True, self._auth)
             if st != 200 or "RedfishVersion" not in body:
                 self._record(f"Redfish (port {port})", host, "No Redfish service root", "skipped", port=port)
                 continue
@@ -18186,14 +18548,15 @@ class RedfishModule(BaseModule):
                              f"Redfish version: {root.get('RedfishVersion')}\nVendor: {root.get('Vendor', '')}\nProduct: {root.get('Product', '')}\nUUID: {root.get('UUID', '')}",
                              "success", port=port, protocol=self.protocol_label)
             self._identity(host, "Redfish", vendor=root.get("Vendor"), product=root.get("Product"), redfish_version=root.get("RedfishVersion"))
-            st2, _h2, sys_body = self._http(host, port, "/redfish/v1/Systems", True)
+            st2, _h2, sys_body = self._http(host, port, "/redfish/v1/Systems", True, self._auth)
             if st2 == 200 and "Members" in sys_body:
                 r2 = self._record(f"Redfish Systems (port {port})", host, sys_body, "success", port=port, protocol=self.protocol_label)
+            if st2 == 200 and "Members" in sys_body and not self._auth:
                 self._finding("redfish_unauthenticated", host, "/redfish/v1/Systems returned members without authentication.", r2.check, port, r2)
             self._config_reads(host, port)
 
     def _get_json(self, host, port, path):
-        st, _h, body = self._http(host, port, path, True)
+        st, _h, body = self._http(host, port, path, True, getattr(self, "_auth", None))
         if st != 200:
             return st, None
         try:
@@ -18237,9 +18600,9 @@ class RedfishModule(BaseModule):
         else:
             protected.append(f"SessionService (HTTP {sts})")
         if lines or protected:
-            r = self._record(f"Redfish configuration (port {port})", host, "\n".join(lines) + (("\nNot readable without authentication: " + ", ".join(protected)) if protected else ""),
+            r = self._record(f"Redfish configuration (port {port})", host, "\n".join(lines) + ((("\nNot readable with the supplied account: " if getattr(self, "_auth", None) else "\nNot readable without authentication: ") + ", ".join(protected)) if protected else ""),
                              "success", port=port, protocol=self.protocol_label)
-            if lines:
+            if lines and not getattr(self, "_auth", None):
                 self._finding("redfish_unauthenticated", host, "Redfish configuration resources were readable without authentication.", r.check, port, r)
 
 
@@ -18356,10 +18719,11 @@ class SELRTACModule(BaseModule):
 class MQTTModule(BaseModule):
     name = "mqtt"
     category = ModuleCategory.WIRELESS_IOT
-    description = "MQTT broker: anonymous CONNECT, broker version from $SYS, TLS on 8883"
+    description = "MQTT broker: anonymous CONNECT (or with your MQTT account), broker version from $SYS, TLS on 8883"
     default_ports = [1883, 8883]
     protocol_label = "MQTT"
-    read_only_note = "Sends CONNECT without credentials and SUBSCRIBE $SYS/broker/version for a few seconds, then DISCONNECT. Never publishes."
+    read_only_note = ("Sends CONNECT without credentials (or with your MQTT account when one is supplied for the host) and SUBSCRIBE $SYS/broker/version "
+                      "for a few seconds, then DISCONNECT. Never publishes.")
 
     @classmethod
     def identify(cls, host, port, timeout=3):
@@ -18380,7 +18744,8 @@ class MQTTModule(BaseModule):
                 self._record(f"MQTT (port {port})", host, "Port closed or filtered", "skipped", port=port)
                 continue
             try:
-                s.sendall(mqtt_connect_packet(f"roe4-{secrets.token_hex(3)}"))
+                cred = CREDS.find("mqtt", host)
+                s.sendall(mqtt_connect_packet(f"roe4-{secrets.token_hex(3)}", 30, (cred or {}).get("username"), (cred or {}).get("password")))
                 t, body = mqtt_read_packet(s, self.config.timeout)
                 if t != 0x20 or len(body) < 2:
                     self._record(f"MQTT (port {port})", host, "No CONNACK", "info", port=port)
@@ -18388,10 +18753,12 @@ class MQTTModule(BaseModule):
                 self._service(host, port, self.protocol_label)
                 rc = body[1]
                 codes = {0: "accepted", 1: "unacceptable protocol version", 2: "identifier rejected", 3: "server unavailable", 4: "bad user name or password", 5: "not authorized"}
-                r = self._record(f"MQTT broker (port {port})", host, f"Anonymous CONNECT: {codes.get(rc, rc)}", "success", port=port, protocol=self.protocol_label)
-                self._finding("mqtt_cleartext", host, f"MQTT on {port} has no TLS.", r.check, port, r)
-                if rc == 0:
+                r = self._record(f"MQTT broker (port {port})", host, f"{'CONNECT as ' + cred['username'] if cred else 'Anonymous CONNECT'}: {codes.get(rc, rc)}",
+                                 "success", port=port, protocol=self.protocol_label)
+                self._finding("mqtt_cleartext", host, f"MQTT on {port} has no TLS" + (" (the supplied user name and password crossed the network in cleartext)." if cred else "."), r.check, port, r)
+                if rc == 0 and not cred:
                     self._finding("mqtt_anonymous", host, "The broker accepted a client with no credentials.", r.check, port, r)
+                if rc == 0:
                     top = _ua_str_be(b"$SYS/broker/version") + b"\x00"
                     s.sendall(b"\x82" + _mqtt_len(2 + len(top)) + b"\x00\x01" + top)
                     end, ver = time.time() + 3, ""
@@ -18901,36 +19268,70 @@ class LinuxConfigModule(_HostModule):
     description = "Linux hardening without root: password and lockout policy, SSH daemon settings, firewall, auditd, MAC (SELinux/AppArmor), Secure Boot, disk encryption, time sync, kernel parameters"
     read_only_note = "Reads world-readable files (/etc/login.defs, /etc/security/*, /etc/ssh/sshd_config*, /proc/sys) and runs read-only status commands (systemctl is-active, timedatectl show, lsblk, mokutil --sb-state). Never uses sudo."
 
+    _remote = None          # host name when the checks run over an SSH session (ssh_config), else this computer
+    _session = None
+
+    def _host(self, host):
+        return self._remote or "local"
+
+    def _rt(self, path):
+        if not self._remote:
+            return _read_text(path)
+        if not re.fullmatch(r"/[\w./+-]+", path):
+            return None
+        out, _err, status = self._session.exec("cat " + path)
+        return out if status in (0, None) and out else None
+
+    def _ls(self, path):
+        if not self._remote:
+            return os.listdir(path)
+        out, _err, _st = self._session.exec("ls -1 " + path) if re.fullmatch(r"/[\w./+-]+", path) else ("", "", 1)
+        return [x for x in out.splitlines() if x.strip()]
+
+    def _isdir(self, path):
+        if not self._remote:
+            return os.path.isdir(path)
+        return bool(self._ls(path))
+
+    def _os_cmd(self, cmd, timeout=None):
+        if not self._remote:
+            return super()._os_cmd(cmd, timeout)
+        try:
+            out, _err, _st = self._session.exec(" ".join(cmd))
+            return out
+        except Exception:
+            return ""
+
     def run(self, host, ports=None):
-        if not sys.platform.startswith("linux"):
+        if not self._remote and not sys.platform.startswith("linux"):
             self._record("Linux configuration", host, "Not a Linux host", "skipped")
             return
-        h = "local"
-        osr = _read_text("/etc/os-release") or ""
+        h = self._remote or "local"
+        osr = self._rt("/etc/os-release") or ""
         pretty = re.search(r'PRETTY_NAME="?([^"\n]+)', osr)
         ids = " ".join(re.findall(r'(?m)^(?:ID|ID_LIKE)="?([^"\n]+)', osr)).lower()
         vid = re.search(r'(?m)^VERSION_ID="?(\d+)', osr)
         self.stig_family = "rhel" if re.search(r"\b(rhel|redhat)\b", ids) and vid and vid.group(1) == "9" else ""
         self._record("Operating system", h, f"{pretty.group(1) if pretty else 'Linux'} | kernel {platform.release()}", "success")
         self._identity(h, "local OS", os=pretty.group(1) if pretty else "Linux", kernel=platform.release())
-        defs = _read_text("/etc/login.defs") or ""
-        pwq = (_read_text("/etc/security/pwquality.conf") or "") + "\n".join(_read_text(os.path.join("/etc/security/pwquality.conf.d", f)) or ""
-                                                                              for f in (os.listdir("/etc/security/pwquality.conf.d") if os.path.isdir("/etc/security/pwquality.conf.d") else []))
+        defs = self._rt("/etc/login.defs") or ""
+        pwq = (self._rt("/etc/security/pwquality.conf") or "") + "\n".join(self._rt(os.path.join("/etc/security/pwquality.conf.d", f)) or ""
+                                                                              for f in (self._ls("/etc/security/pwquality.conf.d") if self._isdir("/etc/security/pwquality.conf.d") else []))
         minlen = re.findall(r"(?m)^\s*minlen\s*=\s*(\d+)", pwq) or re.findall(r"(?m)^\s*PASS_MIN_LEN\s+(\d+)", defs)
         r = self._record("Password length policy", h, f"pwquality minlen / login.defs PASS_MIN_LEN: {minlen[-1] if minlen else 'not set'}", "success")
         if not minlen or int(minlen[-1]) < self.min_password_length:
             self._finding("os_password_policy_weak", h, f"Minimum password length {'not set' if not minlen else minlen[-1]} (assessment threshold {self.min_password_length}).", r.check, 0, r)
-        pam = "".join(_read_text(p) or "" for p in ("/etc/pam.d/system-auth", "/etc/pam.d/password-auth", "/etc/pam.d/common-auth"))
-        fl = _read_text("/etc/security/faillock.conf") or ""
+        pam = "".join(self._rt(p) or "" for p in ("/etc/pam.d/system-auth", "/etc/pam.d/password-auth", "/etc/pam.d/common-auth"))
+        fl = self._rt("/etc/security/faillock.conf") or ""
         deny = re.findall(r"(?m)^\s*deny\s*=\s*(\d+)", fl)
         lock = "pam_faillock" in pam or "pam_tally2" in pam
         rl = self._record("Account lockout", h, f"pam_faillock/pam_tally2 in PAM stack: {'yes' if lock else 'no'}; faillock deny = {deny[-1] if deny else 'default'}", "success")
         if not lock:
             self._finding("os_no_lockout", h, "No pam_faillock or pam_tally2 in the authentication stack.", rl.check, 0, rl)
-        ssh = _read_text("/etc/ssh/sshd_config")
+        ssh = self._rt("/etc/ssh/sshd_config")
         if ssh is not None:
-            for f in sorted(os.listdir("/etc/ssh/sshd_config.d")) if os.path.isdir("/etc/ssh/sshd_config.d") else []:
-                ssh = (_read_text(os.path.join("/etc/ssh/sshd_config.d", f)) or "") + "\n" + ssh   # drop-ins are read first
+            for f in sorted(self._ls("/etc/ssh/sshd_config.d")) if self._isdir("/etc/ssh/sshd_config.d") else []:
+                ssh = (self._rt(os.path.join("/etc/ssh/sshd_config.d", f)) or "") + "\n" + ssh   # drop-ins are read first
             def first(k):
                 m = re.search(rf"(?im)^\s*{k}\s+(\S+)", ssh)
                 return m.group(1) if m else None
@@ -18943,7 +19344,7 @@ class LinuxConfigModule(_HostModule):
         else:
             self._record("SSH daemon configuration", h, "/etc/ssh/sshd_config not present or not readable", "info")
         states = {svc: self._os_cmd(["systemctl", "is-active", svc]).strip() for svc in ("firewalld", "nftables", "ufw", "iptables", "auditd", "chronyd", "systemd-timesyncd", "ntpd")}
-        ufw_conf = _read_text("/etc/ufw/ufw.conf") or ""
+        ufw_conf = self._rt("/etc/ufw/ufw.conf") or ""
         fw_on = any(states.get(s) == "active" for s in ("firewalld", "nftables", "iptables")) or (states.get("ufw") == "active" and "ENABLED=yes" in ufw_conf)
         rf = self._record("Host firewall service", h, "\n".join(f"{k}: {v or 'not installed'}" for k, v in states.items() if k in ("firewalld", "nftables", "ufw", "iptables")), "success")
         if not fw_on:
@@ -18952,7 +19353,7 @@ class LinuxConfigModule(_HostModule):
         if states.get("auditd") != "active":
             self._finding("os_audit_disabled", h, "auditd is not active.", ra.check, 0, ra)
         sel = self._os_cmd(["getenforce"]).strip()
-        aa = (_read_text("/sys/module/apparmor/parameters/enabled") or "").strip()
+        aa = (self._rt("/sys/module/apparmor/parameters/enabled") or "").strip()
         self._record("Mandatory access control", h, f"SELinux: {sel or 'not present'} | AppArmor enabled: {aa or 'not present'}", "success")
         sb = self._os_cmd(["mokutil", "--sb-state"]).strip()
         if sb:
@@ -18975,7 +19376,7 @@ class LinuxConfigModule(_HostModule):
         sysctl = {}
         for k in ("kernel/randomize_va_space", "net/ipv4/ip_forward", "net/ipv4/conf/all/accept_redirects", "net/ipv4/conf/all/send_redirects",
                   "net/ipv4/conf/all/accept_source_route", "net/ipv4/tcp_syncookies", "kernel/dmesg_restrict", "kernel/kptr_restrict"):
-            v = _read_text("/proc/sys/" + k)
+            v = self._rt("/proc/sys/" + k)
             if v is not None:
                 sysctl[k.replace("/", ".")] = v.strip()
         self._record("Kernel parameters", h, "\n".join(f"{k} = {v}" for k, v in sysctl.items()), "success")
@@ -19142,6 +19543,989 @@ class InterfaceEnumModule(BaseModule):
             found.append(f"{ip} {mac}")
         self._record("Neighbor (ARP/NDP) cache", h, "\n".join(found) or "Empty", "success" if found else "info",
                      notes="Each neighbor is added to the asset inventory as seen passively (source local-arp).")
+
+
+# ===============================================================================
+# SECTION 15c: SSH AND TELNET CLIENTS FOR CREDENTIALED READ-ONLY COMMANDS
+#   SSH 2.0 (RFC 4253, 4252, 4254, 8731, 8332, 5656, 8709) implemented on the
+#   standard library: curve25519-sha256 and diffie-hellman-group14/1 key
+#   exchange; ssh-ed25519, ecdsa-sha2-nistp256/384, rsa-sha2-256/512 and
+#   ssh-rsa host keys (the host key signature is always verified); aes128/192/256
+#   ctr and cbc; hmac-sha2-256/512 and hmac-sha1. Password and
+#   keyboard-interactive authentication with an account the operator supplies.
+#   Only commands that pass read_only_command() are ever sent.
+# ===============================================================================
+
+SSH_CLIENT_VERSION = "SSH-2.0-ReadOnlyEnum_4.0"
+
+# Commands that are always refused, wherever they appear (configuration, state changes, file writes, shells).
+_RO_DENY = re.compile(
+    r"(?ix)(^|[\s;|&(])("
+    r"conf(ig(ure)?)?(\s+t(erminal)?)?|write|wr\s|copy|cp|mv|rm|rmdir|erase|delete|del|format|reload|reboot|restart|shutdown|halt|poweroff|"
+    r"clear|debug|undebug|request|commit|rollback|load|save|install|upgrade|update|downgrade|boot|reset|factory|"
+    r"set|unset|no|default|edit|execute|exec|diagnose|sudo|su|passwd|chpasswd|useradd|usermod|userdel|chmod|chown|chgrp|kill|pkill|killall|"
+    r"tee|dd|mkfs|mount|umount|crontab|at|nohup|systemctl\s+(start|stop|restart|reload|enable|disable|mask|kill|edit|set-\S+|daemon-reload)|"
+    r"service|iptables|nft|ufw|firewall-cmd|ip\s+(link|addr|address|route|neigh)\s+(add|del|change|replace|set|flush)|ifconfig\s+\S+\s+\S+|"
+    r"sysctl\s+(-w|--write)|tclsh|python\d?|perl|bash|sh|zsh|start-shell|shell|vi|vim|nano|ed|sed\s+-i|"
+    r"enable\s+secret|license|ping\s+-f|telnet|ssh|scp|sftp|ftp|tftp|wget|curl"
+    r")(\s|$|[;|&)])")
+# Shell metacharacters that could chain or redirect a command.
+_RO_META = re.compile(r"[;&`<>$\\]|\|\||\$\(")
+# Pipes allowed after a read command (network OS output filters and Linux text filters).
+_RO_PIPE = re.compile(r"(?i)^\s*(include|exclude|begin|section|i|e|b|s|count|match|except|find|grep|egrep|head|tail|no-more|display\s+(set|xml|json|inheritance)|"
+                      r"json|count|last\s+\d+|trim\s+\d+|wc)(\s|$)")
+_RO_FIRST = re.compile(
+    r"(?i)^\s*(show|sh|display|dis|get|dir|more|cat|ls|uname|hostname|id|whoami|uptime|date|ss|netstat|ps|df|free|lsblk|lscpu|lsmod|"
+    r"ip\s+(-[\w]+\s+)*(addr|address|a|route|r|link|l|neigh|n)(\s+show|\s+list)?|ifconfig(\s+-a)?|"
+    r"systemctl\s+(status|is-active|is-enabled|list-units|list-unit-files|show)|sysctl\s+(-a|-n\s+\S+|[\w.]+)|"
+    r"getenforce|sestatus|aa-status|mokutil\s+--sb-state|timedatectl(\s+(status|show))?|"
+    r"rpm\s+-q\w*|dpkg\s+-l|dpkg-query\s+-W|apt\s+list\s+--installed|journalctl\s+(-\S+\s*)*|"
+    r"tmsh\s+(show|list)|admin\s+display-config|/export(\s+(terse|verbose|compact|show-sensitive))*\s*$|/[\w/ -]+\s+print\s*$|"
+    r"file\s+show|monitor\s+(list|traffic\s+\S+\s+count)|info|ID|STA|STATUS|CAL|TIME|DATE|"
+    r"terminal\s+length\s+0|terminal\s+pager\s+0|screen-length\s+0\s+temporary|cli\s+numlines\s+0|set\s+cli\s+screen-length\s+0|no\s+page|"
+    r"environment\s+no\s+more|skip-page-display)\b")
+# Session-only paging settings: allowed although they contain 'set'/'no'/'config' (they change only this login session's terminal).
+_RO_PAGING = re.compile(r"(?i)^\s*(terminal\s+length\s+0|terminal\s+pager\s+0|screen-length\s+0\s+temporary|cli\s+numlines\s+0|set\s+cli\s+screen-length\s+0|"
+                        r"set\s+cli\s+screen-width\s+0|no\s+page|environment\s+no\s+more|skip-page-display)\s*$")
+
+
+def read_only_command(cmd):
+    """(ok, reason). A command is sent only if it starts with a read verb, contains no write/shell verb,
+    no shell metacharacters, and pipes only into output filters."""
+    c = (cmd or "").strip()
+    if not c:
+        return False, "empty command"
+    if _RO_PAGING.match(c):
+        return True, "session paging setting (this login only)"
+    if _RO_META.search(c):
+        return False, "contains a shell metacharacter (; & ` < > $ \\ or ||)"
+    parts = c.split("|")
+    head = parts[0]
+    if not _RO_FIRST.match(head):
+        return False, "does not start with a read-only verb (show, display, get, cat, ls ...)"
+    if re.match(r"(?i)^\s*sysctl\b", head) and "=" in head:
+        return False, "sysctl with '=' changes a kernel setting"
+    if re.match(r"(?i)^\s*/export\b.*\bfile\s*=", c):
+        return False, "'/export file=' writes a file"
+    if _RO_DENY.search(" " + head + " ") and not re.match(r"(?i)^\s*(show|sh|display|dis)\b", head):
+        return False, "contains a command that changes state"
+    if re.match(r"(?i)^\s*(show|sh|display|dis)\b", head) and re.search(r"(?i)\b(tech-support\s+.*file|\|\s*(redirect|tee|append|save))", c):
+        return False, "writes its output to a file"
+    for p in parts[1:]:
+        if not _RO_PIPE.match(p):
+            return False, f"pipe into '{p.strip().split()[0] if p.strip() else ''}' is not an output filter"
+    return True, "read-only"
+
+
+def _ssh_string(b):
+    b = b.encode() if isinstance(b, str) else b
+    return struct.pack(">I", len(b)) + b
+
+
+def _ssh_mpint(n):
+    if n == 0:
+        return struct.pack(">I", 0)
+    b = n.to_bytes((n.bit_length() + 8) // 8, "big")
+    return struct.pack(">I", len(b)) + b
+
+
+class _SSHReader:
+    def __init__(self, data):
+        self.d, self.p = data, 0
+
+    def byte(self):
+        self.p += 1
+        return self.d[self.p - 1]
+
+    def u32(self):
+        self.p += 4
+        return struct.unpack(">I", self.d[self.p - 4:self.p])[0]
+
+    def string(self):
+        n = self.u32()
+        self.p += n
+        return self.d[self.p - n:self.p]
+
+    def mpint(self):
+        return int.from_bytes(self.string(), "big", signed=True)
+
+    def namelist(self):
+        return [x for x in self.string().decode("ascii", "replace").split(",") if x]
+
+    def boolean(self):
+        return self.byte() != 0
+
+
+class SSHError(Exception):
+    pass
+
+
+class SSHClient:
+    KEX = ["curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "diffie-hellman-group14-sha256",
+           "diffie-hellman-group14-sha1", "diffie-hellman-group1-sha1"]
+    HOSTKEY = ["ssh-ed25519", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "rsa-sha2-512", "rsa-sha2-256", "ssh-rsa"]
+    CIPHERS = ["aes128-ctr", "aes256-ctr", "aes192-ctr", "aes128-cbc", "aes256-cbc", "aes192-cbc"]
+    MACS = ["hmac-sha2-256", "hmac-sha2-512", "hmac-sha1"]
+    WEAK = {"diffie-hellman-group1-sha1", "diffie-hellman-group14-sha1", "ssh-rsa", "hmac-sha1", "aes128-cbc", "aes256-cbc", "aes192-cbc"}
+
+    def __init__(self, host, port=22, timeout=8):
+        self.host, self.port, self.timeout = host, port, timeout
+        self.sock = None
+        self.seq_in = self.seq_out = 0
+        self.enc_in = self.enc_out = None
+        self.mac_in = self.mac_out = None
+        self.block_in = self.block_out = 8
+        self.session_id = None
+        self.server_version = ""
+        self.negotiated = {}
+        self.host_key_type = ""
+        self.host_key_fp = ""
+        self.banner = ""
+        self._buf = b""
+        self._chan = 0
+        self._remote_chan = None
+        self._window = 0
+        self._pending = []
+
+    # -- transport
+    def _recv_exact(self, n):
+        while len(self._buf) < n:
+            chunk = self.sock.recv(max(4096, n - len(self._buf)))
+            if not chunk:
+                raise SSHError("connection closed by the server")
+            self._buf += chunk
+        out, self._buf = self._buf[:n], self._buf[n:]
+        return out
+
+    def _send_packet(self, payload):
+        bs = self.block_out
+        pad = bs - ((5 + len(payload)) % bs)
+        if pad < 4:
+            pad += bs
+        pkt = struct.pack(">IB", 1 + len(payload) + pad, pad) + payload + os.urandom(pad)
+        mac = b""
+        if self.mac_out:
+            mac = hmac.new(self.mac_out[0], struct.pack(">I", self.seq_out) + pkt, self.mac_out[1]).digest()
+        if self.enc_out:
+            pkt = self.enc_out.process(pkt)
+        self.sock.sendall(pkt + mac)
+        self.seq_out = (self.seq_out + 1) & 0xFFFFFFFF
+
+    def _recv_packet(self):
+        bs = self.block_in
+        first = self._recv_exact(bs)
+        if self.enc_in:
+            first = self.enc_in.process(first)
+        length = struct.unpack(">I", first[:4])[0]
+        if length > 256 * 1024 or length < 5:
+            raise SSHError("bad packet length (wrong key or not an SSH server)")
+        rest = self._recv_exact(4 + length - bs)
+        if self.enc_in:
+            rest = self.enc_in.process(rest)
+        pkt = first + rest
+        if self.mac_in:
+            mac = self._recv_exact(hashlib.new(self.mac_in[1]).digest_size)
+            exp = hmac.new(self.mac_in[0], struct.pack(">I", self.seq_in) + pkt, self.mac_in[1]).digest()
+            if not hmac.compare_digest(mac, exp):
+                raise SSHError("message authentication failed")
+        self.seq_in = (self.seq_in + 1) & 0xFFFFFFFF
+        pad = pkt[4]
+        return pkt[5:4 + length - pad + 0]
+
+    def _next(self, want=None):
+        """Next message, skipping IGNORE/DEBUG/EXT_INFO and answering global requests."""
+        while True:
+            p = self._recv_packet()
+            t = p[0]
+            if t in (2, 4, 7):
+                continue
+            if t == 1:
+                r = _SSHReader(p[1:])
+                r.u32()
+                raise SSHError("server disconnected: " + r.string().decode("utf-8", "replace"))
+            if t == 80:                                     # global request
+                r = _SSHReader(p[1:])
+                r.string()
+                if r.boolean():
+                    self._send_packet(bytes([82]))
+                continue
+            if t == 53:                                     # USERAUTH_BANNER
+                r = _SSHReader(p[1:])
+                self.banner += r.string().decode("utf-8", "replace")
+                continue
+            if want and t not in want:
+                if t == 93:                                  # window adjust
+                    continue
+                raise SSHError(f"unexpected message {t}")
+            return t, p
+
+    def connect(self):
+        self.sock = tcp_connect(self.host, self.port, self.timeout)
+        if not self.sock:
+            raise SSHError("TCP connection failed")
+        self.sock.settimeout(self.timeout)
+        self.sock.sendall((SSH_CLIENT_VERSION + "\r\n").encode())
+        line = b""
+        for _ in range(50):
+            line = b""
+            while not line.endswith(b"\n"):
+                c = self._recv_exact(1)
+                line += c
+                if len(line) > 1024:
+                    break
+            if line.startswith(b"SSH-"):
+                break
+        self.server_version = line.strip().decode("utf-8", "replace")
+        if not self.server_version.startswith("SSH-2.0") and not self.server_version.startswith("SSH-1.99"):
+            raise SSHError(f"not an SSH 2 server: {self.server_version!r}")
+        self._kex()
+        return self
+
+    def _kex(self):
+        ckex = b"\x14" + os.urandom(16) + b"".join(_ssh_string(",".join(x)) for x in (
+            self.KEX, self.HOSTKEY, self.CIPHERS, self.CIPHERS, self.MACS, self.MACS, ["none"], ["none"], [], [])) + b"\x00" + b"\x00" * 4
+        self._send_packet(ckex)
+        _t, skex = self._next(want={20})
+        r = _SSHReader(skex[1:])
+        r.p += 16
+        s = [r.namelist() for _ in range(10)]
+
+        def pick(mine, theirs, what):
+            for x in mine:
+                if x in theirs:
+                    return x
+            raise SSHError(f"no common {what} (server offers {', '.join(theirs)})")
+        kex = pick(self.KEX, s[0], "key exchange")
+        hk = pick(self.HOSTKEY, s[1], "host key type")
+        enc = pick(self.CIPHERS, s[2], "cipher")
+        mac = pick(self.MACS, s[4], "MAC")
+        self.negotiated = {"kex": kex, "host_key": hk, "cipher": enc, "mac": mac,
+                           "server_kex": s[0], "server_host_keys": s[1], "server_ciphers": s[2], "server_macs": s[4]}
+        hname = "sha384" if kex.endswith("nistp384") else "sha256" if ("sha256" in kex or kex.endswith("nistp256")) else "sha1" if kex.endswith("sha1") else "sha512"
+        if kex.startswith("curve25519"):
+            priv = os.urandom(32)
+            q_c = x25519_public(priv)
+            self._send_packet(b"\x1e" + _ssh_string(q_c))
+            _t, rep = self._next(want={31})
+            rr = _SSHReader(rep[1:])
+            k_s, q_s, sig = rr.string(), rr.string(), rr.string()
+            K = int.from_bytes(x25519(priv, q_s), "big")
+            hdata = _ssh_string(q_c) + _ssh_string(q_s)
+        elif kex.startswith("ecdh-sha2-"):
+            c = EC_CURVES[kex[len("ecdh-sha2-"):]]
+            sz = (c["p"].bit_length() + 7) // 8
+            priv = int.from_bytes(os.urandom(sz + 8), "big") % (c["n"] - 1) + 1
+            Q = _ec_mul(priv, (c["gx"], c["gy"]), c)
+            q_c = b"\x04" + Q[0].to_bytes(sz, "big") + Q[1].to_bytes(sz, "big")
+            self._send_packet(b"\x1e" + _ssh_string(q_c))
+            _t, rep = self._next(want={31})
+            rr = _SSHReader(rep[1:])
+            k_s, q_s, sig = rr.string(), rr.string(), rr.string()
+            if q_s[:1] != b"\x04":
+                raise SSHError("invalid ECDH reply")
+            S = _ec_mul(priv, (int.from_bytes(q_s[1:1 + sz], "big"), int.from_bytes(q_s[1 + sz:], "big")), c)
+            if S is None:
+                raise SSHError("invalid ECDH reply")
+            K = S[0]
+            hdata = _ssh_string(q_c) + _ssh_string(q_s)
+        else:
+            p = DH_GROUP1_P if "group1-" in kex else DH_GROUP14_P
+            x = int.from_bytes(os.urandom(64), "big")
+            e = pow(2, x, p)
+            self._send_packet(b"\x1e" + _ssh_mpint(e))
+            _t, rep = self._next(want={31})
+            rr = _SSHReader(rep[1:])
+            k_s, f, sig = rr.string(), rr.mpint(), rr.string()
+            if not 1 < f < p - 1:
+                raise SSHError("invalid DH reply")
+            K = pow(f, x, p)
+            hdata = _ssh_mpint(e) + _ssh_mpint(f)
+        H = hashlib.new(hname, _ssh_string(SSH_CLIENT_VERSION) + _ssh_string(self.server_version) + _ssh_string(ckex) + _ssh_string(skex) +
+                        _ssh_string(k_s) + hdata + _ssh_mpint(K)).digest()
+        self._verify_host_key(k_s, sig, H, hk)
+        self.host_key_fp = "SHA256:" + base64.b64encode(hashlib.sha256(k_s).digest()).decode().rstrip("=")
+        if self.session_id is None:
+            self.session_id = H
+        self._send_packet(b"\x15")
+        self._next(want={21})
+        bs = 16
+        klen = {"aes128": 16, "aes192": 24, "aes256": 32}[enc.split("-")[0]]
+        mlen = hashlib.new({"hmac-sha2-256": "sha256", "hmac-sha2-512": "sha512", "hmac-sha1": "sha1"}[mac]).digest_size
+        mh = {"hmac-sha2-256": "sha256", "hmac-sha2-512": "sha512", "hmac-sha1": "sha1"}[mac]
+
+        def derive(letter, n):
+            out = hashlib.new(hname, _ssh_mpint(K) + H + letter + self.session_id).digest()
+            while len(out) < n:
+                out += hashlib.new(hname, _ssh_mpint(K) + H + out).digest()
+            return out[:n]
+        iv_c, iv_s, k_c, k_s2, m_c, m_s = derive(b"A", 16), derive(b"B", 16), derive(b"C", klen), derive(b"D", klen), derive(b"E", mlen), derive(b"F", mlen)
+        if enc.endswith("ctr"):
+            self.enc_out, self.enc_in = AESCTR(k_c, iv_c), AESCTR(k_s2, iv_s)
+        else:
+            self.enc_out, self.enc_in = AESCBC(k_c, iv_c, False), AESCBC(k_s2, iv_s, True)
+        self.mac_out, self.mac_in = (m_c, mh), (m_s, mh)
+        self.block_out = self.block_in = bs
+
+    def _verify_host_key(self, k_s, sig_blob, H, hk):
+        kr = _SSHReader(k_s)
+        ktype = kr.string().decode()
+        sr = _SSHReader(sig_blob)
+        stype, sig = sr.string().decode(), sr.string()
+        self.host_key_type = ktype
+        ok = False
+        if ktype == "ssh-ed25519":
+            ok = ed25519_verify(kr.string(), H, sig)
+        elif ktype.startswith("ecdsa-sha2-"):
+            curve = kr.string().decode()
+            point = kr.string()
+            ir = _SSHReader(sig)
+            ok = ecdsa_verify(curve, point, ir.mpint(), ir.mpint(), H)
+        elif ktype == "ssh-rsa":
+            e, n = kr.mpint(), kr.mpint()
+            ok = rsa_verify_pkcs1(n, e, sig, H, {"rsa-sha2-512": "sha512", "rsa-sha2-256": "sha256", "ssh-rsa": "sha1"}.get(stype, "sha1"))
+            self.host_key_type = f"ssh-rsa ({n.bit_length()} bit, signed with {stype})"
+        if not ok:
+            raise SSHError(f"host key signature check failed ({ktype}) - possible interception; nothing was sent")
+
+    # -- authentication
+    def auth_password(self, username, password):
+        self._send_packet(b"\x05" + _ssh_string("ssh-userauth"))
+        self._next(want={6})
+        self._send_packet(b"\x32" + _ssh_string(username) + _ssh_string("ssh-connection") + _ssh_string("password") + b"\x00" + _ssh_string(password))
+        t, p = self._next(want={51, 52, 60})
+        if t == 52:
+            return True
+        methods = _SSHReader(p[1:]).namelist() if t == 51 else []
+        if t == 51 and "keyboard-interactive" not in methods:
+            raise SSHError("authentication failed (methods offered: " + ", ".join(methods) + ")")
+        self._send_packet(b"\x32" + _ssh_string(username) + _ssh_string("ssh-connection") + _ssh_string("keyboard-interactive") + _ssh_string("") + _ssh_string(""))
+        for _ in range(5):
+            t, p = self._next(want={51, 52, 60})
+            if t == 52:
+                return True
+            if t == 51:
+                raise SSHError("authentication failed")
+            r = _SSHReader(p[1:])
+            r.string(), r.string(), r.string()
+            n = r.u32()
+            answers = []
+            for _i in range(n):
+                prompt = r.string().decode("utf-8", "replace")
+                r.boolean()
+                answers.append(username if re.search(r"(?i)user|login", prompt) and not re.search(r"(?i)pass", prompt) else password)
+            self._send_packet(b"\x3d" + struct.pack(">I", len(answers)) + b"".join(_ssh_string(a) for a in answers))
+        raise SSHError("authentication failed")
+
+    # -- channels
+    def _open_session(self):
+        self._chan += 1
+        self._pending = []
+        self._send_packet(b"\x5a" + _ssh_string("session") + struct.pack(">III", self._chan, 4 * 1024 * 1024, 32768))
+        t, p = self._next(want={91, 92})
+        if t == 92:
+            raise SSHError("the server refused a session channel")
+        r = _SSHReader(p[1:])
+        r.u32()
+        self._remote_chan = r.u32()
+        return self._chan
+
+    def _chan_request(self, req, payload=b"", want_reply=True):
+        self._send_packet(b"\x62" + struct.pack(">I", self._remote_chan) + _ssh_string(req) + (b"\x01" if want_reply else b"\x00") + payload)
+        if not want_reply:
+            return True
+        while True:
+            t, p = self._next()
+            if t in (99, 100):
+                return t == 99
+            if t in (94, 95, 96, 97, 98):
+                self._pending.append((t, p))
+
+    def exec(self, command, max_bytes=8 * 1024 * 1024, idle=None):
+        ok, why = read_only_command(command)
+        if not ok:
+            raise SSHError(f"refused (not read-only): {why}")
+        self._open_session()
+        if not self._chan_request("exec", _ssh_string(command)):
+            self._close_chan()
+            raise SSHError("the server refused to run the command (exec not supported)")
+        out, err, status = bytearray(), bytearray(), None
+        consumed = 0
+        self.sock.settimeout(idle or max(self.timeout, 20))
+        try:
+            while True:
+                t, p = self._pending.pop(0) if self._pending else self._next()
+                if t == 94:
+                    data = _SSHReader(p[5:]).string()
+                    out += data
+                    consumed += len(data)
+                elif t == 95:
+                    r = _SSHReader(p[5:])
+                    r.u32()
+                    err += r.string()
+                elif t == 98:
+                    r = _SSHReader(p[5:])
+                    if r.string() == b"exit-status":
+                        r.boolean()
+                        status = r.u32()
+                elif t in (96, 97):
+                    if t == 97:
+                        break
+                if consumed > 1024 * 1024:
+                    self._send_packet(b"\x5d" + struct.pack(">II", self._remote_chan, consumed))
+                    consumed = 0
+                if len(out) > max_bytes:
+                    break
+        except socket.timeout:
+            pass
+        finally:
+            self.sock.settimeout(self.timeout)
+        self._close_chan()
+        return out.decode("utf-8", "replace"), err.decode("utf-8", "replace"), status
+
+    def shell(self, commands, prompt_rx=r"[\w\-.()/:@\[\]~ ]*[#>$%]\s*$", idle=4.0):
+        """Interactive shell for devices without exec support: send each read-only command and read until the prompt is idle."""
+        for c in commands:
+            ok, why = read_only_command(c)
+            if not ok:
+                raise SSHError(f"refused (not read-only): {c}: {why}")
+        self._open_session()
+        self._chan_request("pty-req", _ssh_string("vt100") + struct.pack(">IIII", 511, 0, 0, 0) + _ssh_string(b"\x00"))
+        if not self._chan_request("shell"):
+            raise SSHError("the server refused a shell")
+        outputs = []
+
+        def read_until_idle():
+            buf = bytearray()
+            self.sock.settimeout(idle)
+            try:
+                while True:
+                    t, p = self._pending.pop(0) if self._pending else self._next()
+                    if t == 94:
+                        buf += _SSHReader(p[5:]).string()
+                    elif t == 97:
+                        break
+            except socket.timeout:
+                pass
+            return buf.decode("utf-8", "replace")
+        read_until_idle()
+        for c in commands:
+            self._send_packet(b"\x5e" + struct.pack(">I", self._remote_chan) + _ssh_string(c + "\n"))
+            outputs.append((c, read_until_idle()))
+        self.sock.settimeout(self.timeout)
+        self._close_chan()
+        return outputs
+
+    def _close_chan(self):
+        try:
+            self._send_packet(b"\x61" + struct.pack(">I", self._remote_chan))
+        except Exception:
+            pass
+
+    def close(self):
+        try:
+            self._send_packet(b"\x01" + struct.pack(">I", 11) + _ssh_string("ReadOnlyEnum done") + _ssh_string(""))
+        except Exception:
+            pass
+        try:
+            self.sock.close()
+        except Exception:
+            pass
+
+
+class TelnetClient:
+    """Telnet login and read-only commands (RFC 854). Every option is refused except echo/suppress-go-ahead offered by the server."""
+
+    def __init__(self, host, port=23, timeout=8):
+        self.host, self.port, self.timeout = host, port, timeout
+        self.sock = None
+
+    def _read(self, idle=2.5, until=None, total=60):
+        buf = bytearray()
+        start = time.time()
+        self.sock.settimeout(idle)
+        while time.time() - start < total:
+            try:
+                data = self.sock.recv(4096)
+            except socket.timeout:
+                break
+            if not data:
+                break
+            i = 0
+            while i < len(data):
+                b = data[i]
+                if b == 255 and i + 2 < len(data) + 1 and i + 1 < len(data):
+                    cmd = data[i + 1]
+                    if cmd in (251, 252, 253, 254) and i + 2 < len(data):
+                        opt = data[i + 2]
+                        if cmd == 251:                       # WILL x -> DO for ECHO(1)/SGA(3), else DONT
+                            self.sock.sendall(bytes([255, 253 if opt in (1, 3) else 254, opt]))
+                        elif cmd == 253:                     # DO x -> WONT
+                            self.sock.sendall(bytes([255, 252, opt]))
+                        i += 3
+                        continue
+                    if cmd == 250:                           # subnegotiation: skip to IAC SE
+                        j = data.find(bytes([255, 240]), i)
+                        i = j + 2 if j >= 0 else len(data)
+                        continue
+                    i += 2
+                    continue
+                buf.append(b)
+                i += 1
+            if until and re.search(until, buf.decode("utf-8", "replace")[-200:]):
+                break
+        return buf.decode("utf-8", "replace")
+
+    def login(self, username, password):
+        self.sock = tcp_connect(self.host, self.port, self.timeout)
+        if not self.sock:
+            raise SSHError("TCP connection failed")
+        banner = self._read(until=r"(?i)(user ?name|login|password)\s*:\s*$")
+        if re.search(r"(?i)(user ?name|login)\s*:\s*$", banner):
+            self.sock.sendall(username.encode() + b"\r\n")
+            banner += self._read(until=r"(?i)password\s*:\s*$")
+        if re.search(r"(?i)password\s*:\s*$", banner):
+            self.sock.sendall(password.encode() + b"\r\n")
+        after = self._read(until=r"[#>$%]\s*$")
+        if re.search(r"(?i)(incorrect|invalid|fail|denied|bad password)", after) or not re.search(r"[#>$%]\s*$", after):
+            raise SSHError("Telnet login failed")
+        self.banner = banner
+        return after
+
+    def run(self, commands):
+        outs = []
+        for c in commands:
+            ok, why = read_only_command(c)
+            if not ok:
+                raise SSHError(f"refused (not read-only): {c}: {why}")
+            self.sock.sendall(c.encode() + b"\r\n")
+            outs.append((c, self._read(idle=3.0, until=r"\n[^\n]*[#>$%]\s*$")))
+        return outs
+
+    def close(self):
+        try:
+            self.sock.close()
+        except Exception:
+            pass
+
+
+# Read-only command sets per platform (paging is disabled by the exec channel having no terminal;
+# shell/Telnet sessions send the platform's session-only paging command first).
+PLATFORM_COMMANDS = OrderedDict([
+    ("cisco", {"detect": r"Cisco IOS|IOS-XE|Cisco Internetwork|NX-OS|Adaptive Security Appliance", "paging": "terminal length 0",
+               "commands": ["show version", "show running-config", "show inventory", "show ip interface brief"], "config": "show running-config"}),
+    ("iosxr", {"detect": r"IOS XR", "paging": "terminal length 0", "commands": ["show version", "show running-config"], "config": "show running-config"}),
+    ("junos", {"detect": r"JUNOS|Junos:", "paging": "set cli screen-length 0", "commands": ["show version", "show configuration | display set", "show chassis hardware"],
+               "config": "show configuration | display set"}),
+    ("arista", {"detect": r"Arista|EOS", "paging": "terminal length 0", "commands": ["show version", "show running-config"], "config": "show running-config"}),
+    ("fortios", {"detect": r"FortiGate|FortiOS|Fortinet", "paging": "", "commands": ["get system status", "show"], "config": "show"}),
+    ("comware", {"detect": r"Comware|H3C|HPE.*Comware", "paging": "screen-length 0 temporary", "commands": ["display version", "display current-configuration"],
+                 "config": "display current-configuration"}),
+    ("huawei", {"detect": r"Huawei Versatile Routing|VRP", "paging": "screen-length 0 temporary", "commands": ["display version", "display current-configuration"],
+                "config": "display current-configuration"}),
+    ("dellos10", {"detect": r"Dell EMC Networking OS10|OS10", "paging": "terminal length 0", "commands": ["show version", "show running-configuration"], "config": "show running-configuration"}),
+    ("icx", {"detect": r"ICX|FastIron|RUCKUS", "paging": "skip-page-display", "commands": ["show version", "show running-config"], "config": "show running-config"}),
+    ("arubaos", {"detect": r"ArubaOS|Aruba", "paging": "no page", "commands": ["show version", "show running-config"], "config": "show running-config"}),
+    ("sros", {"detect": r"TiMOS|Nokia", "paging": "environment no more", "commands": ["show version", "admin display-config"], "config": "admin display-config"}),
+    ("bigip", {"detect": r"BIG-IP|F5", "paging": "", "commands": ["tmsh show sys version", "tmsh list"], "config": "tmsh list"}),
+    ("routeros", {"detect": r"RouterOS|MikroTik", "paging": "", "commands": ["/system resource print", "/export"], "config": "/export"}),
+    ("hios", {"detect": r"HiOS|Hirschmann", "paging": "cli numlines 0", "commands": ["show system info", "show running-config script"], "config": "show running-config script"}),
+    ("linux", {"detect": r"Linux|GNU", "paging": "", "commands": ["uname -a", "cat /etc/os-release", "hostname"], "config": ""}),
+])
+
+
+def detect_platform(text):
+    for name, spec in PLATFORM_COMMANDS.items():
+        if re.search(spec["detect"], text or ""):
+            return name
+    return ""
+
+
+# ===============================================================================
+# SECTION 9c: CREDENTIALED READ-ONLY CONFIGURATION READERS
+#   Run only with an account the operator supplies (Scan page > Credentials,
+#   console 'cred add', or --cred-file). Without one they send nothing.
+# ===============================================================================
+
+DEEP_COMMANDS = {
+    "cisco": ["show startup-config", "show ip ssh", "show users", "show logging", "show snmp user", "show ntp associations",
+              "show lldp neighbors detail", "show cdp neighbors detail", "show vlan brief", "show interfaces status", "show archive log config all"],
+    "junos": ["show system users", "show system services", "show snmp v3", "show ntp associations", "show lldp neighbors", "show log messages | last 200"],
+    "arista": ["show startup-config", "show users", "show logging", "show ntp associations", "show lldp neighbors detail"],
+    "fortios": ["get system interface", "get system admin", "get system ntp", "get log syslogd setting"],
+    "comware": ["display saved-configuration", "display users", "display ntp-service status", "display lldp neighbor-information"],
+    "huawei": ["display saved-configuration", "display users", "display ntp-service status", "display lldp neighbor brief"],
+    "linux": ["ss -tulpn", "systemctl list-units --type=service --state=running --no-pager", "cat /etc/passwd", "cat /etc/group",
+              "ip addr show", "ip route show", "cat /etc/hosts", "cat /etc/resolv.conf", "rpm -qa", "dpkg -l", "journalctl -n 200 --no-pager"],
+}
+SSH_OPTIONS = OrderedDict([
+    ("platform", {"type": "choice", "default": "auto", "choices": ["auto"] + list(PLATFORM_COMMANDS), "help": "Device platform (auto: detected from 'show version' or 'uname -a')"}),
+    ("commands", {"type": "list", "default": [], "help": "Extra read-only commands, comma-separated (each must pass the read-only command guard)"}),
+    ("host_key", {"type": "str", "default": "", "help": "Expected host key fingerprint (SHA256:...). If set and different, the session stops before logging in."}),
+    ("use_shell", {"type": "bool", "default": False, "help": "Use an interactive shell instead of exec (for devices without exec support)"}),
+    ("audit_linux", {"type": "bool", "default": True, "help": "On Linux hosts, run the Linux hardening checks over the session"}),
+])
+
+
+def _linux_family(osr):
+    ids = " ".join(re.findall(r'(?m)^(?:ID|ID_LIKE)="?([^"\n]+)', osr or "")).lower().split()
+    ver = (re.findall(r'(?m)^VERSION_ID="?([\d]+)', osr or "") or [""])[0]
+    for k in ("almalinux", "ol", "amzn", "sles", "ubuntu", "rhel"):
+        if k in ids:
+            exact = f"{k}{ver}" if k in ("rhel", "ol", "ubuntu") else ""
+            return exact if exact in STIG_HOST_FAMILIES else {"almalinux": "alma"}.get(k, k)
+    return ""
+
+
+class _CredentialedShellModule(BaseModule):
+    category = ModuleCategory.IT_PROTOCOL
+    cred_kind = "ssh"
+    options = SSH_OPTIONS
+
+    def _no_cred(self, host, port):
+        self._record(f"{self.protocol_label} configuration read (port {port})", host,
+                     f"No {self.cred_kind.upper()} account was supplied for this host, so nothing was sent. Add a read-only account under "
+                     f"Scan, Credentials (console: cred add {self.cred_kind} <scope> <user>; command line: --cred-file).", "skipped", port=port)
+
+    def _collect(self, host, port, run_cmd, transport):
+        """Detect the platform, run the read-only command set, analyze the configuration. run_cmd(cmd) -> text."""
+        platform = self.opt("platform")
+        platform = "" if platform == "auto" else platform
+        first = {}
+        if not platform:
+            first["show version"] = run_cmd("show version")
+            platform = detect_platform(first["show version"])
+            if not platform:
+                first["uname -a"] = run_cmd("uname -a")
+                platform = detect_platform(first["uname -a"])
+        spec = PLATFORM_COMMANDS.get(platform, {"commands": ["show version", "show running-config"], "config": "show running-config"})
+        cmds = list(dict.fromkeys(spec["commands"] + (DEEP_COMMANDS.get(platform, []) if self.level() == "deep" else []) +
+                                  [str(c) for c in (self.opt("commands") or [])]))
+        if self.level() == "identify":
+            cmds = cmds[:1]
+        outputs = OrderedDict()
+        for c in cmds:
+            ok, why = read_only_command(c)
+            if not ok:
+                self._record(f"Command refused: {c}", host, f"Not sent: {why}", "skipped", port=port)
+                continue
+            outputs[c] = first.get(c) if c in first else run_cmd(c)
+        for c, out in outputs.items():
+            self._record(f"Configuration read over {transport}: {c}", host, out or "(no output)", "success" if out else "info", port=port, protocol=self.protocol_label)
+        ver = next((o for k, o in outputs.items() if k in ("show version", "display version", "get system status", "uname -a", "tmsh show sys version",
+                                                          "/system resource print", "show system info")), "") or first.get("show version", "")
+        self._identity(host, f"{transport} session", platform=platform or "not detected",
+                       version=(re.search(r"(?i)(version\s+[\w.()\-]+|Junos:\s*\S+|Linux \S+ \S+)", ver or "") or [None])[0])
+        cfg_cmd = spec.get("config")
+        if cfg_cmd and outputs.get(cfg_cmd) and len(outputs[cfg_cmd]) > 40:
+            imp = ConfigImporter(self.ctx)
+            kind, _r = imp.import_bytes(f"{cfg_cmd} ({transport} {host})", outputs[cfg_cmd].encode("utf-8"), host, source="configuration read", ext=".cfg")
+            if kind == "unknown":
+                self._record(f"Configuration analysis ({cfg_cmd})", host, f"The {platform} configuration was collected; no built-in configuration checks exist for this platform yet.", "info", port=port)
+        return platform, outputs
+
+
+class SSHConfigModule(_CredentialedShellModule):
+    name = "ssh_config"
+    description = "Credentialed SSH configuration audit: read-only show/display commands, network configuration checks and DISA STIG rules, Linux hardening checks"
+    default_ports = [22]
+    protocol_label = "SSH"
+    asset_kind = ""
+    read_only_note = ("Only with an SSH account you supply: verifies the host key signature, logs in, runs read-only commands that pass the command guard "
+                      "(show, display, get, cat ...: no configuration mode, no state changes, no shell metacharacters), then logs out. Without an account it sends nothing.")
+
+    def run(self, host, ports=None):
+        cred = CREDS.find("ssh", host)
+        for port in ports or self.default_ports:
+            if not cred:
+                self._no_cred(host, port)
+                return
+            self._pace()
+            c = SSHClient(host, port, self._timeout())
+            try:
+                c.connect()
+            except (SSHError, OSError) as e:
+                self._record(f"SSH session (port {port})", host, f"Not connected: {e}", "skipped", port=port)
+                continue
+            n = c.negotiated
+            r = self._record(f"SSH session (port {port})", host,
+                             f"Server: {c.server_version}\nHost key: {c.host_key_type} {c.host_key_fp} (signature verified)\n"
+                             f"Negotiated: {n['kex']}, {n['cipher']}, {n['mac']}\nServer offers: key exchange {', '.join(n['server_kex'])}; "
+                             f"ciphers {', '.join(n['server_ciphers'])}; MACs {', '.join(n['server_macs'])}", "success", port=port, protocol="SSH")
+            weak = sorted(set(n["server_kex"] + n["server_ciphers"] + n["server_macs"] + n["server_host_keys"]) & (SSHClient.WEAK | {"3des-cbc", "arcfour", "hmac-md5"}))
+            if weak:
+                self._finding("ssh_weak_algorithms", host, f"The SSH server offers weak algorithms: {', '.join(weak)}.", r.check, port, r)
+            exp = (self.opt("host_key") or "").strip()
+            if exp and exp != c.host_key_fp:
+                self._record(f"SSH host key check (port {port})", host, f"Host key {c.host_key_fp} does not match the expected {exp}. Stopped before logging in.", "error", port=port)
+                c.close()
+                continue
+            try:
+                c.auth_password(cred.get("username", ""), cred.get("password", ""))
+            except (SSHError, OSError) as e:
+                self._record(f"SSH login as {cred.get('username')} (port {port})", host, f"Login failed: {e}", "error", port=port)
+                c.close()
+                continue
+            self._record(f"SSH login as {cred.get('username')} (port {port})", host, "Logged in with the supplied read-only account." + (f"\nBanner: {c.banner.strip()}" if c.banner.strip() else ""),
+                         "success", port=port, protocol="SSH")
+            shell_mode = bool(self.opt("use_shell"))
+
+            def run_cmd(cmd):
+                nonlocal shell_mode
+                if not shell_mode:
+                    try:
+                        o, e, _st = c.exec(cmd)
+                        return o + (("\n" + e) if e.strip() else "")
+                    except SSHError as ex:
+                        if "exec not supported" not in str(ex):
+                            return f"(not run: {ex})"
+                        shell_mode = True
+                try:
+                    spec = PLATFORM_COMMANDS.get(detect_platform(c.server_version + " " + c.banner), {})
+                    pre = [spec["paging"]] if spec.get("paging") else []
+                    return c.shell(pre + [cmd])[-1][1]
+                except (SSHError, OSError) as ex:
+                    return f"(not run: {ex})"
+            try:
+                platform, outputs = self._collect(host, port, run_cmd, "SSH")
+                if platform == "linux" and self.opt("audit_linux") and self.level() != "identify":
+                    m = LinuxConfigModule(self.config, ctx=self.ctx)
+                    m._remote, m._session = self._host(host), c
+                    m.run(host)
+                    fam = _linux_family(m._rt("/etc/os-release") or "")
+                    if fam:
+                        evaluate_host_stigs(self.ctx, fam, self._host(host))
+            except (SSHError, OSError) as e:
+                self._record(f"SSH session (port {port})", host, f"Session ended: {e}", "error", port=port)
+            c.close()
+            return
+
+
+class TelnetConfigModule(_CredentialedShellModule):
+    name = "telnet_config"
+    cred_kind = "telnet"
+    description = "Credentialed Telnet configuration audit for devices without SSH: read-only show/display commands and network configuration checks"
+    default_ports = [23]
+    protocol_label = "Telnet"
+    read_only_note = ("Only with a Telnet account you supply: logs in (Telnet sends the password in cleartext - use it only where SSH is not available), "
+                      "sends the platform's session paging command and read-only commands that pass the command guard, then disconnects. Without an account it sends nothing.")
+
+    def run(self, host, ports=None):
+        cred = CREDS.find("telnet", host)
+        for port in ports or self.default_ports:
+            if not cred:
+                self._no_cred(host, port)
+                return
+            self._pace()
+            t = TelnetClient(host, port, self._timeout())
+            try:
+                t.login(cred.get("username", ""), cred.get("password", ""))
+            except (SSHError, OSError) as e:
+                self._record(f"Telnet login (port {port})", host, f"Login failed: {e}", "error", port=port)
+                continue
+            r = self._record(f"Telnet login as {cred.get('username')} (port {port})", host, "Logged in with the supplied read-only account (cleartext protocol).", "success", port=port)
+            self._finding("telnet_enabled", host, "Telnet accepted a login; the user name and password crossed the network in cleartext.", r.check, port, r)
+            paged = {"done": False}
+
+            def run_cmd(cmd):
+                if not paged["done"]:
+                    paged["done"] = True
+                    for pg in ("terminal length 0", "screen-length 0 temporary"):
+                        try:
+                            t.run([pg])
+                        except Exception:
+                            pass
+                try:
+                    out = t.run([cmd])[0][1]
+                    return "\n".join(out.splitlines()[1:-1]) if out.count("\n") > 1 else out
+                except (SSHError, OSError) as ex:
+                    return f"(not run: {ex})"
+            try:
+                self._collect(host, port, run_cmd, "Telnet")
+            finally:
+                t.close()
+            return
+
+
+class SELASCIIModule(BaseModule):
+    name = "sel_ascii"
+    category = ModuleCategory.ICS_OT_PROTOCOL
+    description = "SEL relays and RTUs: ASCII ID command at Access Level 0 (firmware ID, part number, device ID); with a Level 1 password, STATUS"
+    default_ports = [23]
+    protocol_label = "SEL ASCII"
+    asset_kind = "ied"
+    read_only_note = ("Reads the Telnet prompt; only if it is an SEL '=' prompt, sends ID (Access Level 0, read-only). With a Telnet credential whose user name is ACC "
+                      "(Level 1), also sends ACC, the password and STATUS. Never sends 2AC/CAL access, SET, PUL, OPE, CLO, TRI or any control command.")
+
+    def run(self, host, ports=None):
+        for port in ports or self.default_ports:
+            self._pace()
+            s = tcp_connect(host, port, self._timeout())
+            if not s:
+                self._record(f"SEL ASCII (port {port})", host, "Port closed or filtered", "skipped", port=port)
+                continue
+            t = TelnetClient(host, port, self._timeout())
+            t.sock = s
+            try:
+                banner = t._read(idle=2.0, total=8)
+                if not re.search(r"(?m)^\s*=\s*$|=\s*$|\bSEL-\d", banner):
+                    self._record(f"SEL ASCII (port {port})", host, "No SEL '=' prompt; nothing sent.", "skipped", port=port)
+                    continue
+                s.sendall(b"ID\r\n")
+                out = t._read(idle=2.5, total=10)
+                fields = dict(re.findall(r'"?(FID|BFID|CID|DEVID|DEVCODE|PARTNO|CONFIG|SPECIAL|iedName|type|configVersion)=([^",\r\n]*)', out))
+                r = self._record(f"SEL ID (Access Level 0, port {port})", host, out.strip() or "(no output)", "success" if fields else "info", port=port, protocol=self.protocol_label)
+                if fields:
+                    self._service(host, port, self.protocol_label)
+                    self._identity(host, "SEL ID", firmware_id=fields.get("FID"), part_number=fields.get("PARTNO"), device_id=fields.get("DEVID"),
+                                   device_code=fields.get("DEVCODE"), config=fields.get("CONFIG"))
+                    self._finding("identity_unauthenticated", host, "The relay returned its firmware ID and part number at Access Level 0.", r.check, port, r)
+                cred = CREDS.find("telnet", host)
+                if cred and cred.get("username", "").upper() == "ACC" and self.level() != "identify":
+                    s.sendall(b"ACC\r\n")
+                    t._read(idle=2.0, total=6, until=r"(?i)password")
+                    s.sendall(cred.get("password", "").encode() + b"\r\n")
+                    lvl = t._read(idle=2.5, total=8)
+                    if re.search(r"=>\s*$", lvl):
+                        s.sendall(b"STATUS\r\n")
+                        st = t._read(idle=3.0, total=15)
+                        self._record(f"SEL STATUS (Access Level 1, port {port})", host, st.strip(), "success", port=port, protocol=self.protocol_label)
+                    else:
+                        self._record(f"SEL Access Level 1 (port {port})", host, "Level 1 login failed; nothing else sent.", "error", port=port)
+                s.sendall(b"QUI\r\n")
+            finally:
+                t.close()
+
+
+class NiagaraOBIXModule(BaseModule):
+    name = "niagara_obix"
+    category = ModuleCategory.ICS_OT_PROTOCOL
+    description = "Tridium Niagara and other oBIX servers: oBIX About object (server, vendor, product, version) per the OASIS oBIX standard; with an HTTP account"
+    default_ports = [443, 80]
+    protocol_label = "oBIX"
+    asset_kind = "scada_server"
+    read_only_note = "Sends HTTP GET /obix/ and /obix/about (with your HTTP account when one is supplied for the host). Never sends POST, PUT, invoke or writes."
+
+    def run(self, host, ports=None):
+        cred = CREDS.find("http", host)
+        hdr = http_auth_header(cred)
+        for port in ports or self.default_ports:
+            for path in ("/obix/about", "/obix/"):
+                status, _h, body = self._http(host, port, path, port in (443, 8443, 4911), hdr)
+                if status == 200 and "<obj" in body:
+                    vals = dict(re.findall(r'name="(\w+)"\s+val="([^"]*)"', body))
+                    r = self._record(f"oBIX {path} (port {port})", host, "\n".join(f"{k}: {v}" for k, v in vals.items()) or body[:2000], "success", port=port, protocol=self.protocol_label)
+                    self._service(host, port, self.protocol_label)
+                    self._identity(host, "oBIX about", server=vals.get("serverName"), vendor=vals.get("vendorName"), product=vals.get("productName"),
+                                   version=vals.get("productVersion"), obix_version=vals.get("obixVersion"))
+                    if not cred:
+                        self._finding("web_mgmt_unauthenticated", host, f"oBIX {path} answered without authentication.", r.check, port, r)
+                    break
+                if status in (401, 403):
+                    self._record(f"oBIX {path} (port {port})", host, f"HTTP {status}: authentication required" + ("" if cred else " (no HTTP account supplied)"), "info", port=port)
+                    break
+
+
+def http_auth_header(cred):
+    if not cred:
+        return None
+    if cred.get("token"):
+        return {"Authorization": "Bearer " + cred["token"]}
+    return {"Authorization": "Basic " + base64.b64encode(f"{cred.get('username', '')}:{cred.get('password', '')}".encode()).decode()}
+
+
+# ── SNMPv3 USM (RFC 3414, RFC 3826 AES, RFC 7860 SHA-2) ───────────────────────
+
+_SNMP_AUTH = {"MD5": ("md5", 12), "SHA": ("sha1", 12), "SHA-256": ("sha256", 24), "SHA-512": ("sha512", 48)}
+_USM_REPORTS = {"1.3.6.1.6.3.15.1.1.1.0": "unsupported security level", "1.3.6.1.6.3.15.1.1.2.0": "not in time window",
+                "1.3.6.1.6.3.15.1.1.3.0": "unknown user name", "1.3.6.1.6.3.15.1.1.4.0": "unknown engine ID",
+                "1.3.6.1.6.3.15.1.1.5.0": "wrong digest (authentication password)", "1.3.6.1.6.3.15.1.1.6.0": "decryption error (privacy password)"}
+
+
+def snmp_localized_key(password, engine_id, hname):
+    pw = password.encode()
+    h = hashlib.new(hname)
+    buf = (pw * (1048576 // max(1, len(pw)) + 1))[:1048576]
+    h.update(buf)
+    ku = h.digest()
+    return hashlib.new(hname, ku + engine_id + ku).digest()
+
+
+class SNMPv3Session:
+    def __init__(self, module, host, port, cred, engine_id, boots, etime):
+        self.m, self.host, self.port = module, host, port
+        self.user = cred.get("username", "").encode()
+        self.auth = cred.get("auth_protocol") or "SHA"
+        self.priv = cred.get("priv_protocol") or ("AES" if cred.get("priv_password") else "none")
+        self.ctxname = (cred.get("context") or "").encode()
+        self.eid, self.boots, self.etime, self.t0 = engine_id, boots, etime, time.time()
+        self.hname, self.alen = _SNMP_AUTH.get(self.auth, (None, 0))
+        self.kauth = snmp_localized_key(cred.get("auth_password", ""), engine_id, self.hname) if self.hname else b""
+        self.kpriv = snmp_localized_key(cred.get("priv_password", ""), engine_id, self.hname)[:16] if self.hname and self.priv == "AES" else b""
+        self.salt = random.getrandbits(64)
+        self.last_report = ""
+
+    def _msg(self, pdu):
+        flags = (1 if self.hname else 0) | (2 if self.kpriv else 0) | 4
+        et = self.etime + int(time.time() - self.t0)
+        scoped = ber_encode_sequence([ber_encode_string(self.eid), ber_encode_string(self.ctxname), pdu])
+        privp = b""
+        if self.kpriv:
+            self.salt = (self.salt + 1) & 0xFFFFFFFFFFFFFFFF
+            privp = self.salt.to_bytes(8, "big")
+            iv = self.boots.to_bytes(4, "big") + et.to_bytes(4, "big") + privp
+            data = ber_encode_string(aes_cfb128(self.kpriv, iv, scoped, False))
+        else:
+            data = scoped
+
+        def build(authp):
+            usm = ber_encode_sequence([ber_encode_string(self.eid), ber_encode_int(self.boots), ber_encode_int(et), ber_encode_string(self.user),
+                                       ber_encode_string(authp), ber_encode_string(privp)])
+            gd = ber_encode_sequence([ber_encode_int(random.randint(1, 0x7FFFFFFF)), ber_encode_int(65507), ber_encode_string(bytes([flags])), ber_encode_int(3)])
+            return ber_encode_sequence([ber_encode_int(3), gd, ber_encode_string(usm), data])
+        if not self.hname:
+            return build(b"")
+        zero = b"\x00" * self.alen
+        msg = build(zero)
+        mac = hmac.new(self.kauth, msg, self.hname).digest()[:self.alen]
+        return msg.replace(zero, mac, 1)
+
+    def _parse(self, resp):
+        top = ber_children(ber_children(resp)[0][1])
+        usm = ber_children(ber_children(top[2][1])[0][1])
+        boots, et, privp = ber_decode_int(usm[1][1]), ber_decode_int(usm[2][1]), usm[5][1]
+        data = top[3]
+        if data[0] == 0x04:
+            iv = boots.to_bytes(4, "big") + et.to_bytes(4, "big") + privp
+            scoped = aes_cfb128(self.kpriv, iv, data[1], True)
+            data = ber_children(scoped)[0]
+        sp = ber_children(data[1])
+        pdu = sp[2]
+        f = ber_children(pdu[1])
+        vbs = []
+        for _t, vb in ber_children(f[3][1]):
+            kv = ber_children(vb)
+            vbs.append((ber_decode_oid(kv[0][1]), snmp_value(kv[1][0], kv[1][1])))
+        return pdu[0], ber_decode_int(f[1][1]), vbs, boots, et
+
+    def request(self, oids, tag=0xA0):
+        for _attempt in range(2):
+            vbs = b"".join(ber_encode_sequence([ber_encode_oid(o), b"\x05\x00"]) for o in oids)
+            pdu = ber_encode_sequence([ber_encode_int(random.randint(1, 0x7FFFFFFF)), ber_encode_int(0), ber_encode_int(0), ber_encode_sequence([vbs])], tag=tag)
+            resp = self.m._udp(self.host, self.port, self._msg(pdu))
+            if not resp:
+                return None
+            try:
+                ptype, err, vbs, boots, et = self._parse(resp)
+            except Exception:
+                return None
+            if ptype == 0xA8:
+                self.last_report = ", ".join(_USM_REPORTS.get(o, o) for o, _v in vbs)
+                if "not in time window" in self.last_report:
+                    self.boots, self.etime, self.t0 = boots, et, time.time()
+                    continue
+                return None
+            return err, vbs
+        return None
 
 
 # ===============================================================================
@@ -19418,6 +20802,9 @@ class ScanEngine:
                   "s7comm": "iec61850", "iec61850": "s7comm"}
 
     def _module_ports(self, mod, host):
+        forced = (getattr(self.config, "module_options", {}).get(mod.name) or {}).get("ports")
+        if forced:
+            return [int(p) for p in forced]
         ports = self.ctx.ports_for_module(host, mod.name, mod.default_ports)
         carrier = self.CARRIED_BY.get(mod.name)
         if carrier:
@@ -20371,9 +21758,14 @@ class ConfigImporter:
         return done
 
     def import_file(self, path, host_hint=""):
-        ext = os.path.splitext(path)[1].lower()
         with open(path, "rb") as f:
             data = f.read()
+        return self.import_bytes(path, data, host_hint)
+
+    def import_bytes(self, path, data, host_hint="", source=None, ext=None):
+        """Analyze content already in memory: path is the name shown in evidence. source overrides the evidence source
+        (for example 'configuration read' for a configuration collected over SSH)."""
+        ext = (ext if ext is not None else os.path.splitext(path)[1]).lower()
         digest = hashlib.sha256(data).hexdigest()
         if ext in (".pcap", ".pcapng", ".cap") or data[:4] in (b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\xc3\xd4", b"\x0a\x0d\x0d\x0a", b"\x4d\x3c\xb2\xa1"):
             return ("pcap", PcapImporter(self.ctx).ingest(path))
@@ -20447,6 +21839,7 @@ class ConfigImporter:
             return ("unknown", r)
         src = "configuration file" if kind in NET_CONFIG_KINDS or kind.endswith(("_conf", "_cnf")) else "log" if kind == "log" else \
               "scan" if kind == "nmap" else "device file"
+        src = source or src
         self._cur = {"file": os.path.basename(path), "sha256": digest, "kind": kind, "text": text, "source": src, "raised": set()}
         n0 = len(self.mod.results)
         try:
@@ -20786,7 +22179,7 @@ class ConfigImporter:
             self.mod._finding("secret_exposed", target, "The configuration file contains credentials, keys or community strings (masked in ReadOnlyEnum's copy). Protect the original file.", r.check, 0, r,
                               details={"lines": secret_lines, "observed": f"{len(secret_lines)} line(s) hold a credential, key or community string (values masked)"})
         else:
-            self.ctx.mark_checked(target, "secret_exposed", ev("configuration file", observed="no credentials, keys or community strings in cleartext or reversible form", **base))
+            self.ctx.mark_checked(target, "secret_exposed", ev((self._cur or {}).get("source", "configuration file"), observed="no credentials, keys or community strings in cleartext or reversible form", **base))
         for rx, code, why in self.NET_RULES.get(kind, []):
             hits = cfg_lines(text, rx)
             if hits:
@@ -20798,9 +22191,9 @@ class ConfigImporter:
                         self.mod._finding("snmp_default_community", target, "Default SNMP community string configured.", r.check, 0, r,
                                           details={"lines": dflt, "expected": "no default community (public/private)"})
                     else:
-                        self.ctx.mark_checked(target, "snmp_default_community", ev("configuration file", observed="no default community (public/private)", **base))
+                        self.ctx.mark_checked(target, "snmp_default_community", ev((self._cur or {}).get("source", "configuration file"), observed="no default community (public/private)", **base))
             elif not any(f.code == code and f.host == target for f in self.ctx.findings):
-                self.ctx.mark_checked(target, code, ev("configuration file", observed=f"not found in the configuration: {why}",
+                self.ctx.mark_checked(target, code, ev((self._cur or {}).get("source", "configuration file"), observed=f"not found in the configuration: {why}",
                                                       searched=f"all {nlines} lines of {fname} for: {why}", lines=cfg_lines(text, NET_RELATED.get(code, "")), **base))
         for rx, code, why in self.NET_REQUIRED.get(kind, []):
             hits = cfg_lines(text, rx)
@@ -20809,7 +22202,7 @@ class ConfigImporter:
                                   details={"searched": f"all {nlines} lines of {fname}; required setting absent ({why})",
                                            "lines": cfg_lines(text, NET_RELATED.get(code, "")), "expected": NET_EXPECTED.get(code, why.replace("no ", "", 1))})
             else:
-                self.ctx.mark_checked(target, code, ev("configuration file", observed=f"present: {NET_EXPECTED.get(code, why)}", lines=hits, **base))
+                self.ctx.mark_checked(target, code, ev((self._cur or {}).get("source", "configuration file"), observed=f"present: {NET_EXPECTED.get(code, why)}", lines=hits, **base))
         self.ctx.config_texts = getattr(self.ctx, "config_texts", {})
         self.ctx.config_texts[target] = {"kind": kind, "text": masked, "sha256": digest, "file": os.path.basename(path)}
         platform, counts = evaluate_config_stigs(self.ctx, target, kind, text, self.mod, r.check)
@@ -26795,6 +28188,746 @@ def unprotect_bytes(blob, secret=None, kind=None, recovery_key=None, private_key
 
 
 # ===============================================================================
+# SECTION 15b: CRYPTOGRAPHY FOR CREDENTIALED READ-ONLY SESSIONS
+#   Used only when the operator supplies read-only credentials (SSH, SNMPv3,
+#   OPC UA). AES-128/192/256 (FIPS 197) in CTR, CBC (SP 800-38A) and CFB-128
+#   (RFC 3826); RSA PKCS#1 v1.5 signature verification and RSA-OAEP encryption
+#   (RFC 8017); Ed25519 verification (RFC 8032); ECDSA P-256/P-384 verification
+#   (FIPS 186-5). Pure Python, checked against the published test vectors.
+#   The 'cryptography' package is used for AES when installed (faster).
+# ===============================================================================
+
+try:
+    from cryptography.hazmat.primitives.ciphers import Cipher as _CCipher, algorithms as _calg, modes as _cmodes   # optional accelerator
+except Exception:                                                                                                  # pragma: no cover
+    _CCipher = None
+
+_INV_SBOX = []
+
+
+def _inv_tables():
+    _aes_tables()
+    if not _INV_SBOX:
+        inv = [0] * 256
+        for i, v in enumerate(_SBOX):
+            inv[v] = i
+        _INV_SBOX.extend(inv)
+
+
+def _gmul(a, b):
+    p = 0
+    for _ in range(8):
+        if b & 1:
+            p ^= a
+        a = _xt(a)
+        b >>= 1
+    return p
+
+
+class AESBlock:
+    """AES block cipher for 16-, 24- or 32-byte keys (encrypt and decrypt)."""
+
+    def __init__(self, key):
+        _inv_tables()
+        nk = len(key) // 4
+        if len(key) not in (16, 24, 32):
+            raise ValueError("AES key must be 16, 24 or 32 bytes")
+        self.nr = nk + 6
+        w = [list(key[i:i + 4]) for i in range(0, len(key), 4)]
+        rcon = 1
+        for i in range(nk, 4 * (self.nr + 1)):
+            t = list(w[i - 1])
+            if i % nk == 0:
+                t = [_SBOX[b] for b in t[1:] + t[:1]]
+                t[0] ^= rcon
+                rcon = _xt(rcon)
+            elif nk > 6 and i % nk == 4:
+                t = [_SBOX[b] for b in t]
+            w.append([a ^ b for a, b in zip(w[i - nk], t)])
+        self.rk = [sum(w[r * 4:r * 4 + 4], []) for r in range(self.nr + 1)]
+
+    def encrypt_block(self, block):
+        s = [b ^ k for b, k in zip(block, self.rk[0])]
+        for r in range(1, self.nr + 1):
+            s = [_SBOX[b] for b in s]
+            s = [s[(i + 4 * (i % 4)) % 16] for i in range(16)]
+            if r != self.nr:
+                m = []
+                for c in range(4):
+                    a = s[4 * c:4 * c + 4]
+                    t = a[0] ^ a[1] ^ a[2] ^ a[3]
+                    m += [a[0] ^ t ^ _xt(a[0] ^ a[1]), a[1] ^ t ^ _xt(a[1] ^ a[2]), a[2] ^ t ^ _xt(a[2] ^ a[3]), a[3] ^ t ^ _xt(a[3] ^ a[0])]
+                s = m
+            s = [b ^ k for b, k in zip(s, self.rk[r])]
+        return bytes(s)
+
+    def decrypt_block(self, block):
+        s = [b ^ k for b, k in zip(block, self.rk[self.nr])]
+        for r in range(self.nr - 1, -1, -1):
+            s = [s[(i - 4 * (i % 4)) % 16] for i in range(16)]                 # InvShiftRows
+            s = [_INV_SBOX[b] for b in s]
+            s = [b ^ k for b, k in zip(s, self.rk[r])]
+            if r != 0:
+                m = []
+                for c in range(4):
+                    a = s[4 * c:4 * c + 4]
+                    m += [_gmul(a[0], 14) ^ _gmul(a[1], 11) ^ _gmul(a[2], 13) ^ _gmul(a[3], 9),
+                          _gmul(a[0], 9) ^ _gmul(a[1], 14) ^ _gmul(a[2], 11) ^ _gmul(a[3], 13),
+                          _gmul(a[0], 13) ^ _gmul(a[1], 9) ^ _gmul(a[2], 14) ^ _gmul(a[3], 11),
+                          _gmul(a[0], 11) ^ _gmul(a[1], 13) ^ _gmul(a[2], 9) ^ _gmul(a[3], 14)]
+                s = m
+        return bytes(s)
+
+
+class AESCTR:
+    """Stateful AES-CTR stream (SSH aes*-ctr: the 16-byte IV is a big-endian counter)."""
+
+    def __init__(self, key, iv):
+        self.key, self.ctr = key, int.from_bytes(iv, "big")
+        self.buf = b""
+        self._c = _CCipher(_calg.AES(key), _cmodes.CTR(iv)).encryptor() if _CCipher else None
+        self._b = None if self._c else AESBlock(key)
+
+    def process(self, data):
+        if self._c:
+            return self._c.update(data)
+        out = bytearray()
+        for ch in data:
+            if not self.buf:
+                self.buf = self._b.encrypt_block(self.ctr.to_bytes(16, "big"))
+                self.ctr = (self.ctr + 1) % (1 << 128)
+            out.append(ch ^ self.buf[0])
+            self.buf = self.buf[1:]
+        return bytes(out)
+
+
+class AESCBC:
+    """Stateful AES-CBC (SSH aes*-cbc, for older devices)."""
+
+    def __init__(self, key, iv, decrypt):
+        self.iv, self.decrypt = iv, decrypt
+        self._c = (_CCipher(_calg.AES(key), _cmodes.CBC(iv)).decryptor() if decrypt else _CCipher(_calg.AES(key), _cmodes.CBC(iv)).encryptor()) if _CCipher else None
+        self._b = None if self._c else AESBlock(key)
+
+    def process(self, data):
+        if self._c:
+            return self._c.update(data)
+        out = bytearray()
+        for i in range(0, len(data), 16):
+            blk = data[i:i + 16]
+            if self.decrypt:
+                out += bytes(a ^ b for a, b in zip(self._b.decrypt_block(blk), self.iv))
+                self.iv = blk
+            else:
+                self.iv = self._b.encrypt_block(bytes(a ^ b for a, b in zip(blk, self.iv)))
+                out += self.iv
+        return bytes(out)
+
+
+def aes_cfb128(key, iv, data, decrypt):
+    """AES-CFB-128 (SNMPv3 USM privacy, RFC 3826)."""
+    b, prev, out = AESBlock(key), iv, bytearray()
+    for i in range(0, len(data), 16):
+        blk = data[i:i + 16]
+        ks = b.encrypt_block(prev)
+        o = bytes(x ^ y for x, y in zip(blk, ks))
+        out += o
+        prev = (blk if decrypt else o) if len(blk) == 16 else prev
+    return bytes(out)
+
+
+# ── RSA (RFC 8017) ────────────────────────────────────────────────────────────
+
+_DIGEST_INFO = {"sha1": bytes.fromhex("3021300906052b0e03021a05000414"),
+                "sha256": bytes.fromhex("3031300d060960864801650304020105000420"),
+                "sha384": bytes.fromhex("3041300d060960864801650304020205000430"),
+                "sha512": bytes.fromhex("3051300d060960864801650304020305000440")}
+
+
+def rsa_verify_pkcs1(n, e, signature, message, hash_name):
+    k = (n.bit_length() + 7) // 8
+    if len(signature) > k:
+        return False
+    m = pow(int.from_bytes(signature, "big"), e, n).to_bytes(k, "big")
+    t = _DIGEST_INFO[hash_name] + hashlib.new(hash_name, message).digest()
+    return hmac.compare_digest(m, b"\x00\x01" + b"\xff" * (k - len(t) - 3) + b"\x00" + t)
+
+
+def _mgf1(seed, length, hash_name):
+    out, c = b"", 0
+    while len(out) < length:
+        out += hashlib.new(hash_name, seed + c.to_bytes(4, "big")).digest()
+        c += 1
+    return out[:length]
+
+
+def rsa_oaep_encrypt(n, e, message, hash_name="sha1", label=b""):
+    k = (n.bit_length() + 7) // 8
+    hl = hashlib.new(hash_name).digest_size
+    if len(message) > k - 2 * hl - 2:
+        raise ValueError("message too long for RSA-OAEP")
+    db = hashlib.new(hash_name, label).digest() + b"\x00" * (k - len(message) - 2 * hl - 2) + b"\x01" + message
+    seed = os.urandom(hl)
+    mdb = bytes(a ^ b for a, b in zip(db, _mgf1(seed, k - hl - 1, hash_name)))
+    ms = bytes(a ^ b for a, b in zip(seed, _mgf1(mdb, hl, hash_name)))
+    return pow(int.from_bytes(b"\x00" + ms + mdb, "big"), e, n).to_bytes(k, "big")
+
+
+def der_rsa_public_key(cert_der):
+    """(n, e) from an X.509 certificate's SubjectPublicKeyInfo (rsaEncryption), or None."""
+    oid = bytes.fromhex("06092a864886f70d0101010500")
+    i = cert_der.find(oid)
+    if i < 0:
+        return None
+    j = i + len(oid)
+    if cert_der[j] != 0x03:
+        return None
+
+    def _len(b, p):
+        n = b[p]
+        if n < 0x80:
+            return n, p + 1
+        k = n & 0x7F
+        return int.from_bytes(b[p + 1:p + 1 + k], "big"), p + 1 + k
+    _l, p = _len(cert_der, j + 1)
+    p += 1                                   # unused-bits byte
+    if cert_der[p] != 0x30:
+        return None
+    _l, p = _len(cert_der, p + 1)
+    if cert_der[p] != 0x02:
+        return None
+    ln, p = _len(cert_der, p + 1)
+    n = int.from_bytes(cert_der[p:p + ln], "big")
+    p += ln
+    ln, p = _len(cert_der, p + 1)
+    e = int.from_bytes(cert_der[p:p + ln], "big")
+    return n, e
+
+
+# ── Ed25519 verification (RFC 8032) ───────────────────────────────────────────
+
+_ED_P = 2 ** 255 - 19
+_ED_L = 2 ** 252 + 27742317777372353535851937790883648493
+_ED_D = -121665 * pow(121666, _ED_P - 2, _ED_P) % _ED_P
+_ED_I = pow(2, (_ED_P - 1) // 4, _ED_P)
+
+
+def _ed_xrecover(y, sign):
+    xx = (y * y - 1) * pow(_ED_D * y * y + 1, _ED_P - 2, _ED_P) % _ED_P
+    x = pow(xx, (_ED_P + 3) // 8, _ED_P)
+    if (x * x - xx) % _ED_P:
+        x = x * _ED_I % _ED_P
+    if (x * x - xx) % _ED_P:
+        return None
+    if x & 1 != sign:
+        x = _ED_P - x
+    return x
+
+
+def _ed_add(P, Q):
+    x1, y1, z1, t1 = P
+    x2, y2, z2, t2 = Q
+    a = (y1 - x1) * (y2 - x2) % _ED_P
+    b = (y1 + x1) * (y2 + x2) % _ED_P
+    c = 2 * t1 * t2 * _ED_D % _ED_P
+    d = 2 * z1 * z2 % _ED_P
+    e, f, g, h = b - a, d - c, d + c, b + a
+    return (e * f % _ED_P, g * h % _ED_P, f * g % _ED_P, e * h % _ED_P)
+
+
+def _ed_mul(s, P):
+    Q = (0, 1, 1, 0)
+    while s:
+        if s & 1:
+            Q = _ed_add(Q, P)
+        P = _ed_add(P, P)
+        s >>= 1
+    return Q
+
+
+def _ed_decode(b):
+    y = int.from_bytes(b, "little")
+    sign, y = y >> 255, y & ((1 << 255) - 1)
+    if y >= _ED_P:
+        return None
+    x = _ed_xrecover(y, sign)
+    return None if x is None else (x, y, 1, x * y % _ED_P)
+
+
+def _ed_eq(P, Q):
+    return (P[0] * Q[2] - Q[0] * P[2]) % _ED_P == 0 and (P[1] * Q[2] - Q[1] * P[2]) % _ED_P == 0
+
+
+_ED_B = None
+
+
+def ed25519_verify(pub, msg, sig):
+    global _ED_B
+    if len(pub) != 32 or len(sig) != 64:
+        return False
+    if _ED_B is None:
+        by = 4 * pow(5, _ED_P - 2, _ED_P) % _ED_P
+        bx = _ed_xrecover(by, 0)
+        _ED_B = (bx, by, 1, bx * by % _ED_P)
+    A, R = _ed_decode(pub), _ed_decode(sig[:32])
+    s = int.from_bytes(sig[32:], "little")
+    if A is None or R is None or s >= _ED_L:
+        return False
+    h = int.from_bytes(hashlib.sha512(sig[:32] + pub + msg).digest(), "little") % _ED_L
+    return _ed_eq(_ed_mul(s, _ED_B), _ed_add(R, _ed_mul(h, A)))
+
+
+# ── ECDSA verification over NIST P-256 / P-384 (FIPS 186-5) ───────────────────
+
+EC_CURVES = {
+    "nistp256": dict(p=2 ** 256 - 2 ** 224 + 2 ** 192 + 2 ** 96 - 1, a=-3,
+                     n=0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551,
+                     gx=0x6B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296,
+                     gy=0x4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5, hash="sha256"),
+    "nistp384": dict(p=2 ** 384 - 2 ** 128 - 2 ** 96 + 2 ** 32 - 1, a=-3,
+                     n=0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFC7634D81F4372DDF581A0DB248B0A77AECEC196ACCC52973,
+                     gx=0xAA87CA22BE8B05378EB1C71EF320AD746E1D3B628BA79B9859F741E082542A385502F25DBF55296C3A545E3872760AB7,
+                     gy=0x3617DE4A96262C6F5D9E98BF9292DC29F8F41DBD289A147CE9DA3113B5F0B8C00A60B1CE1D7E819D7A431D7C90EA0E5F, hash="sha384"),
+}
+
+
+def _ec_add(P, Q, c):
+    if P is None:
+        return Q
+    if Q is None:
+        return P
+    p = c["p"]
+    if P[0] == Q[0]:
+        if (P[1] + Q[1]) % p == 0:
+            return None
+        lam = (3 * P[0] * P[0] + c["a"]) * pow(2 * P[1], p - 2, p) % p
+    else:
+        lam = (Q[1] - P[1]) * pow(Q[0] - P[0], p - 2, p) % p
+    x = (lam * lam - P[0] - Q[0]) % p
+    return (x, (lam * (P[0] - x) - P[1]) % p)
+
+
+def _ec_mul(k, P, c):
+    R = None
+    while k:
+        if k & 1:
+            R = _ec_add(R, P, c)
+        P = _ec_add(P, P, c)
+        k >>= 1
+    return R
+
+
+def ecdsa_verify(curve, point, r, s, message):
+    """point: uncompressed SEC1 bytes (04 || X || Y)."""
+    c = EC_CURVES[curve]
+    n = c["n"]
+    if not (0 < r < n and 0 < s < n) or point[:1] != b"\x04":
+        return False
+    sz = (len(point) - 1) // 2
+    Q = (int.from_bytes(point[1:1 + sz], "big"), int.from_bytes(point[1 + sz:], "big"))
+    e = int.from_bytes(hashlib.new(c["hash"], message).digest(), "big")
+    w = pow(s, n - 2, n)
+    X = _ec_add(_ec_mul(e * w % n, (c["gx"], c["gy"]), c), _ec_mul(r * w % n, Q, c), c)
+    return X is not None and X[0] % n == r
+
+
+# ── Diffie-Hellman MODP groups (RFC 3526) ─────────────────────────────────────
+
+DH_GROUP14_P = int(
+    "FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74020BBEA63B139B22514A08798E3404DD"
+    "EF9519B3CD3A431B302B0A6DF25F14374FE1356D6D51C245E485B576625E7EC6F44C42E9A637ED6B0BFF5CB6F406B7ED"
+    "EE386BFB5A899FA5AE9F24117C4B1FE649286651ECE45B3DC2007CB8A163BF0598DA48361C55D39A69163FA8FD24CF5F"
+    "83655D23DCA3AD961C62F356208552BB9ED529077096966D670C354E4ABC9804F1746C08CA18217C32905E462E36CE3B"
+    "E39E772C180E86039B2783A2EC07A28FB5C55DF06F4C52C9DE2BCBF6955817183995497CEA956AE515D2261898FA0510"
+    "15728E5A8AACAA68FFFFFFFFFFFFFFFF", 16)
+DH_GROUP1_P = int(
+    "FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74020BBEA63B139B22514A08798E3404DD"
+    "EF9519B3CD3A431B302B0A6DF25F14374FE1356D6D51C245E485B576625E7EC6F44C42E9A637ED6B0BFF5CB6F406B7ED"
+    "EE386BFB5A899FA5AE9F24117C4B1FE649286651ECE65381FFFFFFFFFFFFFFFF", 16)
+
+
+# ===============================================================================
+# SECTION 15d: OPERATOR OPTIONS - READ-ONLY CREDENTIALS, PER-MODULE OPTIONS,
+#   CUSTOM READ COMMANDS
+#   Credentials are held in memory for this session only: never written to the
+#   project database, reports, logs or exports, and masked wherever they would
+#   appear. Custom read commands are checked against each known protocol's
+#   write, control and program functions before anything is sent.
+# ===============================================================================
+
+FINDING_CATALOG["snmpv3_auth_no_priv"] = _spec("SNMPv3 user works without privacy (encryption)", "MEDIUM", "intercept", ["S1-RECON"],
+                                              sr=["4.1"], fix="Require authPriv (AES) for every SNMPv3 user and group.")
+FINDING_CATALOG["opcua_password_cleartext"] = _spec("OPC UA accepts a user name and password without encryption", "HIGH", "intercept", ["S1-DELIVER"],
+                                                   sr=["1.5", "4.1"], fix="Offer only user token policies with a security policy (Basic256Sha256 or Aes256_Sha256_RsaPss) or certificates.")
+FINDING_CATALOG["custom_read_condition"] = _spec("Custom read check: condition observed", "MEDIUM", "learn", ["S1-RECON"],
+                                                sr=["2.1"], fix="Review the custom check's description and the evidence; fix per your own requirement.")
+FINDING_CATALOG["can_bus_unauthenticated"] = _spec("CAN bus devices answer requests with no authentication", "MEDIUM", "learn", ["S1-RECON"],
+                                                  sr=["1.2", "2.1"], fix="Segment the bus behind a gateway; restrict physical and diagnostic access to the bus.")
+for _row in REQ_MAP:
+    for _new, _like in (("snmpv3_auth_no_priv", "snmp_v1v2c"), ("opcua_password_cleartext", "opcua_security_none"),
+                        ("can_bus_unauthenticated", "ics_protocol_unauthenticated")):
+        if _like in _row[4] and _new not in _row[4]:
+            _row[4].append(_new)
+
+# ── Read-only credentials (session only) ──────────────────────────────────────
+
+CRED_KINDS = OrderedDict([
+    ("ssh", {"label": "SSH (network devices, Linux and Unix hosts)", "fields": ["username", "password"], "secret": ["password"],
+             "used_by": "ssh_config (read-only show/display commands, configuration audit and DISA STIG rules)"}),
+    ("telnet", {"label": "Telnet (older network devices, SEL relays)", "fields": ["username", "password"], "secret": ["password"],
+                "used_by": "telnet_config, sel_ascii (read-only commands; the login itself is cleartext)"}),
+    ("snmpv3", {"label": "SNMPv3 user", "fields": ["username", "auth_protocol", "auth_password", "priv_protocol", "priv_password", "context"],
+                "secret": ["auth_password", "priv_password"], "choices": {"auth_protocol": ["SHA", "SHA-256", "SHA-512", "MD5", "none"], "priv_protocol": ["AES", "none"]},
+                "used_by": "snmp (GET and GETNEXT of the same read-only tables as v1/v2c)"}),
+    ("opcua", {"label": "OPC UA user", "fields": ["username", "password"], "secret": ["password"],
+               "used_by": "opc_ua (UserName token; reads the Server object, capabilities and namespaces)"}),
+    ("http", {"label": "HTTP/HTTPS (Redfish, Niagara oBIX, web APIs, custom URLs)", "fields": ["username", "password", "token"], "secret": ["password", "token"],
+              "used_by": "redfish, niagara_obix, custom_reads (GET only; Basic or Bearer)"}),
+    ("mqtt", {"label": "MQTT broker user", "fields": ["username", "password"], "secret": ["password"],
+              "used_by": "mqtt, sparkplug_b (CONNECT with the account, SUBSCRIBE only, never PUBLISH)"}),
+])
+
+
+def _scope_match(scope, host):
+    scope = (scope or "*").strip()
+    if scope in ("*", "", "any"):
+        return True
+    for part in re.split(r"[,\s]+", scope):
+        if not part:
+            continue
+        if part == host:
+            return True
+        try:
+            ip = ipaddress.ip_address(host)
+            if "/" in part and ip in ipaddress.ip_network(part, strict=False):
+                return True
+            if "-" in part:
+                a, b = part.split("-", 1)
+                lo = ipaddress.ip_address(a)
+                hi = ipaddress.ip_address(b if "." in b or ":" in b else a.rsplit(".", 1)[0] + "." + b)
+                if lo <= ip <= hi:
+                    return True
+        except ValueError:
+            continue
+    return False
+
+
+class CredentialStore:
+    """Read-only accounts the operator supplies for this session. Memory only; masked everywhere."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._items = []
+        self._n = 0
+
+    def add(self, kind, scope="*", **fields):
+        if kind not in CRED_KINDS:
+            raise ValueError(f"unknown credential type '{kind}' (choose {', '.join(CRED_KINDS)})")
+        spec = CRED_KINDS[kind]
+        unknown = set(fields) - set(spec["fields"])
+        if unknown:
+            raise ValueError(f"unknown field(s) for {kind}: {', '.join(sorted(unknown))}")
+        if not fields.get("username") and not fields.get("token"):
+            raise ValueError("a user name (or token for http) is required")
+        for k, choices in spec.get("choices", {}).items():
+            if fields.get(k) and fields[k] not in choices:
+                raise ValueError(f"{k} must be one of {', '.join(choices)}")
+        for k in spec["secret"]:
+            if fields.get(k) and len(str(fields[k])) >= 3:
+                SESSION_SECRETS.add(str(fields[k]))
+        with self._lock:
+            self._n += 1
+            cid = f"c{self._n}"
+            self._items.append({"id": cid, "kind": kind, "scope": scope or "*", "fields": dict(fields)})
+        return cid
+
+    def remove(self, cid):
+        with self._lock:
+            n = len(self._items)
+            self._items = [c for c in self._items if c["id"] != cid]
+            return len(self._items) < n
+
+    def clear(self):
+        with self._lock:
+            self._items = []
+
+    def find(self, kind, host):
+        with self._lock:
+            for c in self._items:
+                if c["kind"] == kind and _scope_match(c["scope"], host):
+                    return dict(c["fields"], _id=c["id"])
+        return None
+
+    def public(self):
+        """What may be shown: type, scope, user name and which secrets are set (never their values)."""
+        with self._lock:
+            return [{"id": c["id"], "kind": c["kind"], "scope": c["scope"], "username": c["fields"].get("username", ""),
+                     "set": [k for k in CRED_KINDS[c["kind"]]["secret"] if c["fields"].get(k)],
+                     "options": {k: v for k, v in c["fields"].items() if k not in CRED_KINDS[c["kind"]]["secret"] and k != "username"}}
+                    for c in self._items]
+
+    def load(self, data):
+        """Load from a list of {"type": "ssh", "scope": "10.0.0.0/24", "username": ..., "password": ...}. Returns ids."""
+        ids = []
+        for e in data or []:
+            e = dict(e)
+            kind = e.pop("type", e.pop("kind", ""))
+            scope = e.pop("scope", "*")
+            ids.append(self.add(kind, scope, **{k: str(v) for k, v in e.items()}))
+        return ids
+
+
+CREDS = CredentialStore()
+
+# ── Per-module options ────────────────────────────────────────────────────────
+
+COMMON_MODULE_OPTIONS = OrderedDict([
+    ("ports", {"type": "list", "default": [], "help": "Ports to read for this module (empty: the module's default ports, limited to open ports when discovery ran)"}),
+    ("timeout", {"type": "int", "default": 0, "help": "Seconds to wait for a reply (0: the scan timeout)"}),
+    ("delay_ms", {"type": "int", "default": 0, "help": "Pause between requests to the same host in milliseconds (0: the scan delay)"}),
+    ("read_level", {"type": "choice", "default": "standard", "choices": ["identify", "standard", "deep"],
+                    "help": "identify: identification only; standard: identification plus configuration and state reads; deep: also the longer read sets listed for the module"}),
+])
+
+
+def parse_option_value(spec, raw):
+    t = spec.get("type", "str")
+    if isinstance(raw, (list, bool, int)) and t in ("list", "bool", "int"):
+        return raw
+    raw = "" if raw is None else str(raw).strip()
+    if t == "bool":
+        return raw.lower() in ("1", "true", "yes", "on")
+    if t == "int":
+        return int(raw or 0, 0)
+    if t == "list":
+        return [int(x, 0) if re.fullmatch(r"0x[0-9a-fA-F]+|\d+", x) else x for x in re.split(r"[,\s]+", raw) if x]
+    if t == "choice" and raw not in spec.get("choices", []):
+        raise ValueError(f"choose one of {', '.join(spec['choices'])}")
+    return raw
+
+
+def module_option_specs(cls):
+    out = OrderedDict(COMMON_MODULE_OPTIONS)
+    out.update(getattr(cls, "options", {}) or {})
+    return out
+
+
+def set_module_option(config, module, name, raw):
+    reg = module_registry()
+    if module not in reg:
+        raise ValueError(f"unknown module '{module}'")
+    specs = module_option_specs(reg[module])
+    if name not in specs:
+        raise ValueError(f"unknown option '{name}' for {module} (options: {', '.join(specs)})")
+    config.module_options.setdefault(module, {})[name] = parse_option_value(specs[name], raw)
+    return config.module_options[module][name]
+
+
+def _opt(self, name):
+    mo = getattr(self.config, "module_options", {}) or {}
+    v = (mo.get(self.name) or {}).get(name)
+    if v is not None and v != "" and v != []:
+        return v
+    specs = module_option_specs(type(self))
+    return specs[name]["default"] if name in specs else None
+
+
+def _level(self):
+    return self.opt("read_level") or "standard"
+
+
+BaseModule.options = OrderedDict()
+BaseModule.opt = _opt
+BaseModule.level = _level
+_orig_tcp, _orig_udp, _orig_pace = BaseModule._tcp, BaseModule._udp, BaseModule._pace
+
+
+def _mod_timeout(self):
+    return int(self.opt("timeout") or 0) or self.config.timeout
+
+
+def _tcp_opt(self, host, port, send_data=None, recv_size=None):
+    self._pace()
+    return tcp_probe(host, port, send_data, _mod_timeout(self))
+
+
+def _udp_opt(self, host, port, send_data, recv_size=65535):
+    self._pace()
+    return udp_probe(host, port, send_data, _mod_timeout(self))
+
+
+def _pace_opt(self):
+    d = int(self.opt("delay_ms") or 0)
+    if d:
+        wait = self._last_probe + d / 1000.0 - time.time()
+        if wait > 0:
+            time.sleep(wait)
+        self._last_probe = time.time()
+        return
+    _orig_pace(self)
+
+
+BaseModule._tcp, BaseModule._udp, BaseModule._pace, BaseModule._timeout = _tcp_opt, _udp_opt, _pace_opt, _mod_timeout
+
+# ── Custom read commands (advanced users) ─────────────────────────────────────
+#   Each entry: {"name", "transport": tcp|udp|http|ssh|telnet|serial|can, "port", "hosts" (scope), "payload_hex" or "command" or "path",
+#                "protocol" (label), "expect_regex", "fail_regex", "description", "source" (where the request comes from)}
+
+CUSTOM_READS = []
+CUSTOM_READ_FIELDS = ["name", "transport", "port", "hosts", "protocol", "payload_hex", "command", "path", "repeat", "expect_regex", "fail_regex",
+                      "description", "source", "serial_device", "can_interface", "can_id", "allow_safety", "unknown_protocol_ok"]
+
+
+def _modbus_pdu_ok(pdu):
+    if not pdu:
+        return False, "empty Modbus PDU"
+    fc = pdu[0]
+    if fc in (1, 2, 3, 4, 7, 11, 12, 17, 20, 24):
+        return True, f"Modbus read function {fc}"
+    if fc == 43 and len(pdu) > 1 and pdu[1] == 14:
+        return True, "Modbus read device identification"
+    if fc == 0x5A and len(pdu) > 2:
+        sub = pdu[2]
+        if sub in (0x02, 0x03, 0x04, 0x06, 0x20, 0x22, 0x24, 0x26, 0x28):
+            return True, f"UMAS read function 0x{sub:02X}"
+        return False, f"UMAS function 0x{sub:02X} is not a read"
+    return False, f"Modbus function {fc} writes, diagnoses or controls"
+
+
+def _check_payload(port, protocol, data):
+    """(ok, reason, known). known=False means the protocol was not recognized (operator responsibility)."""
+    proto = (protocol or "").lower()
+    if port == 502 or "modbus" in proto or "umas" in proto:
+        if "rtu" in proto:
+            return (*_modbus_pdu_ok(data[1:-2]), True)
+        if len(data) < 8:
+            return False, "too short for Modbus/TCP (MBAP header + function)", True
+        return (*_modbus_pdu_ok(data[7:]), True)
+    if port == 102 or "s7" in proto:
+        i = data.find(b"\x32")
+        if data[:2] == b"\x03\x00" and len(data) > 7 and data[5] in (0xE0, 0xC0, 0xD0):
+            return True, "COTP connection management", True
+        if i < 0 or i + 10 > len(data):
+            return False, "no S7 PDU found", True
+        rosctr = data[i + 1]
+        if rosctr == 1:
+            hl = 10
+            fn = data[i + hl] if i + hl < len(data) else None
+            if fn in (0xF0, 0x04):
+                return True, "S7 setup communication or read variable", True
+            return False, f"S7 job function 0x{fn:02X} writes, downloads or controls" if fn is not None else "S7 job without function", True
+        if rosctr == 7:
+            p = data[i + 10:i + 18]
+            if len(p) >= 6 and (p[5] & 0x0F) in (4, 7) and (p[5] >> 4) == 4:
+                return True, "S7 user data: SZL read or clock read", True
+            return False, "S7 user data other than SZL or clock read", True
+        return False, "S7 PDU type is not a request", True
+    if port in (20000, 19999) or "dnp3" in proto:
+        if len(data) >= 13 and data[:2] == b"\x05\x64":
+            fc = data[12]
+            return (fc == 1, "DNP3 READ" if fc == 1 else f"DNP3 function {fc} is not READ", True)
+        return True, "DNP3 link layer only", True
+    if port == 2404 or "104" in proto:
+        if len(data) >= 6 and data[0] == 0x68 and data[2] & 0x03 == 0x03:
+            return (data[2] in (0x43, 0x83), "IEC 104 TESTFR" if data[2] in (0x43, 0x83) else "IEC 104 STARTDT/STOPDT changes data transfer", True)
+        if len(data) >= 7 and data[0] == 0x68 and data[2] & 0x01 == 0:
+            t = data[6]
+            return (t in (100, 101, 102), f"IEC 104 interrogation or read command (type {t})" if t in (100, 101, 102) else f"IEC 104 ASDU type {t} is a command or set-point", True)
+        return False, "not a recognized IEC 104 frame", True
+    if port in (44818, 2222) or "ethernet/ip" in proto or "cip" in proto:
+        if len(data) < 24:
+            return False, "too short for EtherNet/IP", True
+        cmd = struct.unpack("<H", data[:2])[0]
+        if cmd in (0x63, 0x04, 0x64, 0x65, 0x66):
+            return True, "EtherNet/IP list or session command", True
+        if cmd in (0x6F, 0x70):
+            j = data.find(b"\xb2\x00", 24)
+            if j < 0:
+                return False, "no CIP request in SendRRData", True
+            svc = data[j + 4] if j + 4 < len(data) else 0
+            if svc in (0x01, 0x03, 0x0E, 0x4C, 0x52, 0x55):
+                return True, f"CIP read service 0x{svc:02X}", True
+            if svc == 0x4B and j + 6 < len(data):                     # Execute PCCC: check the PCCC command
+                p = j + 6 + 2 * data[j + 5]
+                if p < len(data) and p + data[p] + 4 < len(data):
+                    c = p + data[p]
+                    cmd, fnc = data[c], data[c + 4]
+                    ok = (cmd, fnc) in ((0x06, 0x03), (0x0F, 0xA2), (0x0F, 0x68))
+                    return ok, f"PCCC command 0x{cmd:02X} function 0x{fnc:02X}" + (" (read)" if ok else " is not a read"), True
+                return False, "Execute PCCC without a readable PCCC command", True
+            return False, f"CIP service 0x{svc:02X} writes, sets or controls", True
+        return False, f"EtherNet/IP command 0x{cmd:04X} is not a list, session or request command", True
+    if port == 47808 or "bacnet" in proto:
+        n = data[4:] if data[:1] == b"\x81" else data             # skip the BVLC header
+        if len(n) < 2:
+            return False, "too short for BACnet", True
+        ctl, k = n[1], 2
+        if ctl & 0x20:
+            k += 3 + n[k + 2]
+        if ctl & 0x08:
+            k += 3 + n[k + 2]
+        if ctl & 0x20:
+            k += 1
+        if ctl & 0x80:
+            return False, "BACnet network-layer message", True
+        a = n[k:]
+        if a and a[0] >> 4 == 0 and len(a) > 3:
+            return (a[3] in (12, 14, 26), f"BACnet confirmed service {a[3]}" + (" (read)" if a[3] in (12, 14, 26) else " is not a read"), True)
+        if a and a[0] >> 4 == 1 and len(a) > 1:
+            return (a[1] in (7, 8), f"BACnet unconfirmed service {a[1]}" + (" (Who-Has/Who-Is)" if a[1] in (7, 8) else " is not a discovery request"), True)
+        return False, "not a recognized BACnet request", True
+    if port in (9600,) or "fins" in proto:
+        k = 26 if data[:4] == b"FINS" else 10
+        if len(data) >= k + 2:
+            mr, sr = data[k], data[k + 1]
+            ok = (mr, sr) in ((1, 1), (1, 4), (5, 1), (6, 1), (7, 1), (0x21, 2))
+            return ok, f"FINS command {mr:02X}{sr:02X}" + (" (read)" if ok else " is not a read"), True
+        return True, "FINS node address request", True
+    return True, "protocol not recognized: the operator is responsible for this request being read-only", False
+
+
+def validate_custom_read(e):
+    """(ok, reason). Enforced before every custom read is sent."""
+    t = (e.get("transport") or "tcp").lower()
+    if not e.get("name"):
+        return False, "a name is required"
+    if t in ("tcp", "udp", "serial", "can"):
+        try:
+            data = bytes.fromhex(re.sub(r"[\s:]", "", e.get("payload_hex", "")))
+        except ValueError:
+            return False, "payload_hex is not valid hexadecimal"
+        if not data:
+            return False, "payload_hex is empty"
+        if t == "can":
+            cid = int(str(e.get("can_id", "0")), 16)
+            pf = (cid >> 16) & 0xFF
+            if cid > 0x7FF and pf == 0xEA:
+                return True, "J1939 request (PGN 59904)"
+            if 0x600 <= cid <= 0x67F and data[0] in (0x40, 0x60, 0x70):
+                return True, "CANopen SDO upload (read) request"
+            return False, "only J1939 requests (PGN 59904) and CANopen SDO upload requests can be sent on CAN"
+        ok, why, known = _check_payload(int(e.get("port") or 0), e.get("protocol", "") + (" rtu" if t == "serial" and "modbus" in (e.get("protocol") or "").lower() else ""), data)
+        if ok and not known and not e.get("unknown_protocol_ok"):
+            return False, why + " - tick 'unknown protocol: I am responsible' to allow it"
+        return ok, why
+    if t == "http":
+        return (True, "HTTP GET") if str(e.get("path", "")).startswith("/") else (False, "path must start with /")
+    if t in ("ssh", "telnet"):
+        return read_only_command(e.get("command", ""))
+    return False, f"unknown transport '{t}'"
+
+
+def add_custom_read(e):
+    e = {k: v for k, v in e.items() if k in CUSTOM_READ_FIELDS}
+    ok, why = validate_custom_read(e)
+    if not ok:
+        raise ValueError(why)
+    e["check"] = why
+    CUSTOM_READS[:] = [x for x in CUSTOM_READS if x["name"] != e["name"]] + [e]
+    return e
+
+
+# ===============================================================================
 # SECTION 16: ANALYSIS - footprint, drift, expected state, requirement coverage,
 #   blind spots, remediation verification
 # ===============================================================================
@@ -27414,6 +29547,954 @@ def evaluation(ctx=None):
     out = {"cidx": cidx, "requirements": req_rows, "frameworks": fw_rows, "stig": stig_rows, "crossmap": crossmap(ctx, req_rows, fw_rows, stig_rows)}
     _EVAL_CACHE["eval"] = (key, out)
     return out
+
+
+# MITRE ATT&CK for ICS (v20.1, techniques used by the finding map; IDs, names and tactics from MITRE's ATT&CK STIX data)
+# and MITRE EMB3D device properties (IDs and names from emb3d.mitre.org). Generated; do not edit by hand.
+MITRE_ICS_VERSION = '20.1'
+ICS_TACTICS = ['Initial Access', 'Execution', 'Persistence', 'Privilege Escalation', 'Evasion', 'Discovery', 'Lateral Movement', 'Collection', 'Command and Control', 'Inhibit Response Function', 'Impair Process Control', 'Impact']
+ICS_TECHNIQUES = {'T0801': ['Monitor Process State', ['Collection']], 'T0811': ['Data from Information Repositories', ['Collection']], 'T0821': ['Modify Controller Tasking', ['Execution']], 'T0823': ['Graphical User Interface', ['Execution']], 'T0830': ['Adversary-in-the-Middle', ['Collection']], 'T0836': ['Modify Parameter', ['Impair Process Control']], 'T0840': ['Network Connection Enumeration', ['Discovery']], 'T0843': ['Program Download', ['Lateral Movement']], 'T0845': ['Program Upload', ['Collection']], 'T0846': ['Remote System Discovery', ['Discovery']], 'T0858': ['Change Operating Mode', ['Execution', 'Evasion']], 'T0859': ['Valid Accounts', ['Persistence', 'Lateral Movement']], 'T0860': ['Wireless Compromise', ['Initial Access']], 'T0861': ['Point & Tag Identification', ['Collection']], 'T0864': ['Transient Cyber Asset', ['Initial Access']], 'T0866': ['Exploitation of Remote Services', ['Initial Access', 'Lateral Movement']], 'T0871': ['Execution through API', ['Execution']], 'T0872': ['Indicator Removal on Host', ['Evasion']], 'T0880': ['Loss of Safety', ['Impact']], 'T0882': ['Theft of Operational Information', ['Impact']], 'T0886': ['Remote Services', ['Initial Access', 'Lateral Movement']], 'T0887': ['Wireless Sniffing', ['Discovery', 'Collection']], 'T0888': ['Remote System Information Discovery', ['Discovery']], 'T0889': ['Modify Program', ['Persistence']], 'T1692': ('Unauthorized Message', ['Evasion', 'Impair Process Control']), 'T1692.001': ['Command Message', ['Evasion', 'Impair Process Control']], 'T1693': ('Modify Firmware', ['Persistence', 'Inhibit Response Function', 'Impair Process Control']), 'T1693.001': ['System Firmware', ['Persistence', 'Inhibit Response Function', 'Impair Process Control']], 'T1693.002': ['Module Firmware', ['Persistence', 'Inhibit Response Function', 'Impair Process Control']], 'T1694': ('Insecure Credentials', ['Persistence', 'Lateral Movement']), 'T1694.001': ['Default Credentials', ['Persistence', 'Lateral Movement']], 'T1694.002': ['Hardcoded Credentials', ['Persistence', 'Lateral Movement']]}
+FINDING_ATTACK = {'identity_unauthenticated': ['T0888'], 'version_disclosed': ['T0888'], 'snmp_info_readable': ['T0888', 'T0840'], 'unidentified_service': ['T0846'], 'unneeded_services': ['T0846', 'T0886'], 'dns_zone_transfer': ['T0888'], 'api_docs_exposed': ['T0888'], 'graphql_introspection': ['T0888'], 'ics_protocol_unauthenticated': ['T1692.001', 'T0836', 'T0861'], 'no_authentication': ['T0886', 'T1692.001'], 'anonymous_access': ['T0886'], 'ics_engineering_access': ['T0843', 'T0845', 'T0858', 'T0889'], 'cfg_controller_unprotected': ['T0843', 'T0858', 'T0889', 'T0821'], 'cfg_writable_parameters': ['T0836'], 'cfg_remote_settings_change': ['T0836'], 'cfg_firmware_download_path': ['T1693.001', 'T1693.002'], 'safety_system_reachable': ['T0886', 'T0880'], 'safety_keyswitch_permits_changes': ['T0858', 'T0880'], 'safety_write_observed': ['T0836', 'T1692.001', 'T0880'], 'safety_program_change_observed': ['T0843', 'T0889', 'T0880'], 'safety_signature_missing': ['T0889', 'T0880'], 'telnet_enabled': ['T0830', 'T0886'], 'ftp_cleartext': ['T0830'], 'http_cleartext_mgmt': ['T0830', 'T0886'], 'cleartext_mgmt_protocol': ['T0830', 'T0886'], 'snmp_v1v2c': ['T0830', 'T0888'], 'mqtt_cleartext': ['T0830'], 'amqp_cleartext': ['T0830'], 'cfg_cleartext_service': ['T0830'], 'snmp_default_community': ['T1694.001'], 'ftp_anonymous': ['T1694.001', 'T0882'], 'os_empty_password': ['T0859'], 'os_ssh_root_login': ['T0859'], 'secret_exposed': ['T0859', 'T1694.002'], 'cfg_weak_password_storage': ['T0859'], 'cloud_credentials_exposed': ['T0859'], 'web_mgmt_unauthenticated': ['T0886', 'T0823'], 'redfish_unauthenticated': ['T0886'], 'ipmi_exposed': ['T0886'], 'ipmi_null_auth': ['T0886', 'T0859'], 'rdp_no_nla': ['T0886'], 'vnc_no_auth': ['T0886', 'T0823'], 'vnc_weak_auth': ['T0886', 'T0823'], 'smb1_enabled': ['T0866'], 'smb_signing_not_required': ['T0830'], 'docker_api_unauthenticated': ['T0886', 'T0871'], 'k8s_api_anonymous': ['T0886', 'T0871'], 'kubelet_unauthenticated': ['T0886', 'T0871'], 'mcp_unauthenticated': ['T0871'], 'debug_service_exposed': ['T0886', 'T1693.001'], 'tftp_readable': ['T0882'], 'source_control_exposed': ['T0882'], 'nfs_exports_listed': ['T0811'], 'wifi_open_or_wep': ['T0860', 'T0887'], 'opcua_security_none': ['T0830'], 'opcua_deprecated_policy': ['T0830'], 'opcua_anonymous_token': ['T0886', 'T0861'], 'opcua_password_cleartext': ['T0830', 'T0859'], 'dnp3_no_secure_auth': ['T1692.001', 'T0830'], 'cip_cleartext_alongside_security': ['T1692.001'], 'sparkplug_readable': ['T0861', 'T0801'], 'coap_unauthenticated': ['T0886'], 'mqtt_anonymous': ['T0886', 'T0801'], 'bacnet_bbmd_exposed': ['T0846'], 'tls_legacy_version': ['T0830'], 'tls_weak_key': ['T0830'], 'tls_weak_signature': ['T0830'], 'tls_cert_expired': ['T0830'], 'tls_cert_self_signed': ['T0830'], 'ssh_weak_algorithms': ['T0830'], 'ssh_protocol_v1': ['T0830'], 'snmpv3_auth_no_priv': ['T0830'], 'can_bus_unauthenticated': ['T1692.001'], 'cfg_no_logging': ['T0872'], 'os_audit_disabled': ['T0872'], 'drift_new_asset': ['T0864'], 'unexpected_asset': ['T0864'], 'device_logs_unauthenticated': ['T0888'], 'cfg_no_device_auth': ['T0886'], 'cfg_no_aaa': ['T0859']}
+EMB3D_PROPERTIES = [('PID-11', 'Device includes a microprocessor', 'Hardware'), ('PID-12', 'Device includes Memory/Storage (external to CPU)', 'Hardware'), ('PID-121', 'Device includes buses for external memory/storage', 'Hardware'), ('PID-122', 'Device includes discrete chips/devices that have access to the same physical memory', 'Hardware'), ('PID-123', 'Device includes ROM, VRAM, or removable Storage', 'Hardware'), ('PID-124', 'Device includes Random Access Memory (RAM) chips', 'Hardware'), ('PID-1241', 'Device includes DDR DRAM', 'Hardware'), ('PID-13', 'Device includes peripheral chips and integrated data buses', 'Hardware'), ('PID-14', 'Device includes external peripheral interconnects (e.g., USB, Serial)', 'Hardware'), ('PID-15', 'Device includes a hardware access port (e.g., UART, JTAG)', 'Hardware'), ('PID-21', 'Device includes a bootloader', 'System Software'), ('PID-22', 'Device includes a debugging capabilities', 'System Software'), ('PID-23', 'Device includes OS/kernel', 'System Software'), ('PID-231', 'Device includes an operating system that uses drivers/modules that can be loaded', 'System Software'), ('PID-232', 'Device includes separate users/processes with access to different OS data or functions', 'System Software'), ('PID-2321', 'Device lacks an access enforcement/privilege mechanism', 'System Software'), ('PID-2322', 'Device deploys an access enforcement/privilege mechanism', 'System Software'), ('PID-23221', 'Device includes and enforces OS user accounts', 'System Software'), ('PID-23222', 'Device includes a memory management model, including protections of memory access (read-only/, executable, writable)', 'System Software'), ('PID-24', 'Device includes virtualization and containers', 'System Software'), ('PID-241', 'Device includes containers', 'System Software'), ('PID-242', 'Device includes hypervisor', 'System Software'), ('PID-25', 'Device includes software/hardware root of trust', 'System Software'), ('PID-251', 'Root of Trust is physically accessible or is not immutable', 'System Software'), ('PID-252', 'Root of Trust is immutable', 'System Software'), ('PID-26', 'Device lacks firmware/software update support', 'System Software'), ('PID-27', 'Device includes support for firmware/software updates', 'System Software'), ('PID-271', 'Device has firmware or software that is not cryptographically checked for integrity validation', 'System Software'), ('PID-272', 'Device includes cryptographic firmware/software integrity protection mechanisms', 'System Software'), ('PID-2721', 'Device includes a shared key for firmware integrity validation', 'System Software'), ('PID-2722', 'Device includes digitally signed firmware (with private key)', 'System Software'), ('PID-273', 'Device has unencrypted firmware updates', 'System Software'), ('PID-274', 'Device includes user firmware/software version selection during updates', 'System Software'), ('PID-275', 'Device includes remotely-initiated firmware/software updates', 'System Software'), ('PID-28', 'Device stores logs of system events and information', 'System Software'), ('PID-31', 'Application-level software is present and running on the device', 'Application Software'), ('PID-311', 'Device includes the usage of a web/HTTP applications', 'Application Software'), ('PID-312', 'Device includes programming languages and libraries', 'Application Software'), ('PID-3121', 'Device includes support for object oriented programming languages(e.g., Java, Python, PHP, C++)', 'Application Software'), ('PID-3122', 'Device includes support for manual memory management programming languages (e.g. C, C++)', 'Application Software'), ('PID-32', 'Device includes the ability to deploy custom or external programs (e.g., ladder logic, compiled binaries)', 'Application Software'), ('PID-321', 'Device includes ability to deploy custom programs from engineering software or IDE', 'Application Software'), ('PID-322', 'Device includes a program runtime environment for custom or external programs', 'Application Software'), ('PID-323', 'Device includes support for program executable formats', 'Application Software'), ('PID-3231', 'Device includes ability to run custom/external programs as native binary without a confined/restricted environment', 'Application Software'), ('PID-3232', 'Device includes ability to run custom/external programs/processes through an execution sandboxed environment', 'Application Software'), ('PID-324', 'Device includes support for "program uploads" to retrieve programs from the device from an engineering workstation', 'Application Software'), ('PID-33', 'Device includes interactive applications, services, or user interfaces', 'Application Software'), ('PID-331', 'Device includes unauthenticated services', 'Application Software'), ('PID-332', 'Device includes authenticated services', 'Application Software'), ('PID-3321', 'Device includes passwords to authenticate the users', 'Application Software'), ('PID-3322', 'Device includes cryptographic mechanism to authenticate users and sessions', 'Application Software'), ('PID-34', 'Device stores logs of application events and information', 'Application Software'), ('PID-41', 'Device exposes remote network services', 'Networking'), ('PID-411', 'Device exposes remote services with the ability to send, receive, view or modify sensitive information or configurations', 'Networking'), ('PID-4111', 'Device lacks protocol support for message authentication', 'Networking'), ('PID-4112', 'Device lacks protocol support for message encryption', 'Networking'), ('PID-4113', 'Device includes cryptographic functions for sensitive data, such as encryption or authentication', 'Networking'), ('PID-42', 'Device includes procedure to forward or route network messages', 'Networking')]
+
+
+# ===============================================================================
+# SECTION 15e: CUSTOM READ COMMANDS AND EXTERNAL DEVICES
+#   Custom reads: operator-defined read requests (checked against each known
+#   protocol's write and control functions before sending).
+#   External devices: serial adapters, CAN interfaces, network taps / mirror
+#   ports and RF decoders that the operating system has detected. Linked devices
+#   are read through roles that are receive-only by default; requests on a
+#   serial line or CAN bus are opt-in per link.
+# ===============================================================================
+
+class CustomReadModule(BaseModule):
+    name = "custom_reads"
+    category = ModuleCategory.DEVICE_CONFIG
+    description = "Custom read commands you define (TCP, UDP, HTTP GET, SSH or Telnet read-only commands) with optional pass/fail patterns"
+    default_ports = []
+    protocol_label = "Custom read"
+    read_only_note = ("Sends only the custom read requests you added, to the hosts in each request's scope. Each request is checked before sending: "
+                      "Modbus, S7, DNP3, IEC 104, EtherNet/IP/CIP/PCCC, BACnet and FINS requests must be read functions; SSH and Telnet commands must pass "
+                      "the read-only command guard; HTTP is GET only. Requests for unrecognized protocols need your explicit 'I am responsible' flag.")
+
+    def run(self, host, ports=None):
+        a = self.ctx.asset(self._host(host))
+        safety = a.get("kind") == "sis"
+        for e in list(CUSTOM_READS):
+            t = (e.get("transport") or "tcp").lower()
+            if t in ("serial", "can") or not _scope_match(e.get("hosts", "*"), host):
+                continue
+            ok, why = validate_custom_read(e)
+            check = f"Custom read: {e['name']}"
+            if not ok:
+                self._record(check, host, f"Not sent: {why}", "skipped")
+                continue
+            if safety and not (e.get("allow_safety") and self.config.safety_reads):
+                self._record(check, host, "Not sent: the asset is classified as a safety system (tick 'allow on safety systems' and keep safety reads on to allow it).", "skipped")
+                continue
+            port = int(e.get("port") or 0)
+            out, raw = "", None
+            try:
+                if t in ("tcp", "udp"):
+                    data = bytes.fromhex(re.sub(r"[\s:]", "", e["payload_hex"]))
+                    raw = self._tcp(host, port, data) if t == "tcp" else self._udp(host, port, data)
+                    out = "(no reply)" if raw is None else f"{len(raw)} bytes\nHex: {raw.hex()}\nText: {' | '.join(printable_strings(raw, 3)) or '(none)'}"
+                elif t == "http":
+                    cred = CREDS.find("http", host)
+                    st, _h, body = self._http(host, port or 80, e["path"], port in (443, 8443, 4911), http_auth_header(cred))
+                    out = f"HTTP {st}\n{body}"
+                elif t in ("ssh", "telnet"):
+                    cred = CREDS.find(t, host)
+                    if not cred:
+                        self._record(check, host, f"Not sent: no {t.upper()} account supplied for this host.", "skipped")
+                        continue
+                    if t == "ssh":
+                        c = SSHClient(host, port or 22, self._timeout()).connect()
+                        c.auth_password(cred.get("username", ""), cred.get("password", ""))
+                        o, er, _st = c.exec(e["command"])
+                        c.close()
+                        out = o + (("\n" + er) if er.strip() else "")
+                    else:
+                        tc = TelnetClient(host, port or 23, self._timeout())
+                        tc.login(cred.get("username", ""), cred.get("password", ""))
+                        out = tc.run([e["command"]])[0][1]
+                        tc.close()
+            except (SSHError, OSError, ValueError) as ex:
+                self._record(check, host, f"Error: {ex}", "error", port=port)
+                continue
+            r = self._record(check, host, (f"{e.get('description', '')}\n" if e.get("description") else "") + f"Request check: {why}\n" +
+                             (f"Source of the request: {e['source']}\n" if e.get("source") else "") + out, "success" if out and out != "(no reply)" else "info",
+                             port=port, protocol=e.get("protocol") or self.protocol_label, raw=raw)
+            text = out if t != "tcp" and t != "udp" else out
+            if e.get("fail_regex") and re.search(e["fail_regex"], text or "", re.I | re.M):
+                self._finding("custom_read_condition", host, f"{e['name']}: the fail pattern /{e['fail_regex']}/ matched.", r.check, port, r,
+                              details={"expected": f"no match for /{e['fail_regex']}/", "searched": "the reply to the custom read", "observed": (re.search(e['fail_regex'], text, re.I | re.M).group(0))[:200]})
+            elif e.get("fail_regex") or e.get("expect_regex"):
+                if e.get("expect_regex") and not re.search(e["expect_regex"], text or "", re.I | re.M):
+                    self._finding("custom_read_condition", host, f"{e['name']}: the expected pattern /{e['expect_regex']}/ was not found.", r.check, port, r,
+                                  details={"expected": f"match for /{e['expect_regex']}/", "searched": "the reply to the custom read"})
+                else:
+                    self.ctx.mark_checked(self._host(host), "custom_read_condition", ev("scan", module=self.name, check=r.check, result_id=r.result_id,
+                                                                                    observed=f"{e['name']}: condition not observed"))
+
+
+# ── Serial ports (POSIX termios or Windows ctypes; no third-party packages) ────
+
+class SerialPort:
+    PARITY = {"N": 0, "E": 1, "O": 2}
+
+    def __init__(self, device, baud=9600, bytesize=8, parity="N", stopbits=1, timeout=1.0):
+        self.device, self.baud, self.bytesize, self.parity, self.stopbits, self.timeout = device, int(baud), int(bytesize), (parity or "N").upper()[0], int(stopbits), float(timeout)
+        self.fd = self.h = None
+
+    def open(self):
+        if sys.platform == "win32":
+            import ctypes
+            from ctypes import wintypes
+            k = ctypes.windll.kernel32
+            name = self.device if self.device.startswith("\\\\.\\") else "\\\\.\\" + self.device
+            h = k.CreateFileW(name, 0xC0000000, 0, None, 3, 0, None)
+            if h in (-1, 0xFFFFFFFF, ctypes.c_void_p(-1).value):
+                raise OSError(f"cannot open {self.device} (in use or not present)")
+            self.h, self._k = h, k
+
+            class DCB(ctypes.Structure):
+                _fields_ = [("DCBlength", wintypes.DWORD), ("BaudRate", wintypes.DWORD), ("flags", wintypes.DWORD), ("wReserved", wintypes.WORD),
+                            ("XonLim", wintypes.WORD), ("XoffLim", wintypes.WORD), ("ByteSize", ctypes.c_ubyte), ("Parity", ctypes.c_ubyte),
+                            ("StopBits", ctypes.c_ubyte), ("XonChar", ctypes.c_char), ("XoffChar", ctypes.c_char), ("ErrorChar", ctypes.c_char),
+                            ("EofChar", ctypes.c_char), ("EvtChar", ctypes.c_char), ("wReserved1", wintypes.WORD)]
+            dcb = DCB()
+            dcb.DCBlength = ctypes.sizeof(DCB)
+            k.GetCommState(h, ctypes.byref(dcb))
+            mode = f"baud={self.baud} parity={self.parity} data={self.bytesize} stop={self.stopbits}"
+            k.BuildCommDCBW(mode, ctypes.byref(dcb))
+            k.SetCommState(h, ctypes.byref(dcb))
+
+            class TO(ctypes.Structure):
+                _fields_ = [(n, wintypes.DWORD) for n in ("RIT", "RTM", "RTC", "WTM", "WTC")]
+            k.SetCommTimeouts(h, ctypes.byref(TO(50, 0, int(self.timeout * 1000), 0, 1000)))
+            return self
+        import termios
+        fd = os.open(self.device, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+        attrs = termios.tcgetattr(fd)
+        speed = getattr(termios, f"B{self.baud}", None)
+        if speed is None:
+            os.close(fd)
+            raise OSError(f"baud rate {self.baud} is not supported by this operating system")
+        iflag, oflag, cflag, lflag = 0, 0, termios.CREAD | termios.CLOCAL, 0
+        cflag |= {5: termios.CS5, 6: termios.CS6, 7: termios.CS7, 8: termios.CS8}[self.bytesize]
+        if self.stopbits == 2:
+            cflag |= termios.CSTOPB
+        if self.parity in ("E", "O"):
+            cflag |= termios.PARENB | (termios.PARODD if self.parity == "O" else 0)
+        cc = attrs[6]
+        cc[termios.VMIN], cc[termios.VTIME] = 0, 0
+        termios.tcsetattr(fd, termios.TCSANOW, [iflag, oflag, cflag, lflag, speed, speed, cc])
+        termios.tcflush(fd, termios.TCIOFLUSH)
+        self.fd = fd
+        return self
+
+    def write(self, data):
+        if self.h is not None:
+            import ctypes
+            n = ctypes.c_ulong(0)
+            self._k.WriteFile(self.h, data, len(data), ctypes.byref(n), None)
+            return n.value
+        return os.write(self.fd, data)
+
+    def read(self, timeout=None, idle=0.1, maxlen=65536):
+        """Read until nothing new arrives for `idle` seconds (end of frame) or `timeout` passes."""
+        end = time.time() + (timeout if timeout is not None else self.timeout)
+        buf, last = bytearray(), None
+        while time.time() < end and len(buf) < maxlen:
+            if self.h is not None:
+                import ctypes
+                chunk = ctypes.create_string_buffer(4096)
+                n = ctypes.c_ulong(0)
+                self._k.ReadFile(self.h, chunk, 4096, ctypes.byref(n), None)
+                data = chunk.raw[:n.value]
+            else:
+                r, _w, _x = select.select([self.fd], [], [], 0.02)
+                data = os.read(self.fd, 4096) if r else b""
+            if data:
+                buf += data
+                last = time.time()
+            elif last and time.time() - last > idle:
+                break
+        return bytes(buf)
+
+    def close(self):
+        try:
+            if self.h is not None:
+                self._k.CloseHandle(self.h)
+            elif self.fd is not None:
+                os.close(self.fd)
+        except OSError:
+            pass
+
+
+# ── Device detection ──────────────────────────────────────────────────────────
+
+USB_ADAPTERS = {("0403", "6001"): ("serial", "FTDI FT232R USB-to-serial"), ("0403", "6010"): ("serial", "FTDI FT2232 USB-to-serial"),
+                ("0403", "6011"): ("serial", "FTDI FT4232 USB-to-serial"), ("0403", "6014"): ("serial", "FTDI FT232H USB-to-serial"),
+                ("0403", "6015"): ("serial", "FTDI FT-X USB-to-serial"), ("067b", "2303"): ("serial", "Prolific PL2303 USB-to-serial"),
+                ("10c4", "ea60"): ("serial", "Silicon Labs CP210x USB-to-serial"), ("1a86", "7523"): ("serial", "WCH CH340 USB-to-serial"),
+                ("0bda", "2838"): ("rf", "RTL2832U software-defined radio (RTL-SDR)"), ("1d50", "6089"): ("rf", "Great Scott Gadgets HackRF One"),
+                ("1d50", "6002"): ("rf", "Great Scott Gadgets Ubertooth One (Bluetooth)"), ("0451", "16a8"): ("rf", "TI CC2531 IEEE 802.15.4 / Zigbee dongle"),
+                ("0c72", "000c"): ("can", "PEAK-System PCAN-USB"), ("1d50", "606f"): ("can", "candleLight / CANable (gs_usb)")}
+USB_VENDORS = {"0bfd": ("can", "Kvaser CAN interface"), "0c72": ("can", "PEAK-System CAN interface")}
+
+DEVICE_ROLES = OrderedDict([
+    ("serial", OrderedDict([
+        ("passive_monitor", "Listen only: record the bytes on the line and decode Modbus RTU frames (sends nothing)"),
+        ("modbus_rtu", "Modbus RTU master reads: FC 43/14 and FC 17 identification; holding registers only if 'read_registers' is on"),
+        ("hart_modem", "HART FSK modem: HART Command 0 (Read Unique Identifier) to polling address 0 (or the address you set)"),
+        ("sel_ascii", "SEL relay front or rear port: ID at Access Level 0"),
+        ("iec101", "IEC 60870-5-101 (FT1.2): Request Status of Link only"),
+        ("custom", "Your custom serial read commands (transport 'serial')")])),
+    ("can", OrderedDict([
+        ("passive_listen", "Listen only: CAN IDs, J1939 PGNs and source addresses, CANopen heartbeats (sends nothing)"),
+        ("j1939_request", "Opt-in: J1939 Request (PGN 59904) for Software Identification (PGN 65242) and Component Identification (PGN 65259)"),
+        ("canopen_sdo", "Opt-in: CANopen SDO upload of the Identity object (0x1018) and device name (0x1008) from nodes seen in heartbeats")])),
+    ("network", OrderedDict([
+        ("live_capture", "Receive-only capture from a tap, SPAN or mirror port for a set time, then analyze it like an imported capture"),
+        ("watch_folder", "Analyze each new capture file an external sniffer writes into a folder (Zigbee, BLE, Wi-Fi, SDR tools)")])),
+    ("rf", OrderedDict([
+        ("rtl_433_udp", "Receive rtl_433 decoder output (rtl_433 -F syslog:127.0.0.1:<port>) and record each RF device seen"),
+        ("watch_folder", "Analyze each new capture file the RF sniffer's software writes into a folder")])),
+])
+DEVICE_LINK_SETTINGS = {"baud": 9600, "bytesize": 8, "parity": "N", "stopbits": 1, "timeout": 2, "seconds": 10, "units": "1", "read_registers": False,
+                        "registers": "0:1", "address": 0, "link_address": 1, "addr_size": 1, "udp_port": 1433, "folder": "", "pattern": "*.pcap*",
+                        "nodes": "", "opt_in": False}
+DEVICE_LINKS = []
+
+
+def detect_devices():
+    """Devices the operating system reports: serial ports, CAN interfaces, network interfaces, known USB adapters, capture tools."""
+    out = []
+    if sys.platform.startswith("linux"):
+        byid = {}
+        if os.path.isdir("/dev/serial/by-id"):
+            for n in os.listdir("/dev/serial/by-id"):
+                byid[os.path.realpath(os.path.join("/dev/serial/by-id", n))] = n
+        for pat in ("/dev/ttyUSB*", "/dev/ttyACM*", "/dev/ttyAMA*", "/dev/ttyXRUSB*"):
+            for d in sorted(glob.glob(pat)):
+                out.append({"type": "serial", "device": d, "description": byid.get(d, "serial port"), "via": "/dev"})
+        for n in sorted(os.listdir("/sys/class/net")) if os.path.isdir("/sys/class/net") else []:
+            typ = (_read_text(f"/sys/class/net/{n}/type") or "").strip()
+            state = (_read_text(f"/sys/class/net/{n}/operstate") or "").strip()
+            if typ == "280":
+                out.append({"type": "can", "device": n, "description": f"SocketCAN interface ({state})", "via": "/sys/class/net"})
+            elif n != "lo":
+                out.append({"type": "network", "device": n, "description": f"network interface ({state})", "via": "/sys/class/net"})
+        for d in sorted(glob.glob("/sys/bus/usb/devices/*/idVendor")):
+            base = os.path.dirname(d)
+            vid, pid = (_read_text(d) or "").strip(), (_read_text(base + "/idProduct") or "").strip()
+            kind, name = USB_ADAPTERS.get((vid, pid)) or USB_VENDORS.get(vid, (None, None))
+            if kind:
+                prod = (_read_text(base + "/product") or "").strip()
+                out.append({"type": kind, "device": f"usb {vid}:{pid}", "description": f"{name}" + (f" ({prod})" if prod else ""), "via": "USB"})
+    elif sys.platform == "darwin":
+        for d in sorted(glob.glob("/dev/cu.*")):
+            if "Bluetooth" not in d and "debug" not in d.lower():
+                out.append({"type": "serial", "device": d, "description": "serial port", "via": "/dev"})
+        for n in (run_os_cmd(["ifconfig", "-l"], 5) or "").split():
+            if n != "lo0":
+                out.append({"type": "network", "device": n, "description": "network interface", "via": "ifconfig"})
+        usb = run_os_cmd(["system_profiler", "SPUSBDataType"], 20) or ""
+        for vid, pid in re.findall(r"Vendor ID: 0x([0-9a-f]{4}).*?\n.*?Product ID: 0x([0-9a-f]{4})", usb, re.I | re.S):
+            kind, name = USB_ADAPTERS.get((vid.lower(), pid.lower())) or USB_VENDORS.get(vid.lower(), (None, None))
+            if kind:
+                out.append({"type": kind, "device": f"usb {vid}:{pid}", "description": name, "via": "USB"})
+    elif sys.platform == "win32":
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DEVICEMAP\SERIALCOMM") as k:
+                i = 0
+                while True:
+                    try:
+                        name, val, _t = winreg.EnumValue(k, i)
+                    except OSError:
+                        break
+                    out.append({"type": "serial", "device": val, "description": name, "via": "registry"})
+                    i += 1
+        except OSError:
+            pass
+        for _i, n in socket.if_nameindex() if hasattr(socket, "if_nameindex") else []:
+            out.append({"type": "network", "device": n, "description": "network interface", "via": "if_nameindex"})
+        pnp = run_os_cmd(["powershell", "-NoProfile", "-Command", "Get-CimInstance Win32_PnPEntity | Select-Object -ExpandProperty DeviceID"], 30) or ""
+        for vid, pid in set(re.findall(r"VID_([0-9A-F]{4})&PID_([0-9A-F]{4})", pnp)):
+            kind, name = USB_ADAPTERS.get((vid.lower(), pid.lower())) or USB_VENDORS.get(vid.lower(), (None, None))
+            if kind:
+                out.append({"type": kind, "device": f"usb {vid}:{pid}", "description": name, "via": "USB"})
+    for tool, what in (("dumpcap", "Wireshark dumpcap (live capture)"), ("tshark", "Wireshark tshark"), ("rtl_433", "rtl_433 RF decoder")):
+        p = shutil.which(tool)
+        if p:
+            out.append({"type": "tool", "device": p, "description": what, "via": "PATH"})
+    return out
+
+
+def add_device_link(device, dtype, role, settings=None):
+    if dtype not in DEVICE_ROLES or role not in DEVICE_ROLES[dtype]:
+        raise ValueError(f"role must be one of {', '.join(DEVICE_ROLES.get(dtype, {}))} for a {dtype} device")
+    st = dict(DEVICE_LINK_SETTINGS)
+    for k, v in (settings or {}).items():
+        if k not in st:
+            raise ValueError(f"unknown setting '{k}' (settings: {', '.join(st)})")
+        st[k] = parse_option_value({"type": "bool" if isinstance(st[k], bool) else "int" if isinstance(st[k], int) else "str"}, v)
+    link = {"id": f"d{len(DEVICE_LINKS) + 1}", "device": device, "type": dtype, "role": role, "settings": st}
+    DEVICE_LINKS.append(link)
+    return link
+
+
+class DeviceLinkModule(BaseModule):
+    name = "device_links"
+    category = ModuleCategory.INTERFACE_ENUM
+    description = "External devices you linked: serial adapters, CAN interfaces, network taps / mirror ports and RF decoders"
+    local_only = True
+    protocol_label = "External device"
+    read_only_note = ("Runs each linked device's role: listen-only roles send nothing; serial roles send only identification or status requests "
+                      "(Modbus RTU FC 43/14 and FC 17, HART Command 0, SEL ID, IEC 101 Request Status of Link); register reads, J1939 requests and "
+                      "CANopen SDO uploads are opt-in per link. Captures are receive-only.")
+
+    def _host(self, host):
+        return host
+
+    def run(self, host=None, ports=None):
+        for link in list(DEVICE_LINKS):
+            self.run_link(link)
+
+    def run_link(self, link):
+        fn = getattr(self, "_" + link["role"], None)
+        label = f"{link['device']} ({link['role']})"
+        emit_event("module", host=label, module=self.name)
+        try:
+            fn(link, link["settings"])
+        except (OSError, ValueError) as e:
+            self._record(f"Linked device {label}", "local", f"Error: {e}", "error")
+
+    # -- serial roles
+    def _serial(self, st, dev):
+        return SerialPort(dev, st["baud"], st["bytesize"], st["parity"], st["stopbits"], st["timeout"]).open()
+
+    def _passive_monitor(self, link, st):
+        sp = self._serial(st, link["device"])
+        try:
+            data = sp.read(timeout=float(st["seconds"]), idle=float(st["seconds"]))
+        finally:
+            sp.close()
+        frames = []
+        for i in range(len(data)):
+            for ln in range(4, 64):
+                f = data[i:i + ln]
+                if len(f) == ln and modbus_crc(f[:-2]) == f[-2:] and 1 <= f[0] <= 247 and f[1] in (1, 2, 3, 4, 5, 6, 15, 16, 17, 43, 0x81, 0x83, 0x84, 0x86, 0x90):
+                    frames.append(f)
+                    break
+        units = sorted({f[0] for f in frames})
+        host = f"serial:{link['device']}"
+        self._record(f"Serial line monitor ({link['device']}, {st['baud']} {st['bytesize']}{st['parity']}{st['stopbits']}, {st['seconds']} s)", host,
+                     f"{len(data)} bytes received; {len(frames)} Modbus RTU frames (CRC verified); units: {units or '-'}; functions: "
+                     f"{sorted({f[1] for f in frames}) or '-'}\nFirst bytes: {data[:256].hex()}", "success" if data else "info")
+        for u in units:
+            self.ctx.note_service(f"serial:{link['device']}:unit{u}", 0, "Modbus RTU", "capture", "serial", self.name)
+            self.ctx.asset(f"serial:{link['device']}:unit{u}")["sources"].add("serial monitor")
+        if any(f[1] in (5, 6, 15, 16) for f in frames):
+            self._finding("ics_protocol_unauthenticated", host, "Modbus RTU write requests were seen on the serial line (no authentication on the line).",
+                          f"Serial line monitor ({link['device']})")
+
+    def _modbus_rtu(self, link, st):
+        sp = self._serial(st, link["device"])
+        units = [int(u) for u in re.split(r"[,\s]+", str(st["units"])) if u.strip().isdigit()] or [1]
+        try:
+            for u in units:
+                host = f"serial:{link['device']}:unit{u}"
+                f = bytes([u]) + b"\x2B\x0E\x01\x00"
+                sp.write(f + modbus_crc(f))
+                resp = sp.read(timeout=float(st["timeout"]))
+                if not (resp and len(resp) >= 5 and resp[0] == u and modbus_crc(resp[:-2]) == resp[-2:]):
+                    f = bytes([u, 0x11])
+                    sp.write(f + modbus_crc(f))
+                    resp = sp.read(timeout=float(st["timeout"]))
+                if not (resp and len(resp) >= 5 and resp[0] == u and modbus_crc(resp[:-2]) == resp[-2:]):
+                    self._record(f"Modbus RTU unit {u} ({link['device']})", host, "No valid reply", "skipped")
+                    continue
+                pdu = resp[1:-2]
+                self.ctx.note_service(host, 0, "Modbus RTU", "identified", "serial", self.name)
+                txt = f"Function 0x{pdu[0]:02X} reply (CRC verified): {pdu.hex()}\nText: {' | '.join(printable_strings(pdu, 3)) or '-'}"
+                r = self._record(f"Modbus RTU identification, unit {u} ({link['device']})", host, txt, "success", protocol="Modbus RTU")
+                strs = printable_strings(pdu, 3)
+                if strs:
+                    self._identity(host, "Modbus RTU (serial)", reported=" | ".join(strs[:4]))
+                self._finding("ics_protocol_unauthenticated", host, f"Modbus RTU unit {u} answered on the serial line with no authentication.", r.check, 0, r)
+                if st.get("read_registers"):
+                    m = re.fullmatch(r"(\d+):(\d+)", str(st["registers"]))
+                    start, count = (int(m.group(1)), min(16, int(m.group(2)))) if m else (0, 1)
+                    f = bytes([u]) + struct.pack(">BHH", 3, start, count)
+                    sp.write(f + modbus_crc(f))
+                    rr = sp.read(timeout=float(st["timeout"]))
+                    if rr and len(rr) >= 5 and modbus_crc(rr[:-2]) == rr[-2:] and rr[1] == 3:
+                        vals = [struct.unpack(">H", rr[3 + 2 * i:5 + 2 * i])[0] for i in range(rr[2] // 2)]
+                        self._record(f"Modbus RTU holding registers {start}-{start + count - 1}, unit {u} (opt-in)", host,
+                                     "\n".join(f"{start + i}: {v}" for i, v in enumerate(vals)), "success", protocol="Modbus RTU")
+        finally:
+            sp.close()
+
+    def _hart_modem(self, link, st):
+        """HART Command 0 short frame: preambles, delimiter 0x02, address (primary master bit | polling address), command, byte count, XOR checksum."""
+        sp = self._serial(dict(st, baud=1200, parity="O", bytesize=8, stopbits=1), link["device"])
+        addr = 0x80 | (int(st["address"]) & 0x3F)
+        body = bytes([0x02, addr, 0x00, 0x00])
+        chk = 0
+        for b in body:
+            chk ^= b
+        host = f"hart:{link['device']}:poll{int(st['address'])}"
+        try:
+            sp.write(b"\xff" * 5 + body + bytes([chk]))
+            resp = sp.read(timeout=max(2.0, float(st["timeout"])))
+        finally:
+            sp.close()
+        i = resp.find(b"\x06") if resp else -1
+        if i < 0 or len(resp) < i + 6 + 12:
+            self._record(f"HART Command 0 ({link['device']})", host, "No HART reply" + (f": {resp.hex()}" if resp else ""), "skipped")
+            return
+        d = resp[i + 6:]
+        info = {"expanded_device_type": f"0x{d[1]:02X}" if d[0] == 254 else f"0x{d[1]:02X}", "minimum_preambles": d[2], "hart_revision": d[3],
+                "device_revision": d[4], "software_revision": d[5], "hardware_revision": d[6] >> 3, "device_id": d[9:12].hex()}
+        self.ctx.note_service(host, 0, "HART", "identified", "serial", self.name)
+        r = self._record(f"HART Command 0 ({link['device']})", host, "\n".join(f"{k.replace('_', ' ')}: {v}" for k, v in info.items()), "success", protocol="HART")
+        self._identity(host, "HART Command 0", **{k: str(v) for k, v in info.items()})
+        self._finding("identity_unauthenticated", host, "The HART device returned its identity to an unauthenticated master.", r.check, 0, r)
+
+    def _sel_ascii(self, link, st):
+        sp = self._serial(st, link["device"])
+        host = f"serial:{link['device']}"
+        try:
+            sp.write(b"\r\n")
+            prompt = sp.read(timeout=float(st["timeout"]))
+            if b"=" not in prompt:
+                self._record(f"SEL ASCII ({link['device']})", host, f"No SEL '=' prompt; nothing else sent. Received: {prompt[:120]!r}", "skipped")
+                return
+            sp.write(b"ID\r\n")
+            out = sp.read(timeout=float(st["timeout"]) + 1).decode("latin-1", "replace")
+            sp.write(b"QUI\r\n")
+        finally:
+            sp.close()
+        fields = dict(re.findall(r'"?(FID|BFID|CID|DEVID|DEVCODE|PARTNO|CONFIG)=([^",\r\n]*)', out))
+        r = self._record(f"SEL ID ({link['device']})", host, out.strip(), "success" if fields else "info", protocol="SEL ASCII")
+        if fields:
+            self._identity(host, "SEL ID (serial)", firmware_id=fields.get("FID"), part_number=fields.get("PARTNO"), device_id=fields.get("DEVID"))
+            self._finding("identity_unauthenticated", host, "The relay returned its firmware ID at Access Level 0 on the serial port.", r.check, 0, r)
+
+    def _iec101(self, link, st):
+        a = int(st["link_address"])
+        addr = a.to_bytes(int(st["addr_size"]), "little")
+        ctrl = 0x49                                              # PRM=1, FCV=0, function 9: Request Status of Link
+        frame = bytes([0x10, ctrl]) + addr + bytes([(ctrl + sum(addr)) & 0xFF, 0x16])
+        sp = self._serial(dict(st, parity=st.get("parity") or "E"), link["device"])
+        host = f"iec101:{link['device']}:{a}"
+        try:
+            sp.write(frame)
+            resp = sp.read(timeout=float(st["timeout"]))
+        finally:
+            sp.close()
+        if resp and resp[:1] in (b"\x10", b"\xe5"):
+            fn = resp[1] & 0x0F if resp[:1] == b"\x10" and len(resp) > 1 else None
+            r = self._record(f"IEC 101 Request Status of Link ({link['device']}, address {a})", host,
+                             f"Reply: {resp.hex()}" + (f" (function {fn}: {'Status of link' if fn == 11 else 'other'})" if fn is not None else " (single character E5 acknowledgement)"),
+                             "success", protocol="IEC 60870-5-101")
+            self.ctx.note_service(host, 0, "IEC 60870-5-101", "identified", "serial", self.name)
+            self._finding("ics_protocol_unauthenticated", host, "An IEC 101 station answered a link request with no authentication.", r.check, 0, r)
+        else:
+            self._record(f"IEC 101 ({link['device']}, address {a})", host, "No FT1.2 reply" + (f": {resp.hex()}" if resp else ""), "skipped")
+
+    def _custom(self, link, st):
+        for e in [x for x in CUSTOM_READS if (x.get("transport") or "").lower() == "serial" and x.get("serial_device") in ("", None, link["device"])]:
+            ok, why = validate_custom_read(e)
+            if not ok:
+                self._record(f"Custom read: {e['name']}", f"serial:{link['device']}", f"Not sent: {why}", "skipped")
+                continue
+            sp = self._serial(st, link["device"])
+            try:
+                sp.write(bytes.fromhex(re.sub(r"[\s:]", "", e["payload_hex"])))
+                resp = sp.read(timeout=float(st["timeout"]))
+            finally:
+                sp.close()
+            self._record(f"Custom read: {e['name']}", f"serial:{link['device']}", f"Request check: {why}\n{len(resp)} bytes\nHex: {resp.hex()}\n"
+                         f"Text: {' | '.join(printable_strings(resp, 3)) or '-'}", "success" if resp else "info", protocol=e.get("protocol") or "serial")
+
+    # -- CAN roles (Linux SocketCAN)
+    def _can_socket(self, iface):
+        if not hasattr(socket, "AF_CAN"):
+            raise OSError("CAN needs Linux SocketCAN (AF_CAN is not available on this operating system)")
+        s = socket.socket(socket.AF_CAN, socket.SOCK_RAW, socket.CAN_RAW)
+        s.bind((iface,))
+        s.settimeout(0.2)
+        return s
+
+    def _can_recv(self, s, seconds):
+        frames, end = [], time.time() + seconds
+        while time.time() < end:
+            try:
+                raw = s.recv(16)
+            except socket.timeout:
+                continue
+            cid, dlc = struct.unpack("=IB3x", raw[:8])
+            frames.append((cid, raw[8:8 + dlc]))
+        return frames
+
+    @staticmethod
+    def can_summary(frames):
+        eff = [(c & 0x1FFFFFFF, d) for c, d in frames if c & 0x80000000]
+        std = [(c & 0x7FF, d) for c, d in frames if not c & 0x80000000]
+        pgns = collections.Counter()
+        sas = set()
+        for cid, _d in eff:
+            pf, ps = (cid >> 16) & 0xFF, (cid >> 8) & 0xFF
+            pgn = ((cid >> 8) & 0x3FF00) | (ps if pf >= 240 else 0)
+            pgns[pgn] += 1
+            sas.add(cid & 0xFF)
+        heart = sorted({cid - 0x700 for cid, d in std if 0x701 <= cid <= 0x77F and len(d) == 1})
+        return {"frames": len(frames), "extended": len(eff), "standard": len(std), "j1939_pgns": dict(pgns.most_common(20)),
+                "j1939_source_addresses": sorted(sas), "canopen_heartbeat_nodes": heart, "standard_ids": sorted({c for c, _d in std})[:40]}
+
+    def _passive_listen(self, link, st):
+        s = self._can_socket(link["device"])
+        try:
+            frames = self._can_recv(s, float(st["seconds"]))
+        finally:
+            s.close()
+        sm = self.can_summary(frames)
+        host = f"can:{link['device']}"
+        self._record(f"CAN bus listen ({link['device']}, {st['seconds']} s)", host, "\n".join(f"{k.replace('_', ' ')}: {v}" for k, v in sm.items()), "success" if frames else "info",
+                     protocol="CAN")
+        for sa in sm["j1939_source_addresses"]:
+            self.ctx.note_service(f"can:{link['device']}:sa{sa}", 0, "SAE J1939", "capture", "can", self.name)
+        for n in sm["canopen_heartbeat_nodes"]:
+            self.ctx.note_service(f"can:{link['device']}:node{n}", 0, "CANopen", "capture", "can", self.name)
+
+    @staticmethod
+    def j1939_reassemble(frames, pgn):
+        """Single-frame replies or BAM transport (TP.CM 0xEC, TP.DT 0xEB) carrying `pgn`, per source address."""
+        out, bam = {}, {}
+        for cid, d in frames:
+            cid &= 0x1FFFFFFF
+            pf, sa = (cid >> 16) & 0xFF, cid & 0xFF
+            if pf == 0xEC and d[:1] == b"\x20" and len(d) >= 8 and int.from_bytes(d[5:8], "little") == pgn:
+                bam[sa] = {"size": int.from_bytes(d[1:3], "little"), "n": d[3], "parts": {}}
+            elif pf == 0xEB and sa in bam and d:
+                bam[sa]["parts"][d[0]] = d[1:8]
+                b = bam[sa]
+                if len(b["parts"]) == b["n"]:
+                    out[sa] = b"".join(b["parts"][i] for i in sorted(b["parts"]))[:b["size"]]
+            elif ((cid >> 8) & 0x3FFFF) == pgn:
+                out.setdefault(sa, d)
+        return out
+
+    def _j1939_request(self, link, st):
+        if not st.get("opt_in"):
+            self._record(f"J1939 request ({link['device']})", f"can:{link['device']}", "Not sent: J1939 requests are opt-in (set opt_in=true on this link after agreeing it with operations).", "skipped")
+            return
+        s = self._can_socket(link["device"])
+        got = {}
+        try:
+            for pgn, label in ((65242, "Software identification"), (65259, "Component identification")):
+                cid = 0x18EAFF00 | 0xF9                                    # priority 6, PGN 59904 to global (0xFF), source address 0xF9 (diagnostic tool)
+                s.send(struct.pack("=IB3x8s", cid | 0x80000000, 3, pgn.to_bytes(3, "little").ljust(8, b"\xff")))
+                got[label] = self.j1939_reassemble(self._can_recv(s, float(st["timeout"]) + 1), pgn)
+        finally:
+            s.close()
+        for label, by_sa in got.items():
+            for sa, data in by_sa.items():
+                host = f"can:{link['device']}:sa{sa}"
+                fields = [x for x in data.decode("latin-1", "replace").split("*") if x.strip()]
+                r = self._record(f"J1939 {label} (source address {sa})", host, " | ".join(fields) or data.hex(), "success", protocol="SAE J1939")
+                self._identity(host, f"J1939 {label}", **{f"field_{i + 1}": f for i, f in enumerate(fields[:5])})
+                self._finding("can_bus_unauthenticated", host, f"ECU {sa} answered a J1939 request for {label.lower()} with no authentication.", r.check, 0, r)
+        if not any(got.values()):
+            self._record(f"J1939 request ({link['device']})", f"can:{link['device']}", "No ECU answered the requests.", "info")
+
+    def _canopen_sdo(self, link, st):
+        if not st.get("opt_in"):
+            self._record(f"CANopen SDO upload ({link['device']})", f"can:{link['device']}", "Not sent: SDO uploads are opt-in (set opt_in=true on this link).", "skipped")
+            return
+        s = self._can_socket(link["device"])
+        try:
+            nodes = [int(n) for n in re.split(r"[,\s]+", str(st["nodes"])) if n.strip().isdigit()] or \
+                self.can_summary(self._can_recv(s, 3))["canopen_heartbeat_nodes"]
+            for n in nodes[:32]:
+                vals = {}
+                for idx, sub, label in ((0x1018, 1, "vendor_id"), (0x1018, 2, "product_code"), (0x1018, 3, "revision"), (0x1018, 4, "serial"), (0x1008, 0, "device_name")):
+                    s.send(struct.pack("=IB3x8s", 0x600 + n, 8, bytes([0x40]) + idx.to_bytes(2, "little") + bytes([sub]) + b"\x00" * 4))
+                    for cid, d in self._can_recv(s, float(st["timeout"])):
+                        if cid & 0x7FF == 0x580 + n and len(d) == 8 and d[1:3] == idx.to_bytes(2, "little") and d[3] == sub:
+                            if d[0] & 0xE0 == 0x40 and d[0] & 0x02:             # expedited upload response
+                                size = 4 - ((d[0] >> 2) & 3) if d[0] & 0x01 else 4
+                                v = d[4:4 + size]
+                                vals[label] = v.decode("latin-1", "replace").strip("\x00") if label == "device_name" else f"0x{int.from_bytes(v, 'little'):08X}"
+                            elif d[0] == 0x80:
+                                vals[label] = "aborted"
+                            break
+                if vals:
+                    host = f"can:{link['device']}:node{n}"
+                    r = self._record(f"CANopen identity (node {n})", host, "\n".join(f"{k}: {v}" for k, v in vals.items()), "success", protocol="CANopen")
+                    self._identity(host, "CANopen 0x1018", **vals)
+                    self._finding("can_bus_unauthenticated", host, f"CANopen node {n} answered SDO uploads with no authentication.", r.check, 0, r)
+        finally:
+            s.close()
+
+    # -- network taps and RF feeds
+    def _live_capture(self, link, st):
+        secs = int(st["seconds"])
+        safe = re.sub(r"[^\w.-]", "_", link["device"])
+        path = os.path.join(self.config.output_dir or ".", f"capture_{safe}_{time.strftime('%Y%m%d_%H%M%S')}.pcap")
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        dumpcap = shutil.which("dumpcap")
+        if dumpcap:
+            run_os_cmd([dumpcap, "-q", "-i", link["device"], "-a", f"duration:{secs}", "-w", path, "-F", "pcap"], secs + 30)
+        elif hasattr(socket, "AF_PACKET"):
+            try:
+                s = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(3))
+                s.bind((link["device"], 0))
+            except PermissionError:
+                self._record(f"Live capture ({link['device']})", "local", "Capturing needs the CAP_NET_RAW capability or Wireshark's dumpcap; neither is available "
+                             "to this account. Capture with Wireshark and import the file instead.", "skipped")
+                return
+            s.settimeout(0.5)
+            with open(path, "wb") as f:
+                f.write(struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 1))
+                end = time.time() + secs
+                while time.time() < end:
+                    try:
+                        pkt = s.recv(65535)
+                    except socket.timeout:
+                        continue
+                    t = time.time()
+                    f.write(struct.pack("<IIII", int(t), int((t % 1) * 1e6), len(pkt), len(pkt)) + pkt)
+            s.close()
+        else:
+            self._record(f"Live capture ({link['device']})", "local", "No capture method on this computer: install Wireshark (dumpcap) or capture elsewhere and import the file.", "skipped")
+            return
+        self._record(f"Live capture ({link['device']}, {secs} s)", "local", f"Receive-only capture written to {path}; analyzing it now.", "success")
+        ConfigImporter(self.ctx).import_path(path)
+
+    def _watch_folder(self, link, st):
+        folder = st.get("folder") or link["device"]
+        if not os.path.isdir(folder):
+            raise ValueError(f"folder '{folder}' not found")
+        seen = link.setdefault("_seen", set())
+        new = [p for p in sorted(glob.glob(os.path.join(folder, st.get("pattern") or "*.pcap*"))) if p not in seen and time.time() - os.path.getmtime(p) > 2]
+        for p in new:
+            seen.add(p)
+            ConfigImporter(self.ctx).import_path(p)
+        self._record(f"Capture folder ({folder})", "local", f"{len(new)} new capture file(s) analyzed: {', '.join(os.path.basename(p) for p in new) or '-'}", "success" if new else "info")
+
+    def _rtl_433_udp(self, link, st):
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.bind(("127.0.0.1", int(st["udp_port"])))
+        s.settimeout(0.5)
+        devices, end = {}, time.time() + float(st["seconds"])
+        try:
+            while time.time() < end:
+                try:
+                    msg = s.recv(65535).decode("utf-8", "replace")
+                except socket.timeout:
+                    continue
+                j = msg[msg.find("{"):] if "{" in msg else ""
+                try:
+                    d = json.loads(j)
+                except ValueError:
+                    continue
+                key = f"rf:{d.get('model', 'unknown')}:{d.get('id', d.get('channel', '?'))}"
+                devices.setdefault(key, {"count": 0, "fields": {}})
+                devices[key]["count"] += 1
+                devices[key]["fields"].update({k: v for k, v in d.items() if k not in ("time",)})
+        finally:
+            s.close()
+        for key, v in devices.items():
+            f = v["fields"]
+            self.ctx.note_service(key, 0, f"RF {f.get('protocol', '') or f.get('model', '')}".strip(), "capture", "rf", self.name)
+            a = self.ctx.asset(key)
+            a["kind"] = a["kind"] or "wireless"
+            a["sources"].add("rf")
+            self._record(f"RF device seen by rtl_433: {f.get('model')}", key, f"{v['count']} message(s)\n" + "\n".join(f"{k}: {x}" for k, x in f.items()), "success", protocol="RF (rtl_433)")
+        if not devices:
+            self._record(f"rtl_433 feed (UDP {st['udp_port']})", "local", f"No rtl_433 messages in {st['seconds']} s. Start rtl_433 with -F syslog:127.0.0.1:{st['udp_port']}.", "info")
+
+
+# ===============================================================================
+# SECTION 15f: TANK GAUGES AND THE READ BASIS CATALOG
+#   ATG: Veeder-Root TLS automatic tank gauges (inventory inquiry only).
+#   READ_BASIS: for every module, why it reads what it reads (the group shown
+#   in --list, the web module list and the user guide) and the published
+#   specification or open-source tool the request comes from.
+# ===============================================================================
+
+class ATGModule(BaseModule):
+    name = "atg"
+    category = ModuleCategory.ICS_OT_PROTOCOL
+    description = "Automatic tank gauges (Veeder-Root TLS-3xx/4xx and compatibles): In-Tank Inventory inquiry"
+    default_ports = [10001]
+    protocol_label = "ATG (Veeder-Root serial interface)"
+    asset_kind = "field_device"
+    read_only_note = ("Sends one inquiry command, SOH I20100 (function I201, In-Tank Inventory report, all tanks), from the Veeder-Root serial "
+                      "interface command set. Never sends set (S) commands, which change gauge settings, or any other function.")
+
+    def run(self, host, ports=None):
+        for port in ports or self.default_ports:
+            resp = self._tcp(host, port, b"\x01I20100\n")
+            if not resp or b"I20100" not in resp[:40]:
+                self._record(f"ATG inventory inquiry (port {port})", host, "No tank gauge reply", "skipped", port=port)
+                continue
+            self._service(host, port, self.protocol_label)
+            text = safe_decode(resp.replace(b"\x01", b"").replace(b"\x03", b"")).strip()
+            lines = [ln.rstrip() for ln in text.splitlines() if ln.strip()]
+            station = [ln.strip() for ln in lines[2:6] if ln.strip() and not re.match(r"(?i)^\s*(IN-TANK|TANK|I20100)", ln)]
+            tanks = [ln.strip() for ln in lines if re.match(r"^\s*\d{1,2}\s+\S", ln)]
+            r = self._record(f"ATG In-Tank Inventory (port {port})", host, text, "success", port=port, protocol=self.protocol_label, raw=resp)
+            self._identity(host, "ATG", station="; ".join(station[:3]), tanks=len(tanks))
+            self._finding("ics_protocol_unauthenticated", host,
+                          "The tank gauge answered the In-Tank Inventory inquiry without a security code. Set commands use the same interface.",
+                          r.check, port, r)
+
+
+READ_GROUPS = OrderedDict([
+    ("config", ("Native configuration and state reads", "The protocol's own published read services, used to read configuration, state and identity.")),
+    ("ident", ("Native identification and status reads", "The protocol's own published identification or status request; the protocol has no wider read that is safe on a live system, or only identity is needed.")),
+    ("tool", ("Tool-derived identification reads", "Requests taken from the vendor's own configuration tool or a widely used open-source tool (Nmap, Wireshark dissectors, python libraries), sent by default because they only identify.")),
+    ("community", ("Community-documented reads (opt-in)", "Reads documented by public research rather than the vendor. Sent only with community reads turned on (--community-reads or the Scan page checkbox).")),
+    ("optin", ("Opt-in reads", "Published read services that can load a busy device or reach field devices behind a gateway. Off until you turn on the module option.")),
+    ("cred", ("Credentialed reads", "Read-only commands and queries that need an account you supply. Without one, the module does nothing.")),
+    ("handshake", ("Handshake only without credentials", "Secure or authenticated protocols: the tool reads what the server offers before login (versions, algorithms, certificates) and stops.")),
+    ("presence", ("Unpublished protocol: presence only", "No public specification of a read request exists. The tool connects and closes. Add a custom read if you have a verified request.")),
+    ("passive", ("Receive-only", "Transmitting would act on live I/O or needs special hardware: the tool only decodes traffic from captures, mirror ports or linked receivers.")),
+    ("local", ("Analysis, files or this computer", "Sends nothing on the network: reads files you supply, this computer's own settings, or analyzes results already collected.")),
+    ("custom", ("Your custom reads and linked devices", "Requests you define or devices you link; each request is checked before it is sent.")),
+])
+
+# module: (primary group, [also], source)
+READ_BASIS = {
+    "ab_eth": ("ident", [], "Rockwell DF1 Protocol and Command Set Reference Manual 1770-6.5.16 (Diagnostic Status, CMD 06 FNC 03) carried by CIP Execute PCCC (class 0x67), ODVA EtherNet/IP. CSP on 2222 is unpublished (presence only)."),
+    "ads": ("ident", [], "Beckhoff ADS specification (Infosys): ADS Read Device Info (0x0001) and ADS Read State (0x0004)."),
+    "atg": ("ident", [], "Veeder-Root TLS serial interface command set (function I201, In-Tank Inventory); same request as the Nmap atg-info script."),
+    "bacnet": ("config", [], "ASHRAE 135 / ISO 16484-5: Who-Is, ReadProperty (Device object), Read-Broadcast-Distribution-Table, Read-Foreign-Device-Table."),
+    "bacnet_sc": ("handshake", [], "ASHRAE 135 Annex AB (BACnet Secure Connect): TLS and WebSocket upgrade only."),
+    "br_ansl": ("presence", ["handshake"], "B&R ANSL and INA: unpublished; ANSL over TLS (11179) certificate check only."),
+    "canopen": ("presence", [], "CiA 309-3 gateway command sets differ by gateway; use a custom read for a verified gateway command."),
+    "cclink": ("passive", [], "CC-Link IE Field / TSN: decoded from captures."),
+    "egd": ("passive", [], "GE Ethernet Global Data: decoded from captures."),
+    "ethercat": ("passive", [], "IEC 61158 EtherCAT: frames act on live I/O; decoded from captures."),
+    "can_j1939": ("passive", [], "SAE J1939-21 / -71 decoding of captures. Requests (PGN 59904) are sent only from a linked CAN interface with opt-in (device_links)."),
+    "cip_security": ("handshake", ["ident"], "ODVA CIP Security (TLS on 2221) and EtherNet/IP ListIdentity."),
+    "crimson_v3": ("community", ["presence"], "Red Lion Crimson v3 requests from the public Digital Bond Redpoint / Nmap cr3-fingerprint script."),
+    "dlms_cosem": ("config", [], "IEC 62056-5-3 and the DLMS UA Blue Book: AARQ as the public client, GET of logical device name, clock and security setup objects."),
+    "dnp3": ("ident", ["config"], "IEEE 1815: Request Link Status and READ (function 1) of group 0 device attributes; Class 0 and g60v1 in the standard profile."),
+    "ethernet_ip": ("config", [], "ODVA EtherNet/IP and CIP Vols. 1 and 2: ListIdentity, ListServices, ListInterfaces, Get_Attribute_Single and Get_Attributes_All of the Identity, TCP/IP and Ethernet Link objects (the same objects pycomm3 and the Nmap enip-info script read)."),
+    "factorytalk": ("presence", [], "Rockwell FactoryTalk services: unpublished."),
+    "fins": ("ident", [], "Omron FINS Commands Reference Manual (W227): 05 01 Controller Data Read and 06 01 Controller Status Read; Nmap omron-info."),
+    "foundation_fieldbus": ("presence", [], "FOUNDATION Fieldbus HSE: specification licensed by FieldComm Group, not public."),
+    "fox": ("handshake", [], "Tridium Fox hello (as read by the Nmap fox-info script). Station login is not attempted."),
+    "ge_srtp": ("handshake", ["presence"], "GE/Emerson SRTP: only the initialization message is publicly described; service requests are not."),
+    "hart_ip": ("config", [], "FieldComm Group HART-IP and HART universal and common-practice commands 0, 13, 15, 20 and 48."),
+    "iccp": ("ident", [], "IEC 60870-6 TASE.2 over ISO 9506 MMS: association, Identify and GetNameList."),
+    "iec101": ("ident", [], "IEC 60870-5-101 and -2 FT1.2: Request Status of Link (function 9)."),
+    "iec104": ("ident", ["optin"], "IEC 60870-5-104: TESTFR by default; STARTDT, one station interrogation (C_IC_NA_1) and STOPDT when the 'interrogation' option is on (the sequence the Nmap iec-identify script uses)."),
+    "iec61850": ("config", [], "IEC 61850-8-1 / ISO 9506 MMS: Identify, GetNameList and Read of the name plate data objects."),
+    "iec61850_goose": ("passive", [], "IEC 61850-8-1 GOOSE: multicast Layer 2, decoded from captures."),
+    "iec61850_sv": ("passive", [], "IEC 61850-9-2 Sampled Values: decoded from captures."),
+    "iec62351_tls": ("handshake", [], "IEC 62351-3 TLS profile: handshake only."),
+    "ignition": ("ident", [], "Inductive Automation Ignition gateway status endpoints (/StatusPing, /system/gwinfo)."),
+    "io_link": ("config", [], "IO-Link Community JSON Integration specification: gateway identification, masters and ports."),
+    "knx": ("ident", [], "KNXnet/IP Core (ISO/IEC 14543-3): DESCRIPTION_REQUEST; Nmap knx-gateway-info."),
+    "koyo_ecom": ("passive", [], "AutomationDirect ECOM: decoded from captures."),
+    "lonworks": ("passive", [], "ISO/IEC 14908 LonWorks / CEA-852: decoded from captures."),
+    "melsec": ("config", [], "Mitsubishi SLMP Reference Manual: 0101 Read Type Name and 0401 Batch Read of the special registers you choose (default SD0 and SD200-SD203)."),
+    "modbus_rtu": ("ident", ["optin"], "Modbus Application Protocol V1.1b3 and Modbus over Serial Line V1.02: FC 43/14 and FC 17; FC 3 holding registers when 'read_registers' is on."),
+    "modbus_tcp": ("ident", ["config"], "Modbus Application Protocol V1.1b3: FC 43/14, FC 17 and FC 3 of register 0; Nmap modbus-discover."),
+    "moxa_nport": ("tool", [], "Moxa NPort search request on UDP 4800, as sent by Moxa's own search utility and documented in public research."),
+    "niagara_fox": ("handshake", [], "Tridium Fox over TLS: hello only."),
+    "niagara_obix": ("config", ["cred"], "OASIS oBIX 1.1: GET of the lobby and About object; with an HTTP account when one is supplied."),
+    "ntp": ("ident", [], "RFC 5905: one client request (mode 3)."),
+    "opc_da": ("ident", [], "DCE/RPC (The Open Group C706) endpoint mapper ept_lookup."),
+    "opc_ua": ("config", ["cred", "handshake"], "OPC 10000-4 and 10000-6: GetEndpoints, then Anonymous or your UserName account (password encrypted per the server's user token policy) to read the Server object."),
+    "powerlink": ("passive", [], "ETHERNET POWERLINK (EPSG DS 301): decoded from captures."),
+    "proconos": ("tool", [], "KW-Software ProConOS information request from the public Nmap proconos-info script."),
+    "profibus": ("passive", [], "IEC 61158 PROFIBUS: needs a bus adapter; decoded from captures."),
+    "profinet": ("config", [], "IEC 61158-6-10: DCE/RPC ept_lookup and Read Implicit of the I&M0 record (index 0xAFF0), as decoded by the Wireshark pn_io dissector."),
+    "redundancy": ("passive", [], "IEC 62439 (PRP, HSR, MRP) and DLR: decoded from captures."),
+    "roc": ("config", [], "Emerson ROC Plus Protocol Specification Manual: opcode 6 (System Configuration) and opcode 7 (Read Real-time Clock)."),
+    "s7comm": ("config", [], "Siemens System Status List IDs (S7-300/400 System and Standard Functions manual) read with the S7comm framing decoded by the Wireshark s7comm dissector, python-snap7 and Nmap s7-info."),
+    "schneider_ion": ("presence", [], "Schneider ION protocol: unpublished (the meters' Modbus TCP is read by modbus_tcp)."),
+    "sel_ascii": ("ident", ["cred"], "SEL relay instruction manuals: ID at Access Level 0; ACC, STATUS with an ACC account."),
+    "sel_rtac": ("ident", [], "SEL RTAC web server: HTTPS GET of the login page and TLS details."),
+    "siemens_p2": ("presence", [], "Siemens BACnet/P2 legacy protocol: unpublished."),
+    "suitelink": ("presence", [], "AVEVA SuiteLink: unpublished."),
+    "tristation": ("presence", [], "Triconex TriStation: safety system; never probed beyond a TCP connect."),
+    "umas": ("tool", ["community"], "Schneider UMAS over Modbus FC 90: 0x02 read identification by default; 0x04 read PLC information with community reads (public UMAS research)."),
+    "wireless_hart": ("config", [], "FieldComm Group HART-IP: universal commands plus wireless commands 74 and 84 (read I/O system and sub-device identity)."),
+    "yokogawa": ("presence", [], "Yokogawa Vnet/IP and CENTUM services: unpublished."),
+    "dhcp": ("passive", [], "RFC 2131: decoded from captures."),
+    "dns": ("config", [], "RFC 1035 and the CHAOS version.bind convention; AXFR (RFC 5936) in the standard profile."),
+    "ftp": ("ident", [], "RFC 959 and RFC 2389 (FEAT)."),
+    "http": ("config", [], "RFC 9110 GET of the root page and published API description paths (OpenAPI, Swagger)."),
+    "ipmi": ("ident", [], "IPMI v2.0: Get Channel Authentication Capabilities."),
+    "ldap": ("ident", [], "RFC 4512 rootDSE (anonymous base search)."),
+    "nfs": ("config", [], "RFC 1833 portmapper DUMP and RFC 1813 MOUNT EXPORT."),
+    "rdp": ("handshake", [], "Microsoft MS-RDPBCGR: X.224 Connection Request with RDP negotiation."),
+    "redfish": ("config", ["cred"], "DMTF Redfish (DSP0266): GET of the service root, Systems, Managers, NetworkProtocol, AccountService and SessionService."),
+    "smb": ("handshake", [], "Microsoft MS-SMB2 / MS-SMB: NEGOTIATE only."),
+    "snmp": ("config", ["cred"], "RFC 3416 and RFC 3418 (GET, GETNEXT of standard MIBs); SNMPv3 USM RFC 3414 and AES RFC 3826 with your account."),
+    "ssh": ("handshake", [], "RFC 4253: version exchange and KEXINIT."),
+    "ssh_config": ("cred", [], "RFC 4251-4254, 5656, 8709 and 8731 with the host key signature verified; read-only show/display commands from each vendor's CLI reference."),
+    "telnet": ("handshake", [], "RFC 854 option negotiation (all options refused) and the login banner."),
+    "telnet_config": ("cred", [], "RFC 854 login with your account; the same read-only command guard as SSH."),
+    "tftp": ("ident", [], "RFC 1350: one read request for a name that cannot exist."),
+    "vnc": ("handshake", [], "RFC 6143: version and security types."),
+    "amqp": ("handshake", [], "AMQP 0-9-1: protocol header and Connection.Start."),
+    "ble": ("passive", [], "Bluetooth Core specification: decoded from captures (linked sniffers via device_links)."),
+    "coap": ("config", [], "RFC 7252 and RFC 6690: GET /.well-known/core."),
+    "lorawan": ("passive", [], "LoRaWAN specification: decoded from captures."),
+    "lwm2m": ("passive", [], "OMA LwM2M: decoded from captures."),
+    "mqtt": ("config", ["cred"], "OASIS MQTT 3.1.1: CONNECT and SUBSCRIBE to $SYS (never PUBLISH)."),
+    "mqtt_sn": ("passive", [], "MQTT-SN 1.2: decoded from captures."),
+    "sparkplug_b": ("config", ["cred"], "Eclipse Sparkplug 3.0: SUBSCRIBE to spBv1.0/# and STATE/# (never publishes)."),
+    "wifi": ("local", [], "The operating system's cached wireless scan list."),
+    "zigbee": ("passive", [], "IEEE 802.15.4 / Zigbee: decoded from captures (linked sniffers via device_links)."),
+    "zwave": ("passive", [], "ITU-T G.9959 / Z-Wave: decoded from captures."),
+    "api": ("config", [], "OpenAPI and the GraphQL introspection query."),
+    "aws": ("local", [], "AWS instance metadata service of this computer."),
+    "azure": ("local", [], "Azure instance metadata service of this computer."),
+    "docker": ("config", [], "Docker Engine API: GET /version and /info."),
+    "gcp": ("local", [], "Google Cloud metadata server of this computer."),
+    "kubernetes": ("config", [], "Kubernetes API: GET /version and namespaces; kubelet GET /pods."),
+    "mcp": ("config", [], "Model Context Protocol specification: initialize and tools/list."),
+    "oci": ("local", [], "Oracle Cloud instance metadata service of this computer."),
+    "linux_config": ("local", ["cred"], "This computer's files and status commands; over SSH with ssh_config's 'audit_linux' option."),
+    "macos_config": ("local", [], "This computer's status commands."),
+    "unix_config": ("local", [], "This computer's files and status commands."),
+    "windows_config": ("local", [], "This computer's read-only commands."),
+    "freertos_config": ("handshake", [], "Banners and HTTP Server headers."),
+    "integrity_config": ("handshake", [], "Banners and HTTP Server headers."),
+    "nucleus_config": ("handshake", [], "Banners and HTTP Server headers."),
+    "qnx_config": ("handshake", [], "QNX qconn greeting and SSH/Telnet banners."),
+    "vxworks_config": ("ident", [], "Banners and an ONC RPC NULL call (RFC 5531) to the WDB program."),
+    "windows_iot_config": ("handshake", [], "Banners and HTTP Server headers."),
+    "config_files": ("local", [], "Files you supply."),
+    "custom_reads": ("custom", [], "Your requests, checked against each recognized protocol's write and control functions before sending."),
+    "device_logs": ("local", [], "Files you supply."),
+    "device_profile": ("local", [], "Analysis of collected results."),
+    "fingerprint": ("local", [], "Analysis of collected results."),
+    "it_config_files": ("local", [], "Files you supply."),
+    "linux_logs": ("local", [], "This computer's logs."),
+    "windows_logs": ("local", [], "This computer's event logs."),
+    "attack_surface": ("ident", [], "TCP connect only (port state)."),
+    "service_id": ("tool", [], "Each protocol's own identification request, tried in turn (as in Nmap service detection)."),
+    "device_links": ("custom", ["passive"], "Linked external devices: listen-only roles; identification requests on serial; opt-in CAN requests."),
+    "interfaces": ("local", [], "This computer's interface, neighbor and route listings."),
+}
+
+
+def read_basis(name, cls=None):
+    """{'group', 'label', 'why', 'also', 'source'} for a module."""
+    cls = cls or module_registry().get(name)
+    g, also, src = READ_BASIS.get(name, (None, [], ""))
+    if not g and cls is not None:
+        note = (getattr(cls, "read_only_note", "") or "").lower()
+        g = ("passive" if getattr(cls, "passive_only", False) else "local" if getattr(cls, "local_only", False)
+             else "presence" if "connects and closes only" in note else "ident")
+    g = g or "ident"
+    return {"group": g, "label": READ_GROUPS[g][0], "why": READ_GROUPS[g][1], "also": [READ_GROUPS[a][0] for a in also], "source": src}
+
+
+# ── Saved access settings (module options, community reads, custom reads, device links; never credentials) ──
+
+def save_access_state(store, config):
+    if store:
+        store.set_meta("access_state", json.dumps({"module_options": config.module_options, "community_reads": bool(config.community_reads),
+                                                   "custom_reads": CUSTOM_READS, "device_links": DEVICE_LINKS}))
+
+
+def load_access_state(store, config):
+    """Restore what save_access_state kept. Returns a list of messages for anything that no longer passes the checks."""
+    msgs = []
+    raw = store.meta("access_state") if store else None
+    if not raw:
+        return msgs
+    try:
+        d = json.loads(raw)
+    except ValueError:
+        return ["saved access settings could not be read"]
+    reg = module_registry()
+    for mod, opts in (d.get("module_options") or {}).items():
+        for k, v in (opts or {}).items():
+            try:
+                if mod in reg:
+                    set_module_option(config, mod, k, v)
+            except ValueError as e:
+                msgs.append(f"module option {mod}.{k}: {e}")
+    config.community_reads = bool(d.get("community_reads")) or config.community_reads
+    for e in d.get("custom_reads") or []:
+        try:
+            add_custom_read(e)
+        except ValueError as ex:
+            msgs.append(f"custom read {e.get('name')}: {ex}")
+    for ln in d.get("device_links") or []:
+        try:
+            if not any(x["device"] == ln["device"] and x["role"] == ln["role"] for x in DEVICE_LINKS):
+                add_device_link(ln["device"], ln["type"], ln["role"], ln.get("settings"))
+        except (ValueError, KeyError) as ex:
+            msgs.append(f"device link {ln.get('device')}: {ex}")
+    return msgs
+
+
+def remove_device_link(lid):
+    n = len(DEVICE_LINKS)
+    DEVICE_LINKS[:] = [x for x in DEVICE_LINKS if x["id"] != lid]
+    return len(DEVICE_LINKS) < n
+
+
+def parse_kv(text):
+    """'a=1,b=two' -> {'a': '1', 'b': 'two'}"""
+    out = OrderedDict()
+    for part in re.split(r",(?=\s*[\w.]+=)", text or ""):
+        if "=" in part:
+            k, v = part.split("=", 1)
+            out[k.strip()] = v.strip()
+    return out
+
+
+def resolve_secret(v):
+    """'env:NAME' reads the value from an environment variable so secrets need not be written in files."""
+    v = "" if v is None else str(v)
+    if v.startswith("env:"):
+        val = os.environ.get(v[4:], "")
+        if not val:
+            raise ValueError(f"environment variable {v[4:]} is not set")
+        return val
+    return v
+
+
+def load_cred_file(path):
+    with open(path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    data = data.get("credentials", data) if isinstance(data, dict) else data
+    rows = []
+    for e in data:
+        e = dict(e)
+        kind = e.get("type", e.get("kind", ""))
+        for k in CRED_KINDS.get(kind, {}).get("secret", []):
+            if k in e:
+                e[k] = resolve_secret(e[k])
+        rows.append(e)
+    return CREDS.load(rows)
+
+
+def run_device_links(config, ids=None):
+    mod = DeviceLinkModule(config)
+    for ln in list(DEVICE_LINKS):
+        if not ids or ln["id"] in ids:
+            mod.run_link(ln)
+    return mod.results
 
 
 # ===============================================================================
@@ -28548,13 +31629,23 @@ def build_document(data, ctx, rcfg=None):
                        for a in data["assets"] if a["host"] != "local"], {}))
             B.append(("h", 2, "Network map", ""))
             B.append(("html", svg_network(ctx), [("table", ["From", "To", "Protocol", "Packets"], [[x["src"], x["dst"], x["protocol"], x["packets"]] for x in data["edges"]], {})]))
-            B.append(("h", 2, "Asset and protocol mind map", ""))
-            B.append(("html", svg_mindmap(ctx), [("list", [f"{a['host']} [{a.get('kind') or 'unclassified'}]: {', '.join(a.get('protocols', [])) or 'no protocol identified'}"
-                                                           for a in data["assets"] if a["host"] != "local"])]))
+            B.append(("h", 2, "Asset, protocol and MITRE EMB3D property mind map", ""))
+            B.append(("diagram", {"web": mindmap_prims(ctx), "pdf": mindmap_prims_compact(ctx)},
+                      [("list", [f"{a['host']} [{a.get('kind') or 'unclassified'}]: {', '.join(a.get('protocols', [])) or 'no protocol identified'}"
+                                 for a in data["assets"] if a["host"] != "local"])]))
+            B.append(("p", "MITRE EMB3D properties are derived from what ReadOnlyEnum observed on each asset (services, findings, kind and identity); "
+                           "confirm them on the device. Each property's basis is listed below.", "muted"))
+            B.append(("table", ["Asset", "EMB3D property", "Name", "Category", "Basis (what was observed)"], emb3d_rows(ctx), {}))
             B.append(("h", 2, "SANS ICS Cyber Kill Chain view", ""))
             B.append(("html", html_killchain(ctx), [("table", ["Stage", "Step", "Findings", "Detail"], killchain_rows(ctx), {})]))
-            B.append(("h", 2, "Attack tree per asset", ""))
-            B.append(("html", html_attack_trees(ctx), [("table", ["Asset", "Branch", "Severity", "Finding"], attack_tree_rows(ctx), {"sev": 2})]))
+            B.append(("h", 2, "Attack paths per asset (MITRE ATT&CK for ICS)", ""))
+            B.append(("p", f"Each finding is mapped to the MITRE ATT&CK for ICS (v{MITRE_ICS_VERSION}) techniques it enables, placed under the technique's tactic "
+                           "in matrix order, from network access to the effect on the process. Box color shows the highest severity behind it.", "muted"))
+            for h in sorted({f.host for f in ctx.findings}, key=lambda x: -sum(1 for f in ctx.findings if f.host == x)):
+                d = attack_path_prims(ctx, h)
+                if d:
+                    B.append(("diagram", {"web": d, "pdf": attack_path_prims_vertical(ctx, h)}, []))
+            B.append(("table", ["Asset", "Tactic", "Technique", "Highest severity", "Findings"], attack_path_rows(ctx), {"sev": 3}))
         elif sid == "traffic":
             if rcfg["charts"] and "flags" in charts:
                 B.append(("chart", charts["flags"]))
@@ -28669,6 +31760,8 @@ def _html_block(b):
         return f"<div class='note'><b>{e(b[1])}</b>{e(b[2])}</div>"
     if k == "html":
         return b[1]
+    if k == "diagram":
+        return prims_svg(b[1]["web"])
     if k == "ev":
         return f"<details class='ev' open><summary>{e(b[1])}</summary><pre>{e(chr(10).join(b[2]))}</pre></details>"
     return ""
@@ -28681,11 +31774,11 @@ def write_html(data, ctx, path, doc=None):
 
 # ── Markdown and text ───────────────────────────────────────────────────────────
 
-def _flatten(doc):
-    """HTML-only blocks are replaced by their table or list fallback."""
+def _flatten(doc, keep_diagrams=False):
+    """HTML-only blocks are replaced by their table or list fallback (diagrams too, unless the renderer draws them)."""
     out = []
     for b in doc:
-        out.extend(b[2] if b[0] == "html" else [b])
+        out.extend(b[2] if b[0] == "html" or (b[0] == "diagram" and not keep_diagrams) else [b])
     return out
 
 
@@ -29115,8 +32208,11 @@ def layout_pdf(doc, data, rcfg):
     L.para("Contents", 12, "F2")
     for i, t in enumerate(toc, 1):
         L.para(f"{i}. {t}", 9, gap=0)
-    for b in _flatten(doc):
+    for b in _flatten(doc, keep_diagrams=True):
         k = b[0]
+        if k == "diagram":
+            L.diagram(b[1]["pdf"])
+            continue
         if k == "h":
             size = {1: 15, 2: 12, 3: 10}.get(b[1], 10)
             if b[1] == 1:
@@ -29860,6 +32956,417 @@ def filtered_context(ctx, min_severity=None, hosts=None, kinds=None):
 
 
 # ===============================================================================
+# SECTION 13c: MITRE EMB3D DEVICE PROPERTIES AND ATT&CK FOR ICS ATTACK PATHS
+#   EMB3D properties are derived per asset from what ReadOnlyEnum observed (each
+#   with its basis; confirm on the device). ATT&CK for ICS techniques come from
+#   each finding. Diagrams are drawn from primitives so the same picture renders
+#   as SVG (web, HTML) and as vector graphics in PDF reports.
+# ===============================================================================
+
+EMB3D_NAME = {p: n for p, n, _c in EMB3D_PROPERTIES}
+EMB3D_CAT = {p: c for p, _n, c in EMB3D_PROPERTIES}
+EMB3D_CATEGORIES = ["Hardware", "System Software", "Application Software", "Networking"]
+
+_ICS_ENG = re.compile(r"(?i)s7|umas|ethernet/ip|cip|slmp|melsec|fins|srtp|proconos|codesys|logix|ads|twincat")
+_ICS_DATA = re.compile(r"(?i)modbus|dnp3|iec 60870|iec 104|iec 101|bacnet|opc|iec 61850|mms|hart|profinet|knx|fox|obix|roc|dlms|sel|niagara|sparkplug|mqtt|egd")
+_NO_AUTH_PROTO = re.compile(r"(?i)modbus|s7comm|bacnet(?!/sc)|iec 104|iec 60870|fins|slmp|melsec|ethernet/ip|profinet|knx|hart|egd|roc|umas|srtp|can")
+_CRYPTO_PROTO = re.compile(r"(?i)\bssh\b|tls|https|cip security|snmpv3|bacnet/sc|62351|opc ua")
+_UNAUTH_CODES = {"identity_unauthenticated", "ics_protocol_unauthenticated", "no_authentication", "anonymous_access", "web_mgmt_unauthenticated",
+                 "redfish_unauthenticated", "vnc_no_auth", "docker_api_unauthenticated", "k8s_api_anonymous", "kubelet_unauthenticated", "mqtt_anonymous",
+                 "coap_unauthenticated", "opcua_anonymous_token", "ftp_anonymous", "snmp_default_community", "ipmi_null_auth", "mcp_unauthenticated",
+                 "can_bus_unauthenticated", "device_logs_unauthenticated"}
+_CLEAR_CODES = {"telnet_enabled", "http_cleartext_mgmt", "ftp_cleartext", "cleartext_mgmt_protocol", "snmp_v1v2c", "mqtt_cleartext", "amqp_cleartext",
+                "opcua_security_none", "cfg_cleartext_service", "opcua_password_cleartext", "snmpv3_auth_no_priv"}
+_MSG_AUTH_CODES = {"ics_protocol_unauthenticated", "dnp3_no_secure_auth", "cip_cleartext_alongside_security", "can_bus_unauthenticated", "snmp_v1v2c", "no_authentication"}
+
+
+def emb3d_for(ctx, host):
+    """[(pid, name, category, basis)] for one asset, from observed services, findings, kind and identity."""
+    a = ctx.assets.get(host) or {}
+    if not a:
+        return []
+    codes = {f.code for f in ctx.findings if f.host == host}
+    protos = sorted(a.get("protocols", set()))
+    svcs = a.get("services", {})
+    kind = a.get("kind") or ""
+    ident = " ".join(f"{k} {v}" for k, v in (a.get("identity") or {}).items())
+    out = OrderedDict()
+
+    def add(pid, basis):
+        if pid in EMB3D_NAME and pid not in out:
+            out[pid] = basis
+    if svcs or protos:
+        add("PID-11", "a computing device answering on the network")
+        add("PID-41", "network services: " + ", ".join(f"{v['transport']}/{v['port']} {v['protocol']}" for v in list(svcs.values())[:8]))
+    sens = [p for p in protos if _ICS_ENG.search(p) or _ICS_DATA.search(p) or re.search(r"(?i)snmp|ssh|telnet|http|redfish", p)]
+    if sens:
+        add("PID-411", "services that can view or change process data or configuration: " + ", ".join(sens[:8]))
+    noauth = [p for p in protos if _NO_AUTH_PROTO.search(p)]
+    if noauth or codes & _MSG_AUTH_CODES:
+        add("PID-4111", "protocols without message authentication: " + ", ".join(noauth[:8] or sorted(codes & _MSG_AUTH_CODES)))
+    if noauth or codes & _CLEAR_CODES:
+        add("PID-4112", "cleartext protocols: " + ", ".join(sorted(set(noauth[:6]) | {FINDING_CATALOG[c]["title"] for c in codes & _CLEAR_CODES})))
+    crypto = [p for p in protos if _CRYPTO_PROTO.search(p)]
+    if crypto:
+        add("PID-4113", "cryptographic protocols: " + ", ".join(crypto[:6]))
+    if kind in ("router", "switch", "firewall", "gateway", "wireless") or re.search(r"(?i)ip routing|forwarding", ident):
+        add("PID-42", f"asset kind: {kind}")
+    if any(re.search(r"(?i)http|redfish|obix|web", p) for p in protos):
+        add("PID-311", "web/HTTP application: " + ", ".join(p for p in protos if re.search(r"(?i)http|redfish|obix|web", p)))
+    inter = [p for p in protos if re.search(r"(?i)\bssh\b|telnet|http|vnc|rdp|ftp|sel ascii", p)]
+    if inter:
+        add("PID-33", "interactive services: " + ", ".join(inter))
+    if codes & _UNAUTH_CODES:
+        add("PID-331", "unauthenticated access observed: " + ", ".join(FINDING_CATALOG[c]["title"] for c in sorted(codes & _UNAUTH_CODES))[:300])
+    authsvc = [p for p in protos if re.search(r"(?i)\bssh\b|telnet|rdp|vnc|snmpv3|https", p)] + (["Redfish (authentication required)"] if "redfish" in ident.lower() else [])
+    if authsvc:
+        add("PID-332", "authenticated services: " + ", ".join(authsvc))
+        add("PID-3321", "password logins: " + ", ".join(authsvc))
+    if any(re.search(r"(?i)\bssh\b|tls|https|snmpv3", p) for p in protos):
+        add("PID-3322", "cryptographic session authentication (SSH, TLS or SNMPv3)")
+    eng = [p for p in protos if _ICS_ENG.search(p)]
+    if kind in ("plc", "controller", "rtu", "safety") or eng:
+        add("PID-32", "programmable controller" + (f" (engineering protocols: {', '.join(eng)})" if eng else f" (asset kind {kind})"))
+        add("PID-321", "programs are deployed from engineering software")
+        add("PID-322", "runs a program runtime for control logic")
+    if eng:
+        add("PID-324", "engineering protocol supports program upload: " + ", ".join(eng))
+    os_hint = re.search(r"(?i)linux|windows|vxworks|qnx|freertos|integrity|nucleus|darwin|macos", ident + " " + " ".join(protos))
+    if kind in ("server", "workstation", "host", "hmi") or os_hint:
+        add("PID-23", "operating system: " + (os_hint.group(0) if os_hint else kind))
+    if os_hint and re.search(r"(?i)linux|windows", os_hint.group(0)):
+        add("PID-231", f"{os_hint.group(0)} loads drivers/modules")
+        add("PID-232", f"{os_hint.group(0)} separates users and processes")
+        add("PID-23221", f"{os_hint.group(0)} user accounts")
+    if any(re.search(r"(?i)docker|kubernetes|kubelet|container", p) for p in protos):
+        add("PID-24", "container platform API")
+        add("PID-241", "containers")
+    if "debug_service_exposed" in codes:
+        add("PID-22", "debug service reachable (for example VxWorks WDB)")
+    if kind == "gateway" or any(re.search(r"(?i)modbus rtu|nport|serial", p) for p in protos):
+        add("PID-14", "serial interfaces behind the network (serial gateway)")
+    if "cfg_firmware_download_path" in codes or any(re.search(r"(?i)tftp", p) for p in protos):
+        add("PID-27", "firmware/software update path observed")
+        add("PID-275", "remotely initiated update path (configuration or TFTP)")
+    if any(f.code == "cfg_no_logging" for f in ctx.findings if f.host == host) or re.search(r"(?i)syslog|logging", ident) or "device_logs" in (a.get("sources") or set()):
+        add("PID-28", "the device keeps system event logs (configuration or imported logs)")
+    return [(p, EMB3D_NAME[p], EMB3D_CAT[p], basis) for p, basis in sorted(out.items(), key=lambda kv: (EMB3D_CATEGORIES.index(EMB3D_CAT[kv[0]]), kv[0]))]
+
+
+def finding_techniques(code):
+    return [(t, ICS_TECHNIQUES[t][0], ICS_TECHNIQUES[t][1]) for t in FINDING_ATTACK.get(code, []) if t in ICS_TECHNIQUES]
+
+
+def _tech_label(t):
+    name = ICS_TECHNIQUES[t][0]
+    if "." in t:
+        parent = ICS_TECHNIQUES.get(t.split(".")[0], (None,))[0]
+        if parent:
+            name = f"{parent}: {name}"
+    return f"{t} {name}"
+
+
+_orig_finding_refs = finding_refs
+
+
+def finding_refs(code, asset_type="", asset_kind=""):
+    return _orig_finding_refs(code, asset_type, asset_kind) + [f"MITRE ATT&CK for ICS {_tech_label(t)}" for t in FINDING_ATTACK.get(code, []) if t in ICS_TECHNIQUES]
+
+
+def attack_path_model(ctx, host):
+    """Columns of ATT&CK for ICS tactics (matrix order) with the techniques the findings on this asset enable."""
+    fs = [f for f in ctx.findings if f.host == host and f.status != "false_positive"] if hasattr(Finding, "status") else [f for f in ctx.findings if f.host == host]
+    tech = OrderedDict()
+    for f in fs:
+        for t in FINDING_ATTACK.get(f.code, []):
+            if t not in ICS_TECHNIQUES:
+                continue
+            e = tech.setdefault(t, {"findings": [], "sev": "NONE"})
+            e["findings"].append(FINDING_CATALOG.get(f.code, {}).get("title", f.code))
+            s = finding_severity(f)
+            if SEVERITY_RANK.get(s, 9) < SEVERITY_RANK.get(e["sev"], 9):
+                e["sev"] = s
+    cols = OrderedDict((t, []) for t in ICS_TACTICS)
+    for t, e in tech.items():
+        cols[ICS_TECHNIQUES[t][1][0]].append((t, e))
+    return [(tac, items) for tac, items in cols.items() if items], fs
+
+
+_SEV_FILL = {"CRITICAL": "#fde2e1", "HIGH": "#fdebd3", "MEDIUM": "#fff6d6", "LOW": "#e6f0fb", "NONE": "#eef1f5"}
+_SEV_LINE = {"CRITICAL": "#b42318", "HIGH": "#c4620c", "MEDIUM": "#a17c00", "LOW": "#1f5fae", "NONE": "#5b6270"}
+
+
+def _wrap_px(text, width_px, size):
+    words, lines, cur = str(text).split(), [], ""
+    for w in words:
+        if len(cur + " " + w) * size * 0.55 > width_px and cur:
+            lines.append(cur)
+            cur = w
+        else:
+            cur = (cur + " " + w).strip()
+    if cur:
+        lines.append(cur)
+    return lines or [""]
+
+
+def attack_path_prims(ctx, host):
+    """Diagram primitives: [('rect', x, y, w, h, fill, stroke), ('text', x, y, s, size, bold, color, anchor), ('line', x1, y1, x2, y2, color, width)]."""
+    cols, fs = attack_path_model(ctx, host)
+    if not cols:
+        return None
+    a = ctx.assets.get(host, {})
+    cw, gap, nh, vg, top = 200, 34, 58, 12, 46
+    start_w = 130
+    goal = f"Affect the process through {a.get('hostname') or host}"
+    n_rows = max(len(items) for _t, items in cols)
+    H = top + n_rows * (nh + vg) + 20
+    W = 20 + start_w + gap + len(cols) * (cw + gap) + 150
+    P = []
+    mid = top + (n_rows * (nh + vg) - vg) / 2
+    P.append(("rect", 20, mid - 26, start_w, 52, "#eef1f5", "#5b6270"))
+    for i, ln in enumerate(["Adversary with", "network access"]):
+        P.append(("text", 20 + start_w / 2, mid - 6 + i * 13, ln, 10, True, "#1a1d23", "middle"))
+    prev = [(20 + start_w, mid)]
+    x = 20 + start_w + gap
+    for tac, items in cols:
+        P.append(("text", x + cw / 2, 22, tac, 10.5, True, "#1f5fae", "middle"))
+        P.append(("line", x, 30, x + cw, 30, "#9fb4d6", 1))
+        col_h = len(items) * (nh + vg) - vg
+        y0 = mid - col_h / 2
+        here = []
+        for j, (t, e) in enumerate(items):
+            y = y0 + j * (nh + vg)
+            for px, py in prev:
+                P.append(("line", px, py, x, y + nh / 2, "#b8c2d0", 0.8))
+            P.append(("rect", x, y, cw, nh, _SEV_FILL.get(e["sev"], "#eef1f5"), _SEV_LINE.get(e["sev"], "#5b6270")))
+            lab = _wrap_px(_tech_label(t), cw - 12, 9.5)[:2]
+            for k, ln in enumerate(lab):
+                P.append(("text", x + 6, y + 14 + k * 12, ln, 9.5, k == 0, "#1a1d23", "start"))
+            sub = f"{len(e['findings'])} finding{'s' if len(e['findings']) != 1 else ''} · highest {e['sev']}"
+            P.append(("text", x + 6, y + nh - 8, sub, 8, False, _SEV_LINE.get(e["sev"], "#5b6270"), "start"))
+            here.append((x + cw, y + nh / 2))
+        prev = here
+        x += cw + gap
+    gl = _wrap_px(goal, 130, 9.5)[:3]
+    gh = 18 + 13 * len(gl)
+    for px, py in prev:
+        P.append(("line", px, py, x, mid, "#b8c2d0", 0.8))
+    P.append(("rect", x, mid - gh / 2, 140, gh, "#fde2e1", "#b42318"))
+    for i, ln in enumerate(gl):
+        P.append(("text", x + 70, mid - gh / 2 + 15 + i * 13, ln, 9.5, i == 0, "#1a1d23", "middle"))
+    return {"w": W, "h": H, "prims": P, "title": f"Attack paths for {a.get('hostname') or host} ({host})"}
+
+
+def mindmap_prims(ctx, hosts=None):
+    """Mind map: project -> asset kind -> asset -> protocols and MITRE EMB3D properties by category."""
+    assets = [(h, a) for h, a in sorted(ctx.assets.items()) if h != "local" and (hosts is None or h in hosts)]
+    groups = OrderedDict()
+    for h, a in assets:
+        groups.setdefault(ASSET_KINDS.get(a.get("kind") or "unclassified", a.get("kind")), []).append((h, a))
+    lines_per = {h: 1 + len({c for _p, _n, c, _b in emb3d_for(ctx, h)}) for h, _a in assets}
+    total = sum(lines_per.values()) + len(groups)
+    lh, top = 18, 20
+    H = max(160, top + total * lh + 30)
+    W = 1100
+    P = []
+    ry = H / 2
+    P.append(("rect", 10, ry - 16, 150, 32, "#1f5fae", "#1f5fae"))
+    P.append(("text", 85, ry + 4, CTX_PROJECT_NAME[0][:24], 10.5, True, "#ffffff", "middle"))
+    y = top
+    for kind, items in groups.items():
+        rows = sum(lines_per[h] for h, _a in items)
+        gy = y + rows * lh / 2
+        P += [("line", 160, ry, 185, ry, "#9fb4d6", 1), ("line", 185, ry, 185, gy, "#9fb4d6", 1), ("line", 185, gy, 205, gy, "#9fb4d6", 1),
+              ("rect", 205, gy - 11, 150, 22, "#e6f0fb", "#1f5fae"), ("text", 212, gy + 4, f"{kind} ({len(items)})", 9.5, True, "#1a1d23", "start")]
+        for h, a in items:
+            ay = y + lines_per[h] * lh / 2
+            P += [("line", 355, gy, 375, gy, "#9fb4d6", 1), ("line", 375, gy, 375, ay, "#9fb4d6", 1), ("line", 375, ay, 395, ay, "#9fb4d6", 1),
+                  ("rect", 395, ay - 10, 200, 20, "#ffffff", "#5b6270"),
+                  ("text", 401, ay + 4, f"{(a.get('hostname') or h)[:22]} [{a.get('asset_type') or '?'}]", 9, True, "#1a1d23", "start")]
+            leaves = [("Protocols: " + (", ".join(sorted(a.get("protocols", set()))) or "none identified"), "#1a1d23")]
+            by = OrderedDict()
+            for p, _n, c, _b in emb3d_for(ctx, h):
+                by.setdefault(c, []).append(p)
+            for c in EMB3D_CATEGORIES:
+                if c in by:
+                    leaves.append((f"EMB3D {c}: " + ", ".join(by[c]), "#6b3fa0"))
+            ly = y + lh / 2
+            for txt, col in leaves:
+                P += [("line", 595, ay, 612, ay, "#c9d2de", 0.8), ("line", 612, ay, 612, ly, "#c9d2de", 0.8), ("line", 612, ly, 625, ly, "#c9d2de", 0.8),
+                      ("text", 629, ly + 3.5, txt[:95], 8.5, False, col, "start")]
+                ly += lh
+            y += lines_per[h] * lh
+        y += lh
+    return {"w": W, "h": H, "prims": P, "title": "Asset, protocol and MITRE EMB3D property mind map"}
+
+
+def prims_svg(d, cls="viz"):
+    if not d:
+        return ""
+    out = [f'<div style="overflow-x:auto"><svg viewBox="0 0 {d["w"]:.0f} {d["h"]:.0f}" width="{d["w"]:.0f}" class="{cls}" role="img" aria-label="{html.escape(d.get("title", "diagram"))}" '
+           f'style="max-width:none;height:auto;background:#fff" font-family="Segoe UI, Helvetica, Arial, sans-serif">']
+    for p in d["prims"]:
+        if p[0] == "rect":
+            out.append(f'<rect x="{p[1]:.1f}" y="{p[2]:.1f}" width="{p[3]:.1f}" height="{p[4]:.1f}" rx="5" fill="{p[5]}" stroke="{p[6]}" stroke-width="1"/>')
+        elif p[0] == "line":
+            out.append(f'<line x1="{p[1]:.1f}" y1="{p[2]:.1f}" x2="{p[3]:.1f}" y2="{p[4]:.1f}" stroke="{p[5]}" stroke-width="{p[6]}"/>')
+        elif p[0] == "text":
+            bold = ' font-weight="600"' if p[5] else ""
+            out.append(f'<text x="{p[1]:.1f}" y="{p[2]:.1f}" font-size="{p[4]}" fill="{p[6]}" text-anchor="{p[7]}"{bold}>{html.escape(str(p[3]))}</text>')
+    out.append("</svg></div>")
+    return "".join(out)
+
+
+def attack_path_rows(ctx):
+    rows = []
+    for h in sorted({f.host for f in ctx.findings}):
+        cols, _fs = attack_path_model(ctx, h)
+        for tac, items in cols:
+            for t, e in items:
+                rows.append([h, tac, _tech_label(t), e["sev"], "; ".join(dict.fromkeys(e["findings"]))])
+    return rows
+
+
+def emb3d_rows(ctx):
+    return [[h, p, n, c, b] for h in sorted(x for x in ctx.assets if x != "local") for p, n, c, b in emb3d_for(ctx, h)]
+
+
+def html_mindmap_emb3d(ctx):
+    """Web Maps tab: the mind map, then the MITRE EMB3D properties behind its PIDs (name, type and the evidence basis)."""
+    rows = emb3d_rows(ctx)
+    tbl = "".join(f"<tr><td>{html.escape(h)}</td><td>{html.escape(p)}</td><td>{html.escape(n)}</td><td>{html.escape(c)}</td><td>{html.escape(b)}</td></tr>"
+                  for h, p, n, c, b in rows)
+    return (svg_mindmap(ctx) + '<h3>MITRE EMB3D properties in the mind map</h3><p class="muted">Each property ID (PID) with its name and type, and the '
+            'observation it is based on. Confirm each property on the device.</p>' +
+            (f"<table><tr><th>Asset</th><th>PID</th><th>Property</th><th>Type</th><th>Basis</th></tr>{tbl}</table>" if rows else "<p>No properties derived yet.</p>"))
+
+
+def html_attack_trees(ctx):
+    """Attack path diagram per asset (ATT&CK for ICS tactics and techniques enabled by the findings)."""
+    hosts = sorted({f.host for f in ctx.findings}, key=lambda h: -sum(1 for f in ctx.findings if f.host == h))
+    out = [f'<p class="muted">Each finding is mapped to the MITRE ATT&amp;CK for ICS (v{MITRE_ICS_VERSION}) techniques it enables, placed under the '
+           'technique\'s tactic in matrix order, from network access to the effect on the process. Box color shows the highest severity behind it.</p>']
+    for i, h in enumerate(hosts):
+        d = attack_path_prims(ctx, h)
+        if d:
+            out.append(f'<details class="tree" {"open" if i < 3 else ""}><summary>{html.escape(d["title"])}</summary>{prims_svg(d)}</details>')
+    return "".join(out) if len(out) > 1 else "<p>No findings, so no attack paths were derived.</p>"
+
+
+def svg_mindmap(ctx, width=1100):
+    return prims_svg(mindmap_prims(ctx))
+
+
+def attack_path_prims_vertical(ctx, host, width=760):
+    """Same attack paths drawn top to bottom (tactics as rows) so they stay readable on a portrait page."""
+    cols, _fs = attack_path_model(ctx, host)
+    if not cols:
+        return None
+    a = ctx.assets.get(host, {})
+    cw, nh, hg, vg = 172, 50, 12, 30
+    per_row = max(1, int((width - 150) // (cw + hg)))
+    P, y = [], 10
+    P.append(("rect", width / 2 - 90, y, 180, 30, "#eef1f5", "#5b6270"))
+    P.append(("text", width / 2, y + 19, "Adversary with network access", 9.5, True, "#1a1d23", "middle"))
+    prev = [(width / 2, y + 30)]
+    y += 30 + vg
+    for tac, items in cols:
+        rows = [items[i:i + per_row] for i in range(0, len(items), per_row)]
+        P.append(("text", 10, y + 14, tac, 9.5, True, "#1f5fae", "start"))
+        here = []
+        for r in rows:
+            x0 = 150
+            for j, (t, e) in enumerate(r):
+                x = x0 + j * (cw + hg)
+                for px, py in prev:
+                    P.append(("line", px, py, x + cw / 2, y, "#c4ccd8", 0.7))
+                P.append(("rect", x, y, cw, nh, _SEV_FILL.get(e["sev"], "#eef1f5"), _SEV_LINE.get(e["sev"], "#5b6270")))
+                for k, ln in enumerate(_wrap_px(_tech_label(t), cw - 10, 8.5)[:2]):
+                    P.append(("text", x + 5, y + 13 + k * 11, ln, 8.5, k == 0, "#1a1d23", "start"))
+                P.append(("text", x + 5, y + nh - 6, f"{len(e['findings'])} finding{'s' if len(e['findings']) != 1 else ''} · {e['sev']}", 7.5, False,
+                          _SEV_LINE.get(e["sev"], "#5b6270"), "start"))
+                here.append((x + cw / 2, y + nh))
+            y += nh + 10
+        P.append(("line", 10, y + vg / 2 - 5, width - 10, y + vg / 2 - 5, "#e3e7ee", 0.5))
+        prev = here
+        y += vg - 10
+    goal = f"Affect the process through {a.get('hostname') or host}"
+    for px, py in prev:
+        P.append(("line", px, py, width / 2, y, "#c4ccd8", 0.7))
+    P.append(("rect", width / 2 - 130, y, 260, 30, "#fde2e1", "#b42318"))
+    P.append(("text", width / 2, y + 19, goal[:48], 9.5, True, "#1a1d23", "middle"))
+    return {"w": width, "h": y + 40, "prims": P, "title": f"Attack paths for {a.get('hostname') or host} ({host})"}
+
+
+def mindmap_prims_compact(ctx, width=640):
+    """Mind map for portrait pages: kind -> asset -> wrapped protocol and EMB3D leaves."""
+    assets = [(h, a) for h, a in sorted(ctx.assets.items()) if h != "local"]
+    groups = OrderedDict()
+    for h, a in assets:
+        groups.setdefault(ASSET_KINDS.get(a.get("kind") or "unclassified", a.get("kind")), []).append((h, a))
+    P, y, lh = [], 8, 12
+    for kind, items in groups.items():
+        P += [("rect", 8, y, 150, 20, "#e6f0fb", "#1f5fae"), ("text", 14, y + 14, f"{kind} ({len(items)})", 8.5, True, "#1a1d23", "start")]
+        ky = y + 20
+        y += 26
+        for h, a in items:
+            leaves = [("Protocols: " + (", ".join(sorted(a.get("protocols", set()))) or "none identified"), "#1a1d23")]
+            by = OrderedDict()
+            for p, _n, c, _b in emb3d_for(ctx, h):
+                by.setdefault(c, []).append(p)
+            leaves += [(f"EMB3D {c}: " + ", ".join(by[c]), "#6b3fa0") for c in EMB3D_CATEGORIES if c in by]
+            wrapped = [(ln, col) for txt, col in leaves for ln in _wrap_px(txt, width - 350, 8)]
+            hgt = max(20, len(wrapped) * lh + 6)
+            P += [("line", 20, ky, 20, y + 10, "#9fb4d6", 0.8), ("line", 20, y + 10, 168, y + 10, "#9fb4d6", 0.8),
+                  ("rect", 168, y, 160, 20, "#ffffff", "#5b6270"), ("text", 173, y + 14, f"{(a.get('hostname') or h)[:20]} [{a.get('asset_type') or '?'}]", 8.5, True, "#1a1d23", "start"),
+                  ("line", 328, y + 10, 340, y + 10, "#c9d2de", 0.8)]
+            for i, (ln, col) in enumerate(wrapped):
+                P.append(("text", 344, y + 12 + i * lh, ln, 8, False, col, "start"))
+            y += hgt + 6
+        y += 8
+    return {"w": width, "h": max(60, y + 6), "prims": P, "title": "Asset, protocol and MITRE EMB3D property mind map"}
+
+
+def _pdf_diagram(self, d):
+    if not d:
+        return
+    avail_w, avail_h = self.W - 2 * self.M, self.H - 2 * self.M - 50
+    s = min(1.0, avail_w / d["w"])
+    rows, P = [], d["prims"]
+    # split very tall diagrams into page-height bands (by each primitive's top)
+    band = avail_h / s
+    tops = sorted({p[2] for p in P if p[0] == "rect"})
+    y0 = 0
+    while y0 < d["h"]:
+        lim = y0 + band
+        cut = max([t for t in tops if y0 < t <= lim] or [lim]) if lim < d["h"] else d["h"]
+        rows.append((y0, cut))
+        y0 = cut
+    for bi, (b0, b1) in enumerate(rows):
+        h = (b1 - b0) * s + 22
+        self.need(h)
+        top = self.y - 4
+        self.text(self.M, top - 9, d["title"] + (f" (part {bi + 1} of {len(rows)})" if len(rows) > 1 else ""), 9.5, "F2")
+        oy = top - 16
+        for p in P:
+            py = p[2] if p[0] in ("rect", "text") else min(p[2], p[4])
+            if not (b0 <= py < b1):
+                continue
+            if p[0] == "rect":
+                self.rect(self.M + p[1] * s, oy - (p[2] - b0 + p[4]) * s, p[3] * s, p[4] * s, fill=p[5], stroke=p[6])
+            elif p[0] == "line":
+                self.line(self.M + p[1] * s, oy - (p[2] - b0) * s, self.M + p[3] * s, oy - (min(p[4], b1) - b0) * s, p[5], p[6] * s)
+            elif p[0] == "text":
+                font, size = ("F2" if p[5] else "F1"), p[4] * s
+                x = self.M + p[1] * s - (_tw(str(p[3]), size, font) / 2 if p[7] == "middle" else 0)
+                self.text(x, oy - (p[2] - b0) * s, str(p[3]), size, font, p[6])
+        self.y = oy - (b1 - b0) * s - 8
+
+
+PdfLayout.diagram = _pdf_diagram
+
+
+# ===============================================================================
 # SECTION 19: INTEGRATIONS AND THE LOCAL WEB INTERFACE
 #   Web UI and REST API listen on 127.0.0.1 only (unprivileged port 8765 by
 #   default) and require the session token printed at start-up. POST requests
@@ -30331,10 +33838,17 @@ class WebHandler(http.server.BaseHTTPRequestHandler):
         if p == "/api/viz":
             kind = q.get("kind", ["network"])[0]
             CTX_PROJECT_NAME[0] = app.config.project
-            return {"html": {"network": svg_network, "mindmap": svg_mindmap, "killchain": html_killchain, "trees": html_attack_trees}[kind](CTX)}
+            return {"html": {"network": svg_network, "mindmap": html_mindmap_emb3d, "killchain": html_killchain, "trees": html_attack_trees}[kind](CTX)}
         if p == "/api/modules":
             return [{"name": n, "category": CATEGORY_TITLES.get(c.category, str(c.category)), "description": c.description, "ports": c.default_ports,
-                     "read_only": c.read_only_note, "passive": c.passive_only, "local": c.local_only} for n, c in module_registry().items()]
+                     "read_only": c.read_only_note, "passive": c.passive_only, "local": c.local_only, "basis": read_basis(n, c),
+                     "options": {k: dict(v) for k, v in module_option_specs(c).items()}} for n, c in module_registry().items()]
+        if p == "/api/access":
+            return {"cred_kinds": CRED_KINDS, "creds": CREDS.public(), "custom_reads": CUSTOM_READS, "custom_fields": CUSTOM_READ_FIELDS,
+                    "module_options": app.config.module_options, "community_reads": app.config.community_reads,
+                    "groups": [[k, v[0], v[1]] for k, v in READ_GROUPS.items()]}
+        if p == "/api/devices":
+            return {"detected": detect_devices(), "links": DEVICE_LINKS, "roles": DEVICE_ROLES, "settings": DEVICE_LINK_SETTINGS}
         if p == "/api/runs":
             return app.store.runs() if app.store else []
         if p == "/api/settings":
@@ -30366,7 +33880,74 @@ class WebHandler(http.server.BaseHTTPRequestHandler):
         st = app.store
         if p == "/api/scan":
             ports = parse_ports(b["ports"]) if b.get("ports") else None
+            if "community_reads" in b:
+                app.config.community_reads = bool(b["community_reads"])
+                save_access_state(st, app.config)
             return app.start_scan(b.get("targets", []), b.get("modules", []), ports, b.get("profile"), b.get("authorized", ""), b.get("safety_reads"))
+        if p == "/api/cred":
+            act = b.get("action", "add")
+            if act == "remove":
+                return {"removed": CREDS.remove(b["id"])}
+            if act == "clear":
+                CREDS.clear()
+                return {"cleared": True}
+            fields = {k: str(v) for k, v in (b.get("fields") or {}).items() if str(v) != ""}
+            return {"id": CREDS.add(b["kind"], b.get("scope") or "*", **fields), "creds": CREDS.public()}
+        if p == "/api/module_option":
+            if b.get("reset"):
+                app.config.module_options.get(b["module"], {}).pop(b["name"], None)
+                val = None
+            else:
+                val = set_module_option(app.config, b["module"], b["name"], b.get("value", ""))
+            save_access_state(st, app.config)
+            return {"module": b["module"], "name": b["name"], "value": val}
+        if p == "/api/community_reads":
+            app.config.community_reads = bool(b.get("on"))
+            save_access_state(st, app.config)
+            return {"community_reads": app.config.community_reads}
+        if p == "/api/custom_read":
+            act = b.get("action", "add")
+            if act == "validate":
+                ok, why = validate_custom_read(b.get("entry") or {})
+                return {"ok": ok, "reason": why}
+            if act == "remove":
+                CUSTOM_READS[:] = [x for x in CUSTOM_READS if x["name"] != b["name"]]
+            elif act == "import":
+                errs = []
+                for e in b.get("entries") or []:
+                    try:
+                        add_custom_read(e)
+                    except ValueError as ex:
+                        errs.append(f"{e.get('name', '?')}: {ex}")
+                save_access_state(st, app.config)
+                return {"custom_reads": CUSTOM_READS, "errors": errs}
+            else:
+                add_custom_read(b.get("entry") or {})
+            save_access_state(st, app.config)
+            return {"custom_reads": CUSTOM_READS}
+        if p == "/api/device_link":
+            if b.get("action") == "remove":
+                remove_device_link(b["id"])
+            else:
+                add_device_link(b["device"], b["type"], b["role"], b.get("settings") or {})
+            save_access_state(st, app.config)
+            return {"links": DEVICE_LINKS}
+        if p == "/api/device_run":
+            if (b.get("authorized") or "").strip() != "I AM AUTHORIZED" and not app.config.authorized:
+                raise PermissionError("Type the phrase I AM AUTHORIZED to confirm you have permission to use these devices on this system.")
+            app.config.authorized = True
+            ids = b.get("ids") or None
+
+            def job():
+                QUIET.on = True
+                try:
+                    run_device_links(app.config, ids)
+                    analyze_after_scan(st)
+                    app.autosave()
+                finally:
+                    QUIET.on = False
+            threading.Thread(target=job, daemon=True).start()
+            return {"started": len(ids or DEVICE_LINKS)}
         if p == "/api/stop":
             app.control("stop")
             return {"stopping": True}
@@ -30630,7 +34211,7 @@ const E=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt
 const api=async(p,body)=>{const r=await fetch(p,{method:body?"POST":"GET",headers:{"X-ROE-Token":TOKEN,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
  const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j;};
 const PAGES=[["dashboard","Dashboard"],["assets","Assets"],["findings","Findings"],["maps","Maps"],["traffic","Traffic"],["coverage","Requirements"],["crossmap","Cross-map"],["benchmarks","Benchmarks"],
-["blind","Blind spots"],["drift","Drift and runs"],["scan","Scan"],["import","Import"],["reports","Reports"],["settings","Settings"],["help","Help"]];
+["blind","Blind spots"],["drift","Drift and runs"],["scan","Scan"],["import","Import"],["devices","Devices"],["reports","Reports"],["settings","Settings"],["help","Help"]];
 let page="dashboard",filt={},since=0,SET={};
 function nav(){document.getElementById("nav").innerHTML=PAGES.map(([k,t])=>`<a id="nav-${k}" class="${k==page?"on":""}" onclick="go('${k}')">${t}</a>`).join("");}
 function go(p,f){page=p;filt=f||{};nav();closeDrawer();render();}
@@ -30694,7 +34275,7 @@ async function checkDetail(h,code){REOPEN=()=>checkDetail(h,code);const d=await 
 async function refreshTop(){const s=await api("/api/summary");document.getElementById("ver").textContent="v"+s.version;document.getElementById("proj").textContent="| "+s.project+" | profile "+s.profile+(s.encrypted?" | database encrypted":"");
  document.getElementById("status").textContent=s.running?"| scan running...":"";const l=document.getElementById("label");l.style.display=s.label?"inline":"none";l.textContent=s.label;return s;}
 function reHL(){if(typeof tw!=="undefined"&&tw&&tw.steps[ti]&&tw.steps[ti].el){const el=document.getElementById(tw.steps[ti].el);if(el)el.classList.add("hl");}}
-async function render(){const m=document.getElementById("main");m.innerHTML="<p class=muted>Loading...</p>";try{m.innerHTML=await R[page]();reHL();}catch(e){m.innerHTML=`<p class="sev-HIGH">${E(e.message)}</p>`;}
+async function render(){const m=document.getElementById("main");m.innerHTML="<p class=muted>Loading...</p>";try{m.innerHTML=await R[page]();if(page=="scan")credFields();if(page=="devices")devRoles();reHL();}catch(e){m.innerHTML=`<p class="sev-HIGH">${E(e.message)}</p>`;}
  if(page=="dashboard")poll();if(page=="reports"){if(RBSKIP){const b=document.getElementById("pvbox");if(b)b.innerHTML="<p class=muted style='padding:12px'>Changes are kept. Click Refresh preview to see them.</p>";}else preview();RBSKIP=false;}}
 const R={};
 const PANELS=[["kpis","Key numbers"],["results","Pass / Fail across all requirement sources"],["ops","Live operations (pause, skip, drop)"],["feed","Live activity feed"],["charts","Metrics and charts"],
@@ -30787,7 +34368,7 @@ R.findings=async()=>{const f=await api("/api/findings");const srcs=[...new Set(f
  <table id="findtable"><tr><th>Severity</th><th>Asset</th><th>Finding</th><th>Evidence</th><th>Source</th><th>Status</th></tr>${rows.map(x=>`<tr class="click" onclick='finding(${E(JSON.stringify(x.key))})'><td>${sev(x.severity)}</td><td>${E(x.host)}${x.port?":"+x.port:""}</td>
  <td><b>${E(x.title)}</b>${x.code=="benchmark_rule_failed"?`<div class=muted>${E(x.check)}</div>`:""}</td><td><code style="white-space:pre-wrap">${E(x.evidence_summary||x.evidence)}</code></td><td>${E(x.evidence_source)}</td>
  <td>${E(x.remediation.status||x.status)}<div class=muted>${E(x.remediation.owner||"")} ${E(x.remediation.due||"")}</div></td></tr>`).join("")}</table>`;};
-R.maps=async()=>{const k=filt.viz||"network";const v=await api("/api/viz?kind="+k);return `<h2>Maps</h2><div class="tabs" id="maptabs">${[["network","Network map"],["mindmap","Asset and protocol mind map"],["killchain","SANS ICS Cyber Kill Chain"],["trees","Attack tree per asset"]].map(([a,t])=>`<button class="${a==k?"on":""}" onclick='go("maps",{viz:"${a}"})'>${t}</button>`).join("")}</div><div class="panel" id="mapview" style="margin-top:10px">${v.html}</div>`;};
+R.maps=async()=>{const k=filt.viz||"network";const v=await api("/api/viz?kind="+k);return `<h2>Maps</h2><div class="tabs" id="maptabs">${[["network","Network map"],["mindmap","Asset, protocol and EMB3D mind map"],["killchain","SANS ICS Cyber Kill Chain"],["trees","Attack paths (ATT&CK for ICS)"]].map(([a,t])=>`<button class="${a==k?"on":""}" onclick='go("maps",{viz:"${a}"})'>${t}</button>`).join("")}</div><div class="panel" id="mapview" style="margin-top:10px">${v.html}</div>`;};
 R.traffic=async()=>{const t=await api("/api/traffic");return `<h2>Traffic</h2><h3>Flags (writes, commands, program changes, credentials, safety)</h3><table id="flagtable"><tr><th>Level</th><th>Category</th><th>From</th><th>To</th><th>Protocol</th><th>Detail</th><th>Count</th></tr>
  ${t.flags.map(g=>`<tr><td>${E(g.level)}</td><td>${E(g.category)}</td><td>${E(g.src)}</td><td>${E(g.dst)}</td><td>${E(g.protocol)}</td><td>${E(g.detail)}</td><td>${g.count||1}</td></tr>`).join("")||"<tr><td colspan=7 class=muted>Import a PCAP to see flags.</td></tr>"}</table>
  <h3>Conversations</h3><table><tr><th>From</th><th>To</th><th>Protocol</th><th>Packets</th><th>Bytes</th><th>Ports</th></tr>${t.edges.map(e=>`<tr><td>${E(e.src)}</td><td>${E(e.dst)}</td><td>${E(e.protocol)}</td><td>${e.packets}</td><td>${e.bytes}</td><td>${E(e.ports.join(", "))}</td></tr>`).join("")}</table>
@@ -30835,16 +34416,56 @@ R.drift=async()=>{const r=await api("/api/runs");return `<h2>Drift and saved run
  <button class="sec" onclick="api('/api/load_run',{run:+db.value}).then(()=>go('dashboard'))">Load run</button><button class="sec" onclick="api('/api/save',{}).then(render)">Save current results</button></div><div id="dr"></div>
  <table><tr><th>Run</th><th>Finished</th><th>Profile</th><th>Targets</th><th>Baseline</th></tr>${r.map(x=>`<tr><td>${x.id}</td><td>${E(x.finished)}</td><td>${E(x.profile)}</td><td>${E(x.targets)}</td><td>${x.is_baseline?"yes":""}</td></tr>`).join("")}</table>`;};
 async function drift(){try{const d=await api("/api/drift",{base:db.value,current:dc.value,raise:!dc.value});document.getElementById("dr").innerHTML=`<div class=panel>${Object.entries(d).map(([k,v])=>`<div><b>${E(k.replace(/_/g," "))}</b>: ${E(JSON.stringify(v))}</div>`).join("")}</div>`;}catch(e){alert(e.message);}}
-R.scan=async()=>{const m=await api("/api/modules");const cats=[...new Set(m.map(x=>x.category))];
+let MODS=[],ACC={};
+R.scan=async()=>{const m=await api("/api/modules");MODS=m;ACC=await api("/api/access");const cats=[...new Set(m.map(x=>x.category))];
  return `<h2>Scan</h2><div class="panel" id="scanform"><div class="row"><textarea id="tg" rows="3" cols="60" placeholder="Targets: 192.168.10.5, 10.0.0.0/24, 10.0.0.1-50, plc01.site.local, fe80::1">${E(filt.t||"")}</textarea></div>
  <div class="row"><input id="pt" placeholder="Ports (blank = curated list; 'all' = 1-65535)"><select id="pf"><option value="safe">Safe profile (paced, identification and reads)</option><option value="standard">Standard profile (wider reads)</option></select></div>
  <div class="row"><label><input type="checkbox" id="sr" checked> Safety reads</label><span class=muted>On by default. Sends the same read-only identification and configuration reads (S7, EtherNet/IP, Modbus and so on) to assets classified as safety systems. Untick to leave safety systems out of active reads; their captures, configuration files and logs are analyzed either way.</span></div>
  <div class="row"><b>Presets:</b><button class="sec" onclick="preset('ics')">ICS/OT discovery</button><button class="sec" onclick="preset('it')">IT services</button><button class="sec" onclick="preset('host')">This computer's hardening</button><button class="sec" onclick="preset('all')">Everything</button></div>
- ${cats.map(c=>`<details><summary>${E(c)}</summary>${m.filter(x=>x.category==c).map(x=>`<label style="display:block"><input type="checkbox" class="mod" value="${x.name}" data-cat="${E(c)}"> <b>${x.name}</b> <span class=muted>${E(x.description)}</span><div class=muted style="margin-left:24px">Sends: ${E(x.read_only)}</div></label>`).join("")}</details>`).join("")}
+ ${cats.map(c=>`<details><summary>${E(c)}</summary>${m.filter(x=>x.category==c).map(x=>`<label style="display:block"><input type="checkbox" class="mod" value="${x.name}" data-cat="${E(c)}"> <b>${x.name}</b> <span class="pill" title="${E(x.basis.why)}">${E(x.basis.label)}</span>${x.basis.also.map(a=>`<span class="pill" title="also">${E(a)}</span>`).join("")} <span class=muted>${E(x.description)}</span> <a onclick="event.preventDefault();modOpt('${x.name}')">options${ACC.module_options[x.name]?" *":""}</a><div class=muted style="margin-left:24px">Sends: ${E(x.read_only)}${x.basis.source?`<br>Source: ${E(x.basis.source)}`:""}</div></label>`).join("")}</details>`).join("")}
+ <div class="row" id="crrow"><label><input type="checkbox" id="crd" ${ACC.community_reads?"checked":""} onchange="api('/api/community_reads',{on:this.checked})"> Community-documented reads</label><span class=muted>Off by default. Also sends read requests documented by public research rather than the vendor (Crimson v3 fingerprint, UMAS 0x04 read PLC information). Each module's 'options' link sets its ports, timeout, pacing, read level and its own reads.</span></div>
+ <details class="panel" id="credpanel" ${ACC.creds.length?"open":""}><summary><b>Read-only accounts (${ACC.creds.length})</b> <span class=muted>for modules that read more with a login: SSH and Telnet configuration audits, SNMPv3, OPC UA, HTTP (Redfish, oBIX, custom URLs), MQTT</span></summary>
+ <p class=muted>Use read-only or audit accounts. Accounts stay in memory for this session only: they are never saved to the project database or files, and every password is masked in results, logs and reports.</p>
+ <div class="row"><select id="ck" onchange="credFields()">${Object.entries(ACC.cred_kinds).map(([k,v])=>`<option value="${k}">${E(v.label)}</option>`).join("")}</select><input id="cs" placeholder="Scope: * or IP, CIDR, range" size="22"></div>
+ <div class="row" id="cf"></div><div class="row"><button onclick="credAdd()">Add account</button><button class="sec" onclick="api('/api/cred',{action:'clear'}).then(render)">Remove all</button></div><div id="cl">${credList()}</div></details>
+ <details class="panel" id="custompanel" ${ACC.custom_reads.length?"open":""}><summary><b>Custom read commands (${ACC.custom_reads.length})</b> <span class=muted>for advanced users: requests from your own protocol analysis, captures or open-source tools</span></summary>
+ <p class=muted>Each request is checked before it is added and again before it is sent: Modbus, S7, DNP3, IEC 104, EtherNet/IP, CIP, PCCC, BACnet and FINS requests must be read functions; SSH and Telnet commands must pass the read-only command guard; HTTP is GET only; CAN allows only J1939 requests and CANopen SDO uploads. A request for a protocol the tool does not recognize needs your explicit 'I am responsible' tick. Select the custom_reads module to send TCP, UDP, HTTP, SSH and Telnet reads; serial and CAN reads run from a linked device on the Devices page.</p>
+ <div class="row"><input id="xn" placeholder="Name"><select id="xt">${["tcp","udp","http","ssh","telnet","serial","can"].map(t=>`<option>${t}</option>`).join("")}</select><input id="xp" placeholder="Port" size="6"><input id="xh" placeholder="Hosts (* or IP, CIDR, range)" size="20"><input id="xpr" placeholder="Protocol label (e.g. modbus, s7, bacnet)" size="22"></div>
+ <div class="row"><input id="xd" placeholder="Payload hex (tcp, udp, serial, can)" style="flex:1"><input id="xc" placeholder="Command (ssh, telnet)" size="24"><input id="xu" placeholder="Path (http), e.g. /status" size="16"><input id="xid" placeholder="CAN ID (hex)" size="10"></div>
+ <div class="row"><input id="xe" placeholder="Expect pattern (regex, optional)" size="24"><input id="xf" placeholder="Fail pattern (regex, optional)" size="24"><input id="xs" placeholder="Source of the request (capture, tool, document)" size="30"></div>
+ <div class="row"><input id="xdesc" placeholder="Description" style="flex:1"><label><input type="checkbox" id="xsafe"> allow on safety systems</label><label><input type="checkbox" id="xunk"> unknown protocol: I am responsible</label></div>
+ <div class="row"><button class="sec" onclick="customCheck()">Check</button><button onclick="customAdd()">Add</button><input type="file" id="xfile" accept=".json"><button class="sec" onclick="customImport()">Import JSON</button><button class="sec" onclick="customExport()">Export JSON</button><span id="xmsg" class=muted></span></div><div id="xl">${customList()}</div></details>
  <div class="row"><input id="au" size="30" placeholder="Type I AM AUTHORIZED"><span class=muted>Confirms you have written permission for these targets (rules of engagement).</span></div>
  <div class="row"><button id="go" onclick="scan()">Start scan</button><button class="sec" onclick="api('/api/stop',{})">Stop</button></div></div><div class="feed panel" id="feed"></div>`;};
+function credList(){return ACC.creds.length?`<table><tr><th>ID</th><th>Type</th><th>Scope</th><th>User</th><th>Secrets set</th><th></th></tr>${ACC.creds.map(c=>`<tr><td>${E(c.id)}</td><td>${E(c.kind)}</td><td>${E(c.scope)}</td><td>${E(c.username)}</td><td>${E(c.set.join(", "))}</td><td><button class="sec" onclick="api('/api/cred',{action:'remove',id:'${E(c.id)}'}).then(render)">Remove</button></td></tr>`).join("")}</table>`:"<p class=muted>No accounts yet.</p>";}
+function credFields(){const k=document.getElementById("ck");if(!k)return;const sp=ACC.cred_kinds[k.value];document.getElementById("cf").innerHTML=sp.fields.map(f=>{const ch=(sp.choices||{})[f];return ch?`<select id="cf_${f}" title="${f}">${ch.map(c=>`<option>${c}</option>`).join("")}</select>`:`<input id="cf_${f}" placeholder="${f}" type="${sp.secret.includes(f)?"password":"text"}" autocomplete="off">`;}).join("")+`<span class=muted>Used by: ${E(sp.used_by)}</span>`;}
+async function credAdd(){const k=ck.value,sp=ACC.cred_kinds[k],f={};sp.fields.forEach(n=>{const el=document.getElementById("cf_"+n);if(el&&el.value)f[n]=el.value;});try{await api("/api/cred",{action:"add",kind:k,scope:cs.value||"*",fields:f});sp.fields.forEach(n=>{const el=document.getElementById("cf_"+n);if(el&&el.tagName=="INPUT")el.value="";});await render();document.getElementById("credpanel").open=true;}catch(e){alert(e.message);}}
+function customEntry(){const e={name:xn.value,transport:xt.value,port:xp.value,hosts:xh.value||"*",protocol:xpr.value,payload_hex:xd.value,command:xc.value,path:xu.value,can_id:xid.value,expect_regex:xe.value,fail_regex:xf.value,source:xs.value,description:xdesc.value,allow_safety:xsafe.checked,unknown_protocol_ok:xunk.checked};Object.keys(e).forEach(k=>{if(e[k]===""||e[k]===false)delete e[k];});return e;}
+async function customCheck(){const r=await api("/api/custom_read",{action:"validate",entry:customEntry()});xmsg.textContent=(r.ok?"Read-only check passed: ":"Refused: ")+r.reason;xmsg.style.color=r.ok?"":"var(--high)";}
+async function customAdd(){try{await api("/api/custom_read",{action:"add",entry:customEntry()});await render();document.getElementById("custompanel").open=true;}catch(e){xmsg.textContent="Refused: "+e.message;xmsg.style.color="var(--high)";}}
+async function customImport(){const f=xfile.files[0];if(!f)return alert("Choose a JSON file first");let d;try{d=JSON.parse(await f.text());}catch(e){return alert("Not valid JSON");}const r=await api("/api/custom_read",{action:"import",entries:Array.isArray(d)?d:(d.custom_reads||[])});await render();document.getElementById("custompanel").open=true;if(r.errors.length)alert("Not added:\n"+r.errors.join("\n"));}
+function customExport(){const b=new Blob([JSON.stringify({custom_reads:ACC.custom_reads},null,2)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="custom_reads.json";a.click();}
+function customList(){return ACC.custom_reads.length?`<table><tr><th>Name</th><th>Transport</th><th>Port</th><th>Hosts</th><th>Request</th><th>Read-only check</th><th></th></tr>${ACC.custom_reads.map(e=>`<tr><td>${E(e.name)}</td><td>${E(e.transport||"tcp")}</td><td>${E(e.port||"")}</td><td>${E(e.hosts||"*")}</td><td><code>${E(e.payload_hex||e.command||e.path||"")}</code></td><td>${E(e.check)}</td><td><button class="sec" onclick="api('/api/custom_read',{action:'remove',name:${E(JSON.stringify(e.name))}}).then(render)">Remove</button></td></tr>`).join("")}</table>`:"<p class=muted>No custom reads yet.</p>";}
+function modOpt(n){const x=MODS.find(m=>m.name==n),cur=ACC.module_options[n]||{};drawer(`<h3>${E(n)} options</h3><p class=muted>${E(x.description)}</p><p><span class="pill">${E(x.basis.label)}</span> ${E(x.basis.why)}</p><table>${Object.entries(x.options).map(([k,sp])=>{const v=k in cur?cur[k]:sp.default;const val=Array.isArray(v)?v.join(","):v;
+ const inp=sp.type=="bool"?`<select id="mo_${k}"><option value="false" ${!v?"selected":""}>off</option><option value="true" ${v?"selected":""}>on</option></select>`:sp.type=="choice"?`<select id="mo_${k}">${sp.choices.map(c=>`<option ${c==v?"selected":""}>${E(c)}</option>`).join("")}</select>`:`<input id="mo_${k}" value="${E(val)}" size="22">`;
+ return `<tr><td><b>${E(k)}</b>${k in cur?" *":""}</td><td>${inp}</td><td class=muted>${E(sp.help||"")}</td><td><button class="sec" onclick="modSet('${n}','${k}')">Set</button><button class="sec" onclick="modSet('${n}','${k}',1)">Default</button></td></tr>`;}).join("")}</table><p class=muted>* changed from the default. Options are saved in the project database.</p>`);}
+async function modSet(n,k,reset){try{const el=document.getElementById("mo_"+k);await api("/api/module_option",reset?{module:n,name:k,reset:true}:{module:n,name:k,value:el.value});ACC=await api("/api/access");modOpt(n);}catch(e){alert(e.message);}}
+R.devices=async()=>{const d=await api("/api/devices");DEV=d;return `<h2>External devices</h2><p class=muted>Connect a serial adapter, CAN interface, network tap or mirror port, or RF receiver to this computer; once the operating system detects it, it is listed here. Link it with a role: listen-only roles send nothing; serial roles send only identification or status requests; J1939 requests, CANopen SDO uploads and Modbus register reads are opt-in per link. Results appear on the Dashboard, Assets and in reports like any scan.</p>
+ <div class="panel" id="devdetected"><h3 style="margin-top:0">Detected by this computer <button class="sec" onclick="render()">Refresh</button></h3>${d.detected.length?`<table><tr><th>Type</th><th>Device</th><th>Description</th><th>Seen via</th><th></th></tr>${d.detected.map(x=>`<tr><td>${E(x.type)}</td><td>${E(x.device)}</td><td>${E(x.description)}</td><td>${E(x.via)}</td><td>${d.roles[x.type]?`<button class="sec" onclick='devLinkForm(${E(JSON.stringify(x.device))},"${E(x.type)}")'>Link</button>`:""}</td></tr>`).join("")}</table>`:"<p class=muted>Nothing detected. Plug the device in, check its driver, then Refresh.</p>"}</div>
+ <div class="panel" id="devlinkform"><h3 style="margin-top:0">Link a device</h3><div class="row"><input id="ldev" placeholder="Device (e.g. /dev/ttyUSB0, COM3, can0, eth1)" size="30"><select id="ltyp" onchange="devRoles()">${Object.keys(d.roles).map(t=>`<option>${t}</option>`).join("")}</select><select id="lrole" onchange="devRoleHelp()"></select></div><div id="lrh" class=muted></div>
+ <div class="row"><textarea id="lset" rows="2" cols="70" placeholder="Settings, k=v separated by commas, e.g. baud=19200,parity=E,units=1-3 (defaults below)"></textarea></div><div class=muted>Settings and defaults: ${Object.entries(d.settings).map(([k,v])=>`${E(k)}=${E(String(v))}`).join(", ")}</div><div class="row"><button onclick="devLink()">Link</button></div></div>
+ <div class="panel" id="devlinks"><h3 style="margin-top:0">Linked devices</h3>${d.links.length?`<table><tr><th>ID</th><th>Type</th><th>Device</th><th>Role</th><th>Settings changed</th><th></th></tr>${d.links.map(l=>`<tr><td>${E(l.id)}</td><td>${E(l.type)}</td><td>${E(l.device)}</td><td>${E(l.role)}</td><td>${E(Object.entries(l.settings).filter(([k,v])=>v!==d.settings[k]).map(([k,v])=>k+"="+v).join(", "))}</td><td><button class="sec" onclick="devRun(['${l.id}'])">Run</button><button class="sec" onclick="api('/api/device_link',{action:'remove',id:'${l.id}'}).then(render)">Remove</button></td></tr>`).join("")}</table>`:"<p class=muted>No linked devices yet.</p>"}
+ <div class="row"><input id="dau" size="30" placeholder="Type I AM AUTHORIZED"><button onclick="devRun(null)">Run all linked devices</button><span id="dmsg" class=muted></span></div></div>
+ <div class="panel"><h3 style="margin-top:0">Roles</h3>${Object.entries(d.roles).map(([t,r])=>`<p><b>${E(t)}</b></p><ul>${Object.entries(r).map(([k,v])=>`<li><b>${E(k)}</b>: ${E(v)}</li>`).join("")}</ul>`).join("")}</div>`;};
+let DEV={};
+function devRoles(){const t=document.getElementById("ltyp");if(!t)return;lrole.innerHTML=Object.keys(DEV.roles[t.value]).map(r=>`<option>${r}</option>`).join("");devRoleHelp();}
+function devRoleHelp(){lrh.textContent=DEV.roles[ltyp.value][lrole.value]||"";}
+function devLinkForm(dev,t){ldev.value=dev;ltyp.value=t;devRoles();document.getElementById("devlinkform").scrollIntoView({block:"center"});}
+function kv(t){const o={};(t||"").split(/,(?=\s*[\w.]+=)/).forEach(p=>{const i=p.indexOf("=");if(i>0)o[p.slice(0,i).trim()]=p.slice(i+1).trim();});return o;}
+async function devLink(){try{await api("/api/device_link",{device:ldev.value,type:ltyp.value,role:lrole.value,settings:kv(lset.value)});await render();}catch(e){alert(e.message);}}
+async function devRun(ids){try{const r=await api("/api/device_run",{ids:ids,authorized:document.getElementById("dau").value});dmsg.textContent=`Running ${r.started} link(s). Results appear live on the Dashboard.`;since=0;}catch(e){alert(e.message);}}
 function preset(p){document.querySelectorAll(".mod").forEach(c=>{const cat=c.dataset.cat;c.checked=p=="all"||(p=="ics"&&(cat.startsWith("ICS")||["attack_surface","service_id","fingerprint","device_profile","snmp","http"].includes(c.value)))||(p=="it"&&(cat.startsWith("IT")||["attack_surface","service_id","fingerprint"].includes(c.value)))||(p=="host"&&(cat.startsWith("OS")||["interfaces","windows_logs","linux_logs"].includes(c.value)));});}
-async function scan(){const mods=[...document.querySelectorAll(".mod:checked")].map(c=>c.value);try{const r=await api("/api/scan",{targets:tg.value.split(/[\s,]+/).filter(Boolean),modules:mods,ports:pt.value=="all"?"1-65535":pt.value,profile:pf.value,authorized:au.value,safety_reads:sr.checked});
+async function scan(){const mods=[...document.querySelectorAll(".mod:checked")].map(c=>c.value);try{const r=await api("/api/scan",{community_reads:crd.checked,targets:tg.value.split(/[\s,]+/).filter(Boolean),modules:mods,ports:pt.value=="all"?"1-65535":pt.value,profile:pf.value,authorized:au.value,safety_reads:sr.checked});
  document.getElementById("feed").innerHTML=`<div>Scanning ${r.hosts} hosts with ${r.modules} modules. Results appear live on the Dashboard.</div>`;since=0;}catch(e){alert(e.message);}}
 R.import=async()=>`<h2>Import</h2><div class="panel" id="importform"><p>Drop or choose files: PCAP/PCAPNG, device description files (GSDML, GSD, EDS, IODD, ESI, FDI/EDD, SCL, AutomationML, L5X, PLCopen XML, OPC UA NodeSet, BACnet EDE), network device configurations (Cisco IOS/IOS-XE, IOS XR, NX-OS, ASA, Arista EOS, Junos, FortiOS, Dell OS10, RUCKUS ICX, HPE Comware, Nokia SR OS, HPE Aruba AOS, F5 BIG-IP), server configurations (PostgreSQL, MySQL, MongoDB, NGINX, Apache), nmap XML, logs, expected-state inventories (CSV/JSON), or a ZIP of many.</p>
  <div class="row"><input type="file" id="fi" multiple><select id="fk"><option value="auto">Detect type automatically</option><option value="benchmark">SCAP / XCCDF / OVAL benchmark</option></select><input id="fh" placeholder="Asset address (optional)"><input id="fp" placeholder="Benchmark profile ID (optional)"><button onclick="up()">Import</button></div><div id="ir"></div></div>`;
@@ -30917,7 +34538,7 @@ R.help=async()=>{const g=await api("/api/guide");return `<h2>Help</h2><div class
  <div class="panel" id="guidetext" style="margin-top:12px">${g.guide.map(s=>`<h3>${E(s[0])}</h3>${s[1].map(p=>`<p>${E(p)}</p>`).join("")}`).join("")}</div>`;};
 let TOURS=null,ti=0,tw=null;async function tour(i){TOURS=TOURS||(await api("/api/guide")).walkthroughs;tw=TOURS[i];ti=0;step();}
 async function step(){document.querySelectorAll(".hl").forEach(e=>e.classList.remove("hl"));const t=document.getElementById("tour");if(!tw||ti>=tw.steps.length){t.style.display="none";return;}
- const s=tw.steps[ti];if(s.page&&s.page!=page){page=s.page;nav();await render();}const el=s.el?document.getElementById(s.el):null;if(el){el.classList.add("hl");el.scrollIntoView({block:"center"});}
+ const s=tw.steps[ti];if(s.page&&(s.page!=page||(s.filt&&JSON.stringify(s.filt)!=JSON.stringify(filt)))){page=s.page;filt=s.filt||{};nav();await render();}const el=s.el?document.getElementById(s.el):null;if(el){el.classList.add("hl");el.scrollIntoView({block:"center"});}
  const r=el?el.getBoundingClientRect():{left:240,bottom:120};t.style.left=Math.min(r.left,innerWidth-360)+"px";t.style.top=Math.min(r.bottom+10,innerHeight-200)+"px";
  t.innerHTML=`<b>${E(tw.title)} (${ti+1}/${tw.steps.length})</b><p>${E(s.text)}</p><button onclick="ti--;step()" ${ti==0?"disabled":""}>Back</button> <button onclick="ti++;step()">${ti==tw.steps.length-1?"Done":"Next"}</button> <button onclick="tw=null;step()">Close</button>`;t.style.display="block";}
 async function showStart(force){let hide=false;try{hide=localStorage.getItem("roe-start-hide")==="1";}catch(e){}if(hide&&!force)return;
@@ -30982,6 +34603,11 @@ USER_GUIDE = [
         "Component type: the ISA/IEC 62443-4-2 type, EDR (embedded device), HDR (host device), NDR (network device) or SAR (software application). Set automatically; your classification always wins.",
         "Module: a reader or analyzer. Each module lists exactly what it sends ('Sends:' in the module list).",
         "Configuration read: a module reading the device's own configuration or state with a published read request.",
+        "Read basis: why a module sends what it sends (native configuration reads, native identification, tool-derived, community-documented, opt-in, credentialed, handshake only, presence only, receive-only, or analysis) and the specification or tool the request comes from.",
+        "Read-only account: a login you supply for the session (SSH, Telnet, SNMPv3, OPC UA, HTTP, MQTT) so a module can read more. Kept in memory only and masked everywhere.",
+        "Custom read: a read request you define; it is checked against the protocol's write and control functions before it is sent.",
+        "Linked device: a serial adapter, CAN interface, network tap or mirror port, or RF receiver connected to this computer and given a role.",
+        "MITRE ATT&CK for ICS technique / MITRE EMB3D property: the adversary technique a finding enables (shown on attack paths), and the device property the evidence shows (shown in the mind map).",
         "Technical check: one test of one condition on one asset, run from a scan, a configuration read, an imported file, a log or a capture.",
         "Finding: a check that observed the condition (a Fail), with severity, why it matters, how to fix it, its evidence and the requirements it maps to.",
         "Evidence: the technical detail behind a result: source, file and SHA-256, configuration lines and block, observed and expected values, what was searched, capture frames and the raw result.",
@@ -31010,12 +34636,46 @@ USER_GUIDE = [
     ("Step 3 - Scan", [
         "Scan page or console 'target', 'use', 'scan'. Discovery checks a curated list of industrial, building, IT and product-documented ports ('set ports all' checks every port). Each open port is then identified by its reply, not its number.",
         "Presets: ICS/OT discovery, IT services, this computer's hardening, everything. Results appear live on the Dashboard.",
+        "Before you start the scan you can add read-only accounts, set module options, turn on community-documented reads and add custom read commands on the same page (see the sections on each below).",
         "Live dashboard: Live operations shows each host's progress and module, and every queued file import. Pause all, Resume, or Stop and drop the rest of the job, skip a host, drop a module for the rest of the run, or drop a queued import; the activity feed shows configuration reads, scan results, findings, traffic flags and import progress as they happen (filter it, or tick hold to read it). Customize hides or shows panels and is saved in the project. Everything is saved to the project database as it arrives (every 15 seconds and when a job ends).",
+    ]),
+    ("Why each module reads what it reads (read basis)", [
+        "Every module carries a read basis, shown as a label beside it on the Scan page, under 'Read basis' in the console 'modules' list and --list, and in the module table of this guide. The basis says why the module sends what it sends and where the request comes from (the published specification, vendor manual or open-source tool).",
+    ] + [f"{v[0]}: {v[1]}" for v in READ_GROUPS.values()] + [
+        "A module can have more than one basis: for example opc_ua reads configuration anonymously where the server allows it, reads more with your OPC UA account, and otherwise stops after the handshake; iec104 sends only TESTFR unless you turn on its opt-in station interrogation.",
+        "Protocols marked 'presence only' have no public specification of a read request (for example FOUNDATION Fieldbus HSE, Yokogawa Vnet/IP, AVEVA SuiteLink). Rather than guess a request that could be misread by a live controller, the tool connects and closes. If you have a verified read request for one of them (from the vendor, your own captures or a dissector), add it as a custom read.",
+    ]),
+    ("Read-only accounts (credentials)", [
+        "Some protocols read much more with a login. Add a read-only or audit account on the Scan page (Read-only accounts), in the console ('cred add <type> [scope]', 'creds', 'cred remove <id>', 'cred load <file.json>') or on the command line (--cred-file <file.json>). Types: ssh, telnet, snmpv3, opcua, http and mqtt. Scope limits an account to *, one address, a CIDR or a range.",
+        "What each account is used for: SSH (ssh_config) verifies the host key signature, logs in and runs only commands that pass the read-only command guard (show, display, get, cat and similar; configuration, write, delete, reload and shell escapes are refused), detects the platform (Cisco IOS/IOS-XE, IOS XR, Junos, Arista EOS, FortiOS, HPE Comware, Huawei VRP, Dell OS10, RUCKUS ICX, HPE Aruba AOS, Nokia SR OS, F5 BIG-IP, MikroTik RouterOS, Hirschmann HiOS, Linux), reads the running configuration and audits it like an imported file (configuration checks and DISA STIG rules); on Linux hosts it also runs the Linux hardening checks remotely. Telnet (telnet_config, sel_ascii) does the same over Telnet, where SSH is not available. SNMPv3 (snmp) reads the same system, interface, LLDP and other tables as v1/v2c with USM authentication (MD5, SHA, SHA-256, SHA-512) and AES privacy. OPC UA (opc_ua) logs in with a UserName token, encrypting the password with the server's certificate as its user token policy requires, and refuses to send a password in cleartext unless you turn on the module's allow_cleartext_password option. HTTP (redfish, niagara_obix, custom reads) adds Basic or Bearer authentication to GET requests. MQTT (mqtt, sparkplug_b) connects with the account and only subscribes.",
+        "SEL relays: give a Telnet account with the user name ACC and the Access Level 1 password to add STATUS after ID. Higher access levels are never used.",
+        "Accounts are kept in memory for the session only. They are never written to the project database, reports, exports or logs, and every password, key and token is masked wherever results are shown or saved. In a credentials file, write \"env:NAME\" instead of a password to read it from an environment variable.",
+    ]),
+    ("Module options and community reads", [
+        "Every module has options: ports (read only these ports), timeout, delay_ms (pacing between requests to the same host) and read_level (identify, standard or deep). Many modules have their own, for example iec104 interrogation, common_address and max_seconds; melsec read_devices (special registers to read, default SD0:1 and SD200:4); modbus_rtu read_registers, registers and units; snmp communities and skip_v1v2c; opc_ua allow_cleartext_password; ssh_config platform, commands, host_key, use_shell and audit_linux.",
+        "Set them from the 'options' link beside each module on the Scan page, with the console ('options <module>' lists them, 'option <module>.<name> <value>' sets one, 'option reset <module>.<name>' restores the default) or on the command line (--module-option iec104.interrogation=true, repeatable). Options are saved in the project database.",
+        "Community-documented reads are off by default. Turn them on with the Scan page checkbox, 'set community_reads on' or --community-reads to also send read requests documented by public research rather than the vendor (the Crimson v3 requests from the public cr3-fingerprint script, UMAS 0x04 read PLC information).",
+        "Opt-in reads are published read services that can load a busy device or reach field devices behind a gateway: iec104 station interrogation (STARTDT, C_IC_NA_1, STOPDT; can take data transfer over from a redundant master), modbus_rtu holding register reads, and on linked devices J1939 requests and CANopen SDO uploads. Turn each on only for the devices and window agreed with operations.",
+    ]),
+    ("Custom read commands (advanced)", [
+        "Add your own read requests, for example one from your protocol analysis, a capture, a dissector or an open-source tool: Scan page, Custom read commands; console 'custom add', 'custom load <file.json>', 'custom save <file.json>', 'custom remove <name>'; command line --custom-reads <file.json>. Fields: name, transport (tcp, udp, http, ssh, telnet, serial, can), port, hosts (scope), protocol label, payload_hex (or command, or path), expect and fail patterns, description and source.",
+        "Every request is checked when you add it and again before it is sent: Modbus (TCP and RTU), UMAS, S7, DNP3, IEC 104, EtherNet/IP, CIP, PCCC, BACnet and FINS requests must be read functions; SSH and Telnet commands must pass the read-only command guard; HTTP is GET only; on CAN only J1939 requests (PGN 59904) and CANopen SDO upload requests are allowed. A request for a protocol the tool does not recognize is refused unless you tick 'unknown protocol: I am responsible'. Requests are not sent to assets classified as safety systems unless you tick 'allow on safety systems' and safety reads are on.",
+        "Select the custom_reads module to send TCP, UDP, HTTP, SSH and Telnet reads to targets; serial and CAN reads run from a linked device (role custom). A fail pattern that matches, or an expect pattern that does not, raises the finding 'Custom read condition observed' with the reply as evidence; otherwise the check is recorded as a Pass. Custom reads are saved in the project database; export them to share with your team.",
+        "Example (Modbus TCP, read holding registers 0-1 of unit 1): {\"name\": \"Unit 1 registers 0-1\", \"transport\": \"tcp\", \"port\": 502, \"hosts\": \"10.10.1.0/24\", \"protocol\": \"modbus\", \"payload_hex\": \"000100000006010300000002\"}.",
+    ]),
+    ("External devices (serial, CAN, taps, RF)", [
+        "Connect the adapter to this computer and let the operating system detect it, then open the Devices page (console 'devices'; command line --list-devices). It lists serial ports (USB-to-serial adapters, built-in ports), SocketCAN interfaces, network interfaces (for a tap, SPAN or mirror port), known USB adapters (FTDI, Prolific, Silicon Labs, WCH, RTL-SDR, HackRF, Ubertooth, CC2531, PEAK, Kvaser, candleLight) and capture tools on the PATH (dumpcap, tshark, rtl_433).",
+        "Link a device with a role (Link button; console 'link <device> <type> <role> [k=v,...]'; command line --device-link \"device=/dev/ttyUSB0,type=serial,role=modbus_rtu,baud=19200,parity=E\"). Serial roles: passive_monitor (listen only, decodes Modbus RTU frames), modbus_rtu (FC 43/14 and FC 17; holding registers only with read_registers on), hart_modem (HART Command 0), sel_ascii (ID), iec101 (Request Status of Link), custom. CAN roles: passive_listen (CAN IDs, J1939 PGNs and source addresses, CANopen heartbeats), j1939_request and canopen_sdo (both need opt_in=true). Network roles: live_capture (receive-only capture for 'seconds', then analyzed like an imported capture; needs capture permission, for example Wireshark's dumpcap) and watch_folder (analyzes new capture files an external sniffer writes). RF roles: rtl_433_udp (run rtl_433 -F syslog:127.0.0.1:1433 and every decoded RF device is recorded) and watch_folder.",
+        "Settings: baud, bytesize, parity (N, E, O), stopbits, timeout, seconds (listen time), units (Modbus unit addresses, for example 1-3), read_registers and registers, address (HART polling address), link_address and addr_size (IEC 101), udp_port (rtl_433), folder and pattern (watch_folder), nodes (CANopen) and opt_in.",
+        "Run linked devices from the Devices page (type I AM AUTHORIZED), with 'runlink' in the console, or with --device-link and --authorize in a batch run. Results, identities and findings appear on the Dashboard, Assets and in reports like any scan. Links (never credentials) are saved in the project database.",
+        "Permissions: on Linux add your user to the dialout group for serial ports (sudo usermod -aG dialout $USER, then sign in again); live capture needs dumpcap with capture permission. On macOS use the /dev/cu.* device. On Windows use the COM port name (COM3).",
     ]),
     ("Step 4 - Review and classify", [
         "Dashboard: key numbers, Pass / Fail across all requirement sources, live operations, the activity feed and metrics charts (findings by severity, technical checks by evidence source, requirement results by source, findings by asset, STIG and benchmark rules by asset, remediation status, assets by kind, kill chain steps, traffic flags, and open findings across saved runs). Click any number, row or bar to drill into what is behind it. Assets: filter by kind, 62443-4-2 component type (EDR, HDR, NDR, SAR), zone, label, protocol or source; open an asset to see identity, services, likely products (confirm on the device), every technical check on it with Pass or Fail and its evidence, findings with why-it-matters and fix text, its attack tree and every raw result.",
         "Set or correct an asset's kind, component type, zone and label. Your classification always wins over automatic inference.",
-        "Maps: network map, asset and protocol mind map, SANS ICS Cyber Kill Chain view, and an attack tree per asset.",
+        "Maps: network map; the asset, protocol and MITRE EMB3D mind map; the SANS ICS Cyber Kill Chain view; and an attack path diagram per asset.",
+        "Attack path diagrams (Maps page, Attack paths tab; reports; console 'asset <host>'): for each asset, a left-to-right diagram from the entry point (the exposed service) through each finding to the MITRE ATT&CK for ICS techniques it enables, laid out in ATT&CK for ICS tactic order (Initial Access, Execution, Persistence, Privilege Escalation, Evasion, Discovery, Lateral Movement, Collection, Command and Control, Inhibit Response Function, Impair Process Control, Impact). Techniques are shown as ID and full name, from MITRE ATT&CK for ICS v20.1. The PDF report draws the same diagram top to bottom so it fits the page.",
+        "MITRE EMB3D in the mind map: each embedded or network asset branches to its protocols and to the MITRE EMB3D device property IDs (PIDs), grouped by type (Hardware, System Software, Application Software, Networking), that the collected evidence shows; a table under the mind map gives each PID's name, type and basis, with the basis for each (for example a Modbus or S7 service, a web server, firmware identified, a debug or engineering service). Properties are listed in a table under the mind map in reports and in the console 'asset <host>' view. Confirm each property on the device: they come from what was observed, not from the product's full design.",
     ]),
     ("Step 5 - Gap analysis", [
         "How Pass and Fail work: each technical check runs on an asset from a scan, a configuration read, an imported configuration file, a log or a capture. Fail = the check observed the condition (it becomes a finding, with its evidence). Pass = the check ran on that asset and did not observe it, with what it read (for example the configuration line that is present, or the file and lines it searched). A check passes only when the read that tests it actually ran; analyzers that infer from other data never create a Pass on their own. A requirement is Fail on an asset if any of its checks failed there, Pass if its checks ran there and none failed, and Not tested if none ran.",
@@ -31061,6 +34721,10 @@ USER_GUIDE = [
         "The encrypted database will not open: --encrypt-db needs Python 3.11 or later.",
         "Reports are very large: use one-line evidence, turn off Pass evidence, limit by minimum severity, kinds or assets, and leave out the traceability matrix and raw results tables.",
         "Where are my reports: in the output folder (default ReadOnlyEnum_Results/). The Reports page lists the files written.",
+        "SNMPv3 says No answer: SNMP agents drop requests they cannot authenticate or decrypt without replying. Check the user name, both passwords, the authentication and privacy protocols and, if the agent uses one, the context name (cred field context).",
+        "A custom read was refused: the reason names the function that was refused (for example 'Modbus function 6 writes, diagnoses or controls'). Only read functions are sent. For a protocol the tool does not recognize, tick 'unknown protocol: I am responsible' only if you have verified the request is a read.",
+        "A serial device does not answer: check the port name, baud rate, parity and stop bits against the device settings, use a longer timeout, and on Linux check that your user is in the dialout group. RS-485 adapters may need the correct termination and A/B wiring.",
+        "My accounts are gone after a restart: by design. Accounts are kept in memory for the session only. Use --cred-file with env:NAME values to load them again without writing passwords to disk.",
         "Is anything sent outside my computer: only what you configure (export destinations, webhook, syslog, optional AI analysis). All are off by default, and secrets are masked first.",
         "Does a product match mean the device is that product: no. Product matches are labeled 'confirm on the device'.",
     ]),
@@ -31111,6 +34775,30 @@ WALKTHROUGHS = [
         {"page": "reports", "el": "rbsections", "text": "Tick the sections you want and move them up or down. 'notes' adds your analysis under that section.", "console": "report all --config <file.json>"},
         {"page": "reports", "el": "rbrem", "text": "Record remediation updates and comments for each finding in place; they appear in every report.", "console": "remediate <key> <status> ...  /  comment finding <key> <text>"},
         {"page": "reports", "el": "pvbox", "text": "Preview shows exactly what each format will look like. Switch between PDF, Word, Excel, HTML, Markdown, CSV, JSON and text, then Generate.", "console": "report pdf,docx,xlsx"},
+    ]},
+    {"title": "Add a read-only account", "steps": [
+        {"page": "scan", "el": "credpanel", "text": "Open Read-only accounts. Choose the type (SSH, Telnet, SNMPv3, OPC UA, HTTP or MQTT) and limit its scope to an address, CIDR or range.", "console": "cred add ssh 10.10.1.0/24"},
+        {"page": "scan", "el": "credpanel", "text": "Type the user name and password (hidden), then Add account. Only the user name and which secrets are set are ever shown; accounts stay in memory for this session.", "console": "creds"},
+        {"page": "scan", "el": "scanform", "text": "Select the modules that use it (ssh_config, snmp, opc_ua and so on) and scan as usual.", "console": "use ssh_config,snmp  /  scan"},
+    ]},
+    {"title": "Set module options and community reads", "steps": [
+        {"page": "scan", "el": "scanform", "text": "Each module shows its read basis label and an 'options' link. The link opens its ports, timeout, pacing, read level and its own options.", "console": "modules  /  options iec104"},
+        {"page": "scan", "el": "scanform", "text": "Set an option and choose Set; Default restores it. Options are saved in the project database.", "console": "option iec104.interrogation true"},
+        {"page": "scan", "el": "crrow", "text": "Community-documented reads are off by default. Tick the box to also send reads documented by public research.", "console": "set community_reads on"},
+    ]},
+    {"title": "Add a custom read command", "steps": [
+        {"page": "scan", "el": "custompanel", "text": "Open Custom read commands. Give the request a name, transport, port, hosts, protocol label and the payload (hex), command or path.", "console": "custom add"},
+        {"page": "scan", "el": "custompanel", "text": "Check shows whether the request passes the read-only check and why. Add saves it; Import JSON and Export JSON share sets of requests.", "console": "custom  /  custom load <file.json>  /  custom save <file.json>"},
+        {"page": "scan", "el": "scanform", "text": "Select the custom_reads module and scan. Serial and CAN requests run from a linked device on the Devices page.", "console": "use custom_reads  /  scan"},
+    ]},
+    {"title": "Link an external device", "steps": [
+        {"page": "devices", "el": "devdetected", "text": "Connect the adapter and choose Refresh. Detected serial ports, CAN and network interfaces, USB adapters and capture tools are listed.", "console": "devices"},
+        {"page": "devices", "el": "devlinkform", "text": "Link it: choose the type and role (the help line says what the role sends) and enter settings such as baud=19200,parity=E.", "console": "link /dev/ttyUSB0 serial modbus_rtu baud=19200,parity=E"},
+        {"page": "devices", "el": "devlinks", "text": "Type I AM AUTHORIZED and run one link or all. Results appear on the Dashboard and Assets like any scan.", "console": "links  /  runlink"},
+    ]},
+    {"title": "See attack paths and MITRE EMB3D properties", "steps": [
+        {"page": "maps", "filt": {"viz": "trees"}, "el": "mapview", "text": "Attack paths: for each asset, the entry point, each finding and the MITRE ATT&CK for ICS techniques it enables, in tactic order.", "console": "asset <host>"},
+        {"page": "maps", "filt": {"viz": "mindmap"}, "el": "mapview", "text": "The mind map branches each asset to its protocols and its MITRE EMB3D property IDs by type; the table below it gives each name and basis.", "console": "asset <host>"},
     ]},
     {"title": "Export an encrypted report", "steps": [
         {"page": "reports", "el": "reportform", "text": "Pick formats and optional filters. Add a classification label if your project uses them.", "console": "set label <label>"},
@@ -31375,6 +35063,27 @@ class InteractiveConsole:
 {B}                                                      set ports 1-1024
 {B}                                                      set ports all
 
+{box("READ-ONLY ACCOUNTS, MODULE OPTIONS AND CUSTOM READS")}
+{B}  creds{R}                      List the read-only accounts for this session (secrets are never shown)
+{B}  cred add <type> [scope]{R}     Add an account: ssh, telnet, snmpv3, opcua, http or mqtt; scope = *, IP, CIDR or range
+                                            (prompts for each field; passwords are typed hidden, kept in memory only)
+{B}  cred load <file.json>{R}      Load accounts from JSON ("env:NAME" values read environment variables)
+{B}  cred remove <id> | cred clear{R}
+{B}  options <module>{R}           List a module's options and current values (ports, timeout, delay_ms, read_level and its own)
+{B}  option <module>.<name> <v>{R}  Set an option, e.g. option iec104.interrogation true, option melsec.read_devices SD0:1,SD200:4
+{B}  option reset <module>.<name>{R}
+{B}  set community_reads on|off{R}  Community-documented reads (Crimson v3, UMAS 0x04); off by default
+{B}  custom{R}                     List custom read commands and the result of each one's read-only check
+{B}  custom add{R}                 Add one (prompts: name, transport tcp/udp/http/ssh/telnet/serial/can, port, hosts, payload or command)
+{B}  custom load|save <file.json>{R} Import or export custom reads;  custom remove <name>
+
+{box("EXTERNAL DEVICES")}
+{B}  devices{R}                    Serial ports, CAN and network interfaces, USB adapters and capture tools this computer reports
+{B}  link <device> <type> <role> [k=v,...]{R}  Link a device, e.g. link /dev/ttyUSB0 serial modbus_rtu baud=19200,parity=E
+                                            types and roles: 'link roles'
+{B}  links{R} / {B}unlink <id>{R}           List or remove links
+{B}  runlink [id ...]{R}            Run linked devices now (needs authorization, like a scan)
+
 {box("SCAN CONFIGURATION")}
 {B}  set project <name>{R}         Set project name (used in report filenames)
 {B}  set output_dir <path>{R}      Directory where reports are saved
@@ -31538,9 +35247,178 @@ class InteractiveConsole:
                 cls = reg[name]
                 selected = " <--" if name in self.selected_modules else ""
                 print(f"    {Colors.GREEN}{name:22s}{Colors.RESET} {cls.description}{Colors.YELLOW}{selected}{Colors.RESET}")
+                rb = read_basis(name, cls)
+                print_color(f"    {'':22s} Read basis: {rb['label']}" + (f" (also: {', '.join(rb['also'])})" if rb["also"] else ""), Colors.CYAN)
                 if cls.read_only_note:
                     print_color(f"    {'':22s} Sends: {cls.read_only_note}", Colors.GRAY)
+                if rb["source"]:
+                    print_color(f"    {'':22s} Source: {rb['source']}", Colors.GRAY)
         print_color(f"\n  Total: {len(reg)} modules", Colors.GRAY)
+        print_color("  Read basis groups:", Colors.BOLD)
+        for _k, (lab, why) in READ_GROUPS.items():
+            print_color(f"    {lab}: {why}", Colors.GRAY)
+
+    # -- read-only accounts
+    def _cmd_creds(self, args):
+        rows = CREDS.public()
+        if not rows:
+            print_color("  No accounts. Add one with: cred add <ssh|telnet|snmpv3|opcua|http|mqtt> [scope]", Colors.GRAY)
+        for c in rows:
+            print(f"  {c['id']:4s} {c['kind']:7s} scope {c['scope']:18s} user {c['username'] or '-':14s} set: {', '.join(c['set']) or '-'}"
+                  + (f"  {c['options']}" if c['options'] else ""))
+
+    def _cmd_cred(self, args):
+        import getpass
+        if not args:
+            print_color("  Usage: cred add <type> [scope] | cred load <file.json> | cred remove <id> | cred clear", Colors.YELLOW)
+            return
+        act = args[0].lower()
+        if act == "add" and len(args) >= 2:
+            kind = args[1].lower()
+            if kind not in CRED_KINDS:
+                print_color(f"  Types: {', '.join(CRED_KINDS)}", Colors.RED)
+                return
+            spec = CRED_KINDS[kind]
+            print_color(f"  {spec['label']} - used by {spec['used_by']}", Colors.GRAY)
+            fields = {}
+            for f in spec["fields"]:
+                ch = spec.get("choices", {}).get(f)
+                prompt = f"  {f}" + (f" ({'/'.join(ch)})" if ch else "") + ": "
+                v = getpass.getpass(prompt) if f in spec["secret"] else input(prompt).strip()
+                if v:
+                    fields[f] = v
+            cid = CREDS.add(kind, args[2] if len(args) > 2 else "*", **fields)
+            print_color(f"  Added {cid} (memory only; masked in all output and reports).", Colors.GREEN)
+        elif act == "load" and len(args) >= 2:
+            print_color(f"  Loaded {len(load_cred_file(args[1]))} account(s).", Colors.GREEN)
+        elif act == "remove" and len(args) >= 2:
+            print_color("  Removed." if CREDS.remove(args[1]) else "  No such id.", Colors.GREEN)
+        elif act == "clear":
+            CREDS.clear()
+            print_color("  All accounts removed from memory.", Colors.GREEN)
+        else:
+            print_color("  Usage: cred add <type> [scope] | cred load <file.json> | cred remove <id> | cred clear", Colors.YELLOW)
+
+    # -- module options
+    def _cmd_options(self, args):
+        reg = module_registry()
+        if not args or MODULE_ALIASES.get(args[0], args[0]) not in reg:
+            print_color("  Usage: options <module>   (every module has ports, timeout, delay_ms and read_level; many have their own)", Colors.YELLOW)
+            for n, c in reg.items():
+                if getattr(c, "options", None):
+                    print(f"    {n:18s} {', '.join(c.options)}")
+            return
+        name = MODULE_ALIASES.get(args[0], args[0])
+        cur = self.config.module_options.get(name, {})
+        print_color(f"  {name} options (current value, then default):", Colors.BOLD)
+        for k, spec in module_option_specs(reg[name]).items():
+            val = cur.get(k, spec.get("default"))
+            ch = f" [{'/'.join(spec['choices'])}]" if spec.get("choices") else ""
+            print(f"    {k:20s} {str(val):18s} {Colors.GRAY}{spec.get('help', '')}{ch}{Colors.RESET}")
+
+    def _cmd_option(self, args):
+        if len(args) >= 2 and args[0].lower() == "reset":
+            mod, _, name = args[1].partition(".")
+            self.config.module_options.get(mod, {}).pop(name, None)
+            save_access_state(self.store, self.config)
+            print_color(f"  {args[1]} reset to its default", Colors.GREEN)
+            return
+        if len(args) < 2 or "." not in args[0]:
+            print_color("  Usage: option <module>.<name> <value>   e.g. option iec104.interrogation true", Colors.YELLOW)
+            return
+        mod, _, name = args[0].partition(".")
+        v = set_module_option(self.config, MODULE_ALIASES.get(mod, mod), name, " ".join(args[1:]))
+        save_access_state(self.store, self.config)
+        print_color(f"  {args[0]} => {v}", Colors.GREEN)
+
+    # -- custom reads
+    def _cmd_custom(self, args):
+        act = args[0].lower() if args else "list"
+        if act == "list":
+            if not CUSTOM_READS:
+                print_color("  No custom reads. Add one with 'custom add' or 'custom load <file.json>'.", Colors.GRAY)
+            for e in CUSTOM_READS:
+                ok, why = validate_custom_read(e)
+                print(f"  {e['name']:24s} {e.get('transport', 'tcp'):7s} port {str(e.get('port', '-')):6s} hosts {e.get('hosts', '*'):16s} "
+                      f"{Colors.GREEN if ok else Colors.RED}{why}{Colors.RESET}")
+        elif act == "add":
+            e = {}
+            for f in ("name", "transport", "port", "hosts", "protocol", "payload_hex", "command", "path", "expect_regex", "fail_regex", "description", "source"):
+                v = input(f"  {f}: ").strip()
+                if v:
+                    e[f] = v
+            if input("  unknown protocol: I am responsible for this request being read-only (y/N): ").strip().lower() == "y":
+                e["unknown_protocol_ok"] = True
+            e = add_custom_read(e)
+            save_access_state(self.store, self.config)
+            print_color(f"  Added '{e['name']}': {e['check']}", Colors.GREEN)
+        elif act == "load" and len(args) > 1:
+            with open(args[1], encoding="utf-8") as fh:
+                data = json.load(fh)
+            for e in (data.get("custom_reads", data) if isinstance(data, dict) else data):
+                try:
+                    add_custom_read(e)
+                    print_color(f"  Added '{e.get('name')}'", Colors.GREEN)
+                except ValueError as ex:
+                    print_color(f"  Not added '{e.get('name')}': {ex}", Colors.RED)
+            save_access_state(self.store, self.config)
+        elif act == "save" and len(args) > 1:
+            write_private(args[1], json.dumps({"custom_reads": CUSTOM_READS}, indent=2))
+            print_color(f"  Saved {len(CUSTOM_READS)} custom read(s) to {args[1]}", Colors.GREEN)
+        elif act == "remove" and len(args) > 1:
+            CUSTOM_READS[:] = [x for x in CUSTOM_READS if x["name"] != " ".join(args[1:])]
+            save_access_state(self.store, self.config)
+            print_color("  Removed.", Colors.GREEN)
+        else:
+            print_color("  Usage: custom [list] | custom add | custom load <file> | custom save <file> | custom remove <name>", Colors.YELLOW)
+
+    # -- external devices
+    def _cmd_devices(self, args):
+        found = detect_devices()
+        if not found:
+            print_color("  No serial ports, CAN or network interfaces, known USB adapters or capture tools were reported.", Colors.GRAY)
+        for d in found:
+            print(f"  {d['type']:8s} {d['device']:28s} {d['description']}  {Colors.GRAY}({d['via']}){Colors.RESET}")
+        print_color("  Link one with: link <device> <type> <role> [k=v,...]   (roles: 'link roles')", Colors.GRAY)
+
+    def _cmd_link(self, args):
+        if args and args[0] == "roles":
+            for t, roles in DEVICE_ROLES.items():
+                print_color(f"  {t}:", Colors.BOLD)
+                for r, d in roles.items():
+                    print(f"    {r:16s} {d}")
+            print_color("  Settings (k=v): " + ", ".join(f"{k}={v}" for k, v in DEVICE_LINK_SETTINGS.items()), Colors.GRAY)
+            return
+        if len(args) < 3:
+            print_color("  Usage: link <device> <type> <role> [k=v,...]   e.g. link /dev/ttyUSB0 serial modbus_rtu baud=19200,parity=E", Colors.YELLOW)
+            return
+        ln = add_device_link(args[0], args[1], args[2], parse_kv(" ".join(args[3:])))
+        save_access_state(self.store, self.config)
+        print_color(f"  Linked {ln['id']}: {ln['device']} as {ln['role']}", Colors.GREEN)
+
+    def _cmd_links(self, args):
+        if not DEVICE_LINKS:
+            print_color("  No linked devices.", Colors.GRAY)
+        for ln in DEVICE_LINKS:
+            st = {k: v for k, v in ln["settings"].items() if v != DEVICE_LINK_SETTINGS.get(k)}
+            print(f"  {ln['id']:4s} {ln['type']:8s} {ln['device']:24s} {ln['role']:16s} {st or ''}")
+
+    def _cmd_unlink(self, args):
+        for a in args:
+            remove_device_link(a)
+        save_access_state(self.store, self.config)
+        self._cmd_links([])
+
+    def _cmd_runlink(self, args):
+        if not self.config.authorized:
+            if input("  Type I AM AUTHORIZED to confirm you have permission to use these devices on this system: ").strip() != "I AM AUTHORIZED":
+                print_color("  Not authorized.", Colors.RED)
+                return
+            self.config.authorized = True
+        res = run_device_links(self.config, args or None)
+        for r in res:
+            print(f"  [{r.status}] {r.check}")
+        analyze_after_scan(self.store)
 
     def _cmd_use(self, args):
         if not args:
@@ -31591,7 +35469,7 @@ class InteractiveConsole:
 
     def _cmd_set(self, args):
         if len(args) < 2:
-            print_color("  Usage: set <project|output_dir|timeout|threads|profile|delay|privileged|interface|domain|verbose|safety_reads|ports|label> <value>", Colors.YELLOW)
+            print_color("  Usage: set <project|output_dir|timeout|threads|profile|delay|privileged|interface|domain|verbose|safety_reads|community_reads|ports|label> <value>", Colors.YELLOW)
             return
         key, val = args[0].lower(), ' '.join(args[1:])
         if key in ('project', 'output_dir', 'interface', 'domain'):
@@ -31609,6 +35487,9 @@ class InteractiveConsole:
             setattr(self.config, key, val.lower() in ('true', 'yes', '1'))
         elif key == 'ports':
             self.target.ports = list(range(1, 65536)) if val.lower() == "all" else parse_ports(val)
+        elif key == 'community_reads':
+            self.config.community_reads = val.lower() in ('true', 'yes', '1', 'on')
+            save_access_state(self.store, self.config)
         elif key == 'label':
             self.label = val
             if self.store:
@@ -31882,7 +35763,13 @@ class InteractiveConsole:
             return
         classify_asset(a)
         print(json.dumps({k: (sorted(v) if isinstance(v, set) else v) for k, v in a.items()}, indent=1, default=str))
-        print(re.sub(r"<[^>]+>", " ", html_attack_trees_for(args[0])))
+        print_color("  MITRE EMB3D properties (derived from what was observed; confirm on the device):", Colors.CYAN)
+        for pid, name, cat, basis in emb3d_for(CTX, args[0]):
+            print(f"    {pid} [{cat}] {name}\n        basis: {basis}")
+        cols, _fs = attack_path_model(CTX, args[0])
+        print_color("  Attack paths (MITRE ATT&CK for ICS, network access -> effect on the process):", Colors.CYAN)
+        for tac, items in cols:
+            print(f"    {tac}: " + "; ".join(f"{_tech_label(t)} ({len(e['findings'])} finding(s), highest {e['sev']})" for t, e in items))
 
     def _cmd_classify(self, args):
         if not args:
@@ -32153,6 +36040,19 @@ def build_arg_parser():
     p.add_argument("--threads", type=int, default=5, help="hosts scanned in parallel (default 5; keep 2-5 on live OT)")
     p.add_argument("--no-safety-reads", dest="safety_reads", action="store_false",
                    help="do not send read-only requests to assets classified as safety systems (they are still analyzed from captures, configuration files and logs)")
+    p.add_argument("--cred-file", action="append", default=[],
+                   help='JSON list of read-only accounts, e.g. [{"type": "ssh", "scope": "10.0.0.0/24", "username": "audit", "password": "env:AUDIT_PW"}]; '
+                        'a value "env:NAME" is read from that environment variable. Accounts stay in memory only and are masked in all output; repeatable')
+    p.add_argument("--module-option", action="append", default=[], metavar="MODULE.NAME=VALUE",
+                   help="per-module option, e.g. iec104.interrogation=true, melsec.read_devices=SD0:1,SD200:4, snmp.read_level=deep; repeatable "
+                        "(the console 'options <module>' command lists them)")
+    p.add_argument("--community-reads", action="store_true", help="also send community-documented read requests (Crimson v3, UMAS 0x04); off by default")
+    p.add_argument("--custom-reads", action="append", default=[], metavar="FILE",
+                   help="JSON list of custom read commands (each is checked against the protocol's write and control functions before it is sent); repeatable")
+    p.add_argument("--device-link", action="append", default=[], metavar="SPEC",
+                   help='link an external device: "device=/dev/ttyUSB0,type=serial,role=modbus_rtu,baud=19200,parity=E"; in a batch run the links '
+                        "run after the scan (needs --authorize); repeatable")
+    p.add_argument("--list-devices", action="store_true", help="list serial ports, CAN and network interfaces, USB adapters and capture tools this computer reports, then exit")
     p.add_argument("--authorize", default="", help='non-interactive authorization: --authorize "I AM AUTHORIZED"')
     p.add_argument("--import", dest="imports", action="append", default=[], help="file or folder to import (PCAP, device files, configs, nmap XML, logs, inventory); repeatable")
     p.add_argument("--benchmark", help="SCAP / XCCDF / OVAL content to evaluate on this computer")
@@ -32203,6 +36103,35 @@ def open_store(args):
     return st
 
 
+def apply_access_args(args, config, store):
+    """Saved access settings first, then the command line: credentials, module options, community reads, custom reads, device links."""
+    for msg in load_access_state(store, config):
+        print_color(f"  Saved setting not restored: {msg}", Colors.YELLOW)
+    for f in args.cred_file:
+        n = len(load_cred_file(f))
+        print_color(f"  Loaded {n} read-only account(s) from {f} (memory only, masked in all output).", Colors.GRAY)
+    for spec in args.module_option:
+        key, _, val = spec.partition("=")
+        mod, _, name = key.partition(".")
+        set_module_option(config, MODULE_ALIASES.get(mod.strip(), mod.strip()), name.strip(), val)
+    if args.community_reads:
+        config.community_reads = True
+    for f in args.custom_reads:
+        with open(f, encoding="utf-8") as fh:
+            data = json.load(fh)
+        for e in (data.get("custom_reads", data) if isinstance(data, dict) else data):
+            try:
+                add_custom_read(e)
+            except ValueError as ex:
+                print_color(f"  Custom read '{e.get('name', '?')}' not added: {ex}", Colors.YELLOW)
+    for spec in args.device_link:
+        kv = parse_kv(spec)
+        dev, typ, role = kv.pop("device", ""), kv.pop("type", ""), kv.pop("role", "")
+        add_device_link(dev, typ, role, kv)
+    if args.module_option or args.community_reads or args.custom_reads or args.device_link:
+        save_access_state(store, config)
+
+
 def main(argv=None):
     args = build_arg_parser().parse_args(argv)
     if args.no_color or not supports_ansi_colors():
@@ -32220,12 +36149,20 @@ def main(argv=None):
     if args.list:
         InteractiveConsole()._cmd_modules([])
         return 0
+    if args.list_devices:
+        InteractiveConsole()._cmd_devices([])
+        return 0
     config = ScanConfig(project=args.project, output_dir=args.output, profile=args.profile, timeout=args.timeout, threads=args.threads,
                         safety_reads=args.safety_reads)
     store = open_store(args)
     if store and args.label:
         store.set_meta("project_label", args.label)
     print_color(f"  Project database: {store.path}{' (encrypted)' if store.encrypted else ''} - results are saved automatically as they arrive.", Colors.GRAY)
+    try:
+        apply_access_args(args, config, store)
+    except (OSError, ValueError, KeyError) as e:
+        print_color(f"  {e}", Colors.RED)
+        return 2
     batch = bool(args.target or args.imports or args.benchmark or args.report)
     if store and store.runs() and (args.web or not batch or args.console or args.menu):
         latest = store.runs()[0]["id"]
@@ -32265,6 +36202,12 @@ def main(argv=None):
                 return 2
             ports = list(range(1, 65536)) if args.ports == "all" else (parse_ports(args.ports) if args.ports else None)
             ScanEngine(config).run(targets, list(dict.fromkeys(PRE_MODULES + mods + POST_MODULES)), ports)
+        if args.device_link:
+            if args.authorize.strip() != "I AM AUTHORIZED":
+                print_color('  Linked devices run only with --authorize "I AM AUTHORIZED".', Colors.RED)
+                return 2
+            config.authorized = True
+            run_device_links(config)
         saver.stop()
         drift = analyze_after_scan(store)
         if store:
