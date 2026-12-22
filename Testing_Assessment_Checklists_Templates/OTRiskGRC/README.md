@@ -11,7 +11,7 @@ Everything for the tool is in this folder. Keep `OTRiskGRC.py`, the launchers an
 | File | Description |
 |---|---|
 | `OTRiskGRC.py` | OTRiskGRC v1.0.0: one native Python file, standard library only. Opens as a local web interface and keeps every project in one SQLite database, `OTRiskGRC.db`, created next to it on first start. Copyright (c) 2026 Isiah Jones. Licensed under the GNU General Public License v3.0 (GPL-3.0). |
-| `OTRiskGRC_User_Guide.pdf` | OTRiskGRC v1.0.0 user guide (PDF): quick start, installation, projects and database protection, every page and wizard step with screenshots, scoring, zones and security levels, the TR84 lifecycle, POA&M, governance and the security program, regulatory overlays, reports, system security plans, exports and keys, help and walkthroughs, troubleshooting, and appendices (frameworks and catalogs, the overlay catalog with official sources, library sources, the repository files OTRiskGRC replaces, and the license). |
+| `OTRiskGRC_User_Guide.pdf` | OTRiskGRC v1.0.0 user guide (PDF): quick start, installation, projects, autosave and database protection, every page and wizard step with screenshots, scoring, zones and security levels, the TR84 lifecycle, POA&M, governance and the security program, regulatory overlays, reports, system security plans, exports and keys, help and walkthroughs, troubleshooting, and appendices (frameworks and catalogs, the overlay catalog with official sources, library sources, the repository files OTRiskGRC replaces, and the license). |
 | `OTRiskGRC_Windows.bat` | Double-click launcher for Windows: checks for Python 3.8 or later and opens the web interface. Keep it in the same folder as `OTRiskGRC.py`. |
 | `OTRiskGRC_macOS.command` | Double-click launcher for macOS: checks for Python 3.8 or later and opens the web interface. Keep it in the same folder as `OTRiskGRC.py`. |
 | `OTRiskGRC_Linux.sh` | Launcher for Linux: checks for Python 3.8 or later and opens the web interface. Keep it in the same folder as `OTRiskGRC.py`. |
@@ -61,6 +61,7 @@ python3 OTRiskGRC.py --version
 | Regulatory overlays (optional) | 26 overlays on six continents (426 obligations): answer the core requirement once and every overlay that is turned on shows Met, Partially met or Not met. |
 | System security plans | One plan per SuC from requirements in any framework, including every overlay. |
 | Reports and diagrams | Nine report types and five diagram packs in HTML, PDF, Word, Excel, Visio and draw.io, with templates per project or shared. |
+| Autosave | Always on. Every change on every page and in every window saves itself to the database a moment after the user stops typing or makes a choice, and anything still waiting is saved before moving to another page, closing a window or leaving the browser. New items are created once and then updated; refused changes are explained and block leaving until fixed or discarded. |
 | Help | In-app help for every page and wizard, with **Show me** walkthroughs, and the PDF user guide. |
 
 ### Report types
@@ -110,6 +111,7 @@ Off by default; turn an overlay on for the organization, a region, a site or a s
 
 ## Data and protection
 
+- **Autosave.** Work saves itself as you go; there is no save step to forget. A protected database is encrypted to disk a moment after each pause and always when OTRiskGRC stops, including when the launcher window is closed.
 - **One database.** Every project and all of its data (hierarchy, risk, program records, templates, recipients' public keys and exported files) are in `OTRiskGRC.db` in the application folder. No other data files. Back it up by copying it while OTRiskGRC is stopped.
 - **Database protection (optional).** One password or passphrase and one recovery key protect the whole database (AES-256-GCM, key from scrypt). It is then `OTRiskGRC.db.enc`, decrypted in memory only. Needs Python 3.11 or later.
 - **Classification labels** on every screen and exported page: Public / Internal / Confidential / Restricted, Traffic Light Protocol (TLP), or your own labels.

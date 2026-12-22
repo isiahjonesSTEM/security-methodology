@@ -31,6 +31,7 @@ import math
 import os
 import re
 import secrets
+import signal
 import socketserver
 import sqlite3
 import struct
@@ -109,7 +110,9 @@ def safe_filename(name, default="project"):
 
 try:
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM as _AESGCM   # optional accelerator
-except Exception:                                                                    # pragma: no cover
+except BaseException as _e:          # a broken install can raise outside Exception (for example a pyo3 PanicException)
+    if isinstance(_e, (KeyboardInterrupt, SystemExit)):
+        raise
     _AESGCM = None
 
 # ── AES-256 (FIPS 197) and GCM (SP 800-38D), pure Python ─────────────────────
@@ -680,6 +683,8 @@ class Database:
         self.enc_path = self.path + ".enc"
         self.encrypted = os.path.exists(self.enc_path)
         self.lock = threading.RLock()
+        self._wlock = threading.Lock()          # one encrypted write at a time
+        self._timer, self._dirty = None, False
         self.file_key, self.slots = None, None
         if self.encrypted:
             if sys.version_info < (3, 11):
@@ -709,18 +714,50 @@ class Database:
         """True when the database is protected (it must be unlocked before use)."""
         return os.path.exists(os.path.join(folder, DB_NAME + ".enc"))
 
+    ENC_WRITE_DELAY = 1.5     # seconds: autosave sends many small saves, so a protected database is re-encrypted once they pause
+
     def save(self):
+        """Commit at once. A plain database is then on disk. A protected database is encrypted to disk shortly after,
+        in the background (so typing stays responsive), and always when OTRiskGRC stops."""
         with self.lock:
             self.db.commit()
             if not self.encrypted:
                 return
-            blob = seal(self.file_key, self.slots, self.db.serialize(), "", DB_NAME)
+            self._dirty = True
+            if self._timer is None:
+                self._timer = threading.Timer(self.ENC_WRITE_DELAY, self._write_later)
+                self._timer.daemon = True
+                self._timer.start()
+
+    def _write_later(self):
+        with self.lock:
+            self._timer = None
+        try:
+            self.write_encrypted()
+        except Exception as e:                    # pragma: no cover - reported, retried on the next save and at close
+            self._dirty = True
+            print(f"  Could not write the protected database: {e}", file=sys.stderr)
+
+    def write_encrypted(self):
+        """Encrypt the in-memory database to OTRiskGRC.db.enc now (only if something changed)."""
+        with self._wlock:
+            with self.lock:
+                if not self.encrypted or not self._dirty:
+                    return
+                data = self.db.serialize()
+                self._dirty = False
+            blob = seal(self.file_key, self.slots, data, "", DB_NAME)
             tmp = self.enc_path + ".tmp"
             write_private(tmp, blob, "wb")
             os.replace(tmp, self.enc_path)
 
     def close(self):
-        self.save()
+        with self.lock:
+            if self._timer is not None:
+                self._timer.cancel()
+                self._timer = None
+            self.db.commit()
+        self.write_encrypted()
         self.db.close()
 
     def protect(self, secret, kind="password"):
@@ -739,7 +776,12 @@ class Database:
                 mem.row_factory = sqlite3.Row
                 self.db = mem
             self.encrypted, self.file_key, self.slots = True, file_key, slots
-            self.save()
+            self.db.commit()
+            blob = seal(self.file_key, self.slots, self.db.serialize(), "", DB_NAME)   # written now, before the plain file is removed
+            tmp = self.enc_path + ".tmp"
+            write_private(tmp, blob, "wb")
+            os.replace(tmp, self.enc_path)
+            self._dirty = False
             if os.path.exists(self.path):
                 try:
                     with open(self.path, "r+b") as f:          # overwrite the plain copy before removing it
@@ -4544,11 +4586,11 @@ table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:7px 8px;
 <script>
 const TOKEN="__OTRG_TOKEN__";history.replaceState(null,"","/");
 const E=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const api=async(p,b)=>{const r=await fetch(p,{method:b?"POST":"GET",headers:{"X-OTRG-Token":TOKEN,"Content-Type":"application/json"},body:b?JSON.stringify(b):undefined});const j=await r.json();if(!r.ok)throw new Error(j.error||("HTTP "+r.status));return j;};
+const api=async(p,b)=>{const r=await fetch(p,{method:b?"POST":"GET",headers:{"X-OTRG-Token":TOKEN,"Content-Type":"application/json"},body:b?JSON.stringify(b):undefined,keepalive:!!(window.AS_KEEP&&b)});const j=await r.json();if(!r.ok)throw new Error(j.error||("HTTP "+r.status));return j;};
 let ST=null,M=null,T=null,page="dashboard",sel=null,filt={};
 const toast=(m,ok)=>{const t=document.getElementById("toast");t.textContent=m;t.style.display="block";clearTimeout(t._h);t._h=setTimeout(()=>t.style.display="none",ok?2500:6000);};
-const modal=h=>{document.getElementById("modalbody").innerHTML=h;document.getElementById("modal").style.display=h?"flex":"none";};
-const confirmBox=(msg,yes)=>{modal(`<h3>Please confirm</h3><p>${E(msg)}</p><div class="row"><button class="danger" id="cyes">Delete</button><button class="sec" onclick="modal('')">Cancel</button></div>`);document.getElementById("cyes").onclick=async()=>{modal("");await yes();};};
+function modal(h,as){const b=document.getElementById("modalbody");b.innerHTML=h;if(as){b.dataset.as=as.k;b.dataset.asArgs=JSON.stringify(as.a||[]);}else{delete b.dataset.as;delete b.dataset.asArgs;}document.getElementById("modal").style.display=h?"flex":"none";}
+function confirmBox(msg,yes){modal(`<h3>Please confirm</h3><p>${E(msg)}</p><div class="row"><button class="danger" id="cyes">Delete</button><button class="sec" onclick="modal('')">Cancel</button></div>`);document.getElementById("cyes").onclick=async()=>{modal("");await yes();}};
 const PAGES=[["dashboard","Dashboard"],["hierarchy","Hierarchy"],["dependencies","Dependencies"],["settings","Settings"],["help","Help"]];
 const BN=r=>["","Low","Medium","High","Critical"][r||0]||"";
 function nav(){const n=document.getElementById("nav");if(!ST||!ST.project){n.style.display="none";document.getElementById("main").className="full";return;}
@@ -4599,14 +4641,14 @@ R.hierarchy_after=()=>{if(sel)editor(sel);};
 function pick(id){sel=id;document.querySelectorAll(".tn").forEach(x=>x.classList.toggle("on",x.dataset.id==id));editor(id);}
 function fieldsHTML(t,a){return (FIELDS[t]||[]).map(([k,l,kind])=>kind=="cur"?`<label class="f">${l}<input id="fa-${k}" list="curlist" maxlength="3" value="${E(a[k]||"")}" placeholder="${E(ST.project.currency)}"></label>`:kind=="area"?`<label class="f">${l}<textarea id="fa-${k}">${E(a[k]||"")}</textarea></label>`:kind&&kind.startsWith("sel:")?`<label class="f">${l}<select id="fa-${k}"><option value=""></option>${(()=>{const src=M[kind.slice(4)];return Array.isArray(src)?src.map(v=>`<option ${a[k]==v?"selected":""}>${E(v)}</option>`).join(""):Object.entries(src).map(([v,t])=>`<option value="${v}" ${a[k]==v?"selected":""}>${E(t)}</option>`).join("");})()}</select></label>`:`<label class="f">${l}<input id="fa-${k}" value="${E(a[k]||"")}"></label>`).join("");}
 function readAttrs(t){const a={};(FIELDS[t]||[]).forEach(([k,l,kind])=>{const el=document.getElementById("fa-"+k);if(el)a[k]=kind=="cur"?el.value.trim().toUpperCase():el.value;});return a;}
-function newNode(type,parent){sel=null;const d=document.getElementById("editor");d.innerHTML=`<div class="panel" id="nodeform"><h3>New ${E(TL(type).toLowerCase())}</h3>${parent?`<p class="muted">Under: ${E(T.paths[parent])}</p>`:""}<label class="f">Name<input id="fa-name"></label>${fieldsHTML(type,{})}<div class="row"><button onclick='saveNew(${E(JSON.stringify(type))},${E(JSON.stringify(parent))})'>Save</button><button class="sec" onclick="render()">Cancel</button></div></div>`;document.getElementById("fa-name").focus();}
+function newNode(type,parent){sel=null;const d=document.getElementById("editor");const fk="n"+Date.now();d.innerHTML=`<div class="panel" id="nodeform" data-as="nodeNew" data-as-args='${E(JSON.stringify([type,parent,fk]))}'><h3>New ${E(TL(type).toLowerCase())}</h3>${parent?`<p class="muted">Under: ${E(T.paths[parent])}</p>`:""}<label class="f">Name<input id="fa-name"></label>${fieldsHTML(type,{})}<div class="row"><button onclick='saveNew(${E(JSON.stringify(type))},${E(JSON.stringify(parent))})'>Save</button><button class="sec" onclick="render()">Cancel</button></div></div>`;document.getElementById("fa-name").focus();}
 async function saveNew(type,parent){try{const r=await api("/api/node",{type,parent,name:document.getElementById("fa-name").value,attrs:readAttrs(type)});sel=["function","resource"].includes(type)?parent:r.id;toast("Saved",1);await render();}catch(e){toast(e.message);}}
 async function editor(id){const d=document.getElementById("editor");let x;try{x=await api("/api/node?id="+encodeURIComponent(id));}catch(e){d.innerHTML=`<div class="panel">${E(e.message)}</div>`;return;}
  const n=x.node,t=n.type,ch=childTypes(t),fns=x.children.filter(c=>c.type=="function"),res=x.children.filter(c=>c.type=="resource");
  const out=x.links.filter(l=>l.kind=="depends_on"&&l.direction_from_here=="out"),inc=x.links.filter(l=>l.kind=="depends_on"&&l.direction_from_here=="in"),con=x.links.filter(l=>l.kind=="connects");
  const others=Object.entries(T.paths).filter(([k])=>k!=id).sort((a,b)=>a[1].localeCompare(b[1]));
  const ends=others.filter(([k])=>{const ty=(findNode(k)||{}).type;return ["zone","suc","system_type","site","region"].includes(ty);});
- d.innerHTML=`<div class="panel" id="nodeform"><div class="row"><h3 style="margin:0">${E(n.name)}</h3><span class="ty">${E(TL(t))}</span>${x.rollup.count?`<span class="badge b-${BN(x.rollup.band_r)}">${x.rollup.residual} ${BN(x.rollup.band_r)}</span><a class="muted" style="cursor:pointer;text-decoration:underline" onclick='drill(${E(JSON.stringify(id))})'>${x.rollup.count} scored item(s): drill down</a>`:""}</div><p class="muted">${E(x.path)}</p>
+ d.innerHTML=`<div class="panel" id="nodeform" data-as="node" data-as-args='${E(JSON.stringify([id]))}'><div class="row"><h3 style="margin:0">${E(n.name)}</h3><span class="ty">${E(TL(t))}</span>${x.rollup.count?`<span class="badge b-${BN(x.rollup.band_r)}">${x.rollup.residual} ${BN(x.rollup.band_r)}</span><a class="muted" style="cursor:pointer;text-decoration:underline" onclick='drill(${E(JSON.stringify(id))})'>${x.rollup.count} scored item(s): drill down</a>`:""}</div><p class="muted">${E(x.path)}</p>
  <label class="f">Name<input id="fa-name" value="${E(n.name)}"></label>${fieldsHTML(t,n.attrs)}<div class="row"><button onclick='saveEdit(${E(JSON.stringify(id))})'>Save changes</button><button class="danger" onclick='delNode(${E(JSON.stringify(id))},${E(JSON.stringify(n.name))})'>Delete</button></div></div>
  ${typeof valuesPanel=="function"?valuesPanel(n,x.currency):""}
  ${ch.length?`<div class="panel" id="addchild"><h3>Add under ${E(n.name)}</h3><div class="row">${ch.map(c=>`<button class="sec" onclick='newNode("${c}",${E(JSON.stringify(id))})'>Add ${E(TL(c).toLowerCase())}</button>`).join("")}</div></div>`:""}
@@ -4633,7 +4675,7 @@ R.dependencies=async()=>{const deps=T.links.filter(l=>l.kind=="depends_on"),cons
  <div class="panel" id="contable"><h3>Conduits (${Object.keys(conduits).length})</h3>${Object.keys(conduits).length?`<table><tr><th>Conduit</th><th>Connects</th></tr>${Object.entries(conduits).map(([c,ds])=>`<tr><td>${E(T.paths[c])}</td><td>${ds.map(d=>`<span class="pill">${E(T.paths[d])}</span>`).join("")}</td></tr>`).join("")}</table>`:`<p class="muted">No conduit endpoints recorded yet.</p>`}</div>`;};
 // ---------- settings
 R.settings=async()=>{const p=ST.project,log=await api("/api/audit"),labels=p.labels||[];
- return `<h2>Settings</h2><div class="panel" id="projset"><h3>Project</h3><label class="f">Project name<input id="ps-name" value="${E(p.name)}"></label>
+ return `<h2>Settings</h2><div class="panel" id="projset" data-as="settings"><h3>Project</h3><label class="f">Project name<input id="ps-name" value="${E(p.name)}"></label>
  <label class="f">Project currency (optional cost tracking)<input id="ps-cur" list="curlist" maxlength="3" value="${E(p.currency||"USD")}"></label>
  <label class="f">Data classification labels<select id="ps-scheme">${Object.keys(ST.label_schemes).map(k=>`<option value="${k}" ${p.label_scheme==k?"selected":""}>${E(ST.label_scheme_names[k])}</option>`).join("")}</select></label>
  ${labels.length?`<label class="f">Project label<select id="ps-label"><option value="">None</option>${labels.map(l=>`<option ${p.label==l?"selected":""}>${E(l)}</option>`).join("")}</select></label>`:""}
@@ -4654,6 +4696,7 @@ __DIAGRAMS_UI__
 __REPORTS_UI__
 __OVERLAYS_UI__
 __HELP_UI__
+__AUTOSAVE_UI__
 boot();
 </script></body></html>"""
 
@@ -4731,7 +4774,7 @@ R.wizard=async()=>{const sucs=sucList();if(!sucs.length)return `<h2>Risk assessm
  if(W.sc&&(!W.s||W.s.id!=W.sc)){const s=X.scenarios.find(x=>x.id==W.sc);W.s=s?clone({id:s.id,...s.data}):null;}
  return `<h2>Risk assessment</h2><div class="row"><label class="f" style="min-width:320px">System under consideration (SuC)<select onchange='W.suc=this.value;W.hz=W.sc=null;W.h=W.s=null;render()'>${sucs.map(s=>`<option value="${s.id}" ${s.id==W.suc?"selected":""}>${E(T.paths[s.id])}</option>`).join("")}</select></label><span class="pill">Stage: ${E(M.assessment_stages[X.stage]||X.stage)}</span></div>
  <div class="steps">${STEPS.map((t,i)=>`<a class="${W.step==i+1?"on":""}" onclick='W.step=${i+1};render()'><b>${i+1}</b> ${E(t)}</a>`).join("")}</div>
- <div id="wstep">${STEP[W.step]()}</div><div class="row">${W.step>1?`<button class="sec" onclick='W.step--;render()'>Back</button>`:""}${W.step<10?`<button class="sec" onclick='W.step++;render()'>Next: ${E(STEPS[W.step])}</button>`:""}</div>`;};
+ <div id="wstep" data-as="wiz">${STEP[W.step]()}</div><div class="row">${W.step>1?`<button class="sec" onclick='W.step--;render()'>Back</button>`:""}${W.step<10?`<button class="sec" onclick='W.step++;render()'>Next: ${E(STEPS[W.step])}</button>`:""}</div>`;};
 const STEP={};
 function hzPicker(){const X=W.X;if(!X.hazards.length)return `<div class="panel">Add a major hazard in step 3 first. <button onclick='W.step=3;render()'>Go to step 3</button></div>`;
  return `<label class="f">Major hazard or hazardous event<select onchange='W.hz=this.value;W.h=null;W.sc=null;W.s=null;render()'>${X.hazards.map(h=>`<option value="${h.id}" ${h.id==W.hz?"selected":""}>${E(h.data.name)}</option>`).join("")}</select></label>`;}
@@ -4881,7 +4924,7 @@ R.register=async()=>{const rows=await api("/api/risk/register"),f=filt||{};let v
 // ---------- values and costs on hierarchy items
 let NV={id:null,values:[]};
 function valuesPanel(n,cur){if(NV.id!=n.id)NV={id:n.id,values:clone(n.attrs.values||[])};
- return `<div class="panel" id="valpanel"><h3>Values and costs</h3><p class="muted">Optional. Record what this ${E(TL(n.type).toLowerCase())} is worth or costs, in ${E(cur)}: replacement value, revenue or output, downtime cost, operating or capital cost. Totals per type appear on the dashboard and in reports.</p>
+ return `<div class="panel" id="valpanel" data-as="values"><h3>Values and costs</h3><p class="muted">Optional. Record what this ${E(TL(n.type).toLowerCase())} is worth or costs, in ${E(cur)}: replacement value, revenue or output, downtime cost, operating or capital cost. Totals per type appear on the dashboard and in reports.</p>
  ${NV.values.map((v,i)=>`<div class="row" style="margin-bottom:6px;align-items:flex-end"><label class="f" style="margin:0;min-width:230px">Type<select onchange="NV.values[${i}].basis=this.value">${Object.entries(M.value_bases).map(([k,t])=>`<option value="${k}" ${v.basis==k?"selected":""}>${E(t)}</option>`).join("")}</select></label><div style="width:260px">${moneyIn(v,`NV.values[${i}]`,"Amount",cur)}</div><label class="f" style="margin:0;flex:1;min-width:160px">Note<input value="${E(v.note||"")}" oninput="NV.values[${i}].note=this.value"></label><button class="danger" onclick="NV.values.splice(${i},1);editor(NV.id)">Remove</button></div>`).join("")}
  <div class="row"><button class="sec" onclick='NV.values.push({id:"v"+Date.now(),basis:"replacement",amount:"",note:""});editor(NV.id)'>Add value or cost</button><button onclick="saveValues()">Save values</button></div>${(()=>{const f=(FIN.currencies||[]).find(x=>x.currency==cur),r=f&&(f.compare||[]).find(x=>x.id==n.id);return r?`<p class="muted" style="margin-top:10px">Risk costs reaching this ${E(TL(n.type).toLowerCase())}: ${FSER.map(s=>`${E(s[1])} <b>${E(money(r[s[0]],cur))}</b>`).join(" · ")}</p>`:"";})()}</div>`;}
 async function saveValues(){try{const cur=(await api("/api/node?id="+encodeURIComponent(NV.id))).node;await api("/api/node",{id:cur.id,parent:cur.parent,name:cur.name,attrs:{...cur.attrs,values:NV.values.filter(v=>v.amount!==""&&v.amount!=null)}});NV.id=null;toast("Saved",1);T=await api("/api/tree");editor(cur.id);}catch(e){toast(e.message);}}
@@ -4903,7 +4946,7 @@ let PMC={};function poamEdit(i){const r=W.poam[i];PMC={cost:r.cost,actual_cost:r
  <label class="f">Owner<input id="pm-owner" value="${E(r.owner)}"></label><label class="f">Due date<input id="pm-due" type="date" value="${E(r.due)}"></label>
  <label class="f">Priority (1 to 5)<select id="pm-pri">${[0,1,2,3,4,5].map(v=>`<option value="${v}" ${(r.priority||0)==v?"selected":""}>${v||"-"}</option>`).join("")}</select></label><label class="f">Completed on<input id="pm-done" type="date" value="${E(r.completed)}"></label></div>
  <label class="f">Weakness<input id="pm-weak" value="${E(r.weakness)}"></label>${refBox(r.refs||[],r.own_ref)}<label class="f">Milestones<textarea id="pm-ms">${E(r.milestones)}</textarea></label><div class="grid2b">${moneyIn(r.cost,"PMC.cost","Budget (estimated cost)",r.currency)}${moneyIn(r.actual_cost,"PMC.actual_cost","Actual cost to date",r.currency)}</div><label class="f">Resources<input id="pm-res" value="${E(r.resources)}"></label><label class="f">Comments<textarea id="pm-com">${E(r.comments)}</textarea></label>
- <div class="row"><button onclick="poamSave(${i})">Save</button>${r.list=="record"?`<button class="sec" onclick='modal("");openRecord(${E(JSON.stringify(r))})'>Open where it was found</button>`:`<button class="sec" onclick='modal("");openScenario(${E(JSON.stringify(r.suc))},${E(JSON.stringify(r.scenario))})'>Open in risk assessment</button>`}${r.kind=="poamitem"?`<button class="danger" onclick="poamDel(${i})">Delete task</button>`:""}<button class="sec" onclick="modal('')">Cancel</button></div>`);}
+ <div class="row"><button onclick="poamSave(${i})">Save</button>${r.list=="record"?`<button class="sec" onclick='modal("");openRecord(${E(JSON.stringify(r))})'>Open where it was found</button>`:`<button class="sec" onclick='modal("");openScenario(${E(JSON.stringify(r.suc))},${E(JSON.stringify(r.scenario))})'>Open in risk assessment</button>`}${r.kind=="poamitem"?`<button class="danger" onclick="poamDel(${i})">Delete task</button>`:""}<button class="sec" onclick="modal('')">Cancel</button></div>`,{k:"poam",a:[i]});}
 async function poamSave(i){const r=W.poam[i],g=k=>document.getElementById(k).value;try{await api("/api/poam/item",{scenario:r.scenario,list:r.list,id:r.id,data:{status:g("pm-status"),effectiveness:document.getElementById("pm-eff")?+g("pm-eff"):0,owner:g("pm-owner"),due:g("pm-due"),priority:+g("pm-pri"),completed:g("pm-done"),weakness:g("pm-weak"),milestones:g("pm-ms"),resources:g("pm-res"),comments:g("pm-com"),cost:PMC.cost,actual_cost:PMC.actual_cost,refs:REFS.filter(x=>x!=r.own_ref)}});modal("");toast("Saved",1);T=await api("/api/tree");await render();}catch(e){toast(e.message);}}
 // ---------- library
 R.library=async()=>{const L=await libLoad(),C=L.custom;
@@ -4924,7 +4967,7 @@ function libEdit(kind,id){const x=id?W.lib.custom[kind].find(y=>y.id==id):{};con
  ${kind=="hazards"?`<label class="f">Process deviation<input id="lb-dev" list="devlist2" value="${E(x.deviation||"")}"><datalist id="devlist2">${M.library.deviations.map(d=>`<option value="${E(d)}">`).join("")}</datalist></label>`:""}
  ${kind=="mitigations"?`<label class="f">Type<select id="lb-mk"><option value="safeguard" ${x.mitigation_kind=="safeguard"?"selected":""}>Safeguard</option><option value="measure" ${x.mitigation_kind!="safeguard"?"selected":""}>Security measure</option></select></label><label class="f">Effectiveness (1 to 5)<select id="lb-sev">${effOpts(x.severity)}</select></label>`:`<label class="f">Score (1 to 5)<select id="lb-sev">${sevOpts(x.severity,true)}</select></label>`}
  <label class="f">Description<textarea id="lb-desc">${E(x.description||"")}</textarea></label><label class="f">Source or reference (optional)<input id="lb-src" value="${E(x.source||"")}"></label>
- <div class="row"><button onclick='libSave("${kind}",${E(JSON.stringify(id||""))})'>Save</button><button class="sec" onclick="modal('')">Cancel</button></div>`);document.getElementById("lb-name").focus();}
+ <div class="row"><button onclick='libSave("${kind}",${E(JSON.stringify(id||""))})'>Save</button><button class="sec" onclick="modal('')">Cancel</button></div>`,{k:"lib",a:[kind,id||"","l"+Date.now()]});document.getElementById("lb-name").focus();}
 async function libSave(kind,id){const g=k=>{const e=document.getElementById(k);return e?e.value:"";};try{await api("/api/library/item",{kind,id:id||undefined,data:{name:g("lb-name"),category:g("lb-cat"),deviation:g("lb-dev"),severity:+g("lb-sev"),mitigation_kind:g("lb-mk"),description:g("lb-desc"),source:g("lb-src")}});modal("");toast("Saved",1);await render();}catch(e){toast(e.message);}}
 function libDel(kind,id){confirmBox("Delete this library entry? Hazards and consequences already recorded keep their text and scores.",async()=>{try{await api("/api/library/delete",{kind,id});toast("Deleted",1);await render();}catch(e){toast(e.message);}});}
 """
@@ -4983,7 +5026,7 @@ function govDefault(){return {model:"",model_notes:"",charter:{},committees:[],r
 R.governance=async()=>{const sel=scopeSel("governance",["organization","region","site"],"Governance for");if(!SCOPE.governance)return `<h2>Governance</h2>${sel}`;const sc=SCOPE.governance;
  if(GS!=sc||!G){await recLoad("gov",sc);G=Object.assign(govDefault(),clone(recGet("gov",sc,"main")));GS=sc;}
  const t=tabs("gov",[["model","Model and charter"],["committees","Committees"],["roles","Roles"],["approvals","Risk approval authority"],["policies","Policies"],["reporting","Reporting duties"]]);
- return `<h2>Governance</h2><p class="muted">Governance structure, committees, roles, the charter, risk approval authority, policies and reporting duties. Record it at the organization level; regions and sites can have their own where the model is matrixed or federated.</p>${sel}${t}<div class="panel" id="govpanel">${GOVTAB[TAB.gov]()}</div><div class="row"><button onclick="saveGov()">Save governance</button><button class="sec" onclick="G=null;render()">Discard changes</button></div>`;};
+ return `<h2>Governance</h2><p class="muted">Governance structure, committees, roles, the charter, risk approval authority, policies and reporting duties. Record it at the organization level; regions and sites can have their own where the model is matrixed or federated.</p>${sel}${t}<div class="panel" id="govpanel" data-as="gov">${GOVTAB[TAB.gov]()}</div><div class="row"><button onclick="saveGov()">Save governance</button></div>`;};
 const GOVTAB={};
 const gIn=(path,v,label,area)=>area?`<label class="f">${E(label)}<textarea oninput="${path}=this.value">${E(v||"")}</textarea></label>`:`<label class="f">${E(label)}<input value="${E(v||"")}" oninput="${path}=this.value"></label>`;
 GOVTAB.model=()=>{const c=G.charter;return `<div class="grid2b"><label class="f">Governance model<select onchange="G.model=this.value">${optList(P().gov_models,G.model,"")}</select></label><div></div></div>${gIn("G.model_notes",G.model_notes,"How the model works (who decides what, across organization, regions and sites)",1)}
@@ -5022,7 +5065,7 @@ async function csmsQuick(id,patch){const sc=SCOPE.maturity;if(patch.status=="Not
 async function csmsEdit(id,pre){const sc=SCOPE.maturity,r=P().csms.find(x=>x[0]==id),d=Object.assign(clone(recGet("csms",sc,id)),pre||{}),cur=await curOf(sc);
  modal(`<h3>${E(id)} ${E(r[1])}</h3><p class="muted">${E(r[2])}</p><div class="grid2b"><label class="f">Status<select id="cs-st">${optList(P().csms_statuses,d.status||"Not assessed")}</select></label><label class="f">Maturity level<select id="cs-ml">${optList([0,1,2,3,4].map(i=>[i,P().ml_names[i]]),d.ml||0)}</select></label></div>
  <label class="f">Evidence (policy, procedure, training record, configuration, log, interview)<textarea id="cs-ev">${E(d.evidence||"")}</textarea></label><label class="f">Justification (required when not applicable)<textarea id="cs-ju">${E(d.justification||"")}</textarea></label><label class="f">Notes<textarea id="cs-no">${E(d.notes||"")}</textarea></label>
- ${actionHTML(d.action,cur)}<div class="row"><button onclick='csmsSave(${E(JSON.stringify(id))})'>Save</button><button class="sec" onclick="modal('')">Cancel</button></div>`);}
+ ${actionHTML(d.action,cur)}<div class="row"><button onclick='csmsSave(${E(JSON.stringify(id))})'>Save</button><button class="sec" onclick="modal('')">Cancel</button></div>`,{k:"csms",a:[id]});}
 async function csmsSave(id){const g=k=>document.getElementById(k).value;try{await recSave("csms",SCOPE.maturity,id,{status:g("cs-st"),ml:+g("cs-ml"),evidence:g("cs-ev"),justification:g("cs-ju"),notes:g("cs-no"),action:actOut()});modal("");await render();}catch(e){}}
 const CMMI_STEPS=[];for(let i=0;i<=20;i++)CMMI_STEPS.push(i/4);
 const cmmiOpts=v=>`<option value="">-</option>`+CMMI_STEPS.map(x=>`<option value="${x}" ${v!=null&&+v==x?"selected":""}>${x.toFixed(2)}${Number.isInteger(x)?" "+(P().cmmi_levels.find(l=>l[0]==String(x))||[,""])[1]:""}</option>`).join("");
@@ -5039,7 +5082,7 @@ function cmmiModal(id,dm){dm=dm||P().cmmi_domains.find(x=>x[0]==id);const a=CMI.
  ${CMI.items.length?"":`<label class="f" style="margin-top:8px">Domain score<select onchange="CMI.score=this.value===''?null:+this.value">${cmmiOpts(CMI.score)}</select></label>`}
  <label class="row" style="margin:8px 0"><input type="checkbox" ${CMI.na?"checked":""} onchange="CMI.na=this.checked"> Domain not applicable</label>
  <label class="f">Comments, observations, findings<textarea oninput="CMI.comments=this.value">${E(CMI.comments||"")}</textarea></label><label class="f">Recommendations<textarea oninput="CMI.recommendations=this.value">${E(CMI.recommendations||"")}</textarea></label>
- ${actionHTML(a,CMI._cur)}<div class="row"><button onclick="cmmiSave('${id}')">Save</button><button class="sec" onclick="modal('')">Cancel</button></div>`);}
+ ${actionHTML(a,CMI._cur)}<div class="row"><button onclick="cmmiSave('${id}')">Save</button><button class="sec" onclick="modal('')">Cancel</button></div>`,{k:"cmmi",a:[id]});}
 async function cmmiSave(id){const d=clone(CMI);delete d._cur;d.action=actOut();try{await recSave("cmmi",SCOPE.maturity,id,d);modal("");await render();}catch(e){}}
 MATTAB.bp=async sc=>{await recLoad("bp",sc);
  return `<div class="panel"><p class="muted">Rate each practice's maturity level and how widely it is implemented across ICS assets.</p><p>${P().bp_mls.map((m,i)=>`<span class="pill" title="${E(m)}">${E(m.split(" - ")[0])}</span>`).join("")} · Coverage: ${P().bp_coverage.map(c=>`<span class="pill" title="${E(c[1])}">${E(c[0])}</span>`).join("")}</p>
@@ -5048,7 +5091,7 @@ MATTAB.bp=async sc=>{await recLoad("bp",sc);
  <td><select onchange='recSaveRender("bp",SCOPE.maturity,"${id}",{coverage:this.value})'>${optList(P().bp_coverage.map(c=>[c[0],c[0]+": "+c[1].slice(0,48)+"..."]),d.coverage||"","-")}</select></td>
  <td class="nw">${badgeAct(d.action)}<button class="sec" onclick='bpEdit("${id}")'>Details</button></td></tr>`;}).join("")}</table></div>`;};
 async function bpEdit(id){const sc=SCOPE.maturity,b=P().bp.find(x=>x[0]==id),d=recGet("bp",sc,id),cur=await curOf(sc);
- modal(`<h3>${E(b[1])}</h3><label class="f">Notes<textarea id="bp-no">${E(d.notes||"")}</textarea></label>${actionHTML(d.action,cur)}<div class="row"><button onclick='bpSave("${id}")'>Save</button><button class="sec" onclick="modal('')">Cancel</button></div>`);}
+ modal(`<h3>${E(b[1])}</h3><label class="f">Notes<textarea id="bp-no">${E(d.notes||"")}</textarea></label>${actionHTML(d.action,cur)}<div class="row"><button onclick='bpSave("${id}")'>Save</button><button class="sec" onclick="modal('')">Cancel</button></div>`,{k:"bp",a:[id]});}
 async function bpSave(id){try{await recSave("bp",SCOPE.maturity,id,{notes:document.getElementById("bp-no").value,action:actOut()});modal("");await render();}catch(e){}}
 
 // ---------- NIST CSF 2.0
@@ -5064,7 +5107,7 @@ R.csf=async()=>{const sel=scopeSel("csf",["organization","region","site"],"Profi
   return `<details ${f?"open":""}><summary><b>${E(c[0])}</b> ${E(c[1])} ${cs.current!=null?`<span class="muted">current ${cs.current} · target ${cs.target??"-"}</span>`:""}</summary><p class="muted" style="font-size:13px">${E(c[2])}</p><table><tr><th>Subcategory</th><th>Current</th><th>Target</th><th>N/A</th><th></th></tr>
   ${rows.map(s=>{const d=recGet("csf",sc,s[0]);return `<tr><td><b>${E(s[0])}</b> ${E(s[1])}</td><td><select onchange='recSaveRender("csf",SCOPE.csf,"${s[0]}",{current:+this.value})'>${sOpt(d.current)}</select></td><td><select onchange='recSaveRender("csf",SCOPE.csf,"${s[0]}",{target:+this.value})'>${sOpt(d.target)}</select></td><td><input type="checkbox" ${d.na?"checked":""} onchange='recSaveRender("csf",SCOPE.csf,"${s[0]}",{na:this.checked})'></td><td class="nw">${badgeAct(d.action)}<button class="sec" onclick='csfEdit("${s[0]}")'>Details</button></td></tr>`;}).join("")}</table></details>`;}).join("")}</div>`).join("")}`;};
 async function csfEdit(id){const sc=SCOPE.csf,d=recGet("csf",sc,id),cur=await curOf(sc);let txt="";P().csf.forEach(f=>f[2].forEach(c=>c[3].forEach(s=>{if(s[0]==id)txt=s[1];})));
- modal(`<h3>${E(id)}</h3><p class="muted">${E(txt)}</p><label class="f">Notes and evidence<textarea id="csf-no">${E(d.notes||"")}</textarea></label>${actionHTML(d.action,cur)}<div class="row"><button onclick='csfSave("${id}")'>Save</button><button class="sec" onclick="modal('')">Cancel</button></div>`);}
+ modal(`<h3>${E(id)}</h3><p class="muted">${E(txt)}</p><label class="f">Notes and evidence<textarea id="csf-no">${E(d.notes||"")}</textarea></label>${actionHTML(d.action,cur)}<div class="row"><button onclick='csfSave("${id}")'>Save</button><button class="sec" onclick="modal('')">Cancel</button></div>`,{k:"csf",a:[id]});}
 async function csfSave(id){try{await recSave("csf",SCOPE.csf,id,{notes:document.getElementById("csf-no").value,action:actOut()});modal("");await render();}catch(e){}}
 
 // ---------- zones and security levels (62443-3-2 / 62443-3-3 / TR84 SPR)
@@ -5079,9 +5122,9 @@ R.zones=async()=>{const sucs=sucList();if(!sucs.length)return `<h2>Zones and sec
  ${ZS.zone?await zonePanel(zl.find(z=>z.id==ZS.zone)):""}
  <div class="panel"><h3>62443-3-2 workflow (ZCR 1 to 7)</h3><p class="muted">Track each zone and conduit requirement for this SuC. ZCR 3.4 to 3.6 are recommendations.</p><details><summary>${(()=>{const c=Object.values(lc.zcr).filter(x=>x.status=="Complete").length;return c+" of 32 complete";})()}</summary><table><tr><th>ZCR</th><th>Status</th><th>Date</th><th>Notes</th><th></th></tr>
  ${P().zcrs.map(z=>{const d=lc.zcr[z[0]]||{};return `<tr><td><b>${E(z[0])}</b> ${E(z[1])}${z[5]?" <i class='muted'>(recommendation)</i>":""}<div class="muted" style="font-size:12px">${E(z[2])}</div></td><td><select onchange='zcrSave("${z[0]}",{status:this.value})'>${optList(P().stage_statuses,d.status||"Not started")}</select></td><td><input type="date" value="${E(d.date||"")}" onchange='zcrSave("${z[0]}",{date:this.value})'></td><td><input value="${E(d.notes||"")}" onchange='zcrSave("${z[0]}",{notes:this.value})'></td><td class="nw">${badgeAct(d.action)}<button class="sec" onclick='gapAction("zcr",ZS.suc,"${z[0]}",${E(JSON.stringify(z[0]+" "+z[1]))})'>POA&amp;M</button></td></tr>`;}).join("")}</table></details></div>`;};
-async function zcrSave(id,patch){RC["zcr@"+ZS.suc]=(await api("/api/lifecycle?suc="+encodeURIComponent(ZS.suc))).zcr;await recSave("zcr",ZS.suc,id,patch);}
+async function zcrSave(id,patch){RC["zcr@"+ZS.suc]=(await api("/api/lifecycle?suc="+encodeURIComponent(ZS.suc))).zcr;await recSave("zcr",ZS.suc,id,patch,true);}
 async function zonePanel(z){if(!ZR||ZR.id!=z.id)ZR={id:z.id,rec:clone(z.record),srs:clone(z.srs)};RC["sr@"+z.id]=ZR.srs;const r=ZR.rec,cur=await curOf(z.id);ZCUR=cur;const md=z.ml_detail;
- return `<div class="panel" id="zonepanel"><h3>${E(z.name)} <span class="ty">${E(TL(z.type))}</span></h3><p class="muted">${E(z.path)}</p>
+ return `<div class="panel" id="zonepanel" data-as="zone"><h3>${E(z.name)} <span class="ty">${E(TL(z.type))}</span></h3><p class="muted">${E(z.path)}</p>
  <div class="row" style="gap:24px;margin-bottom:8px"><div><div class="muted">SL-T</div><div class="n">${z.sl_t||"-"}</div></div><div><div class="muted">SL-A (technical rating: lowest SR)</div><div class="n">${z.sl_a??"-"}</div></div><div><div class="muted">ML</div><div class="n">${z.ml||"-"}</div></div><div><div class="muted">SPR-T</div><div class="n">${z.spr_t||"-"}</div></div><div><div class="muted">SPR</div><div class="n" style="color:${z.spr_gap?"var(--crit)":"inherit"}">${z.sl_a!=null?z.spr:"-"}</div></div></div>
  <h3>Targets</h3><p class="muted">From the risk assessment: highest SL-T ${z.sl_t_auto||"-"} and SPR-T ${z.spr_t_auto||"-"} of the hackable scenarios located here. Set values to override.</p>
  <table class="frt"><tr><th></th>${Object.keys(P().frs).map(f=>`<th title="${E(P().frs[f])}">${f}</th>`).join("")}</tr><tr><th>SL-T</th>${Object.keys(P().frs).map(f=>`<td><select onchange="ZR.rec.sl_t.${f}=+this.value">${slOpt(r.sl_t[f],z.sl_t_auto)}</select></td>`).join("")}</tr>
@@ -5098,7 +5141,7 @@ let ZCUR="USD";
 async function zoneSave(){try{await recSave("zone",ZS.zone,"sl",ZR.rec);ZR=null;await render();}catch(e){}}
 async function srQuick(id,v){const patch=v=="na"?{na:true,sl_a:null}:{na:false,sl_a:v===""?null:+v};const y=window.scrollY;try{const r=await recSave("sr",ZS.zone,id,patch,true);ZR.srs[id]=r.data;const keep=ZR.rec;ZR=null;await render();if(ZR)ZR.rec=keep;window.scrollTo(0,y);}catch(e){}}
 function srEdit(id){const s=P().srs.find(x=>x[0]==id),d=ZR.srs[id]||{};
- modal(`<h3>${E(id)} ${E(s[2])}</h3><label class="f">Evidence<textarea id="sr-ev">${E(d.evidence||"")}</textarea></label><label class="f">Notes<textarea id="sr-no">${E(d.notes||"")}</textarea></label>${actionHTML(d.action,ZCUR)}<div class="row"><button onclick='srSave("${id}")'>Save</button><button class="sec" onclick="modal('')">Cancel</button></div>`);}
+ modal(`<h3>${E(id)} ${E(s[2])}</h3><label class="f">Evidence<textarea id="sr-ev">${E(d.evidence||"")}</textarea></label><label class="f">Notes<textarea id="sr-no">${E(d.notes||"")}</textarea></label>${actionHTML(d.action,ZCUR)}<div class="row"><button onclick='srSave("${id}")'>Save</button><button class="sec" onclick="modal('')">Cancel</button></div>`,{k:"sr",a:[id]});}
 async function srSave(id){try{const r=await recSave("sr",ZS.zone,id,{evidence:document.getElementById("sr-ev").value,notes:document.getElementById("sr-no").value,action:actOut()});ZR.srs[id]=r.data;modal("");const keep=ZR.rec;ZR=null;await render();if(ZR)ZR.rec=keep;}catch(e){}}
 
 // ---------- TR84 lifecycle
@@ -5108,13 +5151,13 @@ R.lifecycle=async()=>{const sucs=sucList();if(!sucs.length)return `<h2>TR84 life
  return `<h2>ISA-TR84.00.09-2024 lifecycle</h2><p class="muted">Track each lifecycle stage for the SuC, from management and scope through the initial and detailed cybersecurity risk assessments, requirements, the five cybersecurity stage assessments (CSSA 1 to 5), SPR verification, implementation, operation and change. Indicators show what OTRiskGRC already holds for a stage. Clause numbers follow the ballot copy; confirm them against the published edition.</p>
  <label class="f" style="max-width:520px">System under consideration (SuC)<select onchange='ZS.suc=this.value;render()'>${sucs.map(s=>`<option value="${s.id}" ${s.id==ZS.suc?"selected":""}>${E(T.paths[s.id])}</option>`).join("")}</select></label>
  <div class="panel"><p><b>${done}</b> of ${lc.stages.length-na} applicable stages complete</p><span class="mbar" style="width:320px"><i style="width:${100*done/Math.max(1,lc.stages.length-na)}%;background:var(--ok)"></i></span></div>
- <div class="panel"><table><tr><th>Clause</th><th>Stage</th><th>In OTRiskGRC</th><th>Status</th><th>Date</th><th>Owner</th><th>Notes</th><th></th></tr>${lc.stages.map(s=>`<tr><td>${E(s.clause)}</td><td>${E(s.title)}</td><td class="muted">${E(s.auto)}</td><td><select onchange='recSave("tr84",ZS.suc,"${s.id}",{status:this.value})'>${optList(P().stage_statuses,s.data.status||"Not started")}</select></td><td><input type="date" value="${E(s.data.date||"")}" onchange='recSave("tr84",ZS.suc,"${s.id}",{date:this.value})'></td><td><input value="${E(s.data.owner||"")}" onchange='recSave("tr84",ZS.suc,"${s.id}",{owner:this.value})'></td><td><input value="${E(s.data.notes||"")}" onchange='recSave("tr84",ZS.suc,"${s.id}",{notes:this.value})'></td><td class="nw">${badgeAct(s.data.action)}<button class="sec" onclick='gapAction("tr84",ZS.suc,"${s.id}",${E(JSON.stringify("Clause "+s.clause+" "+s.title))})'>POA&amp;M</button></td></tr>`).join("")}</table></div>`;};
+ <div class="panel"><table><tr><th>Clause</th><th>Stage</th><th>In OTRiskGRC</th><th>Status</th><th>Date</th><th>Owner</th><th>Notes</th><th></th></tr>${lc.stages.map(s=>`<tr><td>${E(s.clause)}</td><td>${E(s.title)}</td><td class="muted">${E(s.auto)}</td><td><select onchange='recSave("tr84",ZS.suc,"${s.id}",{status:this.value})'>${optList(P().stage_statuses,s.data.status||"Not started")}</select></td><td><input type="date" value="${E(s.data.date||"")}" onchange='recSave("tr84",ZS.suc,"${s.id}",{date:this.value})'></td><td><input value="${E(s.data.owner||"")}" onchange='recSave("tr84",ZS.suc,"${s.id}",{owner:this.value},true)'></td><td><input value="${E(s.data.notes||"")}" onchange='recSave("tr84",ZS.suc,"${s.id}",{notes:this.value},true)'></td><td class="nw">${badgeAct(s.data.action)}<button class="sec" onclick='gapAction("tr84",ZS.suc,"${s.id}",${E(JSON.stringify("Clause "+s.clause+" "+s.title))})'>POA&amp;M</button></td></tr>`).join("")}</table></div>`;};
 
 // ---------- KPIs (ISA-TR84.00.09-2024 Annex L)
 let KP=null;
 R.kpis=async()=>{const k=await api("/api/kpis");if(!k.org)return `<h2>KPIs</h2><div class="panel">Add the organization on the Hierarchy page first.</div>`;RC["kpi@"+k.org]={};k.history.forEach(h=>RC["kpi@"+k.org]["P:"+h.period]=h.raw);
  const t=tabs("kpi",[["entry","Record a period"],["trend","Trends"]]);
- return `<h2>KPIs</h2><p class="muted">The 54 cybersecurity KPIs of ISA-TR84.00.09-2024 Annex L in 10 categories, saved for each period so you can track them over time. L.2.1, L.2.2, L.2.4, L.2.5, L.2.6, L.3.1, L.3.2, L.10.4 and L.10.5 are calculated from the data in OTRiskGRC and filled in for a new period; you can change any of them, and switch back to the calculated value.</p>${t}${TAB.kpi=="entry"?kpiEntry(k):kpiTrend(k)}`;};
+ return `<h2>KPIs</h2><p class="muted">The 54 cybersecurity KPIs of ISA-TR84.00.09-2024 Annex L in 10 categories, saved for each period so you can track them over time. L.2.1, L.2.2, L.2.4, L.2.5, L.2.6, L.3.1, L.3.2, L.10.4 and L.10.5 are calculated from the data in OTRiskGRC and filled in for a new period; you can change any of them, and switch back to the calculated value.</p>${t}${TAB.kpi=="entry"?`<div data-as="kpi">${kpiEntry(k)}</div>`:kpiTrend(k)}`;};
 function kpiVal(kd,v){if(!v||v.na||v.num===""||v.num==null||!+v.den)return null;const x=v.num/v.den;return kd.unit=="%"?Math.round(x*10000)/100:Math.round(x*100)/100;}
 function kpiStat(kd,val,t){if(val==null)return "";t=t===""||t==null?kd.target:+t;return kd.dir=="gte"?(val>=t?"On target":val>=t*.9?"Near target":"Off target"):(val<=t?"On target":val<=t*1.1?"Near target":"Off target");}
 const kpiCls=s=>s=="On target"?"b-Low":s=="Near target"?"b-Medium":s=="Off target"?"b-Critical":"";
@@ -5122,7 +5165,7 @@ let KCOMP={};
 function kpiEntry(k){KCOMP=k.computed;if(!KP){const last=k.history[k.history.length-1];KP={period:"",date:new Date().toISOString().slice(0,10),values:{},targets:last?clone(last.raw.targets||{}):{},_new:true};}
  if(KP._new)Object.entries(k.computed).forEach(([id,c])=>{const v=KP.values[id]||{};if(!v.manual)KP.values[id]=Object.assign(v,{num:c.num,den:c.den,manual:false});});
  return `<div class="panel"><div class="grid3"><label class="f">Period (for example 2026-Q4)<input value="${E(KP.period)}" oninput="KP.period=this.value"></label><label class="f">Date<input type="date" value="${E(KP.date)}" oninput="KP.date=this.value"></label>
- <label class="f">Start from a saved period<select onchange="kpiLoad(this.value)">${optList(k.history.map(h=>[h.period,h.period+" ("+h.date+")"]),"","New period")}</select></label></div></div>
+ <label class="f">Start from a saved period<select data-noas onchange="kpiLoad(this.value)">${optList(k.history.map(h=>[h.period,h.period+" ("+h.date+")"]),"","New period")}</select></label></div></div>
  ${P().kpi_categories.map(([cid,cn])=>`<div class="panel"><h3>${E(cid)} ${E(cn)}</h3><table><tr><th>KPI</th><th>Numerator</th><th>Denominator</th><th>Value</th><th>Target</th><th>Status</th><th>N/A</th></tr>${P().kpis.filter(x=>x.cat==cid).map(kd=>{const v=KP.values[kd.id]||{},comp=k.computed[kd.id],val=kpiVal(kd,v),st=v.na?"":kpiStat(kd,val,KP.targets[kd.id]);
   return `<tr><td><b>${E(kd.id)}</b> ${E(kd.name)}<div class="muted" style="font-size:12px">${comp?`Calculated: ${E(comp.source)} = <b>${comp.num} / ${comp.den}</b>${v.manual?` · <span style="color:var(--high)">entered manually</span> <a style="cursor:pointer;text-decoration:underline" onclick="kpiCalc('${kd.id}')">use calculated</a>`:""}`:`${E(kd.num)} / ${E(kd.den)}`}</div></td>
   <td><input id="kn-${kd.id.replace(/\./g,"_")}" type="number" min="0" step="any" style="width:110px" title="${E(kd.num)}" placeholder="0" value="${v.num??""}" oninput="kpiSet('${kd.id}','num',this.value)"></td>
@@ -5156,13 +5199,13 @@ R.questionnaires=async()=>{QL=await api("/api/questionnaires");if(!QS.set||!QL.f
  return `<h2>Questionnaires</h2><p class="muted">Questions and data requests, with answers and evidence, used to fill the assessment. Answers are kept per item, so the same questionnaire can be used for the organization, a site or a system.</p>
  <div class="row" style="align-items:flex-end"><label class="f" style="min-width:380px">Questionnaire<select onchange='QS.set=this.value;render()'>${QL.map(x=>`<option value="${x.id}" ${x.id==QS.set?"selected":""}>${E(x.name)}${x.builtin?"":" (yours)"}</option>`).join("")}</select></label><button class="sec" onclick="qsetEdit()">Add your own questionnaire</button>${q.builtin?"":`<button class="sec" onclick='qsetEdit("${q.id}")'>Edit</button><button class="danger" onclick='qsetDel("${q.id}")'>Delete</button>`}</div>${sel}
  <div class="panel"><p><b>${answered}</b> of ${q.questions.length} ${q.kind=="requests"?"items requested or received":"questions answered"}</p></div>
- ${secs.map(s=>`<div class="panel"><h3>${E(s)}</h3><table><tr><th>${q.kind=="requests"?"Request":"Question"}</th><th>Status</th><th>${q.kind=="requests"?"Notes":"Answer"}</th><th></th></tr>${q.questions.filter(x=>x.section==s).map(x=>{const key=q.id+":"+x.id,d=recGet("qresp",sc,key);return `<tr><td>${E(x.text)}${(x.maps||[]).length?`<div>${x.maps.map(m=>`<span class="pill" title="Maps to">${E(m)}</span>`).join("")}</div>`:""}${(x.overlays||[]).length?`<div>${x.overlays.map(m=>`<span class="pill ovp" title="A regulatory overlay turned on in this project has the same requirement">${E(m)}</span>`).join("")}</div>`:""}</td><td><select onchange='recSaveRender("qresp",SCOPE.questionnaires,${E(JSON.stringify(key))},{status:this.value})'>${optList(st,d.status||st[0])}</select></td><td style="min-width:260px"><textarea style="min-height:40px" onchange='recSave("qresp",SCOPE.questionnaires,${E(JSON.stringify(key))},{${q.kind=="requests"?"notes":"answer"}:this.value})'>${E(q.kind=="requests"?d.notes||"":d.answer||"")}</textarea></td><td class="nw">${badgeAct(d.action)}<button class="sec" onclick='qEdit(${E(JSON.stringify(key))},${E(JSON.stringify(x.text))})'>Details</button></td></tr>`;}).join("")}</table></div>`).join("")}`;};
+ ${secs.map(s=>`<div class="panel"><h3>${E(s)}</h3><table><tr><th>${q.kind=="requests"?"Request":"Question"}</th><th>Status</th><th>${q.kind=="requests"?"Notes":"Answer"}</th><th></th></tr>${q.questions.filter(x=>x.section==s).map(x=>{const key=q.id+":"+x.id,d=recGet("qresp",sc,key);return `<tr><td>${E(x.text)}${(x.maps||[]).length?`<div>${x.maps.map(m=>`<span class="pill" title="Maps to">${E(m)}</span>`).join("")}</div>`:""}${(x.overlays||[]).length?`<div>${x.overlays.map(m=>`<span class="pill ovp" title="A regulatory overlay turned on in this project has the same requirement">${E(m)}</span>`).join("")}</div>`:""}</td><td><select onchange='recSaveRender("qresp",SCOPE.questionnaires,${E(JSON.stringify(key))},{status:this.value})'>${optList(st,d.status||st[0])}</select></td><td style="min-width:260px"><textarea style="min-height:40px" onchange='recSave("qresp",SCOPE.questionnaires,${E(JSON.stringify(key))},{${q.kind=="requests"?"notes":"answer"}:this.value},true)'>${E(q.kind=="requests"?d.notes||"":d.answer||"")}</textarea></td><td class="nw">${badgeAct(d.action)}<button class="sec" onclick='qEdit(${E(JSON.stringify(key))},${E(JSON.stringify(x.text))})'>Details</button></td></tr>`;}).join("")}</table></div>`).join("")}`;};
 async function qEdit(key,text){const d=recGet("qresp",SCOPE.questionnaires,key),cur=await curOf(SCOPE.questionnaires);const f=[["expected","Expected results, outputs or artifacts"],["captured","Captured results, outputs or artifacts"],["assessor","Security assessor"],["poc","Point of contact or information source"],["evidence","Evidence"],["notes","Notes"]];
- modal(`<h3>${E(text)}</h3>${f.map(([k,l])=>`<label class="f">${E(l)}<textarea id="qe-${k}">${E(d[k]||"")}</textarea></label>`).join("")}<label class="f">Due date<input type="date" id="qe-due" value="${E(d.due||"")}"></label>${actionHTML(d.action,cur)}<div class="row"><button onclick='qSave(${E(JSON.stringify(key))})'>Save</button><button class="sec" onclick="modal('')">Cancel</button></div>`);}
+ modal(`<h3>${E(text)}</h3>${f.map(([k,l])=>`<label class="f">${E(l)}<textarea id="qe-${k}">${E(d[k]||"")}</textarea></label>`).join("")}<label class="f">Due date<input type="date" id="qe-due" value="${E(d.due||"")}"></label>${actionHTML(d.action,cur)}<div class="row"><button onclick='qSave(${E(JSON.stringify(key))})'>Save</button><button class="sec" onclick="modal('')">Cancel</button></div>`,{k:"q",a:[key]});}
 async function qSave(key){const p={};["expected","captured","assessor","poc","evidence","notes","due"].forEach(k=>p[k]=document.getElementById("qe-"+k).value);p.action=actOut();try{await recSave("qresp",SCOPE.questionnaires,key,p);modal("");await render();}catch(e){}}
 function qsetEdit(id){const q=id?QL.find(x=>x.id==id):null;const txt=q?q.sections.map(s=>"## "+s.name+"\n"+s.questions.map(x=>x.text).join("\n")).join("\n\n"):"## Section name\nFirst question?\nSecond question?";
  modal(`<h3>${q?"Edit":"Add"} questionnaire</h3><label class="f">Name<input id="qs-name" value="${E(q?q.name:"")}"></label><label class="f">Type<select id="qs-kind">${optList([["questions","Questions"],["requests","Data requests"]],q?q.kind:"questions")}</select></label>
- <label class="f">Sections and questions: a line starting with ## starts a section; every other line is a question<textarea id="qs-body" style="min-height:220px">${E(txt)}</textarea></label><div class="row"><button onclick='qsetSave(${E(JSON.stringify(id||""))})'>Save</button><button class="sec" onclick="modal('')">Cancel</button></div>`);}
+ <label class="f">Sections and questions: a line starting with ## starts a section; every other line is a question<textarea id="qs-body" style="min-height:220px">${E(txt)}</textarea></label><div class="row"><button onclick='qsetSave(${E(JSON.stringify(id||""))})'>Save</button><button class="sec" onclick="modal('')">Cancel</button></div>`,{k:"qset",a:[id||"","s"+Date.now()]});}
 async function qsetSave(id){const secs=[];let cur=null;document.getElementById("qs-body").value.split("\n").forEach(l=>{l=l.trim();if(!l)return;if(l.startsWith("##")){cur={name:l.replace(/^#+\s*/,""),questions:[]};secs.push(cur);}else{if(!cur){cur={name:"Questions",questions:[]};secs.push(cur);}cur.questions.push({text:l});}});
  const q=id?QL.find(x=>x.id==id):null;if(q)secs.forEach(s=>s.questions.forEach(x=>{const old=(q.sections.find(o=>o.name==s.name)||{questions:[]}).questions.find(o=>o.text==x.text);if(old)x.id=old.id;}));
  try{const r=await api("/api/record",{kind:"qset",scope:"project",key:id||"",data:{name:document.getElementById("qs-name").value,kind:document.getElementById("qs-kind").value,sections:secs}});QS.set=r.key;modal("");toast("Saved",1);await render();}catch(e){toast(e.message);}}
@@ -5364,11 +5407,11 @@ R.ssp=async()=>{const sel_=scopeSel("ssp",["suc"],"System under consideration (S
  const t=tabs("ssp",[["info","System information and frameworks"],["req","Requirements"]]);let body="";
  if(TAB.ssp=="info"){const d=info;const f=(k,l,ta)=>`<label class="f">${E(l)}${ta?`<textarea id="si-${k}">${E(d[k]||"")}</textarea>`:`<input id="si-${k}" value="${E(d[k]||"")}">`}</label>`;
   const fips=k=>`<label class="f">${E(k[0].toUpperCase()+k.slice(1))} impact (FIPS 199)<select id="si-${k}">${optList(["","Low","Moderate","High"].map(x=>[x,x||"-"]),d[k]||"")}</select></label>`;
-  body=`<h3>Frameworks in this plan</h3><p class="muted">Choose the frameworks whose requirements this system's plan covers. Each one gets its own implementation table in the plan; a requirement's status and description are recorded once for this SuC.</p>
+  body=`<div data-as="sspinfo"><h3>Frameworks in this plan</h3><p class="muted">Choose the frameworks whose requirements this system's plan covers. Each one gets its own implementation table in the plan; a requirement's status and description are recorded once for this SuC.</p>
   <div id="sspfw">${FWL.map(x=>`<label style="display:block"><input type="checkbox" value="${x.key}" ${chosen.includes(x.key)?"checked":""}> ${E(x.name)} <span class="muted">(${x.count} ${E(plural(x.label.toLowerCase()))})</span></label>`).join("")}</div>
   <h3>System information</h3><p class="muted">System name, owner and boundary default to this SuC when left blank.</p><div class="grid2b">${f("system_name","System name")}${f("system_id","System identifier")}${f("owner","System owner")}${f("authorizing_official","Authorizing official")}${f("security_contact","Security contact")}${f("operational_status","Operational status")}${f("system_type","System type")}${f("prepared_by","Prepared by")}${f("version","Plan version")}<label class="f">Plan date<input type="date" id="si-date" value="${E(d.date||"")}"></label></div>
   <div class="grid3">${fips("confidentiality")}${fips("integrity")}${fips("availability")}</div>${f("description","System description and purpose",1)}${f("environment","Operating environment",1)}${f("boundary","Authorization boundary",1)}${f("users","Users and roles",1)}${f("interconnections","Interconnections",1)}${f("data_types","Information types",1)}${f("cui_categories","CUI categories (when the plan covers CUI)",1)}${f("laws","Laws, regulations and policies",1)}
-  <div class="row"><button onclick="sspInfoSave()">Save</button></div>`;}
+  <div class="row"><button onclick="sspInfoSave()">Save</button></div></div>`;}
  else{if(!SSPF.fw||!FWL.find(x=>x.key==SSPF.fw))SSPF.fw=chosen[0];const fw=SSPF.fw;SSPD=await api(`/api/ssp?fw=${fw}&suc=${encodeURIComponent(suc)}`);await recLoad("sspreq",suc);const c=SSPD.counts,tot=SSPD.total,done=tot-(c["Not assessed"]||0);
   const rec=id=>recGet("sspreq",suc,fw+"|"+id);const lab=SSPD.label;
   const rows=SSPD.items.filter(i=>(!SSPF.fam||i.group==SSPF.fam)&&(!SSPF.st||((rec(i.id).status)||"Not assessed")==SSPF.st));
@@ -5389,7 +5432,7 @@ async function sspEdit(id,pre){const suc=SCOPE.ssp,i=SSPD.items.find(x=>x.id==id
  modal(`<h3>${E(SSPD.short)} ${E(id)} ${E(i.title)}</h3>${i.text?`<p class="muted">${E(i.text)}</p>`:""}${i.note?`<p class="muted"><b>OT discussion:</b> ${E(i.note)}</p>`:""}<div class="grid2b"><label class="f">Status<select id="sp-st">${optList(SSPD.statuses,d.status||"Not assessed")}</select></label><label class="f">Origin<select id="sp-or">${optList(SSPD.origins.map(x=>[x,x||"-"]),d.origin||"")}</select></label></div>
  <label class="f">Responsible role<input id="sp-ro" value="${E(d.role||"")}"></label><label class="f">Implementation description (how the system meets it)<textarea id="sp-de" style="min-height:110px">${E(d.description||"")}</textarea></label>
  <label class="f">Justification (required when not applicable; also for an alternative implementation)<textarea id="sp-ju">${E(d.justification||"")}</textarea></label><label class="f">Related requirements in other frameworks (for example 62443-3-3 SR 1.1, CSF PR.AA-01)<input id="sp-ma" value="${E(d.maps||"")}"></label>
- ${actionHTML(d.action,cur)}<div class="row"><button onclick='sspSave(${E(JSON.stringify(id))})'>Save</button><button class="sec" onclick="modal('')">Cancel</button></div>`);}
+ ${actionHTML(d.action,cur)}<div class="row"><button onclick='sspSave(${E(JSON.stringify(id))})'>Save</button><button class="sec" onclick="modal('')">Cancel</button></div>`,{k:"ssp",a:[id]});}
 async function sspSave(id){const g=k=>document.getElementById(k).value;try{await recSave("sspreq",SCOPE.ssp,SSPF.fw+"|"+id,{status:g("sp-st"),origin:g("sp-or"),role:g("sp-ro"),description:g("sp-de"),justification:g("sp-ju"),maps:g("sp-ma"),action:actOut()});modal("");await render();}catch(e){}}
 (()=>{const o=openRecord;openRecord=async r=>{if(r.kind=="sspreq"){SCOPE.ssp=r.scope;TAB.ssp="req";SSPF.fw=r.key.split("|")[0];SSPF.fam="";SSPF.st="";go("ssp");}else return o(r);};})();
 
@@ -5412,12 +5455,12 @@ async function poamAdd(){const ns=nodesOf(["organization","region","site","syste
  <label class="f">Weakness or finding<input id="pt-weak"></label><label class="f">Remediation task<input id="pt-text"></label>
  <div class="grid3"><label class="f">Owner<input id="pt-owner"></label><label class="f">Due date<input id="pt-due" type="date"></label><label class="f">Priority (1 to 5)<select id="pt-pri">${optList([[0,"-"],[1,"1"],[2,"2"],[3,"3"],[4,"4"],[5,"5"]],0)}</select></label></div>
  ${moneyIn(null,"PTC.cost","Budget (optional; in the currency of the item it applies to)",ST.project.currency)}<label class="f">Milestones<textarea id="pt-ms"></textarea></label>${refBox([],"")}
- <div class="row"><button onclick="poamAddSave()">Add task</button><button class="sec" onclick="modal('')">Cancel</button></div>`);}
+ <div class="row"><button onclick="poamAddSave()">Add task</button><button class="sec" onclick="modal('')">Cancel</button></div>`,{k:"poamAdd",a:["t"+Date.now()]});}
 async function poamAddSave(){const g=k=>document.getElementById(k).value;try{await api("/api/record",{kind:"poamitem",scope:g("pt-scope"),key:"new",data:{source:g("pt-src"),action:{text:g("pt-text"),weakness:g("pt-weak"),status:g("pt-st"),owner:g("pt-owner"),due:g("pt-due"),priority:+g("pt-pri"),milestones:g("pt-ms"),cost:PTC.cost,refs:REFS}}});modal("");toast("Added",1);await render();}catch(e){toast(e.message);}}
 function poamDel(i){const r=W.poam[i];confirmBox(`Delete the remediation task "${r.mitigation}"?`,async()=>{try{await api("/api/record/delete",{kind:"poamitem",scope:r.scope,key:r.key});await render();}catch(e){toast(e.message);}});}
 // ---------- POA&M actions on 62443-3-2 ZCRs, TR84 lifecycle clauses and zones
 async function gapAction(kind,scope,key,title){await recLoad(kind,scope);const d=recGet(kind,scope,key),cur=await curOf(scope);
- modal(`<h3>POA&amp;M action: ${E(title)}</h3>${actionHTML(d.action,cur)}<div class="row"><button onclick='gapActionSave(${E(JSON.stringify(kind))},${E(JSON.stringify(scope))},${E(JSON.stringify(key))})'>Save</button><button class="sec" onclick="modal('')">Cancel</button></div>`);
+ modal(`<h3>POA&amp;M action: ${E(title)}</h3>${actionHTML(d.action,cur)}<div class="row"><button onclick='gapActionSave(${E(JSON.stringify(kind))},${E(JSON.stringify(scope))},${E(JSON.stringify(key))})'>Save</button><button class="sec" onclick="modal('')">Cancel</button></div>`,{k:"gap",a:[kind,scope,key]});
  const det=document.querySelector("#modalbody details");if(det)det.open=true;}
 async function gapActionSave(kind,scope,key){try{const a=actOut();await recSave(kind,scope,key,{action:a});if(kind=="zone"&&ZR&&ZR.rec)ZR.rec.action=a;modal("");await render();}catch(e){}}
 (()=>{const o=openRecord;openRecord=async r=>{if(r.kind=="zcr"){ZS.suc=r.scope;go("zones");}else if(r.kind=="tr84"){ZS.suc=r.scope;go("lifecycle");}else if(r.kind=="zone"){ZS.suc=r.suc;ZS.zone=r.scope;ZR=null;go("zones");}else if(r.kind=="poamitem"){go("poam");}else return o(r);};})();
@@ -5495,7 +5538,7 @@ async function ovDetail(sc,key){const r=await api(`/api/overlay?scope=${encodeUR
  <p class="muted" style="font-size:13px">${E(o.basis)}${o.notes?" "+E(o.notes):""}</p>
  <div class="row" style="align-items:center"><label class="nw"><input type="checkbox" ${en.enabled?"checked":""} onchange='recSaveRender("overlay",SCOPE.overlays,${E(JSON.stringify(key))},{enabled:this.checked})'> Turned on for ${E(T.paths[sc])}</label>${!en.enabled&&applies?` <span class="pill">Inherited from a level above</span>`:""}</div>
  ${sa.length?`<div class="grid3">${sa.map(a=>`<label class="f">${E(a.name)}<select onchange='ovAttr(${E(JSON.stringify(key))},${E(JSON.stringify(a.key))},this.value)'>${optList(a.options,(en.attrs||{})[a.key]||"","-")}</select></label>`).join("")}</div>`:""}
- <label class="f">Notes on applicability<textarea onchange='recSaveRender("overlay",SCOPE.overlays,${E(JSON.stringify(key))},{notes:this.value})'>${E(en.notes||"")}</textarea></label></div>
+ <label class="f">Notes on applicability<textarea onchange='recSave("overlay",SCOPE.overlays,${E(JSON.stringify(key))},{notes:this.value},true)'>${E(en.notes||"")}</textarea></label></div>
  ${ua.length?`<div class="panel"><h3>Ratings for each system under consideration</h3><p class="muted">Regulation-specific ratings are recorded as attributes; OTRiskGRC scoring stays on its 1 to 5 scales.</p>${r.sucs.length?`<table><tr><th>System under consideration</th>${ua.map(a=>`<th>${E(a.name)}</th>`).join("")}</tr>${r.sucs.map(s=>`<tr><td>${E(s.path)}</td>${ua.map(a=>`<td><select onchange='ovSucAttr(${E(JSON.stringify(s.id))},${E(JSON.stringify(key))},${E(JSON.stringify(a.key))},this.value)'>${optList(a.options,s.attrs[a.key]||"","-")}</select></td>`).join("")}</tr>`).join("")}</table>`:`<p class="muted">No system under consideration below this level yet.</p>`}</div>`:""}
  ${o.reporting.length?`<div class="panel"><h3>Reporting duties</h3><p class="muted">Recorded under governance reporting obligations. Incident response itself is outside OTRiskGRC.</p><table><tr><th>Obligation</th><th>Recipient</th><th>Deadline</th></tr>${o.reporting.map(d=>`<tr><td>${E(d.obligation)}</td><td>${E(d.recipient)}</td><td>${E(d.deadline)}</td></tr>`).join("")}</table><div class="row"><button class="sec" onclick='ovReporting(${E(JSON.stringify(key))})'>Add to governance reporting obligations</button></div></div>`:""}
  <div class="panel"><h3>Obligations</h3>${applies?"":`<p class="muted">This overlay is not turned on here, so it is shown for reference only.</p>`}<div class="cards">${OVORDER.map(k=>`<div class="card"><div class="n">${r.counts[k]}</div><div class="t">${ovPill(k)}</div></div>`).join("")}</div>
@@ -5512,7 +5555,7 @@ async function ovItem(key,id){const sc=SCOPE.overlays,i=(window.OVI||[]).find(x=
  ${i.answered_at&&!d.status?`<p class="muted">Currently answered for ${E(i.answered_at)}; saving here answers it for ${E(T.paths[sc])}.</p>`:""}
  <label class="f">Status${i.refs.length?" (blank = derived)":""}<select id="ovi-st">${optList(["Met","Partially met","Not met","Not applicable"],d.status||"",i.refs.length?"Derived":"Not assessed")}</select></label>
  <label class="f">Evidence<textarea id="ovi-ev">${E(d.evidence||"")}</textarea></label><label class="f">Justification (needed when not applicable)<textarea id="ovi-ju">${E(d.justification||"")}</textarea></label><label class="f">Notes<textarea id="ovi-no">${E(d.notes||"")}</textarea></label>
- ${actionHTML(d.action,cur)}<div class="row"><button onclick='ovItemSave(${E(JSON.stringify(key))},${E(JSON.stringify(id))})'>Save</button><button class="sec" onclick="modal('')">Cancel</button></div>`);}
+ ${actionHTML(d.action,cur)}<div class="row"><button onclick='ovItemSave(${E(JSON.stringify(key))},${E(JSON.stringify(id))})'>Save</button><button class="sec" onclick="modal('')">Cancel</button></div>`,{k:"ovi",a:[key,id]});}
 async function ovItemSave(key,id){const g=k=>document.getElementById(k).value;try{await recSave("ovitem",SCOPE.overlays,key+"|"+id,{status:g("ovi-st"),evidence:g("ovi-ev"),justification:g("ovi-ju"),notes:g("ovi-no"),action:actOut()});modal("");await render();}catch(e){}}
 (()=>{const o=openRecord;openRecord=async r=>{if(r.kind=="ovitem"){SCOPE.overlays=r.scope;OVS.key=r.key.split("|")[0];OVS.f="";go("overlays");}else return o(r);};})();
 const _dash3=R.dashboard;R.dashboard=async()=>{const h=await _dash3();let l;try{l=await api("/api/overlays/enabled");}catch(e){return h;}if(!l.length)return h;
@@ -5543,6 +5586,7 @@ const HELP=[
  <li><b>Assess risk for each SuC</b> with the 10-step risk assessment wizard, then zones and security levels and the TR84 lifecycle.</li>
  <li><b>Track remediation</b> on the POA&amp;M tracker, and turn on any regulatory overlays that apply.</li>
  <li><b>Report.</b> The report and diagram wizard writes HTML, PDF, Word, Excel, Visio and draw.io files, and can protect them with post-quantum encryption.</li></ol>
+ <p><b>Your work saves itself.</b> Every change is saved to the database a moment after you stop typing or make a choice (see Autosave).</p>
  <p>Keep OTRiskGRC.py, the launchers and the database in the same folder. Install the latest Python from python.org (3.8 is the minimum); the launchers never install Python.</p>`,
   steps:[{p:"hierarchy",s:"#tree",t:"Start on the Hierarchy page. The tree holds the organization, regions, sites, system types, systems under consideration (SuC), zones and conduits."},
    {p:"hierarchy",s:"#addchild",t:"Add the next level under the selected item here. OTRiskGRC only offers the levels that belong under it."},
@@ -5560,7 +5604,7 @@ const HELP=[
  <ul><li>Select an item in the tree to edit its name, description and attributes, and to add what goes under it.</li><li><b>Functions:</b> mission, business, process and essential (including essential safety) functions at any level.</li>
  <li><b>Dependency resources and dependencies:</b> utilities, people, suppliers and other resources, and what each item depends on.</li><li><b>Values and costs (optional):</b> replacement value, revenue, downtime cost and other amounts in the project currency or another currency.</li>
  <li>Deleting an item asks first and removes what is under it.</li></ul>`,
-  steps:[{p:"hierarchy",s:"#tree",t:"The tree. Click any item to select it."},{p:"hierarchy",s:"#nodeform",t:"Edit the selected item's name, description and attributes, then save."},{p:"hierarchy",s:"#valpanel",t:"Optional values and costs for the item, in any currency."},
+  steps:[{p:"hierarchy",s:"#tree",t:"The tree. Click any item to select it."},{p:"hierarchy",s:"#nodeform",t:"Edit the selected item's name, description and attributes. Changes save by themselves."},{p:"hierarchy",s:"#valpanel",t:"Optional values and costs for the item, in any currency."},
    {p:"hierarchy",s:"#addchild",t:"Add the next level under the selected item."},{p:"hierarchy",s:"#fnpanel",t:"Mission, business, process and essential functions recorded at this level."},{p:"hierarchy",s:"#deppanel",t:"What this item depends on, and in which direction."}]},
  {id:"dependencies",title:"Dependencies",page:"dependencies",html:`<p>Every dependency and conduit in the project in one list. Dependencies are recorded on the Hierarchy page; the dependency diagram on the Diagrams page draws them.</p>`,
   steps:[{p:"dependencies",s:"#deptable",t:"Every dependency: what depends on what, the direction and notes."},{p:"dependencies",s:"#contable",t:"Every conduit and what it connects."}]},
@@ -5589,7 +5633,7 @@ const HELP=[
  <p>Each item holds the action, owner, due date, status, priority, milestones, resources, budget and actual cost, and the requirements it addresses in any framework. Filter by status, framework and source.</p>`,
   steps:[{p:"poam",s:"#main .cards",t:"Open, overdue and closed items. Click a card to filter."},{p:"poam",s:"#main .row",t:"Filter by framework and source, or add a standalone remediation task."},{p:"poam",s:"#main table",t:"Each item. Click it to edit, link requirements or close it."}]},
  {id:"governance",title:"Governance",page:"governance",html:`<p>For the organization, a region or a site: the governance model and charter, committees and councils with members, roles and responsibilities (RACI), the risk approval authority by risk band, policies with review dates, and reporting duties (who reports what, to whom and by when). The charter feeds the governance committee and council charter report.</p>`,
-  steps:[{p:"governance",s:"#main select",t:"Choose the organization, a region or a site."},{p:"governance",s:"#main .steps",t:"Model and charter, committees, roles, approval authority, policies and reporting duties."},{p:"governance",s:"#govpanel",t:"Edit, then Save governance."}]},
+  steps:[{p:"governance",s:"#main select",t:"Choose the organization, a region or a site."},{p:"governance",s:"#main .steps",t:"Model and charter, committees, roles, approval authority, policies and reporting duties."},{p:"governance",s:"#govpanel",t:"Edit anything here. Changes save by themselves."}]},
  {id:"maturity",title:"Security program and maturity",page:"maturity",html:`<p>Three views of the security program for the organization, a region or a site:</p><ul><li><b>ISA/IEC 62443-2-1:2024:</b> each of the 87 requirements with status, maturity level (1 to 4), evidence and justification.</li>
  <li><b>CMMI:</b> 15 security practice domains scored 0 to 5 in steps of 0.25, with items, comments and recommendations.</li><li><b>10 universal best practices:</b> maturity 0 to 3 and coverage.</li></ul><p>Requirement text is not reproduced; IDs and titles are cited and summaries are OTRiskGRC's own words.</p>`,
   steps:[{p:"maturity",s:"#main .steps",t:"62443-2-1, CMMI and the 10 universal best practices."},{p:"maturity",s:"#main .panel:last-child",t:"Score each item; Details opens evidence, notes and a POA&M action."}]},
@@ -5598,7 +5642,7 @@ const HELP=[
  {id:"lifecycle",title:"TR84 lifecycle",page:"lifecycle",html:`<p>The ISA-TR84.00.09-2024 lifecycle for each SuC: management, scope, the initial and detailed cybersecurity risk assessments, requirements, the five cybersecurity stage assessments (CSSA 1 to 5), SPR verification, implementation, operation and change. The <i>In OTRiskGRC</i> column shows what the project already holds for each stage.</p>`,
   steps:[{p:"lifecycle",s:"#main select",t:"Choose the SuC."},{p:"lifecycle",s:"#main table",t:"Status, date, owner and notes for each stage, with POA&M actions for gaps."}]},
  {id:"kpis",title:"KPIs",page:"kpis",html:`<p>The key performance indicators of ISA-TR84.00.09-2024 Annex L, recorded by period (for example 2027-Q1) with targets, and shown as trends.</p>`,
-  steps:[{p:"kpis",s:"#main .steps",t:"Record a period or see the trends."},{p:"kpis",s:"#main .panel",t:"Enter each KPI's value for the period, then Save period."}]},
+  steps:[{p:"kpis",s:"#main .steps",t:"Record a period or see the trends."},{p:"kpis",s:"#main .panel",t:"Name the period, then enter each KPI's value. The period saves by itself once it has a name."}]},
  {id:"questionnaires",title:"Questionnaires",page:"questionnaires",html:`<p>Built-in question sets and data requests, plus your own. Answers are kept per item, so the same questionnaire can be used for the organization, a site or a system. Each built-in question shows the requirements it maps to and the regulatory overlay obligations that share them.</p>`,
   steps:[{p:"questionnaires",s:"#main select",t:"Choose a questionnaire, or add your own."},{p:"questionnaires",s:"#main table",t:"Status, answer and details for each question, including evidence and a POA&M action."}]},
  {id:"overlays",title:"Regulatory overlays",page:"overlays",html:`<p>Optional overlays for 26 regulations, standards and guidelines on six continents. Turn an overlay on for the organization, a region, a site or a system type; everything below inherits it.</p>
@@ -5628,6 +5672,15 @@ const HELP=[
  <li><b>Classification labels</b> show at the top of every screen and at the top and bottom of exported pages.</li><li><b>Protected exports</b> use AES-256-GCM with a password and/or recipients' ML-KEM-768 + X25519 post-quantum public keys.</li>
  <li>OTRiskGRC listens only on 127.0.0.1 with a per-session token, and sends nothing anywhere.</li></ul>`,
   steps:[{p:"settings",s:"#projset",t:"Choose the classification label for this project."},{p:"exports",s:"#recpanel",t:"Recipients' post-quantum public keys for protected exports."},{p:"exports",s:"#decpanel",t:"The decrypt tool opens protected files."}]},
+ {id:"autosave",title:"Autosave",page:"hierarchy",html:`<p>Autosave is always on. Every change on every page and in every window is saved to the OTRiskGRC database by itself, a moment after you stop typing or make a choice. You do not need to press Save.</p>
+ <ul><li>The status chip at the bottom right shows <i>Unsaved changes</i>, <i>Saving</i> and <i>All changes saved</i> with the time.</li>
+ <li>Anything still waiting is saved before you move to another page, close a window, close the project, delete something or leave the browser page.</li>
+ <li>A new item (a hierarchy item, hazard, cyber cause, library entry, remediation task or questionnaire) is created as soon as it has what it needs, such as a name, and updated as you go. Pressing its Save or Add button afterward never makes a second copy.</li>
+ <li>If the database refuses a change, for example a requirement marked not applicable without a justification, the chip says why and offers Retry and Discard. A window will not close and the page will not change until you fix it or choose to leave without saving.</li>
+ <li>A quick-add field (for example a new function name in the wizard) is added with its Add button. If you typed in one but did not add it, OTRiskGRC asks before you leave.</li>
+ <li>The Save buttons are still there: they save at once and close or refresh the form. Close in a window keeps what you entered.</li></ul>`,
+  steps:[{p:"hierarchy",s:"#nodeform",t:"Change anything here, such as the description. It saves by itself a moment after you stop typing."},
+   {p:"hierarchy",s:"#helpbtn",t:"While it saves, a status chip appears next to this button: Unsaved changes, Saving, then All changes saved."}]},
  {id:"costs",title:"Costs and value (optional)",page:"hierarchy",html:`<p>Optionally assign values and costs, in the project currency or another currency, to the organization, regions, sites, systems, functions, hazards, consequences, impacts, safeguards, mitigations and POA&amp;M tasks. Look up exchange rates yourself: amounts in different currencies are shown side by side and never converted.</p>`,
   steps:[{p:"hierarchy",s:"#valpanel",t:"Values and costs for the selected item."},{p:"dashboard",s:"#finpanel",t:"The dashboard compares values with risk costs, per currency."}]}];
 const HELPMAP={start:"start"};HELP.forEach(h=>{if(!HELPMAP[h.page])HELPMAP[h.page]=h.id;});
@@ -5663,6 +5716,143 @@ HELP_UI_CSS = """#tour{position:fixed;inset:0;z-index:30;pointer-events:none}.to
 .helptoc{display:flex;flex-wrap:wrap;gap:6px 14px}.helptoc a{cursor:pointer;color:var(--accent);text-decoration:underline}"""
 
 WEB_UI_HTML = WEB_UI_HTML.replace("__HELP_UI__", HELP_UI_JS).replace("</style></head>", HELP_UI_CSS + "</style></head>")
+
+# ===============================================================================
+# SECTION 5h: WEB UI - AUTOSAVE (on by default)
+#   Every form saves to the OTRiskGRC database by itself shortly after the user stops typing or changes a value.
+#   Pending changes are saved before moving to another page, closing a window, closing the project, deleting
+#   something, or leaving the browser page. A save that the database refuses (for example a missing required
+#   field) is shown in the status chip and blocks leaving until it is fixed or the user chooses to leave without it.
+#   The Save buttons stay: they save at once and close or refresh the form.
+# ===============================================================================
+
+AUTOSAVE_UI_JS = r"""
+// ---------- autosave engine
+const AS={q:new Map(),t:null,chain:Promise.resolve(true),err:"",made:{},kp:new WeakMap(),hz:new WeakMap(),sc:new WeakMap(),inl:new Map(),delay:900};
+function asTime(){return new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",second:"2-digit"});}
+function asChip(state,msg){let c=document.getElementById("aschip");if(!c){c=document.createElement("div");c.id="aschip";c.setAttribute("role","status");c.setAttribute("aria-live","polite");document.body.appendChild(c);}
+ c.className=state;c.style.display=state=="idle"?"none":"flex";
+ c.innerHTML=state=="err"?`<span>Not saved: ${E(msg)}</span><button class="sec" onclick="asFlush()">Retry</button><button class="sec" onclick="asDiscard()">Discard</button>`:`<span>${E(msg)}</span>`;
+ clearTimeout(c._t);if(state=="ok")c._t=setTimeout(()=>{if(c.className=="ok")c.classList.add("dim");},2500);}
+function asQueue(key,run){AS.q.delete(key);AS.q.set(key,run);asChip("pend","Unsaved changes…");clearTimeout(AS.t);AS.t=setTimeout(()=>asFlush(),AS.delay);}
+function asPending(){return AS.q.size>0||!!AS.err;}
+function asFlush(){clearTimeout(AS.t);AS.t=null;
+ AS.chain=AS.chain.then(async()=>{if(!AS.q.size){if(!AS.err)return true;}
+  const items=[...AS.q.entries()];AS.q.clear();if(!items.length)return !AS.err;asChip("busy","Saving…");
+  let err="";for(const [k,run] of items){try{await run();}catch(e){if(!AS.q.has(k))AS.q.set(k,run);err=err||e.message||String(e);}}
+  AS.err=err;if(err){asChip("err",err);return false;}asChip("ok","All changes saved "+asTime());return true;});
+ return AS.chain;}
+function asDiscard(){AS.q.clear();AS.err="";clearTimeout(AS.t);asChip("idle","");}
+async function asRec(kind,scope,key,data){const r=await api("/api/record",{kind,scope,key,data});(RC[kind+"@"+scope]=RC[kind+"@"+scope]||{})[r.key]=r.data;return r;}
+// fields are read inside the form that raised the event, so a form that was just replaced can never write into another one
+const asEl=id=>{const r=AS.cur||document;return r.querySelector?r.querySelector('[id="'+id+'"]'):null;};
+const asVal=id=>{const e=asEl(id);return e?e.value:"";};
+const asAll=sel=>[...((AS.cur||document).querySelectorAll(sel))];
+const asAttrs=t=>{const a={};(FIELDS[t]||[]).forEach(([k,l,kind])=>{const el=asEl("fa-"+k);if(el)a[k]=kind=="cur"?el.value.trim().toUpperCase():el.value;});return a;};
+const asFail=msg=>async()=>{throw new Error(msg);};
+// handlers: read the form now (so the values survive the form being redrawn) and return the save to run later
+const AS_H={
+ node:(id)=>{const n=findNode(id);if(!n)return null;const name=asVal("fa-name"),attrs=asAttrs(n.type);
+  return async()=>{const cur=(await api("/api/node?id="+encodeURIComponent(id))).node;await api("/api/node",{id,name,attrs:{...cur.attrs,...attrs},parent:cur.parent});};},
+ nodeNew:(type,parent,fk)=>{const name=asVal("fa-name"),attrs=asAttrs(type);
+  return async()=>{const id=AS.made[fk];if(id){await api("/api/node",{id,parent,name,attrs});return;}const r=await api("/api/node",{type,parent,name,attrs});AS.made[fk]=r.id;};},
+ values:()=>{if(!NV.id)return null;const id=NV.id,vals=clone(NV.values).filter(v=>v.amount!==""&&v.amount!=null);
+  return async()=>{const cur=(await api("/api/node?id="+encodeURIComponent(id))).node;await api("/api/node",{id:cur.id,parent:cur.parent,name:cur.name,attrs:{...cur.attrs,values:vals}});};},
+ settings:(ev)=>{const b={project_name:asVal("ps-name"),label_scheme:asVal("ps-scheme"),currency:asVal("ps-cur")};const l=asEl("ps-label");if(l&&b.label_scheme==ST.project.label_scheme)b.label=l.value;
+  const redraw=ev&&ev.target&&ev.target.id=="ps-scheme";return async()=>{const r=await api("/api/project/settings",b);ST=r.state;header();if(redraw)setTimeout(()=>render(),0);};},
+ wiz:(ev)=>{const t=ev&&ev.target;if(!t)return null;
+  if(t.closest&&t.closest(".noas"))return null;
+  if(W.step==1){if(["w-stage","w-pha","w-scope"].includes(t.id)){const n=W.X.suc,a={assessment_stage:asVal("w-stage"),pha_study:asVal("w-pha"),scope:asVal("w-scope")};
+     return ["suc",async()=>{const cur=(await api("/api/node?id="+encodeURIComponent(n.id))).node;await api("/api/node",{id:n.id,parent:cur.parent,name:cur.name,attrs:{...cur.attrs,...a}});}];}
+   if(t.id=="w-tol"||t.classList.contains("crit")){const sev={},lik=[];asAll("textarea.crit").forEach(x=>{const k=x.dataset.cat,i=+x.dataset.i;if(k=="_lik")lik[i]=x.value;else (sev[k]=sev[k]||[])[i]=x.value;});
+     const tol=+asVal("w-tol");return ["criteria",async()=>{await api("/api/risk/criteria",{tolerable_band:tol,severity:sev,likelihood:lik});}];}
+   return null;}
+  if(W.step==3||W.step==4){const h=W.h;if(!h||(ev.type=="click"&&!(h.id||AS.hz.get(h))))return null;const data=clone(h),suc=W.suc;
+   return ["hazard",async()=>{const id=h.id||AS.hz.get(h);const r=await api("/api/risk/hazard",{id:id||undefined,suc,data});if(!id){AS.hz.set(h,r.id);h.id=r.id;if(W.h===h&&W.hz=="__new")W.hz=r.id;}}];}
+  if(W.step>=5&&W.step<=9){const s=W.s;if(!s||(ev.type=="click"&&!(s.id||AS.sc.get(s))))return null;const data=clone(s),hobj=W.h,hz0=W.hz;
+   return ["scenario",async()=>{const hz=hz0&&hz0!="__new"?hz0:(hobj&&(hobj.id||AS.hz.get(hobj)));if(!hz)throw new Error("save the hazard first");
+    const id=s.id||AS.sc.get(s);const r=await api("/api/risk/scenario",{id:id||undefined,hazard:hz,data});if(!id){AS.sc.set(s,r.id);s.id=r.id;if(W.s===s&&W.sc=="__new")W.sc=r.id;}}];}
+  return null;},
+ gov:()=>{if(!G)return null;const g=clone(G),sc=SCOPE.governance;return async()=>{await asRec("gov",sc,"main",g);};},
+ zone:()=>{if(!ZR)return null;const rec=clone(ZR.rec),z=ZR.id;return async()=>{await asRec("zone",z,"sl",rec);};},
+ kpi:()=>{if(!KP)return null;const k=KP;if(!(k.period||"").trim())return asFail("enter the period (for example 2027-Q1) to save this KPI period");
+  const d=clone(k);delete d._new;const org=nodesOf(["organization"])[0].id,prev=AS.kp.get(k);
+  return async()=>{await asRec("kpi",org,"",d);if(k._new&&prev&&prev!=d.period)await api("/api/record/delete",{kind:"kpi",scope:org,key:"P:"+prev});AS.kp.set(k,d.period);};},
+ sspinfo:()=>{const d={};["system_name","system_id","owner","authorizing_official","security_contact","operational_status","system_type","prepared_by","version","date","confidentiality","integrity","availability","description","environment","boundary","users","interconnections","data_types","cui_categories","laws"].forEach(k=>d[k]=asVal("si-"+k));
+  d.frameworks=asAll("#sspfw input:checked").map(x=>x.value);if(!d.frameworks.length)return asFail("choose at least one framework");const sc=SCOPE.ssp;return async()=>{await asRec("sspinfo",sc,"main",d);};},
+ csms:(id)=>{const sc=SCOPE.maturity,d={status:asVal("cs-st"),ml:+asVal("cs-ml"),evidence:asVal("cs-ev"),justification:asVal("cs-ju"),notes:asVal("cs-no"),action:clone(actOut())};return async()=>{await asRec("csms",sc,id,d);};},
+ cmmi:(id)=>{if(!CMI)return null;const d=clone(CMI);delete d._cur;d.action=clone(actOut());const sc=SCOPE.maturity;return async()=>{await asRec("cmmi",sc,id,d);};},
+ bp:(id)=>{const sc=SCOPE.maturity,cur=clone(recGet("bp",sc,id)),d=Object.assign(cur,{notes:asVal("bp-no"),action:clone(actOut())});return async()=>{await asRec("bp",sc,id,d);};},
+ csf:(id)=>{const sc=SCOPE.csf,cur=clone(recGet("csf",sc,id)),d=Object.assign(cur,{notes:asVal("csf-no"),action:clone(actOut())});return async()=>{await asRec("csf",sc,id,d);};},
+ sr:(id)=>{const z=ZS.zone,cur=clone(recGet("sr",z,id)),d=Object.assign(cur,{evidence:asVal("sr-ev"),notes:asVal("sr-no"),action:clone(actOut())});return async()=>{const r=await asRec("sr",z,id,d);if(ZR&&ZR.id==z)ZR.srs[id]=r.data;};},
+ q:(key)=>{const sc=SCOPE.questionnaires,cur=clone(recGet("qresp",sc,key)),p={};["expected","captured","assessor","poc","evidence","notes","due"].forEach(k=>p[k]=asVal("qe-"+k));p.action=clone(actOut());const d=Object.assign(cur,p);return async()=>{await asRec("qresp",sc,key,d);};},
+ qset:(id,fk)=>{const secs=[];let cur=null;asVal("qs-body").split("\n").forEach(l=>{l=l.trim();if(!l)return;if(l.startsWith("##")){cur={name:l.replace(/^#+\s*/,""),questions:[]};secs.push(cur);}else{if(!cur){cur={name:"Questions",questions:[]};secs.push(cur);}cur.questions.push({text:l});}});
+  const key0=id||AS.made[fk]||"",q=key0?QL.find(x=>x.id==key0):null;if(q)secs.forEach(s=>s.questions.forEach(x=>{const old=(q.sections.find(o=>o.name==s.name)||{questions:[]}).questions.find(o=>o.text==x.text);if(old)x.id=old.id;}));
+  const data={name:asVal("qs-name"),kind:asVal("qs-kind"),sections:secs};return async()=>{const r=await api("/api/record",{kind:"qset",scope:"project",key:id||AS.made[fk]||"",data});if(!id)AS.made[fk]=r.key;};},
+ ssp:(id)=>{const sc=SCOPE.ssp,key=SSPF.fw+"|"+id,cur=clone(recGet("sspreq",sc,key)),d=Object.assign(cur,{status:asVal("sp-st"),origin:asVal("sp-or"),role:asVal("sp-ro"),description:asVal("sp-de"),justification:asVal("sp-ju"),maps:asVal("sp-ma"),action:clone(actOut())});
+  return async()=>{await asRec("sspreq",sc,key,d);};},
+ gap:(kind,scope,key)=>{const a=clone(actOut()),cur=clone(recGet(kind,scope,key)),d=Object.assign(cur,{action:a});return async()=>{await asRec(kind,scope,key,d);if(kind=="zone"&&ZR&&ZR.rec)ZR.rec.action=a;};},
+ ovi:(key,id)=>{const sc=SCOPE.overlays,k=key+"|"+id,cur=clone(recGet("ovitem",sc,k)),d=Object.assign(cur,{status:asVal("ovi-st"),evidence:asVal("ovi-ev"),justification:asVal("ovi-ju"),notes:asVal("ovi-no"),action:clone(actOut())});
+  return async()=>{await asRec("ovitem",sc,k,d);};},
+ poam:(i)=>{const r=W.poam&&W.poam[i];if(!r)return null;const g=asVal,data={status:g("pm-status"),effectiveness:asEl("pm-eff")?+g("pm-eff"):0,owner:g("pm-owner"),due:g("pm-due"),priority:+g("pm-pri"),completed:g("pm-done"),weakness:g("pm-weak"),milestones:g("pm-ms"),resources:g("pm-res"),comments:g("pm-com"),cost:PMC.cost,actual_cost:PMC.actual_cost,refs:REFS.filter(x=>x!=r.own_ref)};
+  return async()=>{await api("/api/poam/item",{scenario:r.scenario,list:r.list,id:r.id,data});};},
+ lib:(kind,id,fk)=>{const data={name:asVal("lb-name"),category:asVal("lb-cat"),deviation:asVal("lb-dev"),severity:+asVal("lb-sev"),mitigation_kind:asVal("lb-mk"),description:asVal("lb-desc"),source:asVal("lb-src")};
+  return async()=>{const x=id||AS.made[fk];const r=await api("/api/library/item",{kind,id:x||undefined,data});if(!x&&r&&r.id)AS.made[fk]=r.id;};},
+ poamAdd:(fk)=>{const g=asVal,scope=g("pt-scope"),data={source:g("pt-src"),action:{text:g("pt-text"),weakness:g("pt-weak"),status:g("pt-st"),owner:g("pt-owner"),due:g("pt-due"),priority:+g("pt-pri"),milestones:g("pt-ms"),cost:PTC.cost,refs:REFS.slice()}};
+  if(!data.action.text.trim())return asFail("describe the remediation task to save it");
+  return async()=>{const m=AS.made[fk];if(m&&m.scope!=scope){await api("/api/record/delete",{kind:"poamitem",scope:m.scope,key:m.key});}
+   const r=await api("/api/record",{kind:"poamitem",scope,key:m?m.key:"new",data});AS.made[fk]={key:r.key,scope};};}};
+// one listener for the whole page: typing, choosing and ticking queue a save; buttons that change a draft (add, remove) do too
+function asEvent(ev,c,b){const t=ev.target;if(!t||!t.getAttribute||t.closest("[data-noas]"))return;if(t.type=="password"||t.type=="file")return;
+ if(!c){if(ev.type=="input"){const oc=t.getAttribute("onchange")||"";if(/Save\(|recSave/.test(oc)){asQueue(t,async()=>{t.dispatchEvent(new Event("change"));await new Promise(r=>setTimeout(r,250));});}
+   else if(!t.getAttribute("oninput")&&!oc&&["INPUT","TEXTAREA"].includes(t.tagName))t.dataset.asdirty=t.value?"1":"";}return;}
+ if(ev.type=="click"&&(!b||b.classList.contains("danger")||/^(Save|Close|Cancel|Delete|Download|Back|Next|New)/.test(b.textContent.trim())))return;
+ const h=AS_H[c.dataset.as];if(!h)return;let args=[];try{args=JSON.parse(c.dataset.asArgs||"[]");}catch(e){}
+ let res;AS.cur=c;try{res=h(...args,ev);}catch(e){res=null;}finally{AS.cur=null;}
+ if(!res){if(ev.type=="input"&&!t.getAttribute("oninput")&&!t.getAttribute("onchange")&&["INPUT","TEXTAREA"].includes(t.tagName))t.dataset.asdirty=t.value?"1":"";return;}
+ const key=Array.isArray(res)?c.dataset.as+":"+res[0]+":"+(c.dataset.asArgs||""):c.dataset.as+":"+(c.dataset.asArgs||"");asQueue(key,Array.isArray(res)?res[1]:res);}
+// the form is found before the element's own handler can redraw it; the save is read just after that handler has run
+["input","change","click"].forEach(n=>document.addEventListener(n,ev=>{const t=ev.target;if(!t||!t.closest)return;const c=t.closest("[data-as]"),b=n=="click"?t.closest("button"):null;
+ if(n=="click"&&!(c&&b))return;setTimeout(()=>asEvent(ev,c,b),0);},true));
+// typed into a quick-add field (for example a new function name) but not added yet
+function asDirtyAdd(){return [...document.querySelectorAll("[data-asdirty='1']")].filter(e=>e.isConnected&&e.value);}
+function asStop(msg,leave){asChip("err",msg);const c=document.getElementById("aschip");if(!AS.err)c.innerHTML=`<span>${E(msg)}</span>`;const x=document.createElement("button");x.className="sec";x.textContent="Leave without saving";
+ x.onclick=async()=>{asDiscard();document.querySelectorAll("[data-asdirty='1']").forEach(e=>e.dataset.asdirty="");await leave();};c.appendChild(x);}
+async function asBeforeLeave(leave){if(!(await asFlush())){asStop(AS.err,leave);return false;}
+ const d=asDirtyAdd();if(d.length){const lab=((d[0].closest("label")||{}).textContent||d[0].placeholder||"a field").trim().slice(0,50);asStop(`You typed in "${lab}" but did not add it yet.`,leave);return false;}
+ return true;}
+// save before moving on: page changes, redraws, closing windows, the project, confirmations and the browser page
+(()=>{const _go=go;go=async(p,f)=>{const leave=()=>_go(p,f);if(!(await asBeforeLeave(leave)))return;return leave();};
+ const _render=render;render=async()=>{if(AS.q.size)await asFlush();return _render();};
+ const _close=closeProject;closeProject=async()=>{const leave=()=>_close();if(!(await asBeforeLeave(leave)))return;return leave();};
+ const _modal=modal;modal=function(h,as){
+  if(as)h=h.replace(/>Cancel<\/button>/g,">Close</button>");
+  if(!h&&document.getElementById("modalbody").dataset.as){const close=()=>_modal("");
+   asFlush().then(ok=>{if(ok)return close();const b=document.getElementById("modalbody");let f=b.querySelector(".asfail");if(!f){f=document.createElement("div");f.className="asfail";b.prepend(f);}
+    f.innerHTML=`<b>Not saved:</b> ${E(AS.err)}. Fix it and it saves by itself, or <button class="sec" id="asclose">Close without saving</button>`;document.getElementById("asclose").onclick=()=>{asDiscard();close();};});return;}
+  return _modal(h,as);};
+ const _confirm=confirmBox;confirmBox=function(msg,yes){return _confirm(msg,async()=>{await asFlush();return yes();});};})();
+// the Save buttons save at once: anything still queued is saved first, and an item that autosave already created is updated, not added again
+(()=>{["saveEdit","saveSettings","saveSuc","saveCriteria","saveHazard","saveScenario","saveValues","poamSave","saveGov","csmsSave","cmmiSave","bpSave","csfSave","zoneSave","srSave","kpiSave","qSave","sspInfoSave","sspSave","gapActionSave","ovItemSave"].forEach(n=>{
+  const f=window[n];if(typeof f!="function")return;window[n]=async(...a)=>{if(!(await asFlush())){toast("Not saved: "+AS.err);return;}return f(...a);};});
+ async function asNow(c,k,args,after){AS.cur=c;let r;try{r=AS_H[k](...args,{type:"save",target:c});}finally{AS.cur=null;}if(r)AS.q.set(k+":"+JSON.stringify(args),Array.isArray(r)?r[1]:r);
+  const ok=await asFlush();if(!ok){toast("Not saved: "+AS.err);return;}await after();}
+ saveNew=async(type,parent)=>{const f=document.getElementById("nodeform"),args=JSON.parse(f.dataset.asArgs);await asNow(f,"nodeNew",args,async()=>{const id=AS.made[args[2]];sel=["function","resource"].includes(type)?parent:id;toast("Saved",1);await render();});};
+ const mb=()=>document.getElementById("modalbody");
+ libSave=async()=>{const m=mb(),args=JSON.parse(m.dataset.asArgs);await asNow(m,"lib",args,async()=>{m.dataset.as="";modal("");toast("Saved",1);await render();});};
+ poamAddSave=async()=>{const m=mb(),args=JSON.parse(m.dataset.asArgs);await asNow(m,"poamAdd",args,async()=>{m.dataset.as="";modal("");toast("Added",1);await render();});};
+ qsetSave=async()=>{const m=mb(),args=JSON.parse(m.dataset.asArgs);await asNow(m,"qset",args,async()=>{const k=args[0]||AS.made[args[1]];if(k)QS.set=k;m.dataset.as="";modal("");toast("Saved",1);await render();});};})();
+window.addEventListener("pagehide",()=>{try{if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();}catch(e){}window.AS_KEEP=true;asFlush();});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState=="hidden"&&AS.q.size){window.AS_KEEP=true;asFlush().then(()=>{window.AS_KEEP=false;});}});
+window.addEventListener("beforeunload",e=>{if(asPending()||asDirtyAdd().length){if(AS.q.size){window.AS_KEEP=true;asFlush();}e.preventDefault();e.returnValue="";}});
+"""
+
+AUTOSAVE_UI_CSS = """#aschip{position:fixed;right:72px;bottom:22px;z-index:16;display:none;align-items:center;gap:8px;max-width:min(640px,70vw);padding:7px 12px;border-radius:18px;font-size:13px;
+background:var(--panel);color:var(--fg);border:1px solid var(--line);box-shadow:0 2px 10px rgba(0,0,0,.15)}#aschip.ok{border-color:#2e7d32;color:#1b5e20}#aschip.dim{opacity:.55}
+#aschip.err{border-color:var(--crit);color:var(--crit)}#aschip.err span{flex:1}#aschip button{padding:3px 10px;font-size:12px}#aschip.pend,#aschip.busy{color:var(--muted)}
+.asfail{background:#fde4e4;color:#8e1b1b;border-radius:8px;padding:8px 10px;margin-bottom:10px}.asfail button{margin-left:6px}"""
+
+WEB_UI_HTML = WEB_UI_HTML.replace("__AUTOSAVE_UI__", AUTOSAVE_UI_JS).replace("</style></head>", AUTOSAVE_UI_CSS + "</style></head>")
 
 # ===============================================================================
 # SECTION 7: REPORTS AND DIAGRAM PACKS - document model, sections, report types, templates
@@ -7696,6 +7886,14 @@ def main(argv=None):
     print("  Keep this window open while you use OTRiskGRC. Press Ctrl+C or close the window to stop.\n")
     if not a.no_browser:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
+    def _stop(*_):
+        raise KeyboardInterrupt
+    for name in ("SIGTERM", "SIGHUP", "SIGBREAK"):    # closing the launcher window or a shutdown still saves the database
+        if hasattr(signal, name):
+            try:
+                signal.signal(getattr(signal, name), _stop)
+            except (ValueError, OSError):
+                pass
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
