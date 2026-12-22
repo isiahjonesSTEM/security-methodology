@@ -35035,6 +35035,795 @@ def codes_by_module():
     return out
 
 
+# =============================================================================
+#  16c. FULL ASSET INVENTORY: optional site, location, hardware, platform and connectivity details
+# =============================================================================
+# The fields follow the column order of a common ICS asset inventory spreadsheet, so existing inventories import as they are
+# and exports keep the same columns. Every field is optional. A value typed by the user (or imported) is kept in the project
+# database; where it is empty, the value ReadOnlyEnum read from the device is shown instead and marked "from scan".
+
+INVENTORY_GROUPS = OrderedDict([
+    ("location", "Device location"),
+    ("control", "Control system"),
+    ("architecture", "Architecture, conduits and connections"),
+    ("hardware", "Hardware"),
+    ("os", "Operating system"),
+    ("platform", "Platform"),
+    ("upstream", "Sole or upstream network connectivity"),
+    ("downstream", "Second or downstream network connectivity"),
+    ("connectivity", "Other connectivity"),
+    ("hardening", "Device hardening"),
+    ("comments", "Comments"),
+])
+
+# (key, header in the inventory spreadsheet, label shown in ReadOnlyEnum, group, help)
+INVENTORY_FIELDS = [
+    ("identifier", "Identifier (EIN)", "Identifier", "location", "The device identifier used in project documents, for example an equipment identification number."),
+    ("site", "Plant/Site/Station", "Plant, site or station", "location", "The plant, site or station the device belongs to."),
+    ("system_types", "System Types", "System types", "location", "The system types at that site, for example BAS, EPMS, SCADA or DCS."),
+    ("facility_id", "Facility Number or Identifier", "Facility number or identifier", "location", "The building or facility number."),
+    ("facility_name", "Facility Name or Description", "Facility name or description", "location", "The building or facility name."),
+    ("floor", "Floor", "Floor", "location", "Floor of the building."),
+    ("room", "Room", "Room", "location", "Room number or name."),
+    ("location_in_room", "Location In Room", "Location in room", "location", "Where in the room, for example a panel or rack position."),
+    ("enclosure", "Enclosure or Mount Type", "Enclosure or mount type", "location", "Panel, cabinet, rack, DIN rail, wall or field mount."),
+    ("ups_power", "UPS Power", "UPS power", "location", "Whether the device is on UPS power, and which UPS."),
+    ("architecture_level", "Architecture Level", "Architecture level", "control", "The architecture level, for example L0 to L5."),
+    ("control_system_type", "Control System Type", "Control system type", "control", "The type of control system the device is part of."),
+    ("system_or_loop", "Part of which system type or process loop", "System or process loop", "control", "The system or process loop the device serves."),
+    ("equipment_controlled", "Electrical/Mechanical System or Equipment Controlled", "Equipment controlled", "control", "The electrical or mechanical equipment the device controls or monitors."),
+    ("device_type", "Device Type", "Device type", "hardware", "For example PLC, RTU, HMI, switch, meter or drive."),
+    ("device_subtype", "Device Sub-Type", "Device sub-type", "hardware", "A finer type, for example safety PLC or managed switch."),
+    ("device_function", "Device Function", "Device function", "hardware", "What the device does in the process."),
+    ("manufacturer", "Manufacturer", "Manufacturer", "hardware", "The manufacturer."),
+    ("product_line", "Product Line", "Product line", "hardware", "The product line or family."),
+    ("model", "Model #", "Model number", "hardware", "The model or catalog number."),
+    ("serial", "Serial #", "Serial number", "hardware", "The serial number."),
+    ("os_type", "Type of Operating System (OS)", "Operating system type", "os", "For example firmware, RTOS, embedded Linux or Windows."),
+    ("os_vendor", "OS Vendor", "OS vendor", "os", "The operating system vendor."),
+    ("os_name", "OS Name", "OS name", "os", "The operating system name."),
+    ("os_version", "OS Version", "OS or firmware version", "os", "The operating system or firmware version."),
+    ("platform_vendor", "Platform Vendor", "Platform vendor", "platform", "The vendor of the hardware platform the software runs on."),
+    ("platform_product_line", "Platform Product Line", "Platform product line", "platform", "The platform product line."),
+    ("platform", "Platform", "Platform", "platform", "The platform."),
+    ("platform_version", "Platform Version", "Platform version", "platform", "The platform version."),
+    ("control_protocol", "Control Protocol", "Control protocol", "upstream", "The control protocol on the sole or upstream connection."),
+    ("mac", "MAC Address(es)", "MAC address", "upstream", "MAC address of the sole or upstream connection."),
+    ("network_address", "Network Address", "Network address", "upstream", "IP address or bus, station or node address of the sole or upstream connection."),
+    ("media_type", "Network Media Type", "Network media type", "upstream", "For example copper Ethernet, fiber, RS-485 or wireless."),
+    ("control_protocol_2", "Control Protocol", "Control protocol (second)", "downstream", "The control protocol on the second or downstream connection."),
+    ("mac_2", "MAC Address(es)", "MAC address (second)", "downstream", "MAC address of the second or downstream connection."),
+    ("network_address_2", "Network Address", "Network address (second)", "downstream", "Address on the second or downstream connection."),
+    ("media_type_2", "Network Media Type", "Network media type (second)", "downstream", "Media type of the second or downstream connection."),
+    ("upstream_device", "Upstream Device", "Upstream device", "connectivity", "The switch, gateway or device this one connects up to."),
+    ("hostname", "Hostname", "Hostname", "connectivity", "The device hostname."),
+    ("lan_type", "Ethernet LAN Type", "Ethernet LAN type", "connectivity", "For example control LAN, plant LAN or management LAN."),
+    ("security_testing", "Network or Devic security scan/fuzz/exploit information", "Security scan or test information", "hardening",
+     "Scans or tests done on the device and their results."),
+    ("sop_applied", "Applicable Security SOP", "Security SOPs and guides applied", "hardening", "Security procedures, configuration guides, STIGs or SRGs applied."),
+    ("sop_not_applied", "Security SOP NOT Applied", "Security SOPs and guides not applied", "hardening", "Applicable procedures or guides that are not applied."),
+    ("sop_comments", "Comments on Security SOP", "Comments on security SOPs", "hardening", "Notes on the procedures and guides above."),
+    ("comments", "Comments", "Comments", "comments", "Any other notes."),
+    # added by ReadOnlyEnum (after the spreadsheet's own columns)
+    ("component_type", "Component Type", "Component type (ISA/IEC 62443-4-2)", "architecture",
+     "EDR, HDR, NDR or SAR. For a scanned asset this is the same setting as its classification."),
+    ("interfaces", "Interfaces", "Interfaces", "architecture", "Physical and logical interfaces, for example Ethernet, RS-485, CAN, USB or Bluetooth."),
+    ("conduit_types", "Conduit Types", "Conduit types", "architecture",
+     "The kinds of conduit the device communicates over, for example routable IP, Layer 2 Ethernet, serial, fieldbus, wireless or remote access."),
+    ("protocols", "Protocols", "All protocols", "architecture", "Every protocol the device uses."),
+    ("downstream_devices", "Downstream Devices", "Downstream components", "architecture", "Components below this one, closer to the process."),
+    ("connected_components", "Connected Components", "Connected components", "architecture", "Every component this one communicates with, and over which protocol."),
+]
+INVENTORY_AUTO_NOTE = {
+    "architecture_level": "typical level for this asset kind; confirm",
+    "conduit_types": "suggested from the interfaces and protocols seen; confirm",
+    "upstream_device": "from traffic seen and architecture levels",
+    "downstream_devices": "from traffic seen and architecture levels",
+    "connected_components": "from traffic seen",
+}
+INVENTORY_LEVEL_BY_KIND = {"field_device": "L0", "io": "L1", "plc": "L1", "dcs": "L1", "sis": "L1", "rtu": "L1", "ied": "L1", "drive": "L1", "meter": "L1",
+                           "bms_controller": "L1", "controller": "L1", "genset": "L1", "ups": "L1", "hmi": "L2", "ews": "L2", "scada_server": "L2-L3"}
+INVENTORY_SCHEME_INTERFACE = [
+    (("serial:", "modbus-rtu:", "dnp3:", "dnp3-serial:", "sel:", "iec101:"), "Serial (RS-232 / RS-485)", "Serial link"),
+    (("hart:",), "HART on a 4-20 mA loop", "Analog loop with HART"),
+    (("can:", "canopen:", "j1939:"), "CAN bus", "Fieldbus (CAN)"),
+    (("ble:", "bt:"), "Bluetooth", "Wireless (Bluetooth)"),
+    (("zigbee:", "thread:", "ieee802154:", "matter:"), "IEEE 802.15.4 radio", "Wireless (IEEE 802.15.4)"),
+    (("zwave:",), "Z-Wave radio", "Wireless (Z-Wave)"),
+    (("enocean:",), "EnOcean radio", "Wireless (EnOcean)"),
+    (("wmbus:",), "Wireless M-Bus radio", "Wireless (Wireless M-Bus)"),
+    (("lorawan:", "lora:"), "LoRa radio", "Wireless (LoRa)"),
+    (("cellular:",), "Cellular modem", "Cellular WAN"),
+    (("nfc:", "rfid:"), "NFC / RFID", "Near-field (NFC / RFID)"),
+    (("mac:", "pn:"), "Ethernet (Layer 2)", "Non-routable Ethernet (Layer 2)"),
+]
+INVENTORY_L2_PROTOCOLS = re.compile(r"(?i)\b(profinet|goose|sampled values|\bsv\b|ethercat|dcp|lldp|powerlink|sercos|hsr|prp|dlr|mrp)\b")
+INVENTORY_REMOTE_PROTOCOLS = re.compile(r"(?i)\b(rdp|vnc|teamviewer|anydesk|ipsec|ike|openvpn|wireguard|ssl ?vpn|pptp|l2tp|ssh|telnet)\b")
+INVENTORY_RADIO_PROTOCOLS = re.compile(r"(?i)\b(wi-?fi|802\.11|wirelesshart|isa100|lorawan|zigbee|z-wave|bluetooth|ble|thread|enocean|cellular|lte|5g)\b")
+INVENTORY_KEYS = [f[0] for f in INVENTORY_FIELDS]
+INVENTORY_EXTRA_COLUMNS = ["ReadOnlyEnum asset", "Seen by", "Asset kind", "Zone", "Label", "Findings"]
+
+INVENTORY_DETAILS = {}       # asset key -> {field: value} typed or imported by the user (kept in the project database)
+INVENTORY_STORE = [None]     # the open project database, so edits and imports are saved at once
+
+
+def inventory_bind(store):
+    """Load the project's inventory details when a project database opens."""
+    INVENTORY_STORE[0] = store
+    INVENTORY_DETAILS.clear()
+    try:
+        for r in store.db.execute("SELECT host, data FROM inventory_details"):
+            try:
+                d = json.loads(r[1] or "{}")
+            except ValueError:
+                d = {}
+            INVENTORY_DETAILS[r[0]] = {k: str(v) for k, v in d.items() if k in INVENTORY_KEYS and str(v).strip()}
+    except Exception:
+        pass
+
+
+def inventory_set(key, fields, replace=False, actor=""):
+    """Save details for one asset. replace=True sets exactly these values (an empty value clears it); otherwise
+    only non-empty values are merged in (imports never blank what is already there)."""
+    key = str(key).strip()
+    if not key:
+        raise ValueError("an asset key is required")
+    cur = {} if replace else dict(INVENTORY_DETAILS.get(key, {}))
+    for k, v in (fields or {}).items():
+        if k not in INVENTORY_KEYS:
+            continue
+        v = "" if v is None else str(v).strip()
+        if v:
+            cur[k] = v
+        elif replace:
+            cur.pop(k, None)
+    if cur:
+        INVENTORY_DETAILS[key] = cur
+    else:
+        INVENTORY_DETAILS.pop(key, None)
+    st = INVENTORY_STORE[0]
+    if st is not None:
+        if cur:
+            st.db.execute("INSERT OR REPLACE INTO inventory_details VALUES (?,?,?)",
+                          (key, json.dumps(cur), datetime.datetime.now().isoformat(timespec="seconds")))
+        else:
+            st.db.execute("DELETE FROM inventory_details WHERE host=?", (key,))
+        st.audit("inventory", f"{key}: {len(cur)} field(s)", actor)
+        st.save()
+    return cur
+
+
+def _inv_first(identity, names, skip=()):
+    for k, v in (identity or {}).items():
+        kl = str(k).lower().replace(" ", "_")
+        if any(n in kl for n in names) and not any(s in kl for s in skip) and str(v).strip():
+            return str(v).strip()
+    return ""
+
+
+def inventory_auto(host, a, ctx=None):
+    """What ReadOnlyEnum itself read about the asset, used where the user has not typed a value."""
+    ctx = ctx or CTX
+    ident = a.get("identity", {}) or {}
+    out = {
+        "hostname": a.get("hostname", ""),
+        "mac": a.get("mac", ""),
+        "network_address": host if host != "local" else "",
+        "manufacturer": _inv_first(ident, ("vendor_name", "manufacturer", "vendor"), ("vendor_id", "vendor_code")),
+        "model": _inv_first(ident, ("model", "product_name", "product", "order", "catalog")),
+        "serial": _inv_first(ident, ("serial",)),
+        "os_name": _inv_first(ident, ("os_name", "operating_system")),
+        "os_version": _inv_first(ident, ("firmware", "os_version", "revision", "version"), ("protocol", "tool", "tls", "ssh")),
+        "device_type": ASSET_KINDS.get(a.get("kind", ""), "") if a.get("kind") else "",
+        "control_protocol": ", ".join(sorted(a.get("protocols", set()))),
+    }
+    n = sum(1 for f in ctx.findings if f.host == host)
+    if a.get("sources"):
+        out["security_testing"] = f"ReadOnlyEnum read-only checks: {n} finding(s)"
+    out["component_type"] = a.get("asset_type", "")
+    out["architecture_level"] = INVENTORY_LEVEL_BY_KIND.get(a.get("kind", ""), "")
+    protos = sorted(a.get("protocols", set()))
+    out["protocols"] = ", ".join(protos)
+    ifs, conds = [], []
+    hl = host.lower()
+    for prefixes, ifname, cond in INVENTORY_SCHEME_INTERFACE:
+        if hl.startswith(prefixes):
+            ifs.append(ifname)
+            conds.append(cond)
+            break
+    else:
+        if re.match(r"^\d{1,3}(\.\d{1,3}){3}$", host) or ":" in host and re.match(r"^[0-9a-f:]+$", hl):
+            tcp = sorted({v["port"] for v in a.get("services", {}).values() if v.get("transport") == "tcp"})
+            udp = sorted({v["port"] for v in a.get("services", {}).values() if v.get("transport") == "udp"})
+            ifs.append("Ethernet / IP" + (f" (TCP {', '.join(map(str, tcp[:12]))}" + (f"; UDP {', '.join(map(str, udp[:12]))}" if udp else "") + ")" if tcp or udp else ""))
+            conds.append("Routable IP network")
+    joined = " ".join(protos)
+    if INVENTORY_L2_PROTOCOLS.search(joined) and "Non-routable Ethernet (Layer 2)" not in conds:
+        conds.append("Non-routable Ethernet (Layer 2)")
+    if INVENTORY_REMOTE_PROTOCOLS.search(joined):
+        conds.append("Remote access")
+    radio = sorted({m.group(1) for m in INVENTORY_RADIO_PROTOCOLS.finditer(joined)})
+    if radio and not any(c.startswith("Wireless") for c in conds):
+        conds.append("Wireless (" + ", ".join(radio) + ")")
+    out["interfaces"] = "; ".join(ifs)
+    out["conduit_types"] = "; ".join(conds)
+    return {k: v for k, v in out.items() if v}
+
+
+def _inv_level(v):
+    nums = [float(x) for x in re.findall(r"(?i)L?\s*(\d(?:\.\d)?)", str(v or ""))]
+    return sum(nums) / len(nums) if nums else None
+
+
+def inventory_rows(ctx=None, include_documented=True):
+    """One row per asset: scanned assets plus assets known only from inventory details (documented, not seen)."""
+    ctx = ctx or CTX
+    rows = []
+    keys = [h for h in sorted(ctx.assets) if h != "local"]
+    if include_documented:
+        keys += sorted(k for k in INVENTORY_DETAILS if k not in ctx.assets)
+    autos = {h: (inventory_auto(h, ctx.assets[h], ctx) if h in ctx.assets else {}) for h in keys}
+    levels = {}
+    for h in keys:
+        lv = _inv_level(INVENTORY_DETAILS.get(h, {}).get("architecture_level") or autos[h].get("architecture_level"))
+        if lv is not None:
+            levels[h] = lv
+    peers = collections.defaultdict(lambda: collections.defaultdict(set))
+    for e in list(ctx.edges.values()):
+        if e["src"] != e["dst"]:
+            peers[e["src"]][e["dst"]].add(e.get("protocol") or "")
+            peers[e["dst"]][e["src"]].add(e.get("protocol") or "")
+    for h in keys:
+        if not peers.get(h):
+            continue
+        conn, up, down = [], [], []
+        for p, prs in sorted(peers[h].items()):
+            label = p + (f" ({', '.join(sorted(x for x in prs if x))})" if any(prs) else "")
+            conn.append(label)
+            if h in levels and p in levels:
+                (up if levels[p] > levels[h] else down if levels[p] < levels[h] else []).append(label)
+        autos[h]["connected_components"] = "; ".join(conn)
+        if up:
+            autos[h]["upstream_device"] = "; ".join(up)
+        if down:
+            autos[h]["downstream_devices"] = "; ".join(down)
+    for h in keys:
+        a = ctx.assets.get(h)
+        manual = INVENTORY_DETAILS.get(h, {})
+        auto = autos[h]
+        fields, src = {}, {}
+        for k in INVENTORY_KEYS:
+            if manual.get(k):
+                fields[k], src[k] = manual[k], "manual"
+            elif auto.get(k):
+                fields[k], src[k] = auto[k], "scan"
+        rows.append({"asset": h, "seen": a is not None, "seen_by": sorted(a.get("sources", set())) if a else [],
+                     "kind": (a or {}).get("kind", ""), "asset_type": (a or {}).get("asset_type", ""), "zone": (a or {}).get("zone", ""),
+                     "label": (a or {}).get("classification_label", ""), "findings": sum(1 for f in ctx.findings if f.host == h) if a else 0,
+                     "fields": fields, "source": src, "manual_count": len(manual)})
+    return rows
+
+
+def inventory_summary(ctx=None):
+    rows = inventory_rows(ctx)
+    return {"assets": sum(1 for r in rows if r["seen"]), "with_details": sum(1 for r in rows if r["manual_count"]),
+            "documented_only": sum(1 for r in rows if not r["seen"]), "total": len(rows)}
+
+
+def inventory_table(ctx=None, rows=None):
+    """The inventory as one table, in the spreadsheet's column order, then ReadOnlyEnum's own columns."""
+    cols = [f[1].strip() for f in INVENTORY_FIELDS] + INVENTORY_EXTRA_COLUMNS
+    out = []
+    for r in (inventory_rows(ctx) if rows is None else rows):
+        out.append([r["fields"].get(k, "") for k in INVENTORY_KEYS] +
+                   [r["asset"], ", ".join(r["seen_by"]) or "Not seen (documented only)", ASSET_KINDS.get(r["kind"], r["kind"]) if r["kind"] else "",
+                    r["zone"], r["label"], r["findings"]])
+    return cols, out
+
+
+# ── reading an existing inventory spreadsheet (XLSX or CSV) ──
+
+def _inv_norm(s):
+    return re.sub(r"[^a-z0-9]", "", str(s or "").lower())
+
+
+_INV_HEADER = {}
+for _f in INVENTORY_FIELDS:
+    _INV_HEADER.setdefault(_inv_norm(_f[1]), []).append(_f[0])
+    if _inv_norm(_f[2]) not in _INV_HEADER:
+        _INV_HEADER[_inv_norm(_f[2])] = [_f[0]]
+for _alias, _k in (("networkordevicesecurityscanfuzzexploitinformation", "security_testing"), ("identifier", "identifier"), ("ein", "identifier"),
+                   ("systemtype", "system_types"), ("enclosuremounttype", "enclosure"), ("modelnumber", "model"), ("serialnumber", "serial"),
+                   ("ipaddress", "network_address"), ("macaddress", "mac")):
+    _INV_HEADER.setdefault(_alias, [_k])
+del _f, _alias, _k
+
+
+def xlsx_sheets(data):
+    """Read every worksheet of an XLSX file with the standard library: [(sheet name, [[cell text, ...], ...]), ...]."""
+    S = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+    R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+    z = zipfile.ZipFile(io.BytesIO(data))
+    names = z.namelist()
+    shared = []
+    if "xl/sharedStrings.xml" in names:
+        for si in ET.fromstring(z.read("xl/sharedStrings.xml")).iter(S + "si"):
+            shared.append("".join(t.text or "" for t in si.iter(S + "t")))
+    rels = {}
+    if "xl/_rels/workbook.xml.rels" in names:
+        for r in ET.fromstring(z.read("xl/_rels/workbook.xml.rels")):
+            t = r.get("Target", "")
+            rels[r.get("Id")] = t.lstrip("/") if t.startswith("/") else "xl/" + t
+    out = []
+    for i, sh in enumerate(ET.fromstring(z.read("xl/workbook.xml")).iter(S + "sheet"), 1):
+        part = rels.get(sh.get(R + "id"), f"xl/worksheets/sheet{i}.xml")
+        if part not in names:
+            continue
+        rows = []
+        for row in ET.fromstring(z.read(part)).iter(S + "row"):
+            vals = {}
+            for c in row.findall(S + "c"):
+                m = re.match(r"([A-Z]+)", c.get("r") or "")
+                if not m:
+                    continue
+                ci = 0
+                for ch in m.group(1):
+                    ci = ci * 26 + ord(ch) - 64
+                t, v = c.get("t"), c.find(S + "v")
+                if t == "s" and v is not None and (v.text or "").isdigit() and int(v.text) < len(shared):
+                    val = shared[int(v.text)]
+                elif t == "inlineStr":
+                    val = "".join(x.text or "" for x in c.iter(S + "t"))
+                else:
+                    val = v.text if v is not None and v.text is not None else ""
+                    if re.fullmatch(r"-?\d+\.0", val or ""):
+                        val = val[:-2]
+                vals[ci] = val
+            if vals:
+                rows.append([vals.get(j, "") for j in range(1, max(vals) + 1)])
+            else:
+                rows.append([])
+        out.append((sh.get("name", f"Sheet{i}"), rows))
+    return out
+
+
+def inventory_records(rows):
+    """Find the header row (5 or more recognized inventory columns in the first 10 rows) and return one dict per data row."""
+    for hi, hdr in enumerate(rows[:10]):
+        cols, seen = {}, collections.Counter()
+        for ci, h in enumerate(hdr):
+            n = _inv_norm(h)
+            if n == _inv_norm("ReadOnlyEnum asset"):
+                cols[ci] = "__asset"
+                continue
+            opts = _INV_HEADER.get(n)
+            if opts:
+                cols[ci] = opts[min(seen[n], len(opts) - 1)]
+                seen[n] += 1
+        if sum(1 for v in cols.values() if v != "__asset") >= 5:
+            recs = []
+            for r in rows[hi + 1:]:
+                d = {}
+                for ci, k in cols.items():
+                    if ci < len(r) and str(r[ci]).strip():
+                        d[k] = str(r[ci]).strip()
+                if any(k != "__asset" for k in d):
+                    recs.append(d)
+            return recs
+    return None
+
+
+def _inv_mac(m):
+    h = re.sub(r"[^0-9a-f]", "", str(m or "").lower())
+    return h if len(h) == 12 else ""
+
+
+def inventory_match(ctx, rec):
+    """Which asset an imported row belongs to: the ReadOnlyEnum asset column, then network address, MAC, hostname, identifier."""
+    if rec.get("__asset"):
+        return rec["__asset"]
+    for k in ("network_address", "network_address_2"):
+        v = rec.get(k, "")
+        if v and v in ctx.assets:
+            return v
+    macs = {_inv_mac(rec.get(k)) for k in ("mac", "mac_2")} - {""}
+    if macs:
+        for h, a in ctx.assets.items():
+            if _inv_mac(a.get("mac")) in macs:
+                return h
+    hn = rec.get("hostname", "").lower()
+    if hn:
+        for h, a in ctx.assets.items():
+            if (a.get("hostname") or "").lower() == hn:
+                return h
+    ident = rec.get("identifier", "")
+    if ident:
+        for h, d in INVENTORY_DETAILS.items():
+            if d.get("identifier") == ident:
+                return h
+    for k in ("network_address", "mac", "hostname", "identifier"):
+        if rec.get(k):
+            return rec[k]
+    return ""
+
+
+def inventory_import_records(ctx, recs, source=""):
+    matched = added = 0
+    # a value identical to what the scan already reads stays "from scan" (so a re-imported export does not freeze scan values)
+    scan_vals = {r["asset"]: {k: v for k, v in r["fields"].items() if r["source"].get(k) == "scan"} for r in inventory_rows(ctx)}
+    for rec in recs:
+        key = inventory_match(ctx, rec)
+        if not key:
+            continue
+        if key in ctx.assets:
+            matched += 1
+        elif key not in INVENTORY_DETAILS:
+            added += 1
+        sv = scan_vals.get(key, {})
+        inventory_set(key, {k: v for k, v in rec.items() if k != "__asset" and str(v).strip() != str(sv.get(k, "")).strip()}, actor=f"import {source}".strip())
+    return matched, added
+
+
+def inventory_records_from(path, data, ext):
+    """Inventory records from an XLSX or CSV file laid out like the inventory spreadsheet, or None if it is not one."""
+    try:
+        if ext in (".xlsx", ".xlsm") and data[:2] == b"PK":
+            for _name, rows in xlsx_sheets(data):
+                recs = inventory_records(rows)
+                if recs is not None:
+                    return recs
+            return None
+        if ext in (".csv", ".tsv", ".txt"):
+            text = data.decode("utf-8-sig", "replace")
+            rows = list(csv.reader(io.StringIO(text), delimiter="\t" if ext == ".tsv" else ","))
+            return inventory_records(rows)
+    except (zipfile.BadZipFile, ET.ParseError, KeyError, csv.Error, UnicodeError):
+        return None
+    return None
+
+
+_orig_inv_import_bytes = ConfigImporter.import_bytes
+
+
+def _inv_import_bytes(self, path, data, host_hint="", source=None, ext=None):
+    e = (ext if ext is not None else os.path.splitext(path)[1]).lower()
+    recs = inventory_records_from(path, data, e)
+    if recs is not None:
+        matched, added = inventory_import_records(self.ctx, recs, os.path.basename(path))
+        return self._rec("inventory_details", path, host_hint, f"Inventory rows imported: {len(recs)} ({matched} matched to scanned assets, "
+                         f"{added} documented only)", hashlib.sha256(data).hexdigest())
+    return _orig_inv_import_bytes(self, path, data, host_hint, source, ext)
+
+
+ConfigImporter.import_bytes = _inv_import_bytes
+
+
+# -------------------------------------------------------------------------------
+# Data flow map: components in L0-L5 rows, directed flows between them
+# -------------------------------------------------------------------------------
+INVENTORY_LEVEL_ROWS = [("L5", "L5 Enterprise network / cloud"), ("L4", "L4 Business planning and logistics"), ("L3.5", "L3.5 Industrial DMZ"),
+                        ("L3", "L3 Site operations"), ("L2", "L2 Supervisory control"), ("L1", "L1 Basic control"), ("L0", "L0 Process / field"),
+                        ("", "Level not set")]
+
+
+def _inv_row_of(level):
+    lv = _inv_level(level)
+    if lv is None:
+        return ""
+    if 3.25 <= lv < 3.75:
+        return "L3.5"
+    return "L" + str(int(max(0, min(5, round(lv)))))
+
+
+def dataflow_model(ctx):
+    """Nodes (with level, component type, interfaces) and directed flows: observed traffic plus documented upstream/downstream links."""
+    inv = inventory_rows(ctx)
+    nodes = OrderedDict()
+    for r in inv:
+        f = r["fields"]
+        nodes[r["asset"]] = {"key": r["asset"], "name": f.get("hostname") or r["asset"], "row": _inv_row_of(f.get("architecture_level")),
+                             "level": f.get("architecture_level", ""), "level_src": r["source"].get("architecture_level", ""),
+                             "type": f.get("component_type", ""), "kind": ASSET_KINDS.get(r["kind"], r["kind"]) if r["kind"] else "",
+                             "interfaces": f.get("interfaces", ""), "conduits": f.get("conduit_types", ""), "seen": r["seen"],
+                             "icon": component_icon(r["kind"], _fp_fields(r["asset"], f, ctx), f.get("component_type")),
+                             "fp": asset_fingerprint(r["asset"], ctx, f)}
+    flows = OrderedDict()
+    for e in list(ctx.edges.values()):
+        s, d = e["src"], e["dst"]
+        if s == d:
+            continue
+        for n in (s, d):
+            if n not in nodes:
+                ka = ctx.assets.get(n) or {}
+                nodes[n] = {"key": n, "name": ka.get("hostname") or n, "row": "", "level": "", "level_src": "", "type": ka.get("asset_type", ""),
+                            "kind": ASSET_KINDS.get(ka.get("kind", ""), ""), "interfaces": "", "conduits": "", "seen": True,
+                            "icon": component_icon(ka.get("kind", ""), _fp_fields(n, {}, ctx), ka.get("asset_type", "")), "fp": asset_fingerprint(n, ctx)}
+        fl = flows.setdefault((s, d), {"src": s, "dst": d, "protocols": set(), "ports": set(), "packets": 0, "bytes": 0, "observed": True, "documented": False})
+        if e.get("protocol"):
+            fl["protocols"].add(e["protocol"])
+        fl["ports"] |= set(e.get("ports") or ())
+        fl["packets"] += e.get("packets", 0)
+        fl["bytes"] += e.get("bytes", 0)
+    # documented links: an upstream or downstream entry typed by the analyst that names another known component
+    names = {}
+    for k, n in nodes.items():
+        names[k.lower()] = k
+        names[n["name"].lower()] = k
+    for r in inv:
+        for fld, up in (("upstream_device", True), ("downstream_devices", False)):
+            if r["source"].get(fld) != "manual":
+                continue
+            for part in re.split(r"[;,\n]", r["fields"].get(fld, "")):
+                p = re.sub(r"\s*\(.*$", "", part).strip().lower()
+                other = names.get(p)
+                if not other or other == r["asset"]:
+                    continue
+                s, d = (other, r["asset"]) if up else (r["asset"], other)
+                if (s, d) not in flows and (d, s) not in flows:
+                    flows[(s, d)] = {"src": s, "dst": d, "protocols": set(), "ports": set(), "packets": 0, "bytes": 0, "observed": False, "documented": True}
+                else:
+                    (flows.get((s, d)) or flows[(d, s)])["documented"] = True
+    out = []
+    done = set()
+    for (s, d), fl in flows.items():
+        if (s, d) in done:
+            continue
+        back = flows.get((d, s))
+        done.add((s, d))
+        if back:
+            done.add((d, s))
+        prot = sorted(fl["protocols"] | (back["protocols"] if back else set()))
+        out.append({"src": s, "dst": d, "direction": "both" if back and back["observed"] and fl["observed"] else "one-way" if fl["observed"] else "documented",
+                    "protocols": prot, "ports": sorted(fl["ports"] | (back["ports"] if back else set())),
+                    "packets_fwd": fl["packets"], "packets_back": back["packets"] if back else 0,
+                    "observed": fl["observed"] or bool(back and back["observed"]), "documented": fl["documented"] or bool(back and back["documented"])})
+    return list(nodes.values()), out
+
+
+def _fit(text, span, px=5.4):
+    """Trim a label to the horizontal space a node has (about px per character at the small font)."""
+    n = max(8, int((span - 8) / px))
+    return text if len(text) <= n else text[:n - 1] + "…"
+
+
+def dataflow_table(ctx):
+    nodes, flows = dataflow_model(ctx)
+    by = {n["key"]: n for n in nodes}
+    rows = []
+    for f in flows:
+        a, b = by[f["src"]], by[f["dst"]]
+        arrow = "<->" if f["direction"] == "both" else "->"
+        rows.append([f["src"], a["level"], arrow, f["dst"], b["level"], ", ".join(f["protocols"]), ", ".join(map(str, f["ports"][:12])),
+                     "; ".join(OrderedDict.fromkeys(x for x in (a["interfaces"], b["interfaces"]) if x)),
+                     "; ".join(OrderedDict.fromkeys(c for x in (a["conduits"], b["conduits"]) for c in x.split("; ") if c)),
+                     {"both": "Both directions seen", "one-way": "One direction seen", "documented": "Documented by analyst"}[f["direction"]]
+                     + (" (also documented)" if f["observed"] and f["documented"] else "")])
+    return (["From", "From level", "Flow", "To", "To level", "Protocols", "Ports", "Interfaces", "Conduit types", "Basis"], rows)
+
+
+def svg_dataflow(ctx, width=1100):
+    nodes, flows = dataflow_model(ctx)
+    if not nodes:
+        return "<p>No components yet. Scan, import captures or files, or add documented assets on the Inventory page.</p>"
+    rows = OrderedDict((r, []) for r, _ in INVENTORY_LEVEL_ROWS)
+    for n in nodes:
+        rows.setdefault(n["row"], []).append(n)
+    used = [(r, lab) for r, lab in INVENTORY_LEVEL_ROWS if rows.get(r)]
+    widest = max(len(rows[r]) for r, _ in used)
+    width = max(width, 200 + widest * 150)
+    rh, top = 120, 30
+    icons = {n["icon"] for n in nodes}
+    legend_rows = 1 + int(sum(30 + len(COMPONENT_ICONS[k][0]) * 5.6 for k in icons) // (width - 20))
+    height = top + rh * len(used) + 40 + 22 * legend_rows
+    pos, spans = {}, {}
+    out = [f'<svg viewBox="0 0 {width} {height}" class="viz dataflow" role="img" aria-label="Data flow map by architecture level">',
+           '<defs><marker id="dfa" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">'
+           '<path d="M0,0 L10,5 L0,10 z" class="arrowhead"/></marker>' + svg_icon_defs(icons) + '</defs>']
+    for i, (r, lab) in enumerate(used):
+        y0 = top + i * rh
+        out.append(f'<rect x="0" y="{y0}" width="{width}" height="{rh - 6}" class="lvlband{" unset" if not r else ""}"/>'
+                   f'<text x="8" y="{y0 + 16}" class="lvl">{html.escape(lab)}</text>')
+        items = rows[r]
+        span = (width - 190) / max(1, len(items))
+        for j, n in enumerate(items):
+            pos[n["key"]] = (180 + span * (j + 0.5), y0 + rh / 2 + 4)
+            spans[n["key"]] = span
+    for f in flows:
+        if f["src"] not in pos or f["dst"] not in pos:
+            continue
+        (x1, y1), (x2, y2) = pos[f["src"]], pos[f["dst"]]
+        dx, dy = x2 - x1, y2 - y1
+        dist = math.hypot(dx, dy) or 1
+        ux, uy = dx / dist, dy / dist
+        sx, sy, ex, ey = x1 + ux * 17, y1 + uy * 17, x2 - ux * 19, y2 - uy * 19
+        bend = 40 if abs(dy) < 1 else 18
+        mx, my = (sx + ex) / 2 - uy * bend, (sy + ey) / 2 + ux * bend
+        cls = "flow" + (" documented" if not f["observed"] else "") + (" both" if f["direction"] == "both" else "")
+        ends = ' marker-end="url(#dfa)"' + (' marker-start="url(#dfa)"' if f["direction"] == "both" else "")
+        label = ", ".join(f["protocols"][:3]) + (" …" if len(f["protocols"]) > 3 else "")
+        tip = (f'{f["src"]} {"↔" if f["direction"] == "both" else "→"} {f["dst"]}: {", ".join(f["protocols"]) or "protocol not identified"}'
+               + (f'; ports {", ".join(map(str, f["ports"][:12]))}' if f["ports"] else "")
+               + (f'; {f["packets_fwd"]} packets forward, {f["packets_back"]} back' if f["observed"] else "; documented by the analyst, not seen in traffic"))
+        ends_attr = f'data-src="{html.escape(f["src"])}" data-dst="{html.escape(f["dst"])}" data-bend="{bend}"'
+        out.append(f'<path d="M{sx:.0f} {sy:.0f} Q{mx:.0f} {my:.0f} {ex:.0f} {ey:.0f}" class="{cls}"{ends} {ends_attr}><title>{html.escape(tip)}</title></path>')
+        if label:
+            out.append(f'<text x="{(sx + 2 * mx + ex) / 4:.0f}" y="{(sy + 2 * my + ey) / 4 - 3:.0f}" text-anchor="middle" class="flowlbl" {ends_attr}>{html.escape(label)}</text>')
+    for n in nodes:
+        if n["key"] not in pos:
+            continue
+        x, y = pos[n["key"]]
+        sub = " · ".join(x for x in (n["type"], (n["interfaces"].split(" (")[0] if n["interfaces"] else "")) if x)
+        tip = f'{n["key"]} {n["kind"]} {n["type"]} level {n["level"] or "not set"}' + (" (suggested from asset kind; confirm)" if n["level_src"] == "scan" else "") \
+            + (f'; interfaces: {n["interfaces"]}' if n["interfaces"] else "") + (f'; conduits: {n["conduits"]}' if n["conduits"] else "") \
+            + ("" if n["seen"] else "; documented only, not seen by a scan or import")
+        tip = COMPONENT_ICONS[n["icon"]][0] + ": " + tip + ("\n" + n["fp"][1] if n["fp"][1] else "")
+        out.append(f'<g class="node inode dfnode{"" if n["seen"] else " docnode"}" data-host="{html.escape(n["key"])}" data-x="{x:.0f}" data-y="{y:.0f}" data-icon="{n["icon"]}">'
+                   f'<title>{html.escape(tip)}</title>{svg_icon_node(x, y, n["icon"], 15)}'
+                   f'<text x="{x:.0f}" y="{y - 20:.0f}" text-anchor="middle" class="nname">{html.escape(n["name"][:28])}</text>'
+                   f'<text x="{x:.0f}" y="{y + 28:.0f}" text-anchor="middle" class="nodesub sub">{html.escape(_fit(sub, spans.get(n["key"], 150)))}</text>'
+                   + (f'<text x="{x:.0f}" y="{y + 39:.0f}" text-anchor="middle" class="nodesub fp">{html.escape(_fit(n["fp"][0], spans.get(n["key"], 150)))}</text>' if n["fp"][0] else "")
+                   + '</g>')
+    ly = top + rh * len(used) + 16
+    out.append(f'<text x="8" y="{ly}" class="nodesub mapnote">Arrows point from sender to receiver; two heads = traffic seen both ways; '
+               'dashed line = documented by the analyst, not seen in traffic; dashed ring = documented only, not seen by a scan or import.</text>')
+    out.append(svg_icon_legend(icons, 8, ly + 22, width - 16)[0])
+    out.append("</svg>")
+    return "".join(out)
+
+
+# -------------------------------------------------------------------------------
+# Component icons for the network and data flow maps (inline SVG, works offline)
+# -------------------------------------------------------------------------------
+_IC = 'fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"'
+COMPONENT_ICONS = OrderedDict([
+    ("plc", ("PLC / controller", '<rect x="3" y="5" width="18" height="14" rx="1"/><path d="M8 5v14M13 5v14M15.5 8h3M15.5 11h3"/><circle cx="5.5" cy="8" r=".6"/>')),
+    ("sis", ("Safety controller (SIS)", '<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/>')),
+    ("dcs", ("DCS controller", '<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 9h18M3 14h18M7 6.5h2M7 11.5h2M7 16.5h2"/>')),
+    ("rtu", ("RTU", '<rect x="4" y="9" width="16" height="11" rx="1"/><path d="M12 9V3M9 5l3-2 3 2M8 13h8M8 16h5"/>')),
+    ("ied", ("Protective relay / IED", '<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M13 6l-4 6h4l-2 6"/>')),
+    ("drive", ("VFD / drive", '<rect x="3" y="4" width="11" height="16" rx="1"/><path d="M5 12c1-3 2-3 3 0s2 3 3 0"/><circle cx="18.5" cy="12" r="3"/><path d="M14 12h1.5"/>')),
+    ("meter", ("Meter", '<circle cx="12" cy="13" r="8"/><path d="M12 13l4-4M7 13h1M16 13h1M12 7v1"/>')),
+    ("io", ("I/O module / adapter", '<rect x="5" y="3" width="14" height="18" rx="1"/><circle cx="9" cy="7" r=".8"/><circle cx="9" cy="11" r=".8"/><circle cx="9" cy="15" r=".8"/><circle cx="15" cy="7" r=".8"/><circle cx="15" cy="11" r=".8"/><circle cx="15" cy="15" r=".8"/>')),
+    ("field_device", ("Sensor / transmitter / actuator", '<circle cx="12" cy="9" r="5"/><path d="M12 14v6M8 20h8M10 9h4"/>')),
+    ("hmi", ("HMI", '<rect x="3" y="4" width="18" height="12" rx="1"/><path d="M9 20h6M12 16v4"/><path d="M8 11l2-2 2 2 3-3"/>')),
+    ("ews", ("Engineering workstation", '<rect x="3" y="4" width="18" height="11" rx="1"/><path d="M2 19h20M8 8l-2 2 2 2M16 8l2 2-2 2"/>')),
+    ("host", ("Host / workstation", '<rect x="3" y="4" width="18" height="11" rx="1"/><path d="M2 19h20"/>')),
+    ("scada_server", ("SCADA / historian server", '<rect x="4" y="3" width="16" height="5" rx="1"/><rect x="4" y="10" width="16" height="5" rx="1"/><rect x="4" y="17" width="16" height="4" rx="1"/><path d="M7 5.5h1M7 12.5h1"/>')),
+    ("application", ("Software application", '<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 8h18M9 12l-2 2 2 2M15 12l2 2-2 2"/>')),
+    ("gateway", ("Protocol gateway / converter", '<rect x="3" y="6" width="18" height="12" rx="1"/><path d="M7 10h9l-2-2M17 14H8l2 2"/>')),
+    ("switch", ("Switch", '<rect x="2" y="8" width="20" height="8" rx="1"/><path d="M6 12h.1M9 12h.1M12 12h.1M15 12h.1M18 12h.1"/>')),
+    ("router", ("Router", '<circle cx="12" cy="12" r="8"/><path d="M8 12h8M14 10l2 2-2 2M12 8v8M10 10l2-2 2 2"/>')),
+    ("firewall", ("Firewall", '<rect x="3" y="5" width="18" height="14"/><path d="M3 9.7h18M3 14.3h18M9 5v4.7M15 9.7v4.6M9 14.3V19"/>')),
+    ("wireless", ("Wireless access point", '<path d="M5 10a10 10 0 0 1 14 0M8 13a6 6 0 0 1 8 0M11 16a2 2 0 0 1 2 0"/><circle cx="12" cy="19" r=".8"/>')),
+    ("iot", ("IoT device", '<rect x="7" y="7" width="10" height="10" rx="1"/><path d="M10 7V4M14 7V4M10 20v-3M14 20v-3M7 10H4M7 14H4M20 10h-3M20 14h-3"/>')),
+    ("ups", ("UPS / battery", '<rect x="3" y="7" width="16" height="10" rx="1"/><path d="M21 10v4M11 9l-2 3h4l-2 3"/>')),
+    ("genset", ("Generator", '<circle cx="12" cy="12" r="8"/><path d="M8 12c1-3 2-3 4 0s3 3 4 0"/>')),
+    ("bms_controller", ("Building controller", '<path d="M4 20V8l8-5 8 5v12z"/><path d="M9 20v-5h6v5M9 10h.1M15 10h.1"/>')),
+    ("cloud", ("Cloud service", '<path d="M7 18h10a4 4 0 0 0 0-8 6 6 0 0 0-11-1 4.5 4.5 0 0 0 1 9z"/>')),
+    ("unclassified", ("Not yet classified", '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.7M12 17h.1"/>')),
+])
+COMPONENT_ICON_FOR_KIND = {"controller": "plc", "dcs": "dcs"}
+# keyword rules for imported or typed inventory text (device type, sub-type, function, model, ...): most specific first
+COMPONENT_ICON_RULES = [
+    ("sis", r"\b(sis|safety (plc|controller|system)|guardlogix|triconex|safety instrumented)\b"),
+    ("drive", r"\b(vfd|vsd|variable (frequency|speed)|drive|inverter|soft ?starter|powerflex|sinamics|altivar|acs ?\d{3}|vlt|micromaster)\b"),
+    ("ied", r"\b(relay|ied|protection|protective|sel-?\d{3}|siprotec|ref ?6\d\d|multilin|recloser|bay controller)\b"),
+    ("meter", r"\b(meter|metering|powerlogic pm|pm ?\d{4}|ion ?\d{4}|power quality|energy monitor|flow computer)\b"),
+    ("io", r"\b(i/?o|io module|remote i/?o|bus coupler|aentr|adapter module|point i/?o|flex i/?o|et ?200|x20bc)\b"),
+    ("field_device", r"\b(sensor|transmitter|instrument|flow|pressure|level|temperature|analy[sz]er|valve|actuator|positioner|thermocouple|rtd|probe|detector|switchgear sensor)\b"),
+    ("rtu", r"\b(rtu|remote terminal)\b"),
+    ("dcs", r"\b(dcs|distributed control|ddc)\b"),
+    ("plc", r"\b(plc|pac|controller|logix|s7-?\d|modicon|m[345]\d0|micro ?8\d0|controledge|pacsystems)\b"),
+    ("hmi", r"\b(hmi|operator (panel|interface|terminal)|panelview|touch ?panel)\b"),
+    ("ews", r"\b(ews|engineering (work ?station|laptop|pc))\b"),
+    ("cloud", r"\b(cloud|saas|azure|aws)\b"),
+    ("scada_server", r"\b(scada|historian|opc (server|ua)|server)\b"),
+    ("application", r"\b(application|software|sar|database)\b"),
+    ("firewall", r"\b(firewall|fortigate|srx\d*|palo alto|ngfw|data diode)\b"),
+    ("router", r"\b(router)\b"),
+    ("switch", r"\b(switch|stratix|ie\d{4})\b"),
+    ("gateway", r"\b(gateway|converter|serial server|device server|protocol bridge|quickserver|media converter)\b"),
+    ("wireless", r"\b(access point|wireless|wi-?fi|radio)\b"),
+    ("ups", r"\b(ups|battery|dc power)\b"),
+    ("genset", r"\b(genset|generator)\b"),
+    ("bms_controller", r"\b(bms|bas|building (automation|controller)|bacnet controller|hvac controller)\b"),
+    ("iot", r"\b(iot|smart device|camera)\b"),
+    ("host", r"\b(workstation|desktop|laptop|pc|computer|windows|linux|host|thin client)\b"),
+]
+COMPONENT_ICON_RULES = [(k, re.compile(p, re.I)) for k, p in COMPONENT_ICON_RULES]
+_ICON_TEXT_FIELDS = ("device_type", "device_subtype", "device_function", "control_system_type", "product_line", "model", "platform", "equipment_controlled",
+                     "_fingerprint", "hostname")
+
+
+def component_icon(kind="", fields=None, component_type=""):
+    """Pick the map icon: the scan's classification when it is specific, else the inventory text, else the component type."""
+    kind = COMPONENT_ICON_FOR_KIND.get(kind or "", kind or "")
+    if kind in COMPONENT_ICONS and kind not in ("unclassified", "host", "plc"):
+        return kind
+    fields = fields or {}
+    for key in _ICON_TEXT_FIELDS[:-1]:   # typed or imported description first, the host name only as a last hint
+        txt = fields.get(key) or ""
+        for k, rx in COMPONENT_ICON_RULES:
+            if txt and rx.search(txt):
+                return k
+    if kind in COMPONENT_ICONS and kind != "unclassified":
+        return kind
+    for k, rx in COMPONENT_ICON_RULES:
+        if fields.get("hostname") and rx.search(fields["hostname"].replace("-", " ").replace("_", " ")):
+            return k
+    ct = (component_type or fields.get("component_type") or "").upper()
+    return {"SAR": "application", "HDR": "host", "NDR": "switch", "EDR": "plc"}.get(ct, "unclassified")
+
+
+def _fp_fields(key, fields, ctx):
+    """Inventory fields plus the device's own fingerprint text (identity read from it and the best product match) for choosing an icon."""
+    a = ctx.assets.get(key) or {}
+    prod = (a.get("products") or [{}])[0]
+    txt = " ".join([str(v) for v in (a.get("identity") or {}).values()] + [prod.get("vendor", ""), prod.get("model", "")])
+    return dict(fields or {}, _fingerprint=txt)
+
+
+def asset_fingerprint(key, ctx, fields=None):
+    """(short line, full text) describing how the component was identified: vendor, model, firmware, OS, serial, protocol and product match."""
+    a = ctx.assets.get(key) or {}
+    f = fields if fields is not None else inventory_auto(key, a, ctx) if a else {}
+    ident = a.get("identity") or {}
+    prod = (a.get("products") or [{}])[0]
+    vendor = f.get("manufacturer") or prod.get("vendor", "")
+    model = f.get("model") or prod.get("model", "")
+    ver = f.get("os_version") or f.get("platform_version") or ""
+    vshort = re.split(r"[/,(]", vendor)[0].split()[0] if vendor.strip() else ""
+    short = " ".join(x for x in (vshort, model) if x) + (f" v{ver}" if ver and not ver.lower().startswith("v") else f" {ver}" if ver else "")
+    lines = []
+    for lab, v in (("Vendor", vendor), ("Model", model), ("Firmware / version", ver), ("OS", " ".join(x for x in (f.get("os_name", ""), "") if x)),
+                   ("Serial", f.get("serial", "")), ("MAC", f.get("mac", "") or a.get("mac", "")), ("Device type", f.get("device_type", ""))):
+        if v:
+            lines.append(f"{lab}: {v}")
+    if ident.get("reported_by"):
+        lines.append(f"Identified by: {ident['reported_by']}")
+    if a.get("sources"):
+        lines.append("Seen by: " + ", ".join(sorted(a["sources"])))
+    if prod.get("model"):
+        why = prod.get("why", "")
+        why = "; ".join(map(str, why)) if isinstance(why, (list, tuple)) else str(why)
+        lines.append(f"Product match: {prod.get('vendor', '')} {prod['model']} (score {prod.get('score', '')}; {why}) - confirm from the device itself")
+    if a.get("kind"):
+        lines.append(f"Classified as: {ASSET_KINDS.get(a['kind'], a['kind'])}" + (f" ({a.get('classification_source')})" if a.get("classification_source") else ""))
+    extra = [f"{k}: {v}" for k, v in ident.items() if k != "reported_by"][:14]
+    if extra:
+        lines.append("Read from the device: " + "; ".join(extra))
+    if a.get("protocols"):
+        lines.append("Protocols: " + ", ".join(sorted(a["protocols"])))
+    return short.strip(), "\n".join(lines)
+
+
+def inventory_icons(ctx):
+    return {r["asset"]: component_icon(r["kind"], _fp_fields(r["asset"], r["fields"], ctx), r["fields"].get("component_type")) for r in inventory_rows(ctx)}
+
+
+def svg_icon_defs(used):
+    return "".join(f'<symbol id="ico-{k}" viewBox="0 0 24 24"><g {_IC}>{COMPONENT_ICONS[k][1]}</g></symbol>' for k in sorted(used) if k in COMPONENT_ICONS)
+
+
+def svg_icon_node(x, y, icon, r=13, extra_cls="", tip=""):
+    s = r * 1.25
+    return (f'<circle cx="{x:.0f}" cy="{y:.0f}" r="{r}">{f"<title>{html.escape(tip)}</title>" if tip else ""}</circle>'
+            f'<use href="#ico-{icon}" x="{x - s / 2:.1f}" y="{y - s / 2:.1f}" width="{s:.1f}" height="{s:.1f}" class="icon"/>')
+
+
+def svg_icon_legend(used, x, y, width):
+    out, cx = [], x
+    for k in [k for k in COMPONENT_ICONS if k in used]:
+        lab = COMPONENT_ICONS[k][0]
+        w = 30 + len(lab) * 5.6
+        if cx + w > x + width:
+            cx, y = x, y + 22
+        out.append(f'<g class="legitem" data-icon="{k}"><title>Click to hide or show {html.escape(lab)} components</title><rect x="{cx - 2}" y="{y - 14}" width="{w - 6:.0f}" height="20" class="legbg"/>'
+                   f'<use href="#ico-{k}" x="{cx}" y="{y - 12}" width="16" height="16" class="icon"/><text x="{cx + 20}" y="{y}" class="nodesub">{html.escape(lab)}</text></g>')
+        cx += w
+    return '<g class="legend">' + "".join(out) + "</g>", y
+
+
 # MITRE ATT&CK for ICS (v20.1, techniques used by the finding map; IDs, names and tactics from MITRE's ATT&CK STIX data)
 # and MITRE EMB3D device properties (IDs and names from emb3d.mitre.org). Generated; do not edit by hand.
 MITRE_ICS_VERSION = '20.1'
@@ -43478,6 +44267,7 @@ CREATE TABLE IF NOT EXISTS crossmap (run_id INTEGER, code TEXT, title TEXT, seve
 CREATE TABLE IF NOT EXISTS annotations (id INTEGER PRIMARY KEY AUTOINCREMENT, target_type TEXT, target_id TEXT, time TEXT, author TEXT, text TEXT);
 CREATE TABLE IF NOT EXISTS remediation_log (finding_key TEXT, time TEXT, author TEXT, status TEXT, owner TEXT, due TEXT, note TEXT);
 CREATE TABLE IF NOT EXISTS report_profiles (name TEXT PRIMARY KEY, config TEXT, updated TEXT);
+CREATE TABLE IF NOT EXISTS inventory_details (host TEXT PRIMARY KEY, data TEXT, updated TEXT);
 CREATE INDEX IF NOT EXISTS ix_findings_run ON findings(run_id);
 CREATE INDEX IF NOT EXISTS ix_results_run ON results(run_id);
 """
@@ -43526,6 +44316,7 @@ class ProjectStore:
             self.set_meta("encrypted", "yes" if self.encrypted else "no")
         if self.encrypted and not os.path.exists(self.enc_path):
             self.save()
+        inventory_bind(self)
 
     # -- persistence
     def save(self):
@@ -43541,6 +44332,8 @@ class ProjectStore:
 
     def close(self):
         self.save()
+        if INVENTORY_STORE[0] is self:
+            INVENTORY_STORE[0] = None
         self.db.close()
 
     def meta(self, key):
@@ -43905,21 +44698,23 @@ REPORT_SECTIONS = OrderedDict([
     ("safety", "Safety systems"),
     ("device_config", "Device configuration"),
     ("observations", "Observations: inventory, maps, kill chain and attack trees"),
+    ("inventory", "Full asset inventory (location, hardware, platform, architecture and connections)"),
     ("traffic", "Traffic flags and files seen"),
     ("blind", "Blind spots"),
     ("drift", "Drift from the baseline"),
     ("appendix", "Detailed technical appendix"),
     ("references", "References"),
 ])
-REPORT_DEFAULT_OFF = {"matrix"}      # the long traceability table is always in CSV, XLSX and JSON; add it to documents when wanted
+REPORT_DEFAULT_OFF = {"matrix", "inventory"}      # the long traceability table is always in CSV, XLSX and JSON; add it to documents when wanted
 DATA_TABLES = OrderedDict([
     ("metrics", "Metrics"), ("punch_list", "Punch list"), ("findings", "Findings and evidence"), ("remediation", "Remediation history"),
     ("requirements", "62443 and PLC Top 20 results"), ("frameworks", "Laws and standards results"), ("stig", "STIG and benchmark rules"),
     ("crossmap", "Cross-mapping"), ("matrix", "Traceability matrix"), ("checks", "Check results"), ("assets", "Assets"), ("device_config", "Device configuration"),
-    ("flags", "Traffic flags"), ("comments", "Analyst comments"), ("results", "Raw results"),
+    ("flags", "Traffic flags"), ("comments", "Analyst comments"), ("results", "Raw results"), ("inventory", "Full inventory"),
 ])
 JSON_PARTS = ["report", "metrics", "punch_list", "findings", "remediation_history", "requirements", "frameworks", "framework_summary", "stig", "crossmap",
-              "matrix", "checks", "safety", "device_config", "assets", "flags", "edges", "files", "benchmarks", "blind_spots", "drift", "results", "comments"]
+              "matrix", "checks", "safety", "device_config", "assets", "flags", "edges", "files", "benchmarks", "blind_spots", "drift", "results", "comments",
+              "inventory"]
 DEFAULT_REPORT_CONFIG = {
     "title": "", "subtitle": "", "author": "", "organization": "",
     "sections": [s for s in REPORT_SECTIONS if s not in REPORT_DEFAULT_OFF],
@@ -43931,8 +44726,8 @@ DEFAULT_REPORT_CONFIG = {
     "charts": True, "page_size": "Letter", "orientation": "portrait",
     "stig_manual_lines": False,                       # documents: show the related configuration lines for Manual STIG rules (always in CSV, XLSX, JSON)
     "requirement_sources": [],                        # laws and standards to include (empty = all)
-    "tables": list(DATA_TABLES),                      # CSV files and XLSX sheets
-    "json_parts": list(JSON_PARTS),
+    "tables": [t for t in DATA_TABLES if t != "inventory"],   # CSV files and XLSX sheets (the full inventory is an option)
+    "json_parts": [j for j in JSON_PARTS if j != "inventory"],
     "min_severity": "", "kinds": [], "hosts": [],
 }
 
@@ -44137,7 +44932,7 @@ def report_data(ctx, config, extra=None):
             "edges": [{**e, "ports": sorted(e["ports"])} for e in ctx.edges.values()], "files": ctx.files,
             "benchmarks": [dict(b, evidence=ev_resolve(b.get("evidence") or {}, ctx.config_texts)) for b in ctx.benchmarks],
             "expected": ctx.expected, "drift": extra.get("drift"), "scope": sc, "references": REPORT_REFERENCES,
-            "comments": comments, "remediation_history": history, "trend": _trend(store)}
+            "comments": comments, "remediation_history": history, "trend": _trend(store), "inventory": inventory_rows(ctx)}
     data["metrics"] = report_metrics(ctx, data)
     return data
 
@@ -44253,21 +45048,45 @@ def svg_network(ctx, width=1000, height=640):
     idx = {n: i for i, n in enumerate(nodes)}
     cx, cy, R = width / 2, height / 2, min(width, height) / 2 - 70
     pos = {n: (cx + R * math.cos(2 * math.pi * i / len(nodes)), cy + R * math.sin(2 * math.pi * i / len(nodes))) for n, i in idx.items()}
-    out = [f'<svg viewBox="0 0 {width} {height}" class="viz" role="img" aria-label="Network map">']
-    for e in ctx.edges.values():
-        if e["src"] in pos and e["dst"] in pos:
-            (x1, y1), (x2, y2) = pos[e["src"]], pos[e["dst"]]
-            out.append(f'<line x1="{x1:.0f}" y1="{y1:.0f}" x2="{x2:.0f}" y2="{y2:.0f}" class="edge"><title>{html.escape(e["src"])} → {html.escape(e["dst"])} '
-                       f'{html.escape(e["protocol"])} ({e["packets"]} packets)</title></line>')
+    out = [f'<svg viewBox="0 0 {width} {height}" class="viz" role="img" aria-label="Network map">',
+           '<defs><marker id="nma" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">'
+           '<path d="M0,0 L10,5 L0,10 z" class="arrowhead"/></marker>' + svg_icon_defs(set(COMPONENT_ICONS)) + '</defs>']
+    icons = inventory_icons(ctx)
+    pairs = OrderedDict()
+    for e in list(ctx.edges.values()):
+        if e["src"] in pos and e["dst"] in pos and e["src"] != e["dst"]:
+            pairs.setdefault(tuple(sorted((e["src"], e["dst"]))), []).append(e)
+    for (p1, p2), es in pairs.items():
+        fwd = {e["src"] for e in es}
+        s, d = (p1, p2) if p1 in fwd else (p2, p1)
+        both = len(fwd) == 2
+        (x1, y1), (x2, y2) = pos[s], pos[d]
+        dist = math.hypot(x2 - x1, y2 - y1) or 1
+        ux, uy = (x2 - x1) / dist, (y2 - y1) / dist
+        tip = "; ".join(f'{e["src"]} → {e["dst"]} {e["protocol"]} ({e["packets"]} packets)' for e in es)
+        start = ' marker-start="url(#nma)"' if both else ""
+        out.append(f'<line x1="{x1 + ux * 14:.0f}" y1="{y1 + uy * 14:.0f}" x2="{x2 - ux * 14:.0f}" y2="{y2 - uy * 14:.0f}" class="edge" marker-end="url(#nma)"'
+                   f'{start} data-src="{html.escape(s)}" data-dst="{html.escape(d)}"><title>{html.escape(tip)}</title></line>')
     sev_host = {}
     for f in ctx.findings:
         s = SEVERITY_ORDER.get(finding_severity(f), 9)
         sev_host[f.host] = min(sev_host.get(f.host, 9), s)
+    used = set()
     for n, (x, y) in pos.items():
         a = ctx.assets.get(n, {})
         cls = f"sev{sev_host.get(n, 9)}"
-        out.append(f'<g class="node {cls}"><circle cx="{x:.0f}" cy="{y:.0f}" r="7"><title>{html.escape(n)} {html.escape(a.get("kind", "") if a else "")}</title></circle>'
-                   f'<text x="{x:.0f}" y="{y - 11:.0f}" text-anchor="middle">{html.escape((a.get("hostname") if a else "") or n)}</text></g>')
+        ic = icons.get(n) or component_icon(a.get("kind", "") if a else "", _fp_fields(n, {}, ctx), a.get("asset_type", "") if a else "")
+        used.add(ic)
+        fps, fpl = asset_fingerprint(n, ctx)
+        tip = f"{n}: {COMPONENT_ICONS[ic][0]}" + ("\n" + fpl if fpl else "")
+        out.append(f'<g class="node inode {cls}" data-host="{html.escape(n)}" data-x="{x:.0f}" data-y="{y:.0f}" data-icon="{ic}"><title>{html.escape(tip)}</title>{svg_icon_node(x, y, ic, 11)}'
+                   f'<text x="{x:.0f}" y="{y - 15:.0f}" text-anchor="middle" class="nname">{html.escape((a.get("hostname") if a else "") or n)}</text>'
+                   + (f'<text x="{x:.0f}" y="{y + 23:.0f}" text-anchor="middle" class="nodesub fp">{html.escape(_fit(fps, 2 * math.pi * R / max(1, len(nodes)) if len(nodes) > 1 else 300))}</text>' if fps else "") + '</g>')
+    out.append(f'<text x="8" y="{height + 4}" class="nodesub mapnote">Arrows point from sender to receiver; two heads = traffic seen both ways. '
+               'Ring color = highest finding severity. Hover a component for its full fingerprint.</text>')
+    leg, ly = svg_icon_legend(used, 8, height + 28, width - 16)
+    out.append(leg)
+    out[0] = out[0].replace(f'viewBox="0 0 {width} {height}"', f'viewBox="0 0 {width} {ly + 12:.0f}"')
     out.append("</svg>")
     return "".join(out)
 
@@ -44553,6 +45372,30 @@ def build_document(data, ctx, rcfg=None):
         elif sid == "device_config":
             B.append(("table", ["Asset", "Kind", "Reported or imported configuration"],
                       [[d["host"], d["kind"], "\n".join(f"{k}: {v}" for k, v in d["identity"].items())] for d in data["device_config"]], {}))
+        elif sid == "inventory":
+            inv = data.get("inventory") or []
+            B.append(("p", f"{sum(1 for r in inv if r['seen'])} scanned assets and {sum(1 for r in inv if not r['seen'])} documented only. "
+                           "Values typed or imported by the analyst are shown as entered; the others were read from the device or the traffic and are marked "
+                           "\"(from scan)\". Architecture levels, conduit types and upstream or downstream components marked from scan are suggestions to confirm. "
+                           "The XLSX and CSV inventory tables give every field in the inventory spreadsheet's column order.", "muted"))
+            B.append(("table", ["Asset", "Identifier", "Site / facility", "Location", "Device", "Level", "Component type", "Network address", "Seen by"],
+                      [[r["asset"], r["fields"].get("identifier", ""),
+                        " / ".join(x for x in (r["fields"].get("site", ""), r["fields"].get("facility_name", "") or r["fields"].get("facility_id", "")) if x),
+                        ", ".join(x for x in (r["fields"].get("floor", "") and "Floor " + r["fields"]["floor"], r["fields"].get("room", "") and "Room " + r["fields"]["room"],
+                                              r["fields"].get("location_in_room", "")) if x),
+                        " ".join(x for x in (r["fields"].get("manufacturer", ""), r["fields"].get("model", "")) if x) or r["fields"].get("device_type", ""),
+                        r["fields"].get("architecture_level", ""), r["fields"].get("component_type", ""), r["fields"].get("network_address", ""),
+                        ", ".join(r["seen_by"]) or "Not seen (documented only)"] for r in inv], {}))
+            B.append(("h", 3, "Data flow by architecture level", ""))
+            B.append(("html", svg_dataflow(ctx), [("table",) + dataflow_table(ctx) + ({},)]))
+            for r in inv:
+                B.append(("h", 3, f"{r['asset']}" + (f" ({r['fields']['hostname']})" if r["fields"].get("hostname") and r["fields"]["hostname"] != r["asset"] else ""), ""))
+                trs = []
+                for g, gl in INVENTORY_GROUPS.items():
+                    for k, _hdr, lab, grp, _h in INVENTORY_FIELDS:
+                        if grp == g and r["fields"].get(k):
+                            trs.append([gl, lab, r["fields"][k] + (" (from scan)" if r["source"].get(k) == "scan" else "")])
+                B.append(("table", ["Group", "Field", "Value"], trs or [["", "", "No details recorded"]], {}))
         elif sid == "observations":
             B.append(("h", 2, "Footprint by asset kind and component type", ""))
             B.append(("table", ["Asset kind", "Count"], [[ASSET_KINDS.get(k, k), v] for k, v in sorted(fp["by_kind"].items())], {}))
@@ -44631,7 +45474,7 @@ th{background:var(--card)}pre{white-space:pre-wrap;word-break:break-word;backgro
 .note{border-left:4px solid var(--accent);background:var(--card);padding:8px 12px;margin:8px 0;white-space:pre-wrap}.note b{display:block}
 details.ev{background:var(--card);border-radius:6px;padding:4px 10px;margin:4px 0}details.ev pre{background:none;padding:4px 0;margin:0}
 .chart{width:100%;max-width:820px;height:auto;margin:10px 0;display:block}.chart .ct{font-weight:700;font-size:13px;fill:var(--fg)}.chart .cl,.chart .cv{font-size:11px;fill:var(--fg)}.chart .ax{stroke:var(--muted)}
-.viz{width:100%;height:auto;background:var(--card);border-radius:8px}.edge{stroke:var(--line);stroke-width:1}.node circle{fill:var(--accent)}
+.viz{width:100%;height:auto;background:var(--card);border-radius:8px}.edge{stroke:var(--line);stroke-width:1}.arrowhead{fill:var(--muted)}.lvlband{fill:var(--bg);stroke:var(--line)}.lvl{fill:var(--muted);font-size:11px;font-weight:700}.flow{fill:none;stroke:var(--accent);stroke-width:1.4}.flow.documented{stroke-dasharray:5 4;stroke:var(--muted)}.flowlbl{fill:var(--muted);font-size:9px}.nodesub{fill:var(--muted);font-size:9px}.node.inode circle{fill:var(--card);stroke:var(--accent);stroke-width:2}.node.inode.sev0 circle{stroke:var(--crit)}.node.inode.sev1 circle{stroke:var(--high)}.node.inode.sev2 circle{stroke:var(--med)}.node.inode.sev3 circle{stroke:var(--low)}.node.inode.docnode circle{stroke-dasharray:4 3}.icon{color:var(--fg)}.fp{font-style:italic}.legbg{fill:transparent}.inode text,.flowlbl{paint-order:stroke;stroke:var(--bg);stroke-width:3px;stroke-linejoin:round}.node circle{fill:var(--accent)}
 .node.sev0 circle{fill:var(--crit)}.node.sev1 circle{fill:var(--high)}.node.sev2 circle{fill:var(--med)}.node.sev3 circle{fill:var(--low)}
 .node text,.leaf,.kind,.root{fill:var(--fg);font-size:11px}.kind{font-weight:700}.root{font-size:14px;font-weight:700}.branch{fill:none;stroke:var(--muted)}
 .killchain{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px}.kc{background:var(--card);border-radius:8px;padding:8px;font-size:12px}
@@ -44798,6 +45641,10 @@ def _csv_safe(v):
     return "'" + s if s[:1] in ("=", "+", "-", "@", "\t", "\r") else s
 
 
+def _inventory_table_rows(data):
+    return inventory_table(rows=data.get("inventory") or [])
+
+
 def table_rows(data):
     ev_join = lambda d: "\n".join(ev_text(d)) if d else ""
     out = OrderedDict([
@@ -44841,6 +45688,7 @@ def table_rows(data):
         ("flags", (["Level", "Category", "From", "To", "Protocol", "Detail", "Count", "Time", "Evidence"],
                    [[g["level"], g["category"], g["src"], g["dst"], g["protocol"], g["detail"], g.get("count", 1), g.get("time", ""), ev_join(g.get("evidence"))] for g in data["flags"]])),
         ("comments", (["Time", "Target", "ID", "By", "Comment"], [[c["time"], c["target_type"], c["target_id"], c["author"], c["text"]] for c in data["comments"]])),
+        ("inventory", _inventory_table_rows(data)),
         ("results", (["Result ID", "Asset", "Module", "Check", "Status", "Port", "Protocol", "Output", "Notes", "Findings", "Time"],
                      [[r["result_id"], r["host"], r["module"], r["check"], r["status"], r["port"], r["protocol"], r["output"], r["notes"], ", ".join(r["finding_codes"]), r["timestamp"]]
                       for r in data["results"]])),
@@ -46703,7 +47551,8 @@ class WebHandler(http.server.BaseHTTPRequestHandler):
             return {"version": VERSION, "project": app.config.project, "profile": app.config.profile, "running": bool(app.scan_thread and app.scan_thread.is_alive()),
                     "footprint": footprint(CTX), "label": app.label, "encrypted": bool(app.store and app.store.encrypted),
                     "label_scheme": (app.store.meta("label_scheme") if app.store else "off") or "off", "authorized": app.config.authorized,
-                    "live": live_metrics(), "jobs": app.jobs(), "layout": json.loads((app.store.meta("dashboard_layout") if app.store else None) or getattr(app, "layout", None) or "{}")}
+                    "live": live_metrics(), "jobs": app.jobs(), "layout": json.loads((app.store.meta("dashboard_layout") if app.store else None) or getattr(app, "layout", None) or "{}"),
+                    "inventory": inventory_summary(CTX)}
         if p == "/api/jobs":
             return app.jobs()
         if p == "/api/events":
@@ -46714,10 +47563,17 @@ class WebHandler(http.server.BaseHTTPRequestHandler):
                      "zone": a.get("zone", ""), "label": a.get("classification_label", ""), "classification_source": a.get("classification_source", ""),
                      "protocols": sorted(a.get("protocols", set())), "sources": sorted(a.get("sources", set())), "ports": sorted(a.get("open", set())),
                      "findings": sum(1 for f in CTX.findings if f.host == h)} for h, a in sorted(CTX.assets.items())]
+        if p == "/api/inventory":
+            return {"groups": INVENTORY_GROUPS, "fields": [{"key": k, "header": hd.strip(), "label": lab, "group": g, "help": hp, "auto_note": INVENTORY_AUTO_NOTE.get(k, "")}
+                                                          for k, hd, lab, g, hp in INVENTORY_FIELDS],
+                    "rows": inventory_rows(CTX), "summary": inventory_summary(CTX), "levels": ["L0", "L1", "L2", "L3", "L4", "L5"],
+                    "component_types": ["EDR", "HDR", "NDR", "SAR"]}
         if p == "/api/asset":
             h = q["host"][0]
             a = CTX.assets[h]
-            return {"asset": {k: (sorted(v) if isinstance(v, set) else v) for k, v in a.items()},
+            inv_row = next((r for r in inventory_rows(CTX) if r["asset"] == h), None)
+            return {"inventory": {"manual": INVENTORY_DETAILS.get(h, {}), "fields": (inv_row or {}).get("fields", {}), "source": (inv_row or {}).get("source", {})},
+                    "asset": {k: (sorted(v) if isinstance(v, set) else v) for k, v in a.items()},
                     "findings": [dict(asdict(f), severity=finding_severity(f), title=FINDING_CATALOG.get(f.code, {}).get("title", f.code),
                                       references=finding_refs(f.code, f.asset_type, f.asset_kind) + list(f.refs_extra), key=finding_key(f),
                                       why=finding_why(f.code), fix=FINDING_CATALOG.get(f.code, {}).get("fix", "")) for f in CTX.findings if f.host == h],
@@ -46776,7 +47632,9 @@ class WebHandler(http.server.BaseHTTPRequestHandler):
         if p == "/api/viz":
             kind = q.get("kind", ["network"])[0]
             CTX_PROJECT_NAME[0] = app.config.project
-            return {"html": {"network": svg_network, "mindmap": html_mindmap_emb3d, "killchain": html_killchain, "trees": html_attack_trees}[kind](CTX)}
+            return {"html": {"network": svg_network, "dataflow": svg_dataflow, "mindmap": html_mindmap_emb3d, "killchain": html_killchain, "trees": html_attack_trees}[kind](CTX),
+                    **({"table": dataflow_table(CTX)} if kind == "dataflow" else {}),
+                    "layout": json.loads((app.store.meta("map_layout_" + kind) if app.store else None) or getattr(app, "map_layouts", {}).get(kind) or "{}")}
         if p == "/api/modules":
             return [{"name": n, "category": CATEGORY_TITLES.get(c.category, str(c.category)), "description": c.description, "ports": c.default_ports,
                      "read_only": c.read_only_note, "passive": c.passive_only, "local": c.local_only, "basis": read_basis(n, c),
@@ -46900,6 +47758,17 @@ class WebHandler(http.server.BaseHTTPRequestHandler):
                 st.set_meta("dashboard_layout", layout)
             app.layout = layout
             return {"saved": True}
+        if p == "/api/maplayout":
+            kind = str(b.get("kind") or "")
+            if kind not in ("network", "dataflow"):
+                raise ValueError("unknown map")
+            layout = json.dumps(b.get("layout") or {})
+            if st:
+                st.set_meta("map_layout_" + kind, layout)
+            if not hasattr(app, "map_layouts"):
+                app.map_layouts = {}
+            app.map_layouts[kind] = layout
+            return {"saved": True}
         if p == "/api/classify":
             if not st:
                 raise ValueError("open a project database first")
@@ -46909,6 +47778,22 @@ class WebHandler(http.server.BaseHTTPRequestHandler):
             if b.get("label"):
                 a["classification_label"] = b["label"]
             return {"ok": True}
+        if p == "/api/inventory":
+            if not st:
+                raise ValueError("open a project database first")
+            key = str(b.get("host") or "").strip()
+            fields = {k: v for k, v in (b.get("fields") or {}).items() if k in INVENTORY_KEYS}
+            ct = str(fields.get("component_type") or "").strip().upper()
+            if ct and ct not in ("EDR", "HDR", "NDR", "SAR"):
+                raise ValueError("component type must be EDR, HDR, NDR or SAR")
+            if "component_type" in fields:
+                fields["component_type"] = ct
+            if key in CTX.assets and ct:
+                ov = st.overrides().get(key) or {}
+                st.set_classification(key, ov.get("kind") or "", ct, ov.get("zone") or "", ov.get("label") or "")
+                classify_asset(CTX.assets[key], {k: v for k, v in (("kind", ov.get("kind")), ("asset_type", ct), ("zone", ov.get("zone"))) if v})
+            saved = inventory_set(key, fields, replace=not b.get("merge"))
+            return {"ok": True, "fields": saved}
         if p == "/api/remediation":
             if not st:
                 raise ValueError("open a project database first")
@@ -47118,10 +48003,11 @@ input,select,textarea,button{font:inherit;color:inherit;background:var(--panel);
 button{background:var(--accent);color:#fff;border:none;cursor:pointer}button.sec{background:var(--accent2);color:var(--accent)}button:disabled{opacity:.5}
 .sev-CRITICAL{color:var(--crit);font-weight:700}.sev-HIGH{color:var(--high);font-weight:700}.sev-MEDIUM{color:var(--med);font-weight:600}.sev-LOW{color:var(--low)}.sev-NONE{color:var(--none)}
 .muted{color:var(--muted)}pre{white-space:pre-wrap;word-break:break-word;background:var(--bg);padding:8px;border-radius:6px;margin:4px 0}
+#invtable th{white-space:nowrap;position:static}#invtable td{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.invgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px 10px}.invgrid label{display:flex;flex-direction:column;font-size:12px;color:var(--muted)}.invgrid input{width:100%;box-sizing:border-box}
 #drawer{position:fixed;right:0;top:44px;bottom:0;width:min(720px,100%);background:var(--panel);border-left:1px solid var(--line);overflow:auto;padding:16px;display:none;z-index:6;box-shadow:-6px 0 18px rgba(0,0,0,.15)}
 .pill{display:inline-block;padding:1px 8px;border-radius:10px;background:var(--accent2);color:var(--accent);margin:1px;font-size:12px}
 .feed{max-height:300px;overflow:auto;font-family:ui-monospace,Consolas,monospace;font-size:12px}
-.viz{width:100%;height:auto;background:var(--bg);border-radius:8px}.edge{stroke:var(--line)}.node circle{fill:var(--accent)}.node.sev0 circle{fill:var(--crit)}.node.sev1 circle{fill:var(--high)}
+.viz{width:100%;height:auto;background:var(--bg);border-radius:8px}.edge{stroke:var(--line)}.arrowhead{fill:var(--muted)}.lvlband{fill:var(--panel);stroke:var(--line)}.lvl{fill:var(--muted);font-size:11px;font-weight:700}.flow{fill:none;stroke:var(--accent);stroke-width:1.4}.flow.documented{stroke-dasharray:5 4;stroke:var(--muted)}.flowlbl{fill:var(--muted);font-size:9px}.nodesub{fill:var(--muted);font-size:9px}.node.inode circle{fill:var(--panel);stroke:var(--accent);stroke-width:2}.node.inode.sev0 circle{stroke:var(--crit)}.node.inode.sev1 circle{stroke:var(--high)}.node.inode.sev2 circle{stroke:var(--med)}.node.inode.sev3 circle{stroke:var(--low)}.node.inode.docnode circle{stroke-dasharray:4 3}.icon{color:var(--fg)}[data-host]{cursor:pointer}.hide-names .nname,.hide-sub .sub,.hide-fp .fp,.hide-flowlbl .flowlbl,.hide-documented .flow.documented,.hide-bands .lvlband,.hide-bands .lvl,.hide-legend .legend,.hide-notes .mapnote{display:none}.legitem{cursor:pointer}.legbg{fill:transparent}.legitem:hover .legbg{fill:var(--accent2)}.legitem.off{opacity:.35}#mapview svg.viz{cursor:grab;user-select:none}.fp{font-style:italic}.inode text,.flowlbl{paint-order:stroke;stroke:var(--panel);stroke-width:3px;stroke-linejoin:round}.node circle{fill:var(--accent)}.node.sev0 circle{fill:var(--crit)}.node.sev1 circle{fill:var(--high)}
 .node.sev2 circle{fill:var(--med)}.node.sev3 circle{fill:var(--low)}.node text,.leaf,.kind,.root{fill:var(--fg);font-size:11px}.kind,.root{font-weight:700}.branch{fill:none;stroke:var(--muted)}
 .killchain{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.kc{background:var(--bg);border-radius:8px;padding:8px;font-size:12px}.kc.hot{outline:2px solid var(--high)}
 .kc-n{font-size:22px;font-weight:700}.kc-step{font-weight:700}.s-CRITICAL{color:var(--crit)}.s-HIGH{color:var(--high)}.s-MEDIUM{color:var(--med)}.s-LOW{color:var(--low)}
@@ -47151,7 +48037,7 @@ const TOKEN="__ROE_TOKEN__";history.replaceState(null,"","/");
 const E=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const api=async(p,body)=>{const r=await fetch(p,{method:body?"POST":"GET",headers:{"X-ROE-Token":TOKEN,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
  const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j;};
-const PAGES=[["dashboard","Dashboard"],["assets","Assets"],["findings","Findings"],["maps","Maps"],["traffic","Traffic"],["coverage","Requirements"],["crossmap","Cross-map"],["benchmarks","Benchmarks"],
+const PAGES=[["dashboard","Dashboard"],["assets","Assets"],["inventory","Inventory"],["findings","Findings"],["maps","Maps"],["traffic","Traffic"],["coverage","Requirements"],["crossmap","Cross-map"],["benchmarks","Benchmarks"],
 ["blind","Blind spots"],["drift","Drift and runs"],["scan","Scan"],["import","Import"],["devices","Devices"],["reports","Reports"],["settings","Settings"],["help","Help"]];
 let page="dashboard",filt={},since=0,SET={};
 function nav(){document.getElementById("nav").innerHTML=PAGES.map(([k,t])=>`<a id="nav-${k}" class="${k==page?"on":""}" onclick="go('${k}')">${t}</a>`).join("");}
@@ -47216,7 +48102,7 @@ async function checkDetail(h,code){REOPEN=()=>checkDetail(h,code);const d=await 
 async function refreshTop(){const s=await api("/api/summary");document.getElementById("ver").textContent="v"+s.version;document.getElementById("proj").textContent="| "+s.project+" | profile "+s.profile+(s.encrypted?" | database encrypted":"");
  document.getElementById("status").textContent=s.running?"| scan running...":"";const l=document.getElementById("label");l.style.display=s.label?"inline":"none";l.textContent=s.label;return s;}
 function reHL(){if(typeof tw!=="undefined"&&tw&&tw.steps[ti]&&tw.steps[ti].el){const el=document.getElementById(tw.steps[ti].el);if(el)el.classList.add("hl");}}
-async function render(){const m=document.getElementById("main");m.innerHTML="<p class=muted>Loading...</p>";try{m.innerHTML=await R[page]();if(page=="scan")credFields();if(page=="devices")devRoles();reHL();}catch(e){m.innerHTML=`<p class="sev-HIGH">${E(e.message)}</p>`;}
+async function render(){const m=document.getElementById("main");m.innerHTML="<p class=muted>Loading...</p>";try{m.innerHTML=await R[page]();if(page=="scan")credFields();if(page=="devices")devRoles();if(page=="maps")mapInit(filt.viz||"network",(window.MAPV||{}).layout);reHL();}catch(e){m.innerHTML=`<p class="sev-HIGH">${E(e.message)}</p>`;}
  if(page=="dashboard")poll();if(page=="reports"){if(RBSKIP){const b=document.getElementById("pvbox");if(b)b.innerHTML="<p class=muted style='padding:12px'>Changes are kept. Click Refresh preview to see them.</p>";}else preview();RBSKIP=false;}}
 const R={};
 const PANELS=[["kpis","Key numbers"],["results","Pass / Fail across all requirement sources"],["ops","Live operations (pause, skip, drop)"],["feed","Live activity feed"],["charts","Metrics and charts"],
@@ -47248,7 +48134,7 @@ R.dashboard=async(keep)=>{if(!keep)since=0;const s=await refreshTop();if(!SET.mo
   ${card("Medium",sv.MEDIUM,"findings",{sev:"MEDIUM"})}${card("Low",sv.LOW,"findings",{sev:"LOW"})}${card("STIG / benchmark fails",b.fail||0,"benchmarks",{br:"fail"},b.fail?"sev-HIGH":"")}
   ${card("Checks failed",L.checks_fail,"crossmap",{res:"Fail"},L.checks_fail?"sev-HIGH":"")}${card("Checks passed",L.checks_pass,"crossmap",{res:"Pass"},"r-Pass")}
   ${card("Safety events",L.safety_flags,"traffic",{},L.safety_flags?"sev-HIGH":"")}${card("Configuration reads",L.config_reads,"assets",{})}${card("Files imported",L.imports,"import",{})}
-  ${card("Traffic flags",f.flags,"traffic",{})}${card("Conversations",f.conversations,"maps",{})}</div>`,
+  ${card("Traffic flags",f.flags,"traffic",{})}${card("Conversations",f.conversations,"maps",{})}${card("Inventory details",(s.inventory||{}).with_details,"inventory",{})}${card("Documented, not seen",(s.inventory||{}).documented_only,"inventory",{seen:"documented"})}</div>`,
  ops:`<div class="panel"><h3 style="margin-top:0">Live operations</h3><div id="ops-body"></div></div>`,
  results:`<div class="panel"><h3 style="margin-top:0">Pass / Fail across all requirement sources</h3><div class="cards">
   ${card("62443 and PLC Top 20 requirements failed",L.req_fail,"coverage",{st:"Fail"},L.req_fail?"sev-HIGH":"")}${card("62443 and PLC Top 20 requirements passed",L.req_pass,"coverage",{st:"Pass"},"r-Pass")}
@@ -47291,6 +48177,7 @@ async function asset(h){const d=await api("/api/asset?host="+encodeURIComponent(
  <select id="ck">${Object.entries(SET.asset_kinds||{}).map(([k,v])=>`<option value="${k}" ${k==a.kind?"selected":""}>${E(v)}</option>`).join("")}</select>
  <select id="ct">${["","EDR","HDR","NDR","SAR"].map(k=>`<option ${k==a.asset_type?"selected":""}>${k}</option>`).join("")}</select><input id="cz" placeholder="Zone" value="${E(a.zone||"")}">
  <input id="cl" placeholder="Label" value="${E(a.classification_label||"")}"><button onclick='classify(${E(JSON.stringify(h))})'>Save</button></div></div>
+ ${await invPanel(h,d.inventory)}
  <h3>Identity</h3><table>${Object.entries(a.identity||{}).map(([k,v])=>`<tr><th>${E(k)}</th><td>${E(v)}</td></tr>`).join("")||"<tr><td class=muted>None reported</td></tr>"}</table>
  <h3>Services</h3><table>${Object.entries(a.services||{}).map(([k,v])=>`<tr><td>${E(k)}</td><td>${E(v.protocol)}</td><td class=muted>${E(v.source)} ${E(v.evidence||"")}</td></tr>`).join("")}</table>
  <h3>Likely products (confirm on the device)</h3>${(a.products||[]).slice(0,3).map(p=>`<div>${E(p.vendor)} ${E(p.model)} <span class=muted>score ${p.score}: ${E(p.why.join("; "))}</span></div>`).join("")||"<p class=muted>No product correlation.</p>"}
@@ -47298,6 +48185,32 @@ async function asset(h){const d=await api("/api/asset?host="+encodeURIComponent(
  <h3>Findings</h3>${d.findings.map(f=>`<div class="panel" style="margin:6px 0">${sev(f.severity)} <b>${E(f.title)}</b>${f.port?` (port ${f.port})`:""} <a style="cursor:pointer" onclick='finding(${E(JSON.stringify(f.key))})'>evidence, comments and remediation</a><div>${E(f.evidence)}</div><div class=muted>Why it matters: ${E(f.why)}</div><div>Fix: ${E(f.fix)}</div>${evHTML(f.details)}<details><summary>Requirements</summary>${f.references.map(r=>`<div>${E(r)}</div>`).join("")}</details></div>`).join("")||"<p class=muted>None.</p>"}
  <h3>Attack tree</h3>${d.tree}<h3>Evidence (every result, full output)</h3>${d.results.map(r=>`<details><summary>[${E(r.status)}] ${E(r.module)}: ${E(r.check)}</summary><pre>${E(r.output)}</pre></details>`).join("")}`;
  dr.style.display="block";}
+let INV=null;
+async function invMeta(){if(!INV)INV=await api("/api/inventory");return INV;}
+async function invPanel(h,inv){const M=await invMeta();const man=(inv||{}).manual||{},eff=(inv||{}).fields||{},src=(inv||{}).source||{};const filled=Object.keys(man).length;
+ return `<details class="panel" id="invpanel"${filled?" open":""}><summary><b>Inventory details (optional)</b> <span class="muted">${filled} of ${M.fields.length} typed; empty fields show what the scan read</span></summary>
+ ${Object.entries(M.groups).map(([g,gl])=>`<h4 style="margin:10px 0 4px">${E(gl)}</h4><div class="invgrid">${M.fields.filter(f=>f.group==g).map(f=>`<label title="${E(f.help)}">${E(f.label)}<input id="inv_${f.key}" value="${E(man[f.key]||"")}" placeholder="${E(src[f.key]=="scan"?eff[f.key]+" (from scan"+(f.auto_note?": "+f.auto_note:"")+")":"")}"${f.key=="architecture_level"?' list="invlevels"':f.key=="component_type"?' list="invtypes"':""}></label>`).join("")}</div>`).join("")}
+ <datalist id="invlevels">${M.levels.map(x=>`<option>${x}</option>`).join("")}</datalist><datalist id="invtypes">${M.component_types.map(x=>`<option>${x}</option>`).join("")}</datalist>
+ <div class="row" style="margin-top:8px"><button onclick='invSave(${E(JSON.stringify(h))})'>Save inventory details</button><span class="muted">Blank fields keep the value read from the device or traffic.</span></div></details>`;}
+async function invSave(h){const M=await invMeta();const f={};M.fields.forEach(x=>{const el=document.getElementById("inv_"+x.key);if(el)f[x.key]=el.value;});
+ try{await api("/api/inventory",{host:h,fields:f});INV=null;if(page=="inventory")render();const r=await api("/api/assets");if(r.some(x=>x.host==h))asset(h);else invEdit(h);}catch(e){alert(e.message);}}
+async function invEdit(h){const M=await invMeta();const row=(await api("/api/inventory")).rows.find(r=>r.asset==h)||{fields:{},source:{}};const dr=document.getElementById("drawer");
+ const man={};Object.keys(row.fields).forEach(k=>{if(row.source[k]=="manual")man[k]=row.fields[k];});
+ dr.innerHTML=`<div class="row"><h2 style="margin:0">${E(h)}</h2><span class="muted">${row.seen?"scanned asset":"documented only - not seen by any scan or import yet"}</span><button class="sec" style="margin-left:auto" onclick="closeDrawer()">Close</button></div>${await invPanel(h,{manual:man,fields:row.fields,source:row.source})}`;
+ dr.style.display="block";const p=document.getElementById("invpanel");if(p)p.open=true;}
+function invAdd(){const k=prompt("Network address, MAC address, hostname or identifier of the asset to document:");if(k&&k.trim())invEdit(k.trim());}
+async function invExport(){try{const r=await api("/api/report",{formats:["xlsx","csv"],report:{sections:["inventory"],tables:["inventory"],json_parts:["inventory"]}});
+ document.getElementById("invout").innerHTML=`<b>Files written</b>${r.files.map(f=>`<div>${E(f)}</div>`).join("")}`;}catch(e){alert(e.message+" - use the Reports page for protected or labeled exports.");}}
+R.inventory=async()=>{INV=null;const M=await invMeta();const sel=filt.groups||["location","architecture","hardware","upstream"];
+ const rows=M.rows.filter(r=>(!filt.seen||(filt.seen=="documented"?!r.seen:r.seen))&&(!filt.q||JSON.stringify(r).toLowerCase().includes(filt.q.toLowerCase())));
+ const cols=M.fields.filter(f=>sel.includes(f.group));const sm=M.summary;
+ return `<h2>Inventory</h2><p class=muted>The full inventory: every scanned asset plus assets known only from your inventory documents. Values you type or import are shown plain; values read by the scan or from traffic are shown in italics. Architecture levels, conduit types and upstream or downstream components from the scan are suggestions to confirm.</p>
+ <div class="row" id="invbar"><span class="pill">${sm.assets} scanned</span><span class="pill">${sm.with_details} with details</span><span class="pill" style="cursor:pointer" onclick='go("inventory",{seen:"documented"})'>${sm.documented_only} documented only</span>
+ <select onchange="filt.seen=this.value;render()"><option value="">All assets</option><option value="seen" ${filt.seen=="seen"?"selected":""}>Scanned</option><option value="documented" ${filt.seen=="documented"?"selected":""}>Documented, not seen</option></select>
+ <input placeholder="Search" value="${E(filt.q||"")}" onchange="filt.q=this.value;render()"><button class="sec" onclick="invAdd()">Add a documented asset</button><button class="sec" onclick='go("import")'>Import an inventory spreadsheet</button><button onclick="invExport()">Export inventory (XLSX and CSV)</button></div>
+ <div class="row" id="invgroups">${Object.entries(M.groups).map(([g,gl])=>`<label class="muted"><input type="checkbox" ${sel.includes(g)?"checked":""} onchange='filt.groups=${E(JSON.stringify(sel))}.filter(x=>x!=${E(JSON.stringify(g))}).concat(this.checked?[${E(JSON.stringify(g))}]:[]);render()'> ${E(gl)}</label>`).join("")}</div><div id="invout"></div>
+ <div style="overflow-x:auto"><table id="invtable"><tr><th>Asset</th><th>Seen by</th>${cols.map(f=>`<th title="${E(f.help)}">${E(f.label)}</th>`).join("")}</tr>
+ ${rows.map(r=>`<tr class="click" onclick='${r.seen?"asset":"invEdit"}(${E(JSON.stringify(r.asset))})'><td>${E(r.asset)}</td><td class="muted">${E(r.seen_by.join(", ")||"documented only")}</td>${cols.map(f=>`<td title="${E(r.fields[f.key]||"")}"${r.source[f.key]=="scan"?' class="muted" style="font-style:italic"':""}>${E(r.fields[f.key]||"")}</td>`).join("")}</tr>`).join("")||`<tr><td colspan="${cols.length+2}" class=muted>No assets yet. Scan, import captures or files, or import an inventory spreadsheet.</td></tr>`}</table></div>`;};
 async function classify(h){try{await api("/api/classify",{host:h,kind:ck.value,asset_type:ct.value,zone:cz.value,label:cl.value});asset(h);}catch(e){alert(e.message);}}
 R.findings=async()=>{const f=await api("/api/findings");const srcs=[...new Set(f.map(x=>x.evidence_source))];
  const rows=f.filter(x=>(!filt.sev||x.severity==filt.sev)&&(!filt.status||x.status==filt.status)&&(!filt.src||x.evidence_source==filt.src)&&(!filt.q||JSON.stringify(x).toLowerCase().includes(filt.q.toLowerCase())));
@@ -47309,7 +48222,49 @@ R.findings=async()=>{const f=await api("/api/findings");const srcs=[...new Set(f
  <table id="findtable"><tr><th>Severity</th><th>Asset</th><th>Finding</th><th>Evidence</th><th>Source</th><th>Status</th></tr>${rows.map(x=>`<tr class="click" onclick='finding(${E(JSON.stringify(x.key))})'><td>${sev(x.severity)}</td><td>${E(x.host)}${x.port?":"+x.port:""}</td>
  <td><b>${E(x.title)}</b>${x.code=="benchmark_rule_failed"?`<div class=muted>${E(x.check)}</div>`:""}</td><td><code style="white-space:pre-wrap">${E(x.evidence_summary||x.evidence)}</code></td><td>${E(x.evidence_source)}</td>
  <td>${E(x.remediation.status||x.status)}<div class=muted>${E(x.remediation.owner||"")} ${E(x.remediation.due||"")}</div></td></tr>`).join("")}</table>`;};
-R.maps=async()=>{const k=filt.viz||"network";const v=await api("/api/viz?kind="+k);return `<h2>Maps</h2><div class="tabs" id="maptabs">${[["network","Network map"],["mindmap","Asset, protocol and EMB3D mind map"],["killchain","SANS ICS Cyber Kill Chain"],["trees","Attack paths (ATT&CK for ICS)"]].map(([a,t])=>`<button class="${a==k?"on":""}" onclick='go("maps",{viz:"${a}"})'>${t}</button>`).join("")}</div><div class="panel" id="mapview" style="margin-top:10px">${v.html}</div>`;};
+function mapClick(ev){const lg=ev.target.closest&&ev.target.closest(".legitem");if(lg){const k=lg.getAttribute("data-icon");MAPI.hidden[k]=!MAPI.hidden[k];mapApply();}}
+async function mapOpen(h){try{await asset(h);}catch(e){invEdit(h);}}
+const MAP_LAYERS=[["names","Names"],["sub","Type and interface"],["fp","Fingerprints"],["flowlbl","Protocol labels"],["documented","Documented flows"],["bands","Level bands"],["legend","Legend"],["notes","Notes"]];
+let MAPI={kind:"",layers:{},hidden:{},pos:{},vb:null,moved:false};
+function mapInit(kind,layout){const svg=document.querySelector("#mapview svg.viz");if(!svg||(kind!="network"&&kind!="dataflow"))return;
+ if(MAPI.kind!=kind){MAPI={kind,layers:Object.assign({},(layout||{}).layers||{}),hidden:Object.assign({},(layout||{}).hidden||{}),pos:Object.assign({},(layout||{}).pos||{}),vb:(layout||{}).vb||null,moved:false};}
+ const vb0=svg.getAttribute("viewBox").split(/\s+/).map(Number);svg.dataset.vb0=vb0.join(" ");if(MAPI.vb)svg.setAttribute("viewBox",MAPI.vb.join(" "));
+ svg.style.touchAction="none";let drag=null;
+ const pt=e=>{const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse());};
+ svg.addEventListener("pointerdown",e=>{if(e.button!==0)return;const g=e.target.closest("[data-host]");const p=pt(e);MAPI.moved=false;
+  if(g&&!e.target.closest(".legitem")){const h=g.getAttribute("data-host"),c=MAPI.pos[h]||[+g.dataset.x,+g.dataset.y];drag={g,h,ox:p.x-c[0],oy:p.y-c[1]};}
+  else if(!e.target.closest(".legitem")){drag={pan:true,sx:e.clientX,sy:e.clientY,vb:svg.getAttribute("viewBox").split(/\s+/).map(Number)};}
+  if(drag)svg.setPointerCapture(e.pointerId);});
+ svg.addEventListener("pointermove",e=>{if(!drag)return;if(drag.pan){const r=svg.getBoundingClientRect(),k=drag.vb[2]/r.width;const dx=(e.clientX-drag.sx)*k,dy=(e.clientY-drag.sy)*k;
+   if(Math.abs(dx)+Math.abs(dy)>2)MAPI.moved=true;MAPI.vb=[drag.vb[0]-dx,drag.vb[1]-dy,drag.vb[2],drag.vb[3]];svg.setAttribute("viewBox",MAPI.vb.join(" "));return;}
+  const p=pt(e);MAPI.moved=true;MAPI.pos[drag.h]=[Math.round(p.x-drag.ox),Math.round(p.y-drag.oy)];mapPlace();});
+ const end=e=>{if(drag){try{svg.releasePointerCapture(e.pointerId);}catch(x){}const d=drag;drag=null;if(d.h&&!MAPI.moved&&e.type=="pointerup")mapOpen(d.h);MAPI.moved=false;}};
+ svg.addEventListener("pointerup",end);svg.addEventListener("pointercancel",end);
+ svg.addEventListener("wheel",e=>{e.preventDefault();const p=pt(e),v=svg.getAttribute("viewBox").split(/\s+/).map(Number),f=e.deltaY<0?0.85:1/0.85;
+  MAPI.vb=[p.x-(p.x-v[0])*f,p.y-(p.y-v[1])*f,v[2]*f,v[3]*f];svg.setAttribute("viewBox",MAPI.vb.join(" "));},{passive:false});
+ mapPlace();mapApply();}
+function mapCenter(g){const h=g.getAttribute("data-host");return MAPI.pos[h]||[+g.dataset.x,+g.dataset.y];}
+function mapPlace(){const svg=document.querySelector("#mapview svg.viz");if(!svg)return;const C={};
+ svg.querySelectorAll("g[data-host]").forEach(g=>{const c=mapCenter(g);C[g.getAttribute("data-host")]=c;g.setAttribute("transform",`translate(${c[0]-(+g.dataset.x)},${c[1]-(+g.dataset.y)})`);});
+ const r=MAPI.kind=="dataflow"?19:14;
+ svg.querySelectorAll("[data-src]").forEach(el=>{const a=C[el.dataset.src],b=C[el.dataset.dst];if(!a||!b)return;let dx=b[0]-a[0],dy=b[1]-a[1],d=Math.hypot(dx,dy)||1,ux=dx/d,uy=dy/d;
+  const sx=a[0]+ux*(r-2),sy=a[1]+uy*(r-2),ex=b[0]-ux*r,ey=b[1]-uy*r;
+  if(el.tagName=="line"){el.setAttribute("x1",sx);el.setAttribute("y1",sy);el.setAttribute("x2",ex);el.setAttribute("y2",ey);return;}
+  const bend=+(el.dataset.bend||18),mx=(sx+ex)/2-uy*bend,my=(sy+ey)/2+ux*bend;
+  if(el.tagName=="path")el.setAttribute("d",`M${sx} ${sy} Q${mx} ${my} ${ex} ${ey}`);else{el.setAttribute("x",(sx+2*mx+ex)/4);el.setAttribute("y",(sy+2*my+ey)/4-3);}});}
+function mapApply(){const v=document.getElementById("mapview");if(!v)return;MAP_LAYERS.forEach(([k])=>v.classList.toggle("hide-"+k,MAPI.layers[k]===false));
+ const svg=v.querySelector("svg.viz");if(!svg)return;const hid={};
+ svg.querySelectorAll("g[data-host]").forEach(g=>{const off=!!MAPI.hidden[g.dataset.icon];g.style.display=off?"none":"";if(off)hid[g.getAttribute("data-host")]=1;});
+ svg.querySelectorAll("[data-src]").forEach(el=>{el.style.display=(hid[el.dataset.src]||hid[el.dataset.dst])?"none":"";});
+ svg.querySelectorAll(".legitem").forEach(l=>l.classList.toggle("off",!!MAPI.hidden[l.dataset.icon]));
+ document.querySelectorAll("#maplayers input[data-layer]").forEach(c=>c.checked=MAPI.layers[c.dataset.layer]!==false);}
+function mapLayer(k,on){MAPI.layers[k]=on;mapApply();}
+function mapZoom(f){const svg=document.querySelector("#mapview svg.viz");if(!svg)return;const v=svg.getAttribute("viewBox").split(/\s+/).map(Number),cx=v[0]+v[2]/2,cy=v[1]+v[3]/2;
+ MAPI.vb=[cx-v[2]*f/2,cy-v[3]*f/2,v[2]*f,v[3]*f];svg.setAttribute("viewBox",MAPI.vb.join(" "));}
+async function mapSave(){try{await api("/api/maplayout",{kind:MAPI.kind,layout:{pos:MAPI.pos,layers:MAPI.layers,hidden:MAPI.hidden,vb:MAPI.vb}});document.getElementById("mapmsg").textContent="Layout saved to the project.";}catch(e){alert(e.message);}}
+async function mapReset(){MAPI.pos={};MAPI.layers={};MAPI.hidden={};MAPI.vb=null;const svg=document.querySelector("#mapview svg.viz");if(svg&&svg.dataset.vb0)svg.setAttribute("viewBox",svg.dataset.vb0);mapPlace();mapApply();
+ try{await api("/api/maplayout",{kind:MAPI.kind,layout:{}});document.getElementById("mapmsg").textContent="Layout reset.";}catch(e){}}
+R.maps=async()=>{const k=filt.viz||"network";const v=await api("/api/viz?kind="+k);window.MAPV=v;return `<h2>Maps</h2><div class="tabs" id="maptabs">${[["network","Network map"],["dataflow","Data flow (L0-L5)"],["mindmap","Asset, protocol and EMB3D mind map"],["killchain","SANS ICS Cyber Kill Chain"],["trees","Attack paths (ATT&CK for ICS)"]].map(([a,t])=>`<button class="${a==k?"on":""}" onclick='go("maps",{viz:"${a}"})'>${t}</button>`).join("")}</div>${k=="network"||k=="dataflow"?`<div class="row" id="maplayers" style="margin-top:8px"><span class="muted">Show:</span>${MAP_LAYERS.filter(([x])=>k=="dataflow"||!["sub","flowlbl","documented","bands"].includes(x)).map(([x,t])=>`<label class="muted"><input type="checkbox" data-layer="${x}" checked onchange='mapLayer("${x}",this.checked)'> ${t}</label>`).join("")}<button class="sec" onclick="mapZoom(0.8)" title="Zoom in">+</button><button class="sec" onclick="mapZoom(1.25)" title="Zoom out">-</button><button class="sec" onclick="mapReset()">Reset layout</button><button onclick="mapSave()">Save layout</button><span class="muted" id="mapmsg">Drag the background to pan, scroll to zoom, drag a component to move it, click a legend entry to hide or show that component type.</span></div>`:""}<div class="panel" id="mapview" style="margin-top:10px" onclick="mapClick(event)">${k=="dataflow"?`<p class=muted>Components sit in their L0-L5 rows (set the level on the Inventory page or in the asset's inventory details; a level from the scan is a suggestion to confirm). Arrows point from sender to receiver; two heads mean traffic was seen both ways; dashed lines are upstream or downstream links you documented that were not seen in traffic. Under each component is its fingerprint (vendor, model, firmware); hover a component for the full fingerprint, interfaces and conduit types, hover a line for protocols and ports, and click a component to open it.</p>`:""}${v.html}</div>${v.table?`<div class="panel" style="overflow-x:auto"><b>Flows</b><table id="flowtable"><tr>${v.table[0].map(c=>`<th>${E(c)}</th>`).join("")}</tr>${v.table[1].map(r=>`<tr>${r.map(c=>`<td>${E(c)}</td>`).join("")}</tr>`).join("")||`<tr><td colspan="${v.table[0].length}" class=muted>No flows yet.</td></tr>`}</table></div>`:""}`;};
 R.traffic=async()=>{const t=await api("/api/traffic");return `<h2>Traffic</h2><h3>Flags (writes, commands, program changes, credentials, safety)</h3><table id="flagtable"><tr><th>Level</th><th>Category</th><th>From</th><th>To</th><th>Protocol</th><th>Detail</th><th>Count</th></tr>
  ${t.flags.map(g=>`<tr><td>${E(g.level)}</td><td>${E(g.category)}</td><td>${E(g.src)}</td><td>${E(g.dst)}</td><td>${E(g.protocol)}</td><td>${E(g.detail)}</td><td>${g.count||1}</td></tr>`).join("")||"<tr><td colspan=7 class=muted>Import a PCAP to see flags.</td></tr>"}</table>
  <h3>Conversations</h3><table><tr><th>From</th><th>To</th><th>Protocol</th><th>Packets</th><th>Bytes</th><th>Ports</th></tr>${t.edges.map(e=>`<tr><td>${E(e.src)}</td><td>${E(e.dst)}</td><td>${E(e.protocol)}</td><td>${e.packets}</td><td>${e.bytes}</td><td>${E(e.ports.join(", "))}</td></tr>`).join("")}</table>
@@ -47681,9 +48636,29 @@ USER_GUIDE = [
     ("Step 4 - Review and classify", [
         "Dashboard: key numbers, Pass / Fail across all requirement sources, live operations, the activity feed and metrics charts (findings by severity, technical checks by evidence source, requirement results by source, findings by asset, STIG and benchmark rules by asset, remediation status, assets by kind, kill chain steps, traffic flags, and open findings across saved runs). Click any number, row or bar to drill into what is behind it. Assets: filter by kind, 62443-4-2 component type (EDR, HDR, NDR, SAR), zone, label, protocol or source; open an asset to see identity, services, likely products (confirm on the device), every technical check on it with Pass or Fail and its evidence, findings with why-it-matters and fix text, its attack tree and every raw result.",
         "Set or correct an asset's kind, component type, zone and label. Your classification always wins over automatic inference.",
-        "Maps: network map; the asset, protocol and MITRE EMB3D mind map; the SANS ICS Cyber Kill Chain view; and an attack path diagram per asset.",
+        "Maps: network map; data flow map (L0-L5); the asset, protocol and MITRE EMB3D mind map; the SANS ICS Cyber Kill Chain view; and an attack path diagram per asset.",
         "Attack path diagrams (Maps page, Attack paths tab; reports; console 'asset <host>'): for each asset, a left-to-right diagram from the entry point (the exposed service) through each finding to the MITRE ATT&CK for ICS techniques it enables, laid out in ATT&CK for ICS tactic order (Initial Access, Execution, Persistence, Privilege Escalation, Evasion, Discovery, Lateral Movement, Collection, Command and Control, Inhibit Response Function, Impair Process Control, Impact). Techniques are shown as ID and full name, from MITRE ATT&CK for ICS v20.1. The PDF report draws the same diagram top to bottom so it fits the page.",
         "MITRE EMB3D in the mind map: each embedded or network asset branches to its protocols and to the MITRE EMB3D device property IDs (PIDs), grouped by type (Hardware, System Software, Application Software, Networking), that the collected evidence shows; a table under the mind map gives each PID's name, type and basis, with the basis for each (for example a Modbus or S7 service, a web server, firmware identified, a debug or engineering service). Properties are listed in a table under the mind map in reports and in the console 'asset <host>' view. Confirm each property on the device: they come from what was observed, not from the product's full design.",
+    ]),
+    ("Full inventory (optional inventory details)", [
+        "The Inventory page lists every scanned asset plus assets known only from your own inventory documents (documented only). Recording inventory details is optional: nothing else in the tool needs them.",
+        "The fields follow the ICS inventory spreadsheet in the repository's Testing_Assessment_Checklists_Templates folder, in its column order: device location (identifier, site, facility, floor, room, location in room, enclosure, UPS power), control system (architecture level, control system type, system or loop, equipment controlled), hardware, operating system, platform, sole or upstream connectivity, second or downstream connectivity, other connectivity (upstream device, hostname, LAN type), device hardening and comments.",
+        "ReadOnlyEnum adds an Architecture, conduits and connections group after the spreadsheet's own columns: component type (EDR, HDR, NDR or SAR), interfaces, conduit types, all protocols, downstream components and connected components.",
+        "Where you have not typed a value, the field shows what ReadOnlyEnum read from the device or the traffic, marked (from scan) and shown in italics: host name, MAC, network address, manufacturer, model, serial, firmware or OS version, device type, protocols, interfaces (Ethernet / IP with the open ports; serial, CAN, Bluetooth, IEEE 802.15.4, Z-Wave and other radios from the target type), conduit types (routable IP, non-routable Layer 2 Ethernet, serial, fieldbus, wireless, remote access), component type from the classification, connected components from the traffic, and upstream and downstream components from the traffic and the architecture levels.",
+        "Architecture levels from the scan are the typical level for the asset kind (for example L0 field devices, L1 controllers, drives, meters and relays, L2 HMIs and engineering workstations); conduit types and upstream or downstream components are suggestions too. Confirm them and type the real values: a typed value always wins.",
+        "Edit details in an asset's drawer (Inventory details panel; empty fields show the scan's value) or click a row on the Inventory page. Add a documented asset with Add a documented asset (by network address, MAC, host name or identifier). Setting the component type of a scanned asset also sets its classification.",
+        "Import an existing inventory spreadsheet (XLSX or CSV laid out like the template, including files exported by ReadOnlyEnum) on the Import page. Each row is matched to a scanned asset by the ReadOnlyEnum asset column, then network address, MAC address, host name or identifier; rows that match nothing become documented-only assets. Only non-empty cells are imported, values identical to what the scan already reads stay marked from scan, and every change is in the audit log. Expected-state inventory CSV and JSON files (ip and host columns) still import as before.",
+        "Export: Export inventory on the Inventory page writes XLSX and CSV with every field in the spreadsheet's column order, then ReadOnlyEnum's own columns (asset, seen by, asset kind, zone, label, findings). On the Reports page the Full asset inventory section, the Full inventory data table and the inventory JSON part are options, off by default; the section adds a summary table, the data flow map with its flow table, and each asset's recorded fields.",
+        "Inventory details are saved in the project database (inventory_details table), not in a run, so they stay across runs; open a project database first.",
+        "Console: inventory [filter], inventory <asset> (all fields and the fingerprint), inventory set <asset> field=value ..., inventory fields, inventory flows.",
+    ]),
+    ("Maps: data flow, component icons, fingerprints and interaction", [
+        "Network map and Data flow (L0-L5) show direction: arrows point from sender to receiver, and two arrowheads mean traffic was seen both ways (traffic is recorded per direction from captures and scans).",
+        "Data flow (L0-L5) places each component in its architecture level row (L5 enterprise, L4 business, L3.5 industrial DMZ, L3 site operations, L2 supervisory, L1 basic control, L0 process / field, and Level not set). Lines are labeled with protocols; dashed lines are upstream or downstream links you documented that were not seen in traffic, and a dashed ring is a documented-only component. A Flows table under the map lists each flow with levels, direction, protocols, ports, interfaces, conduit types and basis.",
+        "Component icons: each node shows an icon for its component type - PLC / controller, safety controller (SIS), DCS controller, RTU, protective relay / IED, VFD / drive, meter, I/O module / adapter, sensor / transmitter / actuator, HMI, engineering workstation, host, SCADA / historian server, software application, protocol gateway, switch, router, firewall, wireless access point, IoT device, UPS, generator, building controller, cloud service, or not yet classified. The icon comes from the asset's classification when it is specific, otherwise from the inventory text (device type, sub-type, function, control system type, product line, model, platform, equipment controlled) and the device's fingerprint (identity read from it and the best product match), otherwise from the component type. Correct the classification or the device type to change it.",
+        "Fingerprints: under each identified component is a short fingerprint (vendor, model and firmware or version); hover a component for the full fingerprint - vendor, model, firmware, OS, serial, MAC, device type, the protocol that identified it, the sources that saw it, the best product match with its score and reasons, the classification and its source, the identity fields read from the device, and its protocols. Product matches come from port and response matching: confirm identity from the device itself.",
+        "Interaction (web interface): drag the background to pan, scroll or use + and - to zoom, drag a component to move it (its flows follow), and click a component to open it (documented-only components open the inventory editor). Show: turns detail layers on and off - names, type and interface, fingerprints, protocol labels, documented flows, level bands, legend and notes. Click a legend entry to hide or show that component type and its flows. Save layout keeps positions, zoom, layers and hidden types in the project database; Reset layout returns to the automatic layout.",
+        "Reports carry the same maps without the interactive controls; DOCX and PDF reports use the tables under each map.",
     ]),
     ("Step 5 - Gap analysis", [
         "How Pass and Fail work: each technical check runs on an asset from a scan, a configuration read, an imported configuration file, a log or a capture. Fail = the check observed the condition (it becomes a finding, with its evidence). Pass = the check ran on that asset and did not observe it, with what it read (for example the configuration line that is present, or the file and lines it searched). A check passes only when the read that tests it actually ran; analyzers that infer from other data never create a Pass on their own. A requirement is Fail on an asset if any of its checks failed there, Pass if its checks ran there and none failed, and Not tested if none ran.",
@@ -47837,6 +48812,19 @@ WALKTHROUGHS = [
         {"page": "reports", "el": "reportform", "text": "Pick formats and optional filters. Add a classification label if your project uses them.", "console": "set label <label>"},
         {"page": "reports", "el": "reportform", "text": "Tick Protect, then generate a passphrase or type a password or PIN. Optionally pick post-quantum recipients.", "console": "keygen (for recipient keys)"},
         {"page": "reports", "el": "reportform", "text": "Generate. Copy the recovery key shown once and store it separately from the files.", "console": "report all --encrypt  /  decrypt <file.roe4>"},
+    ]},
+    {"title": "Record and report the full inventory", "steps": [
+        {"page": "inventory", "el": "invbar", "text": "Inventory lists every scanned asset plus documented-only assets. Values you type or import are plain; values read by the scan are in italics.", "console": "inventory"},
+        {"page": "inventory", "el": "invgroups", "text": "Choose which groups of columns to show: device location, control system, architecture, hardware, OS, platform, connectivity, hardening and comments.", "console": "inventory fields"},
+        {"page": "import", "el": "importform", "text": "Import an existing inventory spreadsheet (XLSX or CSV laid out like the ICS inventory template). Rows are matched to scanned assets; the rest become documented-only assets.", "console": "import <inventory.xlsx>"},
+        {"page": "inventory", "el": "invtable", "text": "Click a row to open its Inventory details and type location, level, component type, interfaces, conduits or upstream and downstream components. Empty fields show what the scan read.", "console": "inventory <asset>  /  inventory set <asset> room=101 architecture_level=L1"},
+        {"page": "inventory", "el": "invbar", "text": "Export inventory writes XLSX and CSV in the spreadsheet's column order. On Reports, tick Full asset inventory for the report section.", "console": "report xlsx (with the inventory table selected)"},
+    ]},
+    {"title": "Explore data flows on the maps", "steps": [
+        {"page": "maps", "filt": {"viz": "dataflow"}, "el": "maptabs", "text": "Data flow (L0-L5) places components in their architecture level rows, with an icon for each component type and arrows from sender to receiver.", "console": "inventory flows"},
+        {"page": "maps", "filt": {"viz": "dataflow"}, "el": "maplayers", "text": "Turn detail layers on and off: names, type and interface, fingerprints, protocol labels, documented flows, level bands, legend and notes.", "console": "inventory flows"},
+        {"page": "maps", "filt": {"viz": "dataflow"}, "el": "mapview", "text": "Drag the background to pan, scroll to zoom, drag a component to move it, click a legend entry to hide a component type, and click a component to open it. Hover for its full fingerprint.", "console": "inventory <asset>"},
+        {"page": "maps", "filt": {"viz": "dataflow"}, "el": "maplayers", "text": "Save layout keeps your arrangement in the project; Reset layout returns to the automatic layout.", "console": "inventory flows"},
     ]},
 ]
 
@@ -48168,6 +49156,11 @@ class InteractiveConsole:
 {B}  assets [filter]{R}           Inventory with kind and 62443-4-2 component type
 {B}  asset <host>{R}              Everything about one asset
 {B}  classify <host> kind=plc type=EDR zone=L1 label=Internal{R}
+{B}  inventory [filter]{R}         Full inventory: scanned and documented-only assets with location, level, component type, device
+{B}  inventory <asset>{R}          Every inventory field of one asset (typed, imported or read by the scan)
+{B}  inventory set <asset> field=value ...{R}   Type inventory details, e.g. inventory set 10.0.0.5 room=101 architecture_level=L1
+{B}  inventory fields{R}           The field names, in the inventory spreadsheet's order
+{B}  inventory flows{R}            Data flows between components (direction, protocols, levels, interfaces, conduit types)
 {B}  blindspots{R}                What still needs evidence
 {B}  flags{R}                     Traffic flags from imported captures
 {B}  remediate <key> <status> [owner] [due] [note]{R}   in_progress | remediated | risk_accepted | false_positive (history kept)
@@ -48265,6 +49258,7 @@ class InteractiveConsole:
         w = WALKTHROUGHS[int(args[0]) - 1]
         console_steps = {"scan": "target <host>  ->  use ICS/OT Protocols  ->  scan", "import": "import <file>", "traffic": "flags", "maps": "report html (open the Maps sections)",
                          "assets": "assets  /  asset <host>  /  classify <host> kind=... type=...", "coverage": "coverage 3-3", "blind": "blindspots",
+                         "inventory": "inventory  /  inventory <asset>  /  inventory set <asset> field=value  /  inventory flows",
                          "drift": "save baseline  ->  (next run)  ->  drift", "findings": "findings  /  remediate <key> <status>", "reports": "report all --encrypt",
                          "dashboard": "results"}
         print_color(f"\n  {w['title']}", Colors.BOLD + Colors.CYAN)
@@ -48845,6 +49839,70 @@ class InteractiveConsole:
             self.store.set_classification(args[0], ov["kind"], ov["asset_type"], ov["zone"], kv.get("label", ""))
         classify_asset(CTX.asset(args[0]), {k: v for k, v in ov.items() if v})
         print_color("  Saved.", Colors.GREEN)
+
+    def _cmd_inventory(self, args):
+        sub = args[0].lower() if args else ""
+        if sub == "fields":
+            for k, hd, lab, g, hp in INVENTORY_FIELDS:
+                print(f"  {k:22s} {lab:38s} {INVENTORY_GROUPS[g]}")
+            return
+        if sub == "flows":
+            cols, rows = dataflow_table(CTX)
+            if not rows:
+                print_color("  No flows yet. Import captures, scan, or type upstream/downstream components.", Colors.GRAY)
+            for r in rows:
+                print(f"  {r[0]} ({r[1] or 'level?'}) {r[2]} {r[3]} ({r[4] or 'level?'})  {r[5] or '-'}  [{r[9]}]")
+            return
+        if sub == "set":
+            if len(args) < 3:
+                print_color("  Usage: inventory set <asset> field=value ...   ('inventory fields' lists the field names)", Colors.YELLOW)
+                return
+            if not self.store:
+                print_color("  Open a project database first (inventory details are saved in it).", Colors.YELLOW)
+                return
+            kv = dict(x.split("=", 1) for x in args[2:] if "=" in x)
+            bad = [k for k in kv if k not in INVENTORY_KEYS]
+            if bad:
+                print_color(f"  Unknown field(s): {', '.join(bad)}. 'inventory fields' lists them.", Colors.YELLOW)
+                return
+            if kv.get("component_type"):
+                kv["component_type"] = kv["component_type"].upper()
+                if kv["component_type"] not in ("EDR", "HDR", "NDR", "SAR"):
+                    print_color("  component_type must be EDR, HDR, NDR or SAR.", Colors.YELLOW)
+                    return
+                if args[1] in CTX.assets:
+                    ov = self.store.overrides().get(args[1]) or {}
+                    self.store.set_classification(args[1], ov.get("kind") or "", kv["component_type"], ov.get("zone") or "", ov.get("label") or "")
+                    classify_asset(CTX.assets[args[1]], {k: v for k, v in (("kind", ov.get("kind")), ("asset_type", kv["component_type"]), ("zone", ov.get("zone"))) if v})
+            inventory_set(args[1], kv, actor="console")
+            print_color("  Saved.", Colors.GREEN)
+            return
+        rows = inventory_rows(CTX)
+        one = next((r for r in rows if r["asset"] == (args[0] if args else None)), None)
+        if one:
+            for g, gl in INVENTORY_GROUPS.items():
+                items = [(lab, one["fields"].get(k, ""), one["source"].get(k, "")) for k, _h, lab, grp, _x in INVENTORY_FIELDS if grp == g and one["fields"].get(k)]
+                if items:
+                    print_color(f"  {gl}", Colors.CYAN)
+                    for lab, v, src in items:
+                        print(f"    {lab:38s} {v}" + (f"  {Colors.GRAY}(from scan){Colors.RESET}" if src == "scan" else ""))
+            fps, fpl = asset_fingerprint(one["asset"], CTX, one["fields"])
+            if fpl:
+                print_color("  Fingerprint", Colors.CYAN)
+                for line in fpl.splitlines():
+                    print(f"    {line}")
+            return
+        flt = " ".join(args).lower()
+        sm = inventory_summary(CTX)
+        print_color(f"  {sm['assets']} scanned, {sm['documented_only']} documented only, {sm['with_details']} with details", Colors.GRAY)
+        for r in rows:
+            f = r["fields"]
+            line = (f"  {r['asset']:18s} {(f.get('identifier') or '-')[:12]:12s} {(f.get('architecture_level') or '-')[:6]:6s} {(f.get('component_type') or '-'):4s} "
+                    f"{(' '.join(x for x in (f.get('manufacturer', ''), f.get('model', '')) if x) or f.get('device_type', '') or '-')[:36]:36s} "
+                    f"{(', '.join(x for x in (f.get('site', ''), f.get('room', '') and 'room ' + f['room']) if x) or '-')[:24]:24s} "
+                    f"{', '.join(r['seen_by']) or 'documented only'}")
+            if not flt or flt in line.lower():
+                print(line)
 
     def _cmd_blindspots(self, args):
         for a, b, c in blind_spots(CTX):
