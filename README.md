@@ -19,7 +19,9 @@ The repository is organized into the following directories:
 - [`Papers_Guides_Reports`](./Papers_Guides_Reports) – White papers, guides, and security reports.
 - [`Security_Research`](./Security_Research) – Various security research projects.
 - [`Testing_Assessment_Checklists_Templates`](./Testing_Assessment_Checklists_Templates) – Templates and checklists for assessments.
+  - [`OTRiskGRC`](./Testing_Assessment_Checklists_Templates/OTRiskGRC) – Wizard-based ICS/OT/IoT cyber-physical risk assessment and governance, risk and compliance (GRC) application (Python, local web interface, one SQLite database), with launchers for Windows, macOS and Linux and a PDF user guide. It never connects to or scans any system.
 - [`Podcast Interviews`](./Podcast%20Interviews) – Links to podcast appearances and interviews.
+- [`Archive`](./Archive) – Files replaced by newer tools (such as OTRiskGRC), kept unchanged for reference.
 
 > 💡 *Click on any folder above to explore its contents directly.*
 

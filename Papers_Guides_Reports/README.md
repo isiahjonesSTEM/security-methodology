@@ -2,6 +2,8 @@
 
 White papers, guides, service descriptions, report outlines and presentations on ICS/OT/IoT cyber-physical security.
 
+The ICS/OT security governance and program management presentation is replaced by the governance module of [`OTRiskGRC`](../Testing_Assessment_Checklists_Templates/OTRiskGRC) and kept in the [Archive](../Archive/Papers_Guides_Reports) folder.
+
 ## Papers and guides
 
 | File | Description |
@@ -13,7 +15,6 @@ White papers, guides, service descriptions, report outlines and presentations on
 | `ICS OT IIoT IoT CyberPhysical Component Architecture Levels.pdf` | Component architecture levels for ICS, OT, IIoT, IoT and cyber-physical systems. |
 | `threats vulnerability consequence_cyber ICS OT IoT_Oct2025.pdf` | Threats, vulnerabilities and consequences for ICS/OT/IoT (October 2025). |
 | `ICS OT IR program guide.docx` | ICS/OT incident response program guide. |
-| `ICS OT Security Governance_Program Management.pptx` | ICS/OT security governance and program management presentation. |
 
 ## Assessment approach and report outlines
 
