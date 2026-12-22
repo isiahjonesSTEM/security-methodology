@@ -17,6 +17,7 @@ This site hosts the documentation for the resources found in my [GitHub reposito
 - [Security Research](https://github.com/isiahjonesSTEM/security-methodology/tree/main/Security_Research)
 - [Security Testing and Assessment Templates and Checklists](https://github.com/isiahjonesSTEM/security-methodology/tree/main/Testing_Assessment_Checklists_Templates)
 - [Podcast Interviews](https://github.com/isiahjonesSTEM/security-methodology/blob/main/Podcast%20Interviews)
+- [Archive](https://github.com/isiahjonesSTEM/security-methodology/tree/main/Archive)
 
 ## 🤝🏿 Connect
 

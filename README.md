@@ -20,6 +20,7 @@ The repository is organized into the following directories:
 - [`Security_Research`](./Security_Research) – Various security research projects.
 - [`Testing_Assessment_Checklists_Templates`](./Testing_Assessment_Checklists_Templates) – Templates and checklists for assessments.
 - [`Podcast Interviews`](./Podcast%20Interviews) – Links to podcast appearances and interviews.
+- [`Archive`](./Archive) – Files replaced by newer tools (such as OTRiskGRC), kept unchanged for reference.
 
 > 💡 *Click on any folder above to explore its contents directly.*
 
