@@ -13610,6 +13610,7 @@ class ScanContext:
         self.config_texts = {}       # host -> masked configuration text from imports
         self.benchmarks = []         # benchmark rule results (SCAP/XCCDF/OVAL and built-in rules)
         self.checked = {}            # (host, code) -> [evidence] for checks an importer evaluated and found no gap (Pass evidence)
+        self.not_evaluated = {}      # (host, code) -> [reasons] for checks that apply to the asset but could not be evaluated (Partial / Not tested)
 
     def mark_checked(self, host, code, evidence):
         """Record that a check ran on this asset and observed no gap, with what it observed (Pass evidence)."""
@@ -13617,6 +13618,13 @@ class ScanContext:
             lst = self.checked.setdefault((host, code), [])
             if evidence not in lst:
                 lst.append(evidence)
+
+    def mark_not_evaluated(self, host, code, reason):
+        """Record that a check applies to this asset but could not be evaluated, and why (shown as Partial or Not tested, never Pass)."""
+        with self.lock:
+            lst = self.not_evaluated.setdefault((host, code), [])
+            if reason not in lst:
+                lst.append(reason)
 
     def asset(self, host):
         with self.lock:
@@ -13827,6 +13835,11 @@ class BaseModule:
                           check=check, port=port, result=r, quiet=True)
         print_result(check, out, status, [f for f in self.findings if f.result_id == r.result_id], host=None)
         return r
+
+    def _no_gap(self, host, code, check, observed, port=0, result=None):
+        """Pass evidence for a check whose read ran and found no gap (for reads that leave a result record only when they find the gap)."""
+        self.ctx.mark_checked(self._host(host), code, ev("scan", module=self.name, check=check, port=port,
+                                                       result_id=getattr(result, "result_id", "") or "", observed=observed))
 
     def _ev_source(self):
         if self.name == "pcap_import":
@@ -18059,6 +18072,8 @@ class SMBModule(BaseModule):
                 self._finding("smb1_enabled", host, "SMBv1 negotiation accepted.", rr.check, port, rr)
             else:
                 self._record(f"SMB1 support (port {port})", host, "SMB1 not accepted", "info", port=port)
+                if r1:
+                    self._no_gap(host, "smb1_enabled", f"SMB1 support (port {port})", "the server did not accept the SMB1 'NT LM 0.12' dialect", port)
 
 
 # ── SSH ───────────────────────────────────────────────────────────────────────
@@ -18189,6 +18204,10 @@ class FTPModule(BaseModule):
                             ra = self._record(f"FTP anonymous login (port {port})", host, "Anonymous login accepted (no files were listed or read).",
                                               "success", port=port, protocol=self.protocol_label)
                             self._finding("ftp_anonymous", host, "Anonymous FTP login accepted.", ra.check, port, ra)
+                        elif pw.strip():
+                            self._no_gap(host, "ftp_anonymous", f"FTP anonymous login (port {port})", f"anonymous login refused: {pw.strip()[:60]}", port)
+                    elif u.strip():
+                        self._no_gap(host, "ftp_anonymous", f"FTP anonymous login (port {port})", f"anonymous user refused: {u.strip()[:60]}", port)
                 sess.send(b"QUIT\r\n")
             finally:
                 sess.close()
@@ -18321,12 +18340,16 @@ class DNSModule(BaseModule):
                              port=port, protocol=self.protocol_label)
             if ver:
                 self._finding("version_disclosed", host, f"version.bind returned: {', '.join(ver)}", r.check, port, r)
+            else:
+                self._no_gap(host, "version_disclosed", r.check, "version.bind not answered", port, r)
             rr = self._udp(host, port, dns_query("www.iana.org", 1))
             if rr and len(rr) >= 12:
                 flags, an = struct.unpack(">H", rr[2:4])[0], struct.unpack(">H", rr[6:8])[0]
                 if flags & 0x0080 and an > 0 and flags & 0x000F == 0:
                     r2 = self._record(f"DNS recursion (UDP {port})", host, "Recursive answer returned for an outside name (www.iana.org).", "success", port=port, protocol=self.protocol_label)
                     self._finding("dns_open_resolver", host, "The server resolves outside names for this client.", r2.check, port, r2)
+                else:
+                    self._no_gap(host, "dns_open_resolver", f"DNS recursion (UDP {port})", "no recursive answer for an outside name (www.iana.org)", port)
             dom = getattr(self.config, "domain", "")
             if dom and self.config.profile != "safe":
                 q = dns_query(dom, 252, 1, False)
@@ -18334,6 +18357,8 @@ class DNSModule(BaseModule):
                 if ax and len(ax) > 14 and struct.unpack(">H", ax[8:10])[0] > 0 and struct.unpack(">H", ax[4:6])[0] & 0x000F == 0:
                     r3 = self._record(f"DNS zone transfer ({dom})", host, f"AXFR for {dom} returned records ({len(ax)} bytes).", "success", port=port, protocol=self.protocol_label)
                     self._finding("dns_zone_transfer", host, f"Zone transfer of {dom} allowed.", r3.check, port, r3)
+                elif ax:
+                    self._no_gap(host, "dns_zone_transfer", f"DNS zone transfer ({dom})", f"AXFR for {dom} answered without records (refused)", port)
 
 
 class DHCPModule(BaseModule):
@@ -18464,13 +18489,21 @@ class HTTPModule(BaseModule):
                 if g[0] == 200 and g[2].startswith("ref:"):
                     rg = self._record(f"Source control metadata (port {port})", host, f"/.git/HEAD: {g[2].strip()}", "success", port=port, protocol=label)
                     self._finding("source_control_exposed", host, "/.git/HEAD is downloadable.", rg.check, port, rg)
+                elif g[0]:
+                    self._no_gap(host, "source_control_exposed", f"Source control metadata (port {port})", f"/.git/HEAD answered HTTP {g[0]} without repository metadata", port)
             if True:   # API descriptions are the service's own published configuration: read by default
+                answered = []
                 for path in ("/openapi.json", "/swagger.json", "/v2/api-docs", "/v3/api-docs"):
                     a = self._http(host, port, path, bool(tls))
+                    if a[0]:
+                        answered.append(f"{path} HTTP {a[0]}")
                     if a[0] == 200 and ('"swagger"' in a[2] or '"openapi"' in a[2]):
                         ra = self._record(f"API documentation (port {port})", host, f"{path} returned an API description ({len(a[2])} bytes).", "success", port=port, protocol=label)
                         self._finding("api_docs_exposed", host, f"{path} readable without authentication.", ra.check, port, ra)
                         break
+                else:
+                    if answered:
+                        self._no_gap(host, "api_docs_exposed", f"API documentation (port {port})", "no API description at: " + ", ".join(answered), port)
 
 
 # ── NFS / RPC portmapper ──────────────────────────────────────────────────────
@@ -18537,6 +18570,8 @@ class NFSModule(BaseModule):
                 if exports:
                     r = self._record(f"NFS exports (UDP {mountd[1]})", host, "\n".join(exports), "success", port=mountd[1], protocol="NFS")
                     self._finding("nfs_exports_listed", host, f"{len(exports)} NFS exports listed to an unauthenticated client.", r.check, mountd[1], r)
+                elif eb is not None:
+                    self._no_gap(host, "nfs_exports_listed", f"NFS exports (UDP {mountd[1]})", "mountd answered the export list request with no exports", mountd[1])
             if any(p == 0x55555555 for p, *_ in progs):
                 self._finding("debug_service_exposed", host, "The VxWorks WDB debug agent is registered with the portmapper.", f"RPC programs (UDP {port})", port)
 
@@ -18829,6 +18864,8 @@ class MQTTModule(BaseModule):
                         rv = self._record(f"MQTT broker version (port {port})", host, ver, "success", port=port, protocol=self.protocol_label)
                         self._identity(host, "MQTT $SYS", broker_version=ver)
                         self._finding("version_disclosed", host, f"$SYS/broker/version: {ver}", rv.check, port, rv)
+                    else:
+                        self._no_gap(host, "version_disclosed", f"MQTT broker version (port {port})", "$SYS/broker/version was not published to this client", port)
                     s.sendall(b"\xE0\x00")
             finally:
                 s.close()
@@ -19038,6 +19075,8 @@ class KubernetesModule(BaseModule):
             if st2 == 200 and '"items"' in ns:
                 r2 = self._record(f"Kubernetes namespaces (port {port})", host, ", ".join(re.findall(r'"name":\s*"([^"]+)"', ns)), "success", port=port, protocol=self.protocol_label)
                 self._finding("k8s_api_anonymous", host, "Namespaces listed by an anonymous client.", r2.check, port, r2)
+            elif st2 in (401, 403):
+                self._no_gap(host, "k8s_api_anonymous", f"Kubernetes namespaces (port {port})", f"anonymous namespace list refused (HTTP {st2})", port)
 
 
 class _MetadataModule(BaseModule):
@@ -19067,8 +19106,11 @@ class AWSModule(_MetadataModule):
             if st2 == 200 and roles.strip():
                 r2 = self._record("AWS instance role", host, f"Role names: {', '.join(roles.split())} (credential values not requested)", "success")
                 self._finding("cloud_credentials_exposed", host, "An instance role's temporary credentials are retrievable through IMDSv1.", r2.check, 0, r2)
+            elif st2:
+                self._no_gap(host, "cloud_credentials_exposed", "AWS instance role", f"no instance role credentials listed (HTTP {st2})")
         elif st == 401:
             self._record("AWS instance metadata", host, "IMDSv2 required (token enforced)", "success")
+            self._no_gap(host, "cloud_credentials_exposed", "AWS instance metadata", "IMDSv2 required: role credentials are not retrievable without a session token")
 
 
 class GCPModule(_MetadataModule):
@@ -19174,6 +19216,8 @@ class APIModule(BaseModule):
                     r = self._record(f"GraphQL introspection (port {port})", host, body, "success", port=port, protocol=self.protocol_label)
                     self._finding("graphql_introspection", host, "GraphQL introspection is enabled.", r.check, port, r)
                     hit = True
+                elif st and hit:
+                    self._no_gap(host, "graphql_introspection", f"GraphQL introspection (port {port})", f"/graphql introspection not answered (HTTP {st})", port)
             if not hit:
                 self._record(f"Web API documents (port {port})", host, "None found", "skipped", port=port)
 
@@ -19235,9 +19279,26 @@ class _HostModule(BaseModule):
         refs = list(refs or []) + HOST_STIG_REFS.get(self.stig_family, {}).get(code, [])
         return super()._finding(code, host, evidence, check, port, result, quiet, refs, details)
 
+    # the checks each "Not evaluated" line leaves without a result (they show as Partial or Not tested, never Pass)
+    NOT_EVALUATED_CODES = {
+        "Minimum password length": ["os_password_policy_weak"], "Password length policy": ["os_password_policy_weak"],
+        "Account lockout threshold": ["os_no_lockout"], "Account lockout": ["os_no_lockout"],
+        "Windows Firewall state": ["os_firewall_off"], "Host firewall service": ["os_firewall_off"], "Application firewall": ["os_firewall_off"],
+        "Microsoft Defender status": ["os_malware_protection_off"], "SMB1 client driver (mrxsmb10)": ["smb1_enabled"],
+        "Accounts allowed an empty password": ["os_empty_password"], "Empty-password accounts (/etc/shadow)": ["os_empty_password"],
+        "Audit policy (auditpol)": ["os_audit_disabled"], "Audit daemon": ["os_audit_disabled"],
+        "BitLocker status": ["os_disk_unencrypted"], "FileVault": ["os_disk_unencrypted"], "Disk encryption": ["os_disk_unencrypted"],
+        "Disk encryption (lsblk)": ["os_disk_unencrypted"], "Secure Boot": ["os_secure_boot_off"], "Time synchronization": ["os_time_not_synced"],
+        "SSH root login": ["os_ssh_root_login"], "SSH root login (default)": ["os_ssh_root_login"],
+        "SSH daemon configuration": ["os_ssh_root_login", "os_empty_password"],
+        "Password policy (pwpolicy)": ["os_password_policy_weak", "os_no_lockout"],
+    }
+
     def _not_evaluated(self, host, check, why):
         self._record(check, host, f"Not evaluated: {why}", "skipped", notes="Needs elevation or a missing tool - listed so it is not a silent gap.")
         self.ctx.asset(host).setdefault("not_evaluated", []).append(f"{check}: {why}")
+        for code in self.NOT_EVALUATED_CODES.get(check, []):
+            self.ctx.mark_not_evaluated(host, code, f"{self.name}: {check}: {why}")
 
     def _os_cmd_ex(self, cmd, timeout=None):
         return run_os_cmd_ex(cmd, timeout or max(self.config.timeout, 10))
@@ -20433,6 +20494,8 @@ class _CredentialedShellModule(BaseModule):
             self._record(f"Configuration analysis ({cfg_cmd})", host, "Not analyzed: the output stopped at a read timeout or the size limit, so it may be cut off. "
                          "Checks that depend on a setting being present or absent would be wrong on a partial configuration. Use a longer timeout and run it again.",
                          "skipped", port=port)
+            for _rx, code, _why in list(ConfigImporter.NET_RULES.get(platform, [])) + list(ConfigImporter.NET_REQUIRED.get(platform, [])):
+                self.ctx.mark_not_evaluated(self._host(host), code, f"{cfg_cmd} over {transport} stopped at a read timeout or the size limit (configuration not analyzed)")
         elif cfg_cmd and outputs.get(cfg_cmd) and len(outputs[cfg_cmd]) > 40:
             imp = ConfigImporter(self.ctx)
             kind, _r = imp.import_bytes(f"{cfg_cmd} ({transport} {host})", outputs[cfg_cmd].encode("utf-8"), host, source="configuration read", ext=".cfg")
@@ -24611,6 +24674,30 @@ def _clean_posix(t):
     return _TOOL_ERR.sub("", t or "")
 
 
+_OS_RULE_CODES = {}
+
+
+def os_rule_codes(fn):
+    """Finding codes an OS evidence rule can give (read from the rule's own source), so a rule that could not run marks those checks Not tested."""
+    if fn not in _OS_RULE_CODES:
+        try:
+            import inspect
+            src = inspect.getsource(fn)
+        except (OSError, TypeError):
+            src = ""
+        codes = {c for c in re.findall(r'"(\w+)"', src) if c in FINDING_CATALOG}
+        for cell in (getattr(fn, "__closure__", None) or ()):        # rules made by a factory carry their code in the closure
+            try:
+                v = cell.cell_contents
+            except ValueError:
+                continue
+            for x in (v if isinstance(v, (tuple, list)) else (v,)):
+                if isinstance(x, str) and x in FINDING_CATALOG:
+                    codes.add(x)
+        _OS_RULE_CODES[fn] = sorted(codes)
+    return _OS_RULE_CODES[fn]
+
+
 def analyze_os_evidence(mod, host, platform, items, records, source="OS audit"):
     """Run the rules on collected or imported outputs. items: name -> text; records: name -> result record."""
     counts = collections.Counter()
@@ -24623,12 +24710,17 @@ def analyze_os_evidence(mod, host, platform, items, records, source="OS audit"):
         state, why = os_output_state(text)
         if state in ("denied", "missing") and name not in ("Secure-Boot-State",):
             counts["not evaluated"] += 1
+            for code in os_rule_codes(fn):
+                mod.ctx.mark_not_evaluated(mod._host(host), code, f"{source}: {name}: output {state}" + (f" ({why})" if why else ""))
             continue
         try:
             res = fn(text, items) or []
         except Exception as e:
             mod._record(f"OS evidence rule error: {name}", host, f"{type(e).__name__}: {e}", "error")
             continue
+        if not res:
+            for code in os_rule_codes(fn):
+                mod.ctx.mark_not_evaluated(mod._host(host), code, f"{source}: {name}: the output was not in a form the rule could evaluate")
         r = records.get(name)
         for result, code, observed, expected in res:
             if code not in FINDING_CATALOG:
@@ -26571,6 +26663,8 @@ class ConfigImporter:
             self.mod._record(f"Configuration cut off: {fname}", target, f"The configuration appears to be cut off ({cut}). Settings it shows are reported, but checks "
                              "that depend on a setting being present or absent (and the DISA STIG rules) are not evaluated, so a missing part cannot give a "
                              "false Pass or Fail. Collect or export the full configuration and import it again.", "skipped")
+            for _rx, code, _why in list(self.NET_RULES.get(kind, [])) + list(self.NET_REQUIRED.get(kind, [])):
+                self.ctx.mark_not_evaluated(target, code, f"configuration {fname} is cut off ({cut})")
         if masked != text:
             secret_lines = [x for x in (cfg_lines(text, r"(?m)^.*$") or []) if "[REDACTED]" in x["text"]]
             self.mod._finding("secret_exposed", target, "The configuration file contains credentials, keys or community strings (masked in ReadOnlyEnum's copy). Protect the original file.", r.check, 0, r,
@@ -35061,9 +35155,9 @@ RESULT_TEXT = {"Technical": {"Fail": "Fail", "Pass": "Pass", None: "Not tested"}
                "Partial": {"Fail": "Fail (technical part)", "Pass": "Pass (technical part)", None: "Not tested"}}
 PROCEDURAL_TEXT = "Not evaluated (procedural)"
 FRAMEWORK_CLASS_TEXT = {
-    "Technical": "Pass or Fail from scans, configuration reads, configuration files, logs or captures.",
-    "Partial": "Pass or Fail covers only the technical part; the rest needs documents, interviews or observation.",
-    "Procedural": "Procedural (policy, process, people or physical); not evaluated from technical data.",
+    "Technical": "Pass, Partial, Not tested or Fail from scans, configuration reads, configuration files, logs or captures.",
+    "Partial": "Only the technical part can be tested, so the best computed result is Partial; the rest needs documents, interviews or observation.",
+    "Procedural": "Procedural (policy, process, people or physical); Not tested from technical data unless assessed and set manually.",
 }
 IMPORTER_MODULES = {"config_files", "device_logs", "pcap_import", "safety_review", "drift", "expected_state"}
 # analyzers infer from other modules' data: they add Fail evidence but never imply a Pass on their own
@@ -36374,6 +36468,584 @@ def svg_icon_legend(used, x, y, width):
                    f'<use href="#ico-{k}" x="{cx}" y="{y - 12}" width="16" height="16" class="icon"/><text x="{cx + 20}" y="{y}" class="nodesub">{html.escape(lab)}</text></g>')
         cx += w
     return '<g class="legend">' + "".join(out) + "</g>", y
+
+# ===============================================================================
+# SECTION 16d: RESULT STATUSES, REASONS AND MANUAL OVERRIDES
+#   Every technical check, requirement, clause and STIG or benchmark rule gets one
+#   of four results per asset: Pass, Partial, Not tested or Fail, with the reason
+#   it was given. Anything other than Pass is flagged. The user can set a result
+#   manually (with a justification) to correct an error; the computed result and
+#   its reason are kept beside the override, and every change is logged in the
+#   project database.
+# ===============================================================================
+
+STATUSES = ("Pass", "Partial", "Not tested", "Fail")
+STATUS_RANK = {"Fail": 0, "Partial": 1, "Not tested": 2, "Pass": 3}
+STATUS_MEANING = OrderedDict([
+    ("Pass", "Every check that applies on the asset ran and observed no gap."),
+    ("Partial", "Some checks passed, but others that apply could not be evaluated or only part of the requirement can be tested (flagged)."),
+    ("Not tested", "No check for it could be evaluated on the asset, or it is procedural (flagged)."),
+    ("Fail", "A check observed the gap (flagged)."),
+])
+OVERRIDE_SCOPES = OrderedDict([("check", "technical check"), ("requirement", "requirement or clause"), ("stig", "DISA STIG or benchmark rule")])
+STATUS_OVERRIDES = {}             # (scope, item, host) -> {"status", "note", "author", "time"}; host "" = the whole requirement or rule
+STATUS_OVERRIDE_LOG = []          # every set and clear (kept in memory when no project database is open)
+STATUS_OVERRIDE_STORE = [None]    # the open project database, so overrides are saved at once
+_OVERRIDE_VERSION = [0]
+
+
+def status_norm(s):
+    """Canonical status name (any case; 'not_tested' and 'not-tested' accepted)."""
+    k = re.sub(r"[\s_-]+", " ", str(s or "").strip()).lower()
+    for st in STATUSES:
+        if k == st.lower():
+            return st
+    raise ValueError(f"status must be one of {', '.join(STATUSES)}")
+
+
+def status_override_bind(store):
+    """Load the project's status overrides when a project database opens."""
+    STATUS_OVERRIDE_STORE[0] = store
+    STATUS_OVERRIDES.clear()
+    del STATUS_OVERRIDE_LOG[:]
+    try:
+        for r in store.db.execute("SELECT scope, item, host, status, note, author, time FROM status_overrides ORDER BY id"):
+            key = (r[0], r[1], r[2] or "")
+            if r[3]:
+                STATUS_OVERRIDES[key] = {"status": r[3], "note": r[4] or "", "author": r[5] or "", "time": r[6] or ""}
+            else:
+                STATUS_OVERRIDES.pop(key, None)
+    except Exception:
+        pass
+    _OVERRIDE_VERSION[0] += 1
+
+
+def status_override_set(scope, item, host, status, note, actor=""):
+    """Set (status given) or clear (status empty) the manual result of a check, requirement or rule on one asset (host) or as a whole (host "").
+    A justification note is required to set a result."""
+    if scope not in OVERRIDE_SCOPES:
+        raise ValueError(f"scope must be one of {', '.join(OVERRIDE_SCOPES)}")
+    item, host, note = str(item or "").strip(), str(host or "").strip(), str(note or "").strip()
+    if not item:
+        raise ValueError("the check, requirement or rule is required")
+    if host in ("*", "all"):
+        host = ""
+    if scope == "check" and item not in FINDING_CATALOG:
+        raise ValueError(f"unknown check {item}")
+    if scope == "check" and not host:
+        raise ValueError("a technical check result is set per asset: give the asset")
+    st = status_norm(status) if status else ""
+    if st and not note:
+        raise ValueError("a justification is required (why the result is being set manually, and the evidence)")
+    now = datetime.datetime.now().isoformat(timespec="seconds")
+    author = actor or getpass_user()
+    key = (scope, item, host)
+    if st:
+        STATUS_OVERRIDES[key] = {"status": st, "note": note, "author": author, "time": now}
+    elif key in STATUS_OVERRIDES:
+        STATUS_OVERRIDES.pop(key)
+    else:
+        raise ValueError("there is no manual result to clear for this item")
+    entry = {"scope": scope, "item": item, "host": host, "status": st, "note": note, "author": author, "time": now}
+    STATUS_OVERRIDE_LOG.append(entry)
+    stx = STATUS_OVERRIDE_STORE[0]
+    if stx is not None:
+        with stx.lock:
+            stx.db.execute("INSERT INTO status_overrides(scope, item, host, status, note, author, time) VALUES (?,?,?,?,?,?,?)",
+                           (scope, item, host, st, mask_secrets(note), author, now))
+            stx.audit("status_override", f"{scope} {item} {host or '(whole)'} -> {st or 'cleared'}", author)
+            stx.save()
+    _OVERRIDE_VERSION[0] += 1
+    return entry
+
+
+def status_override_history(scope=None, item=None, host=None):
+    """Every set and clear, oldest first (optionally for one item and asset)."""
+    stx = STATUS_OVERRIDE_STORE[0]
+    if stx is not None:
+        rows = [dict(r) for r in stx.db.execute("SELECT scope, item, host, status, note, author, time FROM status_overrides ORDER BY id")]
+    else:
+        rows = list(STATUS_OVERRIDE_LOG)
+    return [r for r in rows if (scope is None or r["scope"] == scope) and (item is None or r["item"] == item) and (host is None or (r["host"] or "") == host)]
+
+
+def status_overrides_list():
+    return [dict({"scope": k[0], "item": k[1], "host": k[2]}, **v) for k, v in sorted(STATUS_OVERRIDES.items())]
+
+
+def _override_reason(ov):
+    return f"Set manually by {ov['author'] or 'the analyst'} on {ov['time']}: {ov['note']}"
+
+
+def req_item(source_key, rid):
+    return f"{source_key}|{rid}"
+
+
+def stig_item(benchmark, rule_id):
+    return f"{benchmark}|{rule_id}"
+
+
+def combine_status(vals, cap_partial=False):
+    """One status from several (assets, or checks on one asset): Fail if any Fail; Pass only if all Pass; Partial if some passed and the rest
+    could not be evaluated; Not tested if nothing could be evaluated. cap_partial: only part of the requirement is testable (Pass becomes Partial)."""
+    vals = [v for v in vals if v]
+    if not vals:
+        return "Not tested"
+    if "Fail" in vals:
+        return "Fail"
+    if all(v == "Pass" for v in vals):
+        return "Partial" if cap_partial else "Pass"
+    if any(v in ("Pass", "Partial") for v in vals):
+        return "Partial"
+    return "Not tested"
+
+
+def _first_reason(lst):
+    return (lst or [""])[0]
+
+
+# ── Technical checks per asset ────────────────────────────────────────────────
+
+def _check_reason(r):
+    title = FINDING_CATALOG.get(r["code"], {}).get("title", r["code"])
+    ne = r.get("not_evaluated") or []
+    if r["result"] == "Fail":
+        f = r["findings"][0] if r["findings"] else None
+        return f"Fail: the condition was observed ({len(r['findings'])} finding(s))" + (f": {f.evidence}" if f else ".")
+    obs = "; ".join(dict.fromkeys((e.get("observed") or "") for e in r["evidence"] if e.get("observed")))[:400]
+    if r["result"] == "Pass":
+        return f"Pass: evaluated from {', '.join(sorted(r['sources'] - {''})) or 'the evidence'} and the condition was not observed" + (f" ({obs})" if obs else ".")
+    if r["result"] == "Partial":
+        return (f"Partial: evaluated with no gap ({obs or 'see the evidence'}), but it could not be evaluated everywhere it applies: "
+                + "; ".join(ne[:3]) + (f" (+{len(ne) - 3} more)" if len(ne) > 3 else ""))
+    return f"Not tested: {title} applies here but could not be evaluated: " + ("; ".join(ne[:3]) if ne else "no check for it ran on this asset.")
+
+
+def check_results(ctx=None):
+    """Every technical check per asset: {(host, code): {"result": Pass|Partial|Not tested|Fail, "reason", "findings", "evidence", "sources",
+    "not_evaluated", and "override" / "computed_result" / "computed_reason" when the result was set manually}}."""
+    ctx = ctx or CTX
+    cbm = codes_by_module()
+    checked = getattr(ctx, "checked", None) or {}
+    out = OrderedDict()
+
+    def entry(h, code, result):
+        return out.setdefault((h, code), {"host": h, "code": code, "result": result, "findings": [], "evidence": [], "sources": set(), "not_evaluated": []})
+
+    nev = collections.defaultdict(list)
+
+    def ne(h, code, why):
+        if code in FINDING_CATALOG and why not in nev[(h, code)]:
+            nev[(h, code)].append(why)
+
+    for f in ctx.findings:
+        if f.status == "false_positive" or f.code not in FINDING_CATALOG:
+            continue
+        r = entry(f.host, f.code, "Fail")
+        r["result"] = "Fail"
+        r["findings"].append(f)
+        d = f.details or ev("scan", module=f.module, check=f.check, result_id=f.result_id, observed=f.evidence)
+        r["evidence"].append(d)
+        r["sources"].add(d.get("source", ""))
+    for (h, code), evs in checked.items():
+        if code not in FINDING_CATALOG:
+            continue
+        r = entry(h, code, "Pass")
+        if r["result"] == "Pass":
+            r["evidence"] += evs
+            r["sources"] |= {e.get("source", "") for e in evs}
+    by, errs, gated = collections.defaultdict(list), collections.defaultdict(list), collections.defaultdict(list)
+    for r in ctx.results:
+        if r.module in IMPORTER_MODULES:
+            continue
+        if r.status in ("success", "warn", "fail"):
+            by[(r.module, r.host)].append(r)
+        elif r.status == "error":
+            errs[(r.module, r.host)].append(r)
+        elif r.status == "skipped" and r.output.startswith("Not sent: the asset is classified as a safety system"):
+            gated[(r.module, r.host)].append(r)
+    for (m, h), rs_all in by.items():
+        if m in ANALYZER_MODULES or m in EXPLICIT_PASS_MODULES:
+            continue
+        src = "host check" if h == "local" else "scan"
+        if src == "scan" and all(re.search(r"(?i)configuration|settings|policy|state|status", x.check) for x in rs_all):
+            src = "configuration read"
+        for code in sorted(cbm.get(m, ())):
+            if code not in FINDING_CATALOG:
+                continue
+            need = PASS_REQUIRES.get((m, code))
+            rs = [x for x in rs_all if re.search(need, x.check)] if need else rs_all
+            if not rs:
+                if (h, code) not in checked:
+                    ne(h, code, f"{m} ran on this asset, but the read that evaluates this check did not run or did not answer")
+                continue
+            r = entry(h, code, "Pass")
+            if r["result"] == "Pass":
+                r["evidence"].append(ev(src, module=m, check="; ".join(dict.fromkeys(x.check for x in rs)), result_id=rs[0].result_id,
+                                        observed=f"checked by {m}; condition not observed", values=[f"{x.check}: {_first_line(x.output)}" for x in rs]))
+                r["sources"].add(src)
+            ok_ports = {x.port for x in rs if x.port}
+            for x in errs.get((m, h), []):
+                if x.port and x.port not in ok_ports:
+                    ne(h, code, f"{m} on port {x.port}: {_first_line(x.output)[:160]}")
+    for (m, h), rs in errs.items():
+        if m in ANALYZER_MODULES or (m, h) in by:
+            continue
+        for code in cbm.get(m, ()):
+            if (h, code) not in checked:
+                ne(h, code, f"{m} could not read this asset: {_first_line(rs[0].output)[:160]}")
+    for (m, h), rs in gated.items():
+        for code in cbm.get(m, ()):
+            ne(h, code, f"{m} not sent: the asset is a safety system and safety reads are off")
+    for (h, code), whys in (getattr(ctx, "not_evaluated", None) or {}).items():
+        for w in whys:
+            ne(h, code, w)
+    for (h, code), whys in nev.items():
+        r = out.get((h, code)) or entry(h, code, "Not tested")
+        r["not_evaluated"] = list(whys)
+        if r["result"] == "Pass":
+            r["result"] = "Partial"
+    for r in out.values():
+        r["reason"] = _check_reason(r)
+    for (scope, item, host), ov in STATUS_OVERRIDES.items():
+        if scope != "check" or item not in FINDING_CATALOG or not host:
+            continue
+        r = out.get((host, item))
+        if r is None:
+            r = entry(host, item, "Not tested")
+            r["reason"] = "Not tested: no check for it ran on this asset."
+        r["computed_result"], r["computed_reason"] = r["result"], r["reason"]
+        r["result"], r["reason"], r["override"] = ov["status"], _override_reason(ov), dict(ov)
+    return out
+
+
+def check_view(ctx, host, code):
+    """One technical check on one asset with its result, the reason, the override and its history; Not tested (with the reason) when nothing ran."""
+    ctx = ctx or CTX
+    r = evaluation(ctx)["cidx"].get(code, {}).get(host)
+    if r is None:
+        mods = sorted(m for m, cs in codes_by_module().items() if code in cs)
+        r = {"host": host, "code": code, "result": "Not tested", "findings": [], "evidence": [], "sources": set(), "not_evaluated": [],
+             "reason": "Not tested: no check for it ran on this asset" + (f" (it is evaluated by {', '.join(mods)})." if mods else ".")}
+    return r
+
+
+# ── Requirements and clauses per asset ───────────────────────────────────────
+
+def _nist_index(ctx):
+    """NIST SP 800-53 control -> host -> {"pass", "partial", "fail"} from STIG and benchmark rule results."""
+    idx = collections.defaultdict(lambda: collections.defaultdict(lambda: {"pass": [], "partial": [], "fail": []}))
+    for b in ctx.benchmarks:
+        res = {"pass": "pass", "fail": "fail", "evidence: gap": "fail", "evidence: no gap observed": "partial"}.get(b.get("result"))
+        if not res:
+            continue
+        for c in benchmark_controls(b):
+            idx[c][b["host"]][res].append(b)
+    return idx
+
+
+def _blank_host():
+    return {"result": "Not tested", "fail": [], "pass": [], "partial": [], "not_tested": [], "stig_fail": [], "stig_pass": [], "stig_partial": [], "reason": ""}
+
+
+def _host_reason(x, cidx, h):
+    t = lambda cs: ", ".join(FINDING_CATALOG[c]["title"] for c in cs[:4]) + (f" (+{len(cs) - 4} more)" if len(cs) > 4 else "")
+    parts = []
+    if x["fail"] or x["stig_fail"]:
+        parts.append("failed: " + "; ".join(filter(None, [t(x["fail"]) if x["fail"] else "", ("DISA STIG " + ", ".join(x["stig_fail"][:4])) if x["stig_fail"] else ""])))
+    if x["pass"] or x["stig_pass"]:
+        parts.append("passed: " + "; ".join(filter(None, [t(x["pass"]) if x["pass"] else "", ("DISA STIG " + ", ".join(x["stig_pass"][:4])) if x["stig_pass"] else ""])))
+    if x["partial"] or x["stig_partial"]:
+        parts.append("partly evaluated: " + "; ".join(filter(None, [t(x["partial"]) if x["partial"] else "",
+                                                                   ("DISA STIG " + ", ".join(x["stig_partial"][:4]) + " (related checks only; the exact STIG value was not checked)") if x["stig_partial"] else ""])))
+    if x["not_tested"]:
+        why = _first_reason(cidx.get(x["not_tested"][0], {}).get(h, {}).get("not_evaluated"))
+        parts.append("not tested: " + t(x["not_tested"]) + (f" ({why})" if why else ""))
+    return f"{x['result']}: " + " | ".join(parts) if parts else f"{x['result']}."
+
+
+def _eval_req(codes, cidx, nidx=None, control=None):
+    """Per-asset result for one requirement from its checks (and STIG rules for an SP 800-53 / 800-82 control)."""
+    hosts = {}
+    key = {"Fail": "fail", "Pass": "pass", "Partial": "partial", "Not tested": "not_tested"}
+    for c in codes:
+        for h, r in cidx.get(c, {}).items():
+            hosts.setdefault(h, _blank_host())[key.get(r["result"], "not_tested")].append(c)
+    if nidx is not None and control and control in nidx:
+        for h, v in nidx[control].items():
+            x = hosts.setdefault(h, _blank_host())
+            x["stig_fail"] += [b.get("stig_id") or b.get("rule_id") for b in v["fail"]]
+            x["stig_pass"] += [b.get("stig_id") or b.get("rule_id") for b in v["pass"]]
+            x["stig_partial"] += [b.get("stig_id") or b.get("rule_id") for b in v.get("partial", [])]
+    for h, x in hosts.items():
+        vals = ["Fail"] * len(x["fail"] + x["stig_fail"]) + ["Pass"] * len(x["pass"] + x["stig_pass"]) + \
+               ["Partial"] * len(x["partial"] + x["stig_partial"]) + ["Not tested"] * len(x["not_tested"])
+        x["result"] = combine_status(vals)
+        x["reason"] = _host_reason(x, cidx, h)
+    return hosts
+
+
+def _status(cls, hosts):
+    vals = [x["result"] for x in hosts.values()]
+    cap = cls == "Partial" and not all(x.get("override") for x in hosts.values())
+    return combine_status(vals, cap_partial=cap)
+
+
+CLASS_REASON = {"Partial": "Only the technical part of this clause can be tested from technical data; the rest needs documents, interviews or observation.",
+                "Procedural": "Procedural: it cannot be tested from technical data. Assess it with documents, interviews or observation and set the result manually "
+                              "with your justification."}
+
+
+def _row_reason(cls, status, hosts, untested=0):
+    by = collections.defaultdict(list)
+    for h, x in sorted(hosts.items()):
+        by[x["result"]].append(h)
+    parts = []
+    for st in ("Fail", "Partial", "Not tested", "Pass"):
+        if by[st]:
+            parts.append(f"{st} on {len(by[st])} asset(s): {', '.join(by[st][:6])}" + (f" (+{len(by[st]) - 6} more)" if len(by[st]) > 6 else ""))
+    txt = f"{status}: " + ("; ".join(parts) if parts else "no check for it ran on any asset.")
+    if cls in CLASS_REASON and not (cls == "Partial" and status in ("Fail", "Not tested")):
+        txt += " " + CLASS_REASON[cls]
+    if status != "Pass" and status != "Fail":
+        first = next((x["reason"] for h, x in sorted(hosts.items()) if x["result"] in ("Partial", "Not tested") and x.get("reason")), "")
+        if first:
+            txt += f" First gap in evidence: {first}"
+    return txt
+
+
+def _apply_row_overrides(scope, item, hosts):
+    for (sc, it, host), ov in STATUS_OVERRIDES.items():
+        if sc != scope or it != item or not host:
+            continue
+        x = hosts.get(host)
+        if x is None:
+            x = hosts[host] = _blank_host()
+            x["reason"] = "Not tested: no check for it ran on this asset."
+        x["computed_result"], x["computed_reason"] = x["result"], x["reason"]
+        x["result"], x["reason"], x["override"] = ov["status"], _override_reason(ov), dict(ov)
+    return hosts
+
+
+def _row(fw_key, fw, rid, name, cls, codes, hosts, open_by_code, extra=None):
+    item = req_item(fw_key, rid)
+    hosts = _apply_row_overrides("requirement", item, dict(hosts))
+    opened = [f for c in sorted(codes) for f in open_by_code.get(c, [])]
+    status = _status(cls, hosts)
+    reason = _row_reason(cls, status, hosts)
+    row = {"framework": fw, "source_key": fw_key, "source": fw, "id": rid, "name": name, "class": cls, "status": status, "reason": reason, "item": item}
+    ov = STATUS_OVERRIDES.get(("requirement", item, ""))
+    if ov:
+        row.update(computed_status=status, computed_reason=reason, status=ov["status"], reason=_override_reason(ov), override=dict(ov))
+    fail_hosts = sorted(h for h, x in hosts.items() if x["result"] == "Fail")
+    row.update({"findings": len([f for f in opened if f.host in fail_hosts]) + sum(len(x["stig_fail"]) for x in hosts.values()),
+                "hosts": fail_hosts, "pass_hosts": sorted(h for h, x in hosts.items() if x["result"] == "Pass"),
+                "partial_hosts": sorted(h for h, x in hosts.items() if x["result"] == "Partial"),
+                "not_tested_hosts": sorted(h for h, x in hosts.items() if x["result"] == "Not tested"),
+                "assets": {h: x for h, x in sorted(hosts.items())}, "codes": sorted(codes),
+                "overrides": sum(1 for x in hosts.values() if x.get("override")) + (1 if ov else 0)})
+    row.update(extra or {})
+    return row
+
+
+def framework_summary(rows):
+    """Per source: clause counts by class (Technical, Partial, Procedural) and by result (Fail, Partial result, Not tested, Pass)."""
+    out = OrderedDict()
+    for r in rows:
+        s = out.setdefault(r["source_key"], {"source": r["source"], "title": r.get("source_title", r["source"]), "type": r.get("type", ""), "clauses": 0,
+                                             "Technical": 0, "Partial": 0, "Procedural": 0, "Fail": 0, "Pass": 0, "Partial result": 0, "Not tested": 0})
+        s["clauses"] += 1
+        s[r["class"]] += 1
+        s["Partial result" if r["status"] == "Partial" else r["status"]] += 1
+    return out
+
+
+# ── DISA STIG and benchmark rules ────────────────────────────────────────────
+
+STIG_STATUS = {"pass": "Pass", "fail": "Fail", "evidence: gap": "Fail", "evidence: no gap observed": "Partial", "manual": "Not tested", "procedural": "Not tested"}
+
+
+def stig_status_reason(b):
+    res = b.get("result", "")
+    st = STIG_STATUS.get(res, "Not tested")
+    why = "; ".join(b.get("references") or [])
+    if res == "pass":
+        txt = "Pass: the rule's automated check ran and passed."
+    elif res == "fail":
+        txt = "Fail: the rule's automated check ran and failed."
+    elif res == "evidence: gap":
+        txt = "Fail: a related built-in check observed the gap."
+    elif res == "evidence: no gap observed":
+        txt = "Partial: related built-in checks ran without a finding, but the exact STIG value was not checked; confirm it."
+    elif res == "procedural":
+        txt = "Not tested: procedural rule (documents, interviews or observation)."
+    elif res == "manual":
+        txt = "Not tested: no built-in check for this rule; review the related configuration lines."
+    else:
+        txt = f"Not tested: rule result '{res}'."
+    return st, txt + (f" ({why})" if why and res not in ("pass", "fail") else "")
+
+
+def stig_requirements(ctx=None):
+    """DISA STIG and imported benchmark rules as requirement rows: Pass / Partial / Not tested / Fail per asset with the reason."""
+    ctx = ctx or CTX
+    rows = OrderedDict()
+    for b in ctx.benchmarks:
+        k = (b["benchmark"], b["rule_id"])
+        r = rows.get(k)
+        if r is None:
+            r = rows[k] = {"source_key": "STIG", "framework": b["benchmark"], "source": b["benchmark"], "source_title": f"{b['benchmark']} {b.get('benchmark_version') or ''}".strip(),
+                           "type": "DISA STIG" if "Security Technical Implementation Guide" in b["benchmark"] or "SRG" in b["benchmark"] else "Benchmark",
+                           "id": b.get("stig_id") or b["rule_id"], "rule_id": b["rule_id"], "name": b["title"], "severity": b.get("severity", ""),
+                           "class": "Procedural" if b["result"] == "procedural" else "Technical", "results": {}, "controls": benchmark_controls(b),
+                           "codes": benchmark_codes(b), "item": stig_item(b["benchmark"], b["rule_id"])}
+        r["results"][b["host"]] = b
+    out = []
+    for r in rows.values():
+        hosts = {}
+        for h, b in r["results"].items():
+            st, why = stig_status_reason(b)
+            hosts[h] = dict(_blank_host(), result=st, reason=why)
+        hosts = _apply_row_overrides("stig", r["item"], hosts)
+        st = combine_status([x["result"] for x in hosts.values()])
+        r["status"] = st
+        r["reason"] = _row_reason("Procedural" if r["class"] == "Procedural" else "Technical", st, hosts)
+        ov = STATUS_OVERRIDES.get(("stig", r["item"], ""))
+        if ov:
+            r.update(computed_status=st, computed_reason=r["reason"], status=ov["status"], reason=_override_reason(ov), override=dict(ov))
+        r["host_status"] = hosts
+        r["hosts"] = sorted(h for h, x in hosts.items() if x["result"] == "Fail")
+        r["pass_hosts"] = sorted(h for h, x in hosts.items() if x["result"] == "Pass")
+        r["partial_hosts"] = sorted(h for h, x in hosts.items() if x["result"] == "Partial")
+        r["not_tested_hosts"] = sorted(h for h, x in hosts.items() if x["result"] == "Not tested")
+        r["findings"] = len(r["hosts"])
+        r["overrides"] = sum(1 for x in hosts.values() if x.get("override")) + (1 if ov else 0)
+        out.append(r)
+    return out
+
+
+# ── Cross-map, detail and matrix with the four results ───────────────────────
+
+_crossmap_base = crossmap
+
+
+def crossmap(ctx=None, req_rows=None, fw_rows=None, stig_rows=None):
+    """Each technical check with its result across assets (Pass / Partial / Not tested / Fail), the reason, and every requirement it maps to."""
+    ctx = ctx or CTX
+    rows = _crossmap_base(ctx, req_rows, fw_rows, stig_rows)
+    cidx = _check_index(ctx)
+    for r in rows:
+        hs = cidx.get(r["code"], {})
+        r["result"] = combine_status([x["result"] for x in hs.values()]) if hs else "Not tested"
+        r["pass_hosts"] = sorted(h for h, x in hs.items() if x["result"] == "Pass")
+        r["partial_hosts"] = sorted(h for h, x in hs.items() if x["result"] == "Partial")
+        r["not_tested_hosts"] = sorted(h for h, x in hs.items() if x["result"] == "Not tested")
+        r["fail_hosts"] = sorted(h for h, x in hs.items() if x["result"] == "Fail")
+        r["overrides"] = sum(1 for x in hs.values() if x.get("override"))
+        r["reason"] = _row_reason("Technical", r["result"], hs) if hs else "Not tested: no check for it ran on any asset."
+    return rows
+
+
+def requirement_detail(ctx, source_key, rid, source=None):
+    """One requirement with its result and reason per asset, the checks behind it, the override and its history, and the related requirements."""
+    ctx = ctx or CTX
+    cidx = _check_index(ctx)
+    req_rows, fw_rows, stig_rows = requirement_coverage(ctx, cidx), framework_coverage(ctx, cidx=cidx), stig_requirements(ctx)
+    pool = stig_rows if source_key == "STIG" else (req_rows + fw_rows)
+    row = next((r for r in pool if r["source_key"] == source_key and (r["id"] == rid or r.get("rule_id") == rid) and (not source or r["source"] == source)), None)
+    if row is None:
+        return None
+    assets = OrderedDict()
+    scope = "stig" if source_key == "STIG" else "requirement"
+    if source_key == "STIG":
+        for h, x in row["host_status"].items():
+            b = row["results"].get(h, {})
+            assets[h] = {"result": x["result"], "reason": x["reason"], "override": x.get("override"), "computed_result": x.get("computed_result"),
+                         "computed_reason": x.get("computed_reason"), "checks": [],
+                         "stig": [{"id": row["id"], "result": b.get("result", ""), "detail": "; ".join(b.get("references") or []),
+                                   "evidence": ev_resolve(b.get("evidence") or {}, ctx.config_texts)}] if b else []}
+    else:
+        for h, x in row["assets"].items():
+            checks = []
+            for c in sorted(set(x["fail"]) | set(x["pass"]) | set(x["partial"]) | set(x["not_tested"])):
+                cr = cidx[c][h]
+                checks.append({"code": c, "title": FINDING_CATALOG[c]["title"], "result": cr["result"], "reason": cr.get("reason", ""),
+                               "override": cr.get("override"), "findings": [_finding_view(f) for f in cr["findings"]], "evidence": cr["evidence"]})
+            stig = []
+            if x["stig_fail"] or x["stig_pass"] or x["stig_partial"]:
+                for b in ctx.benchmarks:
+                    if b["host"] == h and row["id"] in benchmark_controls(b) and b["result"] in ("pass", "fail", "evidence: gap", "evidence: no gap observed"):
+                        stig.append({"id": b.get("stig_id") or b["rule_id"], "benchmark": b["benchmark"], "title": b["title"], "result": b["result"],
+                                     "detail": "; ".join(b.get("references") or []), "evidence": ev_resolve(b.get("evidence") or {}, ctx.config_texts)})
+            assets[h] = {"result": x["result"], "reason": x.get("reason", ""), "override": x.get("override"), "computed_result": x.get("computed_result"),
+                         "computed_reason": x.get("computed_reason"), "checks": checks, "stig": stig}
+    tested = set(assets)
+    untested = sorted(h for h in ctx.assets if h not in tested and h != "local")
+    out = {k: v for k, v in row.items() if k not in ("assets", "results", "host_status")}
+    out.update({"assets": assets, "not_tested_assets": untested, "class_text": FRAMEWORK_CLASS_TEXT.get(row["class"], ""), "scope": scope,
+                "related": related_requirements(row, req_rows, fw_rows, stig_rows),
+                "history": status_override_history(scope, row["item"]), "statuses": list(STATUSES)})
+    return out
+
+
+def requirement_matrix(ctx=None, req_rows=None, fw_rows=None, stig_rows=None):
+    """Traceability matrix: one row per requirement, asset and check, with the result, the reason and any manual result."""
+    ctx = ctx or CTX
+    cidx = _check_index(ctx)
+    req_rows = req_rows if req_rows is not None else requirement_coverage(ctx, cidx)
+    fw_rows = fw_rows if fw_rows is not None else framework_coverage(ctx, cidx=cidx)
+    stig_rows = stig_rows if stig_rows is not None else stig_requirements(ctx)
+    out = []
+    ovtxt = lambda o: _override_reason(o) if o else ""
+    for r in req_rows + [x for x in fw_rows if x["source_key"] not in ("3-3", "4-2")]:
+        base = {"source": r["source"], "id": r["id"], "name": r["name"], "class": r["class"]}
+        if not r["assets"]:
+            out.append(dict(base, asset="", result=r["status"], check="", evidence="", reason=r["reason"], override=ovtxt(r.get("override"))))
+        elif r.get("override"):
+            out.append(dict(base, asset="(whole requirement)", result=r["status"], check="(requirement result set manually)", evidence="", reason=r["reason"],
+                            override=ovtxt(r["override"]), computed_result=r.get("computed_status", "")))
+        for h, x in r["assets"].items():
+            if x.get("override"):
+                out.append(dict(base, asset=h, result=x["result"], check="(requirement result set manually)", evidence="", reason=x["reason"],
+                                override=ovtxt(x["override"]), computed_result=x.get("computed_result", "")))
+            for c in x["fail"] + x["pass"] + x["partial"] + x["not_tested"]:
+                cr = cidx[c][h]
+                e = cr["evidence"][0] if cr["evidence"] else {}
+                out.append(dict(base, asset=h, result=cr["result"], check=FINDING_CATALOG[c]["title"], evidence_source=", ".join(sorted(cr["sources"] - {""})),
+                                evidence=ev_summary(e), finding_keys=", ".join(finding_key(f) for f in cr["findings"]), result_id=e.get("result_id", ""),
+                                reason=cr.get("reason", ""), override=ovtxt(cr.get("override"))))
+            for sid in x["stig_fail"] + x["stig_pass"] + x["stig_partial"]:
+                out.append(dict(base, asset=h, result="Fail" if sid in x["stig_fail"] else "Partial" if sid in x["stig_partial"] else "Pass",
+                                check=f"DISA STIG rule {sid} (via CCI)", evidence_source="configuration file", evidence="", reason=x.get("reason", ""), override=""))
+    for r in stig_rows:
+        for h, b in r["results"].items():
+            e = b.get("evidence") or {}
+            x = r["host_status"][h]
+            out.append({"source": r["source"], "id": r["id"], "name": r["name"], "class": r["class"], "asset": h, "result": x["result"],
+                        "check": "; ".join(y for y in b.get("idents") or [] if y.startswith("Built-in")), "evidence_source": e.get("source", ""),
+                        "evidence": ev_summary(e) or "; ".join(b.get("references") or []), "result_id": e.get("result_id", ""),
+                        "reason": x["reason"], "override": ovtxt(x.get("override"))})
+    return out
+
+
+def status_counts(rows, key="status"):
+    c = collections.Counter(r[key] for r in rows)
+    return {s: c.get(s, 0) for s in STATUSES}
+
+
+_evaluation_base = evaluation
+_EVAL_STATUS_KEY = [None]
+
+
+def evaluation(ctx=None):
+    """Check results, requirement results (all sources), STIG rows and the cross-map, cached until the data or a manual result changes."""
+    ctx = ctx or CTX
+    nev = getattr(ctx, "not_evaluated", None) or {}
+    key = (id(ctx), _OVERRIDE_VERSION[0], len(nev), sum(len(v) for v in nev.values()))
+    if _EVAL_STATUS_KEY[0] != key:
+        _EVAL_CACHE.pop("eval", None)
+        _EVAL_STATUS_KEY[0] = key
+    return _evaluation_base(ctx)
 
 
 # MITRE ATT&CK for ICS (v20.1, techniques used by the finding map; IDs, names and tactics from MITRE's ATT&CK STIX data)
@@ -44820,6 +45492,8 @@ CREATE TABLE IF NOT EXISTS annotations (id INTEGER PRIMARY KEY AUTOINCREMENT, ta
 CREATE TABLE IF NOT EXISTS remediation_log (finding_key TEXT, time TEXT, author TEXT, status TEXT, owner TEXT, due TEXT, note TEXT);
 CREATE TABLE IF NOT EXISTS report_profiles (name TEXT PRIMARY KEY, config TEXT, updated TEXT);
 CREATE TABLE IF NOT EXISTS inventory_details (host TEXT PRIMARY KEY, data TEXT, updated TEXT);
+CREATE TABLE IF NOT EXISTS status_overrides (id INTEGER PRIMARY KEY AUTOINCREMENT, scope TEXT, item TEXT, host TEXT, status TEXT, note TEXT, author TEXT, time TEXT);
+CREATE TABLE IF NOT EXISTS not_evaluated (run_id INTEGER, host TEXT, code TEXT, reasons TEXT);
 CREATE INDEX IF NOT EXISTS ix_findings_run ON findings(run_id);
 CREATE INDEX IF NOT EXISTS ix_results_run ON results(run_id);
 """
@@ -44869,6 +45543,7 @@ class ProjectStore:
         if self.encrypted and not os.path.exists(self.enc_path):
             self.save()
         inventory_bind(self)
+        status_override_bind(self)
 
     # -- persistence
     def save(self):
@@ -44886,6 +45561,8 @@ class ProjectStore:
         self.save()
         if INVENTORY_STORE[0] is self:
             INVENTORY_STORE[0] = None
+        if STATUS_OVERRIDE_STORE[0] is self:
+            STATUS_OVERRIDE_STORE[0] = None
         self.db.close()
 
     def meta(self, key):
@@ -44902,7 +45579,7 @@ class ProjectStore:
 
     # -- runs
     RUN_TABLES = ("assets", "services", "results", "findings", "flags", "edges", "files_seen", "benchmarks", "config_files", "coverage",
-                  "checks_passed", "req_results", "crossmap")
+                  "checks_passed", "req_results", "crossmap", "not_evaluated")
 
     def save_run(self, ctx, config, name="", started="", targets="", modules="", notes="", baseline=False, run_id=None):
         """Save the current results as a run. With run_id, that run is updated in place (the live working run), unless it is the baseline."""
@@ -44981,6 +45658,8 @@ class ProjectStore:
                 self.db.execute("INSERT INTO config_files VALUES (?,?,?,?,?,?)", (rid, h, c.get("kind", ""), c.get("file", ""), c.get("sha256", ""), c.get("text", "")))
             for (h, code), evs in (getattr(ctx, "checked", None) or {}).items():
                 self.db.execute("INSERT INTO checks_passed VALUES (?,?,?,?)", (rid, h, code, json.dumps(evs)))
+            for (h, code), why in (getattr(ctx, "not_evaluated", None) or {}).items():
+                self.db.execute("INSERT INTO not_evaluated VALUES (?,?,?,?)", (rid, h, code, json.dumps(why)))
             cidx = _check_index(ctx)
             req_rows, fw_rows, stig_rows = requirement_coverage(ctx, cidx), framework_coverage(ctx, cidx=cidx), stig_requirements(ctx)
             for r in req_rows:
@@ -45051,6 +45730,7 @@ class ProjectStore:
         ctx.flags = [dict(x, evidence=json.loads(x["evidence"] or "{}")) for x in self.db.execute(
             "SELECT level, category, src, dst, protocol, detail, time, count, source, evidence FROM flags WHERE run_id=?", (rid,))]
         ctx.checked = {(r["host"], r["code"]): json.loads(r["evidence"] or "[]") for r in self.db.execute("SELECT * FROM checks_passed WHERE run_id=?", (rid,))}
+        ctx.not_evaluated = {(r["host"], r["code"]): json.loads(r["reasons"] or "[]") for r in self.db.execute("SELECT * FROM not_evaluated WHERE run_id=?", (rid,))}
         for e in self.db.execute("SELECT * FROM edges WHERE run_id=?", (rid,)):
             ctx.edges[(e["src"], e["dst"], e["protocol"])] = {"src": e["src"], "dst": e["dst"], "protocol": e["protocol"], "packets": e["packets"], "bytes": e["bytes"],
                                                               "first": e["first"], "last": e["last"], "ports": set(int(p) for p in (e["ports"] or "").split(",") if p)}
@@ -45231,7 +45911,7 @@ BRANCH_WHY = {
 }
 SEVERITY_ORDER = {s: i for i, s in enumerate(SEVERITIES)}
 SEV_COLORS = {"CRITICAL": "#8b0000", "HIGH": "#c0392b", "MEDIUM": "#b9770e", "LOW": "#1f6f8b", "NONE": "#6b7280"}
-RESULT_COLORS = {"Fail": "#c0392b", "Pass": "#2e7d32", "Not tested": "#9aa0a6", "Manual": "#b9770e", "Procedural": "#c4c8cf",
+RESULT_COLORS = {"Fail": "#c0392b", "Pass": "#2e7d32", "Partial": "#d68910", "Not tested": "#9aa0a6", "Manual": "#b9770e", "Procedural": "#c4c8cf",
                  "open": "#c0392b", "in_progress": "#b9770e", "remediated": "#1f6f8b", "verified": "#2e7d32", "risk_accepted": "#7b5ea7", "false_positive": "#9aa0a6"}
 
 REPORT_SECTIONS = OrderedDict([
@@ -45243,10 +45923,11 @@ REPORT_SECTIONS = OrderedDict([
     ("checks", "Technical check results per asset (Pass and Fail evidence)"),
     ("remediation", "Remediation status and history"),
     ("requirements", "Requirement results: ISA/IEC 62443-3-3, 62443-4-2 and PLC Top 20"),
-    ("frameworks", "Laws, regulations, standards and guidance: Pass / Fail"),
+    ("frameworks", "Laws, regulations, standards and guidance: results"),
     ("stig", "DISA STIG and benchmark results"),
     ("crossmap", "Combined requirements cross-mapping"),
     ("matrix", "Traceability matrix (requirement, asset, result, evidence)"),
+    ("overrides", "Results set manually"),
     ("safety", "Safety systems"),
     ("device_config", "Device configuration"),
     ("observations", "Observations: inventory, maps, kill chain and attack trees"),
@@ -45261,11 +45942,11 @@ REPORT_DEFAULT_OFF = {"matrix", "inventory"}      # the long traceability table 
 DATA_TABLES = OrderedDict([
     ("metrics", "Metrics"), ("punch_list", "Punch list"), ("findings", "Findings and evidence"), ("remediation", "Remediation history"),
     ("requirements", "62443 and PLC Top 20 results"), ("frameworks", "Laws and standards results"), ("stig", "STIG and benchmark rules"),
-    ("crossmap", "Cross-mapping"), ("matrix", "Traceability matrix"), ("checks", "Check results"), ("assets", "Assets"), ("device_config", "Device configuration"),
+    ("crossmap", "Cross-mapping"), ("matrix", "Traceability matrix"), ("overrides", "Results set manually"), ("checks", "Check results"), ("assets", "Assets"), ("device_config", "Device configuration"),
     ("flags", "Traffic flags"), ("comments", "Analyst comments"), ("results", "Raw results"), ("inventory", "Full inventory"),
 ])
 JSON_PARTS = ["report", "metrics", "punch_list", "findings", "remediation_history", "requirements", "frameworks", "framework_summary", "stig", "crossmap",
-              "matrix", "checks", "safety", "device_config", "assets", "flags", "edges", "files", "benchmarks", "blind_spots", "drift", "results", "comments",
+              "matrix", "overrides", "checks", "safety", "device_config", "assets", "flags", "edges", "files", "benchmarks", "blind_spots", "drift", "results", "comments",
               "inventory"]
 DEFAULT_REPORT_CONFIG = {
     "title": "", "subtitle": "", "author": "", "organization": "",
@@ -45365,8 +46046,8 @@ def report_metrics(ctx, data):
     per_source = OrderedDict()
     for r in req:
         s = per_source.setdefault(r["source"], collections.Counter())
-        s["Procedural" if r["class"] == "Procedural" else "Fail" if r["status"].startswith("Fail") else "Pass" if r["status"].startswith("Pass") else "Not tested"] += 1
-    top_sources = sorted(per_source.items(), key=lambda kv: (-kv[1]["Fail"], -(kv[1]["Pass"] + kv[1]["Not tested"]), kv[0]))
+        s[r["status"] if r["status"] in STATUSES else "Not tested"] += 1
+    top_sources = sorted(per_source.items(), key=lambda kv: (-kv[1]["Fail"], -kv[1]["Partial"], -(kv[1]["Pass"] + kv[1]["Not tested"]), kv[0]))
     gaps_host = collections.defaultdict(collections.Counter)
     for f in ctx.findings:
         if f.status not in ("verified", "false_positive"):
@@ -45374,8 +46055,7 @@ def report_metrics(ctx, data):
     hosts_sorted = sorted(gaps_host, key=lambda h: (-sum(gaps_host[h].values()), h))
     stig_host = collections.defaultdict(collections.Counter)
     for b in ctx.benchmarks:
-        k = {"pass": "Pass", "fail": "Fail", "evidence: gap": "Fail", "evidence: no gap observed": "Pass", "manual": "Manual", "procedural": "Procedural"}.get(b["result"], "Manual")
-        stig_host[b["host"]][k] += 1
+        stig_host[b["host"]][STIG_STATUS.get(b["result"], "Not tested")] += 1
     rem = collections.Counter(f.status for f in ctx.findings)
     kc = collections.Counter()
     for f in ctx.findings:
@@ -45391,20 +46071,24 @@ def report_metrics(ctx, data):
         req_tot.update(v)
     numbers = OrderedDict([("Assets", fp["assets"]), ("Findings (open)", sum(sev.values())), ("Critical", sev.get("CRITICAL", 0)), ("High", sev.get("HIGH", 0)),
                            ("Medium", sev.get("MEDIUM", 0)), ("Low", sev.get("LOW", 0)), ("Technical checks failed", sum(1 for c in checks if c["result"] == "Fail")),
-                           ("Technical checks passed", sum(1 for c in checks if c["result"] == "Pass")), ("Requirements failed", req_tot["Fail"]),
-                           ("Requirements passed", req_tot["Pass"]), ("Requirements not tested", req_tot["Not tested"]), ("STIG / benchmark rules failed", stig_tot["Fail"]),
-                           ("STIG / benchmark rules passed", stig_tot["Pass"]), ("Traffic flags", len(ctx.flags)), ("Blind spots", len(data["blind_spots"]))])
+                           ("Technical checks passed", sum(1 for c in checks if c["result"] == "Pass")),
+                           ("Technical checks partial", sum(1 for c in checks if c["result"] == "Partial")),
+                           ("Technical checks not tested", sum(1 for c in checks if c["result"] == "Not tested")), ("Requirements failed", req_tot["Fail"]),
+                           ("Requirements partial", req_tot["Partial"]), ("Requirements not tested", req_tot["Not tested"]), ("Requirements passed", req_tot["Pass"]),
+                           ("STIG / benchmark rules failed", stig_tot["Fail"]), ("STIG / benchmark rules partial", stig_tot["Partial"]),
+                           ("STIG / benchmark rules not tested", stig_tot["Not tested"]), ("STIG / benchmark rules passed", stig_tot["Pass"]),
+                           ("Results set manually", len(data.get("overrides") or [])), ("Traffic flags", len(ctx.flags)), ("Blind spots", len(data["blind_spots"]))])
     charts = [
         {"id": "severity", "type": "bar", "title": "Open findings by severity", "labels": SEVERITIES, "series": [{"name": "Findings", "values": [sev.get(s, 0) for s in SEVERITIES]}],
          "colors": [SEV_COLORS[s] for s in SEVERITIES]},
         {"id": "checks_by_source", "type": "stacked", "title": "Technical checks by evidence source", "labels": srcs,
-         "series": [{"name": k, "values": [by_src[s].get(k, 0) for s in srcs], "color": RESULT_COLORS[k]} for k in ("Fail", "Pass")]},
+         "series": [{"name": k, "values": [by_src[s].get(k, 0) for s in srcs], "color": RESULT_COLORS[k]} for k in ("Fail", "Partial", "Pass")]},
         {"id": "requirements_by_source", "type": "hstacked", "title": "Requirement results by source (top 15)", "labels": [k for k, _v in top_sources[:15]],
-         "series": [{"name": k, "values": [v.get(k, 0) for _s, v in top_sources[:15]], "color": RESULT_COLORS[k]} for k in ("Fail", "Pass", "Not tested", "Procedural")]},
+         "series": [{"name": k, "values": [v.get(k, 0) for _s, v in top_sources[:15]], "color": RESULT_COLORS[k]} for k in ("Fail", "Partial", "Not tested", "Pass")]},
         {"id": "gaps_by_asset", "type": "hstacked", "title": "Open findings by asset (top 15)", "labels": hosts_sorted[:15],
          "series": [{"name": s, "values": [gaps_host[h].get(s, 0) for h in hosts_sorted[:15]], "color": SEV_COLORS[s]} for s in SEVERITIES]},
         {"id": "stig_by_asset", "type": "hstacked", "title": "DISA STIG and benchmark rules by asset", "labels": sorted(stig_host),
-         "series": [{"name": k, "values": [stig_host[h].get(k, 0) for h in sorted(stig_host)], "color": RESULT_COLORS[k]} for k in ("Fail", "Pass", "Manual", "Procedural")]},
+         "series": [{"name": k, "values": [stig_host[h].get(k, 0) for h in sorted(stig_host)], "color": RESULT_COLORS[k]} for k in ("Fail", "Partial", "Not tested", "Pass")]},
         {"id": "remediation", "type": "bar", "title": "Findings by remediation status", "labels": ["open", "in_progress", "remediated", "verified", "risk_accepted", "false_positive"],
          "series": [{"name": "Findings", "values": [rem.get(k, 0) for k in ("open", "in_progress", "remediated", "verified", "risk_accepted", "false_positive")]}],
          "colors": [RESULT_COLORS[k] for k in ("open", "in_progress", "remediated", "verified", "risk_accepted", "false_positive")]},
@@ -45457,16 +46141,19 @@ def report_data(ctx, config, extra=None):
                          "fix": FINDING_CATALOG.get(f.code, {}).get("fix", ""), "why": finding_why(f.code), "evidence_source": d.get("source", ""),
                          "evidence_text": ev_text(d, results), "evidence_summary": ev_summary(d),
                          "comments": by_target.get(("finding", k), []), "history": hist_by.get(k, [])})
+    ovtxt = lambda o: _override_reason(o) if o else ""
     checks = [{"host": r["host"], "code": r["code"], "title": FINDING_CATALOG[r["code"]]["title"], "result": r["result"], "sources": sorted(r["sources"] - {""}),
-               "evidence": [ev_resolve(e, ctx.config_texts) for e in r["evidence"]], "finding_keys": [finding_key(f) for f in r["findings"]]}
+               "evidence": [ev_resolve(e, ctx.config_texts) for e in r["evidence"]], "finding_keys": [finding_key(f) for f in r["findings"]],
+               "reason": r.get("reason", ""), "override": ovtxt(r.get("override")), "computed_result": r.get("computed_result", "")}
               for (h, c), r in sorted(check_results(ctx).items(), key=lambda kv: (kv[0][0], kv[0][1]))]
     for r in req_rows + fw_rows:
         r["comments"] = by_target.get(("requirement", f"{r['source']}|{r['id']}"), [])
     stig_out = []
     for r in stig_rows:
-        rr = {k: v for k, v in r.items() if k != "results"}
-        rr["assets"] = {h: {"result": b["result"], "detail": "; ".join(b.get("references") or []), "evidence": ev_resolve(b.get("evidence") or {}, ctx.config_texts)}
-                        for h, b in r["results"].items()}
+        rr = {k: v for k, v in r.items() if k not in ("results", "host_status")}
+        rr["assets"] = {h: {"result": b["result"], "status": r["host_status"][h]["result"], "reason": r["host_status"][h]["reason"],
+                            "override": ovtxt(r["host_status"][h].get("override")), "detail": "; ".join(b.get("references") or []),
+                            "evidence": ev_resolve(b.get("evidence") or {}, ctx.config_texts)} for h, b in r["results"].items()}
         rr["comments"] = by_target.get(("requirement", f"{r['source']}|{r['id']}"), [])
         stig_out.append(rr)
     cm = crossmap(ctx, req_rows, fw_rows, stig_rows)
@@ -45475,6 +46162,7 @@ def report_data(ctx, config, extra=None):
             "classification": extra.get("label", ""), "footprint": fp, "punch_list": punch_list(ctx), "requirements": req_rows, "coverage": req_rows,
             "frameworks": fw_rows, "framework_summary": framework_summary(fw_rows), "stig": stig_out, "crossmap": cm,
             "matrix": requirement_matrix(ctx, req_rows, fw_rows, stig_rows), "checks": checks, "blind_spots": blind_spots(ctx),
+            "overrides": status_overrides_list(), "override_history": status_override_history(),
             "safety": {"assets": sorted(sis), "flags": [g for g in ctx.flags if g["category"] == "Safety"],
                        "findings": [x for x in findings if x["code"].startswith("safety_") or x["host"] in sis]},
             "device_config": [{"host": h, "kind": a.get("kind", ""), "identity": a.get("identity", {})} for h, a in sorted(ctx.assets.items()) if a.get("identity")],
@@ -45765,8 +46453,11 @@ def _req_table(rows, include_passes, checks_by):
                 names = [checks_by[(h, c)]["title"] for c in x["fail"] if (h, c) in checks_by] + [f"DISA STIG {sid}" for sid in x.get("stig_fail", [])]
                 fails.append(f"{h}: {'; '.join(names)}")
         pas = r.get("pass_hosts") or []
-        out.append([r["id"], r["name"], r["class"], r["status"], "\n".join(fails), ", ".join(pas) if include_passes else len(pas), _comments_text(r.get("comments") or [])])
-    return ["Requirement", "Name", "Class", "Result", "Failed on (asset: checks)", "Passed on" if include_passes else "Passed (assets)", "Analyst comments"], out
+        gaps = (r.get("partial_hosts") or []) + (r.get("not_tested_hosts") or [])
+        out.append([r["id"], r["name"], r["class"], r["status"] + (" (set manually)" if r.get("override") else ""), r.get("reason", ""), "\n".join(fails),
+                    ", ".join(gaps), ", ".join(pas) if include_passes else len(pas), _comments_text(r.get("comments") or [])])
+    return ["Requirement", "Name", "Class", "Result", "Why", "Failed on (asset: checks)", "Partial or not tested on",
+            "Passed on" if include_passes else "Passed (assets)", "Analyst comments"], out
 
 
 def build_document(data, ctx, rcfg=None):
@@ -45794,10 +46485,12 @@ def build_document(data, ctx, rcfg=None):
         if sid == "exec":
             top = data["punch_list"][:5]
             n = met["numbers"]
-            auto = (f"ReadOnlyEnum discovered {fp['assets']} assets and evaluated {n['Technical checks failed'] + n['Technical checks passed']} technical checks "
-                    f"({n['Technical checks failed']} failed, {n['Technical checks passed']} passed). Against the requirement sources, {n['Requirements failed']} requirements failed, "
-                    f"{n['Requirements passed']} passed and {n['Requirements not tested']} had no technical evidence; DISA STIG and benchmark rules: "
-                    f"{n['STIG / benchmark rules failed']} failed, {n['STIG / benchmark rules passed']} passed. " +
+            auto = (f"ReadOnlyEnum discovered {fp['assets']} assets and evaluated technical checks per asset ({n['Technical checks failed']} failed, "
+                    f"{n['Technical checks partial']} partial, {n['Technical checks not tested']} not tested, {n['Technical checks passed']} passed). Against the requirement "
+                    f"sources, {n['Requirements failed']} requirements failed, {n['Requirements partial']} were partial, {n['Requirements not tested']} were not tested and "
+                    f"{n['Requirements passed']} passed; DISA STIG and benchmark rules: {n['STIG / benchmark rules failed']} failed, {n['STIG / benchmark rules partial']} partial, "
+                    f"{n['STIG / benchmark rules not tested']} not tested, {n['STIG / benchmark rules passed']} passed. Anything other than Pass is flagged. "
+                    + (f"{n['Results set manually']} result(s) were set manually by the analyst (see 'Results set manually'). " if n["Results set manually"] else "") +
                     ("The most important issues are: " + "; ".join(f"{t['title']} ({len(t['hosts'])} assets)" for t in top) + ". " if top else "No weaknesses were observed by the checks that ran. ") +
                     "Findings are decision support from read-only observation; confirm them on the devices before acting.")
             user = (rcfg.get("exec_summary") or "").strip()
@@ -45812,8 +46505,8 @@ def build_document(data, ctx, rcfg=None):
             if rcfg["charts"]:
                 B += [("chart", c) for c in met["charts"]]
             B.append(("h", 2, "Requirement results by source", ""))
-            B.append(("table", ["Source", "Fail", "Pass", "Not tested", "Procedural"], [[x["source"], x.get("Fail", 0), x.get("Pass", 0), x.get("Not tested", 0), x.get("Procedural", 0)]
-                                                                                       for x in met["requirements_by_source"]], {"res": {1: "Fail", 2: "Pass"}}))
+            B.append(("table", ["Source", "Fail", "Partial", "Not tested", "Pass"], [[x["source"], x.get("Fail", 0), x.get("Partial", 0), x.get("Not tested", 0), x.get("Pass", 0)]
+                                                                                    for x in met["requirements_by_source"]], {"res": {1: "Fail", 2: "Partial", 4: "Pass"}}))
         elif sid == "scope":
             sc = data.get("scope") or {}
             B.append(("kv", [("Targets", sc.get("targets", "")), ("Modules", sc.get("modules", "")), ("Imported files", sc.get("imports", "") or "(none)"),
@@ -45838,24 +46531,26 @@ def build_document(data, ctx, rcfg=None):
                 B.append(("table", ["Time", "Finding key", "By", "Status", "Owner", "Due", "Note"],
                           [[h["time"], h["finding_key"], h["author"], h["status"], h["owner"], h["due"], h["note"]] for h in data["remediation_history"]], {}))
         elif sid == "requirements":
-            B.append(("p", "Each requirement is Pass, Fail or Not tested per asset, from the technical checks mapped to it (scans, configuration reads, imported configuration "
-                           "files, logs and captures). Fail = a check observed the gap on that asset; Pass = the checks ran on that asset and did not observe it; "
-                           "Not tested = no check for it ran there. The evidence for each check (lines, values, frames, raw results) is under 'Technical check results "
-                           "per asset' and 'Findings'.", "muted"))
+            B.append(("p", "Each requirement is Pass, Partial, Not tested or Fail per asset, from the technical checks mapped to it (scans, configuration reads, imported "
+                           "configuration files, logs and captures). Fail = a check observed the gap on that asset; Pass = every check that applies there ran and did not "
+                           "observe it; Partial = some checks passed but others that apply could not be evaluated; Not tested = nothing could be evaluated. Anything other "
+                           "than Pass is flagged. 'Why' gives the reason for each result; results set manually are marked and listed under 'Results set manually'. The "
+                           "evidence for each check (lines, values, frames, raw results) is under 'Technical check results per asset' and 'Findings'.", "muted"))
             for fw in ("ISA/IEC 62443-3-3", "ISA/IEC 62443-4-2", "Top 20 Secure PLC Coding Practices"):
                 rows = [r for r in data["requirements"] if r["framework"] == fw]
                 c = collections.Counter(r["status"] for r in rows)
-                B.append(("h", 2, f"{fw}: {c.get('Fail', 0)} Fail, {c.get('Pass', 0)} Pass, {c.get('Not tested', 0)} Not tested", ""))
+                B.append(("h", 2, f"{fw}: {c.get('Fail', 0)} Fail, {c.get('Partial', 0)} Partial, {c.get('Not tested', 0)} Not tested, {c.get('Pass', 0)} Pass", ""))
                 cols, trs = _req_table(rows, inc, checks_by)
                 B.append(("table", cols, trs, {"res": 3}))
         elif sid == "frameworks":
-            B.append(("p", "Every clause is classed Technical (Pass or Fail from technical data), Partial (Pass or Fail covers only the technical part; the rest needs "
-                           "documents, interviews or observation) or Procedural (not evaluated). Clause IDs and official names only; no normative text is reproduced. "
+            B.append(("p", "Every clause has a result (Pass, Partial, Not tested or Fail) and a class: Technical (tested from technical data), Partial (only the technical "
+                           "part can be tested, so the best computed result is Partial; the rest needs documents, interviews or observation) or Procedural (Not tested unless "
+                           "assessed and set manually). Clause IDs and official names only; no normative text is reproduced. "
                            "The classification is ReadOnlyEnum's evidence mapping, not an official interpretation of the source. NIST SP 800-53 and SP 800-82 controls also "
                            "take the DISA STIG rules mapped to them through DISA CCIs.", "muted"))
-            B.append(("table", ["Source", "Type", "Clauses", "Technical", "Partial", "Procedural", "Fail", "Pass", "Not tested"],
-                      [[v["source"], v["type"], v["clauses"], v["Technical"], v["Partial"], v["Procedural"], v["Fail"], v["Pass"], v["Not tested"]]
-                       for v in data["framework_summary"].values()], {"res": {6: "Fail", 7: "Pass"}}))
+            B.append(("table", ["Source", "Type", "Clauses", "Technical", "Partial (class)", "Procedural", "Fail", "Partial", "Not tested", "Pass"],
+                      [[v["source"], v["type"], v["clauses"], v["Technical"], v["Partial"], v["Procedural"], v["Fail"], v["Partial result"], v["Not tested"], v["Pass"]]
+                       for v in data["framework_summary"].values()], {"res": {6: "Fail", 7: "Partial", 9: "Pass"}}))
             for k, v in data["framework_summary"].items():
                 rows = [r for r in data["frameworks"] if r["source_key"] == k]
                 B.append(("h", 2, f"{v['source']} - {v['title']}", ""))
@@ -45864,15 +46559,18 @@ def build_document(data, ctx, rcfg=None):
         elif sid == "stig":
             if rcfg["charts"] and "stig_by_asset" in charts:
                 B.append(("chart", charts["stig_by_asset"]))
-            bc = collections.Counter((h, r["source"], x["result"]) for r in data["stig"] for h, x in r["assets"].items())
+            bc = collections.Counter((h, r["source"], x["status"]) for r in data["stig"] for h, x in r["assets"].items())
             B.append(("table", ["Asset", "STIG or benchmark", "Result", "Rules"], [[h, bm, res, n] for (h, bm, res), n in sorted(bc.items())], {"res": 2}))
-            B.append(("p", "Built-in checks give Pass or Fail with the configuration lines; Manual = technical rule that needs a person to review the configuration "
-                           "(related lines shown) or DISA SCAP content; Procedural = not evaluated. Each rule lists the NIST SP 800-53 controls it maps to through DISA CCIs.", "muted"))
+            B.append(("p", "Pass and Fail come from the rule's automated check or a related built-in check with the configuration lines. Partial = related built-in checks "
+                           "ran without a finding but the exact STIG value was not checked. Not tested = a technical rule with no built-in check (a person reviews the "
+                           "related configuration lines, or DISA SCAP content evaluates it) or a procedural rule. Each rule lists the NIST SP 800-53 controls it maps to "
+                           "through DISA CCIs.", "muted"))
             trs = []
             for r in data["stig"]:
                 for h, x in r["assets"].items():
-                    trs.append([r["source"], r["id"], r["name"], r.get("severity", ""), x["result"], h, ", ".join(r.get("controls") or []), x["detail"]])
-            B.append(("table", ["STIG or benchmark", "Rule", "Title", "Severity", "Result", "Asset", "NIST SP 800-53", "Evidence"], trs, {"res": 4}))
+                    trs.append([r["source"], r["id"], r["name"], r.get("severity", ""), x["status"] + (" (set manually)" if x.get("override") else ""), x["reason"], h,
+                                ", ".join(r.get("controls") or []), x["detail"]])
+            B.append(("table", ["STIG or benchmark", "Rule", "Title", "Severity", "Result", "Why", "Asset", "NIST SP 800-53", "Evidence"], trs, {"res": 4}))
             for r in data["stig"]:
                 for h, x in r["assets"].items():
                     if x["evidence"] and (x["result"] in ("fail", "evidence: gap") or (inc and x["result"] in ("pass", "evidence: no gap observed")) or
@@ -45881,25 +46579,40 @@ def build_document(data, ctx, rcfg=None):
         elif sid == "crossmap":
             B.append(("p", "Each technical check and every requirement it maps to in every source, with its result per asset. Requirements that share a check are "
                            "equivalent for technical evidence; NIST SP 800-53 controls are linked to DISA STIG rules through DISA CCIs.", "muted"))
-            cm = sorted(data["crossmap"], key=lambda r: ({"Fail": 0, "Pass": 1}.get(r["result"], 2), SEVERITY_ORDER.get(r["severity"], 9), r["title"]))
+            cm = sorted(data["crossmap"], key=lambda r: (STATUS_RANK.get(r["result"], 2), SEVERITY_ORDER.get(r["severity"], 9), r["title"]))
             trs = []
             for r in cm:
                 m = r["maps"]
                 other = "; ".join(f"{k}: {', '.join(v)}" for k, v in m.items() if k not in CROSSMAP_ORDER and not k.startswith(("DISA STIG", "NIST SP 800-53 Rev. 5 (via")))
-                trs.append([r["title"], r["result"], ", ".join(r["fail_hosts"]), ", ".join(r["pass_hosts"]), ", ".join(m.get("ISA/IEC 62443-3-3", [])),
+                trs.append([r["title"], r["result"], ", ".join(r["fail_hosts"]), ", ".join(r.get("partial_hosts", []) + r.get("not_tested_hosts", [])),
+                            ", ".join(r["pass_hosts"]), ", ".join(m.get("ISA/IEC 62443-3-3", [])),
                             ", ".join(m.get("ISA/IEC 62443-4-2", [])), ", ".join(m.get("Top 20 Secure PLC Coding Practices", [])), other,
                             ", ".join(m.get("NIST SP 800-53 Rev. 5 (via DISA CCI)", [])), ", ".join(m.get("DISA STIG / benchmark rules evaluated", []))])
-            B.append(("table", ["Technical check", "Result", "Failed on", "Passed on", "62443-3-3", "62443-4-2", "PLC Top 20", "Laws, regulations, standards",
+            B.append(("table", ["Technical check", "Result", "Failed on", "Partial or not tested on", "Passed on", "62443-3-3", "62443-4-2", "PLC Top 20", "Laws, regulations, standards",
                                 "NIST SP 800-53 (DISA CCI)", "DISA STIG / benchmark rules"], trs, {"res": 1}))
         elif sid == "matrix":
-            B.append(("table", ["Source", "Requirement", "Name", "Class", "Asset", "Result", "Check", "Evidence source", "Evidence"],
-                      [[m["source"], m["id"], m["name"], m["class"], m["asset"], m["result"], m.get("check", ""), m.get("evidence_source", ""), m.get("evidence", "")]
-                       for m in data["matrix"]], {"res": 5}))
+            B.append(("table", ["Source", "Requirement", "Name", "Class", "Asset", "Result", "Why", "Check", "Evidence source", "Evidence"],
+                      [[m["source"], m["id"], m["name"], m["class"], m["asset"], m["result"] + (" (set manually)" if m.get("override") else ""), m.get("reason", ""),
+                        m.get("check", ""), m.get("evidence_source", ""), m.get("evidence", "")] for m in data["matrix"]], {"res": 5}))
+        elif sid == "overrides":
+            B.append(("p", "Results set manually to correct an error. Each one shows the result it replaced, the justification, who set it and when. The computed result "
+                           "and its reason stay available; clearing a manual result restores them.", "muted"))
+            B.append(("table", ["Kind", "Check, requirement or rule", "Asset", "Result set", "Justification", "By", "Time"],
+                      [[OVERRIDE_SCOPES.get(o["scope"], o["scope"]), o["item"].replace("|", " ") if o["scope"] != "check" else FINDING_CATALOG.get(o["item"], {}).get("title", o["item"]),
+                        o["host"] or "(whole)", o["status"], o["note"], o["author"], o["time"]] for o in data.get("overrides") or []] or
+                      [["(none)", "No results were set manually.", "", "", "", "", ""]], {"res": 3}))
+            if data.get("override_history"):
+                B.append(("h", 2, "Every manual result change (history)", ""))
+                B.append(("table", ["Time", "By", "Kind", "Check, requirement or rule", "Asset", "Result", "Justification"],
+                          [[o["time"], o["author"], OVERRIDE_SCOPES.get(o["scope"], o["scope"]), o["item"].replace("|", " "), o["host"] or "(whole)", o["status"] or "cleared",
+                            o["note"]] for o in data["override_history"]], {}))
         elif sid == "checks":
-            B.append(("p", "Every technical check that ran, per asset: Fail = the check observed the condition; Pass = it ran there and did not. Each check lists "
-                           "the requirements it supports in the cross-mapping section.", "muted"))
-            B.append(("table", ["Asset", "Check", "Result", "Evidence source", "Evidence (first)"],
-                      [[c["host"], c["title"], c["result"], ", ".join(c["sources"]), ev_summary(c["evidence"][0]) if c["evidence"] else ""] for c in data["checks"]], {"res": 2}))
+            B.append(("p", "Every technical check per asset: Fail = the check observed the condition; Pass = it was evaluated everywhere it applies and did not; Partial = "
+                           "it was evaluated with no gap but could not be evaluated everywhere it applies; Not tested = it applies but could not be evaluated. 'Why' gives "
+                           "the reason. Each check lists the requirements it supports in the cross-mapping section.", "muted"))
+            B.append(("table", ["Asset", "Check", "Result", "Why", "Evidence source", "Evidence (first)"],
+                      [[c["host"], c["title"], c["result"] + (" (set manually)" if c.get("override") else ""), c.get("reason", ""), ", ".join(c["sources"]),
+                        ev_summary(c["evidence"][0]) if c["evidence"] else ""] for c in data["checks"]], {"res": 2}))
             if full:
                 last = None
                 for c in data["checks"]:
@@ -46021,7 +46734,7 @@ h1.title{margin:28px 0 4px}h1{border-bottom:2px solid var(--line);padding-bottom
 table{border-collapse:collapse;width:100%;margin:8px 0;font-size:13px}th,td{border:1px solid var(--line);padding:5px 7px;text-align:left;vertical-align:top;white-space:pre-wrap}
 th{background:var(--card)}pre{white-space:pre-wrap;word-break:break-word;background:var(--card);padding:10px;border-radius:6px;font-size:12px}
 .s-CRITICAL{color:var(--crit);font-weight:700}.s-HIGH{color:var(--high);font-weight:700}.s-MEDIUM{color:var(--med);font-weight:600}.s-LOW{color:var(--low)}.s-NONE{color:var(--none)}
-.r-Fail{color:var(--high);font-weight:700}.r-Pass{color:var(--ok);font-weight:700}.r-Not{color:var(--muted)}.r-Manual{color:var(--med)}
+.r-Fail{color:var(--high);font-weight:700}.r-Pass{color:var(--ok);font-weight:700}.r-Not{color:var(--muted)}.r-Partial{color:#b9770e;font-weight:700}.r-Manual{color:var(--med)}
 .kv{display:grid;grid-template-columns:220px 1fr;gap:2px 12px;margin:8px 0}.kv div:nth-child(odd){color:var(--muted)}
 .note{border-left:4px solid var(--accent);background:var(--card);padding:8px 12px;margin:8px 0;white-space:pre-wrap}.note b{display:block}
 details.ev{background:var(--card);border-radius:6px;padding:4px 10px;margin:4px 0}details.ev pre{background:none;padding:4px 0;margin:0}
@@ -46044,8 +46757,8 @@ def _cell_cls(v, opts, ci):
     res = opts.get("res")
     if res is not None and (res == ci or (isinstance(res, dict) and ci in res and v)):
         key = res[ci] if isinstance(res, dict) else sv
-        k = "Fail" if key.lower().startswith("fail") or key in ("evidence: gap",) else "Pass" if key.lower().startswith("pass") or key == "evidence: no gap observed" else \
-            "Manual" if key.lower().startswith("manual") else "Not"
+        k = "Fail" if key.lower().startswith("fail") or key in ("evidence: gap",) else "Pass" if key.lower().startswith("pass") else \
+            "Partial" if key.lower().startswith("partial") or key == "evidence: no gap observed" else "Manual" if key.lower().startswith("manual") else "Not"
         return f" class='r-{k}'"
     return ""
 
@@ -46213,25 +46926,37 @@ def table_rows(data):
                         "\n".join(f["references"]), "; ".join(f["kill_chain"]), f["attack_tree_branch"], f["fix"], _comments_text(f["comments"])] for f in data["findings"]])),
         ("remediation", (["Time", "Finding key", "By", "Status", "Owner", "Due", "Note"],
                          [[h["time"], h["finding_key"], h["author"], h["status"], h["owner"], h["due"], h["note"]] for h in data["remediation_history"]])),
-        ("requirements", (["Framework", "Requirement", "Name", "Result", "Failed on", "Passed on", "Assets tested", "Checks (finding codes)", "Analyst comments"],
-                          [[r["framework"], r["id"], r["name"], r["status"], "; ".join(r["hosts"]), "; ".join(r["pass_hosts"]), len(r["assets"]), ", ".join(r["codes"]),
-                            _comments_text(r.get("comments") or [])] for r in data["requirements"]])),
-        ("frameworks", (["Source", "Source title", "Type", "Clause", "Official name", "Class", "Result", "Failed on", "Passed on", "Assets tested", "Checks (finding codes)", "Analyst comments"],
-                        [[r["source"], r.get("source_title", ""), r.get("type", ""), r["id"], r["name"], r["class"], r["status"], "; ".join(r["hosts"]), "; ".join(r["pass_hosts"]),
-                          len(r["assets"]), ", ".join(r["codes"]), _comments_text(r.get("comments") or [])] for r in data["frameworks"]])),
-        ("stig", (["STIG or benchmark", "Version", "Rule ID", "STIG ID", "Title", "Severity", "Asset", "Result", "NIST SP 800-53 (DISA CCI)", "Detail", "File", "Lines", "Technical evidence"],
-                  [[r["source"], r.get("source_title", ""), r.get("rule_id", ""), r["id"], r["name"], r.get("severity", ""), h, x["result"], ", ".join(r.get("controls") or []),
-                    x["detail"], (x["evidence"] or {}).get("file", ""), "\n".join(ev_lines_text((x["evidence"] or {}).get("lines"))), ev_join(x["evidence"])]
-                   for r in data["stig"] for h, x in r["assets"].items()])),
-        ("crossmap", (["Technical check", "Code", "Severity", "Result", "Failed on", "Passed on", "Evidence sources"] + ["Maps to (source)", "Requirement IDs"],
-                      [[r["title"], r["code"], r["severity"], r["result"], "; ".join(r["fail_hosts"]), "; ".join(r["pass_hosts"]), ", ".join(r["sources"]), k, ", ".join(v)]
+        ("requirements", (["Framework", "Requirement", "Name", "Result", "Why", "Set manually", "Computed result", "Failed on", "Partial on", "Not tested on", "Passed on",
+                           "Assets tested", "Checks (finding codes)", "Analyst comments"],
+                          [[r["framework"], r["id"], r["name"], r["status"], r.get("reason", ""), _override_reason(r["override"]) if r.get("override") else "", r.get("computed_status", ""),
+                            "; ".join(r["hosts"]), "; ".join(r.get("partial_hosts", [])), "; ".join(r.get("not_tested_hosts", [])), "; ".join(r["pass_hosts"]), len(r["assets"]),
+                            ", ".join(r["codes"]), _comments_text(r.get("comments") or [])] for r in data["requirements"]])),
+        ("frameworks", (["Source", "Source title", "Type", "Clause", "Official name", "Class", "Result", "Why", "Set manually", "Computed result", "Failed on", "Partial on",
+                         "Not tested on", "Passed on", "Assets tested", "Checks (finding codes)", "Analyst comments"],
+                        [[r["source"], r.get("source_title", ""), r.get("type", ""), r["id"], r["name"], r["class"], r["status"], r.get("reason", ""),
+                          _override_reason(r["override"]) if r.get("override") else "", r.get("computed_status", ""), "; ".join(r["hosts"]), "; ".join(r.get("partial_hosts", [])),
+                          "; ".join(r.get("not_tested_hosts", [])), "; ".join(r["pass_hosts"]), len(r["assets"]), ", ".join(r["codes"]), _comments_text(r.get("comments") or [])]
+                         for r in data["frameworks"]])),
+        ("stig", (["STIG or benchmark", "Version", "Rule ID", "STIG ID", "Title", "Severity", "Asset", "Result", "Why", "Set manually", "Rule result", "NIST SP 800-53 (DISA CCI)",
+                   "Detail", "File", "Lines", "Technical evidence"],
+                  [[r["source"], r.get("source_title", ""), r.get("rule_id", ""), r["id"], r["name"], r.get("severity", ""), h, x["status"], x["reason"], x.get("override", ""),
+                    x["result"], ", ".join(r.get("controls") or []), x["detail"], (x["evidence"] or {}).get("file", ""), "\n".join(ev_lines_text((x["evidence"] or {}).get("lines"))),
+                    ev_join(x["evidence"])] for r in data["stig"] for h, x in r["assets"].items()])),
+        ("crossmap", (["Technical check", "Code", "Severity", "Result", "Why", "Failed on", "Partial on", "Not tested on", "Passed on", "Evidence sources"] +
+                      ["Maps to (source)", "Requirement IDs"],
+                      [[r["title"], r["code"], r["severity"], r["result"], r.get("reason", ""), "; ".join(r["fail_hosts"]), "; ".join(r.get("partial_hosts", [])),
+                        "; ".join(r.get("not_tested_hosts", [])), "; ".join(r["pass_hosts"]), ", ".join(r["sources"]), k, ", ".join(v)]
                        for r in data["crossmap"] for k, v in (r["maps"].items() or [("", [])])])),
-        ("matrix", (["Source", "Requirement", "Name", "Class", "Asset", "Result", "Check", "Evidence source", "Evidence", "Finding keys", "Raw result"],
-                    [[m["source"], m["id"], m["name"], m["class"], m["asset"], m["result"], m.get("check", ""), m.get("evidence_source", ""), m.get("evidence", ""),
-                      m.get("finding_keys", ""), m.get("result_id", "")] for m in data["matrix"]])),
-        ("checks", (["Asset", "Check", "Code", "Result", "Evidence sources", "Technical evidence", "Finding keys"],
-                    [[c["host"], c["title"], c["code"], c["result"], ", ".join(c["sources"]), "\n\n".join(ev_join(x) for x in c["evidence"]), ", ".join(c["finding_keys"])]
-                     for c in data["checks"]])),
+        ("matrix", (["Source", "Requirement", "Name", "Class", "Asset", "Result", "Why", "Set manually", "Check", "Evidence source", "Evidence", "Finding keys", "Raw result"],
+                    [[m["source"], m["id"], m["name"], m["class"], m["asset"], m["result"], m.get("reason", ""), m.get("override", ""), m.get("check", ""),
+                      m.get("evidence_source", ""), m.get("evidence", ""), m.get("finding_keys", ""), m.get("result_id", "")] for m in data["matrix"]])),
+        ("overrides", (["Time", "By", "Kind", "Check, requirement or rule", "Asset", "Result", "Justification", "Active"],
+                       [[o["time"], o["author"], OVERRIDE_SCOPES.get(o["scope"], o["scope"]), o["item"], o["host"] or "(whole)", o["status"] or "cleared", o["note"],
+                         "yes" if STATUS_OVERRIDES.get((o["scope"], o["item"], o["host"] or "")) == {k: o[k] for k in ("status", "note", "author", "time")} else "no"]
+                        for o in data.get("override_history") or []])),
+        ("checks", (["Asset", "Check", "Code", "Result", "Why", "Set manually", "Computed result", "Evidence sources", "Technical evidence", "Finding keys"],
+                    [[c["host"], c["title"], c["code"], c["result"], c.get("reason", ""), c.get("override", ""), c.get("computed_result", ""), ", ".join(c["sources"]),
+                      "\n\n".join(ev_join(x) for x in c["evidence"]), ", ".join(c["finding_keys"])] for c in data["checks"]])),
         ("assets", (["Asset", "Name", "MAC", "Kind", "Component type", "Classification source", "Zone", "Identity", "Services", "Sources"],
                     [[a["host"], a.get("hostname", ""), a.get("mac", ""), a.get("kind", ""), a.get("asset_type", ""), a.get("classification_source", ""), a.get("zone", ""),
                       json.dumps(a.get("identity", {})), "; ".join(f"{v['transport']}/{v['port']} {v['protocol']} ({v['source']})" for v in a["services"]),
@@ -46412,7 +47137,8 @@ class PdfLayout:
                     res = opts.get("res")
                     if not header and res is not None and (res == i or (isinstance(res, dict) and i in res and v not in ("0", ""))):
                         key = res[i] if isinstance(res, dict) else v
-                        color = RESULT_COLORS["Fail"] if key.lower().startswith("fail") or key == "evidence: gap" else RESULT_COLORS["Pass"] if key.lower().startswith("pass") else color
+                        color = RESULT_COLORS["Fail"] if key.lower().startswith("fail") or key == "evidence: gap" else RESULT_COLORS["Pass"] if key.lower().startswith("pass") \
+                    else RESULT_COLORS["Partial"] if key.lower().startswith("partial") else color
                     for li, t in enumerate(wl[:take]):
                         self.text(x + 3, self.y - 2 - (li + 1) * lead + 2, t, size, "F2" if header or color != "#1a1d23" else "F1", color)
                     self.line(x, self.y, x, self.y - h, "#b8bfca")
@@ -46734,7 +47460,8 @@ def docx_bytes(doc, data, rcfg):
             res = opts.get("res")
             if not hdr and res is not None and (res == ci or (isinstance(res, dict) and ci in res and sv not in ("0", ""))):
                 key = res[ci] if isinstance(res, dict) else sv
-                color = RESULT_COLORS["Fail"] if key.lower().startswith("fail") or key == "evidence: gap" else RESULT_COLORS["Pass"] if key.lower().startswith("pass") else None
+                color = RESULT_COLORS["Fail"] if key.lower().startswith("fail") or key == "evidence: gap" else RESULT_COLORS["Pass"] if key.lower().startswith("pass") \
+                    else RESULT_COLORS["Partial"] if key.lower().startswith("partial") else None
             shd = '<w:shd w:val="clear" w:color="auto" w:fill="E8ECF2"/>' if hdr else ""
             return f'<w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/>{shd}</w:tcPr>{p(v, bold=hdr or bool(color), color=color, size=16)}</w:tc>'
         hdr = '<w:tr><w:trPr><w:tblHeader/></w:trPr>' + "".join(cell(c, True, i) for i, c in enumerate(cols)) + "</w:tr>"
@@ -47288,6 +48015,7 @@ def filtered_context(ctx, min_severity=None, hosts=None, kinds=None):
     sub.checks_run, sub.scan_id = ctx.checks_run, ctx.scan_id
     sub.config_texts = {h: c for h, c in (getattr(ctx, "config_texts", None) or {}).items() if h.split(":", 1)[0] in keep}
     sub.checked = {k: v for k, v in (getattr(ctx, "checked", None) or {}).items() if k[0] in keep}
+    sub.not_evaluated = {k: v for k, v in (getattr(ctx, "not_evaluated", None) or {}).items() if k[0] in keep}
     return sub
 
 
@@ -47973,8 +48701,11 @@ def live_metrics(ctx=None):
             "config_reads": len(cfg_reads), "config_reads_recent": [[r.host, r.module, r.check, r.timestamp] for r in cfg_reads[-12:]][::-1],
             "imports": sum(1 for r in results if re.search(r"(?i) import: | imported: ", r.check)),
             "benchmarks": dict(bench), "stig_by_host": {h: dict(c) for h, c in stig_hosts.items()},
-            "checks_fail": chk.get("Fail", 0), "checks_pass": chk.get("Pass", 0),
-            "req_fail": req.get("Fail", 0), "req_pass": req.get("Pass", 0), "req_not_tested": req.get("Not tested", 0),
+            "checks_fail": chk.get("Fail", 0), "checks_pass": chk.get("Pass", 0), "checks_partial": chk.get("Partial", 0), "checks_not_tested": chk.get("Not tested", 0),
+            "req_fail": req.get("Fail", 0), "req_pass": req.get("Pass", 0), "req_not_tested": req.get("Not tested", 0), "req_partial": req.get("Partial", 0),
+            "frameworks_partial": sum(v["Partial result"] for k, v in fw.items() if k not in ("3-3", "4-2")),
+            "frameworks_not_tested": sum(v["Not tested"] for k, v in fw.items() if k not in ("3-3", "4-2")),
+            "overrides": len(STATUS_OVERRIDES),
             "frameworks_fail": sum(x[2] for x in by_src), "frameworks_pass": sum(x[3] for x in by_src), "frameworks_top": by_src[:12],
             "crossmap_fail": sum(1 for r in ev_["crossmap"] if r["result"] == "Fail"),
             "safety_flags": sum(1 for g in flags if g["category"] == "Safety"),
@@ -48150,7 +48881,8 @@ class WebHandler(http.server.BaseHTTPRequestHandler):
         if p == "/api/crossmap":
             return evaluation(CTX)["crossmap"]
         if p == "/api/stigreq":
-            return [dict({k: v for k, v in r.items() if k != "results"}, assets={h: b["result"] for h, b in r["results"].items()}) for r in evaluation(CTX)["stig"]]
+            return [dict({k: v for k, v in r.items() if k not in ("results", "host_status")}, assets={h: x["result"] for h, x in r["host_status"].items()})
+                    for r in evaluation(CTX)["stig"]]
         if p == "/api/requirement":
             d = requirement_detail(CTX, q["sk"][0], q["id"][0], q.get("src", [None])[0])
             if d is None:
@@ -48161,13 +48893,19 @@ class WebHandler(http.server.BaseHTTPRequestHandler):
             return d
         if p == "/api/check":
             h, code = q["host"][0], q["code"][0]
-            r = evaluation(CTX)["cidx"].get(code, {}).get(h)
-            if not r:
+            if code not in FINDING_CATALOG:
                 raise KeyError("check")
+            r = check_view(CTX, h, code)
             row = next((x for x in evaluation(CTX)["crossmap"] if x["code"] == code), {})
-            return {"host": h, "code": code, "title": FINDING_CATALOG[code]["title"], "result": r["result"], "sources": sorted(r["sources"] - {""}),
+            return {"host": h, "code": code, "title": FINDING_CATALOG[code]["title"], "result": r["result"], "reason": r.get("reason", ""),
+                    "not_evaluated": r.get("not_evaluated", []), "override": r.get("override"), "computed_result": r.get("computed_result"),
+                    "computed_reason": r.get("computed_reason"), "history": status_override_history("check", code, h), "statuses": list(STATUSES),
+                    "sources": sorted(r["sources"] - {""}),
                     "evidence": [dict(ev_resolve(e, CTX.config_texts), text=ev_text(e, {x.result_id: x for x in CTX.results})) for e in r["evidence"]],
                     "findings": [finding_view(f, app.store) for f in r["findings"]], "maps": row.get("maps", {})}
+        if p == "/api/overrides":
+            return {"active": status_overrides_list(), "history": status_override_history(), "statuses": list(STATUSES), "scopes": OVERRIDE_SCOPES,
+                    "meaning": STATUS_MEANING}
         if p == "/api/comments":
             return app.store.annotations(q.get("type", [None])[0]) if app.store else []
         if p == "/api/report_profiles":
@@ -48240,6 +48978,8 @@ class WebHandler(http.server.BaseHTTPRequestHandler):
                 save_access_state(st, app.config)
             return app.start_scan(b.get("targets", []), b.get("modules", []), ports, b.get("profile"), b.get("authorized", ""), b.get("safety_reads"), bool(b.get("device_links")),
                                   b.get("probe_unknown_ports"))
+        if p == "/api/override":
+            return status_override_set(b.get("scope", ""), b.get("item", ""), b.get("host", ""), b.get("status", ""), b.get("note", ""))
         if p == "/api/cred":
             act = b.get("action", "add")
             if act == "remove":
@@ -48575,7 +49315,7 @@ button{background:var(--accent);color:#fff;border:none;cursor:pointer}button.sec
 #tour button{margin-top:8px}.hl{outline:3px solid #f4c06a !important;outline-offset:2px}
 .tabs button{background:var(--accent2);color:var(--accent);margin-right:4px}.tabs button.on{background:var(--accent);color:#fff}
 .key{font-family:ui-monospace,Consolas,monospace;background:#fff3cd;color:#5a4300;padding:8px;border-radius:6px;word-break:break-all}
-.r-Fail{color:var(--high);font-weight:700}.r-Pass{color:var(--ok);font-weight:700}.r-Not{color:var(--muted)}.r-Manual{color:var(--med)}
+.r-Fail{color:var(--high);font-weight:700}.r-Pass{color:var(--ok);font-weight:700}.r-Not{color:var(--muted);font-weight:700}.r-Manual{color:var(--med)}.r-Partial{color:var(--med);font-weight:700}.ovmark{font-size:11px;border:1px solid var(--med);color:var(--med);border-radius:3px;padding:0 3px;margin-left:4px}.why{font-size:12px;color:var(--muted);margin:2px 0 4px}
 .chart{width:100%;height:auto}.chart .ct{font-weight:700;font-size:13px;fill:var(--fg)}.chart .cl,.chart .cv{font-size:11px;fill:var(--fg)}.chart .ax{stroke:var(--muted)}.chart rect{cursor:pointer}
 .charts{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px}
 .ev{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px;margin:6px 0;font-size:13px}.ev table{font-size:12px}.ev td.ln{width:56px;color:var(--muted);text-align:right}
@@ -48603,8 +49343,13 @@ function nav(){document.getElementById("nav").innerHTML=PAGES.map(([k,t])=>`<a i
 function go(p,f){page=p;filt=f||{};nav();closeDrawer();render();}
 function sev(s){return `<span class="sev-${E(s)}">${E(s)}</span>`;}
 function closeDrawer(){document.getElementById("drawer").style.display="none";}
-const RC={Fail:"#c0392b",Pass:"#2e7d32","Not tested":"#9aa0a6",Manual:"#b9770e",Procedural:"#c4c8cf"};const PAL=["#1f5fae","#c0392b","#2e7d32","#b9770e","#7b5ea7","#1f6f8b","#8b0000","#6b7280"];
-function res(r){const k=/^fail|evidence: gap/i.test(r)?"Fail":/^pass|no gap observed/i.test(r)?"Pass":/^manual/i.test(r)?"Manual":"Not";return `<span class="r-${k}">${E(r)}</span>`;}
+const RC={Fail:"#c0392b",Pass:"#2e7d32",Partial:"#d68910","Not tested":"#9aa0a6",Manual:"#b9770e",Procedural:"#c4c8cf"};const STATUSES=["Pass","Partial","Not tested","Fail"];const PAL=["#1f5fae","#c0392b","#2e7d32","#b9770e","#7b5ea7","#1f6f8b","#8b0000","#6b7280"];
+function res(r,ov){const k=/^fail|evidence: gap/i.test(r)?"Fail":/^partial|no gap observed/i.test(r)?"Partial":/^pass/i.test(r)?"Pass":/^manual/i.test(r)?"Manual":"Not";return `<span class="r-${k}">${E(r)}</span>${ov?`<span class="ovmark" title="${E("Set manually by "+(ov.author||"")+" on "+(ov.time||"")+": "+(ov.note||""))}">manual</span>`:""}`;}
+function why(t){return t?`<div class="why">${E(t)}</div>`:"";}
+function ovForm(scope,item,host,cur,label,fid){const id=fid||("ov"+Math.random().toString(36).slice(2,9));return `<div class="panel" id="${id}" style="margin:6px 0;background:var(--bg)"><b>${E(label||"Set the result manually")}</b> <span class=muted>(corrects an error; the computed result and its reason are kept)</span><div class=row><select id="${id}s">${STATUSES.map(s=>`<option ${cur&&cur.status==s?"selected":""}>${s}</option>`).join("")}</select><input id="${id}n" style="flex:1" placeholder="Justification and evidence (required)" value="${E(cur?cur.note:"")}"><button onclick='ovSave(${E(JSON.stringify(scope))},${E(JSON.stringify(item))},${E(JSON.stringify(host))},"${id}")'>Set result</button>${cur?`<button class="sec" onclick='ovSave(${E(JSON.stringify(scope))},${E(JSON.stringify(item))},${E(JSON.stringify(host))},"${id}",true)'>Clear manual result</button>`:""}</div></div>`;}
+async function ovSave(scope,item,host,id,clear){try{await api("/api/override",{scope,item,host,status:clear?"":document.getElementById(id+"s").value,note:document.getElementById(id+"n").value});reopen();}catch(e){alert(e.message);}}
+function ovHist(h){return (h||[]).length?`<details><summary>Manual result history (${h.length})</summary><table><tr><th>Time</th><th>By</th><th>Asset</th><th>Result</th><th>Justification</th></tr>${h.map(x=>`<tr><td>${E(x.time)}</td><td>${E(x.author)}</td><td>${E(x.host||"(whole)")}</td><td>${x.status?res(x.status):"cleared"}</td><td>${E(x.note)}</td></tr>`).join("")}</table></details>`:"";}
+function compTxt(x){return x&&x.override?`<div class="why">Computed result: ${res(x.computed_result||"Not tested")} - ${E(x.computed_reason||"")}</div>`:"";}
 function chartSVG(c,W){W=W||560;const L=c.labels,S=c.series,st=/stacked/.test(c.type),hz=/^h/.test(c.type),col=j=>S[j].color||PAL[j%PAL.length];
  const tot=L.map((_,i)=>st?S.reduce((a,s)=>a+s.values[i],0):Math.max(...S.map(s=>s.values[i])));const mx=Math.max(1,...tot);const lg=S.length>1;let o="",h;
  const dr=(i,j)=>c.drill?` onclick='chartDrill(${E(JSON.stringify(c.id))},${E(JSON.stringify(String(L[i])))},${E(JSON.stringify(S[j].name))})'`:"";
@@ -48645,17 +49390,22 @@ async function saveRem(k){try{await api("/api/remediation",{key:k,status:rs.valu
 function mapsHTML(m){return `<table>${Object.entries(m||{}).map(([k,v])=>`<tr><th style="width:34%">${E(k)}</th><td class=mapcell>${v.map(x=>`<span class=pill>${E(x)}</span>`).join(" ")}</td></tr>`).join("")||"<tr><td class=muted>No mapping.</td></tr>"}</table>`;}
 async function reqDetail(sk,id,src){REOPEN=()=>reqDetail(sk,id,src);const d=await api(`/api/requirement?sk=${encodeURIComponent(sk)}&id=${encodeURIComponent(id)}&src=${encodeURIComponent(src||"")}`);
  const assets=Object.entries(d.assets);
- drawer(`<h2 style="margin:4px 0">${E(d.source)} ${E(d.id)}</h2><div>${E(d.name)}</div><div class=row><span class=pill>${E(d.class)}</span> Result: ${res(d.status)} <span class=muted>${E(d.class_text)}</span></div>
+ drawer(`<h2 style="margin:4px 0">${E(d.source)} ${E(d.id)}</h2><div>${E(d.name)}</div><div class=row><span class=pill>${E(d.class)}</span> Result: ${res(d.status,d.override)} <span class=muted>${E(d.class_text)}</span></div>
+ <div class="panel" id="reqwhy" style="margin:6px 0"><b>Why this result</b>${why(d.reason)}${compTxt({override:d.override,computed_result:d.computed_status,computed_reason:d.computed_reason})}</div>
+ ${ovForm(d.scope,d.item,"",d.override,"Set the result for the whole requirement manually","ovpanel")}${ovHist(d.history)}
  ${d.controls?`<div class=muted>NIST SP 800-53 controls (DISA CCI): ${E(d.controls.join(", "))}</div>`:""}
  <h3>Result per asset (${assets.length} tested${d.not_tested_assets.length?`, ${d.not_tested_assets.length} not tested`:""})</h3>
- ${assets.map(([h,x])=>`<div class="panel" style="margin:6px 0"><b>${E(h)}</b> ${res(x.result)}
-  ${x.checks.map(c=>`<details ${c.result=="Fail"?"open":""}><summary>${res(c.result)} ${E(c.title)}</summary>${c.findings.map(f=>`<div class=row>${sev(f.severity)} <a style="cursor:pointer" onclick='finding(${E(JSON.stringify(f.finding_key))})'>finding ${E(f.finding_key)}</a> <span class=muted>status ${E(f.status)}</span></div>`).join("")}${c.evidence.map(evHTML).join("")}</details>`).join("")}
+ ${assets.map(([h,x])=>`<div class="panel" style="margin:6px 0"><b>${E(h)}</b> ${res(x.result,x.override)}${why(x.reason)}${compTxt(x)}
+  <details><summary class=muted>Set this asset's result manually</summary>${ovForm(d.scope,d.item,h,x.override,"Set the result on "+h)}</details>
+  ${x.checks.map(c=>`<details ${c.result=="Fail"?"open":""}><summary>${res(c.result,c.override)} ${E(c.title)} <a class=muted style="cursor:pointer" onclick='event.stopPropagation();checkDetail(${E(JSON.stringify(h))},${E(JSON.stringify(c.code))})'>open check</a></summary>${why(c.reason)}${c.findings.map(f=>`<div class=row>${sev(f.severity)} <a style="cursor:pointer" onclick='finding(${E(JSON.stringify(f.finding_key))})'>finding ${E(f.finding_key)}</a> <span class=muted>status ${E(f.status)}</span></div>`).join("")}${c.evidence.map(evHTML).join("")}</details>`).join("")}
   ${x.stig.map(sr=>`<details ${/fail|gap/.test(sr.result)?"open":""}><summary>${res(sr.result)} DISA ${E(sr.id)} ${E(sr.title||"")}</summary><div class=muted>${E(sr.detail)}</div>${evHTML(sr.evidence)}</details>`).join("")}</div>`).join("")||"<p class=muted>No check for this requirement ran on any asset yet.</p>"}
  ${d.not_tested_assets.length?`<p class=muted>Not tested on: ${E(d.not_tested_assets.join(", "))}</p>`:""}
  ${commentsHTML(d.comments,"requirement",d.comment_id)}
  <h3>Equivalent requirements in other sources</h3>${Object.entries(d.related).map(([k,v])=>`<details><summary><b>${E(k)}</b> (${v.length})</summary><table>${v.map(r=>`<tr><td>${E(r.id)}</td><td>${E(r.name)}</td><td>${res(r.status)}</td><td class=muted>${E(r.why)}</td></tr>`).join("")}</table></details>`).join("")||"<p class=muted>None.</p>"}`);}
 async function checkDetail(h,code){REOPEN=()=>checkDetail(h,code);const d=await api(`/api/check?host=${encodeURIComponent(h)}&code=${encodeURIComponent(code)}`);
- drawer(`<h2 style="margin:4px 0">${E(d.title)}</h2><div class=row><b>${E(h)}</b> ${res(d.result)} <span class=muted>evidence from ${E(d.sources.join(", "))}</span></div>
+ drawer(`<h2 style="margin:4px 0">${E(d.title)}</h2><div class=row><b>${E(h)}</b> ${res(d.result,d.override)} <span class=muted>${d.sources.length?"evidence from "+E(d.sources.join(", ")):""}</span></div>
+ <div class="panel" id="chkwhy" style="margin:6px 0"><b>Why this result</b>${why(d.reason)}${compTxt(d)}${(d.not_evaluated||[]).length?`<div class=muted>Could not be evaluated:</div><ul>${d.not_evaluated.map(x=>`<li class=muted>${E(x)}</li>`).join("")}</ul>`:""}</div>
+ ${ovForm("check",code,h,d.override,"Set this check's result on "+h+" manually","ovpanel")}${ovHist(d.history)}
  ${d.findings.map(f=>`<div class=row>${sev(f.severity)} <a style="cursor:pointer" onclick='finding(${E(JSON.stringify(f.key))})'>open finding ${E(f.key)}</a> <span class=muted>status ${E(f.status)}</span></div>`).join("")}
  <h3>Evidence</h3>${d.evidence.map(evHTML).join("")}<h3>Requirements this check maps to (all sources)</h3>${mapsHTML(d.maps)}`);}
 async function refreshTop(){const s=await api("/api/summary");document.getElementById("ver").textContent="v"+s.version;document.getElementById("proj").textContent="| "+s.project+" | profile "+s.profile+(s.encrypted?" | database encrypted":"");
@@ -48664,7 +49414,7 @@ function reHL(){if(typeof tw!=="undefined"&&tw&&tw.steps[ti]&&tw.steps[ti].el){c
 async function render(){const m=document.getElementById("main");m.innerHTML="<p class=muted>Loading...</p>";try{m.innerHTML=await R[page]();if(page=="scan")credFields();if(page=="devices")devRoles();if(page=="maps")mapInit(filt.viz||"network",(window.MAPV||{}).layout);reHL();}catch(e){m.innerHTML=`<p class="sev-HIGH">${E(e.message)}</p>`;}
  if(page=="dashboard")poll();if(page=="reports"){if(RBSKIP){const b=document.getElementById("pvbox");if(b)b.innerHTML="<p class=muted style='padding:12px'>Changes are kept. Click Refresh preview to see them.</p>";}else preview();RBSKIP=false;}}
 const R={};
-const PANELS=[["kpis","Key numbers"],["results","Pass / Fail across all requirement sources"],["ops","Live operations (pause, skip, drop)"],["feed","Live activity feed"],["charts","Metrics and charts"],
+const PANELS=[["kpis","Key numbers"],["results","Pass / Partial / Not tested / Fail across all requirement sources"],["ops","Live operations (pause, skip, drop)"],["feed","Live activity feed"],["charts","Metrics and charts"],
  ["sev","Findings by severity"],["kinds","Assets by kind and component type"],["stig","DISA STIG and benchmark results"],["laws","Laws, regulations and standards"],["safety","Safety systems"],
  ["config","Configuration reads"],["protocols","Protocols"]];
 let LAYOUT=null,FEEDF={result:1,config:1,finding:1,flag:1,import:1,control:1,host:1},FEEDQ="",FEEDHOLD=false,POLLT=null;
@@ -48695,10 +49445,10 @@ R.dashboard=async(keep)=>{if(!keep)since=0;const s=await refreshTop();if(!SET.mo
   ${card("Safety events",L.safety_flags,"traffic",{},L.safety_flags?"sev-HIGH":"")}${card("Configuration reads",L.config_reads,"assets",{})}${card("Files imported",L.imports,"import",{})}
   ${card("Traffic flags",f.flags,"traffic",{})}${card("Conversations",f.conversations,"maps",{})}${card("Inventory details",(s.inventory||{}).with_details,"inventory",{})}${card("Documented, not seen",(s.inventory||{}).documented_only,"inventory",{seen:"documented"})}</div>`,
  ops:`<div class="panel"><h3 style="margin-top:0">Live operations</h3><div id="ops-body"></div></div>`,
- results:`<div class="panel"><h3 style="margin-top:0">Pass / Fail across all requirement sources</h3><div class="cards">
+ results:`<div class="panel"><h3 style="margin-top:0">Pass / Partial / Not tested / Fail across all requirement sources</h3><div class="cards">
   ${card("62443 and PLC Top 20 requirements failed",L.req_fail,"coverage",{st:"Fail"},L.req_fail?"sev-HIGH":"")}${card("62443 and PLC Top 20 requirements passed",L.req_pass,"coverage",{st:"Pass"},"r-Pass")}
-  ${card("62443 and PLC Top 20 not tested",L.req_not_tested,"coverage",{st:"Not tested"},"muted")}${card("Law, regulation and standard clauses failed",L.frameworks_fail,"coverage",{fw:"Laws, regulations and standards",st:"Fail"},L.frameworks_fail?"sev-HIGH":"")}
-  ${card("Law, regulation and standard clauses passed",L.frameworks_pass,"coverage",{fw:"Laws, regulations and standards",st:"Pass"},"r-Pass")}${card("Technical checks with a gap (cross-map)",L.crossmap_fail,"crossmap",{res:"Fail"},L.crossmap_fail?"sev-HIGH":"")}
+  ${card("62443 and PLC Top 20 partial",L.req_partial,"coverage",{st:"Partial"},L.req_partial?"r-Partial":"")}${card("62443 and PLC Top 20 not tested",L.req_not_tested,"coverage",{st:"Not tested"},"muted")}${card("Law, regulation and standard clauses failed",L.frameworks_fail,"coverage",{fw:"Laws, regulations and standards",st:"Fail"},L.frameworks_fail?"sev-HIGH":"")}
+  ${card("Law, regulation and standard clauses passed",L.frameworks_pass,"coverage",{fw:"Laws, regulations and standards",st:"Pass"},"r-Pass")}${card("Law, regulation and standard clauses partial",L.frameworks_partial,"coverage",{fw:"Laws, regulations and standards",st:"Partial"},L.frameworks_partial?"r-Partial":"")}${card("Checks partial or not tested",(L.checks_partial||0)+(L.checks_not_tested||0),"crossmap",{res:"Partial"},"r-Partial")}${card("Results set manually",L.overrides||0,"coverage",{fw:"Manual results"},"muted")}${card("Technical checks with a gap (cross-map)",L.crossmap_fail,"crossmap",{res:"Fail"},L.crossmap_fail?"sev-HIGH":"")}
   ${card("STIG / benchmark rules passed",b.pass||0,"benchmarks",{br:"pass"},"r-Pass")}</div></div>`,
  charts:`<div class="panel"><h3 style="margin-top:0">Metrics and charts</h3><div class="charts" id="chartgrid"><p class=muted>Loading charts...</p></div><p class=muted>Click a bar to drill into the assets, findings, checks or requirements behind it.</p></div>`,
  feed:`<div class="panel"><h3 style="margin-top:0">Live activity</h3><div class="row">${Object.keys(FEEDF).map(k=>`<label><input type="checkbox" ${FEEDF[k]?"checked":""} onchange="FEEDF['${k}']=this.checked?1:0;applyFeed()"> ${k=="config"?"config reads":k=="host"?"hosts and modules":k+"s"}</label>`).join(" ")}
@@ -48828,38 +49578,43 @@ R.traffic=async()=>{const t=await api("/api/traffic");return `<h2>Traffic</h2><h
  ${t.flags.map(g=>`<tr><td>${E(g.level)}</td><td>${E(g.category)}</td><td>${E(g.src)}</td><td>${E(g.dst)}</td><td>${E(g.protocol)}</td><td>${E(g.detail)}</td><td>${g.count||1}</td></tr>`).join("")||"<tr><td colspan=7 class=muted>Import a PCAP to see flags.</td></tr>"}</table>
  <h3>Conversations</h3><table><tr><th>From</th><th>To</th><th>Protocol</th><th>Packets</th><th>Bytes</th><th>Ports</th></tr>${t.edges.map(e=>`<tr><td>${E(e.src)}</td><td>${E(e.dst)}</td><td>${E(e.protocol)}</td><td>${e.packets}</td><td>${e.bytes}</td><td>${E(e.ports.join(", "))}</td></tr>`).join("")}</table>
  <h3>Files seen</h3><table><tr><th>Name</th><th>Protocol</th><th>From</th><th>To</th><th>Size</th><th>SHA-256</th></tr>${t.files.map(x=>`<tr><td>${E(x.name)}</td><td>${E(x.protocol)}</td><td>${E(x.src)}</td><td>${E(x.dst)}</td><td>${E(x.size||"")}</td><td>${E(x.sha256||"")}</td></tr>`).join("")}</table>`;};
-R.coverage=async()=>{const fw=filt.fw||"ISA/IEC 62443-3-3";const TABS=["ISA/IEC 62443-3-3","ISA/IEC 62443-4-2","Top 20 Secure PLC Coding Practices","Laws, regulations and standards","DISA STIG and benchmarks"];
+R.coverage=async()=>{const fw=filt.fw||"ISA/IEC 62443-3-3";const TABS=["ISA/IEC 62443-3-3","ISA/IEC 62443-4-2","Top 20 Secure PLC Coding Practices","Laws, regulations and standards","DISA STIG and benchmarks","Manual results"];
  const tabs=`<div class="tabs" id="reqtabs">${TABS.map(f=>`<button class="${f==fw?"on":""}" onclick='go("coverage",{fw:"${f}"})'>${f}</button>`).join("")}</div>`;
- const intro=`<p class=muted>Pass, Fail or Not tested per asset from the technical checks behind each requirement (scans, configuration reads, imported configuration files, logs and captures). Click a row for the result on each asset with its evidence, the equivalent requirements in every other source, and your comments.</p>`;
+ const intro=`<p class=muted>Pass, Partial, Not tested or Fail per asset from the technical checks behind each requirement. Anything other than Pass is flagged: Partial means some checks passed but others that apply could not be evaluated (or only part of the requirement is testable); Not tested means nothing could be evaluated. Hover a result for why it was given; open a row to see the reason on each asset and to set a result manually with your justification. Results set manually are marked 'manual'. The technical checks behind each requirement (scans, configuration reads, imported configuration files, logs and captures). Click a row for the result on each asset with its evidence, the equivalent requirements in every other source, and your comments.</p>`;
  const stsel=(opts)=>`<select onchange="filt.st=this.value;render()"><option value="">All results</option>${opts.map(s=>`<option ${s==filt.st?"selected":""}>${s}</option>`).join("")}</select>`;
  const q=`<input placeholder="Search" value="${E(filt.q||"")}" onchange="filt.q=this.value;render()">`;const mq=r=>!filt.q||JSON.stringify([r.id,r.name,r.hosts]).toLowerCase().includes(filt.q.toLowerCase());
+ if(fw=="Manual results"){const d=await api("/api/overrides");const kind={check:"Technical check",requirement:"Requirement or clause",stig:"DISA STIG or benchmark rule"};
+  const open=o=>{const i=o.item.indexOf("|");return o.scope=="check"?`checkDetail(${JSON.stringify(o.host)},${JSON.stringify(o.item)})`:o.scope=="stig"?`reqDetail("STIG",${JSON.stringify(o.item.slice(i+1))},${JSON.stringify(o.item.slice(0,i))})`:`reqDetail(${JSON.stringify(o.item.slice(0,i))},${JSON.stringify(o.item.slice(i+1))})`;};
+  return `<h2>Requirements</h2>${tabs}<p class=muted>Results set manually to correct an error. Each one keeps the computed result and its reason, and every change is logged with who made it, when and why. Open a row to change or clear it.</p>
+  <table id="ovtable"><tr><th>Kind</th><th>Check, requirement or rule</th><th>Asset</th><th>Result</th><th>Justification</th><th>By</th><th>Time</th></tr>${d.active.map(o=>`<tr class="click" onclick='${E(open(o))}'><td>${E(kind[o.scope]||o.scope)}</td><td>${E(o.scope=="check"?(o.item):o.item.replace("|"," "))}</td><td>${E(o.host||"(whole)")}</td><td>${res(o.status)}</td><td>${E(o.note)}</td><td>${E(o.author)}</td><td>${E(o.time)}</td></tr>`).join("")||`<tr><td colspan=7 class=muted>No results have been set manually. Open a check, requirement or rule and use 'Set the result manually'.</td></tr>`}</table>
+  ${ovHist(d.history)}`;}
  if(fw=="DISA STIG and benchmarks"){const d=await api("/api/stigreq");const rows=d.filter(r=>(!filt.st||r.status.startsWith(filt.st))&&mq(r));
-  return `<h2>Requirements</h2>${tabs}${intro}<div class=row>${stsel(["Fail","Pass","Manual","Not evaluated"])}${q}<span class=muted>${rows.length} of ${d.length} rules</span></div>
-  <table id="reqtable"><tr><th>STIG or benchmark</th><th>Rule</th><th>Title</th><th>Result</th><th>Assets</th><th>NIST SP 800-53</th></tr>${rows.map(r=>`<tr class="click" onclick='reqDetail("STIG",${E(JSON.stringify(r.id))},${E(JSON.stringify(r.source))})'><td>${E(r.source)}</td><td>${E(r.id)}</td><td>${E(r.name)}</td><td>${res(r.status)}</td><td>${Object.entries(r.assets).map(([h,x])=>`${E(h)}: ${res(x)}`).join("<br>")}</td><td>${E((r.controls||[]).join(", "))}</td></tr>`).join("")}</table>`;}
+  return `<h2>Requirements</h2>${tabs}${intro}<div class=row>${stsel(["Fail","Partial","Not tested","Pass"])}${q}<span class=muted>${rows.length} of ${d.length} rules</span></div>
+  <table id="reqtable"><tr><th>STIG or benchmark</th><th>Rule</th><th>Title</th><th>Result</th><th>Assets</th><th>NIST SP 800-53</th></tr>${rows.map(r=>`<tr class="click" onclick='reqDetail("STIG",${E(JSON.stringify(r.id))},${E(JSON.stringify(r.source))})'><td>${E(r.source)}</td><td>${E(r.id)}</td><td>${E(r.name)}</td><td title="${E(r.reason||"")}">${res(r.status,r.override)}</td><td>${Object.entries(r.assets).map(([h,x])=>`${E(h)}: ${res(x)}`).join("<br>")}</td><td>${E((r.controls||[]).join(", "))}</td></tr>`).join("")}</table>`;}
  if(fw=="Laws, regulations and standards"){const d=await api("/api/frameworks");let src=filt.src||"";if(filt.srcname){const m=Object.entries(d.summary).find(([k,v])=>v.source==filt.srcname);if(m)src=m[0];}const cl=filt.cl||"";
   const rows=d.rows.filter(r=>(!src||r.source_key==src)&&(!cl||r.class==cl)&&(!filt.st||r.status.startsWith(filt.st))&&mq(r));
   return `<h2>Requirements</h2>${tabs}${intro}<div class=row>
   <select onchange="filt.src=this.value;delete filt.srcname;render()"><option value="">All sources</option>${Object.entries(d.summary).map(([k,v])=>`<option value="${E(k)}" ${k==src?"selected":""}>${E(v.source)}</option>`).join("")}</select>
-  <select onchange="filt.cl=this.value;render()"><option value="">All classes</option>${["Technical","Partial","Procedural"].map(s=>`<option ${s==cl?"selected":""}>${s}</option>`).join("")}</select>${stsel(["Fail","Pass","Not tested","Not evaluated"])}${q}</div>
-  <p class=muted>Technical: Pass or Fail from technical data. Partial: Pass or Fail covers only the technical part; the rest needs documents, interviews or observation. Procedural: not evaluated. Clause IDs and official names only; ReadOnlyEnum's evidence mapping, not an official interpretation. NIST SP 800-53 and SP 800-82 controls also take the DISA STIG rules mapped to them through DISA CCIs.</p>
-  <table id="reqtable"><tr><th>Source</th><th>Clauses</th><th>Technical</th><th>Partial</th><th>Procedural</th><th>Fail</th><th>Pass</th><th>Not tested</th></tr>${Object.entries(d.summary).filter(([k])=>!src||k==src).map(([k,v])=>`<tr class="click" onclick='filt.src=${E(JSON.stringify(k))};render()'><td>${E(v.source)}</td><td>${v.clauses}</td><td>${v.Technical}</td><td>${v.Partial}</td><td>${v.Procedural}</td><td class="${v.Fail?"sev-HIGH":""}">${v.Fail}</td><td class="${v.Pass?"r-Pass":""}">${v.Pass}</td><td>${v["Not tested"]}</td></tr>`).join("")}</table>
-  <table><tr><th>Source</th><th>Clause</th><th>Official name</th><th>Class</th><th>Result</th><th>Failed on</th><th>Passed on</th></tr>${rows.map(r=>`<tr class="click" onclick='reqDetail(${E(JSON.stringify(r.source_key))},${E(JSON.stringify(r.id))})'><td>${E(r.source)}</td><td>${E(r.id)}</td><td>${E(r.name)}</td><td>${E(r.class)}</td><td>${res(r.status)}</td><td>${E(r.hosts.join(", "))}</td><td class=muted>${E(r.pass_hosts.join(", "))}</td></tr>`).join("")}</table>`;}
+  <select onchange="filt.cl=this.value;render()"><option value="">All classes</option>${["Technical","Partial","Procedural"].map(s=>`<option ${s==cl?"selected":""}>${s}</option>`).join("")}</select>${stsel(["Fail","Partial","Not tested","Pass"])}${q}</div>
+  <p class=muted>Class Technical: tested from technical data. Class Partial: only the technical part can be tested, so the best result is Partial until you set it manually. Class Procedural: Not tested unless you assess it and set the result manually. Clause IDs and official names only; ReadOnlyEnum's evidence mapping, not an official interpretation. NIST SP 800-53 and SP 800-82 controls also take the DISA STIG rules mapped to them through DISA CCIs.</p>
+  <table id="reqtable"><tr><th>Source</th><th>Clauses</th><th>Technical</th><th>Partial</th><th>Procedural</th><th>Fail</th><th>Partial</th><th>Not tested</th><th>Pass</th></tr>${Object.entries(d.summary).filter(([k])=>!src||k==src).map(([k,v])=>`<tr class="click" onclick='filt.src=${E(JSON.stringify(k))};render()'><td>${E(v.source)}</td><td>${v.clauses}</td><td>${v.Technical}</td><td>${v.Partial}</td><td>${v.Procedural}</td><td class="${v.Fail?"sev-HIGH":""}">${v.Fail}</td><td class="${v["Partial result"]?"r-Partial":""}">${v["Partial result"]}</td><td>${v["Not tested"]}</td><td class="${v.Pass?"r-Pass":""}">${v.Pass}</td></tr>`).join("")}</table>
+  <table><tr><th>Source</th><th>Clause</th><th>Official name</th><th>Class</th><th>Result</th><th>Failed on</th><th>Partial or not tested on</th><th>Passed on</th></tr>${rows.map(r=>`<tr class="click" onclick='reqDetail(${E(JSON.stringify(r.source_key))},${E(JSON.stringify(r.id))})'><td>${E(r.source)}</td><td>${E(r.id)}</td><td>${E(r.name)}</td><td>${E(r.class)}</td><td title="${E(r.reason||"")}">${res(r.status,r.override)}</td><td>${E(r.hosts.join(", "))}</td><td class=muted>${E(r.partial_hosts.concat(r.not_tested_hosts).join(", "))}</td><td class=muted>${E(r.pass_hosts.join(", "))}</td></tr>`).join("")}</table>`;}
  const c=await api("/api/coverage");const rows=c.filter(r=>r.framework==fw&&(!filt.st||r.status.startsWith(filt.st))&&mq(r));
- return `<h2>Requirements</h2>${tabs}${intro}<div class=row>${stsel(["Fail","Pass","Not tested"])}${q}<span class=muted>${rows.length} requirements</span></div>
- <table id="reqtable"><tr><th>Requirement</th><th>Name</th><th>Result</th><th>Failed on</th><th>Passed on</th><th>Checks</th></tr>${rows.map(r=>`<tr class="click" onclick='reqDetail(${E(JSON.stringify(r.source_key))},${E(JSON.stringify(r.id))})'><td>${E(r.id)}</td><td>${E(r.name)}</td><td>${res(r.status)}</td><td>${E(r.hosts.join(", "))}</td><td class=muted>${E(r.pass_hosts.join(", "))}</td><td class=muted>${r.codes.length}</td></tr>`).join("")}</table>`;};
+ return `<h2>Requirements</h2>${tabs}${intro}<div class=row>${stsel(["Fail","Partial","Not tested","Pass"])}${q}<span class=muted>${rows.length} requirements</span></div>
+ <table id="reqtable"><tr><th>Requirement</th><th>Name</th><th>Result</th><th>Failed on</th><th>Partial or not tested on</th><th>Passed on</th><th>Checks</th></tr>${rows.map(r=>`<tr class="click" onclick='reqDetail(${E(JSON.stringify(r.source_key))},${E(JSON.stringify(r.id))})'><td>${E(r.id)}</td><td>${E(r.name)}</td><td title="${E(r.reason||"")}">${res(r.status,r.override)}</td><td>${E(r.hosts.join(", "))}</td><td class=muted>${E(r.partial_hosts.concat(r.not_tested_hosts).join(", "))}</td><td class=muted>${E(r.pass_hosts.join(", "))}</td><td class=muted>${r.codes.length}</td></tr>`).join("")}</table>`;};
 R.crossmap=async()=>{const d=await api("/api/crossmap");const srcs=[...new Set(d.flatMap(r=>Object.keys(r.maps)))];const show=filt.cols||["ISA/IEC 62443-3-3","ISA/IEC 62443-4-2","Top 20 Secure PLC Coding Practices","NIST SP 800-53r5","NIST SP 800-53 Rev. 5 (via DISA CCI)","DISA STIG / benchmark rules evaluated"];
- const ord={Fail:0,Pass:1};const sv={CRITICAL:0,HIGH:1,MEDIUM:2,LOW:3,NONE:4};
+ const ord={Fail:0,Partial:1,"Not tested":2,Pass:3};const sv={CRITICAL:0,HIGH:1,MEDIUM:2,LOW:3,NONE:4};
  const rows=d.filter(r=>(!filt.res||r.result==filt.res)&&(!filt.q||JSON.stringify(r).toLowerCase().includes(filt.q.toLowerCase()))).sort((a,b)=>(ord[a.result]??2)-(ord[b.result]??2)||sv[a.severity]-sv[b.severity]);
- return `<h2>Combined requirements cross-mapping</h2><p class=muted>Each technical check, its Pass / Fail per asset, and every requirement it maps to in every source. Requirements that share a check are equivalent for technical evidence; NIST SP 800-53 controls are linked to DISA STIG rules through DISA CCIs. Click a check for the evidence on each asset; click an asset to open that asset's check.</p>
- <div class=row id="xmfilters"><select onchange="filt.res=this.value;render()"><option value="">All results</option>${["Fail","Pass","Not tested"].map(s=>`<option ${s==filt.res?"selected":""}>${s}</option>`).join("")}</select><input placeholder="Search checks, requirement IDs, assets" size="34" value="${E(filt.q||"")}" onchange="filt.q=this.value;render()">
+ return `<h2>Combined requirements cross-mapping</h2><p class=muted>Each technical check, its result per asset (Pass, Partial, Not tested or Fail; hover for why), and every requirement it maps to in every source. Requirements that share a check are equivalent for technical evidence; NIST SP 800-53 controls are linked to DISA STIG rules through DISA CCIs. Click a check for the evidence on each asset; click an asset to open that asset's check.</p>
+ <div class=row id="xmfilters"><select onchange="filt.res=this.value;render()"><option value="">All results</option>${["Fail","Partial","Not tested","Pass"].map(s=>`<option ${s==filt.res?"selected":""}>${s}</option>`).join("")}</select><input placeholder="Search checks, requirement IDs, assets" size="34" value="${E(filt.q||"")}" onchange="filt.q=this.value;render()">
  <details id="xmcols"><summary>Columns (${show.length} of ${srcs.length} sources)</summary><div class=panel style="columns:3">${srcs.map(k=>`<label style="display:block"><input type="checkbox" class="cmcol" value="${E(k)}" ${show.includes(k)?"checked":""}> ${E(k)}</label>`).join("")}<button onclick="filt.cols=[...document.querySelectorAll('.cmcol:checked')].map(c=>c.value);render()">Apply</button></div></details>
  <span class=muted>${rows.length} of ${d.length} checks</span></div>
- <div style="overflow:auto"><table class="nost" id="xmtable"><tr><th>Technical check</th><th>Result</th><th>Failed on</th><th>Passed on</th>${show.map(k=>`<th>${E(k)}</th>`).join("")}<th>Other sources</th></tr>${rows.map(r=>`<tr><td><b>${E(r.title)}</b><div class=muted>${sev(r.severity)} ${E(r.sources.join(", "))}</div></td><td>${res(r.result)}</td>
- <td>${r.fail_hosts.map(h=>`<a style="cursor:pointer" onclick='checkDetail(${E(JSON.stringify(h))},${E(JSON.stringify(r.code))})'>${E(h)}</a>`).join("<br>")}</td><td>${r.pass_hosts.map(h=>`<a class=muted style="cursor:pointer" onclick='checkDetail(${E(JSON.stringify(h))},${E(JSON.stringify(r.code))})'>${E(h)}</a>`).join("<br>")}</td>
+ <div style="overflow:auto"><table class="nost" id="xmtable"><tr><th>Technical check</th><th>Result</th><th>Failed on</th><th>Partial or not tested on</th><th>Passed on</th>${show.map(k=>`<th>${E(k)}</th>`).join("")}<th>Other sources</th></tr>${rows.map(r=>`<tr><td><b>${E(r.title)}</b><div class=muted>${sev(r.severity)} ${E(r.sources.join(", "))}</div></td><td title="${E(r.reason||"")}">${res(r.result)}${r.overrides?`<span class="ovmark">${r.overrides} manual</span>`:""}</td>
+ <td>${r.fail_hosts.map(h=>`<a style="cursor:pointer" onclick='checkDetail(${E(JSON.stringify(h))},${E(JSON.stringify(r.code))})'>${E(h)}</a>`).join("<br>")}</td><td>${r.partial_hosts.concat(r.not_tested_hosts).map(h=>`<a class="r-Partial" style="cursor:pointer;font-weight:400" onclick='checkDetail(${E(JSON.stringify(h))},${E(JSON.stringify(r.code))})'>${E(h)}</a>`).join("<br>")}</td><td>${r.pass_hosts.map(h=>`<a class=muted style="cursor:pointer" onclick='checkDetail(${E(JSON.stringify(h))},${E(JSON.stringify(r.code))})'>${E(h)}</a>`).join("<br>")}</td>
  ${show.map(k=>`<td class=mapcell>${(r.maps[k]||[]).map(x=>`<span class=pill>${E(x)}</span>`).join(" ")}</td>`).join("")}<td class=mapcell>${Object.entries(r.maps).filter(([k])=>!show.includes(k)).map(([k,v])=>`<div><b>${E(k)}:</b> ${E(v.join(", "))}</div>`).join("")}</td></tr>`).join("")}</table></div>`;};
 R.benchmarks=async()=>{const all=await api("/api/benchmarks");const hosts=[...new Set(all.map(x=>x.host))];const bms=[...new Set(all.map(x=>x.benchmark))];const res=[...new Set(all.map(x=>x.result))];
  const b=all.filter(x=>(!filt.bh||x.host==filt.bh)&&(!filt.bb||x.benchmark==filt.bb)&&(!filt.br||x.result==filt.br));const cnt={};b.forEach(x=>cnt[x.result]=(cnt[x.result]||0)+1);
- return `<h2>Configuration benchmarks and DISA STIGs</h2><p class=muted>Imported network configurations are checked against every rule of the DISA STIGs for their platform: built-in checks give Pass or Fail; other technical rules are Manual (configuration review, or import DISA SCAP content); procedural rules are listed and never flagged. On this computer, OS STIG rules are linked to the built-in host checks as evidence. Imported SCAP 1.2/1.3, XCCDF or OVAL content (DISA SCAP benchmarks, SCAP Security Guide, or CIS content you are licensed to use) is evaluated on the Import page.</p>
+ return `<h2>Configuration benchmarks and DISA STIGs</h2><p class=muted>Imported network configurations are checked against every rule of the DISA STIGs for their platform: built-in checks give Pass or Fail; a rule whose related built-in checks found no gap but whose exact value was not checked is Partial; other technical rules (configuration review, or import DISA SCAP content) and procedural rules are Not tested until reviewed and set manually. On this computer, OS STIG rules are linked to the built-in host checks as evidence. Imported SCAP 1.2/1.3, XCCDF or OVAL content (DISA SCAP benchmarks, SCAP Security Guide, or CIS content you are licensed to use) is evaluated on the Import page.</p>
  <div class=row><select onchange="filt.bh=this.value;render()"><option value="">All assets</option>${hosts.map(h=>`<option ${h==filt.bh?"selected":""}>${E(h)}</option>`).join("")}</select>
  <select onchange="filt.bb=this.value;render()"><option value="">All benchmarks</option>${bms.map(h=>`<option ${h==filt.bb?"selected":""}>${E(h)}</option>`).join("")}</select>
  <select onchange="filt.br=this.value;render()"><option value="">All results</option>${res.map(h=>`<option ${h==filt.br?"selected":""}>${E(h)}</option>`).join("")}</select>
@@ -49030,7 +49785,7 @@ GETTING_STARTED = [
      "text": "Enter one target, choose the ICS/OT discovery preset, keep the Safe profile, type I AM AUTHORIZED and Start scan. Watch it live on the Dashboard, where you can pause, skip a host or drop a module.",
      "console": "target <host>  ->  use ICS/OT Protocols  ->  scan"},
     {"title": "Review results and evidence", "page": "findings", "el": "findtable",
-     "text": "Findings lists each failed check with its evidence; click one for the configuration lines, values, capture frames and raw result. Requirements shows Pass, Fail or Not tested for every requirement per asset, and Cross-map lines up each check with every requirement it supports.",
+     "text": "Findings lists each failed check with its evidence; click one for the configuration lines, values, capture frames and raw result. Requirements shows Pass, Partial, Not tested or Fail for every requirement per asset, with the reason for each result (anything other than Pass is flagged, and you can set a result manually with a justification to correct an error), and Cross-map lines up each check with every requirement it supports.",
      "console": "findings  /  evidence <key>  /  coverage  /  crossmap"},
     {"title": "Record your decisions", "page": "findings", "el": "findtable",
      "text": "In a finding's drawer (or the Reports page) set its status, owner, due date and note, and add comments. Everything is kept in the remediation history and appears in reports.",
@@ -49050,10 +49805,10 @@ GETTING_STARTED_MORE = ("More help: the Help page (full user guide and \"Show me
 USER_GUIDE = [
     ("Getting started (quick start)", [f"{i}. {g['title']}: {g['text']} Console: {g['console']}" for i, g in enumerate(GETTING_STARTED, 1)] + [GETTING_STARTED_MORE]),
     ("What ReadOnlyEnum does", [
-        "ReadOnlyEnum discovers, identifies and audits ICS/OT, IoT, cyber-physical and supporting IT components using read-only requests, and it ingests captures, configuration files, logs, nmap results, inventories and configuration benchmarks. It maps what it finds and gives every technical requirement a Pass, Fail or Not tested result per asset across every source it carries: ISA/IEC 62443-3-3 and 62443-4-2 (including the EDR, HDR, NDR and SAR requirements), the Top 20 Secure PLC Coding Practices, 60 laws, regulations, standards and guidance documents, the DISA STIGs and any SCAP/XCCDF/OVAL benchmark you import. Every result shows the technical evidence behind it, and the tool tracks drift and remediation over time.",
+        "ReadOnlyEnum discovers, identifies and audits ICS/OT, IoT, cyber-physical and supporting IT components using read-only requests, and it ingests captures, configuration files, logs, nmap results, inventories and configuration benchmarks. It maps what it finds and gives every technical check and requirement a Pass, Partial, Not tested or Fail result per asset, with the reason for that result, across every source it carries: ISA/IEC 62443-3-3 and 62443-4-2 (including the EDR, HDR, NDR and SAR requirements), the Top 20 Secure PLC Coding Practices, 60 laws, regulations, standards and guidance documents, the DISA STIGs and any SCAP/XCCDF/OVAL benchmark you import. Every result shows the technical evidence behind it, and the tool tracks drift and remediation over time.",
         "Every protocol reader sends only identification, status and configuration read requests: ReadOnlyEnum never writes, edits or changes a device. Each module lists exactly what it sends ('Sends:' in the module list). Where a published read request exists, modules also read the device's own configuration (for example S7 protection level and operating state, FINS controller status, HART write protection, BACnet services supported, DLMS security setup, Redfish network protocols and account policy, SNMP listening ports and firmware, Beckhoff ADS state, ROC Plus system configuration, and OPC UA server settings through an anonymous session where the server offers one). These reads run by default; imported configuration files, logs and captures feed the same analysis, audit, mapping and remediation.",
         "Safety systems: captures, configuration files and logs from safety controllers are always analyzed (TriStation commands, key switch and project, CIP Safety requests, GuardLogix safety lock and signature, bypass and override events). Assets classified as safety systems get the same read-only identification and configuration reads as other devices; turn 'safety reads' off (--no-safety-reads) to leave them out of active reads. With safety reads off, no protocol module and no port identification request is sent to an asset that is a safety system: classified as one by you, listed as one in an imported inventory or expected state, or classified as one from what the scan has found so far (for example a TriStation service). Each module held back is listed as 'not sent (safety system)'. An asset already known as a safety system before the scan (your classification, an imported inventory or expected state) does not get the port check either: no TCP connection is opened to it. With safety reads on, the tool also reads safety controllers directly: Triconex TriStation Get CP status (key switch, program state, project name, version and download time; the request layout comes from the public tricotools dissector and matches a real controller exchange byte for byte) and the CIP Safety Safety Supervisor object (device status, configuration lock, safety configuration identifier SCID, CFUNID, TUNID, revisions). A key switch in PROGRAM or REMOTE, an unlocked safety configuration or an all-zero SCID raises a finding.",
-        "Evidence: every finding and every Pass or Fail carries the technical detail behind it so it can be analyzed, accepted or remediated: the source (scan, configuration read, configuration file, capture, log, device file, host check), the file and its SHA-256, the configuration lines with line numbers and the block they sit in, observed and expected values, what was searched, capture frames (number, time, addresses and ports), and a link to the full raw result. Secrets are masked.",
+        "Evidence: every finding and every result carries the technical detail behind it so it can be analyzed, accepted or remediated: the source (scan, configuration read, configuration file, capture, log, device file, host check), the file and its SHA-256, the configuration lines with line numbers and the block they sit in, observed and expected values, what was searched, capture frames (number, time, addresses and ports), and a link to the full raw result. Secrets are masked.",
         "No administrator or root rights are needed on Windows, macOS or Linux. Checks that would need elevation are listed as 'Not evaluated' so they are visible gaps rather than silent ones.",
     ]),
     ("Key terms", [
@@ -49069,9 +49824,11 @@ USER_GUIDE = [
         "Technical check: one test of one condition on one asset, run from a scan, a configuration read, an imported file, a log or a capture.",
         "Finding: a check that observed the condition (a Fail), with severity, why it matters, how to fix it, its evidence and the requirements it maps to.",
         "Evidence: the technical detail behind a result: source, file and SHA-256, configuration lines and block, observed and expected values, what was searched, capture frames and the raw result.",
-        "Pass / Fail / Not tested: Fail = observed; Pass = the check ran and did not observe it; Not tested = no check for it ran on that asset.",
-        "Pass from host checks: host checks (windows_config, linux_config, macos_config, unix_config and os_audit) and the matter_thread, macos_logs, device_links and atg modules give a Pass only for a check whose own output was read in the expected form and showed no gap. A command that is missing, fails, times out or answers in an unexpected form (for example a localized Windows), or a file that cannot be read, gives Not tested and a 'Not evaluated' line with the reason, never a Pass.",
-        "Technical / Partial / Procedural: how a law, regulation or standard clause is classed: fully testable from technical data, partly testable (the result covers the technical part only), or not testable (not evaluated).",
+        "Pass / Partial / Not tested / Fail: the four results of every technical check, requirement, clause and STIG or benchmark rule, per asset. Pass = every check that applies there ran and did not observe the gap; Partial = some checks passed but others that apply could not be evaluated, or only part of the requirement can be tested; Not tested = it applies but nothing could be evaluated, or it is procedural; Fail = a check observed the gap. Anything other than Pass is flagged.",
+        "Why (reason): every result says why it was given - what was observed, what passed, and what could not be evaluated and why (for example a read that timed out, a command that was refused, a configuration that was cut off, or a safety system with safety reads off).",
+        "Set manually (override): you can set any result to Pass, Partial, Not tested or Fail to correct an error, with a required justification. The computed result and its reason are kept beside it, every change is logged with who and when in the project database, and clearing it restores the computed result.",
+        "Pass from host checks: host checks (windows_config, linux_config, macos_config, unix_config and os_audit) and the matter_thread, macos_logs, device_links and atg modules give a Pass only for a check whose own output was read in the expected form and showed no gap. A command that is missing, fails, times out or answers in an unexpected form (for example a localized Windows), or a file that cannot be read, gives Not tested (or Partial when other reads for the same check passed) with the reason, never a Pass.",
+        "Technical / Partial / Procedural: how a law, regulation or standard clause is classed: fully testable from technical data, partly testable (only the technical part can be tested, so the best computed result is Partial), or not testable from technical data (Not tested unless you assess it and set the result manually).",
         "Manual (STIG and benchmark rules): a technical rule without a built-in check, shown with the related configuration lines for review.",
         "Cross-map: each technical check side by side with every requirement it supports in every source. Traceability matrix: one row per requirement and asset with the result and the evidence.",
         "Run, baseline, drift: a saved set of results; the run you compare against; the differences between runs.",
@@ -49086,12 +49843,12 @@ USER_GUIDE = [
     ("Step 1 - Start the tool", [
         "Double-click the launcher for your computer (ReadOnlyEnum_Windows.bat, ReadOnlyEnum_macOS.command or ReadOnlyEnum_Linux.sh, kept in the same folder as ReadOnlyEnumv4.py), or run python ReadOnlyEnumv4.py. The tool opens the web interface (http://127.0.0.1:8765 with a one-time session link; the next free port is used if 8765 is taken). Keep the launcher or terminal window open while you work; closing it stops the tool. The launchers check for Python 3.8 or later and say how to install it if it is missing.",
         "Console instead of the web interface: python ReadOnlyEnumv4.py --console (or --menu for the guided numbered menu). Both side by side in the same session and project database: python ReadOnlyEnumv4.py --web --console, or type web in the console. Unattended: give --import, --target, --benchmark or --report on the command line.",
-        "Project database: every session uses a SQLite project database with real-time autosave; it is a core part of the tool, not an option. By default it is <output folder>/<project>.db (ReadOnlyEnum_Results/ReadOnlyEnum_Scan.db); --db <file> chooses another file, and reopening it loads the latest run. Scan results, configuration reads, imports, findings with their evidence, Pass / Fail results, comments, remediation updates, report profiles and the dashboard layout are saved as they arrive (every 15 seconds while a scan, import or benchmark runs, and when it ends). Optional: --encrypt-db keeps the database encrypted (opened in memory only, Python 3.11 or later).",
+        "Project database: every session uses a SQLite project database with real-time autosave; it is a core part of the tool, not an option. By default it is <output folder>/<project>.db (ReadOnlyEnum_Results/ReadOnlyEnum_Scan.db); --db <file> chooses another file, and reopening it loads the latest run. Scan results, configuration reads, imports, findings with their evidence, results (Pass, Partial, Not tested, Fail) and the checks that could not be evaluated, results set manually and their history, comments, remediation updates, report profiles and the dashboard layout are saved as they arrive (every 15 seconds while a scan, import or benchmark runs, and when it ends). Optional: --encrypt-db keeps the database encrypted (opened in memory only, Python 3.11 or later).",
     ]),
     ("Step 2 - Bring in what you already have", [
         "Import page (web) or 'import <file or folder>' (console): PCAP/PCAPNG, GSDML, GSD, EDS, IODD, ESI, FDI/EDD, SCL (.icd/.cid/.scd), AutomationML, L5X, PLCopen XML, OPC UA NodeSet, BACnet EDE, network configurations (Cisco IOS/IOS-XE, IOS XR, NX-OS, ASA, Arista EOS, Junos, FortiOS, Dell OS10, RUCKUS ICX, HPE Comware, Nokia SR OS, HPE Aruba AOS, F5 BIG-IP), server configurations (postgresql.conf, my.cnf, mongod.conf, nginx.conf, httpd.conf), nmap XML, logs, and expected-state inventories (CSV or JSON with ip, name, mac, kind, component_type, zone, expected_ports, firmware). A ZIP of many files works too.",
         "Captures add assets, names (DNS, DHCP, LLDP, CDP, PROFINET), conversations, files seen in transfers, and flags for writes, control commands, program downloads, restarts, cleartext credentials (never stored) and safety-system traffic. Protocols are identified from the payload, so Modbus on 5020 or S7 on 1102 is still decoded and flagged as a non-default port.",
-        "A capture that was cut off (a stopped capture, a full disk, an interrupted copy) is read up to the last complete packet; a configuration that is visibly cut off (no closing 'end' after a Cisco configuration header, unclosed braces, a FortiOS 'config' block without 'end') is reported, and checks that depend on a setting being present or absent are not evaluated for it, so a missing part cannot give a false Pass or Fail. A running configuration read over SSH that stopped at a read timeout is not analyzed for the same reason.",
+        "A capture that was cut off (a stopped capture, a full disk, an interrupted copy) is read up to the last complete packet; a configuration that is visibly cut off (no closing 'end' after a Cisco configuration header, unclosed braces, a FortiOS 'config' block without 'end') is reported, and checks that depend on a setting being present or absent are not evaluated for it (they show Not tested, or Partial, with the reason), so a missing part cannot give a false Pass or Fail. A running configuration read over SSH that stopped at a read timeout is not analyzed for the same reason.",
     ]),
     ("Step 3 - Scan", [
         "Scan page or console 'target', 'use', 'scan'. Discovery checks a curated list of industrial, building, IT and product-documented ports ('set ports all' checks every port). Each open port is listed with the service usually found on that port number, and the protocol modules confirm it with their own identification reads on their ports.",
@@ -49199,7 +49956,7 @@ USER_GUIDE = [
         "Permissions: on Linux add your user to the dialout group for serial ports (sudo usermod -aG dialout $USER, then sign in again); live capture needs dumpcap with capture permission. On macOS use the /dev/cu.* device. On Windows use the COM port name (COM3). Raw Ethernet: macOS needs administrator rights or Wireshark's ChmodBPF; Windows needs Npcap.",
     ]),
     ("Step 4 - Review and classify", [
-        "Dashboard: key numbers, Pass / Fail across all requirement sources, live operations, the activity feed and metrics charts (findings by severity, technical checks by evidence source, requirement results by source, findings by asset, STIG and benchmark rules by asset, remediation status, assets by kind, kill chain steps, traffic flags, and open findings across saved runs). Click any number, row or bar to drill into what is behind it. Assets: filter by kind, 62443-4-2 component type (EDR, HDR, NDR, SAR), zone, label, protocol or source; open an asset to see identity, services, likely products (confirm on the device), every technical check on it with Pass or Fail and its evidence, findings with why-it-matters and fix text, its attack tree and every raw result.",
+        "Dashboard: key numbers (including partial, not tested and manual results), Pass / Partial / Not tested / Fail across all requirement sources, live operations, the activity feed and metrics charts (findings by severity, technical checks by evidence source, requirement results by source, findings by asset, STIG and benchmark rules by asset, remediation status, assets by kind, kill chain steps, traffic flags, and open findings across saved runs). Click any number, row or bar to drill into what is behind it. Assets: filter by kind, 62443-4-2 component type (EDR, HDR, NDR, SAR), zone, label, protocol or source; open an asset to see identity, services, likely products (confirm on the device), every technical check on it with its result, the reason and its evidence, findings with why-it-matters and fix text, its attack tree and every raw result.",
         "Set or correct an asset's kind, component type, zone and label. Your classification always wins over automatic inference.",
         "Maps: network map; data flow map (L0-L5); the asset, protocol and MITRE EMB3D mind map; the SANS ICS Cyber Kill Chain view; and an attack path diagram per asset.",
         "Attack path diagrams (Maps page, Attack paths tab; reports; console 'asset <host>'): for each asset, a left-to-right diagram from the entry point (the exposed service) through each finding to the MITRE ATT&CK for ICS techniques it enables, laid out in ATT&CK for ICS tactic order (Initial Access, Execution, Persistence, Privilege Escalation, Evasion, Discovery, Lateral Movement, Collection, Command and Control, Inhibit Response Function, Impair Process Control, Impact). Techniques are shown as ID and full name, from MITRE ATT&CK for ICS v20.1. The PDF report draws the same diagram top to bottom so it fits the page.",
@@ -49226,14 +49983,21 @@ USER_GUIDE = [
         "Reports carry the same maps without the interactive controls; DOCX and PDF reports use the tables under each map.",
     ]),
     ("Step 5 - Gap analysis", [
-        "How Pass and Fail work: each technical check runs on an asset from a scan, a configuration read, an imported configuration file, a log or a capture. Fail = the check observed the condition (it becomes a finding, with its evidence). Pass = the check ran on that asset and did not observe it, with what it read (for example the configuration line that is present, or the file and lines it searched). A check passes only when the read that tests it actually ran; analyzers that infer from other data never create a Pass on their own. A requirement is Fail on an asset if any of its checks failed there, Pass if its checks ran there and none failed, and Not tested if none ran.",
-        "Requirements page (console 'coverage'): every 62443-3-3 SR, 62443-4-2 CR and EDR/HDR/NDR/SAR requirement and PLC Top 20 practice with Pass, Fail or Not tested and the assets it failed or passed on. Click a requirement to see its result on each asset, the checks behind it with their evidence, the assets not tested, the equivalent requirements in every other source, and your comments (console: requirement <source> <id>).",
-        "Laws, regulations, standards and guidance (Requirements page, laws tab; console 'coverage laws'): every clause of 60 sources (2,304 clauses: NIST, NERC CIP, TSA, USCG, CRA, EN 303 645, EN 18031, NIS2, IEC 62443 parts, IACS, sector rules and others) is classed Technical (Pass or Fail from technical data), Partial (Pass or Fail of the technical part only; the rest needs documents, interviews or observation) or Procedural (not evaluated), with clause IDs and official names only. NIST SP 800-53 and SP 800-82 controls also take the DISA STIG rules mapped to them through DISA Control Correlation Identifiers (CCIs).",
-        "Cross-map page (console 'crossmap'): the combined requirements cross-mapping. Each technical check, its Pass / Fail per asset, and every requirement it maps to in every source side by side: 62443-3-3, 62443-4-2, PLC Top 20, NIST SP 800-53 (directly and through DISA CCIs), every other law, regulation and standard, and the DISA STIG and benchmark rules evaluated. Choose which sources show as columns; click an asset to open that check's evidence. Requirements that share a check are equivalent for technical evidence.",
-        "Technical checks per asset (console 'checks [host] [fail|pass]'): every check that ran, with its result and evidence; the same list is in each asset's page and in the reports.",
-        "DISA STIGs: when you import a Cisco IOS/IOS-XE, IOS XR, NX-OS, ASA, Arista EOS, Junos (EX, SRX, router), FortiOS, Dell OS10, RUCKUS ICX, HPE Comware, Nokia SR OS, HPE Aruba AOS or F5 BIG-IP configuration, or a PostgreSQL, MySQL, MongoDB, NGINX or Apache server configuration file, every rule of the matching DISA STIGs is listed for that device. Built-in checks give Pass or Fail with the configuration lines and line numbers, the block they are in, the values found (for example the syslog servers counted) and, for per-port settings, which access ports have the setting and which do not; server configuration checks show each setting's value and line, or say the setting is not in the file and the server default applies. Other technical rules are Manual, shown with the related configuration lines for review; procedural rules are listed and never flagged. Each rule lists the NIST SP 800-53 controls it maps to through DISA CCIs (Requirements page, DISA STIG tab; console 'coverage stig'). On this computer, the OS STIG rules are linked to the built-in host checks with the values they measured.",
-        "Benchmarks: import DISA STIG SCAP benchmarks, SCAP Security Guide content or CIS content you are licensed to use. Automated configuration rules are evaluated (Pass/Fail); procedural rules are listed as Manual and never flagged; rules needing data the tool cannot read are Not evaluated.",
+        "How results work: each technical check runs on an asset from a scan, a configuration read, an imported configuration file, a log or a capture. Fail = the check observed the condition (it becomes a finding, with its evidence). Pass = the check ran everywhere it applies on that asset and did not observe it, with what it read (for example the configuration line that is present, or the file and lines it searched). Partial = it passed where it could be read but could not be evaluated somewhere it applies (for example one port timed out). Not tested = it applies to the asset but could not be evaluated at all (a read was refused, timed out or answered in an unexpected form, a configuration was cut off, or the asset is a safety system with safety reads off). A check passes only when the read that tests it actually ran; analyzers that infer from other data never create a Pass on their own. A requirement on an asset is Fail if any of its checks failed there, Partial if some passed and others that apply were partial or not tested, Not tested if none could be evaluated, and Pass only if every check that applies passed. Every result carries its reason (Why).",
+        "Requirements page (console 'coverage'): every 62443-3-3 SR, 62443-4-2 CR and EDR/HDR/NDR/SAR requirement and PLC Top 20 practice with Pass, Partial, Not tested or Fail, the reason, and the assets it failed, was partial or not tested, or passed on. Filter by result. Click a requirement to see why it got its result, its result and reason on each asset, the checks behind it with their reasons and evidence, the assets not tested, the equivalent requirements in every other source, and your comments (console: requirement <source> <id>).",
+        "Laws, regulations, standards and guidance (Requirements page, laws tab; console 'coverage laws'): every clause of 60 sources (2,304 clauses: NIST, NERC CIP, TSA, USCG, CRA, EN 303 645, EN 18031, NIS2, IEC 62443 parts, IACS, sector rules and others) has a result (Pass, Partial, Not tested or Fail, with the reason) and is classed Technical (tested from technical data), Partial (only the technical part can be tested, so the best computed result is Partial; the rest needs documents, interviews or observation) or Procedural (Not tested unless you assess it and set the result manually), with clause IDs and official names only. NIST SP 800-53 and SP 800-82 controls also take the DISA STIG rules mapped to them through DISA Control Correlation Identifiers (CCIs).",
+        "Cross-map page (console 'crossmap'): the combined requirements cross-mapping. Each technical check, its result per asset (Pass, Partial, Not tested, Fail, with the reason), and every requirement it maps to in every source side by side: 62443-3-3, 62443-4-2, PLC Top 20, NIST SP 800-53 (directly and through DISA CCIs), every other law, regulation and standard, and the DISA STIG and benchmark rules evaluated. Choose which sources show as columns; click an asset to open that check's evidence. Requirements that share a check are equivalent for technical evidence.",
+        "Technical checks per asset (console 'checks [host] [fail|partial|not_tested|pass]'): every check that ran or could not be evaluated, with its result, the reason and the evidence; the same list is in each asset's page and in the reports.",
+        "DISA STIGs: when you import a Cisco IOS/IOS-XE, IOS XR, NX-OS, ASA, Arista EOS, Junos (EX, SRX, router), FortiOS, Dell OS10, RUCKUS ICX, HPE Comware, Nokia SR OS, HPE Aruba AOS or F5 BIG-IP configuration, or a PostgreSQL, MySQL, MongoDB, NGINX or Apache server configuration file, every rule of the matching DISA STIGs is listed for that device. Built-in checks give Pass or Fail with the configuration lines and line numbers, the block they are in, the values found (for example the syslog servers counted) and, for per-port settings, which access ports have the setting and which do not; server configuration checks show each setting's value and line, or say the setting is not in the file and the server default applies. A rule whose related built-in checks ran without a finding, but whose exact STIG value was not checked, is Partial. Other technical rules (Manual: shown with the related configuration lines for review, or evaluated by DISA SCAP content) and procedural rules are Not tested (flagged) until reviewed and set manually. Each rule lists the NIST SP 800-53 controls it maps to through DISA CCIs (Requirements page, DISA STIG tab; console 'coverage stig'). On this computer, the OS STIG rules are linked to the built-in host checks with the values they measured.",
+        "Benchmarks: import DISA STIG SCAP benchmarks, SCAP Security Guide content or CIS content you are licensed to use. Automated configuration rules are evaluated (Pass or Fail); procedural rules (Manual) and rules needing data the tool cannot read are Not tested (flagged) until reviewed and set manually.",
         "Blind spots lists assets seen only passively, unclassified assets, protocols assumed from a port number, unidentified open ports, expected assets not seen and checks not evaluated.",
+    ]),
+    ("Results, reasons and manual results", [
+        "Every technical check, requirement, clause and DISA STIG or benchmark rule has one of four results per asset: Pass, Partial, Not tested or Fail. Anything other than Pass is flagged - in the tables, the dashboard cards, the filters and the reports.",
+        "Why this result: every result carries its reason. A check says what it observed, what it read, or what could not be evaluated and why. A requirement says which of its checks failed, passed, were partial or were not tested on each asset (with the first reason). Web: the 'Why this result' panel in each requirement and check drawer, and the reason as a tooltip in the tables. Console: why check <host> <code>, why requirement <source> \"<id>\", why stig <rule id>. Reports: the Why column in the requirement, clause, STIG, cross-map, matrix and check tables.",
+        "Set the result manually: when a result is wrong (for example a false Pass because the evidence was incomplete, or a procedural clause you assessed on site), set it to Pass, Partial, Not tested or Fail with a justification. Set it for one asset or for the whole requirement or rule. Web: 'Set the result manually' in the requirement or check drawer. Console: override check <host> <code> <status> <justification>; override requirement <source> \"<id>\" <host|*> <status> <justification>; override stig \"<benchmark>\" <rule id> <host|*> <status> <justification>. Status clear removes it.",
+        "A manual result is marked 'set manually' everywhere it shows, its reason names who set it, when and why, and the computed result and reason are kept beside it. A check's manual result flows into every requirement, clause and cross-map row that uses the check.",
+        "History: every set and clear is kept in the project database with who and when (web: Requirements page, Manual results tab; console: overrides, overrides history). Reports include a 'Results set manually' section and an overrides table in CSV, Excel and JSON.",
     ]),
     ("Step 6 - Drift, assumptions and remediation", [
         "Save each run to the project database. Mark one run as the baseline; later runs are compared automatically (new or missing assets and services, firmware or identity changes, findings opened and closed).",
@@ -49256,7 +50020,7 @@ USER_GUIDE = [
         "The web interface listens on 127.0.0.1 only and needs the session token. The project database is always used; encrypting it, encrypting exports, classification labels and export destinations are optional and off by default.",
     ]),
     ("Troubleshooting and FAQ", [
-        "A requirement shows Not tested although the module ran: a check gives Pass only when the read that evaluates it ran and answered. For example the DNS zone transfer check needs a zone transfer attempt (standard profile and a domain), the OPC UA certificate checks need the application certificate, and the SNMP v1/v2c checks need a v1/v2c reply.",
+        "A requirement shows Not tested or Partial although the module ran: a check gives Pass only when the read that evaluates it ran and answered; the reason (Why) says what could not be evaluated. For example the DNS zone transfer check needs a zone transfer attempt (standard profile and a domain), the OPC UA certificate checks need the application certificate, and the SNMP v1/v2c checks need a v1/v2c reply.",
         "A requirement shows Not tested: no check for it ran on that asset. Run the module that reads it, or import the device's configuration, capture or logs. A check passes only when the read that tests it ran (for example the OPC UA logging check needs the server configuration read). Blind spots lists checks not evaluated.",
         "A finding is wrong: set it to False positive with a note (finding drawer, Reports page or 'remediate <key> false_positive'). It is left out of Fail results and the history is kept.",
         "I fixed something but it is open again: a later run still observed the issue, so it was reopened. Check the evidence in the new run. Verified is set only by a later run that no longer observes the issue.",
@@ -49276,6 +50040,7 @@ USER_GUIDE = [
         "My accounts are gone after a restart: by design. Accounts are kept in memory for the session only. Use --cred-file with env:NAME values to load them again without writing passwords to disk.",
         "Is anything sent outside my computer: only what you configure (export destinations, webhook, syslog, optional AI analysis). All are off by default, and secrets are masked first.",
         "Does a product match mean the device is that product: no. Product matches are labeled 'confirm on the device'.",
+        "A result is wrong (Pass, Partial, Not tested or Fail): open the requirement or check, read 'Why this result', then use 'Set the result manually' with a justification (console 'override ...'). The computed result is kept and clearing the manual result restores it.",
     ]),
 ]
 
@@ -49300,7 +50065,7 @@ WALKTHROUGHS = [
     ]},
     {"title": "Classify assets and check coverage", "steps": [
         {"page": "assets", "el": "assetfilters", "text": "Filter by kind or component type. Open an asset to set its kind, EDR/HDR/NDR/SAR type, zone and label.", "console": "assets  /  asset <host>  /  classify <host> kind=plc type=EDR zone=L1"},
-        {"page": "coverage", "el": "reqtable", "text": "Requirements shows each requirement as Pass, Fail or Not tested, per asset. Click one for the evidence and the equivalent requirements in other sources.", "console": "coverage 3-3  /  requirement 3-3 \"SR 1.1\""},
+        {"page": "coverage", "el": "reqtable", "text": "Requirements shows each requirement as Pass, Partial, Not tested or Fail, per asset, with the reason. Click one for the evidence and the equivalent requirements in other sources.", "console": "coverage 3-3  /  requirement 3-3 \"SR 1.1\""},
         {"page": "blind", "el": "blindtable", "text": "Blind spots lists what still needs evidence.", "console": "blindspots"},
     ]},
     {"title": "Track drift and remediation", "steps": [
@@ -49313,11 +50078,11 @@ WALKTHROUGHS = [
         {"page": "findings", "el": "findtable", "text": "Click a finding: the drawer shows the configuration lines, values, capture frames or raw result behind it, and the requirements it maps to in every source.", "console": "evidence <finding-key>"},
         {"page": "findings", "el": "findtable", "text": "Record a remediation update (status, owner, due date, note) or a comment. Both are saved and appear in every report.", "console": "remediate <key> <status> [owner] [due] [note]  /  comment finding <key> <text>"},
     ]},
-    {"title": "See Pass / Fail for every requirement and the cross-map", "steps": [
-        {"page": "dashboard", "el": "kpis", "text": "Pass / Fail across all requirement sources sits under the key numbers; click a number to see the requirements behind it.", "console": "coverage"},
+    {"title": "See the result for every requirement and the cross-map", "steps": [
+        {"page": "dashboard", "el": "kpis", "text": "Pass / Partial / Not tested / Fail across all requirement sources sits under the key numbers; click a number to see the requirements behind it.", "console": "coverage"},
         {"page": "coverage", "el": "reqtabs", "text": "Requirements has a tab for 62443-3-3, 62443-4-2, PLC Top 20, the laws, regulations and standards, and the DISA STIGs. Click a row for its result on each asset with the evidence.", "console": "coverage 4-2  /  coverage laws  /  coverage stig fail"},
         {"page": "crossmap", "el": "xmcols", "text": "Cross-map lines up each technical check with every requirement it supports in every source. Choose the columns here.", "console": "crossmap"},
-        {"page": "crossmap", "el": "xmtable", "text": "Failed checks are listed first. Click a check or an asset to open the evidence.", "console": "crossmap fail  /  checks <host> fail"},
+        {"page": "crossmap", "el": "xmtable", "text": "Failed checks are listed first, then partial and not tested. Click a check or an asset to open the evidence.", "console": "crossmap fail  /  checks <host> fail"},
     ]},
     {"title": "Build, preview and generate a custom report", "steps": [
         {"page": "reports", "el": "reportform", "text": "Pick the formats. Load a saved report profile, or start from the defaults.", "console": "report all --profile <name>"},
@@ -49391,6 +50156,12 @@ WALKTHROUGHS = [
         {"page": "maps", "filt": {"viz": "dataflow"}, "el": "maplayers", "text": "Turn detail layers on and off: names, type and interface, fingerprints, protocol labels, documented flows, level bands, legend and notes.", "console": "inventory flows"},
         {"page": "maps", "filt": {"viz": "dataflow"}, "el": "mapview", "text": "Drag the background to pan, scroll to zoom, drag a component to move it, click a legend entry to hide a component type, and click a component to open it. Hover for its full fingerprint.", "console": "inventory <asset>"},
         {"page": "maps", "filt": {"viz": "dataflow"}, "el": "maplayers", "text": "Save layout keeps your arrangement in the project; Reset layout returns to the automatic layout.", "console": "inventory flows"},
+    ]},
+    {"title": "See why a result was given and correct it manually", "steps": [
+        {"page": "coverage", "el": "reqtable", "text": "Every requirement shows Pass, Partial, Not tested or Fail; anything other than Pass is flagged. Hover a result for its reason, or filter by result.", "console": "coverage 3-3 partial"},
+        {"page": "coverage", "el": "reqtable", "text": "Click a requirement: 'Why this result' gives the reason, and each asset and check below it has its own result and reason.", "console": "why requirement 3-3 \"SR 1.1\""},
+        {"page": "coverage", "el": "reqtable", "text": "To correct an error, open the requirement (or a check from it), choose the result and write the justification under 'Set the result manually', then Set. The computed result is kept beside it; Clear restores it.", "console": "override requirement 3-3 \"SR 1.1\" * partial \"Procedural part not yet assessed\""},
+        {"page": "coverage", "el": "ovtable", "filt": {"fw": "Manual results"}, "text": "The Manual results tab lists every result set manually and the full history of changes, with who, when and why.", "console": "overrides  /  overrides history"},
     ]},
 ]
 
@@ -49711,13 +50482,18 @@ class InteractiveConsole:
 {B}  results [all]{R}             Results summary (all = every result in full)
 {B}  findings [severity]{R}       Findings with requirements, why it matters and fix
 {B}  compliance{R}                Findings grouped by 62443-3-3, 62443-4-2 and PLC Top 20
-{B}  coverage [3-3|4-2|plc]{R}     Requirement results: Pass / Fail / Not tested per asset
-{B}  coverage laws [source]{R}     Laws, regulations, standards and guidance: Pass / Fail per clause (Technical, Partial; Procedural not evaluated)
-{B}  coverage stig [fail|pass]{R}  DISA STIG and benchmark rules with their NIST SP 800-53 controls (DISA CCI)
+{B}  coverage [3-3|4-2|plc] [status]{R}   Requirement results: Pass / Partial / Not tested / Fail per asset (status filters, e.g. partial)
+{B}  coverage laws [source] [status]{R}   Laws, regulations, standards and guidance: the result of every clause and why
+{B}  coverage stig [status]{R}     DISA STIG and benchmark rules with their result, why, and NIST SP 800-53 controls (DISA CCI)
 {B}  requirement <source> <id>{R}  One requirement: result per asset, the checks and evidence behind it, equivalents in other sources
 {B}                                            Example: requirement 3-3 "SR 1.1"   requirement SP80053 AU-4   requirement STIG CISC-ND-001450
-{B}  checks [host] [fail|pass]{R}   Technical check results per asset with their evidence
-{B}  crossmap [fail|pass|text]{R}   Combined requirements cross-mapping: each check and every requirement it maps to
+{B}  checks [host] [fail|partial|not_tested|pass]{R}   Technical check results per asset with why each result was given
+{B}  crossmap [fail|partial|not_tested|pass|text]{R}   Combined requirements cross-mapping: each check and every requirement it maps to
+{B}  why check <host> <code>{R}     Why a check has its result (also: why requirement <source> "<id>", why stig <rule id>)
+{B}  override check <host> <code> <status> <justification>{R}   Set a result manually (pass, partial, not_tested, fail; clear removes it)
+{B}  override requirement <source> "<id>" <host|*> <status> <justification>{R}   Same for a requirement or clause (* = the whole requirement)
+{B}  override stig "<benchmark>" <rule id> <host|*> <status> <justification>{R}   Same for a DISA STIG or benchmark rule
+{B}  overrides [history]{R}         Results set manually (and every change, with who, when and why)
 {B}  evidence <finding-key>{R}      Full technical evidence of one finding (lines, values, frames, raw result)
 {B}  comment <finding|requirement> <id> <text>{R}   Add your analysis or comment (saved, included in reports)
 {B}  assets [filter]{R}           Inventory with kind and 62443-4-2 component type
@@ -49768,7 +50544,7 @@ class InteractiveConsole:
     • Observations (inventory, maps, kill chain, attack trees, flags, blind spots, drift)
     • Metrics and charts; findings with CRITICAL, HIGH, MEDIUM, LOW, NONE severity, technical evidence and official requirement IDs and names
     • Technical check results per asset; remediation status and history; analyst comments
-    • Pass / Fail / Not tested per asset for 62443-3-3, 62443-4-2, PLC Top 20, the laws, regulations and standards, DISA STIGs and benchmarks
+    • Pass / Partial / Not tested / Fail per asset, with the reason and any result set manually, for 62443-3-3, 62443-4-2, PLC Top 20, the laws, regulations and standards, DISA STIGs and benchmarks
     • Combined requirements cross-mapping and a traceability matrix; safety systems; device configuration
     • Detailed Technical Appendix with every result in full, and a SHA-256 manifest
     • Choose sections, order, your summary and notes with 'report ... --profile <name>' or '--config <file>' (or the web Reports page)
@@ -50264,38 +51040,52 @@ class InteractiveConsole:
 
     @staticmethod
     def _rcol(status):
-        return Colors.RED if status.startswith("Fail") else Colors.GREEN if status.startswith("Pass") else Colors.GRAY
+        return Colors.RED if status.startswith("Fail") else Colors.GREEN if status.startswith("Pass") else Colors.YELLOW if status.startswith("Partial") else Colors.GRAY
+
+    @staticmethod
+    def _want_status(args):
+        """A status filter from the arguments (fail, partial, 'not tested' / not_tested, pass), or None."""
+        j = " ".join(args).lower().replace("_", " ")
+        for st in ("not tested", "partial", "fail", "pass"):
+            if st in j.split() or st == "not tested" and "not tested" in j:
+                return {"not tested": "Not tested"}.get(st, st.capitalize())
+        return None
 
     def _cmd_coverage(self, args):
         ev_ = evaluation(CTX)
         if args and args[0].lower() == "stig":
-            want = args[1].lower() if len(args) > 1 else ""
+            want = self._want_status(args[1:])
             for r in ev_["stig"]:
-                if want and not r["status"].lower().startswith(want):
+                if want and r["status"] != want:
                     continue
-                per = ", ".join(h + " " + b["result"] for h, b in r["results"].items())
+                per = ", ".join(h + " " + x["result"] for h, x in r["host_status"].items())
                 nist = ("  NIST " + ", ".join(r["controls"])) if r["controls"] else ""
-                print_color(f"  {r['source'][:50]} {r['id']}: {r['status']}  [{per}]{nist}", self._rcol(r["status"]))
+                print_color(f"  {r['source'][:50]} {r['id']}: {r['status']}{' (manual)' if r.get('override') else ''}  [{per}]{nist}", self._rcol(r["status"]))
+                print_color(f"      {r['reason']}", Colors.GRAY)
             return
         if args and args[0].lower() in ("laws", "frameworks", "standards", "regs"):
             rows = ev_["frameworks"]
             summ = framework_summary(rows)
             if len(args) < 2:
-                print_color("  Source                          Clauses  Tech  Part  Proc   Fail  Pass  NotTested   (key)", Colors.CYAN)
+                print_color("  Source                          Clauses  Tech  Part  Proc   Fail  Partial  NotTested  Pass   (key)", Colors.CYAN)
                 for k, v in summ.items():
-                    print(f"  {v['source'][:30]:30s} {v['clauses']:7d} {v['Technical']:5d} {v['Partial']:5d} {v['Procedural']:5d} {v['Fail']:6d} {v['Pass']:5d} {v['Not tested']:10d}   ({k})")
-                print_color("  'coverage laws <key>' lists every clause of one source; 'requirement <key> <clause>' shows the evidence. Technical = Pass or Fail from technical data; "
-                            "Partial = Pass or Fail of the technical part only; Procedural = not evaluated.", Colors.GRAY)
+                    print(f"  {v['source'][:30]:30s} {v['clauses']:7d} {v['Technical']:5d} {v['Partial']:5d} {v['Procedural']:5d} {v['Fail']:6d} {v['Partial result']:8d} {v['Not tested']:10d} {v['Pass']:5d}   ({k})")
+                print_color("  'coverage laws <key>' lists every clause of one source; 'requirement <key> <clause>' shows the result on each asset and why. Class Technical = tested "
+                            "from technical data; class Partial = only the technical part is testable (best result Partial); class Procedural = Not tested unless set manually.", Colors.GRAY)
                 return
-            for r in (x for x in rows if x["source_key"].lower() == args[1].lower()):
-                print_color(f"  {r['source']} {r['id']}{(' ' + r['name']) if r['name'] else ''} [{r['class']}]: {r['status']}" +
+            want = self._want_status(args[2:])
+            for r in (x for x in rows if x["source_key"].lower() == args[1].lower() and (not want or x["status"] == want)):
+                print_color(f"  {r['source']} {r['id']}{(' ' + r['name']) if r['name'] else ''} [{r['class']}]: {r['status']}{' (manual)' if r.get('override') else ''}" +
                             (f"  failed on: {', '.join(r['hosts'])}" if r["hosts"] else "") + (f"  passed on: {', '.join(r['pass_hosts'])}" if r["pass_hosts"] else ""), self._rcol(r["status"]))
             return
         fw = {"3-3": "ISA/IEC 62443-3-3", "4-2": "ISA/IEC 62443-4-2", "plc": "Top 20 Secure PLC Coding Practices"}.get(args[0] if args else "", None)
+        want = self._want_status(args)
         for r in ev_["requirements"]:
-            if fw and r["framework"] != fw:
+            if (fw and r["framework"] != fw) or (want and r["status"] != want):
                 continue
-            print_color(f"  {r['framework']} {r['id']} {r['name']}: {r['status']}" + (f"  failed on: {', '.join(r['hosts'])}" if r["hosts"] else "") +
+            print_color(f"  {r['framework']} {r['id']} {r['name']}: {r['status']}{' (manual)' if r.get('override') else ''}" +
+                        (f"  failed on: {', '.join(r['hosts'])}" if r["hosts"] else "") +
+                        (f"  partial or not tested on: {', '.join(r['partial_hosts'] + r['not_tested_hosts'])}" if r["partial_hosts"] or r["not_tested_hosts"] else "") +
                         (f"  passed on: {', '.join(r['pass_hosts'])}" if r["pass_hosts"] else ""), self._rcol(r["status"]))
 
     def _cmd_requirement(self, args):
@@ -50307,12 +51097,20 @@ class InteractiveConsole:
         if not d:
             print_color("  Not found. Keys: 3-3, 4-2, PLC20, STIG and the keys listed by 'coverage laws'.", Colors.YELLOW)
             return
-        print_color(f"  {d['source']} {d['id']} {d['name']} [{d['class']}]: {d['status']}", self._rcol(d["status"]))
+        print_color(f"  {d['source']} {d['id']} {d['name']} [{d['class']}]: {d['status']}{' (set manually)' if d.get('override') else ''}", self._rcol(d["status"]))
+        print_color(f"  Why: {d['reason']}", Colors.GRAY)
+        if d.get("override"):
+            print_color(f"  Computed result: {d.get('computed_status')} - {d.get('computed_reason')}", Colors.GRAY)
         print_color(f"  {d['class_text']}", Colors.GRAY)
         for h, x in d["assets"].items():
-            print_color(f"\n  {h}: {x['result']}", self._rcol(x["result"]))
+            print_color(f"\n  {h}: {x['result']}{' (set manually)' if x.get('override') else ''}", self._rcol(x["result"]))
+            print_color(f"    Why: {x.get('reason', '')}", Colors.GRAY)
+            if x.get("override"):
+                print_color(f"    Computed result: {x.get('computed_result')} - {x.get('computed_reason')}", Colors.GRAY)
             for c in x["checks"]:
-                print_color(f"    {c['result'].upper()}  {c['title']}", self._rcol(c["result"]))
+                print_color(f"    {c['result'].upper()}  {c['title']}{' (set manually)' if c.get('override') else ''}", self._rcol(c["result"]))
+                if c.get("reason") and c["result"] != "Pass":
+                    print_color(f"        Why: {c['reason']}", Colors.GRAY)
                 for e in c["evidence"]:
                     for t in ev_text(e):
                         print(f"        {t}")
@@ -50322,32 +51120,101 @@ class InteractiveConsole:
                     print(f"        {t}")
         if d["not_tested_assets"]:
             print_color(f"\n  Not tested on: {', '.join(d['not_tested_assets'])}", Colors.GRAY)
+        for hh in d.get("history") or []:
+            print_color(f"  Manual result {hh['time']} {hh['author']} {hh['host'] or '(whole)'}: {hh['status'] or 'cleared'} - {hh['note']}", Colors.GRAY)
         if d["related"]:
             print_color("\n  Equivalent requirements in other sources:", Colors.CYAN)
             for src, items in d["related"].items():
                 print(f"    {src}: " + ", ".join(f"{r['id']} ({r['status']})" for r in items))
 
     def _cmd_checks(self, args):
-        host = next((a for a in args if a.lower() not in ("fail", "pass")), None)
-        want = next((a.capitalize() for a in args if a.lower() in ("fail", "pass")), None)
+        host = next((a for a in args if a.lower() not in ("fail", "pass", "partial", "not", "tested", "not_tested")), None)
+        want = self._want_status(args)
         for (h, code), r in sorted(check_results(CTX).items()):
             if (host and h != host) or (want and r["result"] != want):
                 continue
-            print_color(f"  {h:18s} {r['result']:4s}  {FINDING_CATALOG[code]['title']}  [{', '.join(sorted(r['sources'] - {''}))}]", self._rcol(r["result"]))
+            print_color(f"  {h:18s} {r['result']:10s}  {FINDING_CATALOG[code]['title']}{' (set manually)' if r.get('override') else ''}  [{', '.join(sorted(r['sources'] - {''}))}]",
+                        self._rcol(r["result"]))
+            print_color(f"        Why: {r.get('reason', '')}", Colors.GRAY)
             for e in r["evidence"]:
                 print_color(f"        {ev_summary(e)}", Colors.GRAY)
 
     def _cmd_crossmap(self, args):
-        q = " ".join(args).lower()
+        q = " ".join(args).lower().replace("_", " ")
+        sts = ("fail", "pass", "not tested", "partial")
         for r in evaluation(CTX)["crossmap"]:
-            if q in ("fail", "pass", "not tested") and r["result"].lower() != q:
+            if q in sts and r["result"].lower() != q:
                 continue
-            if q and q not in ("fail", "pass", "not tested") and q not in json.dumps(r).lower():
+            if q and q not in sts and q not in json.dumps(r).lower():
                 continue
             print_color(f"\n  {r['title']}: {r['result']}" + (f"  failed on: {', '.join(r['fail_hosts'])}" if r["fail_hosts"] else "") +
+                        (f"  partial or not tested on: {', '.join(r['partial_hosts'] + r['not_tested_hosts'])}" if r["partial_hosts"] or r["not_tested_hosts"] else "") +
                         (f"  passed on: {', '.join(r['pass_hosts'])}" if r["pass_hosts"] else ""), self._rcol(r["result"]))
             for src, ids in r["maps"].items():
                 print(f"    {src}: {', '.join(ids)}")
+
+    def _cmd_why(self, args):
+        """why check <host> <code> | why requirement <source> <id> | why stig <rule id> [benchmark]"""
+        try:
+            a = shlex.split(" ".join(args)) if args else []
+        except ValueError as e:
+            print_color(f"  {e}", Colors.RED)
+            a = []
+        if len(a) >= 3 and a[0] == "check":
+            r = check_view(CTX, a[1], a[2])
+            print_color(f"  {a[1]}  {FINDING_CATALOG.get(a[2], {}).get('title', a[2])}: {r['result']}{' (set manually)' if r.get('override') else ''}", self._rcol(r["result"]))
+            print_color(f"  Why: {r.get('reason', '')}", Colors.GRAY)
+            if r.get("override"):
+                print_color(f"  Computed result: {r.get('computed_result')} - {r.get('computed_reason')}", Colors.GRAY)
+            for w in r.get("not_evaluated") or []:
+                print_color(f"    could not be evaluated: {w}", Colors.GRAY)
+            return
+        if len(a) >= 3 and a[0] in ("requirement", "req"):
+            return self._cmd_requirement(a[1:2] + [" ".join(a[2:])])
+        if len(a) >= 2 and a[0] == "stig":
+            d = requirement_detail(CTX, "STIG", a[1], " ".join(a[2:]) or None)
+            if not d:
+                print_color("  Rule not found (give its STIG ID or rule ID, as listed by 'coverage stig').", Colors.YELLOW)
+                return
+            return self._cmd_requirement(["STIG", d["id"]])
+        print_color('  Usage: why check <host> <code>  |  why requirement <source> "<id>"  |  why stig <rule id> ["<benchmark>"]', Colors.YELLOW)
+
+    def _cmd_override(self, args):
+        """Set or clear a result manually: override check <host> <code> <status> <justification>
+        override requirement <source> "<id>" <host|*> <status> <justification>    override stig "<benchmark>" <rule id> <host|*> <status> <justification>
+        status: pass | partial | not_tested | fail | clear"""
+        try:
+            a = shlex.split(" ".join(args))
+        except ValueError as e:
+            print_color(f"  {e}", Colors.RED)
+            return
+        try:
+            if len(a) >= 4 and a[0] == "check":
+                host, item, st, note = a[1], a[2], a[3], " ".join(a[4:])
+                scope = "check"
+            elif len(a) >= 5 and a[0] in ("requirement", "req"):
+                scope, item, host, st, note = "requirement", req_item(a[1] if a[1] != "plc" else "PLC20", a[2]), a[3], a[4], " ".join(a[5:])
+            elif len(a) >= 5 and a[0] == "stig":
+                scope, item, host, st, note = "stig", stig_item(a[1], a[2]), a[3], a[4], " ".join(a[5:])
+            else:
+                raise ValueError("usage")
+            e = status_override_set(scope, item, host, "" if st.lower() == "clear" else st, note)
+            print_color(f"  {'Cleared' if not e['status'] else 'Set to ' + e['status']}: {scope} {item} {host or '(whole)'} (kept in the history"
+                        f"{'' if self.store else '; open a project database to keep it'}).", Colors.GREEN)
+        except ValueError as e:
+            if str(e) != "usage":
+                print_color(f"  {e}", Colors.RED)
+            print_color('  Usage: override check <host> <code> <pass|partial|not_tested|fail|clear> <justification>\n'
+                        '         override requirement <source> "<id>" <host|*> <status> <justification>   e.g. override requirement 3-3 "SR 1.1" 10.0.0.5 pass "Verified on site ..."\n'
+                        '         override stig "<benchmark>" <rule id> <host|*> <status> <justification>', Colors.YELLOW)
+
+    def _cmd_overrides(self, args):
+        rows = status_override_history() if args and args[0] == "history" else status_overrides_list()
+        if not rows:
+            print_color("  No results set manually." if not args else "  No manual result history.", Colors.GRAY)
+        for o in rows:
+            print_color(f"  {o['time']}  {o['author']}  {o['scope']}  {o['item']}  {o['host'] or '(whole)'}: {o['status'] or 'cleared'} - {o['note']}",
+                        self._rcol(o["status"] or "Not tested"))
 
     def _cmd_evidence(self, args):
         f = next((f for f in CTX.findings if args and finding_key(f) == args[0]), None)
