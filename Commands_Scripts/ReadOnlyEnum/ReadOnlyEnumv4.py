@@ -239,7 +239,7 @@ class ScanConfig:
     authorized: bool = False      # set by the authorization gate
     db_path: str = DEFAULT_DB
     interface: str = ""           # optional: network interface for Layer 2 receive-only capture (elevated Linux only)
-    probe_unknown_ports: bool = True   # port-agnostic protocol identification on open ports
+    probe_unknown_ports: bool = False  # opt-in: port-agnostic identification of open ports with no known service (sends each protocol's identification request in turn)
     safety_reads: bool = True     # send the same read-only identification and configuration reads to assets classified as safety systems (turn off with --no-safety-reads)
     import_paths: List[str] = field(default_factory=list)   # files queued for offline import
     domain: str = ""              # optional DNS domain for the zone-transfer check (standard profile)
@@ -694,19 +694,29 @@ def is_elevated():
         return False
 
 
-def run_os_cmd(cmd, timeout=10):
-    """Run a local read-only OS command as the current user (never sudo/runas)."""
+def run_os_cmd_ex(cmd, timeout=10):
+    """Run a local read-only OS command as the current user (never sudo/runas), without a shell: the arguments are passed to the
+    program as a list, so nothing in them is interpreted by a shell. Returns (return code, standard output, standard error, why it did
+    not run). The return code is None and 'why' says why when the command could not run (not installed, timed out, other error)."""
+    if isinstance(cmd, str):
+        cmd = cmd if os.name == "nt" else shlex.split(cmd)
+    name = (cmd[0] if isinstance(cmd, (list, tuple)) and cmd else str(cmd)).strip()
     try:
-        result = subprocess.run(cmd, shell=True, capture_output=True, text=True,
-                                timeout=timeout, errors='replace')
-        output = (result.stdout or "").strip()
-        if result.stderr.strip() and not output:
-            output = result.stderr.strip()
-        return output if output else "(no output)"
+        result = subprocess.run(cmd, shell=False, capture_output=True, text=True, timeout=timeout, errors='replace')
+        return result.returncode, (result.stdout or "").strip(), (result.stderr or "").strip(), ""
+    except FileNotFoundError:
+        return None, "", "", f"{name} is not installed or not on the PATH"
     except subprocess.TimeoutExpired:
-        return "(command timed out)"
+        return None, "", "", f"{name} timed out after {timeout} s"
     except Exception as e:
-        return f"(error: {e})"
+        return None, "", "", f"{name} could not run: {type(e).__name__}: {e}"
+
+
+def run_os_cmd(cmd, timeout=10):
+    """Run a local read-only OS command as the current user (never sudo/runas), without a shell. Returns its standard output (or its
+    standard error when it succeeded with no standard output), or "" when it could not run or failed without output."""
+    rc, out, err, _why = run_os_cmd_ex(cmd, timeout)
+    return out or (err if rc == 0 else "")
 
 
 def hex_dump(data, max_bytes=None):
@@ -19224,7 +19234,17 @@ class _HostModule(BaseModule):
 
     def _not_evaluated(self, host, check, why):
         self._record(check, host, f"Not evaluated: {why}", "skipped", notes="Needs elevation or a missing tool - listed so it is not a silent gap.")
-        self.ctx.asset("local").setdefault("not_evaluated", []).append(f"{check}: {why}")
+        self.ctx.asset(host).setdefault("not_evaluated", []).append(f"{check}: {why}")
+
+    def _os_cmd_ex(self, cmd, timeout=None):
+        return run_os_cmd_ex(cmd, timeout or max(self.config.timeout, 10))
+
+    def _passed(self, host, code, result, observed):
+        """Pass evidence for one check: it was evaluated on this host from output in the expected form and the condition was not observed.
+        Host checks give a Pass only through this call (never because some other command on the host succeeded)."""
+        first = (str(result.output or "").strip().splitlines() or [""])[0]
+        self.ctx.mark_checked(host, code, ev("host check" if host == "local" else "configuration read", module=self.name, check=result.check,
+                                             result_id=result.result_id, observed=observed, values=[f"{result.check}: {first}"]))
 
 
 class WindowsConfigModule(_HostModule):
@@ -19256,28 +19276,54 @@ class WindowsConfigModule(_HostModule):
         self.stig_family = "windows" if platform.release() in ("10", "11") and build >= 22000 and "server" not in edition.lower() else ""
         acc = self._os_cmd(["net", "accounts"])
         r = self._record("Password and lockout policy (net accounts)", h, acc, "success" if acc.strip() else "error")
+        unparsed = ("the net accounts output was not in the expected English form (for example a localized Windows); read the value from "
+                    "the 'Password and lockout policy' record" if acc.strip() else "net accounts gave no output")
         mlen = re.search(r"Minimum password length:\s*(\d+)", acc)
         if mlen and int(mlen.group(1)) < self.min_password_length:
             self._finding("os_password_policy_weak", h, f"Minimum password length is {mlen.group(1)} (assessment threshold {self.min_password_length}).", r.check, 0, r)
+        elif mlen:
+            self._passed(h, "os_password_policy_weak", r, f"minimum password length {mlen.group(1)} (assessment threshold {self.min_password_length})")
+        else:
+            self._not_evaluated(h, "Minimum password length", unparsed)
         thr = re.search(r"Lockout threshold:\s*(\w+)", acc)
         if thr and thr.group(1).lower() in ("never", "0"):
             self._finding("os_no_lockout", h, "Lockout threshold: Never.", r.check, 0, r)
+        elif thr and thr.group(1).isdigit():
+            self._passed(h, "os_no_lockout", r, f"lockout threshold {thr.group(1)}")
+        else:
+            self._not_evaluated(h, "Account lockout threshold", unparsed)
         fw = self._os_cmd(["netsh", "advfirewall", "show", "allprofiles", "state"])
         rf = self._record("Windows Firewall profiles", h, fw, "success" if fw.strip() else "error")
-        if re.search(r"State\s+OFF", fw, re.I):
+        fw_states = re.findall(r"State\s+(ON|OFF)\b", fw, re.I)
+        if any(x.upper() == "OFF" for x in fw_states):
             self._finding("os_firewall_off", h, "At least one firewall profile is OFF: " + ", ".join(re.findall(r"(\w+ Profile Settings)[\s\S]*?State\s+OFF", fw)), rf.check, 0, rf)
+        elif fw_states:
+            self._passed(h, "os_firewall_off", rf, f"{len(fw_states)} firewall profile(s), all State ON")
+        else:
+            self._not_evaluated(h, "Windows Firewall state", "the netsh output had no 'State ON/OFF' lines (not in the expected English form, or netsh gave no output)")
         mp = self._os_cmd(["powershell", "-NoProfile", "-Command",
                            "Get-MpComputerStatus | Select-Object AMServiceEnabled,AntivirusEnabled,RealTimeProtectionEnabled,AntivirusSignatureLastUpdated | Format-List"])
         if mp.strip() and "AntivirusEnabled" in mp:
             rm = self._record("Microsoft Defender status", h, mp, "success")
             if re.search(r"(AntivirusEnabled|RealTimeProtectionEnabled)\s*:\s*False", mp):
                 self._finding("os_malware_protection_off", h, "Defender antivirus or real-time protection is disabled.", rm.check, 0, rm)
+            elif re.search(r"AntivirusEnabled\s*:\s*True", mp) and re.search(r"RealTimeProtectionEnabled\s*:\s*True", mp):
+                self._passed(h, "os_malware_protection_off", rm, "AntivirusEnabled True and RealTimeProtectionEnabled True")
         else:
             self._not_evaluated(h, "Microsoft Defender status", "Get-MpComputerStatus not available (third-party antivirus or policy)")
-        smb1 = self._os_cmd(["sc", "query", "mrxsmb10"])
-        r1 = self._record("SMB1 client driver (mrxsmb10)", h, smb1 or "Not installed", "success")
-        if "RUNNING" in smb1:
-            self._finding("smb1_enabled", h, "The SMB1 client driver mrxsmb10 is running.", r1.check, 0, r1)
+        rc1, smb1, err1, why1 = self._os_cmd_ex(["sc", "query", "mrxsmb10"])
+        st1 = re.search(r"(?m):\s*[1-7]\s+(STOPPED|START_PENDING|STOP_PENDING|RUNNING|CONTINUE_PENDING|PAUSE_PENDING|PAUSED)\b", smb1)
+        if rc1 == 1060:                                     # ERROR_SERVICE_DOES_NOT_EXIST
+            r1 = self._record("SMB1 client driver (mrxsmb10)", h, "Not installed (sc query: the service does not exist)", "success")
+            self._passed(h, "smb1_enabled", r1, "the mrxsmb10 driver is not installed")
+        elif st1:
+            r1 = self._record("SMB1 client driver (mrxsmb10)", h, smb1, "success")
+            if st1.group(1) == "RUNNING":
+                self._finding("smb1_enabled", h, "The SMB1 client driver mrxsmb10 is running.", r1.check, 0, r1)
+            elif st1.group(1) == "STOPPED":
+                self._passed(h, "smb1_enabled", r1, "the mrxsmb10 driver is installed but stopped")
+        else:
+            self._not_evaluated(h, "SMB1 client driver (mrxsmb10)", why1 or f"sc query gave no service state ({(err1 or smb1 or 'no output')[:200]})")
         for label, path, val, ok, code in self.REG_CHECKS:
             v = _reg(path, val)
             if v is None:
@@ -19287,18 +19333,26 @@ class WindowsConfigModule(_HostModule):
             rr = self._record(label, h, f"{path}\\{val} = {v} ({'meets' if good else 'does not meet'} the hardened value)", "success")
             if not good and code:
                 self._finding(code, h, f"{label}: {path}\\{val} = {v}.", rr.check, 0, rr)
+            elif good and code:
+                self._passed(h, code, rr, f"{path}\\{val} = {v}")
         users = self._os_cmd(["net", "user"])
         names = [n for line in users.splitlines()[4:] for n in line.split() if n and not n.startswith("-") and "command completed" not in line]
-        rows = []
+        rows, all_parsed, empty_pw = [], bool(names), False
         for n in names:
             d = self._os_cmd(["net", "user", n])
             active = re.search(r"Account active\s+(\w+)", d)
             req = re.search(r"Password required\s+(\w+)", d)
+            all_parsed = all_parsed and bool(active and req)
             rows.append(f"{n}: active={active.group(1) if active else '?'}, password required={req.group(1) if req else '?'}")
             if active and active.group(1).lower() == "yes" and req and req.group(1).lower() == "no":
                 ru = self._record(f"Local account {n}", h, d, "success")
                 self._finding("os_empty_password", h, f"Active account '{n}' has 'Password required: No', so an empty password is allowed.", ru.check, 0, ru)
-        self._record("Local accounts", h, "\n".join(rows), "success")
+                empty_pw = True
+        rl = self._record("Local accounts", h, "\n".join(rows), "success")
+        if all_parsed and not empty_pw:
+            self._passed(h, "os_empty_password", rl, f"{len(names)} local account(s); no active account with 'Password required: No'")
+        elif not all_parsed:
+            self._not_evaluated(h, "Accounts allowed an empty password", "net user output was not in the expected English form for every account, or net user gave no output")
         hf = self._os_cmd(["powershell", "-NoProfile", "-Command", "Get-HotFix | Sort-Object InstalledOn -Descending | Select-Object -First 10 | Format-Table -AutoSize HotFixID,InstalledOn"])
         self._record("Most recent updates (Get-HotFix)", h, hf or "Not available", "success" if hf else "info")
         self._not_evaluated(h, "Audit policy (auditpol)", "auditpol needs administrator rights")
@@ -19338,11 +19392,20 @@ class LinuxConfigModule(_HostModule):
     def _os_cmd(self, cmd, timeout=None):
         if not self._remote:
             return super()._os_cmd(cmd, timeout)
+        rc, out, err, _why = self._os_cmd_ex(cmd, timeout)
+        return out or (err if rc == 0 else "")
+
+    def _os_cmd_ex(self, cmd, timeout=None):
+        """(return code, stdout, stderr, why not run) on this computer, or on the remote host over the SSH session."""
+        if not self._remote:
+            return super()._os_cmd_ex(cmd, timeout)
         try:
-            out, _err, _st = self._session.exec(" ".join(cmd))
-            return out
-        except Exception:
-            return ""
+            out, err, st = self._session.exec(" ".join(cmd))
+            return st, (out or "").strip(), (err or "").strip(), ""
+        except Exception as e:
+            return None, "", "", f"{cmd[0]} could not run over the SSH session: {e}"
+
+    SYSTEMCTL_STATES = {"active", "inactive", "failed", "activating", "deactivating", "reloading", "refreshing", "maintenance", "unknown"}
 
     def run(self, host, ports=None):
         if not self._remote and not sys.platform.startswith("linux"):
@@ -19354,22 +19417,42 @@ class LinuxConfigModule(_HostModule):
         ids = " ".join(re.findall(r'(?m)^(?:ID|ID_LIKE)="?([^"\n]+)', osr)).lower()
         vid = re.search(r'(?m)^VERSION_ID="?(\d+)', osr)
         self.stig_family = "rhel" if re.search(r"\b(rhel|redhat)\b", ids) and vid and vid.group(1) == "9" else ""
-        self._record("Operating system", h, f"{pretty.group(1) if pretty else 'Linux'} | kernel {platform.release()}", "success")
-        self._identity(h, "local OS", os=pretty.group(1) if pretty else "Linux", kernel=platform.release())
-        defs = self._rt("/etc/login.defs") or ""
-        pwq = (self._rt("/etc/security/pwquality.conf") or "") + "\n".join(self._rt(os.path.join("/etc/security/pwquality.conf.d", f)) or ""
-                                                                              for f in (self._ls("/etc/security/pwquality.conf.d") if self._isdir("/etc/security/pwquality.conf.d") else []))
-        minlen = re.findall(r"(?m)^\s*minlen\s*=\s*(\d+)", pwq) or re.findall(r"(?m)^\s*PASS_MIN_LEN\s+(\d+)", defs)
-        r = self._record("Password length policy", h, f"pwquality minlen / login.defs PASS_MIN_LEN: {minlen[-1] if minlen else 'not set'}", "success")
-        if not minlen or int(minlen[-1]) < self.min_password_length:
-            self._finding("os_password_policy_weak", h, f"Minimum password length {'not set' if not minlen else minlen[-1]} (assessment threshold {self.min_password_length}).", r.check, 0, r)
-        pam = "".join(self._rt(p) or "" for p in ("/etc/pam.d/system-auth", "/etc/pam.d/password-auth", "/etc/pam.d/common-auth"))
-        fl = self._rt("/etc/security/faillock.conf") or ""
-        deny = re.findall(r"(?m)^\s*deny\s*=\s*(\d+)", fl)
-        lock = "pam_faillock" in pam or "pam_tally2" in pam
-        rl = self._record("Account lockout", h, f"pam_faillock/pam_tally2 in PAM stack: {'yes' if lock else 'no'}; faillock deny = {deny[-1] if deny else 'default'}", "success")
-        if not lock:
-            self._finding("os_no_lockout", h, "No pam_faillock or pam_tally2 in the authentication stack.", rl.check, 0, rl)
+        if self._remote:                                    # the remote host's kernel, read over the session (never this computer's)
+            _rc, kout, _err, _why = self._os_cmd_ex(["uname", "-r"])
+            kernel = (kout.splitlines() or [""])[0].strip()
+            kernel = kernel if re.fullmatch(r"[\w.+~-]{1,100}", kernel) else ""
+            src = "SSH session"
+        else:
+            kernel, src = platform.release(), "local OS"
+        self._record("Operating system", h, f"{pretty.group(1) if pretty else 'Linux'} | kernel {kernel or 'not reported'}", "success")
+        self._identity(h, src, os=pretty.group(1) if pretty else "Linux", kernel=kernel)
+        defs_raw = self._rt("/etc/login.defs")
+        pwq_files = [self._rt("/etc/security/pwquality.conf")] + [self._rt(os.path.join("/etc/security/pwquality.conf.d", f))
+                                                                  for f in (self._ls("/etc/security/pwquality.conf.d") if self._isdir("/etc/security/pwquality.conf.d") else [])]
+        defs = defs_raw or ""
+        pwq = "\n".join(t or "" for t in pwq_files)
+        if defs_raw is None and all(t is None for t in pwq_files):
+            self._not_evaluated(h, "Password length policy", "/etc/login.defs and /etc/security/pwquality.conf are not present or not readable")
+        else:
+            minlen = re.findall(r"(?m)^\s*minlen\s*=\s*(\d+)", pwq) or re.findall(r"(?m)^\s*PASS_MIN_LEN\s+(\d+)", defs)
+            r = self._record("Password length policy", h, f"pwquality minlen / login.defs PASS_MIN_LEN: {minlen[-1] if minlen else 'not set'}", "success")
+            if not minlen or int(minlen[-1]) < self.min_password_length:
+                self._finding("os_password_policy_weak", h, f"Minimum password length {'not set' if not minlen else minlen[-1]} (assessment threshold {self.min_password_length}).", r.check, 0, r)
+            else:
+                self._passed(h, "os_password_policy_weak", r, f"minimum password length {minlen[-1]} (assessment threshold {self.min_password_length})")
+        pam_files = [self._rt(p) for p in ("/etc/pam.d/system-auth", "/etc/pam.d/password-auth", "/etc/pam.d/common-auth")]
+        if all(t is None for t in pam_files):
+            self._not_evaluated(h, "Account lockout", "none of /etc/pam.d/system-auth, password-auth or common-auth is present or readable")
+        else:
+            pam = "".join(t or "" for t in pam_files)
+            fl = self._rt("/etc/security/faillock.conf") or ""
+            deny = re.findall(r"(?m)^\s*deny\s*=\s*(\d+)", fl)
+            lock = "pam_faillock" in pam or "pam_tally2" in pam
+            rl = self._record("Account lockout", h, f"pam_faillock/pam_tally2 in PAM stack: {'yes' if lock else 'no'}; faillock deny = {deny[-1] if deny else 'default'}", "success")
+            if not lock:
+                self._finding("os_no_lockout", h, "No pam_faillock or pam_tally2 in the authentication stack.", rl.check, 0, rl)
+            else:
+                self._passed(h, "os_no_lockout", rl, "pam_faillock or pam_tally2 is in the authentication stack")
         ssh = self._rt("/etc/ssh/sshd_config")
         if ssh is not None:
             for f in sorted(self._ls("/etc/ssh/sshd_config.d")) if self._isdir("/etc/ssh/sshd_config.d") else []:
@@ -19381,40 +19464,76 @@ class LinuxConfigModule(_HostModule):
             rs = self._record("SSH daemon configuration (first value wins)", h, "\n".join(f"{k}: {v if v else '(default)'}" for k, v in vals.items()), "success")
             if (vals["PermitRootLogin"] or "").lower() == "yes":
                 self._finding("os_ssh_root_login", h, "PermitRootLogin yes.", rs.check, 0, rs)
+            elif vals["PermitRootLogin"]:
+                self._passed(h, "os_ssh_root_login", rs, f"PermitRootLogin {vals['PermitRootLogin']}")
+            else:
+                self._not_evaluated(h, "SSH root login", "PermitRootLogin is not set, so the SSH server's built-in default applies (yes before OpenSSH 7.0, prohibit-password since)")
             if (vals["PermitEmptyPasswords"] or "").lower() == "yes":
                 self._finding("os_empty_password", h, "sshd allows logins to accounts with empty passwords (PermitEmptyPasswords yes).", rs.check, 0, rs)
         else:
-            self._record("SSH daemon configuration", h, "/etc/ssh/sshd_config not present or not readable", "info")
-        states = {svc: self._os_cmd(["systemctl", "is-active", svc]).strip() for svc in ("firewalld", "nftables", "ufw", "iptables", "auditd", "chronyd", "systemd-timesyncd", "ntpd")}
-        ufw_conf = self._rt("/etc/ufw/ufw.conf") or ""
-        fw_on = any(states.get(s) == "active" for s in ("firewalld", "nftables", "iptables")) or (states.get("ufw") == "active" and "ENABLED=yes" in ufw_conf)
-        rf = self._record("Host firewall service", h, "\n".join(f"{k}: {v or 'not installed'}" for k, v in states.items() if k in ("firewalld", "nftables", "ufw", "iptables")), "success")
-        if not fw_on:
-            self._finding("os_firewall_off", h, "No active firewalld, nftables, iptables or enabled ufw service.", rf.check, 0, rf)
-        ra = self._record("Audit daemon", h, f"auditd: {states.get('auditd') or 'not installed'}", "success")
-        if states.get("auditd") != "active":
-            self._finding("os_audit_disabled", h, "auditd is not active.", ra.check, 0, ra)
+            self._not_evaluated(h, "SSH daemon configuration", "/etc/ssh/sshd_config is not present or not readable")
+        # Service states: only the documented 'systemctl is-active' answers count; anything else (no systemctl, no systemd, an error) is not evaluated
+        states, svc_why = {}, ""
+        for svc in ("firewalld", "nftables", "ufw", "iptables", "auditd", "chronyd", "systemd-timesyncd", "ntpd"):
+            rc, out, err, why = self._os_cmd_ex(["systemctl", "is-active", svc])
+            v = (out.splitlines() or [""])[0].strip()
+            states[svc] = v if v in self.SYSTEMCTL_STATES else None
+            if states[svc] is None and not svc_why:
+                svc_why = why or f"systemctl is-active gave no service state ({(err or out or 'no output')[:200]})"
+        fw_svcs = ("firewalld", "nftables", "ufw", "iptables")
+        if any(states[s] is None for s in fw_svcs):
+            self._not_evaluated(h, "Host firewall service", svc_why)
+        else:
+            ufw_conf = self._rt("/etc/ufw/ufw.conf") or ""
+            fw_on = any(states.get(s) == "active" for s in ("firewalld", "nftables", "iptables")) or (states.get("ufw") == "active" and "ENABLED=yes" in ufw_conf)
+            rf = self._record("Host firewall service", h, "\n".join(f"{k}: {states[k]}" for k in fw_svcs), "success")
+            if not fw_on:
+                self._finding("os_firewall_off", h, "No active firewalld, nftables, iptables or enabled ufw service.", rf.check, 0, rf)
+            else:
+                self._passed(h, "os_firewall_off", rf, "an active firewalld, nftables, iptables or enabled ufw service")
+        if states["auditd"] is None:
+            self._not_evaluated(h, "Audit daemon", svc_why)
+        else:
+            ra = self._record("Audit daemon", h, f"auditd: {states['auditd']}", "success")
+            if states["auditd"] != "active":
+                self._finding("os_audit_disabled", h, "auditd is not active.", ra.check, 0, ra)
+            else:
+                self._passed(h, "os_audit_disabled", ra, "auditd: active")
         sel = self._os_cmd(["getenforce"]).strip()
         aa = (self._rt("/sys/module/apparmor/parameters/enabled") or "").strip()
         self._record("Mandatory access control", h, f"SELinux: {sel or 'not present'} | AppArmor enabled: {aa or 'not present'}", "success")
-        sb = self._os_cmd(["mokutil", "--sb-state"]).strip()
-        if sb:
+        _rc, sb, sb_err, sb_why = self._os_cmd_ex(["mokutil", "--sb-state"])
+        sbm = re.search(r"SecureBoot (enabled|disabled)", sb)
+        if sbm:
             rsb = self._record("Secure Boot", h, sb, "success")
-            if "disabled" in sb.lower():
+            if sbm.group(1) == "disabled" or "validation is disabled" in sb.lower():
                 self._finding("os_secure_boot_off", h, sb, rsb.check, 0, rsb)
+            else:
+                self._passed(h, "os_secure_boot_off", rsb, "SecureBoot enabled")
         else:
-            self._not_evaluated(h, "Secure Boot", "mokutil not installed or no UEFI")
-        lb = self._os_cmd(["lsblk", "-o", "NAME,TYPE,FSTYPE,MOUNTPOINT", "-r"])
-        if lb:
+            self._not_evaluated(h, "Secure Boot", sb_why or f"mokutil --sb-state did not report a Secure Boot state (no UEFI, or EFI variables not readable): {(sb_err or sb or 'no output')[:200]}")
+        _rc, lb, lb_err, lb_why = self._os_cmd_ex(["lsblk", "-o", "NAME,TYPE,FSTYPE,MOUNTPOINT", "-r"])
+        if (lb.splitlines() or [""])[0].split()[:2] == ["NAME", "TYPE"]:
             rd = self._record("Block devices (lsblk)", h, lb, "success")
             root_line = next((l for l in lb.splitlines() if l.split()[-1:] == ["/"]), "")
-            if root_line and "crypt" not in lb and "crypto_LUKS" not in lb:
+            if not root_line:
+                self._not_evaluated(h, "Disk encryption", "no block device is mounted at / in the lsblk list (container, network or overlay root)")
+            elif "crypt" not in lb and "crypto_LUKS" not in lb:
                 self._finding("os_disk_unencrypted", h, "No LUKS/dm-crypt device in the block device list; the root file system is not on an encrypted volume.", rd.check, 0, rd)
-        ts = self._os_cmd(["timedatectl", "show", "-p", "NTPSynchronized", "--value"]).strip()
-        if ts:
+            else:
+                self._passed(h, "os_disk_unencrypted", rd, "a LUKS/dm-crypt device is in the block device list")
+        else:
+            self._not_evaluated(h, "Disk encryption (lsblk)", lb_why or f"lsblk did not return a block device list: {(lb_err or lb or 'no output')[:200]}")
+        _rc, ts, ts_err, ts_why = self._os_cmd_ex(["timedatectl", "show", "-p", "NTPSynchronized", "--value"])
+        ts = (ts.splitlines() or [""])[0].strip()
+        if ts in ("yes", "no"):
             rt = self._record("Time synchronization", h, f"NTPSynchronized={ts}", "success")
             if ts == "no":
                 self._finding("os_time_not_synced", h, "timedatectl reports the clock is not synchronized.", rt.check, 0, rt)
+            else:
+                self._passed(h, "os_time_not_synced", rt, "NTPSynchronized=yes")
+        else:
+            self._not_evaluated(h, "Time synchronization", ts_why or f"timedatectl did not report NTPSynchronized yes or no (no systemd-timedated): {(ts_err or ts or 'no output')[:200]}")
         sysctl = {}
         for k in ("kernel/randomize_va_space", "net/ipv4/ip_forward", "net/ipv4/conf/all/accept_redirects", "net/ipv4/conf/all/send_redirects",
                   "net/ipv4/conf/all/accept_source_route", "net/ipv4/tcp_syncookies", "kernel/dmesg_restrict", "kernel/kptr_restrict"):
@@ -19436,14 +19555,26 @@ class MacOSConfigModule(_HostModule):
             return
         h = "local"
         self._record("macOS version", h, self._os_cmd(["sw_vers"]), "success")
-        fv = self._os_cmd(["fdesetup", "status"])
-        r = self._record("FileVault", h, fv, "success")
-        if "FileVault is Off" in fv:
-            self._finding("os_disk_unencrypted", h, fv.strip(), r.check, 0, r)
-        fw = self._os_cmd(["/usr/libexec/ApplicationFirewall/socketfilterfw", "--getglobalstate"])
-        rf = self._record("Application firewall", h, fw, "success")
-        if "disabled" in fw.lower():
-            self._finding("os_firewall_off", h, fw.strip(), rf.check, 0, rf)
+        _rc, fv, fv_err, fv_why = self._os_cmd_ex(["fdesetup", "status"])
+        fvm = re.search(r"FileVault is (On|Off)", fv)
+        if fvm:
+            r = self._record("FileVault", h, fv, "success")
+            if fvm.group(1) == "Off":
+                self._finding("os_disk_unencrypted", h, fv.strip(), r.check, 0, r)
+            else:
+                self._passed(h, "os_disk_unencrypted", r, "FileVault is On")
+        else:
+            self._not_evaluated(h, "FileVault", fv_why or f"fdesetup status did not report 'FileVault is On' or 'Off': {(fv_err or fv or 'no output')[:200]}")
+        _rc, fw, fw_err, fw_why = self._os_cmd_ex(["/usr/libexec/ApplicationFirewall/socketfilterfw", "--getglobalstate"])
+        fwm = re.search(r"State = (\d)", fw) or re.search(r"Firewall is (enabled|disabled)", fw)
+        if fwm:
+            rf = self._record("Application firewall", h, fw, "success")
+            if fwm.group(1) in ("0", "disabled"):
+                self._finding("os_firewall_off", h, fw.strip(), rf.check, 0, rf)
+            else:
+                self._passed(h, "os_firewall_off", rf, fw.strip().splitlines()[0])
+        else:
+            self._not_evaluated(h, "Application firewall", fw_why or f"socketfilterfw did not report the firewall state: {(fw_err or fw or 'no output')[:200]}")
         self._record("Gatekeeper", h, self._os_cmd(["spctl", "--status"]), "success")
         self._record("System Integrity Protection", h, self._os_cmd(["csrutil", "status"]), "success")
         self._not_evaluated(h, "Password policy (pwpolicy)", "account policies need administrator rights on most releases")
@@ -19460,11 +19591,18 @@ class UnixConfigModule(_HostModule):
             return
         h = "local"
         self._record("Operating system", h, self._os_cmd(["uname", "-a"]), "success")
-        ssh = _read_text("/etc/ssh/sshd_config") or ""
-        m = re.search(r"(?im)^\s*PermitRootLogin\s+(\S+)", ssh)
-        r = self._record("SSH root login", h, f"PermitRootLogin {m.group(1) if m else '(default)'}", "success")
-        if m and m.group(1).lower() == "yes":
-            self._finding("os_ssh_root_login", h, "PermitRootLogin yes.", r.check, 0, r)
+        ssh = _read_text("/etc/ssh/sshd_config")
+        if ssh is None:
+            self._not_evaluated(h, "SSH root login", "/etc/ssh/sshd_config is not present or not readable")
+        else:
+            m = re.search(r"(?im)^\s*PermitRootLogin\s+(\S+)", ssh)
+            r = self._record("SSH root login", h, f"PermitRootLogin {m.group(1) if m else '(default)'}", "success")
+            if m and m.group(1).lower() == "yes":
+                self._finding("os_ssh_root_login", h, "PermitRootLogin yes.", r.check, 0, r)
+            elif m:
+                self._passed(h, "os_ssh_root_login", r, f"PermitRootLogin {m.group(1)}")
+            else:
+                self._not_evaluated(h, "SSH root login (default)", "PermitRootLogin is not set, so the SSH server's built-in default applies (yes before OpenSSH 7.0, prohibit-password since)")
         pw = _read_text("/etc/passwd") or ""
         self._record("Accounts with login shells", h, "\n".join(l.split(":")[0] for l in pw.splitlines() if l and not re.search(r"(nologin|false)$", l)), "success")
 
@@ -19613,6 +19751,13 @@ _RO_DENY = re.compile(
     r")(\s|$|[;|&)])")
 # Shell metacharacters that could chain or redirect a command.
 _RO_META = re.compile(r"[;&`<>$\\]|\|\||\$\(")
+# Control characters (newline, carriage return, tab, NUL ...) are refused by every command guard: a newline or carriage return
+# would make a device or shell run a second command after the one that was checked, and a tab can trigger CLI completion.
+_RO_CTRL = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def command_has_control_chars(cmd):
+    return bool(_RO_CTRL.search(cmd or ""))
 # Pipes allowed after a read command (network OS output filters and Linux text filters).
 _RO_PIPE = re.compile(r"(?i)^\s*(include|exclude|begin|section|i|e|b|s|count|match|except|find|grep|egrep|head|tail|no-more|display\s+(set|xml|json|inheritance)|"
                       r"json|count|last\s+\d+|trim\s+\d+|wc)(\s|$)")
@@ -19634,6 +19779,8 @@ _RO_PAGING = re.compile(r"(?i)^\s*(terminal\s+length\s+0|terminal\s+pager\s+0|sc
 def read_only_command(cmd):
     """(ok, reason). A command is sent only if it starts with a read verb, contains no write/shell verb,
     no shell metacharacters, and pipes only into output filters."""
+    if command_has_control_chars(cmd):
+        return False, "contains a control character (newline, carriage return, tab ...) that could run a second command"
     c = (cmd or "").strip()
     if not c:
         return False, "empty command"
@@ -22267,6 +22414,8 @@ def _ps_strip_strings(cmd):
 
 def read_only_powershell(cmd):
     """(ok, reason) for a Windows PowerShell / cmd line."""
+    if command_has_control_chars(cmd):
+        return False, "contains a control character (newline, carriage return, tab ...) that could run a second command"
     c = (cmd or "").strip()
     if not c:
         return False, "empty command"
@@ -22665,6 +22814,8 @@ def _posix_cmd_ok(t):
 
 def read_only_posix(cmd):
     """(ok, reason) for a Linux / macOS / QNX / Unix command line."""
+    if command_has_control_chars(cmd):
+        return False, "contains a control character (newline, carriage return, tab ...) that could run a second command"
     c = (cmd or "").strip()
     if not c:
         return False, "empty command"
@@ -22685,6 +22836,8 @@ def read_only_posix(cmd):
 
 def read_only_rtos(platform, cmd):
     """RTOS shells: only the exact catalog commands (and help)."""
+    if command_has_control_chars(cmd):
+        return False, "contains a control character (newline, carriage return, tab ...) that could run a second command"
     c = re.sub(r"\s+", " ", (cmd or "").strip())
     if c in ("help",) or c in {e[2] for e in OS_CATALOG.get(platform, [])}:
         return True, "catalog command"
@@ -24427,6 +24580,22 @@ def analyze_os_evidence(mod, host, platform, items, records, source="OS audit"):
     return counts
 
 
+def os_platform_from_uname(out, err=""):
+    """Catalog platform from 'uname -s' output (and its error text), or "" when it cannot be determined. Unknown systems are never assumed
+    to be Linux: running another platform's catalog would attribute results and Pass evidence to the wrong operating system."""
+    text = f"{out or ''}\n{err or ''}"
+    first = ((out or "").strip().splitlines() or [""])[0].strip()
+    if first == "Linux":
+        return "linux"
+    if first == "Darwin":
+        return "macos"
+    if first.startswith("QNX"):
+        return "qnx"
+    if not first and re.search(r"(?i)is not recognized as (an internal or external command|the name of a cmdlet)|CommandNotFoundException", text):
+        return "windows"                    # Windows OpenSSH: cmd.exe or PowerShell does not know uname
+    return ""
+
+
 # ── The module ────────────────────────────────────────────────────────────────
 
 OS_AUDIT_OPTIONS = OrderedDict([
@@ -24514,9 +24683,15 @@ class OSAuditModule(BaseModule):
             self._record("OS audit SSH login", host, f"Logged in as {creds['ssh'].get('username')} ({how}); host key {c.host_key_type} {c.host_key_fp}", "success", port=sp, protocol="SSH")
             platform = o["platform"]
             if platform == "auto":
-                uname = c._exec_checked("uname -s", idle=20)[0] if read_only_posix("uname -s")[0] else ""
-                platform = "linux" if "Linux" in uname else "macos" if "Darwin" in uname else "qnx" if "QNX" in uname else \
-                    "windows" if (not uname.strip() or re.search(r"(?i)not recognized", uname)) else "linux"
+                uo, ue, _us = c._exec_checked("uname -s", idle=20) if read_only_posix("uname -s")[0] else ("", "", None)
+                platform = os_platform_from_uname(uo, ue)
+                if not platform:
+                    c.close()
+                    self._record("OS audit platform", host, "Not collected: the operating system could not be determined from 'uname -s' "
+                                 f"(output: {(uo or ue or 'none').strip()[:200]}). No catalog was run, so no results are attributed to the wrong platform. "
+                                 "Set the os_audit 'platform' option (windows, linux, macos, qnx, vxworks or zephyr) for this host and run it again.",
+                                 "skipped", port=sp, protocol="SSH")
+                    return True
 
             def runner(cmd):
                 send = os_ps_ssh_command(cmd) if platform == "windows" else cmd
@@ -24553,7 +24728,18 @@ class OSAuditModule(BaseModule):
             if platform == "auto":
                 ban = (getattr(t, "banner", "") or "") + after
                 platform = "vxworks" if re.search(r"(?i)vxworks|->\s*$", ban) else "zephyr" if re.search(r"(?i)zephyr|uart:~\$", ban) else \
-                    "qnx" if re.search(r"(?i)qnx", ban) else "linux"
+                    "qnx" if re.search(r"(?i)qnx", ban) else ""
+                if not platform:                    # no banner match: ask the shell (uname -s passes the POSIX read-only guard)
+                    t.sock.sendall(b"uname -s\r\n")
+                    ulines = t._read(idle=3.0, until=r"\n[^\n]*[#>$%]\s*$", total=20).splitlines()
+                    platform = os_platform_from_uname("\n".join(ulines[1:-1]) if len(ulines) > 2 else "\n".join(ulines), "")
+                    platform = "" if platform == "windows" else platform
+                if not platform:
+                    t.close()
+                    self._record("OS audit platform", host, "Not collected: the operating system could not be determined from the Telnet banner or 'uname -s'. "
+                                 "No catalog was run, so no results are attributed to the wrong platform. Set the os_audit 'platform' option "
+                                 "(linux, macos, qnx, vxworks or zephyr) for this host and run it again.", "skipped", port=tp, protocol="Telnet")
+                    return True
             r = self._record("OS audit Telnet login", host, f"Logged in as {cr.get('username')} (cleartext protocol); platform {platform}", "success", port=tp, protocol="Telnet")
             self._finding("telnet_enabled", host, "Telnet accepted a login; the user name and password crossed the network in cleartext.", r.check, tp, r)
 
@@ -24702,10 +24888,10 @@ BANNER_SIGNATURES = [(rb"^SSH-", "ssh", "SSH"), (rb"^220[ -]", "ftp", "FTP"), (r
 class ServiceIdentificationModule(BaseModule):
     name = "service_id"
     category = ModuleCategory.ATTACK_SURFACE
-    description = "Port-agnostic protocol identification: every open port is identified by its reply (banner, then each protocol's read-only identity request), not by its number"
+    description = "Port-agnostic protocol identification (opt-in, off by default): open ports are identified by their reply (banner, then each protocol's read-only identity request), not by their number"
     default_ports = []
-    read_only_note = ("Waits for a banner, then sends each protocol's single read-only identification request in turn until one matches. "
-                      "Assets classified as safety systems are included unless 'safety reads' is turned off.")
+    read_only_note = ("Runs only when 'probe unknown ports' is turned on (off by default). Waits for a banner, then sends each protocol's single read-only "
+                      "identification request in turn until one matches. Assets classified as safety systems are included unless 'safety reads' is turned off.")
 
     def _identifiers(self, host, port):
         a = self.ctx.asset(host)
@@ -24722,7 +24908,7 @@ class ServiceIdentificationModule(BaseModule):
 
     def run(self, host, ports=None):
         a = self.ctx.asset(host)
-        if a.get("kind") == "sis" and not getattr(self.config, "safety_reads", False):
+        if not getattr(self.config, "safety_reads", False) and safety_asset_now(self.ctx, host):
             self._record("Protocol identification", host, "Skipped: asset classified as a safety system and 'safety reads' is turned off; "
                          "its captures, configuration files and logs are analyzed either way.", "skipped")
             return
@@ -24816,6 +25002,16 @@ def classify_asset(a, override=None):
         a["asset_type"] = pt[0] if len(pt) == 1 else KIND_TO_TYPE.get(a["kind"], "")
     a["classification_source"] = why or ("module" if kind else "")
     return a
+
+
+def safety_asset_now(ctx, host):
+    """True when the asset is a safety system: classified as one (by the user, a module or a previous scan), listed as one in an
+    imported inventory or expected state, or classified as one from what this scan has found so far (for example a TriStation service).
+    Checked before every module that sends to the asset, because the full classification only runs after the protocol modules."""
+    if _is_safety_asset(ctx, host):
+        return True
+    a = ctx.assets.get(host)
+    return bool(a) and classify_asset(dict(a)).get("kind") == "sis"
 
 
 class FingerprintModule(BaseModule):
@@ -24926,6 +25122,7 @@ class ScanEngine:
             prog["module"] = "service_id"
             ServiceIdentificationModule(self.config, ctx=self.ctx).run(host)
         prog["done"] += 1
+        local_skipped = []
         for name in mods:
             if not JOBS.checkpoint(host=host) or self.stop.is_set():
                 prog["state"] = "skipped" if host in JOBS.skip_hosts else "stopped"
@@ -24940,16 +25137,32 @@ class ScanEngine:
             if not cls:
                 continue
             if cls.local_only and host not in ("local", "127.0.0.1", "::1", "localhost"):
+                local_skipped.append(name)          # listed in one record after the loop instead of skipped silently
+                emit_event("module_skipped", host=host, module=name)
                 continue
             m = cls(self.config, ctx=self.ctx)
             ports = self._module_ports(m, host) if not cls.local_only else []
             if not cls.local_only and not cls.passive_only and m.default_ports and not ports and "attack_surface" in modules:
                 continue          # nothing open for this module on this host - stay quiet
+            if not cls.local_only and not cls.passive_only and not getattr(self.config, "safety_reads", True) and safety_asset_now(self.ctx, host):
+                m._record(f"{name}: not sent (safety system)", host,
+                          "Not sent: the asset is classified as a safety system and safety reads are turned off. "
+                          "Its captures, configuration files and logs are still analyzed.", "skipped")
+                emit_event("module_skipped", host=host, module=name)
+                continue
             emit_event("module", host=host, module=name)
             try:
                 m.run(host, ports or None)
             except Exception as e:
                 m._record(f"{name} module error", host, f"{type(e).__name__}: {e}", "error")
+        if local_skipped:
+            rec = BaseModule(self.config, ctx=self.ctx)
+            rec.name, rec.category = local_skipped[0], self.registry[local_skipped[0]].category
+            rec._record("Modules for this computer only: not run on this host", host,
+                        f"Not run on {host}: {', '.join(local_skipped)}. These modules read only the computer running this tool, so they give no "
+                        "results for another host. For a remote host's configuration use ssh_config (Linux hardening checks with its 'audit_linux' "
+                        "option) or os_audit (Windows, Linux and other operating systems over SSH, WinRM or Telnet) with a read-only account, "
+                        "or import the host's command outputs.", "skipped")
         for name in POST_MODULES:
             if name in modules:
                 self.registry[name](self.config, ctx=self.ctx).run(host)
@@ -27076,8 +27289,9 @@ def evaluate_host_stigs(ctx, os_family, host="local"):
     if not fams:
         return collections.Counter()
     raised = {f.code for f in ctx.findings if f.host == host}
-    ran = {m for m, n in ctx.checks_run.items() if n}
-    tested = set().union(*[codes_by_module().get(m, set()) for m in ran]) if ran else set()
+    # per-host Pass evidence only: checks that were evaluated on THIS host with no gap (never another host's results or module run counts)
+    passed = {code: r for (h, code), r in check_results(ctx).items() if h == host and r["result"] == "Pass"}
+    tested = set(passed)
     counts = collections.Counter()
     for key, s in stig_library().items():
         if s["family"] not in fams:
@@ -27092,11 +27306,11 @@ def evaluate_host_stigs(ctx, os_family, host="local"):
                 result, why = "evidence: gap", "related finding: " + "; ".join(f"{FINDING_CATALOG[f.code]['title']}: {f.evidence}" for f in fs)
                 evd = ev("host check", observed=why, result_id=fs[0].result_id if fs else "", values=[f"{f.check}: {f.evidence}" for f in fs])
             elif codes & tested:
-                mods = {m for m, cs in codes_by_module().items() if cs & codes}
-                rs = [r for r in ctx.results if r.host == host and r.module in mods and r.status == "success"]
-                result, why = "evidence: no gap observed", "related checks ran without a finding: " + "; ".join(r.check for r in rs) + "; confirm the exact STIG value"
-                evd = ev("host check", observed=why, result_id=rs[0].result_id if rs else "",
-                         values=[f"{r.check}: {(r.output.strip().splitlines() or [''])[0]}" for r in rs])
+                evs = [e for c in sorted(codes & tested) for e in passed[c]["evidence"]]
+                checks = list(dict.fromkeys(e.get("check", "") for e in evs if e.get("check")))
+                result, why = "evidence: no gap observed", "related checks ran on this host without a finding: " + "; ".join(checks) + "; confirm the exact STIG value"
+                evd = ev("host check", observed=why, result_id=next((e.get("result_id") for e in evs if e.get("result_id")), ""),
+                         values=[v for e in evs for v in (e.get("values") or [])])
             else:
                 result, why = "manual", ""
             counts[result] += 1
@@ -33025,69 +33239,269 @@ def _modbus_pdu_ok(pdu):
     return False, f"Modbus function {fc} writes, diagnoses or controls"
 
 
+def _frames_by_length(data, header, length_at, extra, name):
+    """Split a payload into length-prefixed frames. Every byte must belong to a complete frame (no trailing bytes)."""
+    frames, i = [], 0
+    while i < len(data):
+        if len(data) - i < header:
+            return None, f"{len(data) - i} trailing byte(s) after the last complete {name} frame"
+        n = struct.unpack(">H" if name != "EtherNet/IP" else "<H", data[i + length_at:i + length_at + 2])[0] + extra
+        if n < header or i + n > len(data):
+            return None, f"{name} frame length does not match the payload"
+        frames.append(data[i:i + n])
+        i += n
+    return frames, ""
+
+
+def _modbus_tcp_ok(data):
+    frames, why = _frames_by_length(data, 8, 4, 6, "Modbus/TCP")
+    if frames is None:
+        return False, why
+    whys = []
+    for f in frames:
+        ok, w = _modbus_pdu_ok(f[7:])
+        if not ok:
+            return False, w + (f" (frame {len(whys) + 1} of {len(frames)})" if len(frames) > 1 else "")
+        whys.append(w)
+    return True, "; ".join(dict.fromkeys(whys))
+
+
+def _modbus_rtu_ok(data):
+    if len(data) < 4 or modbus_crc(data[:-2]) != data[-2:]:
+        return False, "not one complete Modbus RTU frame with a valid CRC"
+    return _modbus_pdu_ok(data[1:-2])
+
+
+def _s7_ok(data):
+    frames, why = _frames_by_length(data, 7, 2, 0, "TPKT")
+    if frames is None:
+        return False, why
+    whys = []
+    for f in frames:
+        if f[0] != 0x03:
+            return False, "not a TPKT frame (ISO-on-TCP)"
+        if len(f) < 6:
+            return False, "TPKT frame without a COTP header"
+        cotp = f[5]
+        if cotp in (0xE0, 0xC0, 0xD0, 0x80):
+            whys.append("COTP connection management")
+            continue
+        if cotp != 0xF0:
+            return False, f"COTP PDU type 0x{cotp:02X} is not connection management or data"
+        i = 5 + f[4]
+        if i >= len(f) or f[i] != 0x32:
+            return False, "S7CommPlus or another protocol inside COTP: only classic S7comm read requests can be checked"
+        if i + 10 > len(f):
+            return False, "S7 header is incomplete"
+        rosctr = f[i + 1]
+        if rosctr == 1:
+            fn = f[i + 10] if i + 10 < len(f) else None
+            if fn not in (0xF0, 0x04):
+                return False, f"S7 job function 0x{fn:02X} writes, downloads or controls" if fn is not None else "S7 job without function"
+            whys.append("S7 setup communication or read variable")
+            continue
+        if rosctr == 7:
+            p = f[i + 10:i + 18]
+            if len(p) >= 6 and (p[5] & 0x0F) in (4, 7) and (p[5] >> 4) == 4:
+                whys.append("S7 user data: SZL read or clock read")
+                continue
+            return False, "S7 user data other than SZL or clock read"
+        return False, "S7 PDU type is not a request"
+    return True, "; ".join(dict.fromkeys(whys))
+
+
+def _dnp3_ok(data):
+    """Every link frame must be complete with valid CRCs. The only link-only frame allowed is request link status.
+    User data must be one first-fragment application request with function 1 (READ)."""
+    i, whys = 0, []
+    while i < len(data):
+        h = data[i:i + 10]
+        if len(h) < 10 or h[:2] != b"\x05\x64" or dnp3_crc(h[:8]) != h[8:10]:
+            return False, "not a complete DNP3 link frame with valid CRCs (start bytes 0x0564)"
+        ln, ctrl = h[2], h[3]
+        ulen, off, user = ln - 5, i + 10, b""
+        if ulen < 0:
+            return False, "DNP3 link length is too short"
+        while ulen > 0:
+            n = min(16, ulen)
+            blk = data[off:off + n]
+            if len(blk) < n or dnp3_crc(blk) != data[off + n:off + n + 2]:
+                return False, "DNP3 user data block is incomplete or its CRC is wrong"
+            user += blk
+            off += n + 2
+            ulen -= n
+        i = off
+        prm, fc = ctrl & 0x40, ctrl & 0x0F
+        if not prm:
+            return False, "DNP3 frame from a secondary station (a response, not a request)"
+        if fc == 9 and not user:
+            whys.append("DNP3 request link status")
+            continue
+        if fc not in (3, 4) or len(user) < 3:
+            return False, f"DNP3 link function {fc} is not a link status request or user data"
+        if not user[0] & 0x40:
+            return False, "DNP3 transport segment is not the first of a fragment (multi-fragment requests are not checked)"
+        if user[2] != 1:
+            return False, f"DNP3 application function {user[2]} is not READ"
+        whys.append("DNP3 READ")
+    return (True, "; ".join(dict.fromkeys(whys))) if whys else (False, "empty DNP3 payload")
+
+
+def _iec104_ok(data):
+    i, whys = 0, []
+    while i < len(data):
+        if len(data) - i < 6 or data[i] != 0x68:
+            return False, "not a complete IEC 104 APDU (start byte 0x68)"
+        n = 2 + data[i + 1]
+        a = data[i:i + n]
+        if len(a) < n or n < 6:
+            return False, "IEC 104 APDU length does not match the payload"
+        i += n
+        c1 = a[2]
+        if c1 & 0x03 == 0x03:
+            if c1 not in (0x43, 0x83):
+                return False, "IEC 104 STARTDT/STOPDT changes data transfer"
+            whys.append("IEC 104 TESTFR")
+            continue
+        if c1 & 0x01 == 0:
+            if len(a) < 7:
+                return False, "IEC 104 I-format APDU without an ASDU"
+            t = a[6]
+            if t not in (100, 101, 102):
+                return False, f"IEC 104 ASDU type {t} is a command or set-point"
+            if t == 101 and (a[-1] >> 6) & 0x03:
+                return False, "IEC 104 counter interrogation with freeze or reset (FRZ not 0) changes the counters"
+            whys.append(f"IEC 104 interrogation or read command (type {t})")
+            continue
+        return False, "not a recognized IEC 104 frame"
+    return (True, "; ".join(dict.fromkeys(whys))) if whys else (False, "empty IEC 104 payload")
+
+
+_CIP_READ_SERVICES = {0x01: "Get_Attributes_All", 0x03: "Get_Attribute_List", 0x0E: "Get_Attribute_Single", 0x4C: "Read Tag",
+                      0x55: "Get_Instance_Attribute_List"}
+
+
+def _cip_request_ok(req, depth=0):
+    """A CIP request (service, path size in words, path, data). Unconnected Send (0x52 to the Connection Manager) is opened and its
+    embedded request checked; 0x52 to any other path is Read Tag Fragmented."""
+    if len(req) < 2:
+        return False, "CIP request is incomplete"
+    svc, words = req[0], req[1]
+    path = req[2:2 + 2 * words]
+    if len(path) < 2 * words:
+        return False, "CIP request path is incomplete"
+    body = req[2 + 2 * words:]
+    if svc in _CIP_READ_SERVICES:
+        return True, f"CIP read service 0x{svc:02X} ({_CIP_READ_SERVICES[svc]})"
+    if svc == 0x52:
+        if path[:2] == b"\x20\x06":                     # class 0x06 Connection Manager: Unconnected Send wraps another request
+            if depth >= 2:
+                return False, "nested CIP Unconnected Send is not checked"
+            if len(body) < 4:
+                return False, "CIP Unconnected Send is incomplete"
+            size = struct.unpack("<H", body[2:4])[0]
+            emb = body[4:4 + size]
+            if len(emb) < size:
+                return False, "CIP Unconnected Send embedded request is incomplete"
+            ok, why = _cip_request_ok(emb, depth + 1)
+            return ok, ("CIP Unconnected Send of " + why) if ok else ("CIP Unconnected Send of a request that is not a read: " + why)
+        return True, "CIP Read Tag Fragmented (0x52)"
+    if svc == 0x4B:                                         # Execute PCCC: check the PCCC command
+        p = 2 + 2 * words
+        if p < len(req) and p + req[p] + 4 < len(req):
+            c = p + req[p]
+            cmd, fnc = req[c], req[c + 4]
+            ok = (cmd, fnc) in ((0x06, 0x03), (0x0F, 0xA2), (0x0F, 0x68))
+            return ok, f"PCCC command 0x{cmd:02X} function 0x{fnc:02X}" + (" (read)" if ok else " is not a read")
+        return False, "Execute PCCC without a readable PCCC command"
+    return False, f"CIP service 0x{svc:02X} writes, sets or controls"
+
+
+def _enip_ok(data):
+    frames, why = _frames_by_length(data, 24, 2, 24, "EtherNet/IP")
+    if frames is None:
+        return False, why
+    whys = []
+    for f in frames:
+        cmd = struct.unpack("<H", f[:2])[0]
+        if cmd in (0x63, 0x04, 0x64, 0x65, 0x66):
+            whys.append("EtherNet/IP list or session command")
+            continue
+        if cmd not in (0x6F, 0x70):
+            return False, f"EtherNet/IP command 0x{cmd:04X} is not a list, session or request command"
+        b = f[24:]
+        if len(b) < 8:
+            return False, "SendRRData/SendUnitData without a common packet format"
+        count, k, req = struct.unpack("<H", b[6:8])[0], 8, None
+        for _ in range(count):
+            if k + 4 > len(b):
+                return False, "common packet format item is incomplete"
+            typ, ln = struct.unpack("<HH", b[k:k + 4])
+            item = b[k + 4:k + 4 + ln]
+            if len(item) < ln:
+                return False, "common packet format item is incomplete"
+            if typ == 0xB2:
+                req = item
+            elif typ == 0xB1:
+                req = item[2:]                              # connected data: 2-byte sequence count first
+            k += 4 + ln
+        if k != len(b):
+            return False, "trailing bytes after the common packet format items"
+        if req is None:
+            return False, "no CIP request in SendRRData/SendUnitData"
+        ok, w = _cip_request_ok(req)
+        if not ok:
+            return False, w
+        whys.append(w)
+    return True, "; ".join(dict.fromkeys(whys))
+
+
+def _fins_ok(data):
+    if data[:4] == b"FINS":                                   # FINS/TCP: one or more frames, each 'FINS' + length + command + error code
+        i, whys = 0, []
+        while i < len(data):
+            if data[i:i + 4] != b"FINS" or len(data) - i < 16:
+                return False, "not a complete FINS/TCP frame"
+            n = 8 + struct.unpack(">I", data[i + 4:i + 8])[0]
+            f = data[i:i + n]
+            if len(f) < n or n < 16:
+                return False, "FINS/TCP frame length does not match the payload"
+            i += n
+            tcmd = struct.unpack(">I", f[8:12])[0]
+            if tcmd == 0:
+                whys.append("FINS node address request")
+                continue
+            if tcmd != 2 or len(f) < 28:
+                return False, f"FINS/TCP command {tcmd} is not a node address request or a FINS frame"
+            mr, sr = f[26], f[27]
+            if (mr, sr) not in _FINS_READS:
+                return False, f"FINS command {mr:02X}{sr:02X} is not a read"
+            whys.append(f"FINS command {mr:02X}{sr:02X} (read)")
+        return True, "; ".join(dict.fromkeys(whys))
+    if len(data) < 12:
+        return False, "too short for a FINS frame"
+    mr, sr = data[10], data[11]
+    ok = (mr, sr) in _FINS_READS
+    return ok, f"FINS command {mr:02X}{sr:02X}" + (" (read)" if ok else " is not a read")
+
+
+_FINS_READS = ((1, 1), (1, 4), (5, 1), (6, 1), (7, 1), (0x21, 2))
+
+
 def _check_payload(port, protocol, data):
-    """(ok, reason, known). known=False means the protocol was not recognized (operator responsibility)."""
+    """(ok, reason, known). known=False means the protocol was not recognized (operator responsibility).
+    Every frame in the payload is checked, and bytes that are not part of a complete frame are refused."""
     proto = (protocol or "").lower()
     if port == 502 or "modbus" in proto or "umas" in proto:
-        if "rtu" in proto:
-            return (*_modbus_pdu_ok(data[1:-2]), True)
-        if len(data) < 8:
-            return False, "too short for Modbus/TCP (MBAP header + function)", True
-        return (*_modbus_pdu_ok(data[7:]), True)
+        return (*(_modbus_rtu_ok(data) if "rtu" in proto else _modbus_tcp_ok(data)), True)
     if port == 102 or "s7" in proto:
-        i = data.find(b"\x32")
-        if data[:2] == b"\x03\x00" and len(data) > 7 and data[5] in (0xE0, 0xC0, 0xD0):
-            return True, "COTP connection management", True
-        if i < 0 or i + 10 > len(data):
-            return False, "no S7 PDU found", True
-        rosctr = data[i + 1]
-        if rosctr == 1:
-            hl = 10
-            fn = data[i + hl] if i + hl < len(data) else None
-            if fn in (0xF0, 0x04):
-                return True, "S7 setup communication or read variable", True
-            return False, f"S7 job function 0x{fn:02X} writes, downloads or controls" if fn is not None else "S7 job without function", True
-        if rosctr == 7:
-            p = data[i + 10:i + 18]
-            if len(p) >= 6 and (p[5] & 0x0F) in (4, 7) and (p[5] >> 4) == 4:
-                return True, "S7 user data: SZL read or clock read", True
-            return False, "S7 user data other than SZL or clock read", True
-        return False, "S7 PDU type is not a request", True
+        return (*_s7_ok(data), True)
     if port in (20000, 19999) or "dnp3" in proto:
-        if len(data) >= 13 and data[:2] == b"\x05\x64":
-            fc = data[12]
-            return (fc == 1, "DNP3 READ" if fc == 1 else f"DNP3 function {fc} is not READ", True)
-        return True, "DNP3 link layer only", True
+        return (*_dnp3_ok(data), True)
     if port == 2404 or "104" in proto:
-        if len(data) >= 6 and data[0] == 0x68 and data[2] & 0x03 == 0x03:
-            return (data[2] in (0x43, 0x83), "IEC 104 TESTFR" if data[2] in (0x43, 0x83) else "IEC 104 STARTDT/STOPDT changes data transfer", True)
-        if len(data) >= 7 and data[0] == 0x68 and data[2] & 0x01 == 0:
-            t = data[6]
-            return (t in (100, 101, 102), f"IEC 104 interrogation or read command (type {t})" if t in (100, 101, 102) else f"IEC 104 ASDU type {t} is a command or set-point", True)
-        return False, "not a recognized IEC 104 frame", True
+        return (*_iec104_ok(data), True)
     if port in (44818, 2222) or "ethernet/ip" in proto or "cip" in proto:
-        if len(data) < 24:
-            return False, "too short for EtherNet/IP", True
-        cmd = struct.unpack("<H", data[:2])[0]
-        if cmd in (0x63, 0x04, 0x64, 0x65, 0x66):
-            return True, "EtherNet/IP list or session command", True
-        if cmd in (0x6F, 0x70):
-            j = data.find(b"\xb2\x00", 24)
-            if j < 0:
-                return False, "no CIP request in SendRRData", True
-            svc = data[j + 4] if j + 4 < len(data) else 0
-            if svc in (0x01, 0x03, 0x0E, 0x4C, 0x52, 0x55):
-                return True, f"CIP read service 0x{svc:02X}", True
-            if svc == 0x4B and j + 6 < len(data):                     # Execute PCCC: check the PCCC command
-                p = j + 6 + 2 * data[j + 5]
-                if p < len(data) and p + data[p] + 4 < len(data):
-                    c = p + data[p]
-                    cmd, fnc = data[c], data[c + 4]
-                    ok = (cmd, fnc) in ((0x06, 0x03), (0x0F, 0xA2), (0x0F, 0x68))
-                    return ok, f"PCCC command 0x{cmd:02X} function 0x{fnc:02X}" + (" (read)" if ok else " is not a read"), True
-                return False, "Execute PCCC without a readable PCCC command", True
-            return False, f"CIP service 0x{svc:02X} writes, sets or controls", True
-        return False, f"EtherNet/IP command 0x{cmd:04X} is not a list, session or request command", True
+        return (*_enip_ok(data), True)
     if port == 47808 or "bacnet" in proto:
         n = data[4:] if data[:1] == b"\x81" else data             # skip the BVLC header
         if len(n) < 2:
@@ -33108,12 +33522,7 @@ def _check_payload(port, protocol, data):
             return (a[1] in (7, 8), f"BACnet unconfirmed service {a[1]}" + (" (Who-Has/Who-Is)" if a[1] in (7, 8) else " is not a discovery request"), True)
         return False, "not a recognized BACnet request", True
     if port in (9600,) or "fins" in proto:
-        k = 26 if data[:4] == b"FINS" else 10
-        if len(data) >= k + 2:
-            mr, sr = data[k], data[k + 1]
-            ok = (mr, sr) in ((1, 1), (1, 4), (5, 1), (6, 1), (7, 1), (0x21, 2))
-            return ok, f"FINS command {mr:02X}{sr:02X}" + (" (read)" if ok else " is not a read"), True
-        return True, "FINS node address request", True
+        return (*_fins_ok(data), True)
     return True, "protocol not recognized: the operator is responsible for this request being read-only", False
 
 
@@ -34550,6 +34959,9 @@ FRAMEWORK_CLASS_TEXT = {
 IMPORTER_MODULES = {"config_files", "device_logs", "pcap_import", "safety_review", "drift", "expected_state"}
 # analyzers infer from other modules' data: they add Fail evidence but never imply a Pass on their own
 ANALYZER_MODULES = {"device_profile", "fingerprint", "attack_surface", "service_id", "interfaces"}
+# modules whose checks need explicit Pass evidence (ctx.mark_checked): a command or file that could not be run or read must give
+# "Not tested", never Pass, so a successful command elsewhere on the same host does not imply that every check of the module passed
+EXPLICIT_PASS_MODULES = {"windows_config", "linux_config", "macos_config", "unix_config", "os_audit", "matter_thread", "macos_logs", "device_links", "atg"}
 # checks that a module evaluates only after one specific read: Pass needs a result from that read
 PASS_REQUIRES = {("opc_ua", "cfg_no_logging"): r"(?i)server configuration", ("s7comm", "cfg_controller_unprotected"): r"(?i)protection|SZL|CPU",
                  ("hart_ip", "cfg_writable_parameters"): r"(?i)HART device identity", ("redfish", "os_no_lockout"): r"(?i)Redfish configuration",
@@ -34623,7 +35035,7 @@ def check_results(ctx=None):
         if r.module not in IMPORTER_MODULES and r.status in ("success", "warn", "fail"):
             by[(r.module, r.host)].append(r)
     for (m, h), rs_all in by.items():
-        if m in ANALYZER_MODULES:
+        if m in ANALYZER_MODULES or m in EXPLICIT_PASS_MODULES:
             continue
         src = "host check" if h == "local" else "scan"
         rs = rs_all
@@ -47356,7 +47768,7 @@ class WebApp:
                 "imports": [{k: v for k, v in j.items() if k not in ("path", "cleanup")} for j in self.imports[-200:]], "working_run": self.working_run}
 
     # -- actions shared with the console
-    def start_scan(self, targets, modules, ports=None, profile=None, authorized_phrase="", safety_reads=None, device_links=False):
+    def start_scan(self, targets, modules, ports=None, profile=None, authorized_phrase="", safety_reads=None, device_links=False, probe_unknown_ports=None):
         if authorized_phrase.strip() != "I AM AUTHORIZED" and not self.config.authorized:
             raise PermissionError("Type the phrase I AM AUTHORIZED to confirm you have written permission to scan these targets.")
         self.config.authorized = True
@@ -47369,6 +47781,8 @@ class WebApp:
             self.config.profile = profile
         if safety_reads is not None:
             self.config.safety_reads = bool(safety_reads)
+        if probe_unknown_ports is not None:
+            self.config.probe_unknown_ports = bool(probe_unknown_ports)
         reg = module_registry()
         mods = [m for m in modules if m in reg] or list(reg)
         if not self.busy():
@@ -47680,7 +48094,8 @@ class WebHandler(http.server.BaseHTTPRequestHandler):
             if "community_reads" in b:
                 app.config.community_reads = bool(b["community_reads"])
                 save_access_state(st, app.config)
-            return app.start_scan(b.get("targets", []), b.get("modules", []), ports, b.get("profile"), b.get("authorized", ""), b.get("safety_reads"), bool(b.get("device_links")))
+            return app.start_scan(b.get("targets", []), b.get("modules", []), ports, b.get("profile"), b.get("authorized", ""), b.get("safety_reads"), bool(b.get("device_links")),
+                                  b.get("probe_unknown_ports"))
         if p == "/api/cred":
             act = b.get("action", "add")
             if act == "remove":
@@ -48316,6 +48731,7 @@ let MODS=[],ACC={};
 R.scan=async()=>{const m=await api("/api/modules");MODS=m;ACC=await api("/api/access");const cats=[...new Set(m.map(x=>x.category))];
  return `<h2>Scan</h2><div class="panel" id="scanform"><div class="row"><textarea id="tg" rows="3" cols="60" placeholder="Targets: 192.168.10.5, 10.0.0.0/24, 10.0.0.1-50, plc01.site.local, fe80::1, mac:00:1b:1b:aa:bb:cc@eth1, pn:plc-line1, modbus-rtu:/dev/ttyUSB0:2, dnp3-serial:COM3:10, hart:/dev/ttyUSB1:0, canopen:can0:5?opt_in=true">${E(filt.t||"")}</textarea></div><div class="row"><span class=muted>Devices without an IP address: mac:, pn:, modbus-rtu:, dnp3-serial:, hart:, sel:, iec101:, canopen:, j1939:, ble:, zwave:, zigbee: (reached through your linked adapters; line settings after ?, for example ?baud=19200&amp;parity=E). See Help, Targets without an IP address.</span></div><div class="row"><label><input type="checkbox" id="dlk"> Also run my linked devices (Devices page) with this scan</label></div>
  <div class="row"><input id="pt" placeholder="Ports (blank = curated list; 'all' = 1-65535)"><select id="pf"><option value="safe">Safe profile (paced, identification and reads)</option><option value="standard">Standard profile (wider reads)</option></select></div>
+ <div class="row"><label><input type="checkbox" id="pup"> Probe unknown ports</label><span class=muted>Off by default. Tick to identify open ports that have no known service by trying each protocol's read-only identification request in turn (ICS protocols first). It sends many different protocols' requests to one port, so use it only where the devices tolerate that.</span></div>
  <div class="row"><label><input type="checkbox" id="sr" checked> Safety reads</label><span class=muted>On by default. Sends the same read-only identification and configuration reads (S7, EtherNet/IP, Modbus and so on) to assets classified as safety systems. Untick to leave safety systems out of active reads; their captures, configuration files and logs are analyzed either way.</span></div>
  <div class="row"><b>Presets:</b><button class="sec" onclick="preset('ics')">ICS/OT discovery</button><button class="sec" onclick="preset('it')">IT services</button><button class="sec" onclick="preset('host')">This computer's hardening</button><button class="sec" onclick="preset('all')">Everything</button></div>
  ${cats.map(c=>`<details><summary>${E(c)}</summary>${m.filter(x=>x.category==c).map(x=>`<label style="display:block"><input type="checkbox" class="mod" value="${x.name}" data-cat="${E(c)}"> <b>${x.name}</b> <span class="pill" title="${E(x.basis.why)}">${E(x.basis.label)}</span>${x.basis.also.map(a=>`<span class="pill" title="also">${E(a)}</span>`).join("")} <span class=muted>${E(x.description)}</span> <a onclick="event.preventDefault();modOpt('${x.name}')">options${ACC.module_options[x.name]?" *":""}</a><div class=muted style="margin-left:24px">Sends: ${E(x.read_only)}${x.basis.source?`<br>Source: ${E(x.basis.source)}`:""}</div></label>`).join("")}</details>`).join("")}
@@ -48363,7 +48779,7 @@ function kv(t){const o={};(t||"").split(/,(?=\s*[\w.]+=)/).forEach(p=>{const i=p
 async function devLink(){try{await api("/api/device_link",{device:ldev.value,type:ltyp.value,role:lrole.value,settings:kv(lset.value)});await render();}catch(e){alert(e.message);}}
 async function devRun(ids){try{const r=await api("/api/device_run",{ids:ids,authorized:document.getElementById("dau").value});dmsg.textContent=`Running ${r.started} link(s). Results appear live on the Dashboard.`;since=0;}catch(e){alert(e.message);}}
 function preset(p){document.querySelectorAll(".mod").forEach(c=>{const cat=c.dataset.cat;c.checked=p=="all"||(p=="ics"&&(cat.startsWith("ICS")||["attack_surface","service_id","fingerprint","device_profile","snmp","http"].includes(c.value)))||(p=="it"&&(cat.startsWith("IT")||["attack_surface","service_id","fingerprint"].includes(c.value)))||(p=="host"&&(cat.startsWith("OS")||["interfaces","windows_logs","linux_logs","macos_logs"].includes(c.value)));});}
-async function scan(){const mods=[...document.querySelectorAll(".mod:checked")].map(c=>c.value);try{const r=await api("/api/scan",{community_reads:crd.checked,targets:tg.value.split(/[\s,]+/).filter(Boolean),modules:mods,ports:pt.value=="all"?"1-65535":pt.value,profile:pf.value,authorized:au.value,safety_reads:sr.checked,device_links:(document.getElementById("dlk")||{}).checked});
+async function scan(){const mods=[...document.querySelectorAll(".mod:checked")].map(c=>c.value);try{const r=await api("/api/scan",{community_reads:crd.checked,targets:tg.value.split(/[\s,]+/).filter(Boolean),modules:mods,ports:pt.value=="all"?"1-65535":pt.value,profile:pf.value,authorized:au.value,safety_reads:sr.checked,probe_unknown_ports:pup.checked,device_links:(document.getElementById("dlk")||{}).checked});
  document.getElementById("feed").innerHTML=`<div>Scanning ${r.hosts} hosts with ${r.modules} modules. Results appear live on the Dashboard.</div>`;since=0;}catch(e){alert(e.message);}}
 R.import=async()=>`<h2>Import</h2><div class="panel" id="importform"><p>Drop or choose files: PCAP/PCAPNG, device description files (GSDML, GSD, EDS, IODD, ESI, FDI/EDD, SCL, AutomationML, L5X, PLCopen XML, OPC UA NodeSet, BACnet EDE), network device configurations (Cisco IOS/IOS-XE, IOS XR, NX-OS, ASA, Arista EOS, Junos, FortiOS, Dell OS10, RUCKUS ICX, HPE Comware, Nokia SR OS, HPE Aruba AOS, F5 BIG-IP), server configurations (PostgreSQL, MySQL, MongoDB, NGINX, Apache), nmap XML, logs, expected-state inventories (CSV/JSON), or a ZIP of many.</p>
  <div class="row"><input type="file" id="fi" multiple><select id="fk"><option value="auto">Detect type automatically</option><option value="benchmark">SCAP / XCCDF / OVAL benchmark</option></select><input id="fh" placeholder="Asset address (optional)"><input id="fp" placeholder="Benchmark profile ID (optional)"><button onclick="up()">Import</button></div><div id="ir"></div></div>`;
@@ -48492,7 +48908,7 @@ USER_GUIDE = [
     ("What ReadOnlyEnum does", [
         "ReadOnlyEnum discovers, identifies and audits ICS/OT, IoT, cyber-physical and supporting IT components using read-only requests, and it ingests captures, configuration files, logs, nmap results, inventories and configuration benchmarks. It maps what it finds and gives every technical requirement a Pass, Fail or Not tested result per asset across every source it carries: ISA/IEC 62443-3-3 and 62443-4-2 (including the EDR, HDR, NDR and SAR requirements), the Top 20 Secure PLC Coding Practices, 60 laws, regulations, standards and guidance documents, the DISA STIGs and any SCAP/XCCDF/OVAL benchmark you import. Every result shows the technical evidence behind it, and the tool tracks drift and remediation over time.",
         "Every protocol reader sends only identification, status and configuration read requests: ReadOnlyEnum never writes, edits or changes a device. Each module lists exactly what it sends ('Sends:' in the module list). Where a published read request exists, modules also read the device's own configuration (for example S7 protection level and operating state, FINS controller status, HART write protection, BACnet services supported, DLMS security setup, Redfish network protocols and account policy, SNMP listening ports and firmware, Beckhoff ADS state, ROC Plus system configuration, and OPC UA server settings through an anonymous session where the server offers one). These reads run by default; imported configuration files, logs and captures feed the same analysis, audit, mapping and remediation.",
-        "Safety systems: captures, configuration files and logs from safety controllers are always analyzed (TriStation commands, key switch and project, CIP Safety requests, GuardLogix safety lock and signature, bypass and override events). Assets classified as safety systems get the same read-only identification and configuration reads as other devices; turn 'safety reads' off (--no-safety-reads) to leave them out of active reads. With safety reads on, the tool also reads safety controllers directly: Triconex TriStation Get CP status (key switch, program state, project name, version and download time; the request layout comes from the public tricotools dissector and matches a real controller exchange byte for byte) and the CIP Safety Safety Supervisor object (device status, configuration lock, safety configuration identifier SCID, CFUNID, TUNID, revisions). A key switch in PROGRAM or REMOTE, an unlocked safety configuration or an all-zero SCID raises a finding.",
+        "Safety systems: captures, configuration files and logs from safety controllers are always analyzed (TriStation commands, key switch and project, CIP Safety requests, GuardLogix safety lock and signature, bypass and override events). Assets classified as safety systems get the same read-only identification and configuration reads as other devices; turn 'safety reads' off (--no-safety-reads) to leave them out of active reads. With safety reads off, no protocol module and no port identification request is sent to an asset that is a safety system: classified as one by you, listed as one in an imported inventory or expected state, or classified as one from what the scan has found so far (for example a TriStation service). Each module held back is listed as 'not sent (safety system)'. With safety reads on, the tool also reads safety controllers directly: Triconex TriStation Get CP status (key switch, program state, project name, version and download time; the request layout comes from the public tricotools dissector and matches a real controller exchange byte for byte) and the CIP Safety Safety Supervisor object (device status, configuration lock, safety configuration identifier SCID, CFUNID, TUNID, revisions). A key switch in PROGRAM or REMOTE, an unlocked safety configuration or an all-zero SCID raises a finding.",
         "Evidence: every finding and every Pass or Fail carries the technical detail behind it so it can be analyzed, accepted or remediated: the source (scan, configuration read, configuration file, capture, log, device file, host check), the file and its SHA-256, the configuration lines with line numbers and the block they sit in, observed and expected values, what was searched, capture frames (number, time, addresses and ports), and a link to the full raw result. Secrets are masked.",
         "No administrator or root rights are needed on Windows, macOS or Linux. Checks that would need elevation are listed as 'Not evaluated' so they are visible gaps rather than silent ones.",
     ]),
@@ -48510,6 +48926,7 @@ USER_GUIDE = [
         "Finding: a check that observed the condition (a Fail), with severity, why it matters, how to fix it, its evidence and the requirements it maps to.",
         "Evidence: the technical detail behind a result: source, file and SHA-256, configuration lines and block, observed and expected values, what was searched, capture frames and the raw result.",
         "Pass / Fail / Not tested: Fail = observed; Pass = the check ran and did not observe it; Not tested = no check for it ran on that asset.",
+        "Pass from host checks: host checks (windows_config, linux_config, macos_config, unix_config and os_audit) and the matter_thread, macos_logs, device_links and atg modules give a Pass only for a check whose own output was read in the expected form and showed no gap. A command that is missing, fails, times out or answers in an unexpected form (for example a localized Windows), or a file that cannot be read, gives Not tested and a 'Not evaluated' line with the reason, never a Pass.",
         "Technical / Partial / Procedural: how a law, regulation or standard clause is classed: fully testable from technical data, partly testable (the result covers the technical part only), or not testable (not evaluated).",
         "Manual (STIG and benchmark rules): a technical rule without a built-in check, shown with the related configuration lines for review.",
         "Cross-map: each technical check side by side with every requirement it supports in every source. Traceability matrix: one row per requirement and asset with the result and the evidence.",
@@ -48532,10 +48949,12 @@ USER_GUIDE = [
         "Captures add assets, names (DNS, DHCP, LLDP, CDP, PROFINET), conversations, files seen in transfers, and flags for writes, control commands, program downloads, restarts, cleartext credentials (never stored) and safety-system traffic. Protocols are identified from the payload, so Modbus on 5020 or S7 on 1102 is still decoded and flagged as a non-default port.",
     ]),
     ("Step 3 - Scan", [
-        "Scan page or console 'target', 'use', 'scan'. Discovery checks a curated list of industrial, building, IT and product-documented ports ('set ports all' checks every port). Each open port is then identified by its reply, not its number.",
+        "Scan page or console 'target', 'use', 'scan'. Discovery checks a curated list of industrial, building, IT and product-documented ports ('set ports all' checks every port). Each open port is listed with the service usually found on that port number, and the protocol modules confirm it with their own identification reads on their ports.",
         "Presets: ICS/OT discovery, IT services, this computer's hardening, everything. Results appear live on the Dashboard.",
         "Before you start the scan you can add read-only accounts, set module options, choose whether to send community-documented reads and add custom read commands on the same page (see the sections on each below).",
         "Live dashboard: Live operations shows each host's progress and module, and every queued file import. Pause all, Resume, or Stop and drop the rest of the job, skip a host, drop a module for the rest of the run, or drop a queued import; the activity feed shows configuration reads, scan results, findings, traffic flags and import progress as they happen (filter it, or tick hold to read it). Customize hides or shows panels and is saved in the project. Everything is saved to the project database as it arrives (every 15 seconds and when a job ends).",
+        "Probe unknown ports (opt-in, off by default): tick Probe unknown ports on the Scan page, 'set probe_unknown_ports true' in the console or --probe-unknown-ports on the command line to identify open ports by their reply instead of their number: a banner first, then each protocol's read-only identification request in turn (ICS protocols first, up to 19 protocols on one port) until one matches. It sends many different protocols' requests to the same port, so use it only where the devices tolerate that. Without it, a protocol on a non-standard port is found from captures, or when you add the port to that module's 'ports' option.",
+        "Modules for this computer only (windows_config, linux_config, macos_config, unix_config, interfaces, the local log and configuration file readers, the cloud CLI readers, wifi and the other modules that read this computer) read only the computer running the tool. Selected for a remote target, they are not run there and one 'not run on this host' record lists them. For a remote host's configuration use ssh_config (Linux hardening checks with 'audit_linux') or os_audit with a read-only account, or import its command outputs.",
     ]),
     ("Why each module reads what it reads (read basis)", [
         "Every module carries a read basis, shown as a label beside it on the Scan page, under 'Read basis' in the console 'modules' list and --list, and in the module table of this guide. The basis says why the module sends what it sends and where the request comes from (the published specification, vendor manual or open-source tool).",
@@ -48550,7 +48969,7 @@ USER_GUIDE = [
     ]),
     ("Read-only accounts (credentials)", [
         "Some protocols read much more with a login. Add a read-only or audit account on the Scan page (Read-only accounts), in the console ('cred add <type> [scope]', 'creds', 'cred remove <id>', 'cred load <file.json>') or on the command line (--cred-file <file.json>). Types: ssh, telnet, snmpv3, opcua, http, mqtt, winrm, tls and any (see Certificates and keys on accounts, and Accounts for any protocol or device). Scope limits an account to *, one address, a CIDR or a range.",
-        "What each account is used for: SSH (ssh_config) verifies the host key signature, logs in and runs only commands that pass the read-only command guard (show, display, get, cat and similar; configuration, write, delete, reload and shell escapes are refused), detects the platform (Cisco IOS/IOS-XE, IOS XR, Junos, Arista EOS, FortiOS, HPE Comware, Huawei VRP, Dell OS10, RUCKUS ICX, HPE Aruba AOS, Nokia SR OS, F5 BIG-IP, MikroTik RouterOS, Hirschmann HiOS, Linux), reads the running configuration and audits it like an imported file (configuration checks and DISA STIG rules); on Linux hosts it also runs the Linux hardening checks remotely. Telnet (telnet_config, sel_ascii) does the same over Telnet, where SSH is not available. SNMPv3 (snmp) reads the same system, interface, LLDP and other tables as v1/v2c with USM authentication (MD5, SHA, SHA-256, SHA-512) and AES privacy. OPC UA (opc_ua) logs in with a UserName token, encrypting the password with the server's certificate as its user token policy requires, and refuses to send a password in cleartext unless you turn on the module's allow_cleartext_password option. HTTP (redfish, niagara_obix, custom reads) adds Basic or Bearer authentication to GET requests. MQTT (mqtt, sparkplug_b) connects with the account and only subscribes.",
+        "What each account is used for: SSH (ssh_config) verifies the host key signature, logs in and runs only commands that pass the read-only command guard (show, display, get, cat and similar; configuration, write, delete, reload and shell escapes are refused, and so is any command containing a newline, carriage return, tab or other control character, which a device could run as a second command), detects the platform (Cisco IOS/IOS-XE, IOS XR, Junos, Arista EOS, FortiOS, HPE Comware, Huawei VRP, Dell OS10, RUCKUS ICX, HPE Aruba AOS, Nokia SR OS, F5 BIG-IP, MikroTik RouterOS, Hirschmann HiOS, Linux), reads the running configuration and audits it like an imported file (configuration checks and DISA STIG rules); on Linux hosts it also runs the Linux hardening checks remotely. Telnet (telnet_config, sel_ascii) does the same over Telnet, where SSH is not available. SNMPv3 (snmp) reads the same system, interface, LLDP and other tables as v1/v2c with USM authentication (MD5, SHA, SHA-256, SHA-512) and AES privacy. OPC UA (opc_ua) logs in with a UserName token, encrypting the password with the server's certificate as its user token policy requires, and refuses to send a password in cleartext unless you turn on the module's allow_cleartext_password option. HTTP (redfish, niagara_obix, custom reads) adds Basic or Bearer authentication to GET requests. MQTT (mqtt, sparkplug_b) connects with the account and only subscribes.",
         "SEL relays: give a Telnet account with the user name ACC and the Access Level 1 password to add STATUS after ID. Higher access levels are never used.",
         "Accounts are kept in memory for the session only. They are never written to the project database, reports, exports or logs, and every password, key and token is masked wherever results are shown or saved. In a credentials file, write \"env:NAME\" instead of a password to read it from an environment variable.",
     ]),
@@ -48575,11 +48994,12 @@ USER_GUIDE = [
         "os_audit runs the per-requirement command catalog for ISA/IEC 62443-3-3 and 62443-4-2 SL-3 (58 requirements) on the operating system of an asset you have an account for, records every output as evidence under its requirement and evaluates it. It is an addition: windows_config, linux_config, macos_config, ssh_config and the other host modules are unchanged and still run when selected.",
         "Catalogs: Windows (the 287 commands of the Windows per-requirement list: PowerShell cmdlets and cmd tools), Linux (266), macOS (161), QNX Neutrino (21, Utilities Reference), VxWorks kernel shell (20, Reference Manual show routines) and Zephyr shell (13). FreeRTOS, INTEGRITY and Nucleus have no standard command shell: audit them from files and captures.",
         "Transports: SSH with an ssh account (password or private key; Windows OpenSSH runs each command as powershell.exe -EncodedCommand), WinRM with a winrm account (5985 or 5986), Telnet with a telnet account (VxWorks, Zephyr, QNX and older Unix shells). Kerberos is not implemented: use NTLM, a certificate or SSH.",
-        "Read-only guards: every command must pass the guard for its platform before it is sent. Windows: only read cmdlets (Get-, Select-, Where-, Format-, ConvertTo-, Sort-, Group-, Measure-, ForEach-Object, Test-Path, Confirm-SecureBootUEFI) and native tools with their read subcommands (reg query, netsh ... show, auditpol /get, wevtutil gl / qe, w32tm /query, bcdedit /enum, manage-bde -status, certutil -store, CiTool --list-policies, DISM /Get-*, winrm get, sc.exe query and similar); redirection, the call operator, subexpressions, state-changing methods and any other verb (Set-, New-, Remove-, Enable-, Disable-, Start-, Stop-, Invoke-, Export-, Out-File) are refused. Linux, macOS and QNX: read tools with read-only arguments, pipes only into text filters, no shell metacharacters outside single quotes, never sudo. VxWorks and Zephyr: only the exact catalog commands (the VxWorks shell would run any routine name).",
+        "Read-only guards: every command must pass the guard for its platform before it is sent. Windows: only read cmdlets (Get-, Select-, Where-, Format-, ConvertTo-, Sort-, Group-, Measure-, ForEach-Object, Test-Path, Confirm-SecureBootUEFI) and native tools with their read subcommands (reg query, netsh ... show, auditpol /get, wevtutil gl / qe, w32tm /query, bcdedit /enum, manage-bde -status, certutil -store, CiTool --list-policies, DISM /Get-*, winrm get, sc.exe query and similar); redirection, the call operator, subexpressions, state-changing methods and any other verb (Set-, New-, Remove-, Enable-, Disable-, Start-, Stop-, Invoke-, Export-, Out-File) are refused. Linux, macOS and QNX: read tools with read-only arguments, pipes only into text filters, no shell metacharacters outside single quotes, never sudo. On every platform a command that contains a newline, carriage return, tab or other control character is refused. VxWorks and Zephyr: only the exact catalog commands (the VxWorks shell would run any routine name).",
         "Never collected: BitLocker recovery passwords, Wi-Fi keys, the Winlogon DefaultPassword value (only whether one exists), password hashes (the Linux shadow rules print account names and hash type only), private keys, SAM and SECURITY hives, Kubernetes secrets. Never used: Win32_Product, cipher /w, sfc /scannow.",
         "Selection (module options, the 'options' link of os_audit): platform and transport (auto detects them), platforms (catalogs allowed to run), requirements (for example SR-CR-1.1, 1.7, HDR-3.12 or FR2), exclude (evidence names or requirements to deselect), only (run just these evidence names), include_ad (the Active Directory commands, on a domain controller only), temp_files (secedit /export and msinfo32 /report, which can only write a file: a temporary file is written, read and removed), custom_commands (your own read commands, each through the guard), analyze, analyze_imports, command_timeout, max_output_kb, the ports and tls_verify.",
         "Analysis: built-in rules turn the outputs into findings or Pass evidence: password length and lockout, Guest account, automatic logon, UAC, LSA protection, WDigest, NTLM level, LLMNR and NetBIOS, legacy Schannel protocols, PowerShell 2.0, AutoRun, USB storage, logon banner, inactivity lock, audit policy, log size, event forwarding, firewall profiles, SMBv1 and SMB signing, RDP NLA, Secure Boot and the PKfail test key, BitLocker, Defender, time source, IP forwarding, DEP, empty or duplicate accounts, sshd settings and algorithms, firewall state, auditd, time sync, LUKS, ASLR, core dumps, shell timeout, remote syslog, usb-storage, world-writable directories, macOS FileVault, Gatekeeper, application firewall and pwpolicy, QNX inetd. The OS DISA STIG rules are then linked to these results. Settings the account could not read are listed as not evaluated, never as Pass.",
         "Import: files named <HOST>_<requirement>_<evidence name>.<ext> (how the Windows list names its output, for example WS01_SR-CR-1.1_Local-User-Accounts.csv) are recognized on the Import page, with the console 'import' or --import, recorded under that host and requirement and evaluated with the same rules and the same selection. <HOST>_00_Manifest_SHA256.csv is checked against the files beside it (changed or missing files are listed), the collection-info file and transcript are recorded, .evtx logs are hashed and listed (export them as text to analyze), Secure Boot .bin variables are checked for the PKfail test key.",
+        "Platform detection (platform auto): over SSH 'uname -s' (Linux, macOS, QNX; Windows OpenSSH answers that uname is not recognized); over Telnet the login banner (VxWorks, Zephyr, QNX), then 'uname -s'. When the platform cannot be determined (for example FreeBSD, Solaris, AIX or a network device), nothing is collected and the record says to set the platform option, so results are never attributed to the wrong operating system.",
     ]),
     ("Targets without an IP address", [
         "Many ICS, OT and IoT devices have no IP address. Give them as targets wherever you give hosts (Scan page, console 'target', command line -t), next to IP addresses: mac:<MAC>[@interface] (Layer 2: PROFINET DCP Identify, LLDP and the EtherTypes the device sends; Linux with root or CAP_NET_RAW, macOS with administrator rights or Wireshark's ChmodBPF, Windows with Npcap), pn:<name of station>[@interface] (PROFINET DCP Identify with a NameOfStation filter), modbus-rtu:<port>:<unit>, dnp3-serial:<port>:<address>, hart:<port>:<polling address>, sel:<port>, iec101:<port>:<link address>, canopen:<interface>:<node> and j1939:<interface>[:<address>] (both opt-in: add ?opt_in=true; the interface is a SocketCAN name, an SLCAN adapter's serial port or a PEAK channel such as PCAN_USBBUS1), ble:<address>[@adapter] (adapter: hci0, an HCI adapter's serial port, windows or macos; on macOS also ble:<identifier> or ble:name=<advertised name>), bt:<address>[@adapter] (Bluetooth BR/EDR: name, version, SDP records), zwave:<port>:<node>, zigbee:<port>:<network address>.",
@@ -48622,7 +49042,7 @@ USER_GUIDE = [
     ]),
     ("Custom read commands (advanced)", [
         "Add your own read requests, for example one from your protocol analysis, a capture, a dissector or an open-source tool: Scan page, Custom read commands; console 'custom add', 'custom load <file.json>', 'custom save <file.json>', 'custom remove <name>'; command line --custom-reads <file.json>. Fields: name, transport (tcp, udp, http, ssh, telnet, serial, can), port, hosts (scope), protocol label, payload_hex (or command, or path), expect and fail patterns, description and source.",
-        "Every request is checked when you add it and again before it is sent: Modbus (TCP and RTU), UMAS, S7, DNP3, IEC 104, EtherNet/IP, CIP, PCCC, BACnet and FINS requests must be read functions; SSH and Telnet commands must pass the read-only command guard; HTTP is GET only; on CAN only J1939 requests (PGN 59904) and CANopen SDO upload requests are allowed. A request for a protocol the tool does not recognize is refused unless you tick 'unknown protocol: I am responsible'. Requests are not sent to assets classified as safety systems unless you tick 'allow on safety systems' and safety reads are on.",
+        "Every request is checked when you add it and again before it is sent: Modbus (TCP and RTU), UMAS, S7, DNP3, IEC 104, EtherNet/IP, CIP, PCCC, BACnet and FINS requests must be read functions. Every frame in the payload is checked, so a second frame cannot carry a write, and bytes after the last complete frame are refused; a Modbus RTU frame needs a valid CRC; an EtherNet/IP Unconnected Send is opened and the request inside it checked; an IEC 104 counter interrogation must not freeze or reset the counters; DNP3 requests must be complete link frames with valid CRCs (request link status, or READ); SSH and Telnet commands must pass the read-only command guard; HTTP is GET only; on CAN only J1939 requests (PGN 59904) and CANopen SDO upload requests are allowed. A request for a protocol the tool does not recognize is refused unless you tick 'unknown protocol: I am responsible'. Requests are not sent to assets classified as safety systems unless you tick 'allow on safety systems' and safety reads are on.",
         "Select the custom_reads module to send TCP, UDP, HTTP, SSH and Telnet reads to targets; serial and CAN reads run from a linked device (role custom). A fail pattern that matches, or an expect pattern that does not, raises the finding 'Custom read condition observed' with the reply as evidence; otherwise the check is recorded as a Pass. Custom reads are saved in the project database; export them to share with your team.",
         "Example (Modbus TCP, read holding registers 0-1 of unit 1): {\"name\": \"Unit 1 registers 0-1\", \"transport\": \"tcp\", \"port\": 502, \"hosts\": \"10.10.1.0/24\", \"protocol\": \"modbus\", \"payload_hex\": \"000100000006010300000002\"}.",
     ]),
@@ -48696,7 +49116,7 @@ USER_GUIDE = [
         "I fixed something but it is open again: a later run still observed the issue, so it was reopened. Check the evidence in the new run. Verified is set only by a later run that no longer observes the issue.",
         "Serial gateways or slow devices time out: use a timeout of 10 seconds or more (--timeout 10 or 'set timeout 10'), fewer threads and a longer delay.",
         "A safety controller was not read: check that safety reads are on (the default) and the asset is classified correctly. TriStation uses UDP 1502 (select the tristation module); CIP Safety devices answer on TCP 44818 (select the cip_safety module).",
-        "Some host checks say Not evaluated: they would need administrator or root rights. They are listed so they are visible gaps.",
+        "Some host checks say Not evaluated: they would need administrator or root rights, the command is not installed (for example mokutil, or systemctl in a container), or its output was not in the expected form (for example net accounts on a localized Windows). The reason is on each line. They are listed so they are visible gaps and are never counted as Pass.",
         "The launcher says Python was not found: install Python 3.8 or later from python.org (on Windows tick 'Add python.exe to PATH'; on Linux use your package manager), then double-click the launcher again.",
         "Double-clicking the launcher does nothing: keep it in the same folder as ReadOnlyEnumv4.py. Windows: if SmartScreen asks, choose More info, then Run anyway. macOS: the first time, right-click it and choose Open; if macOS says you do not have permission, download the repository ZIP instead of the single file, or run chmod +x ReadOnlyEnum_macOS.command once. Linux: allow it to run as a program (file Properties, Permissions) or run bash ReadOnlyEnum_Linux.sh.",
         "The browser did not open: open the session link printed in the launcher or terminal window. If port 8765 is taken, the tool uses the next free port and prints it; --port <n> chooses one.",
@@ -49124,6 +49544,7 @@ class InteractiveConsole:
 {B}  set domain <name>{R}          Optional: DNS zone-transfer check (standard profile)
 {B}  set verbose <true/false>{R}    Show verbose debug output (default false)
 {B}  set safety_reads <true/false>{R} Read-only requests to assets classified as safety systems (default true)
+{B}  set probe_unknown_ports <true/false>{R} Opt-in: identify open ports by trying each protocol's identification request in turn (default false)
 {B}  set label <label>{R}          Classification label printed on reports (optional)
 
 {B}  show{R}                       Display all current settings and selected modules
@@ -49527,7 +49948,7 @@ class InteractiveConsole:
 
     def _cmd_set(self, args):
         if len(args) < 2:
-            print_color("  Usage: set <project|output_dir|timeout|threads|profile|delay|privileged|interface|domain|verbose|safety_reads|community_reads|ports|label> <value>", Colors.YELLOW)
+            print_color("  Usage: set <project|output_dir|timeout|threads|profile|delay|privileged|interface|domain|verbose|safety_reads|probe_unknown_ports|community_reads|ports|label> <value>", Colors.YELLOW)
             return
         key, val = args[0].lower(), ' '.join(args[1:])
         if key in ('project', 'output_dir', 'interface', 'domain'):
@@ -49541,7 +49962,7 @@ class InteractiveConsole:
                 print_color("  profile must be safe or standard", Colors.RED)
                 return
             self.config.profile = val
-        elif key in ('privileged', 'verbose', 'safety_reads'):
+        elif key in ('privileged', 'verbose', 'safety_reads', 'probe_unknown_ports'):
             setattr(self.config, key, val.lower() in ('true', 'yes', '1'))
         elif key == 'ports':
             self.target.ports = list(range(1, 65536)) if val.lower() == "all" else parse_ports(val)
@@ -49563,7 +49984,8 @@ class InteractiveConsole:
         print_color(f"  {'=' * 60}", Colors.CYAN)
         for k, v in (("Project", self.config.project), ("Output Dir", self.config.output_dir), ("Timeout", f"{self.config.timeout}s"),
                      ("Threads", self.config.threads), ("Profile", self.config.profile), ("Delay", f"{self.config.delay_ms} ms"),
-                     ("Privileged", self.config.privileged), ("Verbose", self.config.verbose), ("Safety reads", self.config.safety_reads), ("Label", self.label or "(none)"),
+                     ("Privileged", self.config.privileged), ("Verbose", self.config.verbose), ("Safety reads", self.config.safety_reads),
+                     ("Probe unknown ports", self.config.probe_unknown_ports), ("Label", self.label or "(none)"),
                      ("Database", (self.store.path + (" (encrypted)" if self.store.encrypted else "")) if self.store else "(none - results kept in memory)"),
                      ("Custom Ports", f"{len(self.target.ports)} ports" if self.target.ports else "(none, curated discovery list)"),
                      ("Targets", ', '.join(self.target.hosts) if self.target.hosts else '(none)')):
@@ -50168,6 +50590,9 @@ def build_arg_parser():
     p.add_argument("--module-option", action="append", default=[], metavar="MODULE.NAME=VALUE",
                    help="per-module option, e.g. iec104.interrogation=true, melsec.read_devices=SD0:1,SD200:4, snmp.read_level=deep; repeatable "
                         "(the console 'options <module>' command lists them)")
+    p.add_argument("--probe-unknown-ports", dest="probe_unknown_ports", action="store_true",
+                   help="opt-in: identify open ports by trying each protocol's read-only identification request in turn (ICS protocols first), "
+                        "not only by banner and port number. Off by default because it sends many different protocols' requests to one port")
     p.add_argument("--no-community-reads", dest="no_community_reads", action="store_true",
                    help="do not send community-documented read requests (Crimson v3, UMAS 0x04), which are on by default")
     p.add_argument("--custom-reads", action="append", default=[], metavar="FILE",
@@ -50276,7 +50701,7 @@ def main(argv=None):
         InteractiveConsole()._cmd_devices([])
         return 0
     config = ScanConfig(project=args.project, output_dir=args.output, profile=args.profile, timeout=args.timeout, threads=args.threads,
-                        safety_reads=args.safety_reads)
+                        safety_reads=args.safety_reads, probe_unknown_ports=args.probe_unknown_ports)
     ACTIVE_CONFIG[0] = config
     store = open_store(args)
     if store and args.label:
