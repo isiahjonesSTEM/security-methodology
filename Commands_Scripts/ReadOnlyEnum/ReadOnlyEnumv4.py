@@ -422,11 +422,14 @@ SESSION_SECRETS = set()          # credential values the operator supplied this 
 
 
 # Setting names that contain a key word but whose value is a state, not a secret (operating-system policy output such as
-# "PasswordRequired : True", "Minimum password length: 14", "PasswordLastSet : 1/2/2026 10:00:00 AM"). Session secrets are still masked.
+# "PasswordRequired : True", "Minimum password length: 14", "PasswordLastSet : 1/2/2026 10:00:00 AM", sshd "PasswordAuthentication: (default)").
+# Session secrets are still masked.
 _BENIGN_SETTING = re.compile(r"(?im)^([ \t]*[\w .()/-]{0,60}" + _SECRET_KEY_WORDS + r"[\w .()/-]{0,40}[ \t]*[:=][ \t]*)([^\n]{0,40}?)[ \t\r]*$")
-_BENIGN_VALUE = re.compile(r"(?i)^(0|1|True|False|Yes|No|Enabled|Disabled|On|Off|Never|None|Unlimited|Required|Not required|Not set|Not configured|"
-                           r"\d{1,2}/\d{1,2}/\d{4}[ \d:]*(AM|PM)?|\d{4}-\d\d-\d\d[T \d:.Z+-]*)?$")
-_COUNT_KEY = re.compile(r"(?i)(length|age|history|count|threshold|minimum|maximum|days|_min|_max)\b[\w ()-]*[:=]")
+_BENIGN_VALUE = re.compile(r"(?i)^(0|1|True|False|Yes|No|Enabled|Disabled|On|Off|Never|None|Unlimited|Required|Not required|Not set|Not configured|\(default\)|"
+                           r"\d{1,2}/\d{1,2}/\d{4}[ \d:]*(AM|PM)?|\d{4}-\d\d-\d\d[T \d:.Z+-]*|"
+                           r"(\$\w+/|~/|/(etc|usr|var|opt|home|root|run|srv|tmp|private|certs?|keys?|ssl|pki)/)[\w./+-]*(\s*#.*)?|\$\w+::\w+(\s*#.*)?)?$")
+# (the last two forms: a file path under a system directory or $dir, and an OpenSSL-style $section::name reference, are not secrets)
+_COUNT_KEY = re.compile(r"(?i)(length|age|history|count|threshold|minimum|maximum|days|_min|_max)\b[\w \t()-]*[:=]")
 
 
 def mask_secrets(text):
@@ -19376,6 +19379,8 @@ class LinuxConfigModule(_HostModule):
         if not re.fullmatch(r"/[\w./+-]+", path):
             return None
         out, _err, status = self._session.exec("cat " + path)
+        if getattr(self._session, "last_exec_incomplete", False):
+            return None                     # cut off at a read timeout: treat as not read rather than evaluate part of the file
         return out if status in (0, None) and out else None
 
     def _ls(self, path):
@@ -19499,7 +19504,8 @@ class LinuxConfigModule(_HostModule):
                 self._finding("os_audit_disabled", h, "auditd is not active.", ra.check, 0, ra)
             else:
                 self._passed(h, "os_audit_disabled", ra, "auditd: active")
-        sel = self._os_cmd(["getenforce"]).strip()
+        sel = (self._os_cmd(["getenforce"]).strip().splitlines() or [""])[0].strip()
+        sel = sel if sel in ("Enforcing", "Permissive", "Disabled") else ""      # anything else is an error message, not a SELinux mode
         aa = (self._rt("/sys/module/apparmor/parameters/enabled") or "").strip()
         self._record("Mandatory access control", h, f"SELinux: {sel or 'not present'} | AppArmor enabled: {aa or 'not present'}", "success")
         _rc, sb, sb_err, sb_why = self._os_cmd_ex(["mokutil", "--sb-state"])
@@ -19771,6 +19777,9 @@ _RO_FIRST = re.compile(
     r"file\s+show|monitor\s+(list|traffic\s+\S+\s+count)|info|ID|STA|STATUS|CAL|TIME|DATE|"
     r"terminal\s+length\s+0|terminal\s+pager\s+0|screen-length\s+0\s+temporary|cli\s+numlines\s+0|set\s+cli\s+screen-length\s+0|no\s+page|"
     r"environment\s+no\s+more|skip-page-display)\b")
+# First words that are Unix commands: these are also checked with the POSIX rules (device files, secrets, follow modes, journal changes)
+_RO_UNIX_FIRST = {"cat", "ls", "uname", "id", "whoami", "uptime", "ss", "netstat", "ps", "df", "free", "lsblk", "lscpu", "lsmod", "ip", "ifconfig",
+                  "systemctl", "sysctl", "getenforce", "sestatus", "aa-status", "mokutil", "timedatectl", "rpm", "dpkg", "dpkg-query", "apt", "journalctl"}
 # Session-only paging settings: allowed although they contain 'set'/'no'/'config' (they change only this login session's terminal).
 _RO_PAGING = re.compile(r"(?i)^\s*(terminal\s+length\s+0|terminal\s+pager\s+0|screen-length\s+0\s+temporary|cli\s+numlines\s+0|set\s+cli\s+screen-length\s+0|"
                         r"set\s+cli\s+screen-width\s+0|no\s+page|environment\s+no\s+more|skip-page-display)\s*$")
@@ -19792,6 +19801,15 @@ def read_only_command(cmd):
     head = parts[0]
     if not _RO_FIRST.match(head):
         return False, "does not start with a read-only verb (show, display, get, cat, ls ...)"
+    first = head.split()[0].lower() if head.split() else ""
+    if first == "sh" and (len(head.split()) == 1 or re.match(r"(?i)^\s*sh\s+(-|/|\.|~)|\.sh\b", head)):
+        return False, "'sh' with a file or option runs a shell script (use 'show ...' on network devices)"
+    if first in _RO_UNIX_FIRST:
+        ok, why = read_only_posix(c)       # a Unix command (Linux-based devices and hosts): the stricter POSIX rules apply as well
+        if not ok:
+            return False, why
+    if first in ("more", "dir") and any(_DEV_OPEN.match(x) for x in head.split()[1:]):
+        return False, "would open a device file (a watchdog, serial port or similar device can be reset or disturbed)"
     if re.match(r"(?i)^\s*sysctl\b", head) and "=" in head:
         return False, "sysctl with '=' changes a kernel setting"
     if re.match(r"(?i)^\s*/export\b.*\bfile\s*=", c):
@@ -20143,6 +20161,7 @@ class SSHClient:
             raise SSHError("the server refused to run the command (exec not supported)")
         out, err, status = bytearray(), bytearray(), None
         consumed = 0
+        self.last_exec_incomplete = False     # True when the output stopped at a read timeout or the size limit (it may be cut off)
         self.sock.settimeout(idle or max(self.timeout, 20))
         try:
             while True:
@@ -20167,9 +20186,10 @@ class SSHClient:
                     self._send_packet(b"\x5d" + struct.pack(">II", self._remote_chan, consumed))
                     consumed = 0
                 if len(out) > max_bytes:
+                    self.last_exec_incomplete = True
                     break
         except socket.timeout:
-            pass
+            self.last_exec_incomplete = True
         finally:
             self.sock.settimeout(self.timeout)
         self._close_chan()
@@ -20409,7 +20429,11 @@ class _CredentialedShellModule(BaseModule):
         self._identity(host, f"{transport} session", platform=platform or "not detected",
                        version=(re.search(r"(?i)(version\s+[\w.()\-]+|Junos:\s*\S+|Linux \S+ \S+)", ver or "") or [None])[0])
         cfg_cmd = spec.get("config")
-        if cfg_cmd and outputs.get(cfg_cmd) and len(outputs[cfg_cmd]) > 40:
+        if cfg_cmd in getattr(self, "_incomplete", set()):
+            self._record(f"Configuration analysis ({cfg_cmd})", host, "Not analyzed: the output stopped at a read timeout or the size limit, so it may be cut off. "
+                         "Checks that depend on a setting being present or absent would be wrong on a partial configuration. Use a longer timeout and run it again.",
+                         "skipped", port=port)
+        elif cfg_cmd and outputs.get(cfg_cmd) and len(outputs[cfg_cmd]) > 40:
             imp = ConfigImporter(self.ctx)
             kind, _r = imp.import_bytes(f"{cfg_cmd} ({transport} {host})", outputs[cfg_cmd].encode("utf-8"), host, source="configuration read", ext=".cfg")
             if kind == "unknown":
@@ -20461,12 +20485,15 @@ class SSHConfigModule(_CredentialedShellModule):
             self._record(f"SSH login as {cred.get('username')} (port {port})", host, f"Logged in with the supplied read-only account ({how})." + (f"\nBanner: {c.banner.strip()}" if c.banner.strip() else ""),
                          "success", port=port, protocol="SSH")
             shell_mode = bool(self.opt("use_shell"))
+            self._incomplete = set()
 
             def run_cmd(cmd):
                 nonlocal shell_mode
                 if not shell_mode:
                     try:
                         o, e, _st = c.exec(cmd)
+                        if getattr(c, "last_exec_incomplete", False):
+                            self._incomplete.add(cmd)
                         return o + (("\n" + e) if e.strip() else "")
                     except SSHError as ex:
                         if "exec not supported" not in str(ex):
@@ -20585,6 +20612,8 @@ class SELASCIIModule(BaseModule):
                     else:
                         self._record(f"SEL Access Level 1 (port {port})", host, "Level 1 login failed; nothing else sent.", "error", port=port)
                 s.sendall(b"QUI\r\n")
+            except OSError as e:
+                self._record(f"SEL ASCII (port {port})", host, f"Connection ended: {e}", "error", port=port)
             finally:
                 t.close()
 
@@ -22436,6 +22465,15 @@ def read_only_powershell(cmd):
         return False, "dot-sources a script"
     if re.search(r"(?i)-(OutputFilePath|OutFile|FilePath|LiteralPath\s+\S+\s+-Value|Repair|EncodedCommand|enc)\b", s):
         return False, "has a parameter that writes a file, repairs or runs encoded code"
+    if re.search(r"(?i)(^|[\s|;({])(Get-Help|help|man)\b[^|;]*\s-Online\b", s):
+        return False, "Get-Help -Online opens a web browser"
+    if re.search(r"(?i)(^|[\s|;({])(Get-Content|gc|cat|type)\b[^|;]*\s-Wait\b", s):
+        return False, "Get-Content -Wait never ends"
+    # ForEach-Object (alias % or foreach) with a member name calls that method on every object (for example 'Get-Process | % Kill'):
+    # only the script block form is allowed, where method calls are checked below
+    for m in re.finditer(r"(?i)(?:^|[|;{(])\s*(?:ForEach-Object|%|foreach)(?=\s|$)((?:\s+-(?:Process|Begin|End|RemainingScripts|InputObject)\b)?)\s*(\S?)", s):
+        if m.group(2) != "{" and not (m.group(2) == "(" and not m.group(1)):
+            return False, "ForEach-Object with a member name (or -MemberName) calls a method on every object; use a script block { $_.Property }"
     for m in re.finditer(r"\[([\w.\[\]]+)\]\s*::\s*(\w+)", s):
         if m.group(1).lower() not in _PS_SAFE_TYPES:
             return False, f"calls .NET type [{m.group(1)}]"
@@ -22463,8 +22501,8 @@ def read_only_powershell(cmd):
         base = re.split(r"[\\/]", low)[-1]
         if base in _PS_KEYWORDS:
             continue
-        if re.fullmatch(r"[a-z]+-[a-z]\w*", low):
-            continue  # checked above
+        if re.fullmatch(r"[a-z]+-[a-z]\w*", low) and low not in _PS_NATIVE:
+            continue  # checked above (native tools with a hyphen, such as manage-bde, get their argument check below)
         if low in _PS_ALIASES:
             continue
         if base == "sc":
@@ -22552,12 +22590,38 @@ def _sh_split(cmd):
     return segs, ""
 
 
+# Device and kernel files that must never be opened: opening a hardware watchdog (/dev/watchdog) starts it and can reboot the device,
+# opening a serial port can toggle DTR/RTS (resetting some controllers) and take data meant for the live application, /proc/kmsg
+# consumes kernel messages, and /dev/zero, /dev/mem or a disk never end or are huge. Only listing and status tools may name them.
+_DEV_OPEN = re.compile(r"^(/dev/(?!null$)|/proc/(kcore|kmsg|sysrq-trigger)$)")
+_DEV_LIST_OK = {"ls", "stat", "findmnt", "lsblk", "df", "readlink", "realpath", "lsof", "getfacl", "getcap", "du", "cryptsetup", "dmsetup", "btrfs", "swapon"}
+
+
 def _posix_cmd_ok(t):
     """Read-only check for one command (token list)."""
     name = t[0].rsplit("/", 1)[-1]
     a = t[1:]
     joined = " ".join(a)
     flags = [x for x in a if x.startswith("-")]
+    for x in a:
+        v = x.split("=", 1)[1] if x.startswith("-") and "=" in x else x
+        if _DEV_OPEN.match(v) and (name not in _DEV_LIST_OK or name == "file" and set(flags) & {"-s", "--special-files"}):
+            return f"would open the device or kernel file {v} (opening a watchdog, serial port or similar device can reset or disturb it)"
+    if name in ("tail",) and any(x in ("-f", "-F", "--retry") or x.startswith("--follow") or re.fullmatch(r"-[a-zA-Z0-9]*[fF][a-zA-Z0-9]*", x) for x in flags) or \
+            name == "journalctl" and any(x in ("-f", "--follow") or re.fullmatch(r"-[a-zA-Z]*f[a-zA-Z]*", x) for x in flags) or \
+            name == "dmesg" and any(x in ("-w", "-W", "--follow", "--follow-new") or re.fullmatch(r"-[a-zA-Z]*[wW][a-zA-Z]*", x) for x in flags) or \
+            name in ("ip", "nmcli") and "monitor" in a or name == "ss" and any(x in ("-E", "--events") for x in flags) or \
+            name == "netstat" and any(x in ("-c", "--continuous") for x in flags) or name == "lsof" and any(re.fullmatch(r"[-+]r\d*", x) for x in a):
+        return "follows or repeats without ending"
+    if name == "ss" and any(x in ("-K", "--kill") or re.fullmatch(r"-[a-zA-Z]*K[a-zA-Z]*", x) for x in flags):
+        return "ss -K closes sockets"
+    if name == "uniq" and len([x for x in a if not x.startswith("-") and not x.isdigit()]) > 1:
+        return "uniq with a second file name writes its output to that file"
+    if name == "sort" and any(x.startswith("--compress-program") for x in a):
+        return "sort --compress-program runs a program"
+    if name in ("grep", "egrep", "fgrep", "zgrep") and any(x in ("-r", "-R", "--recursive", "--dereference-recursive") or re.fullmatch(r"-[a-zA-Z]*[rR][a-zA-Z]*", x) or x.startswith("--directories=recurse") for x in flags) and \
+            any(re.match(r"^/(dev|proc|sys)?/?$|^/(dev|proc|sys)(/|$)", x) for x in a if not x.startswith("-")):
+        return "recursive grep over /, /dev, /proc or /sys would open device files"
     if name in ("cat", "ls", "stat", "file", "head", "tail", "wc", "strings", "readlink", "realpath", "md5sum", "sha256sum", "sha1sum", "grep", "egrep",
                 "fgrep", "zgrep", "zcat", "find", "awk", "cut", "sort", "uniq", "getent", "id", "who", "w", "last", "lastb", "lastlog", "uptime", "free",
                 "df", "du", "ps", "lsblk", "lscpu", "lsmod", "lspci", "lsusb", "lsns", "findmnt", "uname", "dmidecode", "hostnamectl", "timedatectl",
@@ -25116,7 +25180,15 @@ class ScanEngine:
         emit_event("host_start", host=host)
         if "attack_surface" in modules and "attack_surface" not in JOBS.skip_modules:
             prog["module"] = "attack_surface"
-            AttackSurfaceModule(self.config, ctx=self.ctx).run(host, target_ports or None)
+            asm = AttackSurfaceModule(self.config, ctx=self.ctx)
+            if not getattr(self.config, "safety_reads", True) and safety_asset_now(self.ctx, host):
+                # already known as a safety system (your classification, an imported inventory or expected state): no connections at all
+                asm._record("attack_surface: not sent (safety system)", host,
+                            "Not sent: the asset is classified as a safety system and safety reads are turned off, so its ports were not checked. "
+                            "Its captures, configuration files and logs are still analyzed.", "skipped")
+                emit_event("module_skipped", host=host, module="attack_surface")
+            else:
+                asm.run(host, target_ports or None)
         prog["done"] += 1
         if "service_id" in modules and self.config.probe_unknown_ports and "service_id" not in JOBS.skip_modules and JOBS.checkpoint(host=host):
             prog["module"] = "service_id"
@@ -25211,6 +25283,8 @@ def iter_capture(path):
             e = ">"
         else:
             raise ValueError("not a pcap or pcapng file")
+        if len(gh) < 24:
+            raise ValueError("the capture file ends inside its 24-byte pcap header (no packets)")
         nano = magic in (b"\x4d\x3c\xb2\xa1", b"\xa1\xb2\x3c\x4d")
         linktype = struct.unpack(e + "I", gh[20:24])[0] & 0x0FFFFFFF
         while True:
@@ -25219,6 +25293,8 @@ def iter_capture(path):
                 return
             sec, frac, incl, _orig = struct.unpack(e + "IIII", rh)
             data = f.read(incl)
+            if len(data) < incl:            # capture cut off inside the last packet (stopped capture, copy interrupted): keep what came before
+                return
             yield sec + frac / (1e9 if nano else 1e6), linktype, data
 
 
@@ -25231,13 +25307,23 @@ def _iter_pcapng(f):
         btype = struct.unpack(e + "I", bh[:4])[0]
         if btype == 0x0A0D0D0A:
             bom = f.read(4)
+            if len(bom) < 4:
+                return
             e = "<" if bom == b"\x4d\x3c\x2b\x1a" else ">"
             blen = struct.unpack(e + "I", bh[4:8])[0]
+            if blen < 12:
+                return
             f.read(blen - 12)
             links, res = {}, {}
             continue
         blen = struct.unpack(e + "I", bh[4:8])[0]
+        if blen < 12:
+            return                          # corrupt block length: stop at the last good block
         body = f.read(blen - 8)
+        if len(body) < blen - 8:
+            return                          # capture cut off inside the last block: keep the packets read before it
+        if btype == 1 and len(body) < 8 or btype == 6 and len(body) < 20 or btype == 3 and len(body) < 4:
+            continue                        # block too short for its type: skip it
         if btype == 1:
             iid = len(links)
             links[iid] = struct.unpack(e + "H", body[0:2])[0]
@@ -26459,6 +26545,7 @@ class ConfigImporter:
     }
 
     def _netcfg(self, kind, path, text, digest, host):
+        """Network device configuration: identity, settings present (findings), and checks for settings present or absent."""
         masked = mask_secrets(text)
         hn = re.search(r"(?m)^(?:hostname|set system host-name|\s+set hostname| sysname)\s+\"?([\w.\-]+)", text)
         ver = re.search(r"(?m)^(?:version|#config-version=|set version)\s*(\S+)", text)
@@ -26479,6 +26566,11 @@ class ConfigImporter:
         fname = os.path.basename(path)
         base = {"file": fname, "sha256": digest, "check": r.check, "result_id": r.result_id, "module": self.mod.name}
         nlines = len(text.splitlines())
+        cut = config_cut_off(kind, text)
+        if cut:
+            self.mod._record(f"Configuration cut off: {fname}", target, f"The configuration appears to be cut off ({cut}). Settings it shows are reported, but checks "
+                             "that depend on a setting being present or absent (and the DISA STIG rules) are not evaluated, so a missing part cannot give a "
+                             "false Pass or Fail. Collect or export the full configuration and import it again.", "skipped")
         if masked != text:
             secret_lines = [x for x in (cfg_lines(text, r"(?m)^.*$") or []) if "[REDACTED]" in x["text"]]
             self.mod._finding("secret_exposed", target, "The configuration file contains credentials, keys or community strings (masked in ReadOnlyEnum's copy). Protect the original file.", r.check, 0, r,
@@ -26497,10 +26589,10 @@ class ConfigImporter:
                                           details={"lines": dflt, "expected": "no default community (public/private)"})
                     else:
                         self.ctx.mark_checked(target, "snmp_default_community", ev((self._cur or {}).get("source", "configuration file"), observed="no default community (public/private)", **base))
-            elif not any(f.code == code and f.host == target for f in self.ctx.findings):
+            elif not cut and not any(f.code == code and f.host == target for f in self.ctx.findings):
                 self.ctx.mark_checked(target, code, ev((self._cur or {}).get("source", "configuration file"), observed=f"not found in the configuration: {why}",
                                                       searched=f"all {nlines} lines of {fname} for: {why}", lines=cfg_lines(text, NET_RELATED.get(code, "")), **base))
-        for rx, code, why in self.NET_REQUIRED.get(kind, []):
+        for rx, code, why in ([] if cut else self.NET_REQUIRED.get(kind, [])):
             hits = cfg_lines(text, rx)
             if not hits:
                 self.mod._finding(code, target, f"Configuration review: {why}.", r.check, 0, r,
@@ -26510,7 +26602,7 @@ class ConfigImporter:
                 self.ctx.mark_checked(target, code, ev((self._cur or {}).get("source", "configuration file"), observed=f"present: {NET_EXPECTED.get(code, why)}", lines=hits, **base))
         self.ctx.config_texts = getattr(self.ctx, "config_texts", {})
         self.ctx.config_texts[target] = {"kind": kind, "text": masked, "sha256": digest, "file": os.path.basename(path)}
-        platform, counts = evaluate_config_stigs(self.ctx, target, kind, text, self.mod, r.check)
+        platform, counts = evaluate_config_stigs(self.ctx, target, kind, text, self.mod, r.check) if not cut else ("", None)
         if counts:
             self.mod._record(f"DISA STIG rules for {platform}: {os.path.basename(path)}", target,
                              f"Pass {counts['pass']} | Fail {counts['fail']} | Manual (configuration review) {counts['manual']} | Procedural {counts['procedural']}\n"
@@ -26743,6 +26835,23 @@ class ITConfigReaderModule(ConfigFileReaderModule):
 class DeviceLogReaderModule(ConfigFileReaderModule):
     name = "device_logs"
     description = "Offline import of device and system logs (syslog text, exported event logs) - use 'import <file>'"
+
+
+def config_cut_off(kind, text):
+    """Why a network configuration looks cut off (a stopped session, a paging or read timeout, a partial copy), or "" when it looks whole.
+    Only formats with a visible ending are checked: a Cisco-style 'Current configuration' or 'Building configuration' header needs the closing
+    'end'; brace formats (Junos, F5 BIG-IP and others) need as many closing braces as opening ones; FortiOS needs an 'end' for every 'config'."""
+    t = text.rstrip()
+    if re.search(r"(?m)^(Building configuration|Current configuration\s*:)", t) and not re.search(r"(?m)^:?\s*end\s*$", t):
+        return "it starts with a configuration header but has no closing 'end' line"
+    if t.count("{") > t.count("}"):
+        return f"{t.count('{') - t.count('}')} opening brace(s) are not closed"
+    if kind == "fortios":
+        opened = len(re.findall(r"(?m)^\s*config\s", t))
+        closed = len(re.findall(r"(?m)^\s*end\s*$", t))
+        if opened > closed:
+            return f"{opened - closed} 'config' block(s) have no 'end'"
+    return ""
 
 
 # ===============================================================================
@@ -34966,6 +35075,37 @@ EXPLICIT_PASS_MODULES = {"windows_config", "linux_config", "macos_config", "unix
 PASS_REQUIRES = {("opc_ua", "cfg_no_logging"): r"(?i)server configuration", ("s7comm", "cfg_controller_unprotected"): r"(?i)protection|SZL|CPU",
                  ("hart_ip", "cfg_writable_parameters"): r"(?i)HART device identity", ("redfish", "os_no_lockout"): r"(?i)Redfish configuration",
                  ("redfish", "os_password_policy_weak"): r"(?i)Redfish configuration"}
+# More checks that only one specific read evaluates: without a successful result from that read the check is Not tested, never Pass
+# (for example a DNS zone transfer that was never attempted, or OPC UA certificate checks when no certificate was read).
+PASS_REQUIRES.update({
+    ("opc_ua", "opcua_security_none"): r"OPC UA endpoints", ("opc_ua", "opcua_deprecated_policy"): r"OPC UA endpoints",
+    ("opc_ua", "opcua_anonymous_token"): r"OPC UA endpoints", ("opc_ua", "opcua_password_cleartext"): r"OPC UA endpoints",
+    ("opc_ua", "tls_cert_expired"): r"OPC UA application certificate", ("opc_ua", "tls_weak_key"): r"OPC UA application certificate",
+    ("opc_ua", "tls_weak_signature"): r"OPC UA application certificate",
+    ("modbus_tcp", "identity_unauthenticated"): r"Modbus Read Device Identification", ("modbus_tcp", "ics_protocol_unauthenticated"): r"Modbus read access",
+    ("s7comm", "identity_unauthenticated"): r"S7 SZL 0x0011",
+    ("ethernet_ip", "identity_unauthenticated"): r"EtherNet/IP ListIdentity", ("ethernet_ip", "ics_protocol_unauthenticated"): r"CIP explicit messaging reads",
+    ("ethernet_ip", "cip_cleartext_alongside_security"): r"CIP explicit messaging reads",
+    ("bacnet", "bacnet_bbmd_exposed"): r"BACnet BBMD",
+    ("iec61850", "identity_unauthenticated"): r"MMS Identify", ("iec61850", "ics_protocol_unauthenticated"): r"MMS association",
+    ("melsec", "cfg_controller_unprotected"): r"SLMP diagnostic register read",
+    ("dlms_cosem", "identity_unauthenticated"): r"DLMS Logical Device Name",
+    ("io_link", "web_mgmt_unauthenticated"): r"IO-Link master",
+    ("cip_safety", "safety_system_reachable"): r"CIP Safety Supervisor object", ("cip_safety", "safety_keyswitch_permits_changes"): r"CIP Safety Supervisor object",
+    ("cip_safety", "safety_signature_missing"): r"CIP Safety Supervisor object", ("cip_safety", "ics_engineering_access"): r"CSP Req Identity",
+    ("snmp", "snmpv3_auth_no_priv"): r"SNMPv3 system group", ("snmp", "snmp_v1v2c"): r"SNMPv(1|2c) system group",
+    ("snmp", "snmp_default_community"): r"SNMPv(1|2c) system group", ("snmp", "snmp_info_readable"): r"system group",
+    ("smb", "smb1_enabled"): r"SMB1 support", ("smb", "smb_signing_not_required"): r"SMB2 negotiate",
+    ("ftp", "ftp_anonymous"): r"FTP anonymous login",
+    ("dns", "dns_open_resolver"): r"DNS recursion", ("dns", "dns_zone_transfer"): r"DNS zone transfer", ("dns", "version_disclosed"): r"DNS server version",
+    ("http", "source_control_exposed"): r"Source control metadata", ("http", "api_docs_exposed"): r"API documentation",
+    ("nfs", "nfs_exports_listed"): r"NFS exports", ("nfs", "debug_service_exposed"): r"RPC programs",
+    ("mqtt", "version_disclosed"): r"MQTT broker version",
+    ("kubernetes", "k8s_api_anonymous"): r"Kubernetes namespaces", ("kubernetes", "kubelet_unauthenticated"): r"Kubelet pods",
+    ("api", "api_docs_exposed"): r"OpenAPI document", ("api", "graphql_introspection"): r"GraphQL introspection",
+    ("aws", "cloud_credentials_exposed"): r"AWS instance role",
+    ("redfish", "redfish_unauthenticated"): r"Redfish Systems|Redfish configuration",
+})
 _EVAL_CACHE = {}
 
 
@@ -47930,8 +48070,10 @@ class WebHandler(http.server.BaseHTTPRequestHandler):
             return self._send(200, WEB_UI_HTML.replace("__ROE_TOKEN__", self.app.token), "text/html", {"Set-Cookie": f"roe_token={self.app.token}; HttpOnly; SameSite=Strict; Path=/"})
         try:
             return self._send(200, _json(self.api_get(u.path, urllib.parse.parse_qs(u.query))))
-        except KeyError:
+        except (KeyError, StopIteration):
             return self._send(404, _json({"error": "not found"}))
+        except ValueError as e:
+            return self._send(400, _json({"error": str(e)}))
         except Exception as e:
             return self._send(500, _json({"error": f"{type(e).__name__}: {e}"}))
 
@@ -47947,12 +48089,14 @@ class WebHandler(http.server.BaseHTTPRequestHandler):
             if u.path == "/api/upload":
                 return self._send(200, _json(self.upload(raw, urllib.parse.parse_qs(u.query))))
             body = json.loads(raw or b"{}")
+            if not isinstance(body, dict):
+                raise ValueError("the request body must be a JSON object")
             return self._send(200, _json(self.api_post(u.path, body)))
         except PermissionError as e:
             return self._send(403, _json({"error": str(e)}))
-        except (ValueError, RuntimeError) as e:
+        except (ValueError, RuntimeError, ET.ParseError, OSError) as e:
             return self._send(400, _json({"error": str(e)}))
-        except KeyError:
+        except (KeyError, StopIteration):
             return self._send(404, _json({"error": "not found"}))
         except Exception as e:
             return self._send(500, _json({"error": f"{type(e).__name__}: {e}"}))
@@ -48908,7 +49052,7 @@ USER_GUIDE = [
     ("What ReadOnlyEnum does", [
         "ReadOnlyEnum discovers, identifies and audits ICS/OT, IoT, cyber-physical and supporting IT components using read-only requests, and it ingests captures, configuration files, logs, nmap results, inventories and configuration benchmarks. It maps what it finds and gives every technical requirement a Pass, Fail or Not tested result per asset across every source it carries: ISA/IEC 62443-3-3 and 62443-4-2 (including the EDR, HDR, NDR and SAR requirements), the Top 20 Secure PLC Coding Practices, 60 laws, regulations, standards and guidance documents, the DISA STIGs and any SCAP/XCCDF/OVAL benchmark you import. Every result shows the technical evidence behind it, and the tool tracks drift and remediation over time.",
         "Every protocol reader sends only identification, status and configuration read requests: ReadOnlyEnum never writes, edits or changes a device. Each module lists exactly what it sends ('Sends:' in the module list). Where a published read request exists, modules also read the device's own configuration (for example S7 protection level and operating state, FINS controller status, HART write protection, BACnet services supported, DLMS security setup, Redfish network protocols and account policy, SNMP listening ports and firmware, Beckhoff ADS state, ROC Plus system configuration, and OPC UA server settings through an anonymous session where the server offers one). These reads run by default; imported configuration files, logs and captures feed the same analysis, audit, mapping and remediation.",
-        "Safety systems: captures, configuration files and logs from safety controllers are always analyzed (TriStation commands, key switch and project, CIP Safety requests, GuardLogix safety lock and signature, bypass and override events). Assets classified as safety systems get the same read-only identification and configuration reads as other devices; turn 'safety reads' off (--no-safety-reads) to leave them out of active reads. With safety reads off, no protocol module and no port identification request is sent to an asset that is a safety system: classified as one by you, listed as one in an imported inventory or expected state, or classified as one from what the scan has found so far (for example a TriStation service). Each module held back is listed as 'not sent (safety system)'. With safety reads on, the tool also reads safety controllers directly: Triconex TriStation Get CP status (key switch, program state, project name, version and download time; the request layout comes from the public tricotools dissector and matches a real controller exchange byte for byte) and the CIP Safety Safety Supervisor object (device status, configuration lock, safety configuration identifier SCID, CFUNID, TUNID, revisions). A key switch in PROGRAM or REMOTE, an unlocked safety configuration or an all-zero SCID raises a finding.",
+        "Safety systems: captures, configuration files and logs from safety controllers are always analyzed (TriStation commands, key switch and project, CIP Safety requests, GuardLogix safety lock and signature, bypass and override events). Assets classified as safety systems get the same read-only identification and configuration reads as other devices; turn 'safety reads' off (--no-safety-reads) to leave them out of active reads. With safety reads off, no protocol module and no port identification request is sent to an asset that is a safety system: classified as one by you, listed as one in an imported inventory or expected state, or classified as one from what the scan has found so far (for example a TriStation service). Each module held back is listed as 'not sent (safety system)'. An asset already known as a safety system before the scan (your classification, an imported inventory or expected state) does not get the port check either: no TCP connection is opened to it. With safety reads on, the tool also reads safety controllers directly: Triconex TriStation Get CP status (key switch, program state, project name, version and download time; the request layout comes from the public tricotools dissector and matches a real controller exchange byte for byte) and the CIP Safety Safety Supervisor object (device status, configuration lock, safety configuration identifier SCID, CFUNID, TUNID, revisions). A key switch in PROGRAM or REMOTE, an unlocked safety configuration or an all-zero SCID raises a finding.",
         "Evidence: every finding and every Pass or Fail carries the technical detail behind it so it can be analyzed, accepted or remediated: the source (scan, configuration read, configuration file, capture, log, device file, host check), the file and its SHA-256, the configuration lines with line numbers and the block they sit in, observed and expected values, what was searched, capture frames (number, time, addresses and ports), and a link to the full raw result. Secrets are masked.",
         "No administrator or root rights are needed on Windows, macOS or Linux. Checks that would need elevation are listed as 'Not evaluated' so they are visible gaps rather than silent ones.",
     ]),
@@ -48947,6 +49091,7 @@ USER_GUIDE = [
     ("Step 2 - Bring in what you already have", [
         "Import page (web) or 'import <file or folder>' (console): PCAP/PCAPNG, GSDML, GSD, EDS, IODD, ESI, FDI/EDD, SCL (.icd/.cid/.scd), AutomationML, L5X, PLCopen XML, OPC UA NodeSet, BACnet EDE, network configurations (Cisco IOS/IOS-XE, IOS XR, NX-OS, ASA, Arista EOS, Junos, FortiOS, Dell OS10, RUCKUS ICX, HPE Comware, Nokia SR OS, HPE Aruba AOS, F5 BIG-IP), server configurations (postgresql.conf, my.cnf, mongod.conf, nginx.conf, httpd.conf), nmap XML, logs, and expected-state inventories (CSV or JSON with ip, name, mac, kind, component_type, zone, expected_ports, firmware). A ZIP of many files works too.",
         "Captures add assets, names (DNS, DHCP, LLDP, CDP, PROFINET), conversations, files seen in transfers, and flags for writes, control commands, program downloads, restarts, cleartext credentials (never stored) and safety-system traffic. Protocols are identified from the payload, so Modbus on 5020 or S7 on 1102 is still decoded and flagged as a non-default port.",
+        "A capture that was cut off (a stopped capture, a full disk, an interrupted copy) is read up to the last complete packet; a configuration that is visibly cut off (no closing 'end' after a Cisco configuration header, unclosed braces, a FortiOS 'config' block without 'end') is reported, and checks that depend on a setting being present or absent are not evaluated for it, so a missing part cannot give a false Pass or Fail. A running configuration read over SSH that stopped at a read timeout is not analyzed for the same reason.",
     ]),
     ("Step 3 - Scan", [
         "Scan page or console 'target', 'use', 'scan'. Discovery checks a curated list of industrial, building, IT and product-documented ports ('set ports all' checks every port). Each open port is listed with the service usually found on that port number, and the protocol modules confirm it with their own identification reads on their ports.",
@@ -48969,7 +49114,7 @@ USER_GUIDE = [
     ]),
     ("Read-only accounts (credentials)", [
         "Some protocols read much more with a login. Add a read-only or audit account on the Scan page (Read-only accounts), in the console ('cred add <type> [scope]', 'creds', 'cred remove <id>', 'cred load <file.json>') or on the command line (--cred-file <file.json>). Types: ssh, telnet, snmpv3, opcua, http, mqtt, winrm, tls and any (see Certificates and keys on accounts, and Accounts for any protocol or device). Scope limits an account to *, one address, a CIDR or a range.",
-        "What each account is used for: SSH (ssh_config) verifies the host key signature, logs in and runs only commands that pass the read-only command guard (show, display, get, cat and similar; configuration, write, delete, reload and shell escapes are refused, and so is any command containing a newline, carriage return, tab or other control character, which a device could run as a second command), detects the platform (Cisco IOS/IOS-XE, IOS XR, Junos, Arista EOS, FortiOS, HPE Comware, Huawei VRP, Dell OS10, RUCKUS ICX, HPE Aruba AOS, Nokia SR OS, F5 BIG-IP, MikroTik RouterOS, Hirschmann HiOS, Linux), reads the running configuration and audits it like an imported file (configuration checks and DISA STIG rules); on Linux hosts it also runs the Linux hardening checks remotely. Telnet (telnet_config, sel_ascii) does the same over Telnet, where SSH is not available. SNMPv3 (snmp) reads the same system, interface, LLDP and other tables as v1/v2c with USM authentication (MD5, SHA, SHA-256, SHA-512) and AES privacy. OPC UA (opc_ua) logs in with a UserName token, encrypting the password with the server's certificate as its user token policy requires, and refuses to send a password in cleartext unless you turn on the module's allow_cleartext_password option. HTTP (redfish, niagara_obix, custom reads) adds Basic or Bearer authentication to GET requests. MQTT (mqtt, sparkplug_b) connects with the account and only subscribes.",
+        "What each account is used for: SSH (ssh_config) verifies the host key signature, logs in and runs only commands that pass the read-only command guard (show, display, get, cat and similar; configuration, write, delete, reload and shell escapes are refused, and so is any command containing a newline, carriage return, tab or other control character, which a device could run as a second command; Unix commands such as cat, ss and journalctl are also checked with the Linux rules described under the OS evidence catalog, so device files, follow modes and journal changes are refused, and 'sh' followed by a file or option is refused because it would run a script), detects the platform (Cisco IOS/IOS-XE, IOS XR, Junos, Arista EOS, FortiOS, HPE Comware, Huawei VRP, Dell OS10, RUCKUS ICX, HPE Aruba AOS, Nokia SR OS, F5 BIG-IP, MikroTik RouterOS, Hirschmann HiOS, Linux), reads the running configuration and audits it like an imported file (configuration checks and DISA STIG rules); on Linux hosts it also runs the Linux hardening checks remotely. Telnet (telnet_config, sel_ascii) does the same over Telnet, where SSH is not available. SNMPv3 (snmp) reads the same system, interface, LLDP and other tables as v1/v2c with USM authentication (MD5, SHA, SHA-256, SHA-512) and AES privacy. OPC UA (opc_ua) logs in with a UserName token, encrypting the password with the server's certificate as its user token policy requires, and refuses to send a password in cleartext unless you turn on the module's allow_cleartext_password option. HTTP (redfish, niagara_obix, custom reads) adds Basic or Bearer authentication to GET requests. MQTT (mqtt, sparkplug_b) connects with the account and only subscribes.",
         "SEL relays: give a Telnet account with the user name ACC and the Access Level 1 password to add STATUS after ID. Higher access levels are never used.",
         "Accounts are kept in memory for the session only. They are never written to the project database, reports, exports or logs, and every password, key and token is masked wherever results are shown or saved. In a credentials file, write \"env:NAME\" instead of a password to read it from an environment variable.",
     ]),
@@ -48994,7 +49139,7 @@ USER_GUIDE = [
         "os_audit runs the per-requirement command catalog for ISA/IEC 62443-3-3 and 62443-4-2 SL-3 (58 requirements) on the operating system of an asset you have an account for, records every output as evidence under its requirement and evaluates it. It is an addition: windows_config, linux_config, macos_config, ssh_config and the other host modules are unchanged and still run when selected.",
         "Catalogs: Windows (the 287 commands of the Windows per-requirement list: PowerShell cmdlets and cmd tools), Linux (266), macOS (161), QNX Neutrino (21, Utilities Reference), VxWorks kernel shell (20, Reference Manual show routines) and Zephyr shell (13). FreeRTOS, INTEGRITY and Nucleus have no standard command shell: audit them from files and captures.",
         "Transports: SSH with an ssh account (password or private key; Windows OpenSSH runs each command as powershell.exe -EncodedCommand), WinRM with a winrm account (5985 or 5986), Telnet with a telnet account (VxWorks, Zephyr, QNX and older Unix shells). Kerberos is not implemented: use NTLM, a certificate or SSH.",
-        "Read-only guards: every command must pass the guard for its platform before it is sent. Windows: only read cmdlets (Get-, Select-, Where-, Format-, ConvertTo-, Sort-, Group-, Measure-, ForEach-Object, Test-Path, Confirm-SecureBootUEFI) and native tools with their read subcommands (reg query, netsh ... show, auditpol /get, wevtutil gl / qe, w32tm /query, bcdedit /enum, manage-bde -status, certutil -store, CiTool --list-policies, DISM /Get-*, winrm get, sc.exe query and similar); redirection, the call operator, subexpressions, state-changing methods and any other verb (Set-, New-, Remove-, Enable-, Disable-, Start-, Stop-, Invoke-, Export-, Out-File) are refused. Linux, macOS and QNX: read tools with read-only arguments, pipes only into text filters, no shell metacharacters outside single quotes, never sudo. On every platform a command that contains a newline, carriage return, tab or other control character is refused. VxWorks and Zephyr: only the exact catalog commands (the VxWorks shell would run any routine name).",
+        "Read-only guards: every command must pass the guard for its platform before it is sent. Windows: only read cmdlets (Get-, Select-, Where-, Format-, ConvertTo-, Sort-, Group-, Measure-, ForEach-Object, Test-Path, Confirm-SecureBootUEFI) and native tools with their read subcommands (reg query, netsh ... show, auditpol /get, wevtutil gl / qe, w32tm /query, bcdedit /enum, manage-bde -status, certutil -store, CiTool --list-policies, DISM /Get-*, winrm get, sc.exe query and similar); redirection, the call operator, subexpressions, state-changing methods and any other verb (Set-, New-, Remove-, Enable-, Disable-, Start-, Stop-, Invoke-, Export-, Out-File) are refused. Linux, macOS and QNX: read tools with read-only arguments, pipes only into text filters, no shell metacharacters outside single quotes, never sudo. On every platform a command that contains a newline, carriage return, tab or other control character is refused. Device and kernel files are never opened (for example /dev/watchdog, whose opening starts a hardware watchdog that can reboot the device, serial ports such as /dev/ttyS0, /dev/mem, /proc/kmsg); only listing tools such as ls and stat may name them. Commands that follow or repeat without ending (tail -f, journalctl -f, dmesg -w, ip monitor), ss -K, a uniq output file, sort --compress-program and a recursive grep over /, /dev, /proc or /sys are refused. On Windows, ForEach-Object with a member name (for example 'Get-Process | % Kill', which calls Kill on every process) is refused, native tools such as manage-bde are allowed only with their read arguments (manage-bde -status), and Get-Help -Online and Get-Content -Wait are refused. VxWorks and Zephyr: only the exact catalog commands (the VxWorks shell would run any routine name).",
         "Never collected: BitLocker recovery passwords, Wi-Fi keys, the Winlogon DefaultPassword value (only whether one exists), password hashes (the Linux shadow rules print account names and hash type only), private keys, SAM and SECURITY hives, Kubernetes secrets. Never used: Win32_Product, cipher /w, sfc /scannow.",
         "Selection (module options, the 'options' link of os_audit): platform and transport (auto detects them), platforms (catalogs allowed to run), requirements (for example SR-CR-1.1, 1.7, HDR-3.12 or FR2), exclude (evidence names or requirements to deselect), only (run just these evidence names), include_ad (the Active Directory commands, on a domain controller only), temp_files (secedit /export and msinfo32 /report, which can only write a file: a temporary file is written, read and removed), custom_commands (your own read commands, each through the guard), analyze, analyze_imports, command_timeout, max_output_kb, the ports and tls_verify.",
         "Analysis: built-in rules turn the outputs into findings or Pass evidence: password length and lockout, Guest account, automatic logon, UAC, LSA protection, WDigest, NTLM level, LLMNR and NetBIOS, legacy Schannel protocols, PowerShell 2.0, AutoRun, USB storage, logon banner, inactivity lock, audit policy, log size, event forwarding, firewall profiles, SMBv1 and SMB signing, RDP NLA, Secure Boot and the PKfail test key, BitLocker, Defender, time source, IP forwarding, DEP, empty or duplicate accounts, sshd settings and algorithms, firewall state, auditd, time sync, LUKS, ASLR, core dumps, shell timeout, remote syslog, usb-storage, world-writable directories, macOS FileVault, Gatekeeper, application firewall and pwpolicy, QNX inetd. The OS DISA STIG rules are then linked to these results. Settings the account could not read are listed as not evaluated, never as Pass.",
@@ -49111,6 +49256,7 @@ USER_GUIDE = [
         "The web interface listens on 127.0.0.1 only and needs the session token. The project database is always used; encrypting it, encrypting exports, classification labels and export destinations are optional and off by default.",
     ]),
     ("Troubleshooting and FAQ", [
+        "A requirement shows Not tested although the module ran: a check gives Pass only when the read that evaluates it ran and answered. For example the DNS zone transfer check needs a zone transfer attempt (standard profile and a domain), the OPC UA certificate checks need the application certificate, and the SNMP v1/v2c checks need a v1/v2c reply.",
         "A requirement shows Not tested: no check for it ran on that asset. Run the module that reads it, or import the device's configuration, capture or logs. A check passes only when the read that tests it ran (for example the OPC UA logging check needs the server configuration read). Blind spots lists checks not evaluated.",
         "A finding is wrong: set it to False positive with a note (finding drawer, Reports page or 'remediate <key> false_positive'). It is left out of Fail results and the history is kept.",
         "I fixed something but it is open again: a later run still observed the issue, so it was reopened. Check the evidence in the new run. Verified is set only by a later run that no longer observes the issue.",
@@ -50068,6 +50214,9 @@ class InteractiveConsole:
         self._autosave()
 
     def _cmd_profiles(self, args):
+        if not args:
+            print_color("  Usage: profiles <scap-datastream.xml|zip>", Colors.YELLOW)
+            return
         for pid, title in BenchmarkEngine.profiles(BenchmarkEngine(CTX).load(args[0])[0]):
             print(f"  {pid}  {title}")
 
@@ -50431,7 +50580,7 @@ class InteractiveConsole:
             print_color(f"\n  RECOVERY KEY (shown once - store it separately): {rec}", Colors.BOLD + Colors.YELLOW)
 
     def _cmd_export(self, args):
-        if len(args) < 2:
+        if len(args) < 2 or args[0] not in ("nmap", "msf", "package"):
             print_color("  Usage: export nmap|msf|package <file>", Colors.YELLOW)
             return
         fn = {"nmap": lambda p: export_nmap_plan(CTX, p), "msf": lambda p: export_msf_plan(CTX, p),
