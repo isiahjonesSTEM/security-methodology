@@ -1,7 +1,6 @@
 # Testing, Assessment, Checklists and Templates
 
-Templates, checklists, workbooks and tools for ICS/OT/IoT cyber-physical security assessments, acceptance testing (FAT/SAT), threat modeling, risk assessment, governance and system security plans. Most are open source; the ICSOTpentest tool in its subfolder is a commercial product.
-
+Templates, checklists, workbooks and tools for ICS/OT/IoT cyber-physical security assessments, acceptance testing (FAT/SAT), threat modeling, risk assessment, governance and system security plans.
 Risk assessments, governance, the security program, maturity, KPIs, questionnaires, POA&M, system security plans and their reports are done in [`OTRiskGRC`](./OTRiskGRC), which replaces the templates that used to be here for that work. Those templates are kept, unchanged, in the [Archive](../Archive/Testing_Assessment_Checklists_Templates) folder.
 
 ## Scoping, statements of work and request lists
@@ -42,4 +41,3 @@ Risk assessments, governance, the security program, maturity, KPIs, questionnair
 
 - [`OTRiskGRC`](./OTRiskGRC) — OTRiskGRC, a wizard-based ICS/OT/IoT cyber-physical risk assessment and governance, risk and compliance (GRC) application (Python, local web interface, one SQLite database): hierarchy and mission functions, the PHA and CyberPHA risk assessment wizard, ISA/IEC 62443-2-1, 3-2 and 3-3, ISA-TR84.00.09-2024, CMMI, NIST CSF 2.0, KPIs, questionnaires, POA&M, regulatory overlays, system security plans and reports. It never connects to or scans any system. Includes launchers for Windows, macOS and Linux, the PDF user guide and a README. Open source (GPL-3.0).
 - [`ProductChecklistCheatSheets`](./ProductChecklistCheatSheets) — per-product ISA/IEC 62443-3-3 / 4-2 SL-3 testing checklists (PDF) and the checklist generator tool.
-- [`ICS OT IoT Pentest Tool`](./ICS%20OT%20IoT%20Pentest%20Tool) — ICSOTpentest product sheet, user guide and example outputs.

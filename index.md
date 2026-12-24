@@ -23,16 +23,8 @@ This site hosts the documentation for the resources found in my [GitHub reposito
 
 - **Email**: isiahjones@mail.com
 - **Linkedin**: https://www.linkedin.com/in/isiah-jones-153697392
-- **Twitter/X/Instagram/Threads**: @aicyberiot
-- **Discord**: `isiahjonescyber`
-- **Slack**: `isiahjones`
+- **Instagram/Threads**: @aicyberiot
 
 ## 📸 Photos
 
 Check out my - [📸 Photos in the field](/security-methodology/photos/).
-
-## 💼 Services & Pricing
-
-For monthly sponsorships, security testing, assessments, gap analysis, and mitigation roadmaps, visit my pricing page:
-
-👉 [**View Services & Pricing →**](/security-methodology/pricing)

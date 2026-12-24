@@ -29,14 +29,5 @@ The repository is organized into the following directories:
 
 - **Email**: isiahjones@mail.com
 - **Linkedin**: https://www.linkedin.com/in/isiah-jones-153697392
-- **Twitter/X/Instagram/Threads/YouTube**: @aicyberiot
-- **Discord**: `isiahjonescyber`
-- **Slack**: `isiahjones`
-
-## 💖 Support My Work
-
-If you find these resources valuable, consider sponsoring me directly:
-
-- [View all sponsorship tiers and project services →](https://isiahjonesstem.github.io/security-methodology/pricing)
-- [Manage your subscription →](https://isiahjonesstem.github.io/security-methodology/manage) *(for existing direct monthly subscription sponsors)*
+- **Instagram/Threads/YouTube**: @aicyberiot
 

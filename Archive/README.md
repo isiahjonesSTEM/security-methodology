@@ -1,6 +1,6 @@
 # Archive
 
-Files that are no longer maintained because a newer tool replaces them. They are kept here, unchanged, for reference and for anyone who still uses them. The folders mirror where each file used to be in this repository.
+Files that are no longer maintained — replaced by a newer tool or simply no longer current. They are kept here, unchanged, for reference and for anyone who still uses them. The folders mirror where each file used to be in this repository.
 
 ## Replaced by OTRiskGRC
 
@@ -28,7 +28,12 @@ Files that are no longer maintained because a newer tool replaces them. They are
 | 18 | `CUI-SSP-Template-final.docx` | `Testing_Assessment_Checklists_Templates` | System security plans (NIST SP 800-171 Rev. 3) |
 | 19 | `ICS OT Security Governance_Program Management.pptx` | `Papers_Guides_Reports` | Governance |
 
+## Other archived material
+
+- `Mercor AI redteam assessment interview.md` / `.txt` (from `AI_Tools_Research`) — an AI red-team assessment write-up, archived as no longer current.
+
 ## Folders
 
 - [`Testing_Assessment_Checklists_Templates`](./Testing_Assessment_Checklists_Templates) — the 18 archived templates, workbooks, question lists and HTML tools from the Testing_Assessment_Checklists_Templates folder.
 - [`Papers_Guides_Reports`](./Papers_Guides_Reports) — the archived governance and program management presentation from the Papers_Guides_Reports folder.
+- [`AI_Tools_Research`](./AI_Tools_Research) — the archived AI red-team assessment write-up from the AI_Tools_Research folder.
