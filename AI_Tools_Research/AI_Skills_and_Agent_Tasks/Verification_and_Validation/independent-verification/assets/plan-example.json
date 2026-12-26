@@ -1,0 +1,17 @@
+{
+  "repeat_share": 10,
+  "claims": [
+    {
+      "id": "REQ-001",
+      "independence": "fresh-session",
+      "made_by_model": "",
+      "criterion": "A message of 33 bytes gets error code 2, and one of 32 bytes gets an answer.",
+      "production_allowed_reason": "",
+      "checks": [
+        {"case": "normal", "method": "test", "steps": "Send a message of 32 bytes to the test build.", "command": "python3 tests/send.py 32", "expect": "an answer, exit code 0", "control": "python3 tests/send.py 33", "environment": "test"},
+        {"case": "limit", "method": "test", "steps": "Send a message of 33 bytes to the test build.", "command": "python3 tests/send.py 33 --expect-error 2", "expect": "error code 2", "control": "python3 tests/send.py 32 --expect-error 2", "environment": "test"},
+        {"case": "negative", "method": "inspection", "steps": "Read the length check in src/frame.c and compare it with the buffer.", "expect": "The limit is taken from the size of the buffer", "environment": "development"}
+      ]
+    }
+  ]
+}

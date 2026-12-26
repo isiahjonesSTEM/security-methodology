@@ -97,11 +97,9 @@ What this skill does not do yet, or was never tried on.
   1. Follow arguments between files in `connect.py`, which already knows the calls, and give the result to `scan.py`.
   2. Turn each `KNOWN MISS` in the samples into `EXPECT` when it is found.
   3. Measure on a public set of labeled Python defects, and write the result in the README, misses included.
-  4. Run a second analyzer beside this one, and add its confirmed finds as samples.
+  4. Run another analyzer beside this one, and compare both lists with `verify.py compare` of the `independent-verification` skill. Add what only the other one found, once confirmed, as samples.
 - **Where:** `scripts/scan.py`, `scripts/connect.py`, `evals/samples/defects.py`
 - **Closed when:** No `KNOWN MISS` is left, and the README shows a rate measured on independent code
-- **What to add to planned skills:**
-  - Verification (`verification:independent`): A second analyzer or a manual review by someone else on the same code, with the difference between both lists
 
 ## PY-GAP-06
 

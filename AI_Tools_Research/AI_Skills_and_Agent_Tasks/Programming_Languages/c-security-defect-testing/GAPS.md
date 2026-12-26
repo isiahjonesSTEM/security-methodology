@@ -180,11 +180,9 @@ What this skill does not do yet, or was never tried on.
   2. Follow members such as `m.len` in `_round()` of `flow.py`, and sizes of members in `sizes.py`.
   3. Resolve tables of function pointers in `look()` of `flow.py`.
   4. Measure again, and keep the change only if more is found without more false alarms.
-  5. Run a commercial or compiler-based analyzer beside this one, and add its confirmed finds as samples.
+  5. Run another analyzer beside this one, and compare both lists with `verify.py compare` of the `independent-verification` skill. Add what only the other one found, once confirmed, as samples.
 - **Where:** `scripts/flow.py`, `scripts/sizes.py`, `evals/measure_juliet.py`
 - **Closed when:** The measured rate for code spread over functions and files is above 60% with fewer than 10% false alarms
-- **What to add to planned skills:**
-  - Verification (`verification:independent`): A second analyzer or a manual review by someone else on the same code, with the difference between both lists
 
 ## C-GAP-10
 

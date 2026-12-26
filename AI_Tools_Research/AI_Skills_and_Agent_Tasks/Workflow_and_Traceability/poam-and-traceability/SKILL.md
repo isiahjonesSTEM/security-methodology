@@ -152,6 +152,10 @@ Run it before every report. If it finds a problem, stop, tell the person, and do
 
 Lead with problems in production that are not fixed there. Then what needs a person: overdue items, decisions waiting, final reviews waiting for a person, tests waiting, rejections without a reason, items without an owner. Then the totals. Name the item IDs. Say which trackers were updated and which were not.
 
+## Independent verification
+
+Before the final review, offer `independent-verification` for fixes that matter, and for items that are untested, inconclusive, rejected or tested only by the one who fixed them. It writes its result here with `verify.py push`. The final review stays the last step.
+
 ## Gaps
 
 Read `GAPS.md` before you start. If the task falls in one of them, such as a system this skill was never tried on, tell the person first, name the gap, and say what it means for the result. Offer the step of `test_kit/kit.py` that belongs to it.

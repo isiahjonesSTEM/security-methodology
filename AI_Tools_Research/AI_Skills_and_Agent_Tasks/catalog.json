@@ -219,6 +219,20 @@
         "remediation:pull-request"
       ],
       "weaknesses": []
+    },
+    {
+      "name": "independent-verification",
+      "version": "1.0.0",
+      "topic": "Verification_and_Validation",
+      "path": "Verification_and_Validation/independent-verification/SKILL.md",
+      "single_file": "Verification_and_Validation/independent-verification/variants/llm.md",
+      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+      "user_guide": "Verification_and_Validation/independent-verification/User_Guide.pdf",
+      "summary": "Verifies independently that requirements are met, fixes work, and everything other skills left open is settled, with criteria locked before the work, checks proven able to fail, and a person who approves, repeats and accepts.",
+      "capabilities": [
+        "verification:independent"
+      ],
+      "weaknesses": []
     }
   ],
   "interdependencies": "interdependencies.json",

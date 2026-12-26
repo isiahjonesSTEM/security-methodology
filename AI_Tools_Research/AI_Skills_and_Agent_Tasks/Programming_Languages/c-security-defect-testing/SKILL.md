@@ -207,7 +207,7 @@ When another skill hands a finding to this one, start at step 2 on that file and
 
 ## Report back
 
-Give the person: how many findings are confirmed, inconclusive or need them; the shared causes; the fix order; each pull request; every handoff; and what was not covered, including files not scanned, calls that could not be followed, interfaces not run, library versions that could not be read, `#if` branches not covered, and the targets and compilers the proofs did not run on. List every finding that is still open, so nothing drops out between runs.
+Give the person: how many findings are confirmed, inconclusive or need them; the shared causes; the fix order; each pull request; every handoff; and what was not covered, including files not scanned, calls that could not be followed, interfaces not run, library versions that could not be read, `#if` branches not covered, and the targets and compilers the proofs did not run on. List every finding that is still open, so nothing drops out between runs. Offer `independent-verification` for fixes and for every inconclusive, rejected or untested finding. It has to run in a new session, because you cannot verify your own work.
 
 `references/standards.md` shows which standards each step supports, and what it does not satisfy.
 
