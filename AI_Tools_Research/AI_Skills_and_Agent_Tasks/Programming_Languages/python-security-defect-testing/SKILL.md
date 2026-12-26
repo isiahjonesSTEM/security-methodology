@@ -1,6 +1,6 @@
 ---
 name: python-security-defect-testing
-description: Finds, proves and fixes defects in Python code across the whole language, including every standard library module, builtins, syntax, dependencies and the C, C++, Rust, Fortran or Java underneath them. Covers security weaknesses, error handling, logic, concurrency, resources, API and user interfaces, and the legacy backlog of old Python versions and outdated or vulnerable packages. Shows each finding on its own plus how findings connect, gives a fix order, and opens one pull request per fix for a person to approve. Use for Python security review, defect testing, secure code review, dependency or supply chain review, SAST triage, or when another skill hands over a Python finding.
+description: Finds, proves and fixes defects in Python code, wherever it lives (folder, archive, notebook, any git host, or pasted), across the whole language, including every standard library module, builtins, syntax, dependencies and the C, C++, Rust, Fortran or Java underneath them. Covers security weaknesses, error handling, logic, concurrency, resources, API and user interfaces, and the legacy backlog of old Python versions and outdated or vulnerable packages. Shows each finding on its own plus how findings connect, gives a fix order, and opens one pull request per fix for a person to approve. Use for Python security review, defect testing, secure code review, dependency or supply chain review, SAST triage, or when another skill hands over a Python finding.
 license: GPL-3.0
 compatibility: Python 3.9 or later, git and openssl. A GitHub token only to open pull requests. Internet only for the optional known-vulnerability lookup.
 metadata:
@@ -25,6 +25,16 @@ This file is for agents that can run commands. Other kinds of AI use the files i
 - Never approve, merge, or mark a finding as accepted. Those are a person's decisions.
 - Never print or copy a secret. Refer to it by file and line.
 - Findings are attack instructions until they are fixed. Keep them out of public places, including pull requests, issues and shared documents.
+
+## 0. Bring in the code
+
+Test the person's code, wherever it lives. Make a private work copy first, so the original never changes:
+
+```
+python3 scripts/intake.py SOURCE --out work/code
+```
+
+`SOURCE` is a folder, a file, a zip or other archive, a notebook, a git address on any host, or `-` for pasted code. The copy is a local git repository even when the original has no version control, so every later step works. Use `work/code` as `TARGET` and `REPO` below. For a git address that needs a login, let the person's own git setup provide it.
 
 ## 1. Map the whole surface
 
@@ -125,6 +135,16 @@ This runs the same proof on the old and new code in clean copies, reruns the pro
 
 ## 7. Ask the person
 
+**Code that is not on GitHub,** or a person who prefers another tool:
+
+```
+python3 scripts/fix_pr.py package --repo work/code --out work/pr
+```
+
+This writes the review page, the change as `fix.patch`, and `decision.json` for the person to fill in. Never fill it in for them. Put the three files in whatever they already use for reviews: a merge request, a ticket or an email. For a notebook, name the cell to change.
+
+**Code on GitHub:**
+
 ```
 python3 scripts/fix_pr.py open --repo REPO --out work/pr --github OWNER/NAME --reviewer LOGIN [--send]
 ```
@@ -146,6 +166,8 @@ python3 ../../Workflow_and_Traceability/skill-chaining/chain.py route --folder w
 ```
 
 Use the capabilities listed in `connections.md`. Start the next skill only when the route says `run`. `waiting` means a person has not decided the pull request yet. `needs_person` means that skill does not exist yet, so list it in your report.
+
+If the shared tools are missing, tell the person which folder to download.
 
 When another skill hands a finding to this one, start at step 2 on that file and copy its `chain` value into `fix.json`.
 

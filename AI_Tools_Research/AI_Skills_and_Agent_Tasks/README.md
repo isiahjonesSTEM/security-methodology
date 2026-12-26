@@ -2,6 +2,16 @@
 
 Focused, testable skills that AI models and agents can download and use for quality, security and test work. Each skill does one job in depth, proves its results by test, and leaves every decision to a person.
 
+## Give these to your AI
+
+The skills are for your AI to learn and apply to **your** code, wherever it lives. Nothing has to be in this repository or on GitHub.
+
+- **Attach it.** Give a chat or multimodal model the single file from [`downloads`](./downloads).
+- **Install it.** Put a skill's folder where your agent keeps its skills, with the rest of this catalog beside it.
+- **Point to it.** Tell an AI that can browse:
+
+> Read https://github.com/isiahjonesSTEM/security-methodology/blob/main/AI_Tools_Research/AI_Skills_and_Agent_Tasks/START_HERE_FOR_AI.md and use the skill that fits. Test my code in [where it is]. Show me every finding and wait for my approval before you change anything.
+
 ## Skills
 
 | Topic folder | Skill | What it does |
@@ -24,16 +34,16 @@ A topic folder is added when its first skill is finished and tested. [`INTERDEPE
 
 ## Fits into your existing process
 
-Run the skills on your own private repository. They use the branches, tests, reviewers and branch protection you already have, and they do not replace any of your approvals.
+Run the skills on your own code. Where you have them, they use the branches, tests, reviewers and branch protection you already have, and they do not replace any of your approvals.
 
 ## Which file to give your AI
 
 | Your AI | Give it |
 |---|---|
 | Agent that runs commands | The skill's `SKILL.md`, with the whole `AI_Skills_and_Agent_Tasks` folder beside it |
-| Language model without tools | `variants/llm.md` |
-| Multimodal model (images, video, voice, binary files) | `variants/llm.md` plus `variants/lmm.md` |
-| Machine learning model | `variants/ml/` for the data format and labeled samples |
+| Language model without tools | The single file from `downloads` |
+| Multimodal model (images, video, voice, binary files) | The same single file |
+| Machine learning model | `variants/ml/` for the data format, labeled samples and training export |
 
 Agents can find skills by reading [`catalog.json`](./catalog.json). Every `SKILL.md` follows the open [Agent Skills](https://agentskills.io/specification) format.
 
@@ -47,6 +57,7 @@ cd security-methodology/AI_Tools_Research/AI_Skills_and_Agent_Tasks
 ## Files
 
 - [`downloads`](./downloads): the whole catalog as one zip file, with a checksum.
+- `START_HERE_FOR_AI.md` and `llms.txt`: what an AI reads first.
 - `catalog.json`: list of skills and what each one provides, for agents.
 - `interdependencies.json`: how the functional areas depend on each other. Skills read this to choose the next skill.
 - `INTERDEPENDENCIES.md`: the same map for people.

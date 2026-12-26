@@ -12,7 +12,7 @@
       "name": "python-security-defect-testing",
       "version": "1.0.0",
       "path": "Programming_Languages/python-security-defect-testing/SKILL.md",
-      "single_file": "Programming_Languages/python-security-defect-testing/variants/llm.md",
+      "single_file": "downloads/python-security-defect-testing_single-file.md",
       "summary": "Finds, proves and fixes defects across the whole Python language, its interfaces, its legacy versions and its dependencies, and opens one pull request per fix or shared cause for a person to decide.",
       "capabilities": [
         "defect-testing:python"
@@ -83,5 +83,7 @@
       "name": "exposure-guard",
       "path": "Workflow_and_Traceability/exposure-guard/exposure.py"
     }
-  ]
+  ],
+  "start_here": "START_HERE_FOR_AI.md",
+  "applies_to": "The user's own code, wherever it lives: folder, archive, notebook, any git host, or pasted text"
 }

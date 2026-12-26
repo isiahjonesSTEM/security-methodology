@@ -4,6 +4,8 @@
 |---|---|
 | `AI_Skills_and_Agent_Tasks_v1.0.0.zip` | The whole catalog: every skill, the shared tools and the user guide |
 | `AI_Skills_and_Agent_Tasks_v1.0.0.sha256` | Checksum of the zip |
+| `python-security-defect-testing_single-file.md` | Everything a chat or multimodal model needs, in one file to attach |
+| `build_single_file.py` | Rebuilds the single file |
 | `build_zip.py` | Rebuilds the zip and checksum |
 | `build_user_guide.py` | Rebuilds the PDF user guide (needs reportlab) |
 

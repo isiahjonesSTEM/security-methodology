@@ -410,6 +410,58 @@ def legacy_and_interfaces(d):
     expect("blocked: login check that is written but never enforced", "Defect stopped after" in blocked, text)
 
 
+def anywhere(d):
+    """The same code from a folder, zip, notebook, git address and paste; then a fix with no repository."""
+    import io
+    import tarfile
+    import zipfile
+    tool, src = os.path.join(SCRIPTS, "intake.py"), os.path.join(d, "src")
+    write(src, APP)
+    with zipfile.ZipFile(os.path.join(d, "a.zip"), "w") as z:
+        for k, v in APP.items():
+            z.writestr(k, v)
+    cells = [{"cell_type": "markdown", "source": "x"}, {"cell_type": "code", "source": ["%matplotlib inline\n", "import os\n", "def f(x):\n", "    os.system(x)\n"]}]
+    write(d, {"book.ipynb": json.dumps({"cells": cells})})
+    origin = os.path.join(d, "server.git")
+    subprocess.run(["git", "init", "-q", src], check=True)
+    for args in (("add", "-A"), ("-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-qm", "a")):
+        subprocess.run(["git", "-C", src, *args], check=True)
+    subprocess.run(["git", "clone", "-q", "--bare", src, origin], check=True, capture_output=True)
+    counts = {}
+    for name, source in (("folder", src), ("zip", os.path.join(d, "a.zip")), ("notebook", os.path.join(d, "book.ipynb"))):
+        code, out = run("PY", tool, source, "--out", os.path.join(d, "in", name))
+        counts[name] = [f["rule"] for f in scanner.scan(os.path.join(d, "in", name))["findings"]] if code == 0 else out
+    expect("code from a folder and a zip gives the same findings", sorted(counts["folder"]) == sorted(counts["zip"]) and "PY-CMD-01" in counts["zip"], counts)
+    code, out = run("PY", tool, os.path.join(d, "in", "notebook"), "book.ipynb.py:5", "--where")
+    expect("a notebook finding points to its cell", "PY-CMD-01" in counts["notebook"] and "cell 2, line 4" in out, (counts, out))
+    p = subprocess.run([sys.executable, tool, "-", "--out", os.path.join(d, "in", "paste")], input="import os\nos.system(input())\n", capture_output=True, text=True)
+    expect("pasted code is taken in", scanner.scan(os.path.join(d, "in", "paste"))["findings"], p.stderr)
+    with zipfile.ZipFile(os.path.join(d, "bad.zip"), "w") as z:
+        z.writestr("../../escaped.py", "x")
+    with tarfile.open(os.path.join(d, "bad.tar"), "w") as t:
+        link = tarfile.TarInfo("link")
+        link.type, link.linkname = tarfile.SYMTYPE, "/etc/passwd"
+        t.addfile(link)
+        info = tarfile.TarInfo("ok.py")
+        info.size = 1
+        t.addfile(info, io.BytesIO(b"1"))
+    code, out = run("PY", tool, os.path.join(d, "bad.zip"), "--out", os.path.join(d, "in", "b1"))
+    code2, _ = run("PY", tool, os.path.join(d, "bad.tar"), "--out", os.path.join(d, "in", "b2"))
+    expect("a hostile archive cannot write outside or plant a link", code == 2 and "outside" in out and code2 == 0
+           and not os.path.lexists(os.path.join(d, "in", "b2", "link")), out)
+    code, out = run("PY", tool, "https://user:secret@host.invalid/x.git", "--out", os.path.join(d, "in", "g"))
+    expect("a password in a git address is refused and not shown", code == 2 and "secret" not in out, out)
+    r = Repo(os.path.join(d, "plain"))
+    code, blocked, text, out = r.check({"plant/tools.py": GOOD_CMD})
+    code, text = run("PY", os.path.join(SCRIPTS, "fix_pr.py"), "package", "--repo", r.root, "--out", out)
+    target = os.path.join(d, "no_repo")
+    write(target, APP)
+    q = subprocess.run(["patch", "-p1", "-s", "-i", os.path.join(out, "fix.patch")], cwd=target, capture_output=True, text=True)
+    fixed = open(os.path.join(target, "plant/tools.py")).read() == GOOD_CMD
+    expect("a fix for code without a repository comes as a patch and a decision form", code == 0 and fixed and
+           os.path.exists(os.path.join(out, "decision.json")), text + q.stderr)
+
+
 # ---------------------------------------------------------------- pull request and chain, local stand-in
 class GitHub(BaseHTTPRequestHandler):
     calls, pulls, repo = [], {}, {"private": False}
@@ -544,6 +596,7 @@ if __name__ == "__main__":
     language_and_connections()
     with tempfile.TemporaryDirectory() as t1, tempfile.TemporaryDirectory() as t2, tempfile.TemporaryDirectory() as t3:
         proofs(t1)
+        anywhere(os.path.join(t1, "anywhere"))
         exposure_guard(os.path.join(t1, "guard"))
         legacy_and_interfaces(t3)
         approval(t2, *gate(t2))

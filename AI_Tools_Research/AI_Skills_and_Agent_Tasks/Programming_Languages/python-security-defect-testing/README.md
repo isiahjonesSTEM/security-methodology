@@ -2,6 +2,8 @@
 
 Finds, proves and fixes defects in Python code. It covers the whole language, not a short list of known weaknesses.
 
+It tests your code wherever it lives: a folder, an archive, a notebook, a repository on any host, or code pasted into a chat.
+
 ## What it covers
 
 - Every public standard library module, every builtin and every syntax node, each with its risk areas and what to test. A self-check fails if your Python version has one that is missing.
@@ -24,9 +26,10 @@ Finds, proves and fixes defects in Python code. It covers the whole language, no
 Read the [`User_Guide.pdf`](./User_Guide.pdf) for step-by-step instructions. Agents read [`SKILL.md`](./SKILL.md). Other AI types use [`variants`](./variants). To try the tools yourself:
 
 ```
-python3 scripts/surface.py YOUR_CODE
-python3 scripts/scan.py YOUR_CODE
-python3 scripts/connect.py YOUR_CODE --out results
+python3 scripts/intake.py YOUR_CODE --out work/code
+python3 scripts/surface.py work/code
+python3 scripts/scan.py work/code
+python3 scripts/connect.py work/code --out work/results
 ```
 
 They need Python 3.9 or later. Testing fixes also needs git and openssl.
@@ -41,6 +44,9 @@ On the labeled samples in `evals`: 80 defects, 73 found, 7 missed, no false alar
 - It cannot test native code. It finds it and hands it over.
 - Build languages are recognized by marks inside the file, so a stripped file can be labeled wrong.
 - A clean result means nothing was found by these methods. It does not mean the code is free of defects.
+
+- Pull requests open on GitHub only. For other hosts, or no repository, it writes a patch and a decision form.
+- Archives, notebooks and local git were tested. Cloning from other hosts uses standard git and was not tested against each one.
 
 ## Folders
 

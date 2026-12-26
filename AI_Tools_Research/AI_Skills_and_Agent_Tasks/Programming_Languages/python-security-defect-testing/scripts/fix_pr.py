@@ -5,10 +5,13 @@ One fix is either one finding or one shared cause that clears several findings t
 still proven, retested and listed on its own.
 
   python3 fix_pr.py check --repo PATH --base REF --head REF --fingerprint ID[,ID...] --fix fix.json --out DIR
+  python3 fix_pr.py package --repo PATH --out DIR
   python3 fix_pr.py open  --repo PATH --out DIR --github OWNER/NAME [--reviewer LOGIN] [--send]
 
 check  tests the code before and after the fix, in separate clean copies, and writes evidence.json
        and pull-request.md. Every gate must pass or no pull request can be opened.
+package  for code that is not on GitHub: writes the change as fix.patch and a decision.json for the person
+       to fill in, beside pull-request.md. Use them in any review tool, ticket or email.
 open   shows what would be sent. With --send it pushes the branch and opens the pull request, using
        the GH_TOKEN or GITHUB_TOKEN environment variable. It cannot approve or merge: there is no
        code here that does either.
@@ -256,6 +259,28 @@ def api(method, path, token, data=None):
         return json.loads(r.read() or b"null")
 
 
+def package(a):
+    e = json.load(open(os.path.join(a.out, "evidence.json"), encoding="utf-8"))
+    if e["status"] != "ready_for_human_review":
+        print("Blocked: a gate failed, so there is nothing to review.", file=sys.stderr)
+        return 1
+    repo = os.path.abspath(a.repo)
+    p = subprocess.run(["git", "-C", repo, "diff", "--no-renames", "--binary", e["base"], e["head"]], capture_output=True)
+    if p.returncode:
+        raise RuntimeError(p.stderr.decode())
+    with open(os.path.join(a.out, "fix.patch"), "wb") as fh:
+        fh.write(p.stdout)
+    decision = {"findings": [{"fingerprint": f["fingerprint"], "file": f["file"], "line": f["line"], "decision": "approve, edit or reject", "reason": ""}
+                             for f in e["findings"]], "decided_by": "", "decided_on": "", "patch_sha256": hashlib.sha256(p.stdout).hexdigest()}
+    with open(os.path.join(a.out, "decision.json"), "w", encoding="utf-8") as fh:
+        json.dump(decision, fh, indent=2)
+    print(f"Ready for a person: {a.out}/pull-request.md, fix.patch and decision.json")
+    if any(f["file"].endswith(".ipynb.py") for f in e["findings"]):
+        print("This fix is for a notebook. Make the change in the cell; intake.py --where shows which one.")
+    print("After approval, test the patch on the original with: git apply --check fix.patch, or patch -p1 --dry-run < fix.patch")
+    return 0
+
+
 def open_pr(a):
     e = json.load(open(os.path.join(a.out, "evidence.json"), encoding="utf-8"))
     if e["status"] != "ready_for_human_review":
@@ -329,7 +354,7 @@ def open_pr(a):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("action", choices=("check", "open"))
+    ap.add_argument("action", choices=("check", "package", "open"))
     ap.add_argument("--repo", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--base")
@@ -345,12 +370,12 @@ def main():
     ap.add_argument("--allow-public", action="store_true", help="a person accepts that everyone can read the finding")
     ap.add_argument("--send", action="store_true")
     a = ap.parse_args()
-    need = ("base", "head", "fingerprint", "fix") if a.action == "check" else ("github",)
+    need = ("base", "head", "fingerprint", "fix") if a.action == "check" else ("github",) if a.action == "open" else ()
     for k in need:
         if not getattr(a, k):
             ap.error(f"{a.action} needs --{k}")
     try:
-        return check(a) if a.action == "check" else open_pr(a)
+        return {"check": check, "package": package, "open": open_pr}[a.action](a)
     except (RuntimeError, OSError, ValueError, KeyError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
