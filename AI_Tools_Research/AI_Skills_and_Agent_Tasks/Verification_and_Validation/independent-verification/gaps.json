@@ -59,16 +59,16 @@
   {
    "id": "VER-GAP-03",
    "topic": "Requirements that are missing or wrong",
-   "state": "not covered",
+   "state": "partly covered",
    "missing": "Whether the list is complete, and whether each requirement is the right one.",
    "why": "Completeness comes from the hazard analysis, the risk assessment and the people who use the system. It cannot be read from the list.",
    "matters": "A perfect verification of the wrong requirement still ends in a wrong product.",
-   "add": "A comparison with the risk assessment, and validation.",
+   "add": "The needs and risks as claims in the `validation` skill, which shows those without a requirement.",
    "how": [
     "List every risk, threat, hazard and user need with its ID.",
-    "Name the requirement that covers each one. A row without a requirement is a missing one.",
-    "Add the result to `collect()` in `verify.py` as claims of the form \"R-12 is covered by a requirement\".",
-    "Hand verified requirements to validation."
+    "Name the requirement that covers each one in the column `covered_by` of its needs list. A row without a requirement is a missing one.",
+    "Run `validate.py collect --needs FILE --verification REPORT` of the `validation` skill. It lists needs without a requirement, and requirements without a need.",
+    "Have the owner decide what is added, changed or dropped, and verify again."
    ],
    "where": [
     "scripts/verify.py",
@@ -77,12 +77,7 @@
    "needs": "Your risk assessment and user needs",
    "kit": null,
    "done_when": "Every risk and user need points to at least one verified requirement",
-   "roadmap": [
-    {
-     "skill": "validation:intended-use",
-     "add": "The user needs and risks as its starting list, with the requirement that covers each one, and the way real users and conditions are brought in"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "VER-GAP-04",

@@ -1,0 +1,3 @@
+claim,condition,owner,until,safety_person
+UN-05,The shift lead adds missing alarms by hand,Shift lead,2027-01-31,
+UN-04,A second person watches the level while filling,Plant manager,2027-01-10,Name of the functional safety person

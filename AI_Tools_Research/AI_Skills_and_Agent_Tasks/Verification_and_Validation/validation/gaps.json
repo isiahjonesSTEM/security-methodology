@@ -1,0 +1,305 @@
+{
+ "about": "What this skill does not do yet, or was never tried on.",
+ "gaps": [
+  {
+   "id": "VAL-GAP-01",
+   "topic": "Exports of controllers and devices",
+   "state": "partly covered",
+   "missing": "CSV, JSON, checksum lists and folders are compared. Project files and backups of vendors are compared only as whole files, not by block, rung or setting.",
+   "why": "Every vendor has its own format, often closed, and it changes with each version.",
+   "matters": "A different checksum shows that something changed, but not what. People then have to look by hand.",
+   "add": "A converter that turns one vendor's export into the list of states.",
+   "how": [
+    "Export the project or backup with the vendor's tool, twice without a change, and compare both. Note what differs by itself, such as a date.",
+    "Write a converter to CSV with `place`, `item`, `version`, `sha256` and `value`, one row for each block and setting.",
+    "Leave out what differs by itself, and write down what you left out.",
+    "Add a sample with one known change to the evals."
+   ],
+   "where": [
+    "scripts/validate.py",
+    "references/formats.md"
+   ],
+   "needs": "Your vendor's tool and a project file you may use",
+   "kit": "exports",
+   "done_when": "One known change in a test project is found and named",
+   "roadmap": [
+    {
+     "skill": "logic-testing:vendor-blocks",
+     "add": "How to export and compare blocks of each vendor, and which parts change by themselves"
+    },
+    {
+     "skill": "logic-testing:ladder",
+     "add": "A form of a rung that can be compared, so a changed contact is shown as such"
+    }
+   ]
+  },
+  {
+   "id": "VAL-GAP-02",
+   "topic": "What an export leaves out",
+   "state": "partly covered",
+   "missing": "That the export is complete is a claim that somebody has to check. The tool cannot see forced values, bypasses, sessions or programs that are not in the export.",
+   "why": "The tool never connects to a system, and it must not.",
+   "matters": "The most dangerous leftovers of commissioning are often the ones that no export shows.",
+   "add": "A walk at the device beside every export.",
+   "how": [
+    "List for each device type what its export does not contain.",
+    "Add these as rows to the handover list: forced values, switch positions, active users, remote access.",
+    "Have a person look at the device, screen and cabinet, and record it with a photo.",
+    "Compare the count of devices in the export with the network plan and with the cabinet."
+   ],
+   "where": [
+    "assets/handover-template.csv",
+    "references/method.md"
+   ],
+   "needs": "Access to the site with its permits",
+   "kit": "walkdown",
+   "done_when": "For one device of each type, the walk and the export agree",
+   "roadmap": [
+    {
+     "skill": "dynamic-testing:input-output",
+     "add": "A list of live states that has to be recorded with each approved run, and how they are put back"
+    },
+    {
+     "skill": "peripheral-testing:gateways",
+     "add": "What a gateway or converter keeps that its export does not show"
+    }
+   ]
+  },
+  {
+   "id": "VAL-GAP-03",
+   "topic": "Watching production",
+   "state": "not covered",
+   "missing": "The skill compares two moments. It does not notice a change on the day it happens.",
+   "why": "It runs when somebody starts it, and it has no connection to production.",
+   "matters": "A change can stay unnoticed until the next comparison.",
+   "add": "A planned export and comparison.",
+   "how": [
+    "Let your own backup or inventory system make an export on fixed days.",
+    "Run `snapshot` and `changes` on it, with the change list of that time.",
+    "Send only the number of differences as a message, never the content.",
+    "Record every unapproved difference as an event.",
+    "For due dates, let your scheduler run `todo` each morning and send the number of claims that are due."
+   ],
+   "where": [
+    "SKILL.md",
+    "scripts/validate.py"
+   ],
+   "needs": "A system that already makes exports",
+   "kit": "schedule",
+   "done_when": "A test change is reported on the next planned run",
+   "roadmap": [
+    {
+     "skill": "quality-control:change",
+     "add": "The planned comparison as a control, with limits and what happens when they are passed"
+    }
+   ]
+  },
+  {
+   "id": "VAL-GAP-04",
+   "topic": "Real users and real places",
+   "state": "partly covered",
+   "missing": "The skill asks who the users are and how real each check is. It cannot bring them in, or see whether a stated user is one.",
+   "why": "Only your organization can give people the time, and observe work under its own rules.",
+   "matters": "Results from developers and paper look better than real use.",
+   "add": "Real users in the plan, with time for it.",
+   "how": [
+    "Name at least two users for each need, from different shifts.",
+    "Let them work without help, and write down where they stop, ask or work around.",
+    "Agree on observation with the people and, where needed, with their representatives.",
+    "Compare how many claims are `real` and how many are `paper` in each report."
+   ],
+   "where": [
+    "assets/needs-template.csv",
+    "references/method.md"
+   ],
+   "needs": "Users who are given the time",
+   "kit": "users",
+   "done_when": "One need was tried by real users in the real place",
+   "roadmap": [
+    {
+     "skill": "functional-acceptance:test",
+     "add": "How users are chosen, briefed and observed in UAT"
+    },
+    {
+     "skill": "operational-test:evaluation",
+     "add": "Use over weeks, with all shifts, seasons and loads"
+    }
+   ]
+  },
+  {
+   "id": "VAL-GAP-05",
+   "topic": "Running FAT, SAT and UAT",
+   "state": "partly covered",
+   "missing": "Criteria and sheets come from here. The tests themselves, punch lists on site and signatures do not.",
+   "why": "They need the equipment, the customer and the supplier. A skill of its own is planned.",
+   "matters": "A sheet that nobody runs correctly gives a wrong pass.",
+   "add": "The runs, by people until the skill exists.",
+   "how": [
+    "Give out the sheet from `sheets`, and freeze the version before the first test.",
+    "Record each result with `record`, under the name of the one who tested.",
+    "Put every deviation on the punch list the same day.",
+    "After a correction, repeat the check and what is built on it."
+   ],
+   "where": [
+    "SKILL.md"
+   ],
+   "needs": "A planned FAT, SAT or UAT",
+   "kit": "stages",
+   "done_when": "One stage was run from the sheet, with its results recorded here",
+   "roadmap": [
+    {
+     "skill": "functional-acceptance:test",
+     "add": "Take the sheet, run each check with witnesses, and return results, deviations and punch list items in the form of this skill"
+    }
+   ]
+  },
+  {
+   "id": "VAL-GAP-06",
+   "topic": "Behavior over time and under load",
+   "state": "not covered",
+   "missing": "A check shows a moment. Wear, rare events, peaks and slow drift are not shown.",
+   "why": "That needs weeks of operation or a planned load test.",
+   "matters": "A corrective action or a new version can fail after a month.",
+   "add": "Limits and records over a longer time.",
+   "how": [
+    "Choose the number that would show the trouble, such as stops per week or response time.",
+    "Agree on the limit before you look.",
+    "Take it from the logs before and after the change, counted in the same way.",
+    "Plan the next look with `revalidate CLAIM --on DATE`."
+   ],
+   "where": [
+    "references/method.md"
+   ],
+   "needs": "Logs from before and after",
+   "kit": "history",
+   "done_when": "One corrective action was judged with numbers from before and after",
+   "roadmap": [
+    {
+     "skill": "operational-test:evaluation",
+     "add": "Plans over time with limits, sample sizes and the point at which to stop"
+    },
+    {
+     "skill": "corrective-action:root-cause",
+     "add": "How long to wait before an action can be judged, from how often the problem occurred"
+    }
+   ]
+  },
+  {
+   "id": "VAL-GAP-07",
+   "topic": "Change systems and tickets",
+   "state": "partly covered",
+   "missing": "Approved changes are read from CSV or JSON. Ticket systems and permit systems are not read directly.",
+   "why": "Each has its own fields and accounts.",
+   "matters": "A change list copied by hand can miss the change that matters.",
+   "add": "An export or connection of your change system.",
+   "how": [
+    "Export the approved changes of the time between both states, not only those of the project.",
+    "Map the fields to `id`, `item`, `change`, `to_version`, `approved_by` and `approved_on`.",
+    "Compare the number of rows with the system.",
+    "For a direct reader, add a function beside `allowed()` in `validate.py` that only reads."
+   ],
+   "where": [
+    "scripts/validate.py",
+    "references/formats.md"
+   ],
+   "needs": "An export of your change system",
+   "kit": "changes",
+   "done_when": "The changes of one month were read completely",
+   "roadmap": [
+    {
+     "skill": "quality-control:change",
+     "add": "The fields each approved change needs, so that it can be compared with what really changed"
+    }
+   ]
+  },
+  {
+   "id": "VAL-GAP-08",
+   "topic": "Which part touches which",
+   "state": "partly covered",
+   "missing": "The map shows what is commonly built on what. It does not know your wiring, network or data flows.",
+   "why": "That is only in your drawings, configurations and heads.",
+   "matters": "A level can miss something that is connected in an unusual way, or include too much.",
+   "add": "Your own connections in the list of inputs and outputs.",
+   "how": [
+    "Give every input and output that people rely on a row, with all parts that carry it.",
+    "Name the exact cable or radio link, so other ones are left out.",
+    "After an event, compare what the tool named with what was really touched.",
+    "If the map itself is wrong, correct `interdependencies.json` in a pull request."
+   ],
+   "where": [
+    "assets/interfaces-template.csv"
+   ],
+   "needs": "Drawings, network plan and I/O list",
+   "kit": "reach",
+   "done_when": "For one past event, the tool names everything that was really touched",
+   "roadmap": [
+    {
+     "skill": "protocol-testing:modbus-rtu",
+     "add": "The devices, addresses and registers behind each connection, as rows for the list of inputs and outputs"
+    },
+    {
+     "skill": "requirement-testing:iec-62443",
+     "add": "Zones and conduits as groups of parts, so that an event in one shows the others"
+    },
+    {
+     "skill": "quality-assurance:process",
+     "add": "Who keeps the list of connections up to date, and when"
+    }
+   ]
+  },
+  {
+   "id": "VAL-GAP-09",
+   "topic": "Proof of who decided",
+   "state": "partly covered",
+   "missing": "Names, models, sessions, users and owners are what someone typed.",
+   "why": "Checking identity needs your login system.",
+   "matters": "A decision under another name is not a decision.",
+   "add": "Separate accounts, and a signature that the tool can check.",
+   "how": [
+    "Give each AI role an account of its own, and never the account of a person.",
+    "Let the user or owner confirm the report from their own account, such as a signed commit or a review.",
+    "Read that account in `decide()` in `validate.py`, and refuse a decision without it."
+   ],
+   "where": [
+    "scripts/validate.py"
+   ],
+   "needs": "Your login system or signed commits",
+   "kit": null,
+   "done_when": "A decision without a checked account is refused",
+   "roadmap": [
+    {
+     "skill": "quality-assurance:process",
+     "add": "Who may decide for which users, and who takes over when they are away"
+    }
+   ]
+  },
+  {
+   "id": "VAL-GAP-10",
+   "topic": "Use in a real project, on Windows and macOS, and with other AI models",
+   "state": "not tested",
+   "missing": "The skill was tested on Linux with an invented plant and scripted AI names.",
+   "why": "No real project, other computer or other model was available while it was built.",
+   "matters": "Real sites have exceptions, and models differ in how well they hold a role.",
+   "add": "One pilot, a passed run on each system, and a measurement of each model.",
+   "how": [
+    "Run the `own-tests` step on each system.",
+    "Take one finished handover. Compare what was approved with what runs, and count the differences nobody knew.",
+    "Give each model the `model` step, for every role.",
+    "Write model, version, role, date and result in `variants/README.md`."
+   ],
+   "where": [
+    "SKILL.md",
+    "variants/README.md"
+   ],
+   "needs": "A pilot project and your AI models",
+   "kit": "pilot",
+   "done_when": "The pilot ended with a decision by a real user or owner",
+   "roadmap": [
+    {
+     "skill": "quality-assurance:process",
+     "add": "The lowest result a model needs for each role, and when a role goes back to a person"
+    }
+   ]
+  }
+ ]
+}

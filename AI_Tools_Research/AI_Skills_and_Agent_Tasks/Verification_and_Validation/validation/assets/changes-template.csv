@@ -1,0 +1,3 @@
+id,kind,place,item,change,to_version,to_sha256,to_value,approved_by,approved_on,done_by,reason,parts,affects
+MOC-101,change,Line 1,setpoint/level_high,changed,,,95,Name of the person,2026-11-20,Name,Less nuisance alarms at full load,HMI,UN-01
+MOC-102,release,*,plc/main,changed,2.2,,,Name of the person,2026-11-21,Name,Corrects the restart after a power loss,Ladder,UN-02

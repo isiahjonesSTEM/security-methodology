@@ -156,6 +156,10 @@ Lead with problems in production that are not fixed there. Then what needs a per
 
 Before the final review, offer `independent-verification` for fixes that matter, and for items that are untested, inconclusive, rejected or tested only by the one who fixed them. It writes its result here with `verify.py push`. The final review stays the last step.
 
+## Validation
+
+Offer `validation` when a fix was applied, an item was reopened, a risk was accepted, or a corrective action was made. It shows whether the fix works for the users and whether the approved version really runs there. It reads this record with `collect --poam`, and writes back with `validate.py push`: a failed fix opens again, and a new problem becomes a new item. Tell the person to collect again after every change here, because each change can make an earlier validation due.
+
 ## Gaps
 
 Read `GAPS.md` before you start. If the task falls in one of them, such as a system this skill was never tried on, tell the person first, name the gap, and say what it means for the result. Offer the step of `test_kit/kit.py` that belongs to it.

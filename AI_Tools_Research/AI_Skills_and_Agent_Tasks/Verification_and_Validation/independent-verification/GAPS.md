@@ -8,7 +8,7 @@ What this skill does not do yet, or was never tried on.
 |---|---|---|---|---|
 | [VER-GAP-01](#ver-gap-01) | ISA/IEC 62443 requirement list | Not covered | Your licensed copy of the standard | `documents` |
 | [VER-GAP-02](#ver-gap-02) | Proof of who verified | Partly covered | Your login system or signed commits | None |
-| [VER-GAP-03](#ver-gap-03) | Requirements that are missing or wrong | Not covered | Your risk assessment and user needs | None |
+| [VER-GAP-03](#ver-gap-03) | Requirements that are missing or wrong | Partly covered | Your risk assessment and user needs | None |
 | [VER-GAP-04](#ver-gap-04) | Functional safety | Partly covered | A safety plan and a qualified functional safety person | `safety` |
 | [VER-GAP-05](#ver-gap-05) | Checks on real equipment and running interfaces | Partly covered | A test bench that controls nothing in use | `bench` |
 | [VER-GAP-06](#ver-gap-06) | Weak checks and unmeasurable wording | Partly covered | Time, and knowledge of the subject | `documents` |
@@ -54,21 +54,19 @@ What this skill does not do yet, or was never tried on.
 
 ## VER-GAP-03
 
-**Requirements that are missing or wrong.** Nothing checks it yet.
+**Requirements that are missing or wrong.** Some of it is checked.
 
 - **What is missing:** Whether the list is complete, and whether each requirement is the right one.
 - **Why it is not in the skill:** Completeness comes from the hazard analysis, the risk assessment and the people who use the system. It cannot be read from the list.
 - **Why it matters:** A perfect verification of the wrong requirement still ends in a wrong product.
-- **What to add:** A comparison with the risk assessment, and validation.
+- **What to add:** The needs and risks as claims in the `validation` skill, which shows those without a requirement.
 - **How:**
   1. List every risk, threat, hazard and user need with its ID.
-  2. Name the requirement that covers each one. A row without a requirement is a missing one.
-  3. Add the result to `collect()` in `verify.py` as claims of the form "R-12 is covered by a requirement".
-  4. Hand verified requirements to validation.
+  2. Name the requirement that covers each one in the column `covered_by` of its needs list. A row without a requirement is a missing one.
+  3. Run `validate.py collect --needs FILE --verification REPORT` of the `validation` skill. It lists needs without a requirement, and requirements without a need.
+  4. Have the owner decide what is added, changed or dropped, and verify again.
 - **Where:** `scripts/verify.py`, `references/method.md`
 - **Closed when:** Every risk and user need points to at least one verified requirement
-- **What to add to planned skills:**
-  - Validation (`validation:intended-use`): The user needs and risks as its starting list, with the requirement that covers each one, and the way real users and conditions are brought in
 
 ## VER-GAP-04
 

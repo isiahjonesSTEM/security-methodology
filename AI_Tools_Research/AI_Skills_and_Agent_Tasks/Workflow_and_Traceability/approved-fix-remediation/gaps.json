@@ -39,14 +39,14 @@
   {
    "id": "FIX-GAP-02",
    "topic": "Controllers and devices",
-   "state": "not covered",
-   "missing": "The skill does not load logic or firmware into a device, and does not compare a device with the approved version.",
+   "state": "partly covered",
+   "missing": "The skill does not load logic or firmware into a device. The `validation` skill compares an export of the device with the approved version, but it cannot read the device itself.",
    "why": "A wrong download can stop a process. Each vendor has its own tool, and your change control decides when it is allowed.",
    "matters": "The record can say that a fix is in place when the device still runs the old version.",
    "add": "A check that reads the version from the device, made by a person or by your vendor's tool.",
    "how": [
     "Use your own change control for the download.",
-    "Export the running logic or firmware afterward, and compare its checksum with the approved one.",
+    "Export the running logic or firmware afterward, and compare it with the approved one: `validate.py snapshot` and `validate.py turnover` of the `validation` skill.",
     "Record the place with `tracker.py applied`, and attach the comparison as evidence.",
     "If you automate the comparison, make it read only."
    ],
@@ -58,10 +58,6 @@
    "kit": "rollout",
    "done_when": "Each device on the record has a comparison attached",
    "roadmap": [
-    {
-     "skill": "validation:intended-use",
-     "add": "Proof that the device in place runs the approved version"
-    },
     {
      "skill": "logic-testing:vendor-blocks",
      "add": "How to export and compare locked blocks of each vendor"

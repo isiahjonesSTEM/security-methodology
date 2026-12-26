@@ -7,7 +7,7 @@ What this skill does not do yet, or was never tried with.
 | Gap | Topic | State | What it needs | Test kit step |
 |---|---|---|---|---|
 | [FIX-GAP-01](#fix-gap-01) | Languages without a skill | Partly covered | A project in that language | `other-language` |
-| [FIX-GAP-02](#fix-gap-02) | Controllers and devices | Not covered | Your vendor's tool and change control | `rollout` |
+| [FIX-GAP-02](#fix-gap-02) | Controllers and devices | Partly covered | Your vendor's tool and change control | `rollout` |
 | [FIX-GAP-03](#fix-gap-03) | Safety functions | Partly covered | A functional safety person | `safety-review` |
 | [FIX-GAP-04](#fix-gap-04) | Real pull requests and other services | Not tested | A private test repository | `github` |
 | [FIX-GAP-05](#fix-gap-05) | Your environments | Partly covered | Your asset inventory | `rollout` |
@@ -35,21 +35,20 @@ What this skill does not do yet, or was never tried with.
 
 ## FIX-GAP-02
 
-**Controllers and devices.** Nothing checks it yet.
+**Controllers and devices.** Some of it is checked.
 
-- **What is missing:** The skill does not load logic or firmware into a device, and does not compare a device with the approved version.
+- **What is missing:** The skill does not load logic or firmware into a device. The `validation` skill compares an export of the device with the approved version, but it cannot read the device itself.
 - **Why it is not in the skill:** A wrong download can stop a process. Each vendor has its own tool, and your change control decides when it is allowed.
 - **Why it matters:** The record can say that a fix is in place when the device still runs the old version.
 - **What to add:** A check that reads the version from the device, made by a person or by your vendor's tool.
 - **How:**
   1. Use your own change control for the download.
-  2. Export the running logic or firmware afterward, and compare its checksum with the approved one.
+  2. Export the running logic or firmware afterward, and compare it with the approved one: `validate.py snapshot` and `validate.py turnover` of the `validation` skill.
   3. Record the place with `tracker.py applied`, and attach the comparison as evidence.
   4. If you automate the comparison, make it read only.
 - **Where:** `SKILL.md`, `references/plan-and-outputs.md`
 - **Closed when:** Each device on the record has a comparison attached
 - **What to add to planned skills:**
-  - Validation (`validation:intended-use`): Proof that the device in place runs the approved version
   - Vendor function blocks and libraries (`logic-testing:vendor-blocks`): How to export and compare locked blocks of each vendor
 
 ## FIX-GAP-03
