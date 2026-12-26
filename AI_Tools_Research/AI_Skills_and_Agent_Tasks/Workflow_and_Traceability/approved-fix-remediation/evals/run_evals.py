@@ -239,8 +239,31 @@ def tricks(d):
     expect("once all are approved, one commit fixes them all", code == 0 and "FIXED PL-0001, PL-0002" in out, out)
 
 
+def safety_and_gaps(d):
+    sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
+    import remediate
+    item = {"file": "gateway/valve.c", "scope": "regulate", "title": "Sensor value drives an output without a plausibility check", "weakness": "CWE-1284", "rule": "C-SAF-02"}
+    expect("a safety finding is pointed out for a functional safety person", any("functional safety person" in x for x in remediate.look_closely(item)) and not any("functional safety" in x for x in remediate.look_closely(dict(item, rule="C-MEM-06"))))
+    copy = os.path.join(d, "catalog")
+    shutil.copytree(os.path.join(HERE, "..", "..", ".."), copy, ignore=shutil.ignore_patterns("*.zip", "__pycache__", "*.pdf", "kit-results"))
+    tool = os.path.join(copy, "Workflow_and_Traceability", "gap-closure", "gaps.py")
+    ask = lambda *a: subprocess.run([sys.executable, tool, *a], capture_output=True, text=True)
+    expect("every gap says what, why, how and where, and every page is current", ask("check").returncode == 0, ask("check").stdout)
+    proof = os.path.join(d, "kit-results.json")
+    close = ("close", "c-security-defect-testing", "C-GAP-03", "--evidence", proof)
+    with open(proof, "w") as fh:
+        json.dump({"steps": [{"step": "unset", "result": "skipped"}]}, fh)
+    expect("a skipped step does not close a gap", ask(*close, "--by", "Dana Lee").returncode == 1)
+    with open(proof, "w") as fh:
+        json.dump({"steps": [{"step": "unset", "result": "pass"}]}, fh)
+    expect("an AI cannot close a gap", ask(*close, "--by", "Release bot").returncode == 1)
+    done = ask(*close, "--by", "Dana Lee")
+    page = open(os.path.join(copy, "Programming_Languages", "c-security-defect-testing", "GAPS.md")).read()
+    expect("a person closes it with evidence, and the page shows who and when", done.returncode == 0 and "| C-GAP-03 | Clang and unset values | Dana Lee |" in page, done.stdout + done.stderr)
+
+
 if __name__ == "__main__":
-    for part in (asking, fixing, production, tricks):
+    for part in (asking, fixing, production, tricks, safety_and_gaps):
         with tempfile.TemporaryDirectory() as folder:
             part(folder)
     print(f"{sum(checks)} of {len(checks)} checks passed")

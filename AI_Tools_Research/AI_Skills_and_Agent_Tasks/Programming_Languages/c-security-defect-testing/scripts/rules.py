@@ -17,7 +17,8 @@ GROUPS = {
     "FIL": "Files and paths", "PRV": "Privileges and environment", "CRY": "Cryptography", "TLS": "TLS and certificates", "SEC": "Secrets", "NET": "Network and serial input",
     "CON": "Concurrency, signals and interrupts", "ERR": "Error handling", "LOG": "Logic", "RES": "Resources and exhaustion", "UND": "Undefined and unspecified behavior",
     "EMB": "Embedded, firmware and RTOS", "KRN": "Kernel and drivers", "FFI": "Boundaries with other languages", "DIS": "Disclosure and debug code",
-    "BLD": "Compiler, linker and compiled files", "OLD": "Legacy backlog", "ANA": "Reported by a compiler or analyzer"}
+    "BLD": "Compiler, linker and compiled files", "SAF": "Functional safety and control behavior", "ACC": "Access to functions", "QLT": "Quality and maintainability",
+    "WIN": "Windows", "MAC": "macOS and iOS", "TCH": "Embedded compilers and their projects", "OLD": "Legacy backlog", "ANA": "Reported by a compiler or analyzer"}
 _ = """
 MEM-01|CWE-242|run|T|gets() reads without any limit|Send more bytes than the buffer holds|fgets with the buffer size, and handle a line that did not fit
 MEM-02|CWE-120|run|T|String copied into a fixed buffer without a limit (strcpy, stpcpy, wcscpy)|Pass a string one byte longer than the buffer|Check the length first and refuse, or snprintf and check its result
@@ -174,6 +175,51 @@ BLD-07|CWE-426|expose|I|Library search path is relative or writable by others|Re
 BLD-08|CWE-477|expose|I|Compiled file calls functions that cannot be used safely|Read its imports|Rebuild from source with safe calls
 BLD-09|CWE-489|expose|I|Production build keeps debug settings or a test sanitizer|Read the build|A separate release build
 BLD-10|CWE-733|expose|I|Compiler option that removes safety or changes arithmetic|Read the build|Remove it, or limit it to the file that needs it
+SAF-01|CWE-636|rely|T|Fault handler does not bring outputs to a safe state|Trigger the fault with a stand-in for the outputs, and read them afterward|Set every output to its safe value, record the fault, then restart or stay stopped, as the safety design says
+SAF-02|CWE-1284|rely|T|Sensor value drives an output without a plausibility check|Feed the lowest, highest and a stuck value, and watch the output|Compare with the physical range and the last value, and go to a safe state when it does not fit
+SAF-03|CWE-754|rely|T|Number from outside compared without a check for NaN or infinity|Pass nan and inf; every comparison with NaN is false|isfinite() first, and treat a bad number as a fault
+SAF-04|CWE-353|rely|T|Message acts on an output with no integrity check in this file|Change one bit of a valid message and send it|Check a CRC, or a MAC where someone could change it on purpose, before use
+SAF-05|CWE-672|rely|T|Age or quality of a value is stored but never checked|Stop updating the value and see whether it is still used|Refuse values that are too old or marked bad
+SAF-06|CWE-682|rely|T|Values in different units are mixed without a conversion|Compute one known case by hand and compare|Convert once at the input, and keep the unit in every name
+SAF-07|CWE-833|rely|T|Two locks are taken in opposite order, so two threads can stop each other|Run both paths at the same time under the thread checker|One fixed order for all locks
+SAF-08|CWE-667|rely|T|Lock without priority inheritance in code that uses priorities|Hold the lock in a low priority task while a high priority task waits|A mutex with priority inheritance, not a binary semaphore
+SAF-09|CWE-691|rely|T|Control loop waits a fixed time after its work, so its period drifts|Measure the period with slow work in the loop|Wait until a fixed next time, and report a missed one
+SAF-10|CWE-754|rely|T|Watchdog is fed from an interrupt or timer, so a stopped main loop is not noticed|Stop the main loop and see whether the watchdog acts|Feed it in the main loop, only when every task has reported
+SAF-11|CWE-693|expose|I|Safety function, interlock or alarm can be bypassed in code|Read who can set it, how long it lasts and who is told|A key or permission, a time limit, an alarm while active, and a record
+SAF-12|CWE-1325|rely|T|Memory allocated again and again in an endless loop|Run for a long time and watch the free memory and the timing|Allocate once at start
+ACC-01|CWE-306|run|T|Message can change the device or its state with no sign of a login or permission check|Send the command without logging in|Check who sent it and whether they may do this, before acting
+ACC-02|CWE-307|expose|T|Password check with no limit on attempts|Send wrong passwords quickly and count them|Count failures, slow down, and lock for a time
+QLT-01|CWE-1121|rely|I|Function has too many paths to test well (complexity above 20)|Read the count in the note|Split it by task, and test each part
+QLT-02|CWE-1124|rely|I|Blocks nested more than five deep|Read the line|Return early, or move inner blocks to functions
+QLT-03|CWE-561|rely|I|Static function is never used|Search for the name|Remove it, or call it if a call is missing
+QLT-04|CWE-563|rely|I|Result is stored but never used|Read what should happen with it|Use it, or remove it
+QLT-05|CWE-1076|rely|I|Project has tests, but none of them names this public function|Read the coverage report of your tests|Add a test for normal, limit and wrong input
+QLT-06|CWE-546|rely|I|Note in the code says that work or a fix is missing|Read the note|Finish it, or track it on the POA&M
+WIN-01|CWE-428|run|T|CreateProcess without a program name, so a path with a space can start another program|Put a marker program at the first part of the path on a test machine|Pass the full path as the first argument, and quote the command line
+WIN-02|CWE-78|run|T|Program or document opened from variable text (ShellExecute, WinExec)|Pass a name that starts a harmless marker program|A fixed program with checked arguments
+WIN-03|CWE-732|expose|I|Object is open to everyone (security descriptor without an access list)|Read the access list on a test machine|An access list that names who needs access
+WIN-04|CWE-284|expose|T|Named pipe can be claimed first by another program or reached over the network|Create the pipe first from another account, and connect from another machine|FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_REJECT_REMOTE_CLIENTS and an access list
+WIN-05|CWE-273|run|T|Result of an impersonation call ignored, so work continues with the service's rights|Make the call fail and see which account does the work|Stop when it fails, and check RevertToSelf too
+WIN-06|CWE-170|run|T|Registry text used without making sure it ends|Store a value with no terminator|RegGetValue with RRF_RT_REG_SZ, or add the terminator
+WIN-07|CWE-253|rely|T|CreateFile result compared with NULL, but failure is INVALID_HANDLE_VALUE|Open a file that does not exist|Compare with INVALID_HANDLE_VALUE
+WIN-08|CWE-693|expose|I|Memory that can be written and run at the same time|Read the flags|Write first, then change it to read and run only
+WIN-09|CWE-477|expose|I|Old Windows cryptography interface|Read the call|The CNG functions, such as BCryptGenRandom
+WIN-10|CWE-250|expose|I|Handle asks for every right|Read what the handle is used for|Ask only for the rights that are used
+WIN-11|CWE-782|expose|I|Driver control code that anyone may call, or that gets raw user pointers|Read the access and method in the code|FILE_READ_DATA or FILE_WRITE_DATA access, and a buffered method
+WIN-12|CWE-805|run|T|Wide text buffer size given in bytes where characters are expected|Convert text that fills the buffer|sizeof buffer / sizeof buffer[0]
+WIN-13|CWE-403|expose|T|Child program inherits every open handle|List the handles in the child|FALSE, or a list of the handles it needs
+WIN-14|CWE-477|expose|I|Obsolete Windows function that hides errors or has no limit|Read the call|The replacement in the note
+MAC-01|CWE-250|run|I|AuthorizationExecuteWithPrivileges runs a program as root without checking it|Read the call|A signed helper installed with SMAppService
+MAC-02|CWE-295|run|T|Certificate check in Secure Transport or Security framework turned off or ignored|Connect to a local server with a wrong certificate|Use SecTrustEvaluateWithError and stop when it fails
+MAC-03|CWE-306|run|T|XPC service accepts every client|Connect from another program on a test Mac|Set a code signing requirement for the peer
+MAC-04|CWE-252|expose|T|Result of SecRandomCopyBytes ignored|Make it fail and look at the key|Stop when it is not errSecSuccess
+MAC-05|CWE-476|rely|T|CFStringGetCStringPtr can return NULL and is used at once|Pass text with characters outside ASCII|Fall back to CFStringGetCString and check it
+MAC-06|CWE-477|expose|I|Deprecated Apple function|Read the call|The replacement in the note
+MAC-07|CWE-693|expose|I|Entitlement removes a protection of macOS|Read the file|Remove it, or record why it is needed
+MAC-08|CWE-522|expose|I|Keychain item readable while the device is locked|Read the attribute|kSecAttrAccessibleWhenUnlockedThisDeviceOnly, or after first unlock if it must run in the background
+TCH-01|CWE-693|expose|I|Embedded project does not turn on stack protection|Read the project file or the build log|IAR --stack_protection, Arm Compiler -fstack-protector-strong, or the option of your compiler
+TCH-02|CWE-1127|expose|I|Compiler message turned off in an embedded project or pragma|Read which message, and why|Turn it on again and correct the code, or record the reason beside it
+TCH-03|CWE-1104|expose|I|Embedded compiler whose support has to be checked with its vendor|Read the version, then the vendor's support page|A supported version, or a recorded plan with its known defects list
 OLD-01|CWE-477|rely|I|Pre-1989 (K&R) function definition: the compiler does not check the arguments. Removed in C23|Read the definition|Write a prototype definition
 OLD-02|CWE-477|rely|I|Obsolete function (bcopy, bzero, index, ftime, usleep and others)|Read the call|The current standard function
 OLD-03|CWE-477|rely|I|Function declared without its parameters; the compiler does not check calls|Read the declaration|List the parameters, or void
@@ -196,6 +242,32 @@ for row in _.strip().split("\n"):
         INSPECTION.add("C-" + rid)
 
 
+# Closest rules of SEI CERT C and MISRA C:2012 for each check: "CERT ids | MISRA numbers". A match means the same topic, not the same coverage.
+NEAREST = {k.strip(): v.strip() for k, v in (x.split("=") for x in """
+MEM-01=STR31-C, MSC24-C | 21.6; MEM-02=STR31-C | 21.17, Dir 4.14; MEM-03=STR31-C | 21.17; MEM-04=STR31-C | 21.6; MEM-05=STR31-C | 21.6; MEM-06=ARR38-C | 21.18, Dir 4.14; MEM-07=STR31-C | 21.18; MEM-08=STR32-C | 21.17; MEM-09=ARR38-C, EXP01-C | 21.18; MEM-10=ARR32-C | 18.8
+MEM-11=DCL30-C | 18.6; MEM-12=MEM30-C | 22.2, Dir 4.12; MEM-13=MEM30-C | 22.2; MEM-14=MEM34-C | 22.2; MEM-15=MEM31-C | 22.1; MEM-16=ERR33-C, EXP34-C | Dir 4.7; MEM-17=STR31-C, MEM35-C | 21.17; MEM-18=INT30-C, MEM35-C | 12.4; MEM-19=MEM35-C | Dir 4.12; MEM-20=ARR30-C | 18.1, Dir 4.14
+MEM-21=ARR30-C | 18.1; MEM-23=EXP33-C | 9.1; MEM-24=ERR33-C | Dir 4.7; MEM-25=ARR30-C | 18.1; MEM-26=STR32-C | 21.17; MEM-27=ARR39-C | 18.1; MEM-28=ARR38-C | 21.18; MEM-29=MEM31-C | 22.1; MEM-30=ARR30-C | 18.1; MEM-31=ARR30-C, ARR38-C | 18.1, 21.18; MEM-32=EXP33-C | 9.1; MEM-33=EXP34-C | Dir 4.1; MEM-34=MEM31-C | 22.1; MEM-35=ARR30-C, ARR38-C | 18.1, 21.18
+INT-01=ERR34-C | 21.7; INT-02=INT31-C | 10.4; INT-03=INT34-C | 12.2; INT-04=INT31-C | 10.3; INT-05=MSC12-C | 14.3; INT-06=INT30-C | 14.2; INT-07=INT33-C | Dir 4.1; INT-08=STR37-C | 21.13; INT-09=FIO34-C | 22.7; INT-10=INT30-C | Dir 4.1; INT-11=EXP36-C, EXP39-C | 11.3; INT-12=FLP02-C | ; INT-13=INT30-C, INT32-C | Dir 4.1; INT-14=INT32-C | Dir 4.1
+FMT-01=FIO30-C | 21.6; FMT-02=FIO30-C | 21.6; FMT-03=FIO47-C | 21.6; CMD-01=ENV33-C, STR02-C | 21.21; CMD-02=ENV33-C | 21.21; FIL-01=FIO45-C | ; FIL-02=FIO21-C | 21.6; FIL-04=FIO06-C | ; FIL-05=FIO02-C | Dir 4.14; PRV-01=POS37-C | ; PRV-02=POS36-C | ; PRV-03=ENV02-C | 21.8
+CRY-01=MSC30-C, MSC32-C | 21.24; CRY-04=MSC06-C | ; SEC-01=MSC41-C | ; SEC-02=MSC41-C | ; CON-01=SIG30-C | 21.5; CON-02=SIG31-C | 21.5; CON-04=CON33-C | ; CON-05=CON43-C | Dir 5.1; CON-08=CON02-C, CON43-C | Dir 5.1; CON-09=ERR33-C | 17.7; SAF-07=CON35-C, POS51-C | Dir 5.2; SAF-12=MEM31-C | 21.3; SAF-03=FLP04-C | Dir 4.15
+ERR-01=ERR33-C, POS54-C | 17.7, Dir 4.7; ERR-02=EXP34-C, ERR33-C | Dir 4.7; ERR-04=EXP44-C, PRE31-C | 13.1; ERR-06=ERR30-C, ERR34-C | 22.8, 22.9; ERR-07=ERR33-C | Dir 4.7; LOG-01=EXP45-C | 13.4; LOG-02=MSC12-C | 2.2; LOG-03=EXP15-C | 15.6; LOG-04=EXP19-C | 15.6; LOG-05=MSC17-C | 16.3; LOG-06=MSC01-C | 16.4
+LOG-07=EXP00-C | 12.1; LOG-09=PRE01-C, PRE02-C | 20.7; LOG-10=MSC07-C | 2.1; LOG-11=EXP00-C | 12.1; LOG-12=PRE10-C | ; RES-01=FIO42-C | 22.1; RES-02=MEM05-C | 17.2; UND-01=EXP30-C | 13.2; UND-02=STR30-C | 7.4; UND-03=INT32-C | 1.3; OLD-01=DCL07-C | 8.2; OLD-02=MSC24-C | ; OLD-03=DCL20-C, DCL07-C | 8.2; BLD-06=MSC00-C | ; TCH-02=MSC00-C | ; QLT-03=MSC12-C | 2.1; QLT-04=MSC13-C | 2.2
+""".replace("\n", ";").split(";") if x.strip())}
+
+
+def standards():
+    out = ["# Checks and coding standards", "", "Which rule of two C coding standards covers the same topic as each check. Use it to plan a review or to explain a finding to a team that works with one of them.", "",
+           "It is **not** a compliance matrix. A check finds some cases of a topic, not every breach of the rule. CERT entries that end in `-C` are rules or recommendations of the SEI CERT C Coding Standard. MISRA numbers are from MISRA C:2012 with its later amendments. They were written from general knowledge, so confirm each one in the edition your contract names.", "",
+           "| Check | Defect | SEI CERT C | MISRA C:2012 |", "|---|---|---|---|"]
+    for k, v in NEAREST.items():
+        cert, misra = [x.strip() or "none" for x in v.split("|")]
+        out.append(f"| C-{k} | {RULES['C-' + k][1].replace('|', '&#124;')} | {cert} | {misra} |")
+    rest = [r for r in RULES if r[2:] not in NEAREST]
+    out += ["", f"{len(NEAREST)} of {len(RULES)} checks have a close match. The others are about builds, platforms, devices, cryptography, access or age, where these standards say little or nothing: {', '.join(rest)}.", "",
+            "This page is built from `scripts/rules.py`. Change it there, then run `python3 scripts/rules.py --write`."]
+    return "\n".join(out) + "\n"
+
+
 def page():
     esc = lambda x: x.replace("|", "\\|")
     out = ["# Checks", "", f"The {len(RULES)} checks the tools make by themselves. They are the fast part of the skill, not its scope: the full scope is `language-surface.md`.", "",
@@ -213,6 +285,8 @@ if __name__ == "__main__":
         path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "references", "checks.md")
         with open(path, "w", encoding="utf-8") as fh:
             fh.write(page())
+        with open(os.path.join(os.path.dirname(path), "coding-standards.md"), "w", encoding="utf-8") as fh:
+            fh.write(standards())
     else:
         for r, v in RULES.items():
             print(f"{r}  {v[0]:<9} {KIND[r]:<7} {v[1]}")

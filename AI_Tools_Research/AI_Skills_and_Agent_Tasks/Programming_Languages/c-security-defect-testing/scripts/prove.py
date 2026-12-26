@@ -20,11 +20,15 @@ import gzip
 import json
 import os
 import re
-import resource
 import shutil
 import subprocess
 import sys
 import tempfile
+
+try:
+    import resource
+except ImportError:         # Windows has no such limits
+    resource = None
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import scan as scanner      # noqa: E402
@@ -36,18 +40,34 @@ NO_PROOF = {"intentional": "The code does this on purpose; a person decides if t
             "needs_equipment": "Needs hardware, a kernel, a license or a live service that is not available",
             "unsafe_to_test": "A test could cause harm"}
 TEXT_FIELDS = ("input_source", "impact")
+NET_GUARD = sys.platform.startswith("linux")      # only the Linux linker can put a guard in front of connect and sendto
 RUNNER = r"""
+#ifdef PROOF_NET_GUARD
 #include <arpa/inet.h>
-#include <errno.h>
 #include <netinet/in.h>
+#include <sys/socket.h>
+#endif
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/socket.h>
 extern int normal_use(void), control(void), attack(void);
+#ifdef PROOF_NET_GUARD
 extern void __gcov_dump(void) __attribute__((weak));
 extern void __sanitizer_set_death_callback(void (*)(void)) __attribute__((weak));
 static void save(void) { if (__gcov_dump) __gcov_dump(); }
+#define AT_DEATH(f) do { if (__sanitizer_set_death_callback) __sanitizer_set_death_callback(f); } while (0)
+#else
+void __gcov_dump(void);
+static void save(void) { __gcov_dump(); }
+#ifdef PROOF_CHECKER
+void __sanitizer_set_death_callback(void (*)(void));
+#define AT_DEATH(f) __sanitizer_set_death_callback(f)
+#else
+#define AT_DEATH(f) (void)0
+#endif
+#endif
+#ifdef PROOF_NET_GUARD
 static int local(const struct sockaddr *a) {
     if (!a || a->sa_family == AF_UNIX) return 1;
     if (a->sa_family == AF_INET) return (ntohl(((const struct sockaddr_in *)a)->sin_addr.s_addr) >> 24) == 127;
@@ -59,9 +79,10 @@ int __real_connect(int, const struct sockaddr *, socklen_t);
 int __wrap_connect(int s, const struct sockaddr *a, socklen_t n) { return local(a) ? __real_connect(s, a, n) : stop(); }
 ssize_t __real_sendto(int, const void *, size_t, int, const struct sockaddr *, socklen_t);
 ssize_t __wrap_sendto(int s, const void *b, size_t n, int f, const struct sockaddr *a, socklen_t l) { return local(a) ? __real_sendto(s, b, n, f, a, l) : stop(); }
+#endif
 int main(int argc, char **argv) {
     int r;
-    if (__sanitizer_set_death_callback) __sanitizer_set_death_callback(save);
+    AT_DEATH(save);
     r = !strcmp(argv[1], "normal_use") ? normal_use() : !strcmp(argv[1], "control") ? control() : attack();
     fflush(NULL);
     fprintf(stderr, "PROOF: returned %d\n", r);
@@ -104,8 +125,8 @@ def build(proof, spec, root, file, cc, folder):
     include = [os.path.join(kit, x) for x in spec.get("stubs", [])] + [os.path.join(root, x) for x in spec.get("include", [])] + [root, os.path.dirname(os.path.join(root, file))] + headers[:200]
     with open(os.path.join(folder, "runner.c"), "w") as fh:
         fh.write(RUNNER)
-    program = os.path.join(folder, "proof")
-    base = [cc, "-g", "-O0", "-U_FORTIFY_SOURCE", "--coverage", *CHECKERS[checker], *spec.get("flags", []), f'-DTARGET_FILE="{os.path.join(root, file)}"', *[f"-D{x}" for x in spec.get("defines", [])], *[f"-I{x}" for x in include]]
+    program = os.path.join(folder, "proof.exe" if os.name == "nt" else "proof")
+    base = [cc, "-g", "-O0", "-U_FORTIFY_SOURCE", "--coverage", *CHECKERS[checker], *spec.get("flags", []), *(["-DPROOF_NET_GUARD"] if NET_GUARD else ["-DPROOF_CHECKER"] if checker != "none" else []), f'-DTARGET_FILE="{os.path.join(root, file)}"', *[f"-D{x}" for x in spec.get("defines", [])], *[f"-I{x}" for x in include]]
     objects = []
     for i, src in enumerate([os.path.abspath(proof), os.path.join(folder, "runner.c"), *[os.path.join(root, s) for s in sources]]):
         obj = os.path.join(folder, f"p{i}.o")
@@ -115,9 +136,9 @@ def build(proof, spec, root, file, cc, folder):
         if p.returncode:
             return None, f"{os.path.basename(src)} does not compile: " + "; ".join(re.findall(r"error: [^\n]*", p.stderr)[:3])
         objects.append(obj)
-    p = subprocess.run([cc, "--coverage", *CHECKERS[checker], *[x for x in spec.get("flags", []) if x.startswith("-m")], *objects, "-Wl,--wrap=connect,--wrap=sendto", "-o", program, *[f"-l{x}" for x in spec.get("libs", [])], "-lm", "-lpthread"], capture_output=True, text=True, cwd=folder)
+    p = subprocess.run([cc, "--coverage", *CHECKERS[checker], *[x for x in spec.get("flags", []) if x.startswith("-m")], *objects, *(["-Wl,--wrap=connect,--wrap=sendto"] if NET_GUARD else []), "-o", program, *[f"-l{x}" for x in spec.get("libs", [])], *(["-lm", "-lpthread"] if os.name != "nt" else [])], capture_output=True, text=True, cwd=folder)
     if p.returncode:
-        return None, "the test does not link: " + "; ".join(re.findall(r"undefined reference to [^\n]*|error: [^\n]*", p.stderr)[:3])
+        return None, "the test does not link: " + "; ".join(re.findall(r"undefined reference to [^\n]*|Undefined symbols[^\n]*|unresolved external[^\n]*|error: [^\n]*", p.stderr)[:3])
     return program, None
 
 
@@ -129,7 +150,7 @@ def limits():
 
 def coverage(folder, target, cc):
     """Lines of the file under test that ran."""
-    tool = ["llvm-cov", "gcov"] if "clang" in cc else [cc.replace("gcc", "gcov") if "gcc" in os.path.basename(cc) else "gcov"]
+    tool = ["xcrun", "llvm-cov", "gcov"] if sys.platform == "darwin" else ["llvm-cov", "gcov"] if "clang" in cc else [cc.replace("gcc", "gcov") if "gcc" in os.path.basename(cc) else "gcov"]
     if not shutil.which(tool[0]):
         found = sorted(x for d in os.environ.get("PATH", "").split(os.pathsep) if os.path.isdir(d) for x in os.listdir(d) if x.startswith(tool[0] + "-"))
         if not found:
@@ -137,7 +158,7 @@ def coverage(folder, target, cc):
         tool[0] = found[-1]
     lines = set()
     for name in [x for x in os.listdir(folder) if x.endswith(".gcda")]:
-        if tool[0].startswith("llvm-cov"):
+        if tool[0].startswith(("llvm-cov", "xcrun")):
             subprocess.run([*tool, "-b", name], capture_output=True, cwd=folder)
         else:
             subprocess.run([*tool, "--json-format", name], capture_output=True, cwd=folder)
@@ -166,14 +187,18 @@ def run_step(program, step, folder, target, cc, seconds):
     with tempfile.TemporaryDirectory(prefix="proof") as work:
         env = {"PATH": "/usr/bin:/bin", "HOME": work, "TMPDIR": work, "LC_ALL": "C", "PROOF_WORK": work, "ASAN_OPTIONS": "detect_leaks=1:abort_on_error=0:allocator_may_return_null=1:exitcode=98:detect_stack_use_after_return=1",
                "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=0", "TSAN_OPTIONS": "exitcode=98", "MSAN_OPTIONS": "exitcode=98"}
+        if os.name == "nt":         # Windows programs do not start without these
+            env.update({k: os.environ[k] for k in ("SYSTEMROOT", "PATH", "TEMP", "TMP") if k in os.environ})
+        if not sys.platform.startswith("linux"):
+            env["ASAN_OPTIONS"] = env["ASAN_OPTIONS"].replace("detect_leaks=1:", "")        # the leak checker is for Linux only
         try:
-            p = subprocess.run([program, step], cwd=work, capture_output=True, timeout=seconds, env=env, preexec_fn=limits, stdin=subprocess.DEVNULL)
+            p = subprocess.run([program, step], cwd=work, capture_output=True, timeout=seconds, env=env, preexec_fn=limits if resource else None, stdin=subprocess.DEVNULL)
             log, code = p.stderr.decode(errors="replace"), p.returncode
         except subprocess.TimeoutExpired as exc:
             log, code = (exc.stderr or b"").decode(errors="replace") + "\nPROOF: no answer in time", None
     said = re.search(r"PROOF: returned (-?\d+)", log)
     reports = [x.strip() for x in REPORT.findall(log)]
-    frames = {(os.path.realpath(f), int(n)) for f, n in re.findall(r"(/[^\s:()]+):(\d+)(?::\d+)?", log)}
+    frames = {(os.path.realpath(f), int(n)) for f, n in re.findall(r"((?:[A-Za-z]:)?[/\\][^\s:()]+):(\d+)(?::\d+)?", log)}
     where = {n for f, n in frames if f == os.path.realpath(target)}
     return {"returned": int(said[1]) if said else None, "reports": reports[:5], "report_lines": sorted(where), "ran": coverage(folder, target, cc) | where, "exit_code": code, "log": log[-4000:],
             "left": "leaves this machine" in log, "late": code is None}
@@ -184,7 +209,7 @@ def run_proof(proof, finding, root, cc="gcc", span=None, spec=None):
     root, span = os.path.abspath(root), span or (finding["line"], finding["end_line"])
     target = os.path.join(root, finding["file"])
     whole = finding["scope_lines"] if span == (finding["line"], finding["end_line"]) and finding.get("scope_lines") else span
-    errors, detail = [], {"checker": (spec or {}).get("checker", "address")}
+    errors, detail = [], {"checker": (spec or {}).get("checker", "address"), "network_guard": NET_GUARD}
     with tempfile.TemporaryDirectory(prefix="cproof") as folder:
         program, problem = build(proof, spec, root, finding["file"], cc, folder)
         if problem:
@@ -221,7 +246,10 @@ def run_proof(proof, finding, root, cc="gcc", span=None, spec=None):
 
 
 def skeleton(f):
-    return {"fingerprint": f["fingerprint"], "rule": f["rule"], "where": f"{f['file']}:{f['line']}", "input_source": "", "impact": "", "proof": None, "build": {}, "no_proof_reason": None, "note": ""}
+    entry = {"fingerprint": f["fingerprint"], "rule": f["rule"], "where": f"{f['file']}:{f['line']}", "input_source": "", "impact": "", "proof": None, "build": {}, "no_proof_reason": None, "note": ""}
+    if f["rule"].startswith("C-QLT-"):        # settled by reading; nothing to attack
+        entry.update(no_proof_reason="inspection", input_source="none, this is a quality finding", impact="other defects are harder to find and to test")
+    return entry
 
 
 def cell(text):
@@ -236,6 +264,8 @@ def report(results, scan_result, target):
            f"**{count['confirmed']} confirmed**, {count['needs_human']} need a person, {count['inconclusive']} inconclusive, {count['not_reproduced']} not reproduced. "
            f"{scan_result['files_scanned']} files and {scan_result['functions']} functions read, {len(scan_result['not_scanned'])} files not fully read.", ""]
     out += [f"- Not fully read: `{n['file']}` ({n['reason']})" for n in scan_result["not_scanned"]]
+    if not NET_GUARD:
+        out.append("- Connections that leave this machine were **not** blocked: only the Linux version can do that. Run it without a network.")
     out += ["", "| Result | What | Where | ID |", "|---|---|---|---|"]
     out += [f"| {r['result'].replace('_', ' ')} | {r['finding']['cwe']} {cell(r['finding']['title'])} | `{cell(r['finding']['file'])}:{r['finding']['line']}` | {r['finding']['fingerprint']} |" for r in results]
     for r in results:

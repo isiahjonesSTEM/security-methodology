@@ -3,7 +3,7 @@
 import os
 
 from reportlab.platypus import PageBreak
-from guide_kit import build, bullets, chapter, code, h2, p, picture, steps, table
+from guide_kit import build, bullets, chapter, code, gap_chapters, h2, p, picture, steps, table
 
 SKILL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Workflow_and_Traceability", "poam-and-traceability")
 T, R = "python3 scripts/tracker.py --db poam.db ", "python3 scripts/report.py --db poam.db "
@@ -61,4 +61,5 @@ chapter("10. When something goes wrong", table(["You see", "Do this"], [["`has n
 chapter("11. Limits", bullets("Decisions were read from real GitHub pull requests. Writing GitHub issues was tested only against a stand-in.", "Connections to Jira, ServiceNow, Azure DevOps and Excel workbooks depend on your AI, and were not tested here.",
         "The language and multimodal variants have not been measured across models.", "One person or automation should write at a time.", "The PDF shows characters outside the Latin alphabet as a question mark. Use Word or Excel for those.",
         "It supports a POA&M process. It does not make a system compliant with any standard or contract."))
+gap_chapters(SKILL, 12)
 build(SKILL, "POA&M and Traceability", ["POA&M, Punch List", "and Traceability"], ["An AI skill that tracks every finding from discovery to closure,", "with a person approving every fix."], "1.0.0")

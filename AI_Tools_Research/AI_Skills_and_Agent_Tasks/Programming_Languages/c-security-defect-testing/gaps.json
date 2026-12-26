@@ -1,0 +1,367 @@
+{
+ "about": "What this skill does not do yet, or was never tried on.",
+ "gaps": [
+  {
+   "id": "C-GAP-01",
+   "topic": "macOS",
+   "state": "not tested",
+   "missing": "The checks for macOS and iOS (`C-MAC`), the reader for Mac programs, and proofs on a Mac.",
+   "why": "The skill was built and tested on Linux. Apple's compiler, headers and frameworks run only on a Mac, and none was available.",
+   "matters": "Mac tools often run with high rights, and Apple changes or removes functions with each release. A check written from documentation can be wrong in detail.",
+   "add": "Corrections for what the test kit shows, the functions of the macOS versions you support, and a real Mac program as a test file.",
+   "how": [
+    "Install the Xcode command line tools and run the test kit steps `reading`, `headers`, `compiled`, `proof` and `threads`.",
+    "Run `platform-api` with a real Mac project. Put each wrong or missed case in `evals/samples/defects_apple.c` or `clean_safety.c`.",
+    "Correct `apple()` for source and `ENTITLEMENTS` for project files. Correct `macho()` when a program is read wrong.",
+    "Add functions that `headers` names to the language surface."
+   ],
+   "where": [
+    "scripts/checks_platforms.py",
+    "scripts/builds.py",
+    "references/language-surface.md",
+    "evals/samples/defects_apple.c"
+   ],
+   "needs": "A Mac with the Xcode command line tools",
+   "kit": "platform-api",
+   "done_when": "All kit steps for the Mac pass on Apple silicon, and on Intel if you still support it",
+   "roadmap": [
+    {
+     "skill": "defect-testing:objective-c",
+     "add": "The Objective-C and Swift side of XPC, Keychain and app permissions, because most Mac code calls these from there"
+    }
+   ]
+  },
+  {
+   "id": "C-GAP-02",
+   "topic": "Windows",
+   "state": "not tested",
+   "missing": "The checks for Windows (`C-WIN`), proofs on Windows, and the reader on real Windows programs.",
+   "why": "No Windows computer or Windows compiler was available. The reader was tested on one made-up file header, not on a real program.",
+   "matters": "HMI, historian and engineering stations are mostly Windows. Services there run with high rights and are reached through named pipes, the registry and drivers.",
+   "add": "Corrections for what the test kit shows, more Windows functions, and proofs that also run with the Microsoft compiler.",
+   "how": [
+    "Install LLVM or MSYS2 and Python, then run `reading`, `headers`, `compiled` and `proof`.",
+    "Run `platform-api` with a real Windows project. Put each wrong or missed case in `evals/samples/defects_windows.c` or `clean_safety.c`.",
+    "Add missing functions to `windows()`, and old ones with their replacement to `OLD_WINDOWS`.",
+    "For the Microsoft compiler, add a second set of options to `build()` in `prove.py`: `/fsanitize=address`, `/Zi`, and a coverage tool in place of gcov.",
+    "Windows has no guard against outside connections in proofs. Run them on a computer without a network until one is added."
+   ],
+   "where": [
+    "scripts/checks_platforms.py",
+    "scripts/prove.py",
+    "scripts/builds.py",
+    "evals/samples/defects_windows.c"
+   ],
+   "needs": "A Windows test computer with a C compiler",
+   "kit": "platform-api",
+   "done_when": "All kit steps for Windows pass on the oldest and the newest version you support",
+   "roadmap": [
+    {
+     "skill": "defect-testing:cpp",
+     "add": "C++ and COM on Windows, and the C++ runtime protections"
+    }
+   ]
+  },
+  {
+   "id": "C-GAP-03",
+   "topic": "Clang and unset values",
+   "state": "not tested",
+   "missing": "Proofs with clang, and its checker for values that are read before they are set.",
+   "why": "The clang on the build machine came without its sanitizer libraries, and they could not be installed there.",
+   "matters": "Some projects build only with clang. The gcc checkers do not see every unset value, so those defects stay candidates.",
+   "add": "A passed run with clang, and the clang version in the results.",
+   "how": [
+    "Install the compiler-rt package that belongs to your clang.",
+    "Run `proof`, `threads` and `unset` with `--cc clang`.",
+    "If a report is not recognized, extend `REPORT` in `prove.py`. If no lines are counted, correct `coverage()`."
+   ],
+   "where": [
+    "scripts/prove.py"
+   ],
+   "needs": "Linux with clang and compiler-rt",
+   "kit": "unset",
+   "done_when": "`proof`, `threads` and `unset` pass with clang",
+   "roadmap": []
+  },
+  {
+   "id": "C-GAP-04",
+   "topic": "Commercial and small embedded compilers",
+   "state": "partly covered",
+   "missing": "IAR, Keil, Microchip XC, TI, Renesas, Green Hills, Tasking, CodeWarrior, Diab, SDCC and Watcom projects are recognized, but only one made-up IAR project was tested. Their own keywords, protections and version numbers are not all known.",
+   "why": "These compilers need a license, a project or hardware, and their support dates are behind vendor accounts.",
+   "matters": "Most controllers, drives and meters are built with them. An option with another name looks like a missing protection, and an old compiler has known faults that change correct code.",
+   "add": "The options, keywords and support dates of the compiler you use, from its manual and your vendor contact.",
+   "how": [
+    "Run `firmware` with a project of yours and its output file.",
+    "Correct the name pattern in `VENDOR`, the protection options in `GUARDED` and the quiet options in `SILENCED`.",
+    "Add its interrupt keywords to `_roles()` in `flow.py`, and its extra types to `cmodel.py`.",
+    "Add its support dates with their source to `support-dates.json`, under `by_hand`.",
+    "Add one sample with the defect, marked `EXPECT`, and one correct look-alike, from a project you may publish."
+   ],
+   "where": [
+    "scripts/checks_platforms.py",
+    "scripts/flow.py",
+    "scripts/cmodel.py",
+    "references/support-dates.json",
+    "evals/samples/other_platforms"
+   ],
+   "needs": "Your compiler, its manual and a project",
+   "kit": "firmware",
+   "done_when": "The kit names your compiler, version and protections correctly",
+   "roadmap": [
+    {
+     "skill": "defect-testing:assembly",
+     "add": "Startup code and interrupt entry of each processor, which these compilers leave to assembly"
+    }
+   ]
+  },
+  {
+   "id": "C-GAP-05",
+   "topic": "Behavior on the real board",
+   "state": "not covered",
+   "missing": "Timing, register effects, interrupts at the worst moment, stack depth and memory use on the target processor.",
+   "why": "Proofs run on a desktop computer with stand-ins for the hardware. A skill cannot know your board, and must not touch equipment by itself.",
+   "matters": "Code that is correct on a desktop can fail on a small processor with another integer size, no memory protection and hard deadlines.",
+   "add": "A way to run the same proof on your test board or simulator, with a person who allows each run.",
+   "how": [
+    "Describe the board in the record: processor, clock, memory, compiler and options.",
+    "Add a runner beside `prove.py` that builds with your cross compiler, runs on a simulator or test board, and reads the result over the debug port.",
+    "Keep the same three parts and results, so `connect.py` and `fix_pr.py` work without a change.",
+    "Require a person's name for each run on hardware, and refuse anything marked production."
+   ],
+   "where": [
+    "scripts/prove.py",
+    "SKILL.md"
+   ],
+   "needs": "A test board that controls nothing, or a simulator",
+   "kit": "hardware",
+   "done_when": "One confirmed finding gives the same result on the board and here",
+   "roadmap": [
+    {
+     "skill": "operational-test:evaluation",
+     "add": "Timing, stack depth, memory use and restart behavior on the target over a long run, with limits agreed before the test"
+    },
+    {
+     "skill": "validation:intended-use",
+     "add": "The finished device in the setting it is meant for"
+    }
+   ]
+  },
+  {
+   "id": "C-GAP-06",
+   "topic": "Functional safety",
+   "state": "partly covered",
+   "missing": "The checks see fault handlers, sensor limits, units, stale values, lock order, periods, watchdogs and bypasses, mostly by name. They do not see whether the safety function itself is right, how often it may fail, or what a safe state is for your process.",
+   "why": "That needs the hazard analysis, the safety requirements and the plant. It cannot be read from source, and safety standards ask for qualified people and independent assessment.",
+   "matters": "A wrong output or a missed fault can hurt people. A clean scan of a safety function proves very little.",
+   "add": "The names your code uses, and a link from each safety function to its requirement and test.",
+   "how": [
+    "Take the list of safety functions, safe states and response times from your safety requirements.",
+    "Add your own names to `OUTPUT`, `SENSOR`, `FAULT` and `BYPASS` in `checks_safety.py`.",
+    "For each safety function, add a proof that causes the fault and reads the safe state.",
+    "Add one sample with the defect, marked `EXPECT`, and one correct look-alike.",
+    "Send every `C-SAF` finding to your functional safety person before a fix is approved."
+   ],
+   "where": [
+    "scripts/checks_safety.py",
+    "evals/samples/defects_safety.c",
+    "evals/samples/clean_safety.c"
+   ],
+   "needs": "Your safety requirements and a functional safety person",
+   "kit": "platform-api",
+   "done_when": "Each safety function of your project is named by a check or has its own test, and the safety person has signed that list",
+   "roadmap": [
+    {
+     "skill": "logic-testing:safety-logic",
+     "add": "Trip points, voting, bypass handling, response time and safe state of each safety function, against its requirement"
+    },
+    {
+     "skill": "functional-acceptance:test",
+     "add": "One test for each safety function that causes the fault and measures the time to the safe state"
+    },
+    {
+     "skill": "quality-assurance:process",
+     "add": "The rule that safety findings need a functional safety person and an independent review"
+    }
+   ]
+  },
+  {
+   "id": "C-GAP-07",
+   "topic": "Permission checks",
+   "state": "partly covered",
+   "missing": "A command that is accepted without any sign of a login is reported. Whether the right person may do the right thing is not checked, and neither are roles, session length or repeated messages.",
+   "why": "The rules for who may do what are in your design, not in the code. The check only looks for names such as `auth` or `session`.",
+   "matters": "Many device protocols have no login at all, so the code is the only place that can refuse a dangerous command.",
+   "add": "A table of commands and roles, and checks made from it.",
+   "how": [
+    "Write down each command, who may send it, and in which operating mode.",
+    "Add your own names to `ACCESS` and `MOVES` in `checks_safety.py`.",
+    "Add a proof per command: allowed role works, other role is refused, no login is refused.",
+    "Add one sample with the defect, marked `EXPECT`, and one correct look-alike."
+   ],
+   "where": [
+    "scripts/checks_safety.py",
+    "scripts/interfaces.py",
+    "evals/samples/defects_access_quality.c"
+   ],
+   "needs": "Your list of commands and roles",
+   "kit": "platform-api",
+   "done_when": "Every command in the table has a proof for each role",
+   "roadmap": [
+    {
+     "skill": "requirement-testing:iec-62443",
+     "add": "Tests for user identification, use control and least privilege on each interface, per security level"
+    },
+    {
+     "skill": "dynamic-testing:input-output",
+     "add": "The command and role table as the list of cases, each with its expected answer and the person who approved the test"
+    }
+   ]
+  },
+  {
+   "id": "C-GAP-08",
+   "topic": "Interfaces under real traffic",
+   "state": "not covered",
+   "missing": "No interface is run as a whole with wrong, late, repeated or very large input.",
+   "why": "This skill proves one function at a time. Running a whole interface needs its own environment, limits and approvals.",
+   "matters": "Defects between functions, such as wrong order of messages or slow loss of memory, do not show in single proofs.",
+   "add": "Until a skill for it exists, a test by your own team, with its result on the POA&M.",
+   "how": [
+    "Take the list from `interfaces.py`.",
+    "Have a person choose the isolated test environment and approve the scope.",
+    "Record each interface, the date, the result and what was not run on the POA&M."
+   ],
+   "where": [
+    "scripts/interfaces.py",
+    "SKILL.md"
+   ],
+   "needs": "An isolated test environment and a person who approves it",
+   "kit": null,
+   "done_when": "The dynamic testing skill exists and is connected",
+   "roadmap": [
+    {
+     "skill": "dynamic-testing:input-output",
+     "add": "The interface list of this skill as its input, the approval and environment for each run, and results in the same finding format"
+    },
+    {
+     "skill": "intrusive-testing:v-and-v",
+     "add": "The approval record, the isolated environment and the stop rules for each case, before anything runs"
+    }
+   ]
+  },
+  {
+   "id": "C-GAP-09",
+   "topic": "Defects the scanner misses",
+   "state": "partly covered",
+   "missing": "On an independent suite, half of the defects are found: two thirds in simple code, and fewer when the defect is spread over functions, structures and pointers. Integer defects are found about a third of the time.",
+   "why": "The reader works without compiling, so it knows less than a compiler. Values in structures, function pointers and complex macros are not followed.",
+   "matters": "A clean scan can hide a serious defect.",
+   "add": "Following of structure members and function pointers, and your own project's patterns.",
+   "how": [
+    "Measure first: `python3 evals/measure_juliet.py FOLDER --out before.json`.",
+    "Follow members such as `m.len` in `_round()` of `flow.py`, and sizes of members in `sizes.py`.",
+    "Resolve tables of function pointers in `look()` of `flow.py`.",
+    "Measure again, and keep the change only if more is found without more false alarms.",
+    "Run a commercial or compiler-based analyzer beside this one, and add its confirmed finds as samples."
+   ],
+   "where": [
+    "scripts/flow.py",
+    "scripts/sizes.py",
+    "evals/measure_juliet.py"
+   ],
+   "needs": "Time, and the free Juliet suite",
+   "kit": null,
+   "done_when": "The measured rate for code spread over functions and files is above 60% with fewer than 10% false alarms",
+   "roadmap": [
+    {
+     "skill": "verification:independent",
+     "add": "A second analyzer or a manual review by someone else on the same code, with the difference between both lists"
+    }
+   ]
+  },
+  {
+   "id": "C-GAP-10",
+   "topic": "MISRA C, CERT C and test coverage",
+   "state": "partly covered",
+   "missing": "`references/coding-standards.md` names the closest rules. Compliance is not measured. Coverage of your tests is guessed from names, not measured.",
+   "why": "MISRA C is a licensed document, and compliance needs a plan, recorded deviations and a tool that covers every rule.",
+   "matters": "Contracts and safety standards often ask for one of them by name.",
+   "add": "Results of your compliance tool and your coverage tool as findings.",
+   "how": [
+    "Export the results of your tool as SARIF or CSV.",
+    "Add a reader for it beside `analyzers()` in `builds.py`, with a check number of its own.",
+    "Confirm each rule number in the edition your contract names, and correct `NEAREST` in `rules.py`.",
+    "For coverage, read the report of gcov or your tool, and replace the guess behind `C-QLT-05`."
+   ],
+   "where": [
+    "scripts/rules.py",
+    "scripts/builds.py",
+    "references/coding-standards.md"
+   ],
+   "needs": "Your license, your tool and its results",
+   "kit": null,
+   "done_when": "Every finding of your tool appears on the POA&M with its rule number",
+   "roadmap": [
+    {
+     "skill": "quality-control:change",
+     "add": "The rule set, the allowed deviations and the coverage limit that each change has to meet"
+    },
+    {
+     "skill": "reference:cwe-cpe-cci",
+     "add": "Rule numbers of MISRA C and CERT C beside CWE, CPE and CCI"
+    }
+   ]
+  },
+  {
+   "id": "C-GAP-11",
+   "topic": "Other AI models",
+   "state": "not tested",
+   "missing": "How well the language, multimodal and machine learning versions work on real models.",
+   "why": "They need accounts and models of others, and the result changes with each model version.",
+   "matters": "A model that misses most defects looks as sure of itself as one that finds them.",
+   "add": "A measured score for each model and version you use.",
+   "how": [
+    "Run the `model` step to get the questions, and give them to your model with the single file.",
+    "Run it again with `--answers`. Record model, version, date and score in the table of variants.",
+    "For images, scans, audio or firmware, prepare five examples whose answer you know, and score them the same way.",
+    "Do not use a model below your limit without a person who reads the same code."
+   ],
+   "where": [
+    "variants/README.md",
+    "variants/llm.md",
+    "variants/lmm.md",
+    "variants/ml"
+   ],
+   "needs": "Access to the model",
+   "kit": "model",
+   "done_when": "The table of variants shows a score for each model you use",
+   "roadmap": [
+    {
+     "skill": "quality-assurance:process",
+     "add": "The lowest score a model needs, and when it has to be measured again"
+    }
+   ]
+  },
+  {
+   "id": "C-GAP-12",
+   "topic": "Real pull requests",
+   "state": "not tested",
+   "missing": "Opening a pull request on the real GitHub service, and on GitLab, Bitbucket, Azure DevOps or Gerrit.",
+   "why": "The tests use a stand-in so that nothing is sent. The other services have interfaces of their own.",
+   "matters": "A difference in rights or settings can stop the approval step, which everything after it depends on.",
+   "add": "One real run for GitHub, and a sender for the service you use.",
+   "how": [
+    "Run the `github` step in a private test repository.",
+    "For another service, use `fix_pr.py package` now. To add it, write a sender beside `open` in `fix_pr.py` with the same rules: private only, nothing merged, one per finding.",
+    "Teach `tracker.py` to read decisions from that service."
+   ],
+   "where": [
+    "scripts/fix_pr.py"
+   ],
+   "needs": "A private test repository",
+   "kit": "github",
+   "done_when": "A person approved and merged one test finding through your service",
+   "roadmap": []
+  }
+ ]
+}

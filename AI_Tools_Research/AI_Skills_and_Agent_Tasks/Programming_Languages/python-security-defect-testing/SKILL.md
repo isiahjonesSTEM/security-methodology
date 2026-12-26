@@ -1,6 +1,6 @@
 ---
 name: python-security-defect-testing
-description: Finds, proves and fixes defects in Python code, wherever it lives (folder, archive, notebook, any git host, or pasted), across the whole language, including every standard library module, builtins, syntax, dependencies and the C, C++, Rust, Fortran or Java underneath them. Covers security weaknesses, error handling, logic, concurrency, resources, API and user interfaces, and the legacy backlog of old Python versions and outdated or vulnerable packages. Shows each finding on its own plus how findings connect, gives a fix order, and opens one pull request per fix for a person to approve. Use for Python security review, defect testing, secure code review, dependency or supply chain review, SAST triage, or when another skill hands over a Python finding.
+description: Finds, proves and fixes defects in Python code, wherever it lives (folder, archive, notebook, any git host, or pasted), across the whole language, including every standard library module, builtins, syntax, dependencies and the C, C++, Rust, Fortran or Java underneath them. Covers security weaknesses, functional safety, access, code quality, error handling, logic, concurrency, resources, API and user interfaces, and the legacy backlog of old Python versions and outdated or vulnerable packages. Shows each finding on its own plus how findings connect, gives a fix order, and opens one pull request per fix for a person to approve. Use for Python security review, defect testing, secure code review, dependency or supply chain review, SAST triage, or when another skill hands over a Python finding.
 license: GPL-3.0
 compatibility: Python 3.9 or later, git and openssl. A GitHub token only to open pull requests. Internet only for the optional known-vulnerability lookup.
 metadata:
@@ -80,6 +80,8 @@ python3 scripts/scan.py TARGET --facts work/facts.json --out work/findings.json
 
 Then read the code yourself. The scanner knows fixed patterns and misses values that arrive through settings, other functions or `**options`. For every row in `surface.json` that takes outside data, compare the code with "What to test" for that module in `references/language-surface.md`.
 
+Do the same for every output that moves equipment: write down its range, its safe value, what sets it after a fault, and who can bypass it. For every action that changes something, write down who may do it and where that is checked. The safety and access checks go by names, so look for the names this project uses.
+
 Report a defect the scanner missed as a **manual finding**: file, line, code, why it is a defect, and how you tested it. The tools do not track manual findings, so say so.
 
 ## 3. Prove each candidate
@@ -99,6 +101,8 @@ python3 scripts/prove.py run --target TARGET --record work/record.json --out wor
 ```
 
 **Interface findings** are proven by calling the interface on this machine with good, wrong and missing input, as `references/checks.md` describes. For full input and output testing, hand over to `dynamic-testing:input-output`. Until that skill exists, list in the report which interfaces were not run.
+
+Safety findings (`PY-SAF`) need a functional safety person before a fix is approved, even when the proof is clear. Quality findings (`PY-QLT`) are settled by reading, and `init` fills them in.
 
 `inconclusive` is never a pass. Fix the test, not the wording. Code that is unsafe on purpose, such as a scanner that must read bad certificates, is `intentional` and goes to a person without a fix.
 
@@ -180,3 +184,9 @@ When another skill hands a finding to this one, start at step 2 on that file and
 Give the person: how many findings are confirmed, inconclusive or need them; the shared causes; the fix order; each pull request; every handoff; and what was not covered, including files not scanned, calls that could not be followed, interfaces not run, and dependencies not checked. List every finding that is still open, so nothing drops out between runs.
 
 `references/standards.md` shows which standards each step supports, and what it does not satisfy.
+
+## Gaps
+
+Read `GAPS.md` before you start. If the task falls in one of them, such as a system this skill was never tried on, tell the person first, name the gap, and say what it means for the result. Offer the step of `test_kit/kit.py` that belongs to it.
+
+When asked to close a gap, follow its steps, add samples, run the evals, and prepare a pull request. Only a person closes a gap or answers a manual step. Never do either for them.

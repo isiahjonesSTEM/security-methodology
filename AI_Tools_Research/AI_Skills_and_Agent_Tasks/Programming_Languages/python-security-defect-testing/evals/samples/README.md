@@ -5,6 +5,7 @@ Small functions used to measure `scan.py`. **They contain deliberate defects. Ne
 | File | Contents |
 |---|---|
 | `defects.py`, `defects_reliability.py` | Defects, labeled `# EXPECT` with the check that must find them, or `# KNOWN MISS` |
+| `defects_safety.py`, `clean_safety.py` | The same for safety, access, quality and platform differences |
 | `clean.py`, `clean_reliability.py` | Correct code that looks similar and must not be reported |
 
 | `defects_interfaces.py`, `clean_interfaces.py` | The same for interfaces and old features |

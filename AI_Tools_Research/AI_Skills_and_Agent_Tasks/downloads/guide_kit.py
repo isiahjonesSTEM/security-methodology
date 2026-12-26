@@ -85,6 +85,33 @@ def chapter(title, *parts):
         story.extend(x if isinstance(x, list) else [x])
 
 
+def gap_chapters(folder, number):
+    """Two chapters that every guide has: the open gaps with how to close them, and the test kit. Built from the skill's own files."""
+    import sys
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Workflow_and_Traceability", "gap-closure"))
+    import gaps
+    data, known = gaps.load(folder), gaps.names()
+    name = next(k for k, v in gaps.folders().items() if os.path.realpath(v) == os.path.realpath(folder))
+    rows = [g for g in data["gaps"] if not g.get("closed")]
+    parts = [p("No skill covers everything. These are the open gaps of this one, why they exist, and what **you** add to close each: what, how and where. The same list is in `GAPS.md`."),
+             table(["Gap", "Topic", "State", "What it needs"], [[g["id"], g["topic"], g["state"].capitalize(), g["needs"]] for g in rows], [1.15, 2.1, 1.05, 2.2]),
+             h2("How to close one"), steps("Run the test kit where the gap says it is needed.", "Add what is missing in the files named here, with one sample that has the defect and one that is correct.", "Run the skill's own tests.", "Close it with your name. An AI may prepare the work, but only a person closes a gap.", "Send the change in its own pull request."),
+             code(f"cd ../../Workflow_and_Traceability/gap-closure\npython3 gaps.py close {name} \\\n    {rows[0]['id'] if rows else 'GAP'} --by \"Dana Lee\" --evidence kit-results.json")]
+    label = lambda t: Paragraph(fmt(t), ParagraphStyle("label", parent=S["b"], keepWithNext=1))      # never alone at the foot of a page
+    for g in rows:
+        parts += [h2(f"{g['id']}: {g['topic']}"), p(f"**Missing:** {g['missing']}"), p(f"**Why it is not in the skill:** {g['why']}"), p(f"**Why it matters:** {g['matters']}"), p(f"**Add:** {g['add']}"), label("**How:**"), steps(*g["how"]),
+                  p("**Where:** " + ", ".join(f"`{w}`" for w in g["where"])), p(f"**Closed when:** {g['done_when']}")]
+        if g["roadmap"]:
+            parts += [label("**Add to planned skills:**"), bullets(*[f"{known[r['skill']]}: {r['add']}" for r in g["roadmap"]])]
+    chapter(f"{number}. Gaps, and how to close them", *parts)
+    kit = gaps.steps_of(folder)
+    chapter(f"{number + 1}. The test kit", p("The kit is in the `test_kit` folder of the skill. It shows what works on **your** computer, with your tools and services. Run it wherever the skill was not tried yet."),
+            code("python3 test_kit/kit.py --list\npython3 test_kit/kit.py"), table(["Step", "What it shows", "Who does it"], [[f"`{n}`", t[0].upper() + t[1:], "A person" if m else "The kit"] for n, t, m in kit], [1.25, 4.05, 1.2]),
+            h2("What the results mean"), table(["Result", "Meaning"], [["pass", "It works here"], ["fail", "Look at the text below it, then at the gap"], ["waiting", "A person has to look. The text says at what"], ["skipped", "Something is missing here. The text says what"]], [1.25, 5.25]),
+            p("Only `pass` counts. After you looked at a step, record it with your name:"), code("python3 test_kit/kit.py STEP --answer STEP=pass --by \"Dana Lee\""),
+            p("Results go to `kit-results`. Use test computers, repositories and boards. No step belongs on equipment in use."))
+
+
 def picture(path, width=6.5, crop=None):
     from reportlab.platypus import Image
     from reportlab.lib.utils import ImageReader

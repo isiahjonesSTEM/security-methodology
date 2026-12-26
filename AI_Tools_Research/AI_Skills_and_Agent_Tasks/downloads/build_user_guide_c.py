@@ -3,7 +3,7 @@
 import os
 import sys
 
-from guide_kit import build, bullets, chapter, code, h2, p, steps, table
+from guide_kit import build, bullets, chapter, code, gap_chapters, h2, p, steps, table
 
 SKILL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Programming_Languages", "c-security-defect-testing")
 sys.path.insert(0, os.path.join(SKILL, "scripts"))
@@ -13,11 +13,11 @@ SH = "python3 scripts/"
 chapter("1. What this skill does",
         p("This skill lets an AI agent test C code for defects the way a disciplined test team would. It finds possible defects, proves each one by running a test, "
           "shows how they connect, and opens a pull request with the exact fix. A person decides what happens to each one."),
-        p("C deserves its own depth. It has no built-in protection for memory, and it sits under most other languages, operating systems, protocol stacks, controllers and devices, so one defect in it can reach all of them."),
+        p("C deserves its own depth. It does not protect memory, and it sits under most other languages, operating systems, protocol stacks, controllers and devices, so one defect in it can reach all of them."),
         h2("What it covers"), bullets("The whole language from K&R code to C23, with every ISO C and POSIX header, and every `#if` branch.", "Applications, libraries, drivers, embedded and RTOS firmware, interrupts and protocol handlers.",
-        "The C under other languages, such as Python and Java.",
+        "The C under other languages, and Windows, macOS and embedded compiler projects.", "Security, functional safety, access and code quality.",
         "The legacy backlog: old compilers, C libraries, operating systems and build images, obsolete functions, and copied-in libraries with their known vulnerabilities.",
-        "The build, every way in for outside data, secrets, and what is already public."),
+        "The build, interfaces, secrets and exposure."),
         h2("What it never does"), bullets("Approve or merge its own fixes.", "Call something a defect without a test, or a stated reason why no test was possible.", "Write code that takes over a program. A sanitizer report at the flagged line is the proof.",
         "Send findings to a public repository unless a person allows it.", "Flash, reset, write to or connect to a device, or test live or production systems."),
         h2("Which file to use"), table(["Your AI", "Give it"], [["Agent that can run commands", "`SKILL.md`, with the whole catalog folder beside it"],
@@ -106,12 +106,13 @@ chapter("11. When something goes wrong", table(["You see", "Do this"], [["`does 
         ["`GitHub refused the reviewer request`", "The reviewer opened the pull request, or has no access"], ["`changed since the tests ran`", "Update the branch from the target and run the check again"], ["Something is not classified", "Your headers have a new function. Add it to `references/language-surface.md`"]], [2.4, 4.1]))
 chapter("12. How well it works, and its limits", h2("Measured on NIST Juliet 1.3"), p("Juliet is an independent test suite with one deliberate defect per case and corrected versions of the same code. All 32,136 C cases of 28 weakness types were read without compiling."),
         table(["Form of the case", "Cases", "Defect found", "Corrected code also reported"], [["Straight code", "934", "68%", "5%"], ["Inside conditions and loops", "15,878", "66%", "5%"], ["Spread over functions, pointers and files", "15,324", "38%", "15%"], ["All", "32,136", "53%", "10%"]], [2.9, 0.9, 1.1, 1.6]),
-        p("The checks were improved while looking at these results, so expect lower numbers on your code. Proofs remove the false alarms; the agent's reading and your reviewers must find what the tools miss."),
+        p("The checks were improved while looking at these results, so expect lower numbers on your code. Proofs remove false alarms; people and the agent must find what the tools miss."),
         h2("Limits"), bullets("Values passed through structures, function pointers and complex macros can be missed, and so can defects that need knowledge of the design.", "Proofs run on this computer, not on the target. Another processor, compiler or operating system can behave differently.",
-        "Proofs were tested with gcc on Linux. Clang proofs, Windows, macOS and commercial embedded compilers were not tested.", "It checks for defects, not for compliance with MISRA C or CERT C.",
-        "The language and multimodal variants have not been measured across models.", "A copied-in library is only found when it states its version, or a compiled file contains it.", "It opens pull requests on GitHub only. For everything else it writes a patch and a decision form.",
+        "Proofs were tested with gcc on Linux. The checks for Windows, macOS and embedded compilers were tested on made-up samples only. Chapter 13 says why, and how to close this.", "Safety and access checks go by names. They do not show that a safety function is right, and nothing here shows compliance with MISRA C or CERT C.", 
+        "It opens pull requests on GitHub only. For everything else it writes a patch and a decision form.",
         "Tests run your code. Secrets are removed from its environment, but this is not a sandbox. Use a container for code you do not trust.", "A clean result means nothing was found by these methods. It does not mean the code has no defects."),
-        h2("Independence"), p("The automation that writes a fix also tests it. This does not meet requirements for independent testers, such as SVV-5 in ISA/IEC 62443-4-1. Have different people verify the fixes where that applies. `references/standards.md` shows what each step supports and what it does not."))
+        h2("Independence"), p("The automation that writes a fix also tests it. This does not meet requirements for independent testers, such as SVV-5 in ISA/IEC 62443-4-1. Have different people verify the fixes where that applies."))
+gap_chapters(SKILL, 13)
 parts = []
 for group, title in rules.GROUPS.items():
     rows = [[f"`{k}`", v[1], v[0]] for k, v in rules.RULES.items() if k.startswith(f"C-{group}-")]

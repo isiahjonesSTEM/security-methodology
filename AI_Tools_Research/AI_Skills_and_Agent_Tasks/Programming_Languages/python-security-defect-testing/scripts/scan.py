@@ -25,6 +25,7 @@ import tokenize
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import checks_more      # noqa: E402
+import checks_safety    # noqa: E402
 import interfaces       # noqa: E402
 import legacy           # noqa: E402
 
@@ -525,7 +526,7 @@ def scan(root, dispositions=None, today=None, facts=None):
     day, today = today, (today or dt.date.today()).isoformat()
     root = os.path.abspath(root)
     base = root if os.path.isdir(root) else os.path.dirname(root)
-    findings, not_scanned, count = [], [], 0
+    findings, not_scanned, count, trees = [], [], 0, []
     for path in python_files(root):
         rel = os.path.relpath(path, base).replace(os.sep, "/")
         try:
@@ -545,11 +546,12 @@ def scan(root, dispositions=None, today=None, facts=None):
                 findings.extend(items)
             continue
         count += 1
+        trees.append((rel, tree, scanner.lines))
         items = sorted(scanner.found, key=lambda f: (f["line"], f["column"], f["rule"]))
         fingerprint(items)
         findings.extend(items)
     if os.path.isdir(root):
-        items = legacy.project(base, facts, day) + (exposure.findings(base) if exposure else [])
+        items = checks_safety.project(trees) + legacy.project(base, facts, day) + (exposure.findings(base) if exposure else [])
         fingerprint(items)
         findings.extend(items)
     for f in findings:

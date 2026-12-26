@@ -13,7 +13,7 @@ This skill produces evidence that supports these practices. Using it does not ma
 
 ## Coding standards
 
-The checks look for defects, not for style. They overlap with the SEI CERT C Coding Standard and MISRA C in memory, integers, strings, input and output, concurrency and undefined behavior. They do not measure compliance with either: many of those rules forbid a construct even where it is harmless, and MISRA C also requires a compliance plan and recorded deviations. Use a tool made for that where a contract or safety standard asks for it.
+The checks look for defects, not for style. They overlap with the SEI CERT C Coding Standard and MISRA C in memory, integers, strings, input and output, concurrency and undefined behavior. They do not measure compliance with either: many of those rules forbid a construct even where it is harmless, and MISRA C also requires a compliance plan and recorded deviations. Use a tool made for that where a contract or safety standard asks for it. [`coding-standards.md`](./coding-standards.md) lists the closest rule of each for every check.
 
 ## What it does not satisfy
 

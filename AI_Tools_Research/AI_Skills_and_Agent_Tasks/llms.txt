@@ -5,6 +5,7 @@
 - [Start here](https://raw.githubusercontent.com/isiahjonesSTEM/security-methodology/main/AI_Tools_Research/AI_Skills_and_Agent_Tasks/START_HERE_FOR_AI.md): how to choose and load a skill for your type of AI
 - [Catalog](https://raw.githubusercontent.com/isiahjonesSTEM/security-methodology/main/AI_Tools_Research/AI_Skills_and_Agent_Tasks/catalog.json): every skill, its version and what it provides
 - [Interdependencies](https://raw.githubusercontent.com/isiahjonesSTEM/security-methodology/main/AI_Tools_Research/AI_Skills_and_Agent_Tasks/INTERDEPENDENCIES.md): languages, control logic, protocols, conduits and peripherals, available and coming
+- Gaps: add `GAPS.md` to any skill's folder address for what it does not cover, why, and how a person closes it
 
 ## Skills
 

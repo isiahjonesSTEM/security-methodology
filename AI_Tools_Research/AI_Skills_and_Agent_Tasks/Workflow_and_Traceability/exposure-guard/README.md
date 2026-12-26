@@ -37,3 +37,5 @@ Keeps findings and private data out of public places, and finds what is already 
 - It checks GitHub. It does not search the web, package indexes, container registries, cloud accounts or other hosting services.
 - Credentials without a recognizable format are missed.
 - It reads configuration files. It does not connect to a cloud account to see the settings in force.
+
+[`GAPS.md`](./GAPS.md) says why, and what a person adds, how and where, to close each limit.

@@ -313,6 +313,14 @@ flowchart TD
 | `defect-testing:c` | C-EMB | `logic-testing:structured-text` | The control logic above this firmware depends on the values and timing it gives |
 | `defect-testing:c` | any | `verification:independent` | The skill that made the fix cannot be its independent verifier |
 | `defect-testing:c` | any | `orchestration:traceability` | Every finding stays on the POA&M until it is approved, fixed, tested, and closed at a final review |
+| `defect-testing:c` | C-SAF | `logic-testing:safety-logic` | The safety function around this code has to be checked too, with a functional safety person |
+| `defect-testing:c` | C-SAF | `functional-acceptance:test` | The safe state after a fault has to be shown on the whole function |
+| `defect-testing:c` | C-ACC | `requirement-testing:iec-62443` | Who may do what is a requirement, and each interface has to meet it |
+| `defect-testing:c` | C-QLT | `quality-control:change` | Limits for complexity and test coverage belong to the inspection of each change |
+| `defect-testing:python` | PY-SAF | `logic-testing:safety-logic` | The safety function around this code has to be checked too, with a functional safety person |
+| `defect-testing:python` | PY-SAF | `functional-acceptance:test` | The safe state after a fault has to be shown on the whole function |
+| `defect-testing:python` | PY-ACC | `requirement-testing:iec-62443` | Who may do what is a requirement, and each interface has to meet it |
+| `defect-testing:python` | PY-QLT | `quality-control:change` | Limits for complexity and test coverage belong to the inspection of each change |
 
 ## Build plan
 
@@ -336,13 +344,63 @@ Never in production, unless a person approves testing an existing production wea
 | Dynamic input and output testing (`dynamic-testing:input-output`) | Reading source and testing single functions cannot show how a running interface treats real input | Every interface of every language, protocol and device: wrong, missing, oversized, late and hostile input, and the output it gives | Skills list the interfaces that were not run, and a person arranges the tests | Not built yet |
 | Intrusive test case V&V (`intrusive-testing:v-and-v`) | Some weaknesses only show when an attack case is run from end to end | Attack cases in an isolated environment, for findings that outside input can reach | Skills hand the finding to a person with the evidence so far | Not built yet |
 
+### What to put into the planned skills, so that they close the gaps of the finished ones
+
+Each finished skill lists its gaps, why they exist, and what a person adds, how and where. Some of them are closed best by a skill that is still to come. Whoever builds that skill starts with its rows here.
+
+| Planned skill | What to add to it | Closes part of |
+|---|---|---|
+| Verification (`verification:independent`) | A second analyzer or a manual review by someone else on the same code, with the difference between both lists | [PY-GAP-05](./Programming_Languages/python-security-defect-testing/GAPS.md#py-gap-05) Values the scanner cannot follow |
+| Verification (`verification:independent`) | A second analyzer or a manual review by someone else on the same code, with the difference between both lists | [C-GAP-09](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-09) Defects the scanner misses |
+| Quality control (`quality-control:change`) | The coverage limit that each change has to meet, and who may allow less | [PY-GAP-08](./Programming_Languages/python-security-defect-testing/GAPS.md#py-gap-08) Test coverage |
+| Quality control (`quality-control:change`) | The rule set, the allowed deviations and the coverage limit that each change has to meet | [C-GAP-10](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-10) MISRA C, CERT C and test coverage |
+| Corrective action (`corrective-action:root-cause`) | The safety impact of each root cause, agreed with the functional safety person | [POAM-GAP-04](./Workflow_and_Traceability/poam-and-traceability/GAPS.md#poam-gap-04) Safety approval |
+| CWE, CPE and CCI references (`reference:cwe-cpe-cci`) | Rule numbers of MISRA C and CERT C beside CWE, CPE and CCI | [C-GAP-10](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-10) MISRA C, CERT C and test coverage |
+| SQL (`defect-testing:sql`) | A retest command that proves a fix on a copy of the schema | [FIX-GAP-01](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-01) Languages without a skill |
+| C++ (`defect-testing:cpp`) | C++ and COM on Windows, and the C++ runtime protections | [C-GAP-02](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-02) Windows |
+| C++ (`defect-testing:cpp`) | A retest command with the same results as the C skill | [FIX-GAP-01](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-01) Languages without a skill |
+| Objective-C (`defect-testing:objective-c`) | The Objective-C and Swift side of XPC, Keychain and app permissions, because most Mac code calls these from there | [C-GAP-01](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-01) macOS |
+| Structured Text (`logic-testing:structured-text`) | A retest command that runs in a simulator, because controller logic has no other safe way | [FIX-GAP-01](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-01) Languages without a skill |
+| Safety logic (`logic-testing:safety-logic`) | Proof that no value from a Python program can change a trip point, a bypass or a safety output | [PY-GAP-03](./Programming_Languages/python-security-defect-testing/GAPS.md#py-gap-03) Functional safety |
+| Safety logic (`logic-testing:safety-logic`) | Trip points, voting, bypass handling, response time and safe state of each safety function, against its requirement | [C-GAP-06](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-06) Functional safety |
+| Safety logic (`logic-testing:safety-logic`) | The safety tests that have to be repeated after a fix, for each function | [FIX-GAP-03](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-03) Safety functions |
+| Quality assurance (`quality-assurance:process`) | Which programs need which level of testing | [PY-GAP-08](./Programming_Languages/python-security-defect-testing/GAPS.md#py-gap-08) Test coverage |
+| Quality assurance (`quality-assurance:process`) | The lowest score a model needs, and when it has to be measured again | [PY-GAP-09](./Programming_Languages/python-security-defect-testing/GAPS.md#py-gap-09) Other AI models |
+| Quality assurance (`quality-assurance:process`) | The rule that safety findings need a functional safety person and an independent review | [C-GAP-06](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-06) Functional safety |
+| Quality assurance (`quality-assurance:process`) | The lowest score a model needs, and when it has to be measured again | [C-GAP-11](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-11) Other AI models |
+| Quality assurance (`quality-assurance:process`) | Which findings need a functional safety approval, and from whom | [POAM-GAP-04](./Workflow_and_Traceability/poam-and-traceability/GAPS.md#poam-gap-04) Safety approval |
+| Quality assurance (`quality-assurance:process`) | Who may approve, and how accounts for automation are kept apart | [CHAIN-GAP-01](./Workflow_and_Traceability/skill-chaining/GAPS.md#chain-gap-01) Person or script |
+| Functional acceptance testing (`functional-acceptance:test`) | One test for each output: lost connection, wrong value and stopped program all lead to the safe value | [PY-GAP-03](./Programming_Languages/python-security-defect-testing/GAPS.md#py-gap-03) Functional safety |
+| Functional acceptance testing (`functional-acceptance:test`) | One test for each safety function that causes the fault and measures the time to the safe state | [C-GAP-06](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-06) Functional safety |
+| Functional acceptance testing (`functional-acceptance:test`) | The list of safety functions to test again after each change | [FIX-GAP-03](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-03) Safety functions |
+| Validation (`validation:intended-use`) | The finished device in the setting it is meant for | [C-GAP-05](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-05) Behavior on the real board |
+| Validation (`validation:intended-use`) | Proof that the device in place runs the approved version | [FIX-GAP-02](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-02) Controllers and devices |
+| Operational test and evaluation (`operational-test:evaluation`) | Timing, stack depth, memory use and restart behavior on the target over a long run, with limits agreed before the test | [C-GAP-05](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-05) Behavior on the real board |
+| Operational test and evaluation (`operational-test:evaluation`) | A check after the change in each environment, with what is watched, how long and by whom | [FIX-GAP-05](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-05) Your environments |
+| ISA/IEC 62443-3-3 and 4-2 technical testing (`requirement-testing:iec-62443`) | Tests for user identification, use control and least privilege on each interface, per security level | [PY-GAP-04](./Programming_Languages/python-security-defect-testing/GAPS.md#py-gap-04) Permission checks |
+| ISA/IEC 62443-3-3 and 4-2 technical testing (`requirement-testing:iec-62443`) | Tests for user identification, use control and least privilege on each interface, per security level | [C-GAP-07](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-07) Permission checks |
+| ISA/IEC 62443-3-3 and 4-2 technical testing (`requirement-testing:iec-62443`) | A check that each approval on the record belongs to a person with that role | [POAM-GAP-03](./Workflow_and_Traceability/poam-and-traceability/GAPS.md#poam-gap-03) Who a person really is |
+| ISA/IEC 62443-3-3 and 4-2 technical testing (`requirement-testing:iec-62443`) | The information that must stay confidential, for each zone and conduit | [EXP-GAP-01](./Workflow_and_Traceability/exposure-guard/GAPS.md#exp-gap-01) Outside GitHub |
+| Dynamic input and output testing (`dynamic-testing:input-output`) | The action and role table as the list of cases, each with its expected answer and the person who approved the test | [PY-GAP-04](./Programming_Languages/python-security-defect-testing/GAPS.md#py-gap-04) Permission checks |
+| Dynamic input and output testing (`dynamic-testing:input-output`) | The interface list of this skill as its input, the approval and environment for each run, and results in the same finding format | [PY-GAP-06](./Programming_Languages/python-security-defect-testing/GAPS.md#py-gap-06) Interfaces under real traffic |
+| Dynamic input and output testing (`dynamic-testing:input-output`) | The command and role table as the list of cases, each with its expected answer and the person who approved the test | [C-GAP-07](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-07) Permission checks |
+| Dynamic input and output testing (`dynamic-testing:input-output`) | The interface list of this skill as its input, the approval and environment for each run, and results in the same finding format | [C-GAP-08](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-08) Interfaces under real traffic |
+| Intrusive test case V&V (`intrusive-testing:v-and-v`) | The approval record, the isolated environment and the stop rules for each case, before anything runs | [PY-GAP-06](./Programming_Languages/python-security-defect-testing/GAPS.md#py-gap-06) Interfaces under real traffic |
+| Intrusive test case V&V (`intrusive-testing:v-and-v`) | The approval record, the isolated environment and the stop rules for each case, before anything runs | [C-GAP-08](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-08) Interfaces under real traffic |
+| Assembly (`defect-testing:assembly`) | Startup code and interrupt entry of each processor, which these compilers leave to assembly | [C-GAP-04](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-04) Commercial and small embedded compilers |
+| Vendor function blocks and libraries (`logic-testing:vendor-blocks`) | How to export and compare locked blocks of each vendor | [FIX-GAP-02](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-02) Controllers and devices |
+
 ### What every new skill does
 
 1. Covers old versions as well as current ones: the language or protocol itself, its tools, its libraries and the platforms it runs on.
-2. Checks interfaces, third-party exposure and what is already public.
-3. Has a guide, tests of its own, and versions for each kind of AI.
-4. Arrives in its own pull request.
-5. Updates its status everywhere. `build_interdependencies.py --check` names every page that still says it is coming, or does not list it.
+2. Covers security, safety and quality, and the platforms it is used on.
+3. Checks interfaces, third-party exposure and what is already public.
+4. Starts with the rows for it in the table above.
+5. Lists its own gaps in `gaps.json`: what is missing, why, and what a person adds, how and where. An untested platform is a gap, not a footnote.
+6. Has a test kit that a person can run where the skill was not tried, with a chapter for both in its guide.
+7. Has a guide, tests of its own, and versions for each kind of AI.
+8. Arrives in its own pull request.
+9. Updates its status everywhere. `build_interdependencies.py --check` names every page that still says it is coming, or does not list it.
 
 ## Adding a part
 

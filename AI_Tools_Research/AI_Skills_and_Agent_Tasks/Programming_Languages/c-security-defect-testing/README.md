@@ -14,7 +14,10 @@ It tests your code wherever it lives: a folder, an archive, a firmware project, 
 - The legacy backlog: unsupported compilers, C libraries, operating systems and build images, obsolete functions, and 33 commonly copied-in libraries, with known vulnerabilities.
 - Every way in: network, serial, bus, files, command line, environment, shared memory, interrupts and device control calls.
 - Exposure: secrets, sensitive files and what is already public.
-- 167 checks made automatically, and the gcc and clang analyzers on top when the code compiles.
+- Safety: outputs without a safe state, sensor values without limits, NaN, stale values, unit mix-ups, lock order, drifting control periods, watchdogs fed in the wrong place, and bypasses.
+- Access and quality: commands and passwords without a check or limit, complexity, dead code, unused results and untested functions, with the closest CERT C and MISRA C rules.
+- Platforms: Windows, macOS, and the projects of twelve embedded compiler families, old versions included.
+- 212 checks made automatically, and the gcc and clang analyzers on top when the code compiles.
 
 ## What you get
 
@@ -49,19 +52,24 @@ They need Python 3.9 or later. Proofs also need gcc or clang, and testing fixes 
 
 Results vary by weakness. About two thirds of the stack overflows, injected commands and use after free cases are found, three quarters of the leaks, and about a third of the integer overflow, sign and divide by zero cases. The checks were improved while looking at these results, so expect lower numbers on your code. Run it yourself with `evals/measure_juliet.py`.
 
-**Its own samples:** all 163 planted defects found and none of the correct look-alikes reported. These were written together with the checks, so they show that the checks work, not how much they find.
+**Its own samples:** all 205 planted defects found and none of the correct look-alikes reported. These were written together with the checks, so they show that the checks work, not how much they find.
 
-**Real projects:** 43 candidates in libmodbus, 213 in Mbed TLS (about 70,000 lines), 233 in lwIP, 45 in Expat 2.2.9 and 388 in zlib 1.2.11, of which 202 are old K&R definitions. These are candidates to test, not confirmed defects.
+**Real projects:** 53 candidates in libmodbus, 323 in Mbed TLS (about 70,000 lines), 498 in lwIP, 87 in Expat 2.2.9 and 414 in zlib 1.2.11, of which 202 are old K&R definitions. Many of the others are quality findings, which come last in the fix order. These are candidates to test, not confirmed defects.
 
 ## Limits
 
 - The scanner finds candidates. It misses values passed through structures, function pointers and complex macros, and defects that need knowledge of the design. The agent's own reading and your reviewers are still needed.
 - C++ files are listed as not read. They need their own skill.
 - Proofs run on this machine, not on the target. A different processor, compiler or operating system can behave differently.
-- Proofs were tested with gcc on Linux. Clang proofs and the memory checker were not tested, and neither were Windows, macOS and commercial embedded compilers.
-- Protection checks were tested on real ELF files and on one made-up Windows file header.
+- Proofs were tested with gcc on Linux. The checks for Windows, macOS and embedded compilers were written from documentation and tested on made-up samples only. `GAPS.md` says how to close each of these.
+- Safety and access checks go by names. They do not show that a safety function is right.
+- Protection checks were tested on real Linux files, and on made-up Windows and macOS file headers.
 - Pull requests open on GitHub only, tested against a stand-in. For other hosts, or no repository, it writes a patch and a decision form.
 - A clean result means nothing was found by these methods. It does not mean the code is free of defects.
+
+## Gaps and test kit
+
+[`GAPS.md`](./GAPS.md) lists what is missing or was never tried, why, and what a person adds, how and where, to close it. [`test_kit`](./test_kit) shows what works on your computer.
 
 ## Folders
 
@@ -72,3 +80,4 @@ Results vary by weakness. About two thirds of the stack overflows, injected comm
 | [`variants`](./variants) | Versions for language, multimodal and machine learning models |
 | [`assets`](./assets) | Templates to copy |
 | [`evals`](./evals) | Tests of the skill itself |
+| [`test_kit`](./test_kit) | Shows what works on your computer and with your services |

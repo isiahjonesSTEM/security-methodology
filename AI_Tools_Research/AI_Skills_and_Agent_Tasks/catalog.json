@@ -230,8 +230,13 @@
     {
       "name": "exposure-guard",
       "path": "Workflow_and_Traceability/exposure-guard/exposure.py"
+    },
+    {
+      "name": "gap-closure",
+      "path": "Workflow_and_Traceability/gap-closure/gaps.py"
     }
   ],
   "start_here": "START_HERE_FOR_AI.md",
-  "applies_to": "The user's own code, wherever it lives: folder, archive, notebook, any git host, or pasted text"
+  "applies_to": "The user's own code, wherever it lives: folder, archive, notebook, any git host, or pasted text",
+  "gaps": "Every skill folder holds gaps.json and GAPS.md: what is missing, why, and what a person adds, how and where. test_kit shows what works on your computer."
 }

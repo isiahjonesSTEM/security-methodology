@@ -22,6 +22,7 @@ The skills are for your AI to learn and apply to **your** code, wherever it live
 | [`Workflow_and_Traceability`](./Workflow_and_Traceability) | [`approved-fix-remediation`](./Workflow_and_Traceability/approved-fix-remediation) | Makes only approved fixes, after asking who makes each one and which environments it goes into |
 | [`Workflow_and_Traceability`](./Workflow_and_Traceability) | [`exposure-guard`](./Workflow_and_Traceability/exposure-guard) | Shared tool that keeps findings private and finds what is already public |
 | [`Workflow_and_Traceability`](./Workflow_and_Traceability) | [`skill-chaining`](./Workflow_and_Traceability/skill-chaining) | Shared tool that passes findings between skills, with a human decision at every link |
+| [`Workflow_and_Traceability`](./Workflow_and_Traceability) | [`gap-closure`](./Workflow_and_Traceability/gap-closure) | Shared tool that lists every skill's gaps, runs its test kit, and records who closed a gap |
 
 A topic folder is added when its first skill is finished and tested. [`INTERDEPENDENCIES.md`](./INTERDEPENDENCIES.md) lists what is coming: more programming languages, the IEC 61131-3 logic languages, ICS, OT, IoT and CPS protocols, wired and radio conduits, and peripheral devices, each as its own skill. Its build plan also names the dynamic and intrusive testing skills that must still be built.
 
@@ -34,6 +35,8 @@ A topic folder is added when its first skill is finished and tested. [`INTERDEPE
 5. **Calls the next skill** when a finding needs deeper testing.
 
 6. **Keeps results private.** Result folders stay out of git, and nothing is sent to a public repository unless a person allows it.
+
+7. **Says what it cannot do.** Each skill has a `GAPS.md` that explains what is missing, why, and what you add, how and where, to close it, and a `test_kit` that shows what works on your computer. [`INTERDEPENDENCIES.md`](./INTERDEPENDENCIES.md) lists what to put into each planned skill for the same reason.
 
 ## Fits into your existing process
 

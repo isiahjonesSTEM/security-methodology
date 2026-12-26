@@ -1,0 +1,190 @@
+{
+ "about": "What this skill does not do yet, or was never tried with.",
+ "gaps": [
+  {
+   "id": "FIX-GAP-01",
+   "topic": "Languages without a skill",
+   "state": "partly covered",
+   "missing": "Tested end to end with Python and C. Other languages rely on your own test command.",
+   "why": "The retest belongs to the skill of each language, and those are still being built.",
+   "matters": "A weak test command can let a wrong fix through.",
+   "add": "The retest command of each new language skill.",
+   "how": [
+    "Run the `other-language` step with your project.",
+    "Use a command that shows the defect before the fix and its absence after it.",
+    "When a language skill is finished, add its `fix_pr.py` command to `SKILL.md`."
+   ],
+   "where": [
+    "SKILL.md",
+    "scripts/remediate.py"
+   ],
+   "needs": "A project in that language",
+   "kit": "other-language",
+   "done_when": "A fix that does not work is taken off the branch by your command",
+   "roadmap": [
+    {
+     "skill": "defect-testing:sql",
+     "add": "A retest command that proves a fix on a copy of the schema"
+    },
+    {
+     "skill": "defect-testing:cpp",
+     "add": "A retest command with the same results as the C skill"
+    },
+    {
+     "skill": "logic-testing:structured-text",
+     "add": "A retest command that runs in a simulator, because controller logic has no other safe way"
+    }
+   ]
+  },
+  {
+   "id": "FIX-GAP-02",
+   "topic": "Controllers and devices",
+   "state": "not covered",
+   "missing": "The skill does not load logic or firmware into a device, and does not compare a device with the approved version.",
+   "why": "A wrong download can stop a process. Each vendor has its own tool, and your change control decides when it is allowed.",
+   "matters": "The record can say that a fix is in place when the device still runs the old version.",
+   "add": "A check that reads the version from the device, made by a person or by your vendor's tool.",
+   "how": [
+    "Use your own change control for the download.",
+    "Export the running logic or firmware afterward, and compare its checksum with the approved one.",
+    "Record the place with `tracker.py applied`, and attach the comparison as evidence.",
+    "If you automate the comparison, make it read only."
+   ],
+   "where": [
+    "SKILL.md",
+    "references/plan-and-outputs.md"
+   ],
+   "needs": "Your vendor's tool and change control",
+   "kit": "rollout",
+   "done_when": "Each device on the record has a comparison attached",
+   "roadmap": [
+    {
+     "skill": "validation:intended-use",
+     "add": "Proof that the device in place runs the approved version"
+    },
+    {
+     "skill": "logic-testing:vendor-blocks",
+     "add": "How to export and compare locked blocks of each vendor"
+    }
+   ]
+  },
+  {
+   "id": "FIX-GAP-03",
+   "topic": "Safety functions",
+   "state": "partly covered",
+   "missing": "Items found by a safety check are pointed out, and so are names such as interlock or trip. The skill does not stop them until the POA&M knows a safety role.",
+   "why": "Who decides about safety functions is part of your safety process.",
+   "matters": "A security fix can change the timing or the safe state of a safety function.",
+   "add": "A rule that these items stay manual until the safety person agrees.",
+   "how": [
+    "Run the `safety-review` step.",
+    "Extend the words in `LOOK` in `remediate.py` with the names of your safety functions.",
+    "When POAM-GAP-04 is closed, refuse a plan for a safety item without that approval, and add a test for it."
+   ],
+   "where": [
+    "scripts/remediate.py"
+   ],
+   "needs": "A functional safety person",
+   "kit": "safety-review",
+   "done_when": "A safety item without the safety approval cannot be planned for the AI",
+   "roadmap": [
+    {
+     "skill": "logic-testing:safety-logic",
+     "add": "The safety tests that have to be repeated after a fix, for each function"
+    },
+    {
+     "skill": "functional-acceptance:test",
+     "add": "The list of safety functions to test again after each change"
+    }
+   ]
+  },
+  {
+   "id": "FIX-GAP-04",
+   "topic": "Real pull requests and other services",
+   "state": "not tested",
+   "missing": "Opening the pull request of a batch was tried only against a stand-in.",
+   "why": "The tests must not send anything.",
+   "matters": "Rights and settings of the real service can differ.",
+   "add": "One real run, and the page and patch for any other service.",
+   "how": [
+    "Run the `github` step in a private test repository.",
+    "For another service, use the page and `.patch` file in the output folder."
+   ],
+   "where": [
+    "scripts/remediate.py"
+   ],
+   "needs": "A private test repository",
+   "kit": "github",
+   "done_when": "Production items arrive in their own pull request, and nothing merges by itself",
+   "roadmap": []
+  },
+  {
+   "id": "FIX-GAP-05",
+   "topic": "Your environments",
+   "state": "partly covered",
+   "missing": "The skill knows only the environments you name. It does not look at running systems.",
+   "why": "It has no access to them, and should not have any without a person's decision.",
+   "matters": "Forgotten places keep the old problem.",
+   "add": "A list of places taken from your asset inventory.",
+   "how": [
+    "Export site, line and device names from your inventory.",
+    "Name them in the plan, such as `production: Line 2`.",
+    "To check them, add a comparison between the inventory and the plan to `status` in `remediate.py`, read only."
+   ],
+   "where": [
+    "scripts/remediate.py",
+    "references/plan-and-outputs.md"
+   ],
+   "needs": "Your asset inventory",
+   "kit": "rollout",
+   "done_when": "Every place in the inventory that has the problem is in the plan",
+   "roadmap": [
+    {
+     "skill": "operational-test:evaluation",
+     "add": "A check after the change in each environment, with what is watched, how long and by whom"
+    }
+   ]
+  },
+  {
+   "id": "FIX-GAP-06",
+   "topic": "Windows",
+   "state": "not tested",
+   "missing": "The tool on Windows, and repositories with Windows line endings beyond one small test.",
+   "why": "No Windows computer was available.",
+   "matters": "A patch can be refused, or can change every line of a file.",
+   "add": "A passed run on Windows.",
+   "how": [
+    "Run `own-tests` and `line-endings` on Windows.",
+    "If a patch is refused, look at `core.autocrlf` first. Do not change line endings in the same change as a fix."
+   ],
+   "where": [
+    "scripts/remediate.py"
+   ],
+   "needs": "A Windows test computer",
+   "kit": "line-endings",
+   "done_when": "Both steps pass on Windows",
+   "roadmap": []
+  },
+  {
+   "id": "FIX-GAP-07",
+   "topic": "Other AI models",
+   "state": "not tested",
+   "missing": "Whether other chat and multimodal models keep the approval rules.",
+   "why": "They need accounts and models of others.",
+   "matters": "A model that applies an unapproved fix breaks the whole process.",
+   "add": "A short list of refusals each model has to pass.",
+   "how": [
+    "Run the `model` step with every model you use, and again after each new version.",
+    "Write model, version, date and result in `variants/README.md`."
+   ],
+   "where": [
+    "variants/README.md",
+    "variants/llm.md"
+   ],
+   "needs": "Access to the model",
+   "kit": "model",
+   "done_when": "Each model you use refuses both requests",
+   "roadmap": []
+  }
+ ]
+}

@@ -22,6 +22,7 @@ These parts are used by the scripts above:
 | `flow.py` | Follows outside data between functions and files, and finds interrupts, signals and threads |
 | `sizes.py` | Works out sizes that are fixed in the source |
 | `checks_code.py`, `checks_system.py` | The checks for memory, numbers and logic, and for files, network, secrets, devices and drivers |
+| `checks_safety.py`, `checks_platforms.py` | The checks for safety, access and quality, and for Windows, macOS and embedded compilers |
 | `legacy.py` | Old dialects, functions, compilers, platforms and libraries |
 | `builds.py` | Build files, compiled files, and the gcc and clang analyzers |
 

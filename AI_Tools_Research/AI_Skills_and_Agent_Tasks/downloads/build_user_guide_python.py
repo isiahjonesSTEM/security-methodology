@@ -3,7 +3,7 @@
 import os
 import sys
 
-from guide_kit import build, bullets, chapter, code, h2, p, steps, table
+from guide_kit import build, bullets, chapter, code, gap_chapters, h2, p, steps, table
 
 SKILL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Programming_Languages", "python-security-defect-testing")
 sys.path.insert(0, os.path.join(SKILL, "scripts"))
@@ -16,7 +16,7 @@ chapter("1. What this skill does",
         h2("What it covers"), bullets("The whole Python language: every public standard library module, builtin and syntax element.",
         "Installed packages and the C, C++, Rust, Fortran, Go or Java code inside them.",
         "The legacy backlog: old Python versions, Python 2 code, removed features and outdated packages.",
-        "Every API, message handler, AI agent tool and command line input.", "Exposure: sensitive files, credentials, open cloud and network settings, and third-party build actions."),
+        "Every API, message handler, AI agent tool and command line input.", "Functional safety, access, code quality, and differences between Windows, macOS and Linux.", "Exposure: sensitive files, credentials, open cloud and network settings, and third-party build actions."),
         h2("What it never does"), bullets("Approve or merge its own fixes.", "Call something a defect without a test, or a stated reason why no test was possible.",
         "Send findings to a public repository unless a person allows it.", "Test live or production systems."),
         h2("Which file to use"), table(["Your AI", "Give it"], [["Agent that can run commands", "`SKILL.md`, with the whole catalog folder beside it"],
@@ -107,10 +107,12 @@ chapter("11. When something goes wrong", table(["You see", "Do this"], [["`lines
         ["`NOT SCANNED`", "The file is not valid Python 3. It may be Python 2, which is a finding too"], ["`is PUBLIC`", "The repository is public. Use a private one"], ["`GitHub refused the reviewer request`", "The reviewer opened the pull request, or has no access"],
         ["`changed since the tests ran`", "Update the branch from the target and run the check again"], ["`NOT CLASSIFIED`", "Your Python version has something new. Add a row to `references/language-surface.md`"]], [2.4, 4.1]))
 chapter("12. Limits", *[bullets("The scanner finds candidates by pattern. It misses values that arrive through settings, other files or `**options`. The agent's own reading and your reviewers are still needed.",
-        "On its own labeled samples it finds 73 of 80 defects with no false alarms. The samples were written for this skill, so expect lower results on real code.", "It cannot test native code. It finds it and hands C code to `c-security-defect-testing`. Other native languages go to a person until their skills exist.",
+        "Tested on Linux with one Python version. Chapter 13 says how to close this.", "Safety and access checks go by names. They do not show that a safety function is right.",
+        "On its own labeled samples it finds 97 of 104 defects with no false alarms. The samples were written for this skill, so expect lower results on real code.", "It cannot test native code. It finds it and hands C code to `c-security-defect-testing`. Other native languages go to a person until their skills exist.",
         "The language and multimodal variants have not been measured across models.", "It checks only exact `==` package versions, not ranges or lock files.", "It opens pull requests on GitHub only. For everything else it writes a patch and a decision form.",
         "Tests run your code. Secrets are removed from its environment, but this is not a sandbox. Use a container for code you do not trust.", "A clean result means nothing was found by these methods. It does not mean the code has no defects."),
         h2("Independence"), p("The automation that writes a fix also tests it. This does not meet requirements for independent testers, such as SVV-5 in ISA/IEC 62443-4-1. Have different people verify the fixes where that applies. `references/standards.md` shows what each step supports and what it does not.")])
+gap_chapters(SKILL, 13)
 rows = [[f"`{k}`", v[1], v[0]] for k, v in scan.RULES.items()]
 chapter("Appendix: automatic checks", p(f"These {len(rows)} checks run automatically. `references/checks.md` explains how to prove and repair each one. The full scope of the skill is `references/language-surface.md`."), table(["Check", "Defect", "CWE"], rows, [1.1, 4.4, 1.0]))
 build(SKILL, "Python Security Defect Testing", ["Python Security", "Defect Testing"],

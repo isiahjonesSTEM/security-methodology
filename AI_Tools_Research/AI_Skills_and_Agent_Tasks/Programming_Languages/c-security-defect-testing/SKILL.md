@@ -1,6 +1,6 @@
 ---
 name: c-security-defect-testing
-description: Finds, proves and fixes defects in C code, wherever it lives (folder, archive, any git host, firmware project, or pasted), from old K&R code to C23, in applications, libraries, embedded and RTOS firmware, drivers, protocol stacks, and the C under Python, Java, Rust, Go and other languages. Covers memory safety, integers, undefined behavior, concurrency and interrupts, input from networks, files and devices, cryptography, secrets, compiler and linker protections, compiled files, and the legacy backlog of old compilers, platforms and copied-in libraries. Shows each finding on its own plus how findings connect, gives a fix order, and opens one pull request per fix for a person to approve. Use for C security review, defect testing, secure code review, firmware or embedded review, SAST triage, MISRA or CERT C questions about real defects, or when another skill hands over native code.
+description: Finds, proves and fixes defects in C code, wherever it lives (folder, archive, any git host, firmware project, or pasted), from old K&R code to C23, in applications, libraries, embedded and RTOS firmware, drivers, protocol stacks, and the C under Python, Java, Rust, Go and other languages. Covers memory safety, integers, undefined behavior, functional safety, access, code quality, concurrency and interrupts, input from networks, files and devices, cryptography, secrets, compiler and linker protections, compiled files, and the legacy backlog of old compilers, platforms and copied-in libraries. Shows each finding on its own plus how findings connect, gives a fix order, and opens one pull request per fix for a person to approve. Use for C security review, defect testing, secure code review, firmware or embedded review, SAST triage, MISRA or CERT C questions about real defects, or when another skill hands over native code.
 license: GPL-3.0
 compatibility: Python 3.9 or later and git. Proofs need gcc with its sanitizer libraries, or clang with its own. A GitHub token only to open pull requests. Internet only for the optional library lookup.
 metadata:
@@ -88,6 +88,8 @@ Then read the code yourself. The scanner follows outside data between functions 
 3. For every allocation, write down who frees it on every path, error paths included.
 4. For every variable shared with an interrupt, signal handler, task or thread, write down what protects it.
 5. For every `#if` branch, look at the ones this product really ships, not only the default.
+6. For every output that moves equipment, write down the range, the safe value, what sets it after a fault, and who can bypass it. The safety checks go by names, so look for the names this project uses.
+7. For every command that changes something, write down who may send it and where that is checked.
 
 Report a defect the scanner missed as a **manual finding**: file, line, code, why it is a defect, and how you tested it. The tools do not track manual findings, so say so.
 
@@ -119,6 +121,10 @@ python3 scripts/prove.py run --target TARGET --record work/record.json --out wor
 **Interface findings** are proven by calling the interface on this machine with good, wrong and missing input, as `references/checks.md` describes. For full input and output testing, hand over to `dynamic-testing:input-output`. Until that skill exists, list in the report which interfaces were not run.
 
 If you used `--analyze` or `--facts` in step 2, use the same options in steps 3 and 4, and set `analyzers` and `facts_file` in `fix.json`.
+
+Safety findings (`C-SAF`) need a functional safety person before a fix is approved, even when the proof is clear. Quality findings (`C-QLT`) are settled by reading, and `init` fills them in.
+
+Proofs also build on macOS and Windows, but only the Linux version blocks connections that leave the machine. On other systems, run them without a network, and say so in the report.
 
 `inconclusive` is never a pass. Fix the test, not the wording. A sanitizer report in another function than the flagged one does not count. It may be a second defect, so record it.
 
@@ -204,3 +210,9 @@ When another skill hands a finding to this one, start at step 2 on that file and
 Give the person: how many findings are confirmed, inconclusive or need them; the shared causes; the fix order; each pull request; every handoff; and what was not covered, including files not scanned, calls that could not be followed, interfaces not run, library versions that could not be read, `#if` branches not covered, and the targets and compilers the proofs did not run on. List every finding that is still open, so nothing drops out between runs.
 
 `references/standards.md` shows which standards each step supports, and what it does not satisfy.
+
+## Gaps
+
+Read `GAPS.md` before you start. If the task falls in one of them, such as a system this skill was never tried on, tell the person first, name the gap, and say what it means for the result. Offer the step of `test_kit/kit.py` that belongs to it.
+
+When asked to close a gap, follow its steps, add samples, run the evals, and prepare a pull request. Only a person closes a gap or answers a manual step. Never do either for them.

@@ -82,7 +82,7 @@ def compiled(path, rel):
             data = fh.read(200_000_000)
     except OSError:
         return []
-    info = elf(data) if data[:4] == b"\x7fELF" else pe(data) if data[:2] == b"MZ" else None
+    info = elf(data) if data[:4] == b"\x7fELF" else pe(data) if data[:2] == b"MZ" else macho(data) if data[:4] in (b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe") else None
     if not info:
         return []
     out = []
@@ -186,6 +186,31 @@ def pe(d):
         names = {x for x in UNSAFE_IMPORTS if re.search(rb"\0" + x.encode() + rb"\0", d)}
         return {"kind": "pe", "linked": True, "program": not traits & 0x2000, "pie": bool(flags & 0x40), "nx": bool(flags & 0x100), "dynamic": False, "rpath": [], "imports": names, "size": len(d)}
     except struct.error:
+        return None
+
+
+def macho(d):
+    """Protection settings of a macOS program or library. In a file for several processors, the first 64-bit one."""
+    try:
+        at = 0
+        if d[:4] == b"\xca\xfe\xba\xbe":
+            count = struct.unpack_from(">I", d, 4)[0]
+            if count > 12:          # a Java class file starts the same way
+                return None
+            at = next((o for i in range(count) for o in [struct.unpack_from(">I", d, 8 + i * 20 + 8)[0]] if d[o:o + 4] == b"\xcf\xfa\xed\xfe"), None)
+            if at is None:
+                return None
+        kind, ncmds, _, flags = struct.unpack_from("<IIII", d, at + 12)
+        r = {"kind": "macho", "linked": kind in (2, 6, 8), "program": kind == 2, "pie": bool(flags & 0x200000), "nx": not flags & 0x20000, "dynamic": False, "rpath": [], "imports": set(), "size": len(d)}
+        o = at + 32
+        for _ in range(ncmds):
+            cmd, size = struct.unpack_from("<II", d, o)
+            if cmd == 0x8000001C:
+                r["rpath"].append(d[o + struct.unpack_from("<I", d, o + 8)[0]:o + size].split(b"\0")[0].decode("latin-1").replace("@loader_path", "$ORIGIN").replace("@executable_path", "$ORIGIN").replace("@rpath", "$ORIGIN"))
+            o += size
+        r["imports"] = {x for x in UNSAFE_IMPORTS if re.search(rb"\0_" + x.encode() + rb"\0", d)}
+        return r
+    except (struct.error, IndexError):
         return None
 
 

@@ -71,7 +71,7 @@ def build_files(root):
     for path in deps.walk(root):
         n = os.path.basename(path).lower()
         if n in ("makefile", "gnumakefile", "cmakelists.txt", "configure.ac", "configure.in", "meson.build", "sconstruct", "sconscript", "platformio.ini", "compile_commands.json", "dockerfile", ".travis.yml", ".gitlab-ci.yml", "jenkinsfile", "wscript", "build.gradle", "makefile.am", "kbuild", "premake5.lua") or \
-                n.endswith((".mk", ".mak", ".cmake", ".vcxproj", ".vcproj", ".dsp", ".uvproj", ".uvprojx", ".ewp", ".cproject", ".dockerfile", ".gyp", ".pro", ".bb", ".gpj")) or n.startswith("dockerfile.") or "/.github/workflows/" in path.replace(os.sep, "/") and n.endswith((".yml", ".yaml")):
+                n.endswith((".mk", ".mak", ".cmake", ".vcxproj", ".vcproj", ".dsp", ".uvproj", ".uvprojx", ".ewp", ".cproject", ".dockerfile", ".gyp", ".pro", ".bb", ".gpj", ".ewt", ".dep", ".mcp", ".cproj", ".ccsproject", ".ccxml", "configurations.xml", "project.pbxproj", ".xcconfig")) or n.startswith("dockerfile.") or "/.github/workflows/" in path.replace(os.sep, "/") and n.endswith((".yml", ".yaml")):
             try:
                 if os.path.getsize(path) < 5_000_000:
                     with open(path, encoding="utf-8", errors="replace") as fh:

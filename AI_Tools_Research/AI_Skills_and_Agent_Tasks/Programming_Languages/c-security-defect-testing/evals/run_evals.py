@@ -80,11 +80,17 @@ def detection(d):
         planted = {("Makefile", r) for r in re.findall(r"C-[A-Z]{3}-\d\d", fh.read())}
     planted |= {("Dockerfile", "C-OLD-08"), ("src/main.c", "C-OLD-08"), ("src/zlib.h", "C-OLD-07"), ("config/CMakeLists.txt", "C-OLD-10"), ("third_party/tinything", "C-OLD-10"), ("old_device/FreeRTOSConfig.h", "C-EMB-06")}
     expect("an old build, compiler, platform and copied-in libraries are found", planted <= got, planted - got)
+    got = {(f, r) for f, _, r in found(os.path.join(SAMPLES, "other_platforms"))}
+    other = {("firmware/pump.ewp", "C-TCH-01"), ("firmware/pump.ewp", "C-TCH-02"), ("firmware/pump.ewp", "C-TCH-03"), ("mac/plant.entitlements", "C-MAC-07"), ("firmware/pump.c", "C-QLT-05")}
+    expect("embedded and macOS project settings and untested functions are found", other <= got, other - got)
+    planted |= other
     covered |= {r for _, r in planted} | {"C-OLD-06", "C-BLD-08", "C-ANA-01", "C-ANA-02"}      # the last four are tested below
     missing = set(rules.RULES) - covered
     expect("every check has at least one test", not missing, missing)
     with open(os.path.join(HERE, "..", "references", "checks.md"), encoding="utf-8") as fh:
         expect("the reference page matches the rules in the code", fh.read() == rules.page())
+    with open(os.path.join(HERE, "..", "references", "coding-standards.md"), encoding="utf-8") as fh:
+        expect("the coding standards page matches the rules in the code", fh.read() == rules.standards())
     write(d, {"a.c": "int f(char *s)\n{\n    return system(s);\n}\n"})
     one = {f["fingerprint"] for f in scan.scan(d)["findings"]}
     write(d, {"a.c": "/* moved */\n\n\nint f(char *s)\n{\n    return system(s);\n}\n"})
@@ -165,6 +171,9 @@ def compiled(d):
     expect("a hardened file is not reported for them", not {r for r in b if r.startswith("C-BLD")}, b)
     head = bytearray(b"MZ" + b"\0" * 0x3A + struct.pack("<I", 0x40) + b"PE\0\0" + b"\0" * 200)
     expect("a Windows file without protections is recognized", {"C-BLD-03", "C-BLD-05"} <= {f["rule"] for f in builds.compiled(put(d, "a.exe", head), "a.exe")})
+    mach = lambda flags: struct.pack("<8I", 0xFEEDFACF, 0x01000007, 3, 2, 0, 0, flags, 0) + b"\0" * 64
+    got = [{f["rule"] for f in builds.compiled(put(d, "a.mac", mach(x)), "a.mac")} for x in (0x20000, 0x200000)]
+    expect("a macOS file without protections is recognized, and one with them is not reported", {"C-BLD-03", "C-BLD-05"} <= got[0] and not got[1], got)
     write(d, {"an/a.c": "#include <stdlib.h>\n#include <stdio.h>\nint pick(int k) { int *p = 0; if (k) p = malloc(4); if (!k) return *p; free(p); return 0; }\nint sum(int a) { int t; if (a > 3) t = 1; return t + a; }\nint half(unsigned a) { return a << 40; }\n"})
     r = {f["rule"] for f in scan.scan(os.path.join(d, "an"), analyze=True)["findings"]}
     expect("the compiler's analyzer adds memory errors", "C-ANA-01" in r, r)
@@ -265,6 +274,11 @@ def proofs(d):
     write(r.kit, {"record.json": json.dumps(data)})
     code, text = tool("prove", "run", "--target", r.root, "--record", rec, "--out", out)
     expect("both overflows are confirmed under the memory checker", text.count("confirmed ") == 2 and "inconclusive" not in text, text)
+    import prove
+    keep, prove.NET_GUARD = prove.NET_GUARD, False       # the way it is built on macOS and Windows
+    got = prove.run_proof(os.path.join(r.kit, "copy.c"), next(f for f in scan.scan(r.root)["findings"] if f["fingerprint"] == r.copy), r.root)
+    prove.NET_GUARD = keep
+    expect("a proof also works without the Linux network guard", got["result"] == "confirmed", got)
 
     def one(name, body, want, **build):
         write(r.kit, {"copy.c": body})

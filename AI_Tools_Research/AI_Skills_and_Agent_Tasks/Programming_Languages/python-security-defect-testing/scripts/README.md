@@ -8,6 +8,7 @@ Standard library only. Each has `--help`. None of them can approve or merge.
 | `surface.py` | Maps every module, builtin and hook the code uses | No |
 | `scan.py` | Finds candidate defects | No |
 | `checks_more.py` | Error handling, concurrency, network, web and AI checks, used by `scan.py` | No |
+| `checks_safety.py` | Safety, access, quality and platform checks, used by `scan.py` | No |
 | `legacy.py` | Finds old Python, old packages and old libraries inside packages | No, but `--interpreter` starts the chosen Python |
 | `interfaces.py` | Lists every interface and checks its attributes | No |
 | `deps.py` | Walks installed packages, their native code and known vulnerabilities | No, but starts the chosen Python to list packages |

@@ -154,6 +154,10 @@ def analyze(root, results=None, dispositions=None, facts=None, look=False):
             tier, why = 4, "No security fixes are made for this version; changing it can change every later test"
         elif rule.startswith("C-BLD"):
             tier, why = 4, "Protects every function at once, including defects nobody has found yet"
+        elif rule.startswith("C-SAF"):
+            tier, why = 3, "Equipment or people can be harmed if this fails; a functional safety person must look at it"
+        elif rule.startswith("C-QLT"):
+            tier, why = 6, "Makes other defects harder to find and to test"
         elif kind == "run" and path:
             tier, why = 2, "Outside input can reach a place where memory or control of the program can be taken over"
         elif kind == "expose" and path:

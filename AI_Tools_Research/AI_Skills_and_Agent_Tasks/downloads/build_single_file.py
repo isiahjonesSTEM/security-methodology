@@ -1,8 +1,16 @@
 #!/usr/bin/env python3
 """Join the parts a chat or multimodal model needs into one file per language, to attach or paste."""
+import json
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def gaps_of(name):
+    with open(os.path.join(HERE, "..", "Programming_Languages", name, "gaps.json"), encoding="utf-8") as fh:
+        return [g for g in json.load(fh)["gaps"] if not g.get("closed")]
+
+
 for name, language in (("python-security-defect-testing", "Python"), ("c-security-defect-testing", "C")):
     def part(path, after=None, before=None):
         with open(os.path.join(HERE, "..", "Programming_Languages", name, path), encoding="utf-8") as fh:
@@ -14,10 +22,12 @@ for name, language in (("python-security-defect-testing", "Python"), ("c-securit
     body = [f"# {language} security defect testing, single file", "",
             "Version 1.0.0, for AI models that cannot run commands. Source: https://github.com/isiahjonesSTEM/security-methodology",
             "", f"A person gave you this file so that you can review their {language} code. Follow Part 1. Use Part 2 when the material is not plain text. "
-            "Parts 3 and 4 are reference: look up what the code uses.", "", "# Part 1: how to review", "",
+            "Parts 3 and 4 are reference: look up what the code uses. Part 5 lists what the skill does not cover.", "", "# Part 1: how to review", "",
             part("variants/llm.md", "\n---\n", "\n---\n"), "", "# Part 2: images, video, audio and binary files", "",
             part("variants/lmm.md", "\n---\n", "\n---\n"), "", "# Part 3: known patterns", "", part("references/checks.md").split("\n", 1)[1].strip(),
-            "", "# Part 4: the whole language", "", part("references/language-surface.md").split("\n", 1)[1].strip(), ""]
+            "", "# Part 4: the whole language", "", part("references/language-surface.md").split("\n", 1)[1].strip(),
+            "", "# Part 5: what this skill does not cover", "", "Tell the person when their material falls in one of these. The skill's `GAPS.md` says how to close each.", "",
+            "\n".join("- **" + g["topic"] + "**: " + g["missing"] for g in gaps_of(name)), ""]
     with open(os.path.join(HERE, f"{name}_single-file.md"), "w", encoding="utf-8") as fh:
         fh.write("\n".join(body))
     print(f"{name}: {len(' '.join(body).split())} words")

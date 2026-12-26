@@ -23,6 +23,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import builds           # noqa: E402
 import checks_code      # noqa: E402
+import checks_platforms # noqa: E402
+import checks_safety    # noqa: E402
 import checks_system    # noqa: E402
 import cmodel           # noqa: E402
 import flow             # noqa: E402
@@ -143,13 +145,15 @@ def scan(root, dispositions=None, today=None, facts=None, analyze=None):
         r = Report(u.path, u)
         checks_code.run(r, u, project)
         checks_system.run(r, u, project)
+        checks_safety.run(r, u, project)
+        checks_platforms.run(r, u, project)
         legacy.source(r, u, project)
         r.settle()
         items = sorted(r.items, key=lambda f: (f["line"], f["rule"]))
         fingerprint(items)
         findings.extend(items)
     if os.path.isdir(root):
-        items = builds.project(base, units, analyze) + legacy.project(base, units, facts, today)
+        items = builds.project(base, units, analyze) + checks_platforms.project(base, units) + legacy.project(base, units, facts, today)
         have = {(f["file"], f["line"]) for f in findings if f["rule"][:5] in ("C-MEM", "C-RES", "C-ERR", "C-FMT", "C-INT")}
         items = [f for f in items if not (f["rule"].startswith("C-ANA") and (f["file"], f["line"]) in have)]
         if exposure:

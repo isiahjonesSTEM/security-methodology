@@ -11,6 +11,9 @@ import re
 import sys
 import zipfile
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "gap-closure"))
+import gaps     # noqa: E402
+
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 read = lambda n: json.load(open(os.path.join(ROOT, n), encoding="utf-8"))
 data, catalog = read("interdependencies.json"), read("catalog.json")
@@ -101,9 +104,20 @@ for x in plan["steps"]:
     out.append(f"| {x['what']} | {', '.join(names[c] for c in x['needs']) or x['note']} | {f'{done} of ' + str(len(x['needs'])) + ' done' if x['needs'] else 'Coming'} |")
 out += ["", "### Required, and not finished until they exist", "", plan["required_rules"], "", "| Skill | Why it is needed | What it covers | Until it exists | Status |", "|---|---|---|---|---|"]
 out += [f"| {names[x['capability']]} (`{x['capability']}`) | {x['why']} | {x['scope']} | {'Not needed any more' if x['capability'] in have else x['until_then']} | {'Available' if x['capability'] in have else 'Not built yet'} |" for x in plan["required"]]
+asked = gaps.roadmap()
+out += ["", "### What to put into the planned skills, so that they close the gaps of the finished ones", "",
+        "Each finished skill lists its gaps, why they exist, and what a person adds, how and where. Some of them are closed best by a skill that is still to come. Whoever builds that skill starts with its rows here.", "",
+        "| Planned skill | What to add to it | Closes part of |", "|---|---|---|"]
+rank = {c: n for n, c in enumerate(planned)}
+for c in sorted(asked, key=lambda c: (rank.get(c, 99), c)):
+    for skill, gap, topic, add in asked[c]:
+        folder = os.path.relpath(gaps.folders()[skill], ROOT).replace(os.sep, "/")
+        out.append(f"| {names[c]} (`{c}`) | {add} | [{gap}](./{folder}/GAPS.md#{gap.lower()}) {topic} |")
 out += ["", "### What every new skill does", "", "1. Covers old versions as well as current ones: the language or protocol itself, its tools, its libraries and the platforms it runs on.",
-        "2. Checks interfaces, third-party exposure and what is already public.", "3. Has a guide, tests of its own, and versions for each kind of AI.", "4. Arrives in its own pull request.",
-        "5. Updates its status everywhere. `build_interdependencies.py --check` names every page that still says it is coming, or does not list it."]
+        "2. Covers security, safety and quality, and the platforms it is used on.", "3. Checks interfaces, third-party exposure and what is already public.",
+        "4. Starts with the rows for it in the table above.", "5. Lists its own gaps in `gaps.json`: what is missing, why, and what a person adds, how and where. An untested platform is a gap, not a footnote.",
+        "6. Has a test kit that a person can run where the skill was not tried, with a chapter for both in its guide.", "7. Has a guide, tests of its own, and versions for each kind of AI.", "8. Arrives in its own pull request.",
+        "9. Updates its status everywhere. `build_interdependencies.py --check` names every page that still says it is coming, or does not list it."]
 out += ["", "## Adding a part", "", "Add one entry to `stack`, or to `areas` and `links`, in `interdependencies.json`, then run `build_interdependencies.py`. "
         "It stops if an entry depends on something that is not listed. Existing skills pick up the change without being edited."]
 page = "\n".join(out) + "\n"
@@ -112,7 +126,10 @@ page = "\n".join(out) + "\n"
 def check():
     """Everything that must agree after a skill is added or finished."""
     text = lambda *p: open(os.path.join(ROOT, *p), encoding="utf-8").read()
-    bad, links = [], {k["from"] for k in data["links"]}
+    bad, links = gaps.check(), {k["from"] for k in data["links"]}
+    for s in catalog["skills"]:
+        if not any(s["name"] in b and "gap_chapters(" in b for b in [text("downloads", f) for f in os.listdir(os.path.join(ROOT, "downloads")) if f.startswith("build_user_guide")]):
+            bad.append(f"{s['name']}: its guide has no chapters for gaps and the test kit")
     if text("INTERDEPENDENCIES.md") != page:
         bad.append("INTERDEPENDENCIES.md is not rebuilt")
     for s in catalog["skills"]:
@@ -132,7 +149,7 @@ def check():
     for folder, dirs, files in os.walk(ROOT):
         dirs[:] = [d for d in dirs if d != "__pycache__"]
         for f in files:
-            if f.endswith((".md", ".txt", ".py")) and f not in ("INTERDEPENDENCIES.md", "run_evals.py", "build_interdependencies.py"):
+            if f.endswith((".md", ".txt", ".py")) and f not in ("INTERDEPENDENCIES.md", "GAPS.md", "run_evals.py", "build_interdependencies.py", "gaps.py"):
                 path = os.path.join(folder, f)
                 for block in re.split(r"\n\s*\n", open(path, encoding="utf-8").read()):
                     if waiting.search(block):

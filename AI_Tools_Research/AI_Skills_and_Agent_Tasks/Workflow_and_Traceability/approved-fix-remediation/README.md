@@ -30,6 +30,10 @@ It needs the [`poam-and-traceability`](../poam-and-traceability) and [`exposure-
 - Tested end to end with Python and C fixes. Other languages work through their own retest command. Opening pull requests was tested only against a stand-in for GitHub.
 - For control systems, use your own change control. This skill does not download logic to controllers.
 
+## Gaps and test kit
+
+[`GAPS.md`](./GAPS.md) lists what is missing or was never tried, why, and what a person adds, how and where, to close it. [`test_kit`](./test_kit) shows what works on your computer.
+
 ## Folders
 
 | Folder | Contents |
@@ -38,3 +42,4 @@ It needs the [`poam-and-traceability`](../poam-and-traceability) and [`exposure-
 | [`references`](./references) | The plan form and output files |
 | [`variants`](./variants) | Versions for other kinds of AI |
 | [`evals`](./evals) | Tests of the skill itself |
+| [`test_kit`](./test_kit) | Shows what works on your computer and with your services |

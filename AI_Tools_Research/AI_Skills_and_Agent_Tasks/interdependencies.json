@@ -370,6 +370,70 @@
    ],
    "needs": "orchestration:traceability",
    "because": "Every finding stays on the POA&M until it is approved, fixed, tested, and closed at a final review"
+  },
+  {
+   "from": "defect-testing:c",
+   "when": [
+    "C-SAF"
+   ],
+   "needs": "logic-testing:safety-logic",
+   "because": "The safety function around this code has to be checked too, with a functional safety person"
+  },
+  {
+   "from": "defect-testing:c",
+   "when": [
+    "C-SAF"
+   ],
+   "needs": "functional-acceptance:test",
+   "because": "The safe state after a fault has to be shown on the whole function"
+  },
+  {
+   "from": "defect-testing:c",
+   "when": [
+    "C-ACC"
+   ],
+   "needs": "requirement-testing:iec-62443",
+   "because": "Who may do what is a requirement, and each interface has to meet it"
+  },
+  {
+   "from": "defect-testing:c",
+   "when": [
+    "C-QLT"
+   ],
+   "needs": "quality-control:change",
+   "because": "Limits for complexity and test coverage belong to the inspection of each change"
+  },
+  {
+   "from": "defect-testing:python",
+   "when": [
+    "PY-SAF"
+   ],
+   "needs": "logic-testing:safety-logic",
+   "because": "The safety function around this code has to be checked too, with a functional safety person"
+  },
+  {
+   "from": "defect-testing:python",
+   "when": [
+    "PY-SAF"
+   ],
+   "needs": "functional-acceptance:test",
+   "because": "The safe state after a fault has to be shown on the whole function"
+  },
+  {
+   "from": "defect-testing:python",
+   "when": [
+    "PY-ACC"
+   ],
+   "needs": "requirement-testing:iec-62443",
+   "because": "Who may do what is a requirement, and each interface has to meet it"
+  },
+  {
+   "from": "defect-testing:python",
+   "when": [
+    "PY-QLT"
+   ],
+   "needs": "quality-control:change",
+   "because": "Limits for complexity and test coverage belong to the inspection of each change"
   }
  ],
  "build_plan": {
