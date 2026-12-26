@@ -123,11 +123,11 @@ What this skill does not do yet, or was never tried on.
   2. Agree on the limit before you look.
   3. Take it from the logs before and after the change, counted in the same way.
   4. Plan the next look with `revalidate CLAIM --on DATE`.
+  5. Let the `corrective-action` skill calculate the first date to look, from how often the problem occurred. `capa.py pass-on` writes it into the list of actions.
 - **Where:** `references/method.md`
 - **Closed when:** One corrective action was judged with numbers from before and after
 - **What to add to planned skills:**
   - Operational test and evaluation (`operational-test:evaluation`): Plans over time with limits, sample sizes and the point at which to stop
-  - Corrective action (`corrective-action:root-cause`): How long to wait before an action can be judged, from how often the problem occurred
 
 ## VAL-GAP-07
 

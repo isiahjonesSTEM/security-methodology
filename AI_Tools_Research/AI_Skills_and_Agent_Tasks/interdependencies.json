@@ -53,7 +53,7 @@
    "capability": "corrective-action:root-cause",
    "name": "Corrective action",
    "order": 4,
-   "gives": "Root cause and the action that stops the whole class of defect"
+   "gives": "Tested root causes, looked at for security, safety and quality together, and actions that a person approved, that were carried out everywhere, and that hold"
   },
   {
    "capability": "remediation:pull-request",
@@ -787,6 +787,107 @@
    ],
    "needs": "orchestration:traceability",
    "because": "Defects, overdue debts and overdue maintenance go on the POA&M"
+  },
+  {
+   "from": "orchestration:traceability",
+   "when": [
+    "reopened",
+    "overdue",
+    "same weakness"
+   ],
+   "needs": "corrective-action:root-cause",
+   "because": "What came back, is late or keeps being found has a cause behind it"
+  },
+  {
+   "from": "corrective-action:root-cause",
+   "when": [
+    "approved action"
+   ],
+   "needs": "remediation:pull-request",
+   "because": "An approved action in code, logic or settings is made as a fix"
+  },
+  {
+   "from": "corrective-action:root-cause",
+   "when": [
+    "maintenance",
+    "check"
+   ],
+   "needs": "quality-control:change",
+   "because": "The task or check that would have prevented or found it is done from now on"
+  },
+  {
+   "from": "corrective-action:root-cause",
+   "when": [
+    "done"
+   ],
+   "needs": "verification:independent",
+   "because": "The actions are verified by somebody who did not take them"
+  },
+  {
+   "from": "corrective-action:root-cause",
+   "when": [
+    "done"
+   ],
+   "needs": "validation:intended-use",
+   "because": "On the planned dates, show that the problem stays away, elsewhere too, and that nothing got worse"
+  },
+  {
+   "from": "corrective-action:root-cause",
+   "when": [
+    "pattern"
+   ],
+   "needs": "quality-assurance:process",
+   "because": "What stands behind three cases or more is in the process, not in the cases"
+  },
+  {
+   "from": "corrective-action:root-cause",
+   "when": [
+    "security"
+   ],
+   "needs": "requirement-testing:iec-62443",
+   "because": "Which security requirement would have stopped it, and is it met everywhere?"
+  },
+  {
+   "from": "corrective-action:root-cause",
+   "when": [
+    "security"
+   ],
+   "needs": "reference:cwe-cpe-cci",
+   "because": "The weakness, the affected products and the controls get their names"
+  },
+  {
+   "from": "corrective-action:root-cause",
+   "when": [
+    "safety"
+   ],
+   "needs": "logic-testing:safety-logic",
+   "because": "The safety function behind it, and the ones like it, are tested"
+  },
+  {
+   "from": "corrective-action:root-cause",
+   "when": [
+    "test a cause",
+    "C-"
+   ],
+   "needs": "defect-testing:c",
+   "because": "The skill of the part tests a cause, and looks for the same defect elsewhere"
+  },
+  {
+   "from": "corrective-action:root-cause",
+   "when": [
+    "test a cause",
+    "PY-"
+   ],
+   "needs": "defect-testing:python",
+   "because": "The skill of the part tests a cause, and looks for the same defect elsewhere"
+  },
+  {
+   "from": "corrective-action:root-cause",
+   "when": [
+    "any"
+   ],
+   "needs": "orchestration:traceability",
+   "because": "Each open case is an item on the POA&M"
   }
  ],
  "build_plan": {
@@ -2691,5 +2792,30 @@
     }
    ]
   }
+ },
+ "focus": {
+  "note": "Security, safety and quality are one method here, not three. A gap in one opens the others: a rushed release leaves an open access, an open access can stop a safety function, and a missed calibration makes a good product dangerous. Every skill in this catalog looks at its subject through all three, and passes on what it finds in the others.",
+  "lenses": [
+   {
+    "name": "Security",
+    "asks": "Could somebody use this on purpose?",
+    "examples": "Open access, missing updates, unknown changes, secrets in code, weak interfaces"
+   },
+   {
+    "name": "Safety",
+    "asks": "Could this hurt people, the environment or the plant?",
+    "examples": "Bypassed or untested safety functions, wrong limits, wrong or late values, actions at a dangerous moment"
+   },
+   {
+    "name": "Quality",
+    "asks": "Does it do what was promised, every time?",
+    "examples": "Defects, untested changes, missing maintenance, wrong documents, processes that drift"
+   }
+  ],
+  "rules": [
+   "A finding in one is looked at for the other two before it gets its priority.",
+   "A fix for one must not make another worse without a person who decides that.",
+   "What crosses the border goes to the skill that covers it, or to a person if there is none yet."
+  ]
  }
 }

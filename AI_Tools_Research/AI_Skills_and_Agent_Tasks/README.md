@@ -2,6 +2,8 @@
 
 Focused, testable skills that AI models and agents can download and use for quality, security and test work. Each skill does one job in depth, proves its results by test, and leaves every decision to a person.
 
+Security, safety and quality are one method here. A rushed release leaves an open access, an open access can stop a safety function, and a missed calibration makes a good product dangerous. So every skill looks at its subject through all three, and passes on what it finds.
+
 ## Give these to your AI
 
 The skills are for your AI to learn and apply to **your** code, wherever it lives. Nothing has to be in this repository or on GitHub.
@@ -21,6 +23,7 @@ The skills are for your AI to learn and apply to **your** code, wherever it live
 | [`Verification_and_Validation`](./Verification_and_Validation) | [`independent-verification`](./Verification_and_Validation/independent-verification) | Checks the work of other skills, AIs and people. AIs hold the roles, and a person stays in the loop |
 | [`Verification_and_Validation`](./Verification_and_Validation) | [`validation`](./Verification_and_Validation/validation) | Shows that it works for its users, that what runs is what was approved, and that corrective actions last. Runs again after every change |
 | [`Quality_and_Improvement`](./Quality_and_Improvement) | [`quality-control`](./Quality_and_Improvement/quality-control) | Holds changes, documents, AI work and hardware until they are inspected, tracks what a hurry left out, and keeps maintenance ahead of failure |
+| [`Quality_and_Improvement`](./Quality_and_Improvement) | [`corrective-action`](./Quality_and_Improvement/corrective-action) | Finds why it happened, changes that everywhere, and shows that it holds, for security, safety and quality together |
 | [`Workflow_and_Traceability`](./Workflow_and_Traceability) | [`poam-and-traceability`](./Workflow_and_Traceability/poam-and-traceability) | Tracks every finding from discovery to closure: POA&M, punch list, decisions, evidence, dashboard and exports |
 | [`Workflow_and_Traceability`](./Workflow_and_Traceability) | [`approved-fix-remediation`](./Workflow_and_Traceability/approved-fix-remediation) | Makes only approved fixes, after asking who makes each one and which environments it goes into |
 | [`Workflow_and_Traceability`](./Workflow_and_Traceability) | [`exposure-guard`](./Workflow_and_Traceability/exposure-guard) | Shared tool that keeps findings private and finds what is already public |

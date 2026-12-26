@@ -137,7 +137,8 @@
     "Enter releases and events of the last year, also the uncomfortable ones.",
     "Mark which ones were rushed, before you look at the events.",
     "Wait for 20 in each group before you compare.",
-    "Show the owner the result with the list of debts, not with names."
+    "Show the owner the result with the list of debts, not with names.",
+    "Open a case in the `corrective-action` skill for each event. It always asks about hurry, skipped checks and missing maintenance, and its report counts them over all cases."
    ],
    "where": [
     "references/method.md"
@@ -146,10 +147,6 @@
    "kit": "hurry",
    "done_when": "20 rushed and 20 planned releases are on record",
    "roadmap": [
-    {
-     "skill": "corrective-action:root-cause",
-     "add": "Hurry, skipped checks and missing maintenance as causes to look for in every event"
-    },
     {
      "skill": "quality-assurance:process",
      "add": "The least time for each kind of release, taken from these numbers"

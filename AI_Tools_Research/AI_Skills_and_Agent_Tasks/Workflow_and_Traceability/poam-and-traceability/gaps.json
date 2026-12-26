@@ -82,7 +82,8 @@
     "Mark items whose check number contains `-SAF-`, and items your safety person names.",
     "Add a role to the approval in `tracker.py`, and refuse to approve or close such an item without the functional safety role.",
     "Show the missing approval on the dashboard and in the exports.",
-    "Add a test that tries to close a safety item without it."
+    "Add a test that tries to close a safety item without it.",
+    "Open a case with the `corrective-action` skill for each root cause. It asks for the effect on safety, and a functional safety person approves the actions."
    ],
    "where": [
     "scripts/tracker.py",
@@ -96,10 +97,6 @@
     {
      "skill": "quality-assurance:process",
      "add": "Which findings need a functional safety approval, and from whom"
-    },
-    {
-     "skill": "corrective-action:root-cause",
-     "add": "The safety impact of each root cause, agreed with the functional safety person"
     }
    ]
   },
