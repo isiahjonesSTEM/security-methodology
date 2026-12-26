@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Build the user guide of the weakness prevention skill. Needs reportlab."""
+import json
+import os
+
+from guide_kit import build, bullets, chapter, code, gap_chapters, h2, p, steps, table
+
+SKILL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Engineering_References", "weakness-prevention")
+with open(os.path.join(SKILL, "assets", "rules.json"), encoding="utf-8") as fh:
+    BOOK = json.load(fh)
+F, C, R = "python3 scripts/refs.py --refs refs ", "python3 scripts/prevent.py --db p.db ", "python3 scripts/prevent.py --refs refs "
+
+chapter("1. What this skill does",
+        p("Public lists hold hundreds of thousands of weaknesses. Most teams use them after the event: to count, score and patch. This skill uses them **before** it: to write the rule that keeps a whole kind of weakness out, and the test that shows it."),
+        h2("Left of the event"), table(["Asked after the event", "Asked here"], [["How many are open, and how high is the score?", "Which rules hold, and which were never written?"], ["Is it patched?", "Can this kind still happen here?"], ["Who attacks it?", "Why does this function exist, and why can anybody reach it?"], ["When did we find it?", "Which earlier phase could have prevented it?"]], [3.25, 3.25]),
+        h2("What it never does"), bullets("Rank by score, or grade a maker by its number of records.", "Say that a part is not affected because nothing was found.", "Call a record finished because a new version is installed.", "Approve a design. A person does."),
+        h2("Which file to give your AI"), table(["Your AI", "Give it"], [["Agent that can run commands", "`SKILL.md`, with the whole catalog folder beside it"], ["Language model without tools", "`variants/llm.md`. It holds all the rules"], ["Multimodal model, for drawings, screens and labels", "`variants/llm.md` and `variants/lmm.md`"], ["Machine learning model", "`variants/ml.md`"]], [3.4, 3.1]))
+chapter("2. Who uses it, and when", table(["Phase", "Who", "What they get"], [[k.capitalize(), x["who"], t] for (k, x), t in zip(BOOK["phases"].items(), ("Rules as requirements, for the design and for the order", "The question to ask, and why a function may be left out", "The one safe way, and what the build has to refuse", "A test that can fail", "A check for what is handed over", "Tasks that keep parts and references up to date"))], [1.1, 2.7, 2.7]),
+        h2("Set up"), code("python3 scripts/prevent.py --db p.db init --project \"Tank 4\""),
+        p("You need Python 3.9 or later, and the whole catalog folder. Every step is saved at once in `p.db`. Keep it private: it describes weaknesses."),
+        h2("Using an agent"), code("Use the skill in weakness-prevention/SKILL.md. We are designing a\ngateway between the tank controller and the plant server. The\ndrawing and the parts list are in ~/private/tank4. Write the\nrequirements first. Use a separate AI for the tests. I approve\nthe design, and Sam decides on everything about safety."))
+chapter("3. Get the references", code(F + "fetch\n" + F + "fetch nvd:2023 nvd:2024 \\\n    advisories:2024\n" + F + "sources"),
+        table(["Source", "From", "Used for"], [["CWE, CAPEC", "MITRE", "Kinds of weaknesses, and ideas for negative tests"], ["CVE, CPE, CVSS", "NIST NVD, CVE list", "Products and versions, and questions to the designer"], ["ICS advisories", "CISA, and makers that use CSAF", "Affected devices, and whether a corrected version exists"], ["KEV, EPSS", "CISA, FIRST", "How soon to protect what runs. Nothing else"]], [1.5, 2, 3]),
+        bullets("Each year of CVE records is one download of 15 to 40 MB. Choose the years that fit the age of your parts.", "The copy works without internet. For a separated network, copy the folder, or use `load NAME FILE`.", "`sources` shows the date of each source, and marks old ones. Every report carries these dates.", "The NVD files are checked against their published checksum."),
+        p("**Privacy:** `fetch` sends the address of a public file, or one CVE or advisory ID that you type. It never sends your products, versions or project. If an ID is confidential, fetch whole years."),
+        p("This product uses data from the NVD but is not endorsed or certified by the NVD. CWE and CAPEC are copyright MITRE."))
+chapter("4. Start from a design", p("List the elements, as in `assets/elements-template.csv`. The column `does` decides which rules apply. If it is empty, all of them do."),
+        table(["Word", "The element"], [[f"`{k}`", x] for k, x in BOOK["does"].items()], [1.3, 5.2]),
+        code(C + "design elements.csv --by \"Ana Ruiz\"\n" + C + "todo"),
+        p("`todo` begins with elements that touch safety. It shows each open rule with the question to ask."))
+chapter("5. Make a rule hold", p("A rule holds when three things are shown:"),
+        steps("**The requirement,** with the names, limits and times of this element.", "**The design:** what was chosen so that the weakness cannot occur, or cannot spread. Leaving a function out is the strongest choice.", "**The test,** by somebody who did not design or build it. An AI needs another session."),
+        code(C + "show GW WHO requirements \\\n    --observed \"The gateway shall refuse each write\n    without a valid login within 1 second\" --by \"Ana Ruiz\"\n" + C + "show GW WHO design \\\n    --observed \"Every write goes through one function\n    that checks the session first\" --by \"Ana Ruiz\"\n" + C + "show GW WHO test --result pass \\\n    --observed \"20 writes without a login, 20 refused\" \\\n    --evidence log.txt --by \"Ben Okoro\""),
+        p("The test has to fail on a version without the rule. If it cannot fail, it shows nothing."),
+        h2("Decisions of a person"), code(C + "leave GW TIME --by \"Dana Lee\" \\\n    --reason \"it does only one thing at a time\"\n" + C + "approve GW --by \"Dana Lee\""),
+        p("For an element that touches safety, both need the functional safety person, with `--role functional-safety`. A later change of requirement, design or build opens the test again, and ends the approval."))
+rules = BOOK["families"]
+row = lambda f: [f"**{f['id']}**", f["rule"], f["phase"], f["safety"]]
+chapter("6. The 29 rules", p("All 957 active weaknesses of CWE 5.1 belong to one of them. `prevent.py rules ID` shows the test, the check, the question to ask, and requirements of ISA/IEC 62443-4-2."),
+        table(["ID", "Rule", "First phase", "What it means for safety"], [row(f) for f in rules], [0.78, 2.87, 1.0, 1.85]))
+chapter("7. Buy and use parts", h2("Before the order"), code(F + "names \"acme gateway\"\n" + R + "supplier \\\n    --vendor acme --product gateway --out order"),
+        p("It shows which kinds of weaknesses came back over the years, and writes requirements and acceptance tests for the order. The number of records is not a grade: a maker who looks and reports has more. Ask what changed in the design and in the tests."),
+        h2("Parts lists and SBOMs"), code(C + "--refs refs parts sbom.json \\\n    --element GW --by \"Ana Ruiz\"\n" + C + "--refs refs match"),
+        table(["`match` says", "Meaning"], [["`in range`", "Name and version fit the record"], ["`unsure`", "Something is missing, and it says what: the version, another part, or nobody has worked on the record yet"], ["Nothing can be said", "The part is not known by this name. Look with `names`, and use the column `also`"], ["Not listed", "It is outside the ranges that were read. That is not proof that it is good"]], [1.6, 4.9]),
+        h2("Decide"), code(C + "--refs refs decide P-01 CVE-2098-0001 \\\n    affected --because in-range \\\n    --observed \"version 2.3 is on the label of the unit\" \\\n    --evidence label.jpg --by \"Ana Ruiz\""),
+        p("Then it says whether the rule behind the record holds where the part is used. If not, the record is `NOT finished`, also after an update."))
+chapter("8. From a record back to the design", code(R + "trace CVE-2021-22681\n" + R + "trace CWE-306"),
+        p("You get what was missing, the rule, the phase and person that own it, a test, and what it means for safety and quality. The CVSS vector becomes questions, for example: it works without a login; why does this function not ask who it is?"),
+        p("If the maker says that some products get no corrected version, only the design around the part can hold the rule: separate it, take the function away, or replace it."),
+        p("Read the record too. The weakness type in it can be wrong or too general, and a person has to agree that the rule fits."))
+chapter("9. Learn from what was found", code(C + "--refs refs learn findings.csv \\\n    --poam poam.db --by \"Ana Ruiz\""),
+        bullets("Findings are grouped by the missing rule, not by severity.", "Each shows how many phases late it was found.", "Its rule is open again, also if it was tested or left out. The report says that the test or the decision has to change.", "Three findings with the same rule become one corrective action."),
+        p("Watch one number: how many findings could have been prevented in an earlier phase. It should fall from release to release. Compare it only within one project, counted in the same way."))
+chapter("10. Pass it on", code(C + "--refs refs report --out work/report\n" + C + "--refs refs pass-on --out work/pass-on\n" + C + "next --handoffs work/handoffs\n" + C + "push --poam poam.db --by \"Ana Ruiz\""),
+        table(["File from `pass-on`", "Goes to"], [["`requirements-for-verification.csv`", "Verification"], ["`needs-for-validation.csv`", "Validation: what must not happen to users"], ["`checks-for-quality-control.csv`", "The checklist for changes"], ["`maintenance-for-quality-control.csv`", "The maintenance plan: old parts, and new data each month"], ["`cases-for-corrective-action.csv`", "Corrective action"]], [3.3, 3.2]),
+        p("Broken rules and affected parts become items on the POA&M. If a skill does not exist yet, a person takes that step."))
+chapter("11. When something goes wrong", table(["You see", "Do this"], [["`'Compliant' shows nothing`", "Write what was decided or seen"], ["`a requirement says what the element shall do`", "Use `shall`, and a result that can be measured"], ["`write the rule for this element`", "Do not copy the general rule. Add names, limits and times"], ["`nothing to test against`", "Show the requirement and the design first"], ["`somebody else ... has to test it`", "Another person, or an AI in a new session"], ["`touches safety`", "The functional safety person decides, with `--role functional-safety`"], ["`NOT KNOWN in the data`", "Look for the spelling with `refs.py names`"], ["`is not one part on INTERDEPENDENCIES.md`", "Use a name from that page, or leave the column empty"], ["`is not in the local copy`", "`fetch` the record or its year"], ["`cannot be reached`", "Use another computer, and `load` the file"], ["`the checksum ... does not match`", "Try again later. The older copy was kept"]], [2.9, 3.6]))
+chapter("12. Limits", bullets("The rules were written for this catalog, and nobody outside has reviewed them yet.", "A record that is missing is not proof that a part is good. Names differ, versions come late, and some makers do not report.", "It looks at each rule alone. A way through several small gaps needs a risk assessment or a cyber PHA.", "It checks that somebody else showed a test, not that the test was good.", "New kinds of mistakes, and mistakes in your own process, are not in any list.", "It does not know your duties to update or report within a set time.", "Names, models and sessions are stated, not proven.", "It was tested on Linux with invented projects and with real downloads of December 2026, and not yet in a real project. The variants have not been measured across models."))
+gap_chapters(SKILL, 13)
+build(SKILL, "Weakness Prevention", ["Weakness", "Prevention"], ["An AI skill that turns known weaknesses into design rules,", "requirements and tests, before anything is built or bought."], "1.0.0")

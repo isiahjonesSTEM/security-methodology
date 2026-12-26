@@ -45,9 +45,21 @@
   },
   {
    "capability": "reference:cwe-cpe-cci",
-   "name": "CWE, CPE and CCI references",
-   "order": 3,
-   "gives": "Confirmed weakness, product and control identifiers"
+   "name": "Weakness prevention (CWE, CVE, CPE)",
+   "order": 1,
+   "gives": "Design rules, requirements, tests and checks that keep known kinds of weaknesses out, and the way from a record or finding back to the missing rule"
+  },
+  {
+   "capability": "reference:controls-benchmarks",
+   "name": "Controls and benchmarks (CCI, NIST, configuration benchmarks)",
+   "order": 1,
+   "gives": "The control, setting and check that carries out each rule on a product"
+  },
+  {
+   "capability": "reference:practices",
+   "name": "Practices for applications, AI and PLCs",
+   "order": 1,
+   "gives": "Rules and tests from OWASP, MITRE ATLAS and ATT&CK for ICS, PLC Security Top 20, MISRA, CERT and the safety standards"
   },
   {
    "capability": "corrective-action:root-cause",
@@ -853,7 +865,7 @@
     "security"
    ],
    "needs": "reference:cwe-cpe-cci",
-   "because": "The weakness, the affected products and the controls get their names"
+   "because": "Which design rule was missing, and which earlier phase could have prevented it?"
   },
   {
    "from": "corrective-action:root-cause",
@@ -888,6 +900,107 @@
    ],
    "needs": "orchestration:traceability",
    "because": "Each open case is an item on the POA&M"
+  },
+  {
+   "from": "reference:cwe-cpe-cci",
+   "when": [
+    "requirement"
+   ],
+   "needs": "verification:independent",
+   "because": "Somebody else shows that each design rule holds"
+  },
+  {
+   "from": "reference:cwe-cpe-cci",
+   "when": [
+    "use"
+   ],
+   "needs": "validation:intended-use",
+   "because": "What a missing rule would do to users is shown not to happen in real use"
+  },
+  {
+   "from": "reference:cwe-cpe-cci",
+   "when": [
+    "check",
+    "maintenance"
+   ],
+   "needs": "quality-control:change",
+   "because": "Each change is checked against the rules, and parts and references are kept up to date"
+  },
+  {
+   "from": "reference:cwe-cpe-cci",
+   "when": [
+    "pattern",
+    "missed"
+   ],
+   "needs": "corrective-action:root-cause",
+   "because": "Findings with the same missing rule get one corrective action, and so does a test that did not see one"
+  },
+  {
+   "from": "reference:cwe-cpe-cci",
+   "when": [
+    "safety"
+   ],
+   "needs": "logic-testing:safety-logic",
+   "because": "A rule on an element that touches safety is tested with its safety function"
+  },
+  {
+   "from": "reference:cwe-cpe-cci",
+   "when": [
+    "any"
+   ],
+   "needs": "orchestration:traceability",
+   "because": "Broken rules and affected parts are items on the POA&M"
+  },
+  {
+   "from": "reference:cwe-cpe-cci",
+   "when": [
+    "setting"
+   ],
+   "needs": "reference:controls-benchmarks",
+   "because": "The setting and control number for each rule"
+  },
+  {
+   "from": "reference:cwe-cpe-cci",
+   "when": [
+    "ai",
+    "practice"
+   ],
+   "needs": "reference:practices",
+   "because": "Rules for AI, applications and PLC logic that go further"
+  },
+  {
+   "from": "reference:cwe-cpe-cci",
+   "when": [
+    "security"
+   ],
+   "needs": "requirement-testing:iec-62443",
+   "because": "The component requirements that the rules name are tested"
+  },
+  {
+   "from": "defect-testing:c",
+   "when": [
+    "shared-cause"
+   ],
+   "needs": "reference:cwe-cpe-cci",
+   "because": "The rule that was missing, and the phase that could have prevented the defect"
+  },
+  {
+   "from": "defect-testing:python",
+   "when": [
+    "shared-cause",
+    "known-vulnerability"
+   ],
+   "needs": "reference:cwe-cpe-cci",
+   "because": "The rule that was missing, and the phase that could have prevented the defect"
+  },
+  {
+   "from": "quality-assurance:process",
+   "when": [
+    "design",
+    "order"
+   ],
+   "needs": "reference:cwe-cpe-cci",
+   "because": "The weaknesses to design out are known before work begins"
   }
  ],
  "build_plan": {
@@ -900,7 +1013,9 @@
      "validation:intended-use",
      "quality-control:change",
      "corrective-action:root-cause",
-     "reference:cwe-cpe-cci"
+     "reference:cwe-cpe-cci",
+     "reference:controls-benchmarks",
+     "reference:practices"
     ]
    },
    {
@@ -950,7 +1065,7 @@
    {
     "what": "The rest of the stack, one by one",
     "needs": [],
-    "note": "Every other language, logic language, protocol, conduit and peripheral on this page"
+    "note": "Every other language, logic language, protocol, conduit and peripheral on this page, and the IT protocols that they use"
    }
   ],
   "required": [
@@ -1632,7 +1747,8 @@
     "conduit-testing:fiber",
     "logic-testing:ladder",
     "logic-testing:fbd",
-    "logic-testing:structured-text"
+    "logic-testing:structured-text",
+    "protocol-testing:snmp"
    ]
   },
   {
@@ -1797,7 +1913,8 @@
     "conduit-testing:ethernet",
     "logic-testing:ladder",
     "logic-testing:fbd",
-    "logic-testing:structured-text"
+    "logic-testing:structured-text",
+    "protocol-testing:http"
    ]
   },
   {
@@ -1932,7 +2049,9 @@
     "conduit-testing:ethernet",
     "conduit-testing:fiber",
     "conduit-testing:wifi",
-    "conduit-testing:cellular"
+    "conduit-testing:cellular",
+    "protocol-testing:http",
+    "protocol-testing:dns-dhcp"
    ]
   },
   {
@@ -1945,7 +2064,8 @@
     "defect-testing:dotnet",
     "defect-testing:vba",
     "conduit-testing:ethernet",
-    "conduit-testing:fiber"
+    "conduit-testing:fiber",
+    "protocol-testing:directory-login"
    ]
   },
   {
@@ -1989,7 +2109,8 @@
     "defect-testing:cpp",
     "defect-testing:dotnet",
     "conduit-testing:ethernet",
-    "conduit-testing:fiber"
+    "conduit-testing:fiber",
+    "protocol-testing:database"
    ]
   },
   {
@@ -2001,7 +2122,9 @@
     "defect-testing:cpp",
     "defect-testing:dotnet",
     "conduit-testing:ethernet",
-    "conduit-testing:fiber"
+    "conduit-testing:fiber",
+    "protocol-testing:directory-login",
+    "protocol-testing:database"
    ]
   },
   {
@@ -2015,7 +2138,10 @@
     "defect-testing:sql",
     "protocol-testing:tls",
     "conduit-testing:ethernet",
-    "conduit-testing:fiber"
+    "conduit-testing:fiber",
+    "protocol-testing:http",
+    "protocol-testing:directory-login",
+    "protocol-testing:database"
    ]
   },
   {
@@ -2178,7 +2304,9 @@
     "defect-testing:c",
     "defect-testing:cpp",
     "conduit-testing:rs-232",
-    "conduit-testing:ethernet"
+    "conduit-testing:ethernet",
+    "protocol-testing:http",
+    "protocol-testing:telnet"
    ]
   },
   {
@@ -2209,7 +2337,8 @@
     "protocol-testing:tls",
     "protocol-testing:bacnet",
     "conduit-testing:ethernet",
-    "conduit-testing:fiber"
+    "conduit-testing:fiber",
+    "protocol-testing:http"
    ]
   },
   {
@@ -2271,7 +2400,8 @@
     "defect-testing:java",
     "protocol-testing:tls",
     "conduit-testing:ethernet",
-    "conduit-testing:fiber"
+    "conduit-testing:fiber",
+    "protocol-testing:http"
    ]
   },
   {
@@ -2392,7 +2522,8 @@
     "defect-testing:cpp",
     "conduit-testing:ieee-802-15-4",
     "conduit-testing:wifi",
-    "conduit-testing:ethernet"
+    "conduit-testing:ethernet",
+    "protocol-testing:dns-dhcp"
    ]
   },
   {
@@ -2413,7 +2544,8 @@
    "depends_on": [
     "defect-testing:c",
     "defect-testing:go",
-    "conduit-testing:sub-ghz-lora"
+    "conduit-testing:sub-ghz-lora",
+    "protocol-testing:http"
    ]
   },
   {
@@ -2451,7 +2583,8 @@
     "defect-testing:c",
     "defect-testing:cpp",
     "conduit-testing:ethernet",
-    "conduit-testing:fiber"
+    "conduit-testing:fiber",
+    "protocol-testing:snmp"
    ]
   },
   {
@@ -2490,7 +2623,245 @@
     "defect-testing:cpp",
     "conduit-testing:rs-232",
     "conduit-testing:rs-485",
-    "conduit-testing:ethernet"
+    "conduit-testing:ethernet",
+    "protocol-testing:snmp",
+    "protocol-testing:telnet"
+   ]
+  },
+  {
+   "capability": "protocol-testing:http",
+   "name": "HTTP, REST and WebSocket",
+   "layer": "Protocol",
+   "group": "IT protocols that these systems use",
+   "note": "Web pages and APIs of controllers, HMI, gateways, IO-Link masters, Ignition, oBIX and BACnet/SC",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "defect-testing:java",
+    "defect-testing:nodejs",
+    "defect-testing:python",
+    "defect-testing:dotnet",
+    "protocol-testing:tls",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "conduit-testing:wifi",
+    "conduit-testing:cellular"
+   ]
+  },
+  {
+   "capability": "protocol-testing:snmp",
+   "name": "SNMP",
+   "layer": "Protocol",
+   "group": "IT protocols that these systems use",
+   "note": "Status and settings of industrial switches, gateways, radios and UPS",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "conduit-testing:cellular",
+    "conduit-testing:microwave"
+   ]
+  },
+  {
+   "capability": "protocol-testing:ssh",
+   "name": "SSH and SFTP",
+   "layer": "Protocol",
+   "group": "IT protocols that these systems use",
+   "note": "Service access and file transfer to controllers, gateways, switches and Linux devices",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:go",
+    "defect-testing:shell",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "conduit-testing:wifi",
+    "conduit-testing:cellular"
+   ]
+  },
+  {
+   "capability": "protocol-testing:telnet",
+   "name": "Telnet",
+   "layer": "Protocol",
+   "group": "IT protocols that these systems use",
+   "note": "Service access to older controllers, relays, switches and serial device servers",
+   "depends_on": [
+    "defect-testing:c",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber"
+   ]
+  },
+  {
+   "capability": "protocol-testing:ftp-tftp",
+   "name": "FTP and TFTP",
+   "layer": "Protocol",
+   "group": "IT protocols that these systems use",
+   "note": "Firmware, logic, recipes and fault records of controllers, relays and drives",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber"
+   ]
+  },
+  {
+   "capability": "protocol-testing:dns-dhcp",
+   "name": "DNS and DHCP",
+   "layer": "Protocol",
+   "group": "IT protocols that these systems use",
+   "note": "Names and addresses of devices, OPC UA servers, Matter and Thread devices, and cloud connections",
+   "depends_on": [
+    "defect-testing:c",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "conduit-testing:wifi"
+   ]
+  },
+  {
+   "capability": "protocol-testing:file-sharing",
+   "name": "File sharing (SMB and NFS)",
+   "layer": "Protocol",
+   "group": "IT protocols that these systems use",
+   "note": "Projects, historian exports and batch files on Windows and Linux, and the boot files of some controllers",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:dotnet",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber"
+   ]
+  },
+  {
+   "capability": "protocol-testing:remote-desktop",
+   "name": "Remote desktop (RDP and VNC)",
+   "layer": "Protocol",
+   "group": "IT protocols that these systems use",
+   "note": "Remote operation and support of HMI panels and engineering stations",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "protocol-testing:tls",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber"
+   ]
+  },
+  {
+   "capability": "protocol-testing:directory-login",
+   "name": "Central login (LDAP, Kerberos and RADIUS)",
+   "layer": "Protocol",
+   "group": "IT protocols that these systems use",
+   "note": "Accounts and roles for HMI, SCADA, OPC, switches and remote access",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "defect-testing:java",
+    "protocol-testing:tls",
+    "protocol-testing:dns-dhcp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber"
+   ]
+  },
+  {
+   "capability": "protocol-testing:syslog",
+   "name": "Syslog",
+   "layer": "Protocol",
+   "group": "IT protocols that these systems use",
+   "note": "Security and fault records of controllers, relays, gateways and switches",
+   "depends_on": [
+    "defect-testing:c",
+    "protocol-testing:tls",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber"
+   ]
+  },
+  {
+   "capability": "protocol-testing:remote-management",
+   "name": "Server management (IPMI and Redfish)",
+   "layer": "Protocol",
+   "group": "IT protocols that these systems use",
+   "note": "SCADA servers, historians, edge computers and data center equipment",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:python",
+    "protocol-testing:http",
+    "protocol-testing:tls",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber"
+   ]
+  },
+  {
+   "capability": "protocol-testing:windows-management",
+   "name": "Windows remote management (WinRM and WMI)",
+   "layer": "Protocol",
+   "group": "IT protocols that these systems use",
+   "note": "Settings and checks of HMI, historian and engineering computers",
+   "depends_on": [
+    "defect-testing:cpp",
+    "defect-testing:dotnet",
+    "defect-testing:shell",
+    "protocol-testing:http",
+    "protocol-testing:directory-login",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber"
+   ]
+  },
+  {
+   "capability": "protocol-testing:database",
+   "name": "Database connections (SQL Server, Oracle, PostgreSQL and MySQL)",
+   "layer": "Protocol",
+   "group": "IT protocols that these systems use",
+   "note": "Historians, recipes, alarms and batch records",
+   "depends_on": [
+    "defect-testing:sql",
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "defect-testing:java",
+    "defect-testing:dotnet",
+    "protocol-testing:tls",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber"
+   ]
+  },
+  {
+   "capability": "protocol-testing:vpn",
+   "name": "VPN (IPsec, OpenVPN and WireGuard)",
+   "layer": "Protocol",
+   "group": "IT protocols that these systems use",
+   "note": "Remote support, and links between sites, substations and cellular gateways",
+   "depends_on": [
+    "defect-testing:c",
+    "protocol-testing:tls",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "conduit-testing:wifi",
+    "conduit-testing:cellular"
+   ]
+  },
+  {
+   "capability": "protocol-testing:containers",
+   "name": "Container control (Docker and Kubernetes)",
+   "layer": "Protocol",
+   "group": "IT protocols that these systems use",
+   "note": "Virtual controllers, edge gateways and OT applications that run in containers",
+   "depends_on": [
+    "defect-testing:go",
+    "protocol-testing:http",
+    "protocol-testing:tls",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber"
+   ]
+  },
+  {
+   "capability": "protocol-testing:mcp",
+   "name": "Model Context Protocol (MCP)",
+   "layer": "Protocol",
+   "group": "IT protocols that these systems use",
+   "note": "AI agents that read from or act on engineering tools, data and devices",
+   "depends_on": [
+    "defect-testing:python",
+    "defect-testing:nodejs",
+    "protocol-testing:http",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber"
    ]
   },
   {
@@ -2537,7 +2908,8 @@
     "protocol-testing:profinet",
     "protocol-testing:modbus-rtu",
     "defect-testing:c",
-    "defect-testing:hdl"
+    "defect-testing:hdl",
+    "protocol-testing:ftp-tftp"
    ]
   },
   {
@@ -2572,7 +2944,9 @@
     "protocol-testing:sel",
     "protocol-testing:dlms-cosem",
     "defect-testing:c",
-    "defect-testing:hdl"
+    "defect-testing:hdl",
+    "protocol-testing:ftp-tftp",
+    "protocol-testing:syslog"
    ]
   },
   {
@@ -2592,7 +2966,11 @@
     "conduit-testing:ble",
     "defect-testing:cpp",
     "defect-testing:dotnet",
-    "defect-testing:java"
+    "defect-testing:java",
+    "protocol-testing:http",
+    "protocol-testing:file-sharing",
+    "protocol-testing:remote-desktop",
+    "protocol-testing:windows-management"
    ]
   },
   {
@@ -2614,7 +2992,14 @@
     "conduit-testing:wifi",
     "defect-testing:c",
     "defect-testing:python",
-    "defect-testing:go"
+    "defect-testing:go",
+    "protocol-testing:http",
+    "protocol-testing:snmp",
+    "protocol-testing:ssh",
+    "protocol-testing:dns-dhcp",
+    "protocol-testing:syslog",
+    "protocol-testing:vpn",
+    "protocol-testing:containers"
    ]
   },
   {
@@ -2629,7 +3014,9 @@
     "conduit-testing:satellite",
     "conduit-testing:sms",
     "defect-testing:c",
-    "defect-testing:assembly"
+    "defect-testing:assembly",
+    "protocol-testing:snmp",
+    "protocol-testing:vpn"
    ]
   },
   {
@@ -2642,7 +3029,8 @@
     "conduit-testing:wifi",
     "conduit-testing:rfid-nfc",
     "defect-testing:c",
-    "defect-testing:cpp"
+    "defect-testing:cpp",
+    "protocol-testing:http"
    ]
   },
   {
@@ -2655,7 +3043,12 @@
     "conduit-testing:rs-232",
     "defect-testing:shell",
     "defect-testing:dotnet",
-    "defect-testing:python"
+    "defect-testing:python",
+    "protocol-testing:ssh",
+    "protocol-testing:file-sharing",
+    "protocol-testing:remote-desktop",
+    "protocol-testing:windows-management",
+    "protocol-testing:mcp"
    ]
   },
   {
@@ -2684,7 +3077,10 @@
     "conduit-testing:usb",
     "conduit-testing:rs-232",
     "conduit-testing:ethernet",
-    "defect-testing:c"
+    "defect-testing:c",
+    "protocol-testing:http",
+    "protocol-testing:snmp",
+    "protocol-testing:remote-management"
    ]
   }
  ],
@@ -2865,6 +3261,12 @@
     "safety": "Could this hurt people, the environment or the plant?",
     "quality": "What was promised, and not kept?",
     "together": "Answer all three for every case, whatever started it, and say for every action what it does to each. A conflict is normal. It needs a person who decides, not a skill that hides it."
+   },
+   "weakness-prevention": {
+    "security": "Which kinds of weaknesses does this design invite, and who could use them on purpose?",
+    "safety": "What does the plant do when this rule fails: move, stop, or show a wrong value?",
+    "quality": "Which promise breaks, and why was the rule not written in the first place?",
+    "together": "One missing rule often causes all three: a value without a range opens an attack, trips a pump and spoils a batch. Write one requirement and one test that cover all three, and let the functional safety person decide when a protection could stop a safety function."
    }
   }
  }

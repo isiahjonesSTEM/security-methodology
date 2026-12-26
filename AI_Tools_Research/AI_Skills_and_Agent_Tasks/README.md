@@ -18,6 +18,7 @@ The skills are for your AI to learn and apply to **your** code, wherever it live
 
 | Topic folder | Skill | What it does |
 |---|---|---|
+| [`Engineering_References`](./Engineering_References) | [`weakness-prevention`](./Engineering_References/weakness-prevention) | Turns known weaknesses into design rules, requirements and tests before something is ordered, designed or built, and leads each finding back to the rule that was missing |
 | [`Programming_Languages`](./Programming_Languages) | [`python-security-defect-testing`](./Programming_Languages/python-security-defect-testing) | Finds, proves and fixes defects across the whole Python language and its dependencies |
 | [`Programming_Languages`](./Programming_Languages) | [`c-security-defect-testing`](./Programming_Languages/c-security-defect-testing) | Finds, proves and fixes defects in C from K&R to C23, in applications, firmware, drivers and the C under other languages |
 | [`Verification_and_Validation`](./Verification_and_Validation) | [`independent-verification`](./Verification_and_Validation/independent-verification) | Checks the work of other skills, AIs and people. AIs hold the roles, and a person stays in the loop |
@@ -30,7 +31,7 @@ The skills are for your AI to learn and apply to **your** code, wherever it live
 | [`Workflow_and_Traceability`](./Workflow_and_Traceability) | [`skill-chaining`](./Workflow_and_Traceability/skill-chaining) | Shared tool that passes findings between skills, with a human decision at every link |
 | [`Workflow_and_Traceability`](./Workflow_and_Traceability) | [`gap-closure`](./Workflow_and_Traceability/gap-closure) | Shared tool that lists every skill's gaps, runs its test kit, and records who closed a gap |
 
-A topic folder is added when its first skill is finished and tested. [`INTERDEPENDENCIES.md`](./INTERDEPENDENCIES.md) lists what is coming: more programming languages, the IEC 61131-3 logic languages, ICS, OT, IoT and CPS protocols, wired and radio conduits, and peripheral devices, each as its own skill. Its build plan also names the dynamic and intrusive testing skills that must still be built.
+A topic folder is added when its first skill is finished and tested. [`INTERDEPENDENCIES.md`](./INTERDEPENDENCIES.md) lists what is coming: more programming languages, the IEC 61131-3 logic languages, ICS, OT, IoT and CPS protocols and the IT protocols they use, wired and radio conduits, and peripheral devices, each as its own skill. Its build plan also names the dynamic and intrusive testing skills that must still be built.
 
 ## How every skill works
 

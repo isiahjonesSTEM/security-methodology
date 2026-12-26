@@ -201,7 +201,7 @@ What this skill does not do yet, or was never tried on.
 - **Where:** `scripts/rules.py`, `scripts/builds.py`, `references/coding-standards.md`
 - **Closed when:** Every finding of your tool appears on the POA&M with its rule number
 - **What to add to planned skills:**
-  - CWE, CPE and CCI references (`reference:cwe-cpe-cci`): Rule numbers of MISRA C and CERT C beside CWE, CPE and CCI
+  - Practices for applications, AI and PLCs (`reference:practices`): Rule numbers of MISRA C and CERT C beside the CWE numbers
 
 ## C-GAP-11
 

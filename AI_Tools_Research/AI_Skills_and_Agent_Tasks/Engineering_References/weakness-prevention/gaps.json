@@ -1,0 +1,240 @@
+{
+  "about": "What this skill does not do yet, or was never tried on.",
+  "gaps": [
+    {
+      "id": "WP-GAP-01",
+      "topic": "Outside review of the rules",
+      "state": "not tested",
+      "missing": "The 29 rules, their first phases, tests and links to ISA/IEC 62443-4-2 were written for this catalog. No outside expert has reviewed them.",
+      "why": "That needs people from several fields and sectors.",
+      "matters": "A wrong phase or a weak test is repeated in every project.",
+      "add": "A review by experts in security, safety and quality.",
+      "how": [
+        "Run `prevent.py rules`, and `prevent.py rules ID` for the details.",
+        "Let one expert each mark what is wrong, missing or cannot be tested.",
+        "Compare the requirement IDs with your own copy of the standard.",
+        "Change `assets/rules.json`, add a check to the evals, and propose a pull request."
+      ],
+      "where": [
+        "assets/rules.json"
+      ],
+      "needs": "Experts, and a copy of ISA/IEC 62443-4-2",
+      "kit": "review",
+      "done_when": "Three experts have reviewed every rule, and their changes are merged",
+      "roadmap": [
+        {
+          "skill": "requirement-testing:iec-62443",
+          "add": "A test for each requirement that the rules name"
+        }
+      ]
+    },
+    {
+      "id": "WP-GAP-02",
+      "topic": "Names of products",
+      "state": "partly covered",
+      "missing": "Parts are compared by exact names. The same product has several names in the data, and many industrial devices have none.",
+      "why": "The NVD gives names late, and makers write them in their own way.",
+      "matters": "A part that is not found was not compared, and can be weak.",
+      "add": "The spelling that the data uses, for each of your parts.",
+      "how": [
+        "Run `refs.py names` with the maker, then with the product.",
+        "Put the best name in `vendor` and `product`, and the others in `also`.",
+        "For parts without a name, load the maker's advisories, or ask the maker in writing.",
+        "Keep the list. The names seldom change."
+      ],
+      "where": [
+        "assets/parts-template.csv",
+        "scripts/refs.py"
+      ],
+      "needs": "Your parts list, and an hour for each 50 parts",
+      "kit": "own-parts",
+      "done_when": "Each part has a known name, or a note that says how else it is watched",
+      "roadmap": []
+    },
+    {
+      "id": "WP-GAP-03",
+      "topic": "Advisories of makers",
+      "state": "partly covered",
+      "missing": "Advisories of CISA are fetched. Those of makers are read only if they use CSAF 2.0, and you load each file. Pages, PDF files and mails are not read.",
+      "why": "Each maker has its own place and format, and some need an account.",
+      "matters": "Many industrial weaknesses are published by the maker first, or only there.",
+      "add": "The CSAF files of your makers, and a person for the others.",
+      "how": [
+        "List your makers, and look for a CSAF address in the file `security.txt` on their website.",
+        "Load each file with `refs.py load advisory FILE`.",
+        "For makers without CSAF, add findings by hand with `learn`.",
+        "Ask for CSAF or VEX files in the next order."
+      ],
+      "where": [
+        "scripts/refs.py",
+        "references/formats.md"
+      ],
+      "needs": "A list of makers, and access to their portals",
+      "kit": "known-answer",
+      "done_when": "Every maker on the parts list has a source and an owner",
+      "roadmap": []
+    },
+    {
+      "id": "WP-GAP-04",
+      "topic": "Open source packages",
+      "state": "partly covered",
+      "missing": "Packages in an SBOM are compared by CPE names, which seldom exist for them. Databases for packages, such as OSV, are not used here.",
+      "why": "The skills of the languages ask OSV already, with the exact package names.",
+      "matters": "A library can look unknown here although its weakness is well known.",
+      "add": "The results of the language skills, as findings.",
+      "how": [
+        "Run `deps.py --osv` of the Python or C skill on the project.",
+        "Give its weaknesses to `learn`, with the CWE number.",
+        "For other languages, use a scanner of your choice, and do the same."
+      ],
+      "where": [
+        "scripts/prevent.py"
+      ],
+      "needs": "The source or lock files of the project",
+      "kit": "own-parts",
+      "done_when": "Every package of one project was compared by its package name",
+      "roadmap": [
+        {
+          "skill": "defect-testing:nodejs",
+          "add": "Packages of npm, compared with OSV"
+        },
+        {
+          "skill": "defect-testing:java",
+          "add": "Packages of Maven, compared with OSV"
+        },
+        {
+          "skill": "defect-testing:rust",
+          "add": "Crates, compared with OSV"
+        }
+      ]
+    },
+    {
+      "id": "WP-GAP-05",
+      "topic": "Sources of other countries",
+      "state": "not covered",
+      "missing": "The European, Japanese and Chinese databases are not read. Only English texts are used.",
+      "why": "Each has its own format and terms.",
+      "matters": "Some products are reported there first, or only there.",
+      "add": "The records that matter for your parts.",
+      "how": [
+        "Look for your makers in the database of the country where they are.",
+        "Add what is missing as a finding, with its CVE number if there is one.",
+        "If you need it often, add a reader beside `read_cwe` in `scripts/refs.py`, with tests."
+      ],
+      "where": [
+        "scripts/refs.py"
+      ],
+      "needs": "Knowledge of the language and the terms of use",
+      "kit": "known-answer",
+      "done_when": "One foreign source was compared with your parts list",
+      "roadmap": []
+    },
+    {
+      "id": "WP-GAP-06",
+      "topic": "Several weaknesses together",
+      "state": "not covered",
+      "missing": "Each rule is looked at alone. The skill does not find a way through several small weaknesses, and does not calculate a risk.",
+      "why": "That needs a model of the whole system, its zones and its people.",
+      "matters": "Three small gaps can lead to harm that none of them shows alone.",
+      "add": "A risk assessment or cyber PHA that uses the open rules.",
+      "how": [
+        "Take the open and broken rules from the report.",
+        "Bring them to the zone and conduit assessment, or the cyber PHA, as possible causes.",
+        "Ask for each path to harm: which one rule breaks it?",
+        "Record that rule first."
+      ],
+      "where": [
+        "references/method.md"
+      ],
+      "needs": "A team with security, safety and operation",
+      "kit": "review",
+      "done_when": "One path to harm was followed through all elements",
+      "roadmap": [
+        {
+          "skill": "logic-testing:safety-logic",
+          "add": "Which safety function stands at the end of each path"
+        },
+        {
+          "skill": "intrusive-testing:v-and-v",
+          "add": "Paths through several weaknesses, tried in an isolated environment"
+        }
+      ]
+    },
+    {
+      "id": "WP-GAP-07",
+      "topic": "Weaknesses of AI",
+      "state": "partly covered",
+      "missing": "CWE has few entries for AI models. Poisoned data, model theft, wrong tools for an agent and drift are not covered by a rule of their own.",
+      "why": "The lists for AI are young, and change quickly.",
+      "matters": "An AI in a design brings weaknesses that these rules do not name.",
+      "add": "Your own rules for the AI in the design.",
+      "how": [
+        "Treat the AI as an element that takes data, builds commands and connects to other systems.",
+        "Add requirements for what it may never do, and for who checks its output.",
+        "Write tests with misleading input.",
+        "Compare them with the practices skill when it exists."
+      ],
+      "where": [
+        "assets/rules.json"
+      ],
+      "needs": "A person who knows the model and its use",
+      "kit": "model",
+      "done_when": "One AI element has its own requirements and tests",
+      "roadmap": [
+        {
+          "skill": "reference:practices",
+          "add": "Rules and tests for AI, from OWASP and MITRE ATLAS"
+        }
+      ]
+    },
+    {
+      "id": "WP-GAP-08",
+      "topic": "Controls and configuration",
+      "state": "not covered",
+      "missing": "The rules say what has to be true. They do not say which setting, control number or benchmark item does it on your product.",
+      "why": "That is the next skill of this folder.",
+      "matters": "A good rule can fail because of one setting.",
+      "add": "The settings of your product, for each rule.",
+      "how": [
+        "For each open rule, look in the hardening guide of the product.",
+        "Write the setting into the design step, and its check into quality control.",
+        "Compare again after each update."
+      ],
+      "where": [
+        "scripts/prevent.py"
+      ],
+      "needs": "The hardening guides of your products",
+      "kit": "review",
+      "done_when": "Each rule of one element names its settings",
+      "roadmap": [
+        {
+          "skill": "reference:controls-benchmarks",
+          "add": "CCI and NIST control numbers, benchmark items and settings for each rule"
+        }
+      ]
+    },
+    {
+      "id": "WP-GAP-09",
+      "topic": "Real projects, computers and AI models",
+      "state": "not tested",
+      "missing": "It was run on Linux with invented projects and real public data. No real project, no Windows or macOS, and no measured AI models.",
+      "why": "None of these were available.",
+      "matters": "Paths, time and habits differ, and a model may fall back to patch lists or invent numbers.",
+      "add": "One real project, on your computers, with your model.",
+      "how": [
+        "Run `python3 test_kit/kit.py` on each system.",
+        "Take one element of a new design through all steps.",
+        "Replay the findings of a finished project.",
+        "Run the `model` step, and add the result to `variants/README.md`."
+      ],
+      "where": [
+        "test_kit/kit.py",
+        "variants/README.md"
+      ],
+      "needs": "A project, and people who know it",
+      "kit": "replay",
+      "done_when": "The kit passed on each system, and one project was taken from design to release",
+      "roadmap": []
+    }
+  ]
+}
