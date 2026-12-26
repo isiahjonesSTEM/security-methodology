@@ -22,6 +22,20 @@ You record and report. People decide. This file is for agents that can run comma
 - Never edit the database or an exported file to change a result.
 - The record describes weaknesses. Keep it out of public places. Do not store it in the code repository unless the person asks and the repository is private.
 
+## Security, safety and quality together
+
+They are one method here. Ask all three, whatever the task started from:
+
+| Look at it for | Ask |
+|---|---|
+| Security | Could somebody use this on purpose? |
+| Safety | Could this hurt people, the environment or the plant while it stays open? |
+| Quality | What was promised, and does not work because of this? |
+
+Record the answer for each item with `tracker.py impact`. An item that nobody looked at for all three is not understood yet, and accepting its risk is a guess. Ask before a risk is accepted or a fix is postponed.
+
+Pass on what belongs to another skill, and tell the person what you saw in all three.
+
 ## 1. Set up once
 
 Ask the person where the record should live, then:
@@ -48,6 +62,12 @@ For findings from other tools, build a `results.json` with the same fields (see 
 ```
 tracker.py list
 tracker.py assign ID --owner NAME --due DATE --severity LEVEL --by PERSON
+```
+
+Then look at each item for security, safety and quality, whatever it was found as. You can record what you see; a person takes back that something touches safety:
+
+```
+tracker.py impact ID --security yes --safety no --quality yes --reason "opens the report server, no link to the controller" --by YOUR_NAME --agent
 ```
 
 Severity starts as a suggestion from the fix order. Only a person can confirm it. Ask about items with no owner, no due date or an unconfirmed severity. Ask in one batch, most severe first.

@@ -28,6 +28,20 @@ This file is for agents that can run commands. Other kinds of AI use the files i
 - Never print or copy a secret. Refer to it by file and line.
 - Findings are attack instructions until they are fixed. Keep them out of public places, including pull requests, issues and shared documents.
 
+## Security, safety and quality together
+
+They are one method here. Ask all three, whatever the task started from:
+
+| Look at it for | Ask |
+|---|---|
+| Security | Can somebody from outside control the length, the index, the pointer or the format? |
+| Safety | Does this code run in or beside a device that moves, heats, switches or protects something? Which state does it end in when it fails? |
+| Quality | Is the behavior defined, on every compiler and processor it is built for, and does it fit in time and memory? |
+
+The same overflow can crash a device, open it, or change a limit. Name all that apply in the finding. A fix that adds time or a restart can break a safety function, so say that in the pull request.
+
+Pass on what belongs to another skill, and tell the person what you saw in all three.
+
 ## 0. Bring in the code
 
 Test the person's code, wherever it lives. Make a private work copy first, so the original never changes:

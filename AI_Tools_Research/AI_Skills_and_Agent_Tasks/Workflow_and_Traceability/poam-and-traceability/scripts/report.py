@@ -39,7 +39,7 @@ COLUMNS = [("ID", lambda r: label(r["id"])), ("Finding", lambda r: r["title"]), 
            ("Approved by", lambda r: r["approver"]), ("Tested by", lambda r: r["tester"]), ("Final review by", lambda r: r["final_review"]),
            ("Fix by", lambda r: {"ai": "AI", "person": "A person"}.get(r["fix_by"])), ("Problem is in", lambda r: r["found_in"]), ("Fix goes to", lambda r: r["fix_in"]), ("Fix is in place in", lambda r: r["applied_in"]), ("Evidence", lambda r: r["evidence"]),
            ("Pull request", lambda r: r["pull_request"]), ("Deeper testing", lambda r: r["next_skills"]), ("Found", lambda r: (r["found_on"] or "")[:10]),
-           ("Closed", lambda r: (r["closed_on"] or "")[:10]), ("Times reopened", lambda r: r["reopened"]), ("Finding ID", lambda r: r["fingerprint"])]
+           ("Closed", lambda r: (r["closed_on"] or "")[:10]), ("Times reopened", lambda r: r["reopened"]), ("Security, safety, quality", lambda r: ", ".join(f"{k}: {r[k] or 'not looked at'}" for k in tracker.LENS)), ("Finding ID", lambda r: r["fingerprint"])]
 MATCH = {"ID": ("id", "poam id", "poa&m id", "item", "item id", "item #", "#"), "Finding": ("finding", "weakness name", "title", "issue", "description", "weakness", "weakness description"),
          "Location": ("location", "file", "asset", "asset identifier", "where"), "Severity": ("severity", "risk", "priority", "risk rating", "original risk rating", "criticality"),
          "Status": ("status", "state"), "Owner": ("owner", "responsible", "assigned to", "assignee", "point of contact", "poc", "responsible party"),
@@ -114,8 +114,8 @@ def write_xlsx(path, rows, t):
         [h["at"], label(h["item"]) if h["item"] else "", h["who"], h["kind"], h["source"], h["action"], h["reason"] or "", h["evidence"] or "", h["evidence_sha256"] or ""]
         for h in t.db.execute("SELECT * FROM history ORDER BY n")]
     flat = [["Measure", "Value"]] + [[k.replace("_", " ").capitalize(), "not enough data" if v is None else v] for k, v in m.items() if not isinstance(v, (dict, list))] + \
-        [[f"Open, {k}", v] for k, v in m["open_by_severity"].items()] + [[f"Status, {k.replace('_', ' ')}", v] for k, v in m["by_status"].items()]
-    sheets = [("POA&M", sheet([[c for c, _ in COLUMNS]] + table(rows), [10, 44, 11, 32, 10, 17, 18, 12, 9, 34, 44, 44, 18, 18, 18, 10, 24, 24, 24, 30, 34, 34, 11, 11, 9, 20])),
+        [[f"Open, {k}", v] for k, v in m["open_by_severity"].items()] + [[f"Open, touches {k}", v] for k, v in m["open_by_subject"].items()] + [[f"Status, {k.replace('_', ' ')}", v] for k, v in m["by_status"].items()]
+    sheets = [("POA&M", sheet([[c for c, _ in COLUMNS]] + table(rows), [10, 44, 11, 32, 10, 17, 18, 12, 9, 34, 44, 44, 18, 18, 18, 10, 24, 24, 24, 30, 34, 34, 11, 11, 9, 34, 20])),
               ("Metrics", sheet(flat, [34, 26])), ("History", sheet(hist, [26, 10, 22, 15, 14, 30, 50, 22, 66]))]
     ns = "http://schemas.openxmlformats.org"
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
@@ -144,7 +144,7 @@ def summary(m):
            f"{m['by_status']['fixed']} waiting for a test, "
            f"{m['by_status']['final_review']} waiting for the final review."]
     gaps = [f"{m[k]} {text}" for k, text in (("no_owner", "without an owner"), ("no_due_date", "without a due date"), ("severity_not_confirmed", "with a severity no person has confirmed"),
-                                             ("rejected_without_reason", "rejected without a reason")) if m[k]]
+                                             ("rejected_without_reason", "rejected without a reason"), ("not_looked_at", "not looked at for security, safety and quality together")) if m[k]]
     return out + ([f"Needs attention: {', '.join(gaps)}."] if gaps else [])
 
 
@@ -254,7 +254,7 @@ PAGE = open(os.path.join(HERE, "..", "assets", "dashboard.html"), encoding="utf-
 
 def state(t):
     keep = ("id", "title", "weakness", "file", "line", "severity", "severity_basis", "status", "owner", "due", "until", "fix_order", "shared_cause", "exact_fix", "decision", "approver", "fixer", "tester", "final_review", "fix_by", "found_in", "fix_in", "applied_in", "production_ok",
-            "evidence", "pull_request", "next_skills", "found_on", "closed_on", "reopened", "seen")
+            "evidence", "pull_request", "next_skills", "found_on", "closed_on", "reopened", "seen", *tracker.LENS)
     rows = [dict({k: r[k] for k in keep}, label=label(r["id"])) for r in rows_of(t)]
     hist = [dict(h, label=label(h["item"]) if h["item"] else "") for h in t.db.execute("SELECT item, at, who, kind, source, action, reason, evidence FROM history ORDER BY n DESC LIMIT 500")]
     return {"metrics": t.metrics(), "items": rows, "history": hist, "status": tracker.STATUS, "history_ok": not t.audit()}

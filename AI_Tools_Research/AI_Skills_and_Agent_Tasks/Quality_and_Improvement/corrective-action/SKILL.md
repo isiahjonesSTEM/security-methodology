@@ -23,6 +23,20 @@ You are an AI doing this work so that people can handle far more of it. This fil
 
 **In every command, an AI adds** `--by YOUR_NAME --agent --model "MODEL VERSION" --session SESSION_ID`. Below this is written as `AI`.
 
+## Security, safety and quality together
+
+They are one method here. Ask all three, whatever the task started from:
+
+| Look at it for | Ask |
+|---|---|
+| Security | Could somebody use this on purpose, or did somebody? |
+| Safety | Could this hurt people, the environment or the plant? |
+| Quality | What was promised, and not kept? |
+
+Answer all three for every case, whatever started it, and say for every action what it does to each. A conflict is normal. It needs a person who decides, not a skill that hides it.
+
+Pass on what belongs to another skill, and tell the person what you saw in all three.
+
 ## 1. Open the case
 
 Read `GAPS.md`, and tell the person which gap touches the task. Then collect what the other skills found, and add what they do not know:

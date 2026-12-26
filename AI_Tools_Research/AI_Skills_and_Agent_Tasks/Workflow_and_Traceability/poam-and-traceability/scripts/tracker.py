@@ -4,6 +4,7 @@
   tracker.py --db poam.db init --project NAME
   tracker.py --db poam.db import FILE [FILE ...] --by NAME [--agent]     results.json, connections.json, evidence.json
   tracker.py --db poam.db assign ID [--owner NAME] [--due DATE] [--severity LEVEL] --by NAME
+  tracker.py --db poam.db impact ID [--security yes|no] [--safety yes|no] [--quality yes|no] --reason TEXT --by NAME [--agent]
   tracker.py --db poam.db decide ID approve|edit|reject|defer|accept-risk --reason TEXT --by PERSON [--until DATE]
                                  [--ai-final close,retest,reopen]     with an approval: let the AI do the final review
   tracker.py --db poam.db decide --form decision.json                    a decision form a person filled in
@@ -21,8 +22,8 @@
 Every change is saved at once to one SQLite file, with who, when, what and why. The history can be added to
 but not edited; `audit` shows whether anyone changed it outside this tool.
 
-A person approves every fix, and chooses which fixes the AI makes and which stay manual. ENV is development, test,
-staging, production or unknown, with a detail if useful, such as "production: Line 2". Unknown counts as production.
+A person approves every fix, and chooses which fixes the AI makes and which stay manual. Each item is looked at for security, safety and quality, whatever it was found as.
+ENV is development, test, staging, production or unknown, with a detail if useful, such as "production: Line 2". Unknown counts as production.
 The AI may touch production only for an item where a person allowed it, and only after the fix passed its test.
 After the fix passed its test, the final review closes the item, asks for another
 test, or opens it again. A person does the final review, unless the person who decided handed it to the AI for
@@ -56,7 +57,7 @@ CREATE TABLE IF NOT EXISTS items(
   scope TEXT, severity TEXT, severity_basis TEXT, status TEXT NOT NULL, owner TEXT, due TEXT, until TEXT, fix_order INTEGER,
   shared_cause TEXT, test_result TEXT, exact_fix TEXT, pull_request TEXT, pr_repository TEXT, pr_number INTEGER, next_skills TEXT,
   chain TEXT, approver TEXT, fixer TEXT, tester TEXT, found_by TEXT, found_on TEXT, last_seen TEXT, seen INTEGER DEFAULT 1,
-  reopened INTEGER DEFAULT 0, closed_on TEXT, updated TEXT, ai_final TEXT, fix_by TEXT, found_in TEXT, fix_in TEXT, applied_in TEXT, production_ok TEXT);
+  reopened INTEGER DEFAULT 0, closed_on TEXT, updated TEXT, ai_final TEXT, fix_by TEXT, found_in TEXT, fix_in TEXT, applied_in TEXT, production_ok TEXT, security TEXT, safety TEXT, quality TEXT);
 CREATE TABLE IF NOT EXISTS history(
   n INTEGER PRIMARY KEY AUTOINCREMENT, item INTEGER, at TEXT NOT NULL, who TEXT NOT NULL, kind TEXT NOT NULL, source TEXT NOT NULL,
   action TEXT NOT NULL, before TEXT, after TEXT, reason TEXT, evidence TEXT, evidence_sha256 TEXT, previous TEXT NOT NULL, hash TEXT NOT NULL);
@@ -64,6 +65,7 @@ CREATE TRIGGER IF NOT EXISTS history_no_edit BEFORE UPDATE ON history BEGIN SELE
 CREATE TRIGGER IF NOT EXISTS history_no_delete BEFORE DELETE ON history BEGIN SELECT RAISE(ABORT, 'history cannot be deleted'); END;
 CREATE TABLE IF NOT EXISTS targets(name TEXT PRIMARY KEY, kind TEXT, place TEXT, allowed_by TEXT, allowed_on TEXT, last_history INTEGER DEFAULT 0);
 """
+LENS = ("security", "safety", "quality")
 FIELDS = ("item", "at", "who", "kind", "source", "action", "before", "after", "reason", "evidence", "evidence_sha256", "previous")
 
 
@@ -136,7 +138,7 @@ class Tracker:
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
         have = {r["name"] for r in self.db.execute("PRAGMA table_info(items)")}
-        for column in ("ai_final", "fix_by", "found_in", "fix_in", "applied_in", "production_ok"):
+        for column in ("ai_final", "fix_by", "found_in", "fix_in", "applied_in", "production_ok", *LENS):
             if column not in have:      # a record made by an earlier version
                 self.db.execute(f"ALTER TABLE items ADD COLUMN {column} TEXT")
         if new and os.name == "posix":
@@ -466,6 +468,17 @@ class Tracker:
             raise Refused("nothing to change")
         return self.change(it, who, kind, "stated", "assigned", **new)
 
+    def impact(self, ref, who, kind, reason, **said):
+        """What the item means for security, safety and quality."""
+        it, new = self.item(ref), {k: v for k, v in said.items() if v}
+        if not new:
+            raise Refused("say yes or no for security, safety or quality")
+        if len((reason or "").split()) < 3:
+            raise Refused("say in --reason what it means, or why it does not")
+        if kind == "agent" and it["safety"] == "yes" and new.get("safety") == "no":
+            raise Refused("an agent cannot take back that it touches safety; a person does")
+        return self.change(it, who, kind, "stated", "looked at for " + ", ".join(new), reason, **new)
+
     def audit(self):
         problems, previous, state = [], "start", {}
         for r in self.db.execute("SELECT * FROM history ORDER BY n"):
@@ -518,6 +531,7 @@ class Tracker:
                 "in_production": sum(bool([x for x in production(r["found_in"]) if missing(x, r["applied_in"])]) for r in live),
                 "no_environment": sum(not r["found_in"] for r in live), "overdue": len(late), "no_owner": sum(not r["owner"] for r in live), "no_due_date": sum(not r["due"] for r in live),
                 "severity_not_confirmed": sum(r["severity_basis"].startswith("suggested") for r in live),
+                "not_looked_at": sum(not all(r[k] for k in LENS) for r in live), "open_by_subject": {k: sum(r[k] == "yes" for r in live) for k in LENS},
                 "reopened": sum(r["reopened"] for r in rows), "rejected": rejected["c"], "rejected_without_reason": rejected["n"] or 0,
                 "average_days_to_decision": mean(wait), "average_days_to_close": mean(shut), "trend": trend}
 
@@ -534,6 +548,11 @@ def line(it):
     return f"{label(it['id'])}  {it['severity']:<8} {it['status']:<17} {it['owner'] or 'no owner':<14} {it['due'] or 'no due date':<11}{late}  {it['title']}  {it['file']}:{it['line']}"
 
 
+def open_eyes(it):
+    """What nobody has looked at yet."""
+    return [k for k in LENS if not it[k]]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--db", required=True)
@@ -545,6 +564,9 @@ def main():
     p = sub.add_parser("init"); p.add_argument("--project", required=True)
     p = sub.add_parser("import", parents=[who, auto]); p.add_argument("files", nargs="+")
     p = sub.add_parser("assign", parents=[who, auto]); p.add_argument("id"); p.add_argument("--owner"); p.add_argument("--due"); p.add_argument("--severity", choices=LEVELS)
+    p = sub.add_parser("impact", parents=[who, auto]); p.add_argument("id"); p.add_argument("--reason", required=True)
+    for k in LENS:
+        p.add_argument("--" + k, choices=("yes", "no"))
     p = sub.add_parser("decide", parents=[auto]); p.add_argument("id", nargs="?"); p.add_argument("choice", nargs="?", choices=("approve", "edit", "reject", "defer", "accept-risk"))
     p.add_argument("--reason"); p.add_argument("--by"); p.add_argument("--until"); p.add_argument("--form")
     p.add_argument("--ai-final", nargs="?", const=",".join(FINAL), help="with an approval: the AI may do the final review")
@@ -577,6 +599,9 @@ def main():
                 print(f"{f}: " + (", ".join(f"{n} {k}" for k, n in t.load(f, a.by, kind).items()) or "nothing new"))
         elif a.do == "assign":
             print(line(t.assign(a.id, a.by, kind, a.owner, a.due, a.severity)))
+        elif a.do == "impact":
+            it = t.impact(a.id, a.by, kind, a.reason, **{k: getattr(a, k) for k in LENS})
+            print(line(it) + "  " + ", ".join(f"{k}: {it[k] or 'not looked at'}" for k in LENS))
         elif a.do == "decide":
             if a.form:
                 done, blank = t.form(a.form)
@@ -587,7 +612,10 @@ def main():
             else:
                 if not (a.id and a.choice):
                     ap.error("give an ID and a decision, or --form")
-                print(line(t.decide(a.id, a.choice, a.reason, a.by, a.until, ai_final=a.ai_final)))
+                it = t.decide(a.id, a.choice, a.reason, a.by, a.until, ai_final=a.ai_final)
+                print(line(it))
+                if a.choice in ("accept-risk", "defer") and open_eyes(it):
+                    print(f"NOBODY LOOKED at this for {', '.join(open_eyes(it))}. Do that now with impact, or the decision is a guess")
         elif a.do == "sync-github":
             for it, text in t.sync(github):
                 print(f"{label(it['id'])}  {text}")
