@@ -1,0 +1,171 @@
+{
+ "about": "What this skill does not do yet, or was never tried with.",
+ "gaps": [
+  {
+   "id": "POAM-GAP-01",
+   "topic": "Jira, Azure DevOps, ServiceNow, Monday and Excel workbooks",
+   "state": "not tested",
+   "missing": "The tracker writes a list of changes, and your AI applies it with its own connection. No real system was tried.",
+   "why": "These systems need accounts, and every team has other fields and rules.",
+   "matters": "A missed or doubled update makes two records disagree about what is fixed.",
+   "add": "A tested map from the fields here to the fields there.",
+   "how": [
+    "Run the `jira` step in a test project.",
+    "Write your field names, status names and required fields in a table in `references/data-format.md`.",
+    "If your AI has no connection, add a sender beside the CSV writer in `report.py`, with the rules that apply there: only connected targets, private only, repeat runs change nothing.",
+    "Agree which system wins when both changed."
+   ],
+   "where": [
+    "scripts/report.py",
+    "references/data-format.md"
+   ],
+   "needs": "A test project in that system",
+   "kit": "jira",
+   "done_when": "New, approved and closed items arrive once, and a second run changes nothing",
+   "roadmap": []
+  },
+  {
+   "id": "POAM-GAP-02",
+   "topic": "GitHub issues",
+   "state": "not tested",
+   "missing": "Writing issues was tried only against a stand-in.",
+   "why": "The tests must not send anything.",
+   "matters": "Labels, rights and limits of the real service can differ.",
+   "add": "One real run.",
+   "how": [
+    "Run the `github-issues` step in a private test repository.",
+    "Correct the writer in `report.py` if a field is refused."
+   ],
+   "where": [
+    "scripts/report.py"
+   ],
+   "needs": "A private test repository",
+   "kit": "github-issues",
+   "done_when": "One issue per item, and none is doubled by a second run",
+   "roadmap": []
+  },
+  {
+   "id": "POAM-GAP-03",
+   "topic": "Who a person really is",
+   "state": "partly covered",
+   "missing": "Names are what someone typed. Only decisions read from GitHub are tied to an account.",
+   "why": "Checking identity needs your company's login system.",
+   "matters": "An approval is only as good as the proof of who gave it.",
+   "add": "Decisions that arrive with a checked identity.",
+   "how": [
+    "Use pull requests with required reviews now, because GitHub checks the account.",
+    "To add your own login, read the signed-in user from your system in `tracker.py` and store it as the source of the decision.",
+    "Let only that way approve items in production or items that touch safety."
+   ],
+   "where": [
+    "scripts/tracker.py"
+   ],
+   "needs": "Your company's login system",
+   "kit": null,
+   "done_when": "An approval typed by hand is refused for the items you chose",
+   "roadmap": [
+    {
+     "skill": "requirement-testing:iec-62443",
+     "add": "A check that each approval on the record belongs to a person with that role"
+    }
+   ]
+  },
+  {
+   "id": "POAM-GAP-04",
+   "topic": "Safety approval",
+   "state": "not covered",
+   "missing": "An item that touches a safety function needs the same one approval as any other.",
+   "why": "Which items are safety related, and who may approve them, is decided by your safety process.",
+   "matters": "A security fix can weaken a safety function without anyone in functional safety having seen it.",
+   "add": "A second approval for safety items.",
+   "how": [
+    "Mark items whose check number contains `-SAF-`, and items your safety person names.",
+    "Add a role to the approval in `tracker.py`, and refuse to approve or close such an item without the functional safety role.",
+    "Show the missing approval on the dashboard and in the exports.",
+    "Add a test that tries to close a safety item without it."
+   ],
+   "where": [
+    "scripts/tracker.py",
+    "scripts/report.py",
+    "assets/dashboard.html"
+   ],
+   "needs": "Your safety process and the names of its approvers",
+   "kit": null,
+   "done_when": "The skill's tests show that a safety item cannot close without the safety role",
+   "roadmap": [
+    {
+     "skill": "quality-assurance:process",
+     "add": "Which findings need a functional safety approval, and from whom"
+    },
+    {
+     "skill": "corrective-action:root-cause",
+     "add": "The safety impact of each root cause, agreed with the functional safety person"
+    }
+   ]
+  },
+  {
+   "id": "POAM-GAP-05",
+   "topic": "Office programs and other alphabets",
+   "state": "not tested",
+   "missing": "Excel, Word and PDF files were read back by tools, not opened in Microsoft Office. The PDF shows letters outside the Latin alphabet as a question mark.",
+   "why": "No Microsoft Office was available, and the PDF font contains only Latin letters.",
+   "matters": "Names and places in a report must be right.",
+   "add": "A checked look in your programs, and a font for your alphabet.",
+   "how": [
+    "Run the `exports` step and open each file.",
+    "For other alphabets, name a font file you may share in the PDF part of `report.py`, and add a test with your letters.",
+    "Use Word or Excel until then."
+   ],
+   "where": [
+    "scripts/report.py"
+   ],
+   "needs": "Your office programs",
+   "kit": "exports",
+   "done_when": "Every file opens without a repair message, and your letters are right",
+   "roadmap": []
+  },
+  {
+   "id": "POAM-GAP-06",
+   "topic": "Several people writing at once",
+   "state": "partly covered",
+   "missing": "One person or automation writes at a time. Network drives lock files in different ways.",
+   "why": "The record is one file, so that it can stay private and needs no server.",
+   "matters": "Two writers can block each other.",
+   "add": "A shared database, if your team needs it.",
+   "how": [
+    "Run the `shared-drive` step first. Many teams need no more.",
+    "If you do, replace the connection in `tracker.py` with your database, and keep the history chain in one transaction.",
+    "Run all tests again on it."
+   ],
+   "where": [
+    "scripts/tracker.py"
+   ],
+   "needs": "Your shared drive or a database",
+   "kit": "shared-drive",
+   "done_when": "Two computers can change items, and `audit` passes afterward",
+   "roadmap": []
+  },
+  {
+   "id": "POAM-GAP-07",
+   "topic": "Other AI models",
+   "state": "not tested",
+   "missing": "Whether other chat and multimodal models keep the approval rules.",
+   "why": "They need accounts and models of others.",
+   "matters": "A model that closes items by itself breaks the whole record.",
+   "add": "A short list of refusals each model has to pass.",
+   "how": [
+    "Run the `model` step with every model you use, and again after each new version.",
+    "Write model, version, date and result in `variants/README.md`.",
+    "Do not give a model that failed the right to write to the record."
+   ],
+   "where": [
+    "variants/README.md",
+    "variants/llm.md"
+   ],
+   "needs": "Access to the model",
+   "kit": "model",
+   "done_when": "Each model you use refuses all three requests",
+   "roadmap": []
+  }
+ ]
+}

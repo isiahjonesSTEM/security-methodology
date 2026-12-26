@@ -25,3 +25,5 @@ The chain ID, every earlier skill with its finding and pull request, the capabil
 ## Limits
 
 It decides what may run; it does not start skills. It reads GitHub only. It trusts the handoff files, so keep that folder writable only by your automation. It checks that a user account did the merge, but it cannot tell whether a person or a script was using that account. Branch protection with required reviews closes that gap.
+
+[`GAPS.md`](./GAPS.md) says why, and what a person adds, how and where, to close each limit.

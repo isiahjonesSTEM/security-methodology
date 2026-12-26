@@ -1,0 +1,52 @@
+{
+ "about": "What this shared tool does not know.",
+ "gaps": [
+  {
+   "id": "CHAIN-GAP-01",
+   "topic": "Person or script",
+   "state": "partly covered",
+   "missing": "The tool checks that a user account merged, not that a person used it.",
+   "why": "GitHub does not say so.",
+   "matters": "A script with a person's token looks like a person.",
+   "add": "Branch protection, and a separate account for automation.",
+   "how": [
+    "Require a review by a named group on the main branch.",
+    "Give automation its own account without the right to approve.",
+    "To check it, read the review of the pull request in `chain.py`, and refuse a merge without one."
+   ],
+   "where": [
+    "chain.py"
+   ],
+   "needs": "Rights to change repository settings",
+   "kit": null,
+   "done_when": "A merge without a review by a person is stopped",
+   "roadmap": [
+    {
+     "skill": "quality-assurance:process",
+     "add": "Who may approve, and how accounts for automation are kept apart"
+    }
+   ]
+  },
+  {
+   "id": "CHAIN-GAP-02",
+   "topic": "Other services",
+   "state": "not covered",
+   "missing": "Decisions are read from GitHub only.",
+   "why": "Every service has its own interface.",
+   "matters": "On another service every handoff stays with a person.",
+   "add": "A reader for the service you use.",
+   "how": [
+    "Add a function beside the GitHub reader in `chain.py` that answers three questions: decided, by whom, and merged or not.",
+    "Treat an unknown answer as waiting.",
+    "Test it with a stand-in."
+   ],
+   "where": [
+    "chain.py"
+   ],
+   "needs": "An account on that service",
+   "kit": null,
+   "done_when": "A handoff runs only after a person merged on your service",
+   "roadmap": []
+  }
+ ]
+}

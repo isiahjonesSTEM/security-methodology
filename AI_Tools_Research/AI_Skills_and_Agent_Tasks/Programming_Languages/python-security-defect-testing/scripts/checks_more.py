@@ -4,6 +4,7 @@ Called by scan.py. Read-only; works on the parsed source only.
 """
 import ast
 
+import checks_safety
 import interfaces
 
 RULES = {
@@ -34,6 +35,7 @@ RULES = {
     "PY-WEB-02": ("CWE-1336", "Template text built from a variable"),
     "PY-JWT-01": ("CWE-347", "Token accepted without checking its signature"),
 }
+RULES.update(checks_safety.RULES)
 SECRETISH = ("password", "passwd", "secret", "token", "signature", "hmac", "digest", "api_key", "apikey", "mac")
 REQUESTS = {f"requests.{m}" for m in ("get", "post", "put", "patch", "delete", "head", "options", "request")}
 NO_TIMEOUT = REQUESTS | {"urllib.request.urlopen", "socket.create_connection", "smtplib.SMTP", "smtplib.SMTP_SSL",
@@ -98,6 +100,7 @@ def run(s, tree):
             and not parts.endswith(("_type", "_name", "_field", "_len", "_length", "_id", "_url", "_path", "_file"))
 
     interfaces.run(s, tree, add)
+    checks_safety.run(s, tree, add)
     for node in ast.walk(tree):
         # ---- error handling and logic
         if isinstance(node, ast.ExceptHandler):

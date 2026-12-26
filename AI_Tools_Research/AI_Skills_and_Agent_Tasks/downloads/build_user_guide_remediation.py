@@ -2,7 +2,7 @@
 """Build the user guide of the approved fix remediation skill. Needs reportlab."""
 import os
 
-from guide_kit import build, bullets, chapter, code, h2, p, picture, steps, table
+from guide_kit import build, bullets, chapter, code, gap_chapters, h2, p, picture, steps, table
 
 SKILL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Workflow_and_Traceability", "approved-fix-remediation")
 POAM = os.path.join(SKILL, "..", "poam-and-traceability", "assets", "dashboard_example.png")
@@ -45,6 +45,7 @@ chapter("7. Take it to production", p("Go from the lowest environment to product
 chapter("8. When something goes wrong", table(["You see", "Do this"], [["`has no plan`", "Say who makes the fix and which environments it goes to"], ["`not approved`", "Approve the proposed fix first, or keep the item manual"], ["`no longer fits`", "The code changed after your approval. Have the fix proposed again"],
         ["`approved with edits`", "Have the edited version proposed, so you approve exactly what is applied"], ["`differs from the change the person was shown`", "Stop, and find out who changed the file"], ["`not the evidence the person approved`", "Use the original evidence file, or approve the new one"],
         ["`no person allowed the AI in production`", "Apply it yourself, or change the plan for that item"], ["`does not match its history`", "Someone changed the record outside the tool. Find out why before you go on"], ["`is not one of development, test...`", "Use one of the five names, with a detail after a colon"]], [2.9, 3.6]))
-chapter("9. Limits", bullets("It prepares changes. It does not deploy them, and it does not download logic to controllers.", "It cannot see your environments. It relies on your answers.", "What people and agents report as applied is recorded, not checked on the system itself.", "It was tested end to end with Python fixes. Other languages work through their own retest command.",
+chapter("9. Limits", bullets("It prepares changes. It does not deploy them, and it does not download logic to controllers.", "It cannot see your environments. It relies on your answers.", "What people and agents report as applied is recorded, not checked on the system itself.", "It was tested end to end with Python and C fixes. Other languages work through their own retest command.",
         "Opening pull requests was tested only against a stand-in for GitHub.", "The language and multimodal variants have not been measured across models.", "Names are what someone typed. The tool does not check identity."))
+gap_chapters(SKILL, 10)
 build(SKILL, "Approved Fix Remediation", ["Approved Fix", "Remediation"], ["An AI skill that makes only the fixes you approved,", "and asks who makes each one and where it goes."], "1.0.0")

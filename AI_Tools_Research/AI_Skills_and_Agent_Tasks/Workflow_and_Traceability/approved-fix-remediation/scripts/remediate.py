@@ -42,6 +42,8 @@ LOOK = (("login, access or permission", {"CWE-250", "CWE-284", "CWE-287", "CWE-3
         ("the structure or upgrade of a database", set(), r"migrat|schema|alembic"),
         ("a dependency or language version, which can change other behavior", {"CWE-477", "CWE-1104", "CWE-1395"}, r"requirements|pyproject|dockerfile|package\.json|pom\.xml"))
 
+SAFETY = "a safety function: a functional safety person decides, and the safety tests have to be repeated"
+
 
 def git(repo, *args, check=True, raw=False):
     p = subprocess.run(["git", "-C", repo, *args], capture_output=True)
@@ -66,7 +68,10 @@ def proposed(t, it):
 
 def look_closely(it):
     where = f"{it['file']} {it['scope']} {it['title']}".lower()
-    return [text for text, cwes, words in LOOK if it["weakness"] in cwes or re.search(words, where)]
+    out = [text for text, cwes, words in LOOK if it["weakness"] in cwes or re.search(words, where)]
+    if re.match(r"[A-Z]+-SAF-", it["rule"] or ""):       # found by a safety check of a language skill
+        out = [SAFETY] + [x for x in out if x != LOOK[2][0]]
+    return out
 
 
 def groups(t, rows):

@@ -1,0 +1,72 @@
+{
+ "about": "What this shared tool does not look at.",
+ "gaps": [
+  {
+   "id": "EXP-GAP-01",
+   "topic": "Outside GitHub",
+   "state": "not covered",
+   "missing": "Other git services, the open web, package indexes, container registries, cloud accounts and paste sites are not searched.",
+   "why": "Each needs its own account or service, and searching them can itself tell others what you look for.",
+   "matters": "What was exposed is often in a place nobody thinks of.",
+   "add": "A search by a person, and a reader for the services you use.",
+   "how": [
+    "List every service your team can publish to.",
+    "Search each one for your company and product names, file names and known test strings. Never search for a real password.",
+    "To add a service, write a command beside `account` in `exposure.py` that reads only your own accounts and reports file names.",
+    "Add a test with a stand-in for it."
+   ],
+   "where": [
+    "exposure.py"
+   ],
+   "needs": "A list of your services and accounts",
+   "kit": null,
+   "done_when": "Every service on the list has a check or a dated manual search",
+   "roadmap": [
+    {
+     "skill": "requirement-testing:iec-62443",
+     "add": "The information that must stay confidential, for each zone and conduit"
+    }
+   ]
+  },
+  {
+   "id": "EXP-GAP-02",
+   "topic": "Settings in force",
+   "state": "not covered",
+   "missing": "Configuration files are read. The real settings of a cloud account are not.",
+   "why": "That needs a login to the account.",
+   "matters": "A person can open something by hand that the files do not show.",
+   "add": "The export of your cloud provider's own check.",
+   "how": [
+    "Run your provider's security check with a read-only account.",
+    "Save the result as a file, and import the open points into the POA&M."
+   ],
+   "where": [
+    "exposure.py"
+   ],
+   "needs": "A read-only cloud account",
+   "kit": null,
+   "done_when": "The provider's result is on the POA&M",
+   "roadmap": []
+  },
+  {
+   "id": "EXP-GAP-03",
+   "topic": "Credentials without a known format",
+   "state": "partly covered",
+   "missing": "Known formats, private keys and credential files are found. A plain word used as a password is not.",
+   "why": "A plain word looks like any other text.",
+   "matters": "Such passwords are common in old equipment.",
+   "add": "The formats your company and vendors use.",
+   "how": [
+    "Collect the pattern of internal tokens and vendor default accounts, without the real values.",
+    "Add them to the patterns in `exposure.py`, with an invented example in the tests."
+   ],
+   "where": [
+    "exposure.py"
+   ],
+   "needs": "The formats you use",
+   "kit": null,
+   "done_when": "An invented example of each format is found",
+   "roadmap": []
+  }
+ ]
+}

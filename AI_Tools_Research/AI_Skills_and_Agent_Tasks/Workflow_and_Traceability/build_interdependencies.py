@@ -2,11 +2,17 @@
 """Build INTERDEPENDENCIES.md from interdependencies.json and catalog.json, after checking both.
 
   python3 build_interdependencies.py            write the page
+  python3 build_interdependencies.py --check    find every place that is out of date after a skill was added or finished
   python3 build_interdependencies.py --trace CAPABILITY   everything it depends on and everything that depends on it
 """
 import json
 import os
+import re
 import sys
+import zipfile
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "gap-closure"))
+import gaps     # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 read = lambda n: json.load(open(os.path.join(ROOT, n), encoding="utf-8"))
@@ -16,6 +22,9 @@ stack = {x["capability"]: x for x in data["stack"]}
 known = set(stack) | {a["capability"] for a in data["areas"]}
 problems = [f"{x['name']} depends on unknown {d}" for x in data["stack"] for d in x["depends_on"] if d not in stack]
 problems += [f"handoff to unknown {k['needs']}" for k in data["links"] if k["needs"] not in known]
+plan = data["build_plan"]
+planned = [c for s in plan["steps"] for c in s["needs"]] + [x["capability"] for x in plan["required"]]
+problems += [f"the build plan names unknown {c}" for c in planned if c not in known]
 if problems:
     sys.exit("\n".join(problems))
 
@@ -87,8 +96,86 @@ out += ["", "Areas with the same order can run side by side. When a skill is not
         "  VAL --> OTE[Operational test and evaluation]", "  VER -- fails --> CA", "  FAT -- fails --> CA", "  INT -- new defect --> DT", "  OTE -- new defect --> DT",
         "  ORC[Orchestrator] -. tracks .- H", "```", "", "## Handoffs in use", "", "| From | When | To | Because |", "|---|---|---|---|"]
 out += [f"| `{k['from']}` | {', '.join(k['when'])} | `{k['needs']}` | {k['because']} |" for k in data["links"]]
+out += ["", "## Build plan", "", plan["note"], "", "| Step | Skills, in order | Status |", "|---|---|---|"]
+names = {x["capability"]: x["name"].split(" (")[0] for x in data["areas"] + data["stack"]}
+for x in plan["steps"]:
+    left = [c for c in x["needs"] if c not in have]
+    done = len(x["needs"]) - len(left)
+    out.append(f"| {x['what']} | {', '.join(names[c] for c in x['needs']) or x['note']} | {f'{done} of ' + str(len(x['needs'])) + ' done' if x['needs'] else 'Coming'} |")
+out += ["", "### Required, and not finished until they exist", "", plan["required_rules"], "", "| Skill | Why it is needed | What it covers | Until it exists | Status |", "|---|---|---|---|---|"]
+out += [f"| {names[x['capability']]} (`{x['capability']}`) | {x['why']} | {x['scope']} | {'Not needed any more' if x['capability'] in have else x['until_then']} | {'Available' if x['capability'] in have else 'Not built yet'} |" for x in plan["required"]]
+asked = gaps.roadmap()
+out += ["", "### What to put into the planned skills, so that they close the gaps of the finished ones", "",
+        "Each finished skill lists its gaps, why they exist, and what a person adds, how and where. Some of them are closed best by a skill that is still to come. Whoever builds that skill starts with its rows here.", "",
+        "| Planned skill | What to add to it | Closes part of |", "|---|---|---|"]
+rank = {c: n for n, c in enumerate(planned)}
+for c in sorted(asked, key=lambda c: (rank.get(c, 99), c)):
+    for skill, gap, topic, add in asked[c]:
+        folder = os.path.relpath(gaps.folders()[skill], ROOT).replace(os.sep, "/")
+        out.append(f"| {names[c]} (`{c}`) | {add} | [{gap}](./{folder}/GAPS.md#{gap.lower()}) {topic} |")
+out += ["", "### What every new skill does", "", "1. Covers old versions as well as current ones: the language or protocol itself, its tools, its libraries and the platforms it runs on.",
+        "2. Covers security, safety and quality, and the platforms it is used on.", "3. Checks interfaces, third-party exposure and what is already public.",
+        "4. Starts with the rows for it in the table above.", "5. Lists its own gaps in `gaps.json`: what is missing, why, and what a person adds, how and where. An untested platform is a gap, not a footnote.",
+        "6. Has a test kit that a person can run where the skill was not tried, with a chapter for both in its guide.", "7. Has a guide, tests of its own, and versions for each kind of AI.", "8. Arrives in its own pull request.",
+        "9. Updates its status everywhere. `build_interdependencies.py --check` names every page that still says it is coming, or does not list it."]
 out += ["", "## Adding a part", "", "Add one entry to `stack`, or to `areas` and `links`, in `interdependencies.json`, then run `build_interdependencies.py`. "
         "It stops if an entry depends on something that is not listed. Existing skills pick up the change without being edited."]
+page = "\n".join(out) + "\n"
+
+
+def check():
+    """Everything that must agree after a skill is added or finished."""
+    text = lambda *p: open(os.path.join(ROOT, *p), encoding="utf-8").read()
+    bad, links = gaps.check(), {k["from"] for k in data["links"]}
+    for s in catalog["skills"]:
+        if not any(s["name"] in b and "gap_chapters(" in b for b in [text("downloads", f) for f in os.listdir(os.path.join(ROOT, "downloads")) if f.startswith("build_user_guide")]):
+            bad.append(f"{s['name']}: its guide has no chapters for gaps and the test kit")
+    if text("INTERDEPENDENCIES.md") != page:
+        bad.append("INTERDEPENDENCIES.md is not rebuilt")
+    for s in catalog["skills"]:
+        n, folder = s["name"], os.path.dirname(s["path"])
+        for p in (s["path"], s["single_file"], s["download"], s["user_guide"], os.path.join(folder, "README.md")):
+            if not os.path.exists(os.path.join(ROOT, p)):
+                bad.append(f"{n}: {p} is missing")
+        for p in ("README.md", "llms.txt", os.path.join(s["topic"], "README.md")):
+            if n not in text(p):
+                bad.append(f"{n}: not listed in {p}")
+        if s["single_file"].startswith("downloads/") and os.path.basename(s["single_file"]) not in text("downloads", "README.md"):
+            bad.append(f"{n}: its single file is not listed in downloads/README.md")
+        if not any(c in links or c not in stack for c in s["capabilities"]):
+            bad.append(f"{n}: has no handoffs in interdependencies.json")
+        bad += [f"{n}: {c} is not on the map" for c in s["capabilities"] if c not in known]
+    waiting = re.compile(r"(?i)until (that|this) skill exists|does not exist yet|not built yet|\bcoming\b|not available yet")
+    for folder, dirs, files in os.walk(ROOT):
+        dirs[:] = [d for d in dirs if d != "__pycache__"]
+        for f in files:
+            if f.endswith((".md", ".txt", ".py")) and f not in ("INTERDEPENDENCIES.md", "GAPS.md", "run_evals.py", "build_interdependencies.py", "gaps.py"):
+                path = os.path.join(folder, f)
+                for block in re.split(r"\n\s*\n", open(path, encoding="utf-8").read()):
+                    if waiting.search(block):
+                        bad += [f"{os.path.relpath(path, ROOT)} still says {c} is not there" for c in have if re.search(re.escape(c) + r"(?![\w-])", block)]
+        for d in dirs:
+            if not os.path.exists(os.path.join(folder, d, "README.md")) and not re.search(r"[/\\]samples[/\\]", os.path.join(folder, d)):
+                bad.append(f"{os.path.relpath(os.path.join(folder, d), ROOT)} has no README")
+    for z in {s["download"] for s in catalog["skills"]}:
+        if os.path.exists(os.path.join(ROOT, z)):
+            with zipfile.ZipFile(os.path.join(ROOT, z)) as zf:
+                inside, old = {i: zf.read(i) for i in zf.namelist()}, 0
+            for folder, dirs, files in os.walk(ROOT):
+                dirs[:] = [d for d in dirs if d != "__pycache__"]
+                for f in files:
+                    path = os.path.join(folder, f)
+                    if not f.endswith((".zip", ".sha256")) and inside.get("AI_Skills_and_Agent_Tasks/" + os.path.relpath(path, ROOT).replace(os.sep, "/")) != open(path, "rb").read():
+                        old += 1
+            if old:
+                bad.append(f"{z} is out of date for {old} files; run downloads/build_zip.py")
+    return bad
+
+
+if sys.argv[1:] == ["--check"]:
+    found = check()
+    print("\n".join(found) or f"Everything agrees: {len(catalog['skills'])} skills, {sum(k in have for k in known)} capabilities available")
+    sys.exit(bool(found))
 with open(os.path.join(ROOT, "INTERDEPENDENCIES.md"), "w", encoding="utf-8") as fh:
-    fh.write("\n".join(out) + "\n")
+    fh.write(page)
 print(f"{len(stack)} parts, {len(data['areas'])} areas, {len(data['links'])} handoffs")

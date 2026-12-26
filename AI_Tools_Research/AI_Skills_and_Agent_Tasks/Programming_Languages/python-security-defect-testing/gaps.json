@@ -1,0 +1,279 @@
+{
+ "about": "What this skill does not do yet, or was never tried on.",
+ "gaps": [
+  {
+   "id": "PY-GAP-01",
+   "topic": "Windows and macOS",
+   "state": "not tested",
+   "missing": "The tools and the platform checks (`PY-PLT`) on Windows and macOS.",
+   "why": "The skill was built and tested on Linux, and no other computer was available.",
+   "matters": "Paths, text encoding, file rights and program start differ. A check or a proof can fail there without a defect.",
+   "add": "Corrections for what the test kit shows, and platform cases from your own code.",
+   "how": [
+    "Run every step of the kit on each system you support.",
+    "Run `platform-api` with a real project. Put each wrong or missed case in `evals/samples/defects_safety.py` or `clean_safety.py`.",
+    "Add modules that exist on one system only to `ONE_SYSTEM`, and new cases to `call()` in `checks_safety.py`."
+   ],
+   "where": [
+    "scripts/checks_safety.py",
+    "scripts/prove.py",
+    "evals/samples/defects_safety.py"
+   ],
+   "needs": "A Windows and a macOS test computer",
+   "kit": "platform-api",
+   "done_when": "All kit steps pass on each system you support",
+   "roadmap": []
+  },
+  {
+   "id": "PY-GAP-02",
+   "topic": "Other Python versions and kinds",
+   "state": "partly covered",
+   "missing": "Tests ran on one Python version. MicroPython, CircuitPython, PyPy, Jython, IronPython and the free-threaded build are not covered.",
+   "why": "Each has its own modules and limits, and small devices need hardware.",
+   "matters": "Edge devices and gateways often run MicroPython, or an old Python inside a vendor product.",
+   "add": "The language surface of the versions you use.",
+   "how": [
+    "Run the kit with each Python version: `python3.X test_kit/kit.py`.",
+    "Add what `surface` names to `language-surface.md`.",
+    "For MicroPython, add its modules, such as `machine` and `network`, with their risks and tests.",
+    "For the free-threaded build, look at every `PY-CON` check: code that relied on the global lock is no longer safe."
+   ],
+   "where": [
+    "references/language-surface.md",
+    "references/support-dates.json",
+    "scripts/surface.py"
+   ],
+   "needs": "Those versions or devices",
+   "kit": "surface",
+   "done_when": "`surface` passes on every version you use",
+   "roadmap": []
+  },
+  {
+   "id": "PY-GAP-03",
+   "topic": "Functional safety",
+   "state": "partly covered",
+   "missing": "The checks see safe states, sensor limits, units, stale values, lock order, periods and bypasses, mostly by name. They do not see whether the safety function itself is right.",
+   "why": "That needs the hazard analysis, the safety requirements and the plant. It cannot be read from source.",
+   "matters": "Python runs in HMI, gateways, test benches and optimizers that can move equipment, even when it is not meant to be a safety system.",
+   "add": "The names your code uses, and a clear answer to whether Python may be part of a safety function at all.",
+   "how": [
+    "Ask your functional safety person which Python programs can affect a safety function.",
+    "Add your names to `OUTPUT`, `SENSOR`, `FRESH` and `BYPASS` in `checks_safety.py`.",
+    "For each output, add a proof with a stand-in device that causes the fault and reads the safe value.",
+    "Add one sample with the defect, marked `EXPECT`, and one correct look-alike."
+   ],
+   "where": [
+    "scripts/checks_safety.py",
+    "evals/samples/defects_safety.py",
+    "evals/samples/clean_safety.py"
+   ],
+   "needs": "Your safety requirements and a functional safety person",
+   "kit": "platform-api",
+   "done_when": "Each output your Python code can move has a check or a test, and the safety person has signed that list",
+   "roadmap": [
+    {
+     "skill": "logic-testing:safety-logic",
+     "add": "Proof that no value from a Python program can change a trip point, a bypass or a safety output"
+    },
+    {
+     "skill": "functional-acceptance:test",
+     "add": "One test for each output: lost connection, wrong value and stopped program all lead to the safe value"
+    }
+   ]
+  },
+  {
+   "id": "PY-GAP-04",
+   "topic": "Permission checks",
+   "state": "partly covered",
+   "missing": "A web route or received command without a sign of a login is reported. Whether the right role may do it is not checked.",
+   "why": "The rules for who may do what are in your design. The checks look for names.",
+   "matters": "A login check that is present but does nothing looks fine to a scanner.",
+   "add": "A table of actions and roles, and checks made from it.",
+   "how": [
+    "Write down each action and who may do it.",
+    "Add your names to `ACCESS` and `MOVES` in `checks_safety.py`, and your framework's guards to `interfaces.py`.",
+    "Add a proof per action: allowed role works, other role is refused, no login is refused."
+   ],
+   "where": [
+    "scripts/checks_safety.py",
+    "scripts/interfaces.py"
+   ],
+   "needs": "Your list of actions and roles",
+   "kit": "platform-api",
+   "done_when": "Every action in the table has a proof for each role",
+   "roadmap": [
+    {
+     "skill": "requirement-testing:iec-62443",
+     "add": "Tests for user identification, use control and least privilege on each interface, per security level"
+    },
+    {
+     "skill": "dynamic-testing:input-output",
+     "add": "The action and role table as the list of cases, each with its expected answer and the person who approved the test"
+    }
+   ]
+  },
+  {
+   "id": "PY-GAP-05",
+   "topic": "Values the scanner cannot follow",
+   "state": "partly covered",
+   "missing": "Values that pass through settings objects, `**options`, `getattr` or another file are missed. Seven such cases are kept in the samples on purpose. No independent test suite was measured.",
+   "why": "Python decides much of this only while the program runs.",
+   "matters": "The rate on real code is lower than on the skill's own samples.",
+   "add": "Following of values between files, and a measurement on code that others wrote.",
+   "how": [
+    "Follow arguments between files in `connect.py`, which already knows the calls, and give the result to `scan.py`.",
+    "Turn each `KNOWN MISS` in the samples into `EXPECT` when it is found.",
+    "Measure on a public set of labeled Python defects, and write the result in the README, misses included.",
+    "Run a second analyzer beside this one, and add its confirmed finds as samples."
+   ],
+   "where": [
+    "scripts/scan.py",
+    "scripts/connect.py",
+    "evals/samples/defects.py"
+   ],
+   "needs": "Time, and a public labeled set",
+   "kit": null,
+   "done_when": "No `KNOWN MISS` is left, and the README shows a rate measured on independent code",
+   "roadmap": [
+    {
+     "skill": "verification:independent",
+     "add": "A second analyzer or a manual review by someone else on the same code, with the difference between both lists"
+    }
+   ]
+  },
+  {
+   "id": "PY-GAP-06",
+   "topic": "Interfaces under real traffic",
+   "state": "not covered",
+   "missing": "No interface is run as a whole with wrong, late, repeated or very large input.",
+   "why": "This skill proves one function at a time. Running a whole interface needs its own environment, limits and approvals.",
+   "matters": "Defects between functions do not show in single proofs.",
+   "add": "Until a skill for it exists, a test by your own team, with its result on the POA&M.",
+   "how": [
+    "Take the list from `interfaces.py`.",
+    "Have a person choose the isolated test environment and approve the scope.",
+    "Record each interface, the date, the result and what was not run on the POA&M."
+   ],
+   "where": [
+    "scripts/interfaces.py",
+    "SKILL.md"
+   ],
+   "needs": "An isolated test environment and a person who approves it",
+   "kit": null,
+   "done_when": "The dynamic testing skill exists and is connected",
+   "roadmap": [
+    {
+     "skill": "dynamic-testing:input-output",
+     "add": "The interface list of this skill as its input, the approval and environment for each run, and results in the same finding format"
+    },
+    {
+     "skill": "intrusive-testing:v-and-v",
+     "add": "The approval record, the isolated environment and the stop rules for each case, before anything runs"
+    }
+   ]
+  },
+  {
+   "id": "PY-GAP-07",
+   "topic": "Version ranges, lock files and private packages",
+   "state": "partly covered",
+   "missing": "Only packages with an exact `==` version and packages installed on the computer are looked up. Lock files of Poetry, uv, PDM and Pipenv, ranges, and private package servers are not read.",
+   "why": "Each format is different, and private servers need a login.",
+   "matters": "An old package can hide in a lock file nobody reads.",
+   "add": "A reader for the lock file you use.",
+   "how": [
+    "Add the format to `pinned()` or beside it in `legacy.py`, so it gives name, version, file and line.",
+    "For a private server, export the list there and pass it with `--facts`. Never put a login in the skill.",
+    "Add a lock file with one old package to the samples."
+   ],
+   "where": [
+    "scripts/legacy.py",
+    "scripts/deps.py"
+   ],
+   "needs": "Your lock file and package list",
+   "kit": "own-tests",
+   "done_when": "An old package in your lock file becomes a `PY-OLD` finding",
+   "roadmap": []
+  },
+  {
+   "id": "PY-GAP-08",
+   "topic": "Test coverage",
+   "state": "partly covered",
+   "missing": "`PY-QLT-05` compares names in tests with names in code. It does not measure which lines or branches your tests run.",
+   "why": "Measuring needs your tests, data and settings to run.",
+   "matters": "A function can be named in a test and still be hardly tested.",
+   "add": "The report of your coverage tool as findings.",
+   "how": [
+    "Run your tests with coverage and export JSON.",
+    "Add a reader for it beside `project()` in `checks_safety.py`, and report functions below your limit.",
+    "Put the limit where your process says so, not in the skill."
+   ],
+   "where": [
+    "scripts/checks_safety.py"
+   ],
+   "needs": "Your tests and a coverage tool",
+   "kit": null,
+   "done_when": "Functions below your limit appear on the POA&M",
+   "roadmap": [
+    {
+     "skill": "quality-control:change",
+     "add": "The coverage limit that each change has to meet, and who may allow less"
+    },
+    {
+     "skill": "quality-assurance:process",
+     "add": "Which programs need which level of testing"
+    }
+   ]
+  },
+  {
+   "id": "PY-GAP-09",
+   "topic": "Other AI models",
+   "state": "not tested",
+   "missing": "How well the language, multimodal and machine learning versions work on real models.",
+   "why": "They need accounts and models of others, and the result changes with each model version.",
+   "matters": "A model that misses most defects looks as sure of itself as one that finds them.",
+   "add": "A measured score for each model and version you use.",
+   "how": [
+    "Run the `model` step to get the questions, and give them to your model with the single file.",
+    "Run it again with `--answers`. Record model, version, date and score in the table of variants.",
+    "For images, scans or audio, prepare five examples whose answer you know, and score them the same way."
+   ],
+   "where": [
+    "variants/README.md",
+    "variants/llm.md",
+    "variants/lmm.md",
+    "variants/ml"
+   ],
+   "needs": "Access to the model",
+   "kit": "model",
+   "done_when": "The table of variants shows a score for each model you use",
+   "roadmap": [
+    {
+     "skill": "quality-assurance:process",
+     "add": "The lowest score a model needs, and when it has to be measured again"
+    }
+   ]
+  },
+  {
+   "id": "PY-GAP-10",
+   "topic": "Other git services",
+   "state": "not tested",
+   "missing": "Code from each git service, and pull requests on GitLab, Bitbucket, Azure DevOps or Gerrit.",
+   "why": "Those services need accounts. Code comes in with standard git, which was tested with a local server only.",
+   "matters": "The approval step depends on the service your team uses.",
+   "add": "One real run, and a sender for the service you use.",
+   "how": [
+    "Run the `other-host` and `github` steps.",
+    "For another service, use `fix_pr.py package` now. To add it, write a sender beside `open` in `fix_pr.py` with the same rules: private only, nothing merged, one per finding.",
+    "Teach `tracker.py` to read decisions from that service."
+   ],
+   "where": [
+    "scripts/intake.py",
+    "scripts/fix_pr.py"
+   ],
+   "needs": "A private test repository on that service",
+   "kit": "other-host",
+   "done_when": "A person approved and merged one test finding through your service",
+   "roadmap": []
+  }
+ ]
+}

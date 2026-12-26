@@ -65,8 +65,14 @@ def detection():
     expect("no false alarm on the clean samples", not false, false)
     expect("every miss is one that is labeled as known", missed == known, (missed - known, known - missed))
     python_rules = {r for r in scanner.RULES if r.startswith("PY-")}
-    expect("every check has at least one labeled sample", {r for _, _, r in want} == python_rules,
-           python_rules ^ {r for _, _, r in want})
+    covered = {r for _, _, r in want} | {"PY-QLT-05"}       # the last one needs a project with tests, below
+    expect("every check has at least one labeled sample", covered == python_rules, python_rules ^ covered)
+    with open(os.path.join(HERE, "..", "references", "checks.md"), encoding="utf-8") as fh:
+        expect("the reference page holds the current safety, access, quality and platform checks", scanner.checks_safety.page() in fh.read())
+    with tempfile.TemporaryDirectory() as d:
+        write(d, {"plant.py": "def ready(p):\n    return p > 2\n\n\ndef forgotten(a):\n    return a\n", "tests/test_plant.py": "from plant import ready\n\n\ndef test_ready():\n    assert ready(3)\n"})
+        got = [(f["file"], f["line"], f.get("note")) for f in scanner.scan(d)["findings"] if f["rule"] == "PY-QLT-05"]
+        expect("a public function that no test names is reported once per file", got == [("plant.py", 5, "1 in this file: forgotten")], got)
     expect("secret values never appear in the output",
            "Tr0ub4dor" not in json.dumps(result) and "93jfk2" not in json.dumps(result))
     with tempfile.TemporaryDirectory() as d:
@@ -270,7 +276,7 @@ def proofs(d):
     data = json.load(open(rec))
     code, out = run("PY", prove, "run", "--target", r.root, "--record", rec, "--out", os.path.join(r.kit, "o"))
     expect("an empty record is refused", code == 1 and out.count("inconclusive") == 2, out)
-    for e in data["findings"]:
+    for e in [x for x in data["findings"] if not x["no_proof_reason"]]:
         e.update(input_source="caller of the function", impact="commands or data under attacker control",
                  proof="cmd.py" if e["rule"] == "PY-CMD-01" else "tls.py")
     write(r.kit, {"record.json": json.dumps(data)})

@@ -27,7 +27,7 @@ import scan as scanner      # noqa: E402
 import tls_lab              # noqa: E402
 
 INSPECTION = {"PY-SEC-01", "PY-DBG-01", "PY-NET-03", "PY-NET-04", "PY-NET-05", "PY-LOG-01", "PY-LCF-01", "PY-AIM-01",
-              "PY-OLD-01", "PY-OLD-02", "PY-OLD-03", "PY-OLD-04", "PY-OLD-05", "PY-OLD-06", "PY-NET-06"} | {r for r in scanner.RULES if r.startswith("EXP-")}     # settled by reading the line, not by running it
+              "PY-OLD-01", "PY-OLD-02", "PY-OLD-03", "PY-OLD-04", "PY-OLD-05", "PY-OLD-06", "PY-NET-06"} | scanner.checks_safety.INSPECTION | {r for r in scanner.RULES if r.startswith("EXP-")}     # settled by reading the line, not by running it
 NO_PROOF = {"intentional": "The code does this on purpose; a person decides if that is acceptable",
             "inspection": "Visible in the source; no test needed to see it",
             "needs_equipment": "Needs hardware, a license or a live service that is not available",
@@ -123,8 +123,11 @@ def run_proof(proof, finding, root, python=sys.executable, span=None):
 
 
 def skeleton(f):
-    return {"fingerprint": f["fingerprint"], "rule": f["rule"], "where": f"{f['file']}:{f['line']}",
+    entry = {"fingerprint": f["fingerprint"], "rule": f["rule"], "where": f"{f['file']}:{f['line']}",
             "input_source": "", "impact": "", "proof": None, "no_proof_reason": None, "note": ""}
+    if f["rule"].startswith("PY-QLT-"):        # settled by reading; nothing to attack
+        entry.update(no_proof_reason="inspection", input_source="none, this is a quality finding", impact="other defects are harder to find and to test")
+    return entry
 
 
 def cell(text):

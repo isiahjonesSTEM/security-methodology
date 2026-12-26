@@ -21,9 +21,9 @@ import surface              # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 SHARED = os.path.join(HERE, "..", "..", "..", "interdependencies.json")
 CATALOG = os.path.join(HERE, "..", "..", "..", "catalog.json")
-RUNS_CODE = ("PY-CMD", "PY-DES", "PY-EVL", "PY-LCF", "PY-AIM", "PY-IMP", "PY-NAT", "PY-WEB-02")
+RUNS_CODE = ("PY-CMD", "PY-DES", "PY-EVL", "PY-LCF", "PY-AIM", "PY-IMP", "PY-NAT", "PY-WEB-02", "PY-ACC-01", "PY-PLT-04", "PY-PLT-06")
 EXPOSES = ("PY-API", "PY-OLD-05", "PY-SQL", "PY-TLS", "PY-TAR", "PY-JWT", "PY-WEB", "PY-CRY", "PY-RND", "PY-DBG", "PY-XML", "PY-NET-02", "PY-NET-03",
-           "PY-NET-04", "PY-NET-05", "PY-NET-06", "PY-TMP")
+           "PY-NET-04", "PY-NET-05", "PY-NET-06", "PY-TMP", "PY-ACC-02", "PY-PLT-03", "PY-PLT-05", "PY-PLT-07")
 INPUT_CALLS = ("input", "socket.", "http.", "socketserver.", "argparse.", "urllib.", "requests.", "httpx.", "aiohttp.",
                "flask.", "fastapi.", "django.", "sys.stdin", "email.", "xmlrpc.", "paramiko.", "serial.", "scapy.", "paho.")
 
@@ -201,8 +201,12 @@ def analyze(root, results=None, deps=None, dispositions=None, facts=None):
             tier, why = 3, "Publicly known vulnerability in a package this project installs"
         elif rule in ("PY-OLD-03", "PY-OLD-04"):
             tier, why = 4, "No security fixes are made for this Python version; fixing it can change every later test"
+        elif rule.startswith("PY-SAF"):
+            tier, why = 3, "Equipment or people can be harmed if this fails; a functional safety person must look at it"
+        elif rule.startswith("PY-QLT"):
+            tier, why = 6, "Makes other defects harder to find and to test"
         elif rule.startswith(RUNS_CODE) and path:
-            tier, why = 2, "Outside input can reach a place that runs code"
+            tier, why = 2, "Outside input can reach a place that runs code or moves equipment"
         elif rule.startswith(EXPOSES) and path:
             tier, why = 3, "Outside input can reach a security control or data"
         elif rule.startswith(RUNS_CODE):

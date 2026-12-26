@@ -1,0 +1,12 @@
+{
+  "dispositions": [
+    {
+      "fingerprint": "0000000000000000",
+      "decision": "accepted_risk",
+      "reason": "Why a person accepted this, in one or two sentences",
+      "approved_by": "Name of the person",
+      "approved_on": "2026-01-01",
+      "expires": "2026-07-01"
+    }
+  ]
+}

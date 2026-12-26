@@ -36,6 +36,10 @@ Anywhere you choose: your computer, a shared drive, or a private repository. It 
 - GitHub decisions were tested with real pull requests. Writing GitHub issues was tested only against a stand-in.
 - The PDF shows characters outside the Latin alphabet as "?". Use Word or Excel for those.
 
+## Gaps and test kit
+
+[`GAPS.md`](./GAPS.md) lists what is missing or was never tried, why, and what a person adds, how and where, to close it. [`test_kit`](./test_kit) shows what works on your computer.
+
 ## Folders
 
 | Folder | Contents |
@@ -45,3 +49,4 @@ Anywhere you choose: your computer, a shared drive, or a private repository. It 
 | [`references`](./references) | Data format and status rules |
 | [`variants`](./variants) | Versions for other kinds of AI |
 | [`evals`](./evals) | Tests of the skill itself |
+| [`test_kit`](./test_kit) | Shows what works on your computer and with your services |
