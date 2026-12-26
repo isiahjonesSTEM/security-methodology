@@ -1,0 +1,4 @@
+id,text,kind,priority,level
+REQ-001,"The gateway shall refuse a message longer than 32 bytes with error code 2.",requirement,high,
+SR 3.5,"Write the wording from your own copy of the standard here.",security,high,2
+SF-01,"When the level sensor fails, the inlet valve shall close within 2 seconds.",safety,critical,SIL 1

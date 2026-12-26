@@ -262,7 +262,7 @@
     "Follow members such as `m.len` in `_round()` of `flow.py`, and sizes of members in `sizes.py`.",
     "Resolve tables of function pointers in `look()` of `flow.py`.",
     "Measure again, and keep the change only if more is found without more false alarms.",
-    "Run a commercial or compiler-based analyzer beside this one, and add its confirmed finds as samples."
+    "Run another analyzer beside this one, and compare both lists with `verify.py compare` of the `independent-verification` skill. Add what only the other one found, once confirmed, as samples."
    ],
    "where": [
     "scripts/flow.py",
@@ -272,12 +272,7 @@
    "needs": "Time, and the free Juliet suite",
    "kit": null,
    "done_when": "The measured rate for code spread over functions and files is above 60% with fewer than 10% false alarms",
-   "roadmap": [
-    {
-     "skill": "verification:independent",
-     "add": "A second analyzer or a manual review by someone else on the same code, with the difference between both lists"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "C-GAP-10",

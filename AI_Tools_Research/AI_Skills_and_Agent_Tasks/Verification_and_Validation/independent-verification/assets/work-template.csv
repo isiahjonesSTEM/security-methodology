@@ -1,0 +1,4 @@
+id,work,who,result,priority
+REV-001,"Code review of the message handler, version 2.4",Name of the person,"no findings",high
+CHK-007,"Hardening checklist of the gateway, items 1 to 20",Name of the person,"all 20 done",medium
+RSK-003,"Risk assessment: remote access rated as low",Name of the person,"low",high
