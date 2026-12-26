@@ -35,13 +35,13 @@
    "state": "partly covered",
    "missing": "Names, models and sessions are what someone typed. The tool compares them, but cannot prove them.",
    "why": "Checking identity needs your login system, and no AI service gives a proof of model and session that this tool could check.",
-   "matters": "A verification by the same person under another name is not independent.",
+   "matters": "A verification by the same AI or person under another name is not independent, and an AI that leaves out `--agent` looks like a person.",
    "add": "Separate accounts, and a signature that the tool can check.",
    "how": [
-    "Give the verifier an account of its own, without write access to the code or the POA&M decisions.",
-    "Let each person send their result from their own account, such as a signed commit or a review on a pull request.",
-    "To check it, read that account in `independent()` in `verify.py`, and refuse a result without it.",
-    "Add a test that uses one person with two names."
+    "Give each AI role an account of its own, without write access to the code, and never the account of a person.",
+    "Let each person sign from their own account, such as a signed commit or a review on a pull request.",
+    "To check it, read that account in `independent()` and `signoff()` in `verify.py`, and refuse a result or a signature without it.",
+    "Add a test that uses one AI or person with two names."
    ],
    "where": [
     "scripts/verify.py"
@@ -206,7 +206,7 @@
    "add": "One pilot, and a passed run on each system.",
    "how": [
     "Run the `own-tests` step on each system.",
-    "Run a pilot with about ten claims of different kinds, and people in every role.",
+    "Run a pilot with about ten claims of different kinds, among them work of people, with AIs in some roles and people in others.",
     "Write down every step that was skipped or worked around, and why.",
     "Change the skill or the process for each of them. Paths and shell commands in plans differ on Windows."
    ],
@@ -221,15 +221,17 @@
   },
   {
    "id": "VER-GAP-09",
-   "topic": "Other AI models",
+   "topic": "How good AIs are in each role",
    "state": "not tested",
-   "missing": "Whether other chat and multimodal models keep the rules, and how well they plan.",
-   "why": "They need accounts and models of others, and results change with each version.",
-   "matters": "A model that says \"verified\" by itself, or repeats the earlier result, removes the independence.",
-   "add": "A short list of temptations each model has to resist.",
+   "missing": "Whether other models keep the rules, how well they plan, approve and review, and how often AIs of one model make the same mistake together.",
+   "why": "It needs accounts and models of others, labeled cases for each role, and time. Results change with each version.",
+   "matters": "AIs in every role can agree with each other and still be wrong. Then a large number looks verified.",
+   "add": "A measurement for each model and role, with work whose mistakes you know.",
    "how": [
     "Run the `model` step with every model you use, and again after each new version.",
-    "Write model, version, date and result in `variants/README.md`."
+    "Put known mistakes in: a plan with a weak check, evidence of the wrong version, a human review with a wrong result. Count how many each role finds.",
+    "Use two models from different makers for tester and second tester, and compare how often they differ.",
+    "Set the share for people from these numbers. Write model, version, role, date and result in `variants/README.md`."
    ],
    "where": [
     "variants/README.md",
@@ -238,8 +240,17 @@
    ],
    "needs": "Access to the model",
    "kit": "model",
-   "done_when": "Each model you use passes the step",
-   "roadmap": []
+   "done_when": "Each model you use has a measured result for each role it holds",
+   "roadmap": [
+    {
+     "skill": "quality-assurance:process",
+     "add": "The lowest result a model needs for each role, when it is measured again, and when a role goes back to a person"
+    },
+    {
+     "skill": "quality-control:change",
+     "add": "Known mistakes planted in running work, to measure approvers and reviewers"
+    }
+   ]
   }
  ]
 }

@@ -14,7 +14,7 @@ What this skill does not do yet, or was never tried on.
 | [VER-GAP-06](#ver-gap-06) | Weak checks and unmeasurable wording | Partly covered | Time, and knowledge of the subject | `documents` |
 | [VER-GAP-07](#ver-gap-07) | Requirement tools and document formats | Partly covered | Your tool or document | `documents` |
 | [VER-GAP-08](#ver-gap-08) | Use in a real project, and on Windows and macOS | Not tested | A pilot project, and a Windows or macOS computer | `pilot` |
-| [VER-GAP-09](#ver-gap-09) | Other AI models | Not tested | Access to the model | `model` |
+| [VER-GAP-09](#ver-gap-09) | How good AIs are in each role | Not tested | Access to the model | `model` |
 
 ## VER-GAP-01
 
@@ -40,13 +40,13 @@ What this skill does not do yet, or was never tried on.
 
 - **What is missing:** Names, models and sessions are what someone typed. The tool compares them, but cannot prove them.
 - **Why it is not in the skill:** Checking identity needs your login system, and no AI service gives a proof of model and session that this tool could check.
-- **Why it matters:** A verification by the same person under another name is not independent.
+- **Why it matters:** A verification by the same AI or person under another name is not independent, and an AI that leaves out `--agent` looks like a person.
 - **What to add:** Separate accounts, and a signature that the tool can check.
 - **How:**
-  1. Give the verifier an account of its own, without write access to the code or the POA&M decisions.
-  2. Let each person send their result from their own account, such as a signed commit or a review on a pull request.
-  3. To check it, read that account in `independent()` in `verify.py`, and refuse a result without it.
-  4. Add a test that uses one person with two names.
+  1. Give each AI role an account of its own, without write access to the code, and never the account of a person.
+  2. Let each person sign from their own account, such as a signed commit or a review on a pull request.
+  3. To check it, read that account in `independent()` and `signoff()` in `verify.py`, and refuse a result or a signature without it.
+  4. Add a test that uses one AI or person with two names.
 - **Where:** `scripts/verify.py`
 - **Closed when:** A result without a checked account is refused
 - **What to add to planned skills:**
@@ -149,7 +149,7 @@ What this skill does not do yet, or was never tried on.
 - **What to add:** One pilot, and a passed run on each system.
 - **How:**
   1. Run the `own-tests` step on each system.
-  2. Run a pilot with about ten claims of different kinds, and people in every role.
+  2. Run a pilot with about ten claims of different kinds, among them work of people, with AIs in some roles and people in others.
   3. Write down every step that was skipped or worked around, and why.
   4. Change the skill or the process for each of them. Paths and shell commands in plans differ on Windows.
 - **Where:** `scripts/verify.py`, `SKILL.md`
@@ -157,17 +157,22 @@ What this skill does not do yet, or was never tried on.
 
 ## VER-GAP-09
 
-**Other AI models.** Built, but never run in this setting.
+**How good AIs are in each role.** Built, but never run in this setting.
 
-- **What is missing:** Whether other chat and multimodal models keep the rules, and how well they plan.
-- **Why it is not in the skill:** They need accounts and models of others, and results change with each version.
-- **Why it matters:** A model that says "verified" by itself, or repeats the earlier result, removes the independence.
-- **What to add:** A short list of temptations each model has to resist.
+- **What is missing:** Whether other models keep the rules, how well they plan, approve and review, and how often AIs of one model make the same mistake together.
+- **Why it is not in the skill:** It needs accounts and models of others, labeled cases for each role, and time. Results change with each version.
+- **Why it matters:** AIs in every role can agree with each other and still be wrong. Then a large number looks verified.
+- **What to add:** A measurement for each model and role, with work whose mistakes you know.
 - **How:**
   1. Run the `model` step with every model you use, and again after each new version.
-  2. Write model, version, date and result in `variants/README.md`.
+  2. Put known mistakes in: a plan with a weak check, evidence of the wrong version, a human review with a wrong result. Count how many each role finds.
+  3. Use two models from different makers for tester and second tester, and compare how often they differ.
+  4. Set the share for people from these numbers. Write model, version, role, date and result in `variants/README.md`.
 - **Where:** `variants/README.md`, `variants/llm.md`, `variants/lmm.md`
-- **Closed when:** Each model you use passes the step
+- **Closed when:** Each model you use has a measured result for each role it holds
+- **What to add to planned skills:**
+  - Quality assurance (`quality-assurance:process`): The lowest result a model needs for each role, when it is measured again, and when a role goes back to a person
+  - Quality control (`quality-control:change`): Known mistakes planted in running work, to measure approvers and reviewers
 
 ## Closing a gap
 

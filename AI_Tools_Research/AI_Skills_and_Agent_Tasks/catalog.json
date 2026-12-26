@@ -228,7 +228,7 @@
       "single_file": "Verification_and_Validation/independent-verification/variants/llm.md",
       "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
       "user_guide": "Verification_and_Validation/independent-verification/User_Guide.pdf",
-      "summary": "Verifies independently that requirements are met, fixes work, and everything other skills left open is settled, with criteria locked before the work, checks proven able to fail, and a person who approves, repeats and accepts.",
+      "summary": "Verifies the work of other skills, other AIs and people: requirements, findings, fixes, reviews and decisions. AIs act as planner, approver, tester, second tester and reviewer in separate sessions, and a person gives the roles, settles what is left and signs.",
       "capabilities": [
         "verification:independent"
       ],

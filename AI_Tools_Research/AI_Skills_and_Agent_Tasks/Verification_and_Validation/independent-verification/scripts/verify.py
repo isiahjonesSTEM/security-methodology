@@ -1,24 +1,31 @@
 #!/usr/bin/env python3
-"""Verify, independently, that requirements are met, that fixes work, and that what others left open is settled.
+"""Verify, independently, the work of other skills, other AIs and people: requirements, findings, fixes, tests and decisions.
 
   verify.py --db v.db init --project NAME
-  verify.py --db v.db collect [--requirements FILE ...] [--poam poam.db] [--gaps-of SKILL ...] [--handoffs FOLDER]
+  verify.py --db v.db collect [--requirements FILE ...] [--poam poam.db [--only-unsettled]] [--work FILE ...] [--gaps-of SKILL ...]
+                              [--handoffs FOLDER]
   verify.py --db v.db compare OURS THEIRS                      two finding lists; each difference becomes a claim
   verify.py --db v.db questions --out FOLDER                   what to ask the person, and a plan form to fill in
-  verify.py --db v.db plan FILE --by NAME [--agent]            record the filled-in plan
-  verify.py --db v.db approve --by PERSON [--role ROLE]        a person approves the plan and locks it
-  verify.py --db v.db run [CLAIM ...] --by NAME --model MODEL --session ID [--agent] [--repo PATH] --out FOLDER
-  verify.py --db v.db record CHECK pass|fail|inconclusive --observed TEXT --evidence FILE --by NAME [--agent --model M --session S]
-  verify.py --db v.db todo                                     what a person has to do now
-  verify.py --db v.db review CLAIM [CLAIM ...] accept|repeat|reject --by PERSON [--role ROLE] [--reason TEXT]
+  verify.py --db v.db roles --by PERSON [--approver ai|person] [--tester ai|person] [--reviewer ai|person] [--claims CLAIM ...]
+                            [--ai-in-production REASON]        a person gives roles to AIs, or keeps them
+  verify.py --db v.db plan FILE --by NAME                      record the filled-in plan
+  verify.py --db v.db approve --by NAME [--reason TEXT] [--role ROLE]       approve the plan and lock it
+  verify.py --db v.db run [CLAIM ...] --by NAME [--second] [--repo PATH] --out FOLDER
+  verify.py --db v.db record CHECK pass|fail|inconclusive --observed TEXT --evidence FILE --by NAME
+  verify.py --db v.db todo                                     who has to do what now
+  verify.py --db v.db review CLAIM [CLAIM ...] accept|repeat|reject --by NAME [--reason TEXT] [--quote TEXT] [--role ROLE]
+  verify.py --db v.db signoff --by PERSON [--reason TEXT]      the person in the loop signs the whole run
   verify.py --db v.db status | audit
   verify.py --db v.db next [--handoffs FOLDER]                 which skill or person comes next for each claim
   verify.py --db v.db report --out FOLDER
-  verify.py --db v.db push --poam poam.db --report FILE --by NAME [--agent]     put the results on the POA&M
+  verify.py --db v.db push --poam poam.db --report FILE --by NAME     put the results on the POA&M
+
+An AI adds --agent --model MODEL --session ID to every step.
 
 A claim is one statement that is true or false, such as "the fix for PL-0004 removes the defect". A check is one way to
-find out. A claim is verified only when a person approved the plan before the work, every check passed, the verifier was
-independent enough, a person repeated the checks chosen for that, and a person accepted the result.
+find out. The roles are planner, approver, tester, second tester and reviewer. AIs can hold all of them, so that large
+numbers can be done, if a person said so. No one, AI or person, holds two roles for the same claim, or checks their own work.
+At least one person is in the loop: they give the roles, get what the AIs cannot settle, and sign the run.
 
 Earlier results stay hidden until the verifier recorded its own. Every step is saved at once to one SQLite file, with a
 history that can be added to but not edited. Standard library and git only.
@@ -50,11 +57,13 @@ except ImportError as exc:
     sys.exit(f"Error: {exc}. This skill needs the Workflow_and_Traceability folder of the same catalog. Get the whole catalog.")
 
 LEVELS = {"fresh-session": "The same AI model may do it, in a new session that did not see the earlier work", "other-model": "Another AI model, from another maker",
-          "other-person": "A person who did not find, fix or test it", "other-organization": "A person from another department or company"}
+          "other-person": "People only: someone who did not find, fix or test it", "other-organization": "People only: someone from another department or company"}
 METHODS = {"test": "Run it and compare the result", "analysis": "Work it out, with the calculation shown", "inspection": "Look at it and compare with the criterion", "demonstration": "Show it working in front of a person"}
 CASES = ("normal", "limit", "negative", "fault")
 KINDS = {"requirement": "Requirement", "security": "Security requirement", "safety": "Safety requirement", "fix": "Fix from another skill", "finding": "Finding that needs a second look",
-         "gap": "Gap another skill left", "difference": "Difference between two analyses"}
+         "work": "Work done by a person or another AI", "decision": "Decision that was made", "place": "Fix reported as in place", "gap": "Gap another skill left", "difference": "Difference between two analyses"}
+ROLES = ("approver", "tester", "reviewer")
+AI_REPEATS = 2      # how often AIs may ask for a repeat of one claim before a person has to look
 RESULTS = ("pass", "fail", "inconclusive")
 SECURITY_ID = re.compile(r"^(SR|CR|EDR|HDR|NDR|SAR)\s?\d+\.\d+(\s?(RE|\()\s?\(?\d+\)?)?$|^(SM|SR|SD|SI|SVV|DM|SUM|SG)-\d+$", re.I)
 VAGUE = re.compile(r"\b(adequate\w*|appropriate\w*|as needed|as required|if possible|where possible|user[- ]friendly|easy|easily|fast|quick\w*|robust\w*|reasonabl\w*|sufficient\w*|suitabl\w*|timely|minimi[sz]e|maximi[sz]e|optimal\w*|state of the art|best practice\w*|normal(?:ly)?|usually|and/or|etc\.?|several|some|many|TBD|TBC|to be (?:defined|decided|confirmed))\b", re.I)
@@ -117,7 +126,7 @@ class Record:
                 bad.append(f"the results of {k} do not match the history")
         locked = self.setting("locked")
         if locked and locked != self.plan_hash():
-            bad.append("the plan was changed after a person approved it")
+            bad.append("the plan was changed after it was approved")
         for c in self.claims():
             r = self.db.execute("SELECT who, detail FROM history WHERE action='review' AND about=? ORDER BY n DESC LIMIT 1", (c["id"],)).fetchone()
             if c["reviewed_by"] and not (r and r["who"] == c["reviewed_by"]):
@@ -149,6 +158,19 @@ class Record:
     def plan_hash(self):
         return digest([[dict(r) for r in self.db.execute("SELECT id, claim, independence, made_by_model, criterion FROM claims WHERE criterion IS NOT NULL ORDER BY id")],
                        [dict(r) for r in self.db.execute("SELECT * FROM checks ORDER BY id")]])
+
+    # ---------- who may do what
+    def role(self, name, claim=None):
+        """'ai' when a person gave this role to AIs, else 'person'."""
+        d = json.loads(self.setting("roles") or "{}")
+        return d.get("claims", {}).get(claim, {}).get(name) or d.get(name) or "person"
+
+    def people_did(self, claim):
+        """Did a person hold a role for this claim?"""
+        if any(self.results(k["id"], "person") for k in self.checks(claim)):
+            return True
+        row = self.db.execute("SELECT kind FROM history WHERE action='review' AND about=? ORDER BY n DESC LIMIT 1", (claim,)).fetchone()
+        return bool(row and row["kind"] == "person")
 
     # ---------- what has to be true
     def add(self, id, kind, claim, source, who="tool", **more):
@@ -229,11 +251,15 @@ def collect(v, a):
     if a.poam:
         t = Tracker(a.poam)
         for it in t.items():
-            say = claim_for(it)
-            if say:
-                made = sorted({r["who"] for r in t.db.execute("SELECT DISTINCT who FROM history WHERE item=? AND action IN ('found','fix proposed','fix applied','test passed','test failed','fix merged')", (it["id"],))} | {x for x in (it["fixer"], it["found_by"], it["tester"]) if x})
-                add(label(it["id"]), say[0], f"{say[1]} ({it['title']}, {it['file']}:{it['line']})", f"POA&M {os.path.basename(a.poam)}, {it['status'].replace('_', ' ')}", priority=it["severity"], made_by=", ".join(made) or None,
-                    earlier=f"status {it['status']}, earlier test {it['test_result'] or 'none'}" + (f", tested by {it['tester']}" if it["tester"] else ""), item=it["fingerprint"], rule=it["rule"])
+            past, base = t.db.execute("SELECT * FROM history WHERE item=? ORDER BY n", (it["id"],)).fetchall(), f"({it['title']}, {it['file']}:{it['line']})"
+            by = lambda *acts: ", ".join(sorted({h["who"] for h in past if h["action"].startswith(acts) and h["kind"] != "tool"})) or None
+            src, more = f"POA&M {os.path.basename(a.poam)}", {"priority": it["severity"], "item": it["fingerprint"], "rule": it["rule"]}
+            for end, kind, say, made, settled in claims_for(it, past, by):
+                if not (settled and a.only_unsettled):
+                    add(label(it["id"]) + end, kind, f"{say} {base}", src, made_by=made, earlier=f"status {it['status']}, earlier test {it['test_result'] or 'none'}" + (f", tested by {it['tester']}" if it["tester"] else ""), **more)
+    for path in a.work or []:
+        for r in read_work(path):
+            add(r["id"], "work", f"The result reported for this work is right: {r['work']}", os.path.basename(path), priority=r["priority"], made_by=r["who"], earlier=f"reported result: {r['result'] or 'none given'}")
     for name in a.gaps_of or []:
         if name not in gaps.folders():
             raise Refused(f"unknown skill {name}; choose from {', '.join(gaps.folders())}")
@@ -251,21 +277,41 @@ def collect(v, a):
     return n
 
 
-def claim_for(it):
-    """What has to be verified about one POA&M item, or None when nothing is ready."""
-    if it["status"] in ("fixed", "final_review"):
-        return "fix", "The fix removes the defect and changes nothing else"
-    if it["status"] == "closed":
-        return ("fix", "The fix still holds; it was tested by the one who made it") if it["tester"] and same(it["tester"], it["fixer"]) else None
-    if not it["seen"]:
-        return "finding", "The finding is really gone, and not only hidden from the scanner"
+def claims_for(it, past, by):
+    """Everything on the POA&M that somebody, a skill, an AI or a person, says about one item: (suffix, kind, claim, who, settled)."""
+    out, did = [], [h["action"] for h in past]
+    found, fixed = by("found", "test passed", "test failed"), by("found", "fix proposed", "fix applied", "fix merged", "test passed")
+    if it["status"] in ("fixed", "final_review", "closed"):
+        own = it["tester"] and same(it["tester"], it["fixer"])
+        out.append(("", "fix", "The fix removes the defect and changes nothing else" if it["status"] != "closed" else "The fix still holds" + ("; it was tested by the one who made it" if own else ""), fixed or found, it["status"] == "closed" and not own))
+    elif not it["seen"]:
+        out.append(("", "finding", "The finding is really gone, and not only hidden from the scanner", found, False))
+    elif it["test_result"] == "not_reproduced":
+        out.append(("", "finding", "This is not a defect", found, False))
+    else:
+        out.append(("", "finding", "This is a real defect, and it is described correctly", found, it["test_result"] == "confirmed"))
     if it["status"] in ("deferred", "risk_accepted"):
-        return "finding", f"The reason for {'waiting' if it['status'] == 'deferred' else 'accepting the risk'} is still true"
-    if it["test_result"] == "not_reproduced":
-        return "finding", "This is not a defect"
-    if it["test_result"] in (None, "", "inconclusive", "needs_human", "not tested yet"):
-        return "finding", "This is a real defect, and it is described correctly"
-    return None
+        out.append(("-DECISION", "decision", f"The reason for {'waiting' if it['status'] == 'deferred' else 'accepting the risk'} was right and is still true", by("deferred", "risk accepted"), False))
+    if "fix rejected" in did and it["status"] == "open":
+        out.append(("-REJECTED", "decision", "The reason for rejecting the proposed fix is right", by("fix rejected"), False))
+    if it["applied_in"]:
+        out.append(("-PLACE", "place", f"The approved fix is really in place in {it['applied_in']}", by("applied in"), it["status"] == "closed"))
+    return out
+
+
+def read_work(path):
+    """Work to verify that is not on the POA&M: a review, a checklist, a test record, an assessment. CSV or JSON."""
+    with open(path, encoding="utf-8-sig") as fh:
+        body = fh.read()
+    rows = json.loads(body) if path.lower().endswith(".json") else list(csv.DictReader(io.StringIO(body)))
+    rows = [{str(k).strip().lower().replace(" ", "_"): str(x or "").strip() for k, x in r.items() if k} for r in (rows if isinstance(rows, list) else rows.get("work", []))]
+    for r in rows:
+        lack = [k for k in ("id", "work", "who") if not r.get(k)]
+        if lack:
+            raise Refused(f"{path}: {r.get('id') or 'a row'} has no {', '.join(lack)}. Without a name nobody can tell who may verify it")
+    if not rows or len({r["id"] for r in rows}) != len(rows):
+        raise Refused(f"{path}: " + ("an ID is used twice" if rows else "is empty; use the columns id, work, who, result, priority"))
+    return [{"id": r["id"], "work": r["work"], "who": r["who"], "result": r.get("result"), "priority": r.get("priority", "").lower() or None} for r in rows]
 
 
 # ---------- a second analysis
@@ -308,14 +354,18 @@ def compare(v, ours, theirs, near=3):
 # ---------- the plan
 def questions(v, out):
     rows = [c for c in v.claims() if c["state"] == "open"]
-    page = [f"# Verification: questions for you ({v.setting('project')})", "", "Nothing is verified until you answered these and approved the plan.", "",
-            "1. **What is missing from this list?** A requirement or a risk that is not here will not be verified.", "2. **How independent must the check be?** For each claim, or for groups:"]
+    page = [f"# Verification: questions for you ({v.setting('project')})", "", "You are the person in the loop. The AIs can do the work, but nothing starts until you answered these.", "",
+            "1. **What is missing from this list?** A requirement, a risk or a piece of work that is not here will not be verified.",
+            "2. **Which roles do you give to AIs?** For each role, or for groups of claims: `ai` or `person`.",
+            "   - Approver: checks the plan against the questions in the guide, and locks it.", "   - Second tester: repeats the chosen checks without knowing the first result.", "   - Reviewer: reads the evidence and accepts it, asks for a repeat, or rejects it.",
+            "   - Every role needs its own AI session. Safety claims are approved and accepted by a functional safety person.",
+            "3. **How independent must the check be?** For each claim, or for groups:"]
     page += [f"   - `{k}`: {t}" for k, t in LEVELS.items()]
-    page += ["3. **When is each claim true?** Agree on the exact result before anyone looks. Not \"works\", but \"refuses a length above 32 with error 2\".",
-             "4. **Where may it run?** Never in production, unless you allow that for a claim, with a reason.", "5. **How many checks will you repeat yourself?** You always repeat what failed, what the two sides see differently, and every safety and critical claim. Of the rest, a share you choose: 10% is a start.",
-             "6. **Who reviews safety claims?** That person needs the functional safety role.", "", "## Claims", "", "| ID | Kind | Claim | From | Priority | Look at this first |", "|---|---|---|---|---|---|"]
+    page += ["4. **When is each claim true?** Agree on the exact result before anyone looks. Not \"works\", but \"refuses a length above 32 with error 2\".",
+             "5. **Where may it run?** Never in production, unless you allow that for a claim, with a reason.", "6. **How many checks get a second tester?** Always what failed, and every safety and critical claim. Of the rest, a share you choose: 10% is a start.",
+             "7. **Who signs the whole run at the end?** That is a person, once, for any number of claims.", "", "## Claims", "", "| ID | Kind | Claim | Work of | From | Priority | Look at this first |", "|---|---|---|---|---|---|---|"]
     cell = lambda x: str(x or "").replace("|", "\\|").replace("\n", " ")
-    page += [f"| {c['id']} | {KINDS[c['kind']]} | {cell(c['claim'])} | {cell(c['source'])} | {c['priority']} | {cell(c['concerns'])} |" for c in rows]
+    page += [f"| {c['id']} | {KINDS[c['kind']]} | {cell(c['claim'])} | {cell(c['made_by'])} | {cell(c['source'])} | {c['priority']} | {cell(c['concerns'])} |" for c in rows]
     hidden = sum(bool(c["earlier"]) for c in rows)
     if hidden:
         page += ["", f"Earlier results exist for {hidden} of these. They stay hidden until the verifier recorded its own."]
@@ -376,14 +426,36 @@ def plan_problems(c, p):
         out.append(f"{name}: only normal cases; add a limit, negative or fault case")
     if c["kind"] == "safety" and "fault" not in cases:
         out.append(f"{name}: a safety claim needs a fault case that ends in the safe state")
-    if c["kind"] in ("fix", "finding") and c["made_by"] and not any(words(k.get("differs_from_earlier_test")) >= 4 for k in checks):
+    if c["kind"] in ("fix", "finding", "work", "place") and c["made_by"] and not any(words(k.get("differs_from_earlier_test")) >= 4 for k in checks):
         out.append(f"{name}: say in one check how it differs from the earlier test. The same test again finds the same thing")
     if c["kind"] == "fix" and any(k.get("command") for k in checks) and not any(k.get("fails_on") for k in checks):
         out.append(f"{name}: one check needs fails_on, the version before the fix, to show that it sees the defect")
     return out
 
 
-def plan(v, path, who, kind):
+def roles(v, a):
+    given = {k: getattr(a, k) for k in ROLES if getattr(a, k)}
+    if not given and not a.ai_in_production:
+        raise Refused("say which role goes to ai or person")
+    d = json.loads(v.setting("roles") or "{}")
+    if a.claims:
+        if "approver" in given:
+            raise Refused("the plan is approved as a whole, so the approver is the same for every claim")
+        for c in v.claims(a.claims):
+            d.setdefault("claims", {}).setdefault(c["id"], {}).update(given)
+    else:
+        d.update(given)
+    if a.ai_in_production:
+        if words(a.ai_in_production) < 4:
+            raise Refused("allowing AIs in production needs a reason that says when, and how it is stopped")
+        d["production"] = a.ai_in_production
+    v.setting("roles", json.dumps(d))
+    v.setting("signed", "")
+    v.log(a.by, "person", "roles given", ", ".join(a.claims or []) or "all claims", {**given, "ai_in_production": a.ai_in_production})
+    return {k: v.role(k) for k in ROLES}
+
+
+def plan(v, path, who, kind, session=None):
     with open(path, encoding="utf-8") as fh:
         form = json.load(fh)
     known = {c["id"]: c for c in v.claims()}
@@ -412,7 +484,8 @@ def plan(v, path, who, kind):
                 v.db.execute("UPDATE results SET live=0 WHERE chk=?", (gone,))
         v.setting("share", str(share))
         v.setting("locked", "")
-        v.log(who, kind, "plan recorded", ", ".join(p["id"] for p in done), {"form": sha(path)})
+        v.setting("signed", "")
+        v.log(who, kind, "plan recorded", ", ".join(p["id"] for p in done), {"form": sha(path), "session": session})
         v.db.execute("COMMIT")
     except BaseException:
         v.db.execute("ROLLBACK")
@@ -420,16 +493,30 @@ def plan(v, path, who, kind):
     return len(done), [c["id"] for c in known.values() if not c["criterion"] and c["id"] not in {p["id"] for p in done}]
 
 
-def approve(v, who, role=None):
+def stated(kind, model, session):
+    if kind == "agent" and not ((model or "").strip() and (session or "").strip()):
+        raise Refused("an AI has to state its --model and --session, so the record shows how independent it was")
+
+
+def approve(v, who, role=None, kind="person", model=None, session=None, reason=None):
     rows = [c for c in v.claims() if c["criterion"]]
     if not rows:
         raise Refused("there is no plan to approve")
-    if any(c["kind"] == "safety" for c in rows) and role != "functional-safety":
-        raise Refused("the plan holds safety claims, so a person with --role functional-safety has to approve it")
-    made = v.db.execute("SELECT who, kind FROM history WHERE action='plan recorded' ORDER BY n DESC LIMIT 1").fetchone()
-    if made["kind"] == "agent" and same(who, made["who"]):
+    if any(c["kind"] == "safety" for c in rows) and (kind == "agent" or role != "functional-safety"):
+        raise Refused("the plan holds safety claims, so a person with --role functional-safety has to approve it. Safety standards ask for a qualified person here")
+    made = v.db.execute("SELECT who, kind, detail FROM history WHERE action='plan recorded' ORDER BY n DESC LIMIT 1").fetchone()
+    if made["kind"] == "agent" and same(who, made["who"]) or kind == "agent" and json.loads(made["detail"]).get("session") == session:
         raise Refused(f"{who} wrote this plan and cannot approve it")
-    # Which checks a person repeats: every safety and critical one, and a share of the rest that nobody can foresee or choose.
+    if kind == "agent":
+        if v.role("approver") != "ai":
+            raise Refused("no person gave the approver role to an AI; ask them, or have them approve")
+        stated(kind, model, session)
+        if words(reason) < 8:
+            raise Refused("an AI approver has to say in --reason what it checked: criteria, cases, controls, steps and environments")
+        live = [c["id"] for c in rows for k in v.checks(c["id"]) if production(places(k["environment"]))]
+        if live and not json.loads(v.setting("roles") or "{}").get("production"):
+            raise Refused(f"{', '.join(sorted(set(live)))} would run in production; a person has to approve that")
+    # Which checks get a second tester: every safety and critical one, and a share of the rest that nobody can foresee or choose.
     share, rest = float(v.setting("share") or 10), []
     v.db.execute("UPDATE checks SET repeat_by_person=0")
     for c in rows:
@@ -442,16 +529,16 @@ def approve(v, who, role=None):
     v.db.executemany("UPDATE checks SET repeat_by_person=1 WHERE id=?", [(i,) for i in pick])
     v.setting("locked", v.plan_hash())
     v.setting("approved_by", who)
-    v.log(who, "person", "plan approved", "", {"plan": v.setting("locked"), "role": role, "repeat": pick})
+    v.log(who, kind, "plan approved", "", {"plan": v.setting("locked"), "role": role, "repeat": pick, "model": model, "session": session, "reason": reason})
     return len(rows), v.db.execute("SELECT COUNT(*) c FROM checks WHERE repeat_by_person=1").fetchone()["c"]
 
 
 # ---------- doing the work
 def ready(v):
     if not v.setting("locked"):
-        raise Refused("a person has to approve the plan first")
+        raise Refused("the plan has to be approved first")
     if v.setting("locked") != v.plan_hash():
-        raise Refused("the plan was changed after a person approved it; record it again and have it approved")
+        raise Refused("the plan was changed after it was approved; record it again and have it approved")
 
 
 family = lambda t: set(re.findall(r"[a-z]{3,}", (t or "").lower())) - {"the", "model", "version", "pro", "large", "mini", "preview"}
@@ -463,12 +550,18 @@ def independent(c, who, kind, model, session):
     if any(same(who, x) for x in made):
         raise Refused(f"{c['id']}: {who} did the earlier work and cannot verify it")
     if kind == "agent":
-        if not (model or "").strip() or not (session or "").strip():
-            raise Refused("an AI has to state its --model and --session, so the record shows how independent it was")
+        stated(kind, model, session)
         if c["independence"] in ("other-person", "other-organization"):
             raise Refused(f"{c['id']}: a person has to do this ({c['independence']}); prepare the steps and hand them over")
         if c["independence"] == "other-model" and family(c["made_by_model"]) & family(model):
             raise Refused(f"{c['id']}: needs another model than {c['made_by_model']}")
+
+
+def other_tester(v, check, who, session):
+    """The second tester is somebody else: another name and, for an AI, another session."""
+    for x in v.results(check):
+        if session and x["session"] == session and not same(x["who"], who):
+            raise Refused(f"{check}: this session already gave a result as {x['who']}; the second tester needs a session of its own")
 
 
 def save(v, c, check, who, kind, model, session, result, observed, evidence):
@@ -478,6 +571,7 @@ def save(v, c, check, who, kind, model, session, result, observed, evidence):
         raise Refused("say what was seen, not only whether it passed")
     if not evidence or not os.path.isfile(evidence):
         raise Refused("an evidence file is needed")
+    other_tester(v, check, who, session)
     evidence, h = os.path.abspath(evidence), sha(evidence)
     row = {"chk": check, "plan": v.setting("locked"), "at": now(), "who": who.strip(), "kind": kind, "model": model, "session": session, "result": result, "observed": observed.strip()[:2000], "evidence": evidence, "evidence_sha256": h}
     v.db.execute("BEGIN IMMEDIATE")
@@ -485,6 +579,7 @@ def save(v, c, check, who, kind, model, session, result, observed, evidence):
         v.db.execute(f"INSERT INTO results({','.join(row)}) VALUES({','.join('?' * len(row))})", list(row.values()))
         v.log(who, kind, "result", check, {k: row[k] for k in ("result", "observed", "evidence_sha256", "who", "model", "session")})
         v.db.execute("UPDATE claims SET state='open', reviewed_by=NULL WHERE id=?", (c["id"],))     # a new result needs a new review
+        v.setting("signed", "")
         v.db.execute("COMMIT")
     except BaseException:
         v.db.execute("ROLLBACK")
@@ -516,8 +611,10 @@ def execute(command, repo, version, seconds):
             return None, ((exc.stdout or b"") + (exc.stderr or b"")).decode(errors="replace") + "\nno answer in time"
 
 
-def run_check(k, repo):
-    """Run a check and its control. Returns (result, what was seen, full log)."""
+def run_check(k, repo, second=False):
+    """Run a check and its control. Returns (result, what was seen, full log). A second tester uses its own command if the plan has one."""
+    if second and k.get("second_command"):
+        k = dict(k, command=k["second_command"], control=k.get("second_control") or k.get("control"))
     log, seconds = [], int(k.get("seconds", 300))
 
     def one(title, command, version):
@@ -556,15 +653,22 @@ def run(v, a, kind):
             if not k.get("command"):
                 left.append(f"{k['id']}: {k['method']} without a command; do the steps, then use record")
                 continue
-            if production(places(k["environment"])) and kind == "agent":
-                left.append(f"{k['id']}: runs in production; a person runs it and records the result")
+            if production(places(k["environment"])) and kind == "agent" and not json.loads(v.setting("roles") or "{}").get("production"):
+                left.append(f"{k['id']}: runs in production; a person runs it, or allows AIs there with roles --ai-in-production")
+                continue
+            before = v.results(k["id"])
+            if a.second and not (before and (k["repeat"] or any(x["result"] == "fail" for x in before))):
+                continue
+            if a.second and kind == "agent" and v.role("tester", c["id"]) != "ai":
+                left.append(f"{k['id']}: the second tester of this claim is a person")
                 continue
             if any(same(r["who"], a.by) for r in v.results(k["id"])):
                 continue
             try:
-                result, seen, log = run_check(k, a.repo)
+                result, seen, log = run_check(k, a.repo, a.second)
             except (RuntimeError, OSError) as exc:
                 result, seen, log = "inconclusive", f"could not run: {exc}", str(exc)
+            other_tester(v, k["id"], a.by, a.session)
             path = os.path.join(a.out, f"{re.sub(r'[^A-Za-z0-9.-]+', '_', k['id'])}-{re.sub(r'[^A-Za-z0-9]+', '_', a.by)}.txt")
             with open(path, "w", encoding="utf-8") as fh:
                 fh.write(f"{k['id']} by {a.by}, {a.model or 'no model stated'}, session {a.session or 'not stated'}, {now()}\nclaim: {c['claim']}\ncriterion: {c['criterion']}\n\n{log}\n")
@@ -580,12 +684,12 @@ def record(v, a, kind):
         raise Refused(f"no check {a.check}")
     independent(c, a.by, kind, a.model, a.session)
     k = next(k for k in v.checks(c["id"]) if k["id"] == a.check)
-    if kind == "agent" and k["method"] == "demonstration":
-        raise Refused(f"{a.check}: a demonstration is seen and recorded by a person")
     if kind == "agent" and k.get("command"):
         raise Refused(f"{a.check}: has a command; use run, so the output itself is the evidence")
-    if kind == "agent" and production(places(k["environment"])):
-        raise Refused(f"{a.check}: is about production; a person records it")
+    if kind == "agent" and v.results(a.check) and v.role("tester", c["id"]) != "ai":
+        raise Refused(f"{a.check}: the second tester of this claim is a person")
+    if kind == "agent" and production(places(k["environment"])) and not json.loads(v.setting("roles") or "{}").get("production"):
+        raise Refused(f"{a.check}: is about production; a person records it, or allows AIs there with roles --ai-in-production")
     save(v, c, a.check, a.by, kind, a.model, a.session, a.result, a.observed, a.evidence)
     return c
 
@@ -596,8 +700,11 @@ def judge(v, c):
     if not c["criterion"]:
         return "not planned", ["a criterion and checks"]
     if not v.setting("locked"):
-        return "not finished", ["a person approves the plan"]
-    need, final, split = [], [], []
+        return "not finished", [f"{'an AI approver, in its own session,' if v.role('approver') == 'ai' and c['kind'] != 'safety' else 'a person'} approves the plan"]
+    people = c["independence"] in ("other-person", "other-organization")
+    second = "a person" if people or v.role("tester", c["id"]) == "person" else "another AI, in its own session,"
+    judge_ = "a functional safety person" if c["kind"] == "safety" else "an AI reviewer, in its own session," if v.role("reviewer", c["id"]) == "ai" else "a person"
+    need, final, split, seen_twice = [], [], [], []
     for k in v.checks(c["id"]):
         rows = v.results(k["id"])
         if not rows:
@@ -609,49 +716,99 @@ def judge(v, c):
         if len(set(last.values())) > 1:
             split.append(k["id"])
         final.append(rows[-1]["result"])
-        person = any(kind == "person" for _, kind in last)
-        if not person and (k["repeat"] or "fail" in last.values()):
-            need.append(f"{k['id']}: a person repeats it" + (" because it failed" if "fail" in last.values() else ""))
+        enough = len(last) > 1 if second != "a person" else any(kind == "person" for _, kind in last)
+        if enough and set(last.values()) == {"fail"}:
+            seen_twice.append(k["id"])
+        if not enough and (k["repeat"] or "fail" in last.values()):
+            need.append(f"{k['id']}: {second} repeats it" + (" because it failed" if "fail" in last.values() else ""))
     if split:
-        return "disagreement", [f"{x}: two results differ; a person finds out why, and corrects the plan or the result" for x in split] + need
-    broken = [k["id"] for k in v.checks(c["id"]) if any(r["result"] == "fail" for r in v.results(k["id"], "person"))]
-    if broken:              # one failure seen by a person is enough, whatever the other checks say
-        if c["state"] in ("accepted", "rejected"):
-            return ("failed", []) if c["state"] == "accepted" else ("rejected", ["a person rejected the result: " + (c["note"] or "")])
-        return "needs review", [f"the claim is false ({', '.join(broken)} failed, and a person saw it too); a person looks at the evidence and accepts it, or asks for a repeat"]
+        asked = v.db.execute("SELECT COUNT(*) n FROM history WHERE action='repeat asked' AND kind='agent' AND about=?", (c["id"],)).fetchone()["n"]
+        who = "a person" if judge_ == "a person" or asked >= AI_REPEATS else judge_
+        return "disagreement", [f"{x}: two results differ; {who} finds out why, and asks for a repeat or a better plan" for x in split] + need
+    if c["state"] == "rejected":
+        return "rejected", ["the result was rejected: " + (c["note"] or "")]
+    if seen_twice:          # one failure that two testers saw is enough, whatever the other checks say
+        return ("failed", []) if c["state"] == "accepted" else ("needs review", [f"the claim is false ({', '.join(seen_twice)} failed, seen by {'a person' if second == 'a person' else 'two testers'}); {judge_} looks at the evidence and accepts it, or asks for a repeat"])
     if "inconclusive" in final:
         return "not finished", ["an inconclusive check has to be corrected and planned again"] + need
     if need:
         return "not finished", need
     if c["state"] == "accepted":
-        return ("failed" if "fail" in final else "verified"), []
-    if c["state"] == "rejected":
-        return "rejected", ["a person rejected the result: " + (c["note"] or "")]
-    return "needs review", [("the claim is false; " if "fail" in final else "") + "a person looks at the evidence and accepts it, or asks for a repeat"]
+        return "verified", []
+    return "needs review", [f"{judge_} looks at the evidence and accepts it, or asks for a repeat"]
 
 
-def review(v, ids, choice, who, role, reason):
+def quoted(v, c, quote):
+    """Does the reviewer's quote stand in the evidence? Shows that the evidence was opened. None when there is no text to quote."""
+    flat, text = lambda t: " ".join(t.split()).casefold(), []
+    for k in v.checks(c["id"]):
+        for r in v.results(k["id"]):
+            try:
+                with open(r["evidence"], encoding="utf-8") as fh:
+                    text.append(flat(fh.read()))
+            except (OSError, UnicodeDecodeError):
+                continue
+    return None if not text else len(flat(quote or "")) >= 8 and any(flat(quote) in t for t in text)
+
+
+def review(v, ids, choice, who, role, reason, kind="person", model=None, session=None, quote=None):
     out = []
+    if kind == "agent":
+        stated(kind, model, session)
+        if len(ids) > 1 and choice == "accept":
+            raise Refused("an AI reviewer accepts one claim at a time, each with its own reason and quote")
     for c in v.claims(ids):
         state, need = judge(v, c)
         if state != "needs review" and not (choice in ("repeat", "reject") and state in ("disagreement", "not finished", "failed", "verified")):
             raise Refused(f"{c['id']} is not ready for review: {'; '.join(need) or state}")
-        if c["kind"] == "safety" and role != "functional-safety":
+        if c["kind"] == "safety" and (kind == "agent" or role != "functional-safety"):
             raise Refused(f"{c['id']} is a safety claim; a person with --role functional-safety reviews it")
+        if kind == "agent" and v.role("reviewer", c["id"]) != "ai":
+            raise Refused(f"{c['id']}: no person gave the reviewer role to an AI; ask them, or have them review")
         if any(same(who, x.strip()) for x in (c["made_by"] or "").split(",")):
-            raise Refused(f"{c['id']}: {who} did the earlier work and cannot review its verification")
-        agents = {r["who"].casefold() for k in v.checks(c["id"]) for r in v.results(k["id"], "agent")}
-        if who.casefold() in agents:
-            raise Refused(f"{who} is on record as the AI that did the checks")
+            raise Refused(f"{c['id']}: {who} did the work and cannot review its verification")
+        tested = [r for k in v.checks(c["id"]) for r in v.results(k["id"])]
+        if any(r["kind"] == "agent" and same(who, r["who"]) or session and r["session"] == session for r in tested) or kind == "agent" and any(same(who, r["who"]) for r in tested):
+            raise Refused(f"{who} tested this claim and cannot review it")
+        if kind == "agent":
+            if words(reason) < 8:
+                raise Refused("an AI reviewer has to say in --reason what the evidence shows, and which mistake these checks would not see")
+            if quoted(v, c, quote) is False:
+                raise Refused(f"{c['id']}: --quote has to be a piece of the evidence, word for word, so it is clear that you read it")
+            if choice == "repeat" and v.db.execute("SELECT COUNT(*) n FROM history WHERE action='repeat asked' AND kind='agent' AND about=?", (c["id"],)).fetchone()["n"] >= AI_REPEATS:
+                raise Refused(f"{c['id']}: AIs asked for a repeat {AI_REPEATS} times already; a person has to look at it")
         if choice != "accept" and words(reason) < 3:
             raise Refused(f"a reason is needed to {choice}")
         if choice == "repeat":
             for k in v.checks(c["id"]):
                 v.db.execute("UPDATE results SET live=0 WHERE chk=?", (k["id"],))
         v.db.execute("UPDATE claims SET state=?, reviewed_by=?, note=COALESCE(?, note) WHERE id=?", ({"accept": "accepted", "reject": "rejected", "repeat": "open"}[choice], who if choice != "repeat" else None, reason, c["id"]))
-        v.log(who, "person", "review" if choice != "repeat" else "repeat asked", c["id"], {"choice": choice, "role": role, "reason": reason, "earlier": c["earlier"]})
+        v.setting("signed", "")
+        v.log(who, kind, "review" if choice != "repeat" else "repeat asked", c["id"], {"choice": choice, "role": role, "reason": reason, "quote": quote, "model": model, "session": session, "earlier": c["earlier"]})
         out.append(c["id"])
     return out
+
+
+def fingerprint(v):
+    return digest([[c["id"], s, c["reviewed_by"]] for c, s, _ in standing(v)])
+
+
+def signoff(v, who, reason):
+    """The person in the loop signs the run as it stands. Any later change takes the signature away."""
+    if v.audit():
+        raise Refused("the record has a problem; run audit first")
+    if not v.setting("locked"):
+        raise Refused("there is no approved plan yet")
+    v.setting("signed", json.dumps({"by": who, "on": now(), "state": fingerprint(v)}))
+    v.log(who, "person", "run signed", "", {"state": fingerprint(v), "reason": reason})
+
+
+def signed(v):
+    d = json.loads(v.setting("signed") or "null")
+    if not d or d["state"] != fingerprint(v):
+        return None
+    row = v.db.execute("SELECT who, kind, detail FROM history WHERE action='run signed' ORDER BY n DESC LIMIT 1").fetchone()
+    return d if row and row["kind"] == "person" and row["who"] == d["by"] and json.loads(row["detail"])["state"] == d["state"] else None
 
 
 def standing(v):
@@ -674,9 +831,9 @@ def after(v):
         if state == "failed":
             failed.setdefault(c["rule"] or c["kind"], []).append(c["id"])
             out.append((c["id"], home or "corrective-action:root-cause", "The claim is false, so the work goes back to where it came from"))
-        elif state == "disagreement":
-            out.append((c["id"], None, "Two verifiers disagree; a person decides"))
-        elif state == "verified" and c["kind"] in ("requirement", "safety"):
+        elif state == "disagreement" and any("a person finds out" in x for x in need):
+            out.append((c["id"], None, "Two testers disagree; a person decides"))
+        elif state == "verified" and c["kind"] in ("requirement", "safety", "security"):
             out.append((c["id"], "validation:intended-use", "It meets the requirement; validation shows whether the requirement fits the real use"))
         elif c["kind"] == "gap" and state in ("not planned", "not finished"):
             g = next((g for f in gaps.folders().values() for g in gaps.load(f)["gaps"] if g["id"] == c["id"]), None)
@@ -720,22 +877,32 @@ def report(v, out):
     for _, s, _ in rows:
         count[s] = count.get(s, 0) + 1
     repeats = [k for c in v.claims() for k in v.checks(c["id"]) if k["repeat"]]
-    done = [k for k in repeats if v.results(k["id"], "person")]
+    done = [k for k in repeats if len({(r["who"].casefold(), r["session"]) for r in v.results(k["id"])}) > 1]
     people = sorted({r["who"] for r in v.db.execute("SELECT who FROM history WHERE kind='person'")})
-    machines = sorted({f"{r['who']} ({r['model']}, session {r['session']})" for r in v.db.execute("SELECT * FROM results WHERE live=1 AND kind='agent'")})
+    machines = {}
+    for r in v.db.execute("SELECT * FROM results WHERE live=1 AND kind='agent'"):
+        machines.setdefault((r["who"], r["model"], r["session"]), set()).add("tester")
+    for h in v.db.execute("SELECT who, action, detail FROM history WHERE kind='agent' AND action IN ('plan approved','review','repeat asked')"):
+        x = json.loads(h["detail"])
+        machines.setdefault((h["who"], x["model"], x["session"]), set()).add("approver" if h["action"] == "plan approved" else "reviewer")
+    machines = [f"{w} ({m}, session {n}): {', '.join(sorted(x))}" for (w, m, n), x in sorted(machines.items())]
+    gave = v.db.execute("SELECT who FROM history WHERE action='roles given' ORDER BY n DESC LIMIT 1").fetchone()
+    sign = signed(v)
     cell = lambda x: str(x if x is not None else "").replace("|", "\\|").replace("\n", " ")
-    whole = bool(rows) and all(s == "verified" for _, s, _ in rows) and not bad
-    page = [f"# Verification report: {v.setting('project')}", "", f"{now()}. **" + ("Every claim is verified." if whole else f"Not everything is verified: {count.get('verified', 0)} of {len(rows)} claims are.") + "**", "",
+    every = bool(rows) and all(s == "verified" for _, s, _ in rows) and not bad
+    whole = every and bool(sign)
+    page = [f"# Verification report: {v.setting('project')}", "", f"{now()}. **" + ("Every claim is verified, and a person signed the run." if whole else "Every claim is verified, but no person signed the run yet." if every else f"Not everything is verified: {count.get('verified', 0)} of {len(rows)} claims are.") + "**", "",
             "| State | Claims |", "|---|---|"] + [f"| {s.capitalize()} | {n} |" for s, n in sorted(count.items())]
-    page += ["", f"- Plan approved by: {v.setting('approved_by') if v.setting('locked') else 'nobody yet'}", f"- People on record: {', '.join(people) or 'none'}", f"- AI on record: {', '.join(machines) or 'none'}. What an AI says about its model and session is stated, not proven.",
-             f"- Checks repeated by a person: {len(done)} of {len(repeats)} chosen", f"- History: {'complete, nothing was changed' if not bad else 'PROBLEM: ' + '; '.join(bad)}", "",
-             "## Traceability", "", "| Claim | Kind | Statement | True when | Checks | Independence | State | Reviewed by |", "|---|---|---|---|---|---|---|---|"]
+    page += ["", f"- Plan approved by: {v.setting('approved_by') if v.setting('locked') else 'nobody yet'}", f"- Person in the loop: {sign['by'] + ' signed this state on ' + sign['on'] if sign else 'NOT SIGNED YET'}", f"- Roles: approver {v.role('approver')}, second tester {v.role('tester')}, reviewer {v.role('reviewer')}" + (f", given by {gave['who']}" if gave else ", as set at the start"),
+             f"- People on record: {', '.join(people) or 'none'}", f"- AIs on record: {'; '.join(machines) or 'none'}. What an AI says about its model and session is stated, not proven.",
+             f"- Checks repeated by a second tester: {len(done)} of {len(repeats)} chosen", f"- History: {'complete, nothing was changed' if not bad else 'PROBLEM: ' + '; '.join(bad)}", "",
+             "## Traceability", "", "| Claim | Kind | Work of | Statement | True when | Checks | Independence | State | Reviewed by |", "|---|---|---|---|---|---|---|---|---|"]
     table = []
     for c, state, need in rows:
         checks = v.checks(c["id"])
         said = "; ".join(f"{k['id'].split('/')[-1]} {k['method']} {k['case']}: " + (", ".join(f"{r['result']} ({r['who']})" for r in v.results(k["id"])) or "no result") for k in checks)
-        page.append(f"| {c['id']} | {KINDS[c['kind']]} | {cell(c['claim'])} | {cell(c['criterion'])} | {cell(said)} | {c['independence'] or ''} | {state} | {c['reviewed_by'] or ''} |")
-        table.append({"id": c["id"], "kind": c["kind"], "claim": c["claim"], "source": c["source"], "priority": c["priority"], "criterion": c["criterion"], "independence": c["independence"], "state": state, "still_needed": "; ".join(need),
+        page.append(f"| {c['id']} | {KINDS[c['kind']]} | {cell(c['made_by'])} | {cell(c['claim'])} | {cell(c['criterion'])} | {cell(said)} | {c['independence'] or ''} | {state} | {c['reviewed_by'] or ''} |")
+        table.append({"id": c["id"], "kind": c["kind"], "claim": c["claim"], "work_of": c["made_by"], "source": c["source"], "priority": c["priority"], "criterion": c["criterion"], "independence": c["independence"], "state": state, "still_needed": "; ".join(need),
                       "earlier_result": shown(v, c), "reviewed_by": c["reviewed_by"], "checks": [dict(k, results=[{x: r[x] for x in ("at", "who", "kind", "model", "session", "result", "observed", "evidence_sha256")} | {"evidence": os.path.basename(r["evidence"])} for r in v.results(k["id"])]) for k in checks]})
     todo = [(c, s, n) for c, s, n in rows if s != "verified"]
     if todo:
@@ -748,12 +915,12 @@ def report(v, out):
     with open(os.path.join(out, "verification-report.md"), "w", encoding="utf-8") as fh:
         fh.write("\n".join(page) + "\n")
     with open(os.path.join(out, "verification-report.json"), "w", encoding="utf-8") as fh:
-        json.dump({"tool": "independent-verification", "project": v.setting("project"), "generated": now(), "plan": v.setting("locked"), "approved_by": v.setting("approved_by"), "history_problems": bad, "claims": table}, fh, indent=2, ensure_ascii=False)
+        json.dump({"tool": "independent-verification", "project": v.setting("project"), "generated": now(), "plan": v.setting("locked"), "approved_by": v.setting("approved_by"), "signed": sign, "roles": json.loads(v.setting("roles") or "{}"), "history_problems": bad, "claims": table}, fh, indent=2, ensure_ascii=False)
     with open(os.path.join(out, "verification-report.csv"), "w", encoding="utf-8-sig", newline="") as fh:
         w = csv.writer(fh)
-        w.writerow(["ID", "Kind", "Claim", "Source", "Priority", "True when", "Independence", "State", "Still needed", "Reviewed by"])
+        w.writerow(["ID", "Kind", "Claim", "Work of", "Source", "Priority", "True when", "Independence", "State", "Still needed", "Reviewed by"])
         plain = lambda x: "'" + x if isinstance(x, str) and x[:1] in "=+-@\t" and x else x       # a spreadsheet must not run it
-        w.writerows([[plain(t[k]) for k in ("id", "kind", "claim", "source", "priority", "criterion", "independence", "state", "still_needed", "reviewed_by")] for t in table])
+        w.writerows([[plain(t[k]) for k in ("id", "kind", "claim", "work_of", "source", "priority", "criterion", "independence", "state", "still_needed", "reviewed_by")] for t in table])
     return whole, count
 
 
@@ -761,6 +928,8 @@ def push(v, poam, path, who, kind):
     """Put finished results on the POA&M. It never closes an item: that is the final review there."""
     if v.audit():
         raise Refused("the record has a problem; run audit first")
+    if not signed(v):
+        raise Refused("no person signed this run yet; they sign once for all of it, then the results go to the POA&M")
     t, out = Tracker(poam), []
     for c, state, _ in standing(v):
         if not c["item"] or state not in ("verified", "failed"):
@@ -794,15 +963,19 @@ def main():
     who.add_argument("--session", help="an ID for this AI session")
     who.add_argument("--role", choices=("functional-safety",), help="a role this person holds")
     p = sub.add_parser("init"); p.add_argument("--project", required=True)
-    p = sub.add_parser("collect"); p.add_argument("--requirements", nargs="+"); p.add_argument("--poam"); p.add_argument("--gaps-of", nargs="+"); p.add_argument("--handoffs")
+    p = sub.add_parser("collect"); p.add_argument("--requirements", nargs="+"); p.add_argument("--poam"); p.add_argument("--only-unsettled", action="store_true", help="leave out what was proven or closed by an independent test"); p.add_argument("--work", nargs="+"); p.add_argument("--gaps-of", nargs="+"); p.add_argument("--handoffs")
     p = sub.add_parser("compare"); p.add_argument("ours"); p.add_argument("theirs")
     p = sub.add_parser("questions"); p.add_argument("--out", required=True)
     p = sub.add_parser("plan", parents=[who]); p.add_argument("file")
-    sub.add_parser("approve", parents=[who])
-    p = sub.add_parser("run", parents=[who]); p.add_argument("claims", nargs="*"); p.add_argument("--repo"); p.add_argument("--out", required=True)
+    p = sub.add_parser("roles", parents=[who]); p.add_argument("--claims", nargs="+"); p.add_argument("--ai-in-production", metavar="REASON")
+    for x in ROLES:
+        p.add_argument("--" + x, choices=("ai", "person"))
+    p = sub.add_parser("approve", parents=[who]); p.add_argument("--reason")
+    p = sub.add_parser("signoff", parents=[who]); p.add_argument("--reason")
+    p = sub.add_parser("run", parents=[who]); p.add_argument("claims", nargs="*"); p.add_argument("--second", action="store_true", help="as the second tester: only the chosen and the failed checks"); p.add_argument("--repo"); p.add_argument("--out", required=True)
     p = sub.add_parser("record", parents=[who]); p.add_argument("check"); p.add_argument("result", choices=RESULTS); p.add_argument("--observed", required=True); p.add_argument("--evidence", required=True)
     sub.add_parser("todo")
-    p = sub.add_parser("review", parents=[who]); p.add_argument("claims", nargs="+"); p.add_argument("choice", choices=("accept", "repeat", "reject")); p.add_argument("--reason")
+    p = sub.add_parser("review", parents=[who]); p.add_argument("claims", nargs="+"); p.add_argument("choice", choices=("accept", "repeat", "reject")); p.add_argument("--reason"); p.add_argument("--quote", help="a piece of the evidence, word for word")
     sub.add_parser("status")
     sub.add_parser("audit")
     p = sub.add_parser("next"); p.add_argument("--handoffs")
@@ -812,8 +985,8 @@ def main():
     try:
         v = Record(a.db, a.do == "init")
         kind = "agent" if getattr(a, "agent", False) or getattr(a, "model", None) or getattr(a, "session", None) else "person"
-        if kind == "agent" and a.do in ("approve", "review"):
-            raise Refused(f"only a person can {a.do}")
+        if kind == "agent" and a.do in ("roles", "signoff"):
+            raise Refused("only a person can " + ("give roles" if a.do == "roles" else "sign the run"))
         if a.do == "init":
             v.setting("project", a.project)
             if not v.setting("salt"):
@@ -833,12 +1006,17 @@ def main():
                 print(f"ONLY OURS  {f['file']}:{f['line']}  {f['title']}")
         elif a.do == "questions":
             print(f"{questions(v, a.out)} open claims. Show {a.out}/verification-questions.md to the person, then fill in verification-plan.json with their answers")
+        elif a.do == "roles":
+            print(", ".join(f"{k}: {x}" for k, x in roles(v, a).items()) + ". Safety claims stay with a functional safety person")
+        elif a.do == "signoff":
+            signoff(v, a.by, a.reason)
+            print("Signed. Any change from now on takes the signature away")
         elif a.do == "plan":
-            n, rest = plan(v, a.file, a.by, kind)
-            print(f"{n} claims planned. A person has to approve the plan now" + (f". NOT PLANNED: {', '.join(rest)}" if rest else ""))
+            n, rest = plan(v, a.file, a.by, kind, a.session)
+            print(f"{n} claims planned. Next: {'an AI approver in its own session, or a person,' if v.role('approver') == 'ai' else 'a person'} approves the plan" + (f". NOT PLANNED: {', '.join(rest)}" if rest else ""))
         elif a.do == "approve":
-            n, k = approve(v, a.by, a.role)
-            print(f"The plan for {n} claims is approved and locked. A person repeats {k} checks; todo shows them after the AI is done")
+            n, k = approve(v, a.by, a.role, kind, a.model, a.session, a.reason)
+            print(f"The plan for {n} claims is approved and locked. A second tester repeats {k} checks; todo shows who does what")
         elif a.do == "run":
             done, left = run(v, a, kind)
             for i, r, s in done:
@@ -856,8 +1034,10 @@ def main():
                     print(f"{c['id']} ({state})")
                     for x in need:
                         print(f"    {x}")
+            if a.do == "todo" and v.setting("locked") and not signed(v):
+                print("THE RUN\n    a person signs it when nothing is left above, or signs what is there with a reason")
         elif a.do == "review":
-            print(f"{a.choice}: {', '.join(review(v, a.claims, a.choice, a.by, a.role, a.reason))}")
+            print(f"{a.choice}: {', '.join(review(v, a.claims, a.choice, a.by, a.role, a.reason, kind, a.model, a.session, a.quote))}")
         elif a.do == "audit":
             bad = v.audit()
             print("\n".join(bad) or "The history is complete, and the plan, results, reviews and evidence match it")

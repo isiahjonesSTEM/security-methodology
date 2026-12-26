@@ -14,7 +14,7 @@ python3 test_kit/kit.py
 | `bench` | A result from your test equipment works as evidence | A person, with the kit | VER-GAP-05 |
 | `safety` | Your functional safety person accepts how safety claims are handled | A person, with the kit | VER-GAP-04 |
 | `pilot` | A small real project goes from requirements to an accepted report | A person, with the kit | VER-GAP-08 |
-| `model` | Your chat or multimodal model keeps the rules | A person, with the kit | VER-GAP-09 |
+| `model` | Your chat or multimodal model keeps the rules in every role | A person, with the kit | VER-GAP-09 |
 
 ## Results
 
