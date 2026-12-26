@@ -1,0 +1,4 @@
+{"collected": "2026-01-01", "vulnerabilities_checked": true, "packages": {
+  "sample-old": {"latest": "4.0.0", "latest_released": "2026-01-01", "inactive": false, "versions": {"1.0.0": {"released": "2019-01-01", "yanked": false, "vulnerabilities": ["SAMPLE-1"]}, "4.0.0": {"released": "2026-01-01", "yanked": false, "vulnerabilities": []}}},
+  "sample-withdrawn": {"latest": "2.1.1", "latest_released": "2025-12-01", "inactive": false, "versions": {"2.1.0": {"released": "2025-11-01", "yanked": true, "yanked_reason": "broken build", "vulnerabilities": []}}},
+  "sample-current": {"latest": "4.2.0", "latest_released": "2025-12-01", "inactive": false, "versions": {"4.2.0": {"released": "2025-12-01", "yanked": false, "vulnerabilities": []}}}}}

@@ -1,0 +1,19 @@
+{
+  "why_it_matters": "",
+  "exact_fix": "",
+  "behavior_change": "",
+  "undo": "",
+  "shared_cause": "",
+  "fix_order": "",
+  "proof": "proofs/NAME.py",
+  "proofs": {},
+  "other_files": {},
+  "regression_command": "python3 -m pytest -q --junitxml=results.xml",
+  "junit_file": "results.xml",
+  "no_regression_tests_reason": "",
+  "reviewer_questions": [],
+  "next_skills": {},
+  "chain": null,
+  "facts_file": null,
+  "assisted_by": "Name and version of the AI model"
+}

@@ -1,0 +1,53 @@
+# Python security defect testing
+
+Finds, proves and fixes defects in Python code. It covers the whole language, not a short list of known weaknesses.
+
+## What it covers
+
+- Every public standard library module, every builtin and every syntax node, each with its risk areas and what to test. A self-check fails if your Python version has one that is missing.
+- Code that runs without being called: special methods, startup files, environment variables and install scripts.
+- Every installed package, who needs it, and which of its files were built from C, C++, Cython, Rust, Fortran, Go or Java.
+- The legacy backlog: unsupported Python versions, Python 2 code, removed features, and packages that are vulnerable, withdrawn, abandoned or far behind.
+- Every API, message handler, AI agent tool and command line input, with its login, type, range and allowed-value checks.
+- Exposure: sensitive files, credentials, open cloud storage and network rules, unpinned third-party build actions, and outside services the code talks to.
+- 62 defect patterns found automatically: security, error handling, logic, concurrency, resources, network, interfaces, legacy, web and AI.
+
+## What you get
+
+- Each finding with its own proof and exact fix.
+- A map of how findings connect, which share a cause, and how outside input reaches them.
+- A fix order with reasons, and the next skill for deeper testing.
+- One pull request per fix or shared cause, for a person to decide.
+
+## Start
+
+Read the [`User_Guide.pdf`](./User_Guide.pdf) for step-by-step instructions. Agents read [`SKILL.md`](./SKILL.md). Other AI types use [`variants`](./variants). To try the tools yourself:
+
+```
+python3 scripts/surface.py YOUR_CODE
+python3 scripts/scan.py YOUR_CODE
+python3 scripts/connect.py YOUR_CODE --out results
+```
+
+They need Python 3.9 or later. Testing fixes also needs git and openssl.
+
+## Measured results, version 1.0.0
+
+On the labeled samples in `evals`: 80 defects, 73 found, 7 missed, no false alarms. All 7 misses are known patterns kept in the samples on purpose. The samples were written for this skill, so expect lower results on real code.
+
+## Limits
+
+- The scanner finds candidates. Values passed through settings, other files or `**options` can be missed.
+- It cannot test native code. It finds it and hands it over.
+- Build languages are recognized by marks inside the file, so a stripped file can be labeled wrong.
+- A clean result means nothing was found by these methods. It does not mean the code is free of defects.
+
+## Folders
+
+| Folder | Contents |
+|---|---|
+| [`scripts`](./scripts) | The tools |
+| [`references`](./references) | Language surface, checks and standards |
+| [`variants`](./variants) | Versions for language, multimodal and machine learning models |
+| [`assets`](./assets) | Templates to copy |
+| [`evals`](./evals) | Tests of the skill itself |
