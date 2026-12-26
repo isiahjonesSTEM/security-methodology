@@ -280,7 +280,7 @@ def collect(v, a, by):
                 ok = next((h for h in reversed(past) if h["action"].startswith("approved") and h["kind"] == "person"), None)
                 home = next((c for p, c in V.SKILL_OF if (it["rule"] or "").startswith(p)), None)
                 out.append(open_lot(v, {"id": id_, "kind": "change", "what": f"Fix of {label(it['id'])}: {it['title']}", "made_by": it["fixer"] or "not recorded", "approved_by": ok and ok["who"], "approved_on": ok and ok["at"], "where": it["fix_in"] or "", "parts": home or "", "item": it["fingerprint"],
-                                    "needed_by": it["due"] or "", "safety": ""}, a.by, by, f"POA&M {os.path.basename(a.poam)}"))
+                                    "needed_by": it["due"] or "", "safety": it["safety"] or ""}, a.by, by, f"POA&M {os.path.basename(a.poam)}"))
     for path, tool in ((a.verification, "independent-verification"), (a.validation, "validation")):
         if path:
             with open(path, encoding="utf-8") as fh:

@@ -26,6 +26,20 @@ This file is for agents that can run commands. Other kinds of AI use `variants/`
 
 The tools refuse most of these. The rest depend on you.
 
+## Security, safety and quality together
+
+They are one method here. Ask all three, whatever the task started from:
+
+| Look at it for | Ask |
+|---|---|
+| Security | Does the fix close the way in, and open no other one, also while it is being applied? |
+| Safety | What does the system do during the change, the restart and the way back? Is anybody or anything relying on it then? |
+| Quality | Does everything that worked before still work, and is it tested, documented and undone if needed? |
+
+A security update that restarts a controller at the wrong moment is a safety event. Say in the plan what the fix does to all three. If it makes one worse, stop and ask the person who approved it.
+
+Pass on what belongs to another skill, and tell the person what you saw in all three.
+
 ## 1. Start from the record
 
 You need the tracker made by `poam-and-traceability` (`poam.db`) and the `evidence.json` of each proposed fix. If either is missing, run that skill, or the skill that found the problem, first.

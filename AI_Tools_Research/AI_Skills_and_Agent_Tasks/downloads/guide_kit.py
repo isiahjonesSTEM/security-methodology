@@ -1,4 +1,5 @@
 """Shared layout for every skill's PDF user guide, so they all look and read the same. Needs reportlab."""
+import json
 import os
 import re
 
@@ -80,6 +81,11 @@ story = [Spacer(1, 1), PageBreak(), Paragraph("Contents", S["h1"]), toc]
 
 
 def chapter(title, *parts):
+    n = sum(isinstance(x, Paragraph) and x.style.name == S["h1"].name for x in story)
+    if re.match(r"\d+\. ", title):
+        title = f"{n + (n > 1)}. " + title.split(". ", 1)[1]    # chapter 2 is the theme that every guide shares; build() puts it there
+    if n == 2:
+        INFO["second"] = len(story)
     story.extend([PageBreak(), Paragraph(fmt(title), S["h1"])])
     for x in parts:
         story.extend(x if isinstance(x, list) else [x])
@@ -122,6 +128,16 @@ def picture(path, width=6.5, crop=None):
 def build(folder, title, cover_lines, about, version):
     INFO.update(title=title, cover=cover_lines, about=about, version=version)
     out = os.path.join(folder, "User_Guide.pdf")
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "interdependencies.json"), encoding="utf-8") as fh:
+        focus = json.load(fh)["focus"]
+    mine = focus["skills"][os.path.basename(os.path.realpath(folder))]
+    text = [p("Security, safety and quality are one method in this catalog. A gap in one opens the others, so every skill looks at its subject through all three, whatever the task started from."),
+            h2("What this skill asks"), table(["For", "It asks"], [[x["name"], mine[x["name"].lower()]] for x in focus["lenses"]], [1.1, 5.4]), p(mine["together"]),
+            h2("In every skill"), bullets(*focus["rules"]), h2("What belongs where"), table(["Subject", "Examples"], [[x["name"], x["examples"]] for x in focus["lenses"]], [1.1, 5.4])]
+    flat = [PageBreak(), Paragraph(fmt("2. Security, safety and quality together"), S["h1"])]
+    for x in text:
+        flat.extend(x if isinstance(x, list) else [x])
+    story[INFO["second"]:INFO["second"]] = flat
     doc = Doc(out, pagesize=letter, title=f"{title}: User Guide", author="Isiah Jones", leftMargin=inch, rightMargin=inch, topMargin=0.9 * inch, bottomMargin=0.95 * inch)
     frame = Frame(inch, 0.95 * inch, 6.5 * inch, 9.15 * inch, leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
     doc.addPageTemplates([PageTemplate("cover", [frame], onPage=cover, autoNextPageTemplate="body"), PageTemplate("body", [frame], onPage=footer)])

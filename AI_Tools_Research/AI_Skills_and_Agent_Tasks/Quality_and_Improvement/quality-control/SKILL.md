@@ -22,6 +22,20 @@ You are an AI doing this work so that people can handle far more of it. This fil
 
 **In every command, an AI adds** `--by YOUR_NAME --agent --model "MODEL VERSION" --session SESSION_ID`. Below this is written as `AI`.
 
+## Security, safety and quality together
+
+They are one method here. Ask all three, whatever the task started from:
+
+| Look at it for | Ask |
+|---|---|
+| Security | Does the lot carry a secret, an open access, an unknown part or an unapproved change? |
+| Safety | Does it touch a limit, a safety function, or something that people rely on in an emergency? |
+| Quality | Does it meet every limit of its checklist, and is its maintenance planned? |
+
+A check that is skipped for a date is a quality gap today, and often the way in or the accident of tomorrow. When a check is postponed, say what that means for all three.
+
+Pass on what belongs to another skill, and tell the person what you saw in all three.
+
 ## 1. Set up, and ask the person
 
 Read `GAPS.md`, and tell the person which gap touches the task. Then ask:

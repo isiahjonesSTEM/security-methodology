@@ -216,7 +216,7 @@ def collect(v, a, by):
         t, rules = Tracker(a.poam), {}
         for it in t.items():
             home = next((c for p, c in V.SKILL_OF if (it["rule"] or "").startswith(p)), "")
-            base = {"items": label(it["id"]), "parts": home, "severity": it["severity"], "source": "POA&M"}
+            base = {"items": label(it["id"]), "parts": home, "lens": ";".join(k for k in LENS if it[k] == "yes"), "severity": it["severity"], "source": "POA&M"}
             if it["reopened"]:
                 add(f"CA-{label(it['id'])}-BACK", "action-failed", f"{it['title']} came back {it['reopened']} times after it was closed", count=str(it["reopened"] + 1), **base)
             if it["due"] and day(it["due"]) < today() and it["status"] not in ("closed", "risk_accepted", "deferred"):
@@ -795,7 +795,11 @@ def push(v, poam, path, who, by):
         known = t.db.execute("SELECT 1 FROM items WHERE fingerprint=?", (f["fingerprint"],)).fetchone()
         if x["state"] == "open":
             r = t.seen(f, who, by, test_result="confirmed", suggested=x["severity"] if x["severity"] in ("critical", "high", "medium", "low") else "high")
-            out.append(f"{label(t.item(f['fingerprint'])['id'])}: {r}, {x['id']}")
+            seen = {k: y["answer"] for k, y in x["answers"].items() if k in LENS and y["answer"] in ("yes", "no")}
+            it = t.item(f["fingerprint"])
+            if any(it[k] != y for k, y in seen.items()) and not (by == "agent" and it["safety"] == "yes" and seen.get("safety") == "no"):
+                t.impact(f["fingerprint"], who, by, f"corrective action {x['id']}: " + "; ".join(x["answers"][k]["observed"] for k in seen), **seen)
+            out.append(f"{label(it['id'])}: {r}, {x['id']}")
         elif known:
             t.change(t.item(f["fingerprint"]), who, by, "corrective-action", "corrective action closed", f"{x['id']} by {x['closed']['by']} on {x['closed']['on']}", path)
             out.append(f"{label(t.item(f['fingerprint'])['id'])}: noted, {x['id']} is closed; a person closes the item there")

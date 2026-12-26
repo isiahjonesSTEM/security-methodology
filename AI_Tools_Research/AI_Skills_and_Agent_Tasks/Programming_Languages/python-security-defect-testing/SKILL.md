@@ -26,6 +26,20 @@ This file is for agents that can run commands. Other kinds of AI use the files i
 - Never print or copy a secret. Refer to it by file and line.
 - Findings are attack instructions until they are fixed. Keep them out of public places, including pull requests, issues and shared documents.
 
+## Security, safety and quality together
+
+They are one method here. Ask all three, whatever the task started from:
+
+| Look at it for | Ask |
+|---|---|
+| Security | Can somebody from outside reach this line, and what do they gain? |
+| Safety | Does this code read, calculate, show or send a value that people or a controller act on? What happens when it is wrong, late or missing? |
+| Quality | Does it do what it should with bad input, at a limit, after an error and under load? |
+
+An unhandled error is a quality defect. If an attacker can cause it, it is a security defect, and if it stops an alarm, a safety defect. Name all that apply in the finding, and let the most serious one set the fix order.
+
+Pass on what belongs to another skill, and tell the person what you saw in all three.
+
 ## 0. Bring in the code
 
 Test the person's code, wherever it lives. Make a private work copy first, so the original never changes:

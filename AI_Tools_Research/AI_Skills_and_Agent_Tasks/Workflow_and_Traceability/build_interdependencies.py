@@ -30,6 +30,51 @@ if problems:
     sys.exit("\n".join(problems))
 
 
+HEAD = "Security, safety and quality together"
+
+
+def theme(name):
+    """The section for SKILL.md and the paragraph for the chat variant, from the one source in interdependencies.json."""
+    x = data["focus"]["skills"].get(name)
+    if not x:
+        return None, None
+    rows = [f"| {k.capitalize()} | {x[k]} |" for k in ("security", "safety", "quality")]
+    return ("\n".join([f"## {HEAD}", "", "They are one method here. Ask all three, whatever the task started from:", "", "| Look at it for | Ask |", "|---|---|", *rows, "", x["together"], "", "Pass on what belongs to another skill, and tell the person what you saw in all three.", "", ""]),
+            f"**{HEAD}.** Whatever the task started from, ask all three. Security: {x['security']} Safety: {x['safety']} Quality: {x['quality']} {x['together']} Tell the person what you saw in all three.\n\n")
+
+
+def themed(path, piece, chat):
+    """The text of the file with its theme in place."""
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read()
+    if chat:
+        text = re.sub(rf"\*\*{HEAD}\.\*\*[^\n]*\n\n", "", text)
+        at = re.search(r"^\*\*", text[text.index("\n---\n"):], re.M).start() + text.index("\n---\n")
+    else:
+        text = re.sub(rf"## {HEAD}\n.*?(?=^## )", "", text, flags=re.S | re.M)
+        at = [m.start() for m in re.finditer(r"^## ", text, re.M)][1]       # after the rules or limits
+    return text[:at] + piece + text[at:]
+
+
+def themes(write):
+    """Put the theme into every skill, or name the skills where it is missing or old."""
+    bad = []
+    for s in catalog["skills"]:
+        folder = os.path.join(ROOT, os.path.dirname(s["path"]))
+        for path, piece, chat in zip((os.path.join(folder, "SKILL.md"), os.path.join(folder, "variants", "llm.md")), theme(s["name"]), (False, True)):
+            if not piece:
+                bad.append(f"{s['name']}: interdependencies.json does not say what security, safety and quality mean for it")
+                break
+            new = themed(path, piece, chat)
+            if new != open(path, encoding="utf-8").read():
+                if write:
+                    with open(path, "w", encoding="utf-8") as fh:
+                        fh.write(new)
+                else:
+                    bad.append(f"{s['name']}: {os.path.basename(path)} does not carry the theme; run build_interdependencies.py")
+    return bad
+
+
 def spread(start, step):
     seen, queue = {start: 0}, [start]
     while queue:
@@ -58,7 +103,7 @@ out = ["# Interdependencies", "", "How everything in this catalog depends on eve
        "peripheral has or will have its own skill. This page shows what is available, what is coming, and how a weakness in one can come from or "
        "spread to another.", "", f"**{len(stack)} parts of the stack, {sum(k in have for k in stack)} available now.** " + data["stack_note"], "",
        "`interdependencies.json` is the source, and skills read it. This page is built from it.", "", "## Security, safety and quality as one method", "", data["focus"]["note"], "", "| Look at it for | Ask | Examples |", "|---|---|---|",
-       *[f"| {x['name']} | {x['asks']} | {x['examples']} |" for x in data["focus"]["lenses"]], "", *[f"- {x}" for x in data["focus"]["rules"]], "", "## The stack", "", "```mermaid", "flowchart BT",
+       *[f"| {x['name']} | {x['asks']} | {x['examples']} |" for x in data["focus"]["lenses"]], "", *[f"- {x}" for x in data["focus"]["rules"]], "", "| Skill | Security | Safety | Quality |", "|---|---|---|---|", *[f"| {k} | {x['security']} | {x['safety']} | {x['quality']} |" for k, x in data["focus"]["skills"].items()], "", "## The stack", "", "```mermaid", "flowchart BT",
        "  HW[Conduits: wired and radio] --> PR[ICS, OT, IoT and CPS protocols]", "  LANG[Languages: assembly, C, C++, Rust, Java, Python and more] --> PR",
        "  LANG --> LOGIC[Control logic: IEC 61131-3 and related]", "  LANG --> HW", "  PR --> PER[Peripherals: sensors, drives, relays, HMI, gateways]",
        "  LOGIC --> PER", "  HW --> PER", "  PR <--> LOGIC", "  PER --> PROC[Physical process]", "  LOGIC --> PROC", "```", "",
@@ -127,14 +172,14 @@ out += ["", "### What every new skill does", "", "1. Covers old versions as well
         "6. Has a test kit that a person can run where the skill was not tried, with a chapter for both in its guide.", "7. Has a guide, tests of its own, and versions for each kind of AI.", "8. Arrives in its own pull request.",
         "9. Updates its status everywhere. `build_interdependencies.py --check` names every page that still says it is coming, or does not list it."]
 out += ["", "## Adding a part", "", "Add one entry to `stack`, or to `areas` and `links`, in `interdependencies.json`, then run `build_interdependencies.py`. "
-        "It stops if an entry depends on something that is not listed. Existing skills pick up the change without being edited."]
+        "It stops if an entry depends on something that is not listed. Existing skills pick up the change without being edited.", "", "A new skill also needs an entry in `focus.skills`: what security, safety and quality mean for it. The build puts it into its instructions, its chat variant and its guide."]
 page = "\n".join(out) + "\n"
 
 
 def check():
     """Everything that must agree after a skill is added or finished."""
     text = lambda *p: open(os.path.join(ROOT, *p), encoding="utf-8").read()
-    bad, links = gaps.check(), {k["from"] for k in data["links"]}
+    bad, links = gaps.check() + themes(False), {k["from"] for k in data["links"]}
     for s in catalog["skills"]:
         if not any(s["name"] in b and "gap_chapters(" in b for b in [text("downloads", f) for f in os.listdir(os.path.join(ROOT, "downloads")) if f.startswith("build_user_guide")]):
             bad.append(f"{s['name']}: its guide has no chapters for gaps and the test kit")
@@ -184,6 +229,9 @@ if sys.argv[1:] == ["--check"]:
     found = check()
     print("\n".join(found) or f"Everything agrees: {len(catalog['skills'])} skills, {sum(k in have for k in known)} capabilities available")
     sys.exit(bool(found))
+left = themes(True)
+if left:
+    sys.exit("\n".join(left))
 with open(os.path.join(ROOT, "INTERDEPENDENCIES.md"), "w", encoding="utf-8") as fh:
     fh.write(page)
 print(f"{len(stack)} parts, {len(data['areas'])} areas, {len(data['links'])} handoffs")

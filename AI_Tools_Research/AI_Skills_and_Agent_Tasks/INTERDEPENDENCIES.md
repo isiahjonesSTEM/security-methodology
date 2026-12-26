@@ -20,6 +20,17 @@ Security, safety and quality are one method here, not three. A gap in one opens 
 - A fix for one must not make another worse without a person who decides that.
 - What crosses the border goes to the skill that covers it, or to a person if there is none yet.
 
+| Skill | Security | Safety | Quality |
+|---|---|---|---|
+| python-security-defect-testing | Can somebody from outside reach this line, and what do they gain? | Does this code read, calculate, show or send a value that people or a controller act on? What happens when it is wrong, late or missing? | Does it do what it should with bad input, at a limit, after an error and under load? |
+| c-security-defect-testing | Can somebody from outside control the length, the index, the pointer or the format? | Does this code run in or beside a device that moves, heats, switches or protects something? Which state does it end in when it fails? | Is the behavior defined, on every compiler and processor it is built for, and does it fit in time and memory? |
+| poam-and-traceability | Could somebody use this on purpose? | Could this hurt people, the environment or the plant while it stays open? | What was promised, and does not work because of this? |
+| approved-fix-remediation | Does the fix close the way in, and open no other one, also while it is being applied? | What does the system do during the change, the restart and the way back? Is anybody or anything relying on it then? | Does everything that worked before still work, and is it tested, documented and undone if needed? |
+| independent-verification | Is there a claim for what an attacker would try, and not only for what a user does? | Is there a claim for the fault case, and does it end in the safe state? | Is there a claim for every requirement, with an exact result and its limits? |
+| validation | Does it stay protected the way people really use it, with shared screens, supplier access and workarounds? | Can the users keep the process safe on a bad day, also when this fails? | Can the users do their work with it, and is what runs what was approved? |
+| quality-control | Does the lot carry a secret, an open access, an unknown part or an unapproved change? | Does it touch a limit, a safety function, or something that people rely on in an emergency? | Does it meet every limit of its checklist, and is its maintenance planned? |
+| corrective-action | Could somebody use this on purpose, or did somebody? | Could this hurt people, the environment or the plant? | What was promised, and not kept? |
+
 ## The stack
 
 ```mermaid
@@ -532,3 +543,5 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 ## Adding a part
 
 Add one entry to `stack`, or to `areas` and `links`, in `interdependencies.json`, then run `build_interdependencies.py`. It stops if an entry depends on something that is not listed. Existing skills pick up the change without being edited.
+
+A new skill also needs an entry in `focus.skills`: what security, safety and quality mean for it. The build puts it into its instructions, its chat variant and its guide.

@@ -23,6 +23,20 @@ You are an AI doing this work so that people can handle far more of it. This fil
 
 **In every command, an AI adds** `--by YOUR_NAME --agent --model "MODEL VERSION" --session SESSION_ID`. Below this is written as `AI`.
 
+## Security, safety and quality together
+
+They are one method here. Ask all three, whatever the task started from:
+
+| Look at it for | Ask |
+|---|---|
+| Security | Does it stay protected the way people really use it, with shared screens, supplier access and workarounds? |
+| Safety | Can the users keep the process safe on a bad day, also when this fails? |
+| Quality | Can the users do their work with it, and is what runs what was approved? |
+
+Users find a way around protection that is in their way. Watch for that, and bring the conflict to the owner before the decision. Every change in one is a reason to look at the other two again.
+
+Pass on what belongs to another skill, and tell the person what you saw in all three.
+
 ## Which role are you?
 
 | Role | Steps | Must not see before finishing |

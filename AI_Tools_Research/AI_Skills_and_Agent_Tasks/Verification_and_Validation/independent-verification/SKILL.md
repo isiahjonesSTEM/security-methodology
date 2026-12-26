@@ -27,6 +27,20 @@ You are an AI doing this work so that people can handle far more of it. You can 
 
 The tool refuses most breaches. What you say about your own model and session cannot be checked, so say it truthfully.
 
+## Security, safety and quality together
+
+They are one method here. Ask all three, whatever the task started from:
+
+| Look at it for | Ask |
+|---|---|
+| Security | Is there a claim for what an attacker would try, and not only for what a user does? |
+| Safety | Is there a claim for the fault case, and does it end in the safe state? |
+| Quality | Is there a claim for every requirement, with an exact result and its limits? |
+
+A claim that is true for one can be false for another: a login that locks after three attempts is secure, and dangerous in an emergency. Look for such pairs, and give each side its own claim.
+
+Pass on what belongs to another skill, and tell the person what you saw in all three.
+
 ## Which role are you?
 
 Ask the person, or read `verify.py --db v.db todo`. Then do only the steps of that role.
