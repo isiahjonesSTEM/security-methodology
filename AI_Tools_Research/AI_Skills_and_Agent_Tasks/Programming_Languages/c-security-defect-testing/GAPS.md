@@ -197,10 +197,10 @@ What this skill does not do yet, or was never tried on.
   2. Add a reader for it beside `analyzers()` in `builds.py`, with a check number of its own.
   3. Confirm each rule number in the edition your contract names, and correct `NEAREST` in `rules.py`.
   4. For coverage, read the report of gcov or your tool, and replace the guess behind `C-QLT-05`.
+  5. Enter the rule set, the allowed deviations and the coverage limit in the checks CH-06 and CH-07 of the `quality-control` skill, so that every change has to meet them.
 - **Where:** `scripts/rules.py`, `scripts/builds.py`, `references/coding-standards.md`
 - **Closed when:** Every finding of your tool appears on the POA&M with its rule number
 - **What to add to planned skills:**
-  - Quality control (`quality-control:change`): The rule set, the allowed deviations and the coverage limit that each change has to meet
   - CWE, CPE and CCI references (`reference:cwe-cpe-cci`): Rule numbers of MISRA C and CERT C beside CWE, CPE and CCI
 
 ## C-GAP-11

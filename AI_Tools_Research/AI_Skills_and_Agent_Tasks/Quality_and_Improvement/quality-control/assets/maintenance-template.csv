@@ -1,0 +1,26 @@
+id,about,subject,phase,type,task,test,every_days,low,high,lead_days,last_done,owner,class,parts
+MT-01,asset,Controllers,operate,preventive,Compare the running program and firmware with the approved version,0 differences without approval,30,,,7,,Maintenance lead,critical,Ladder
+MT-02,asset,Controllers,operate,preventive,Restore a backup on a test device,It starts and runs with the right version,180,,,30,,Maintenance lead,critical,Ladder
+MT-03,asset,UPS battery,operate,predictive,"Measure the time it carries the load, in minutes",Not below the limit,,30,,90,,Maintenance lead,critical,ups-power
+MT-04,asset,Server disks,operate,predictive,Read the used space in percent,Not above the limit,,,80,30,,Maintenance lead,major,
+MT-05,asset,Level sensors,operate,preventive,Calibrate against a known level,Within 1 percent at 5 points,365,,,30,,Maintenance lead,critical,sensors
+MT-06,asset,Certificates,operate,predictive,Read the days until the first one ends,Not below the limit,,30,,30,,Maintenance lead,critical,TLS
+MT-07,asset,Software and firmware,operate,preventive,Look up new weaknesses and support end dates for everything on the list,Every one has a decision,30,,,7,,Maintenance lead,critical,
+MT-08,asset,Spare parts,operate,preventive,"Count critical spares, and start one of each","The agreed number, and all start",365,,,30,,Maintenance lead,major,
+MT-09,person,Operators,operate,preventive,Drill: manual operation without the control system,Every shift reaches the safe state in the agreed time,180,,,30,,Shift lead,critical,
+MT-10,person,Operators and maintenance,operate,preventive,Renew training and permits,0 people on shift without a valid one,365,,,60,,Shift lead,major,
+MT-11,person,Accounts,operate,preventive,"Compare accounts, badges and remote access with who still needs them",0 left over,30,,,7,,Shift lead,critical,
+MT-12,person,On-call list,operate,preventive,Call every number once,Every one answers or is replaced,90,,,14,,Shift lead,major,
+MT-13,data,Backups,operate,preventive,"Check that each backup is complete, encrypted and stored in a second place",0 missing,7,,,2,,Data owner,critical,
+MT-14,data,Process history,operate,preventive,Compare 20 values with the device,"0 wrong values, units or times",90,,,14,,Data owner,major,
+MT-15,data,Logs,operate,predictive,Read how many days of logs are kept,Not below the limit,,90,,30,,Data owner,major,
+MT-16,data,Old records,retire,preventive,Delete or archive what has passed its keeping time,0 left without a reason,365,,,30,,Data owner,minor,
+MT-17,operation,Emergency plan,operate,preventive,"Drill: loss of the control system, with recovery","Done in the agreed time, lessons have an owner",365,,,60,,Plant manager,critical,
+MT-18,operation,Alarms,operate,predictive,Count alarms for each operator and hour in the busiest week,Not above the limit,,,6,30,,Plant manager,major,hmi
+MT-19,operation,Temporary changes,operate,preventive,"Walk through bypasses, forced values and temporary permits",0 past their date,7,,,1,,Plant manager,critical,
+MT-20,operation,Clocks,operate,predictive,Read the largest time difference between systems in milliseconds,Not above the limit,,,500,14,,Plant manager,major,time-sync
+MT-21,asset,New design,design,preventive,"Name the maintenance each new part will need, and design access for it",Every part has a task or a reason,90,,,14,,Maintenance lead,major,
+MT-22,asset,Equipment in storage,build,preventive,"Check seals, power on, and update before installation",0 unknown versions,180,,,30,,Maintenance lead,major,
+MT-23,operation,Handover,install,preventive,"Move every task to its owner in operation, with its first date",0 tasks without an owner,30,,,7,,Plant manager,critical,
+MT-24,data,Retired equipment,retire,preventive,"Erase data, keys and accounts before it leaves",A record for each device,30,,,7,,Data owner,critical,
+MT-25,operation,AI models in use,operate,preventive,"Plant known mistakes, and count how many each AI finds",At least the agreed share,90,,,14,,Plant manager,major,

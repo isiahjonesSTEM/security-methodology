@@ -71,7 +71,7 @@
    "capability": "quality-control:change",
    "name": "Quality control",
    "order": 6,
-   "gives": "Inspection of each change against the agreed criteria"
+   "gives": "Released changes, documents, AI work and hardware, a list of what was left out in a hurry, and tested maintenance for assets, people, data and operations"
   },
   {
    "capability": "verification:independent",
@@ -677,6 +677,116 @@
    ],
    "needs": "orchestration:traceability",
    "because": "Results, unapproved differences and new problems go on the POA&M"
+  },
+  {
+   "from": "defect-testing:python",
+   "when": [
+    "fix ready"
+   ],
+   "needs": "quality-control:change",
+   "because": "A fix is inspected before it is released"
+  },
+  {
+   "from": "defect-testing:c",
+   "when": [
+    "fix ready"
+   ],
+   "needs": "quality-control:change",
+   "because": "A fix is inspected before it is released"
+  },
+  {
+   "from": "verification:independent",
+   "when": [
+    "work of an AI"
+   ],
+   "needs": "quality-control:change",
+   "because": "The work of AI testers and reviewers is sampled, and measured with planted mistakes"
+  },
+  {
+   "from": "validation:intended-use",
+   "when": [
+    "work of an AI"
+   ],
+   "needs": "quality-control:change",
+   "because": "The work of AI testers and reviewers is sampled, and measured with planted mistakes"
+  },
+  {
+   "from": "orchestration:traceability",
+   "when": [
+    "fixed",
+    "final_review"
+   ],
+   "needs": "quality-control:change",
+   "because": "A fix on the POA&M becomes a lot that is on hold until it is released"
+  },
+  {
+   "from": "quality-control:change",
+   "when": [
+    "defect"
+   ],
+   "needs": "remediation:pull-request",
+   "because": "A defect in a change is corrected, and the lot is inspected again"
+  },
+  {
+   "from": "quality-control:change",
+   "when": [
+    "defect",
+    "C-"
+   ],
+   "needs": "defect-testing:c",
+   "because": "Secrets, leftovers and rule violations go to the skill of the language"
+  },
+  {
+   "from": "quality-control:change",
+   "when": [
+    "defect",
+    "PY-"
+   ],
+   "needs": "defect-testing:python",
+   "because": "Secrets, leftovers and rule violations go to the skill of the language"
+  },
+  {
+   "from": "quality-control:change",
+   "when": [
+    "event",
+    "shared-cause",
+    "signal",
+    "failed maintenance"
+   ],
+   "needs": "corrective-action:root-cause",
+   "because": "An event, a check that keeps failing, a process that moved or maintenance that failed has a cause"
+  },
+  {
+   "from": "quality-control:change",
+   "when": [
+    "released"
+   ],
+   "needs": "verification:independent",
+   "because": "A released change is verified independently"
+  },
+  {
+   "from": "quality-control:change",
+   "when": [
+    "released"
+   ],
+   "needs": "validation:intended-use",
+   "because": "What runs is compared with what was released, and shown to work for the users"
+  },
+  {
+   "from": "quality-control:change",
+   "when": [
+    "planted mistakes"
+   ],
+   "needs": "quality-assurance:process",
+   "because": "An AI that misses too many mistakes may lose its role"
+  },
+  {
+   "from": "quality-control:change",
+   "when": [
+    "any"
+   ],
+   "needs": "orchestration:traceability",
+   "because": "Defects, overdue debts and overdue maintenance go on the POA&M"
   }
  ],
  "build_plan": {
@@ -2485,6 +2595,101 @@
    "Protocol": "What goes over {name} arrives with the right value, unit, time and quality, and the users see it when it does not",
    "Conduit": "{name} works in the real place, with its distances, noise, weather and other equipment, and the users see it when it fails",
    "Peripheral": "What is shown or done at {name} is what is really happening, and the users see it when it is not"
+  }
+ },
+ "quality_control": {
+  "note": "Checks that quality control adds when a change or delivery touches a part of the stack. The skill of the part finds the defects; quality control makes sure that this was done before the release.",
+  "by_layer": {
+   "Programming language": [
+    {
+     "id": "ST-LANG-1",
+     "check": "{name}: the defect testing of this language was run on the released version, and every finding has a decision",
+     "class": "critical",
+     "limit": "0 findings without a decision",
+     "how": "Read the result of the skill or tool",
+     "evidence": "The result, with the version"
+    },
+    {
+     "id": "ST-LANG-2",
+     "check": "{name}: compiler, libraries and their versions are the approved ones, and are still supported",
+     "class": "major",
+     "limit": "0 unknown or unsupported",
+     "how": "Compare the list of components",
+     "evidence": "The list of components"
+    }
+   ],
+   "Control logic": [
+    {
+     "id": "ST-LOG-1",
+     "check": "{name}: every mode was tried on a simulator or test controller: automatic, manual, start, stop, hold, restart, and failed inputs",
+     "class": "critical",
+     "limit": "All 7",
+     "how": "Run the test, or read it",
+     "evidence": "Test record"
+    },
+    {
+     "id": "ST-LOG-2",
+     "check": "{name}: no forced value, bypass or unused routine is left, and the comparison with the approved logic shows only the change",
+     "class": "critical",
+     "limit": "0 other differences",
+     "how": "Compare both versions with the vendor's tool",
+     "evidence": "The comparison"
+    }
+   ],
+   "Protocol": [
+    {
+     "id": "ST-PRO-1",
+     "check": "{name}: addresses, data points, units, scaling and time limits match the approved list at both ends",
+     "class": "critical",
+     "limit": "0 differences",
+     "how": "Compare both ends with the list",
+     "evidence": "Both exports"
+    },
+    {
+     "id": "ST-PRO-2",
+     "check": "{name}: a lost, late or wrong message was tried on a test system, and leads to the agreed behavior",
+     "class": "major",
+     "limit": "All 3",
+     "how": "Read the test",
+     "evidence": "Test record"
+    }
+   ],
+   "Conduit": [
+    {
+     "id": "ST-CON-1",
+     "check": "{name}: route, length, connectors, shielding or signal strength are within limits, measured in the real place",
+     "class": "major",
+     "limit": "The limits in the design",
+     "how": "Measure",
+     "evidence": "Readings with the instrument"
+    },
+    {
+     "id": "ST-CON-2",
+     "check": "{name}: nothing is connected that is not on the drawing",
+     "class": "critical",
+     "limit": "0 unknown",
+     "how": "Walk along it, and compare",
+     "evidence": "Photo and marked drawing"
+    }
+   ],
+   "Peripheral": [
+    {
+     "id": "ST-PER-1",
+     "check": "{name}: firmware, settings and calibration are the approved and valid ones",
+     "class": "critical",
+     "limit": "0 differences",
+     "how": "Compare with the approved list",
+     "evidence": "Export or photo, and certificate"
+    },
+    {
+     "id": "ST-PER-2",
+     "check": "{name}: what is shown or done was compared with an independent reading",
+     "class": "major",
+     "limit": "Within the limit of the device",
+     "how": "Measure in another way",
+     "evidence": "Both readings"
+    }
+   ]
   }
  }
 }

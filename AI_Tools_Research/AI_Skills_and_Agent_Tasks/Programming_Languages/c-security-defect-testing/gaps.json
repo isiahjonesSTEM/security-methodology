@@ -283,7 +283,8 @@
     "Export the results of your tool as SARIF or CSV.",
     "Add a reader for it beside `analyzers()` in `builds.py`, with a check number of its own.",
     "Confirm each rule number in the edition your contract names, and correct `NEAREST` in `rules.py`.",
-    "For coverage, read the report of gcov or your tool, and replace the guess behind `C-QLT-05`."
+    "For coverage, read the report of gcov or your tool, and replace the guess behind `C-QLT-05`.",
+    "Enter the rule set, the allowed deviations and the coverage limit in the checks CH-06 and CH-07 of the `quality-control` skill, so that every change has to meet them."
    ],
    "where": [
     "scripts/rules.py",
@@ -294,10 +295,6 @@
    "kit": null,
    "done_when": "Every finding of your tool appears on the POA&M with its rule number",
    "roadmap": [
-    {
-     "skill": "quality-control:change",
-     "add": "The rule set, the allowed deviations and the coverage limit that each change has to meet"
-    },
     {
      "skill": "reference:cwe-cpe-cci",
      "add": "Rule numbers of MISRA C and CERT C beside CWE, CPE and CCI"

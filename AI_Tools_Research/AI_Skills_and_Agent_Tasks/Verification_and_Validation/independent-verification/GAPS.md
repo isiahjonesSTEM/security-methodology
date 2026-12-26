@@ -117,10 +117,9 @@ What this skill does not do yet, or was never tried on.
   1. For an important claim, make a small wrong change in a copy, such as 32 to 33, and give that version as `fails_on`.
   2. Add your words, or another language, to `VAGUE` in `verify.py`, with a test.
   3. Let the reviewer ask for each check: which mistake would it not see?
+  4. Let `quality-control` inspect a sample of the plans, with deliberate mistakes planted in it.
 - **Where:** `scripts/verify.py`, `references/method.md`
 - **Closed when:** Critical claims have a check that catches a deliberate small mistake
-- **What to add to planned skills:**
-  - Quality control (`quality-control:change`): A review of the verification plans themselves, with a sample of deliberate mistakes
 
 ## VER-GAP-07
 
@@ -166,11 +165,11 @@ What this skill does not do yet, or was never tried on.
   2. Put known mistakes in: a plan with a weak check, evidence of the wrong version, a human review with a wrong result. Count how many each role finds.
   3. Use two models from different makers for tester and second tester, and compare how often they differ.
   4. Set the share for people from these numbers. Write model, version, role, date and result in `variants/README.md`.
+  5. In running work, plant known mistakes with `qc.py plant` of the `quality-control` skill. It counts what each AI finds.
 - **Where:** `variants/README.md`, `variants/llm.md`, `variants/lmm.md`
 - **Closed when:** Each model you use has a measured result for each role it holds
 - **What to add to planned skills:**
   - Quality assurance (`quality-assurance:process`): The lowest result a model needs for each role, when it is measured again, and when a role goes back to a person
-  - Quality control (`quality-control:change`): Known mistakes planted in running work, to measure approvers and reviewers
 
 ## Closing a gap
 

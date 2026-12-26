@@ -1,0 +1,6 @@
+id,kind,what,units,made_by,made_by_model,approved_by,approved_on,where,parts,needed_by,because,safety,item
+L-101,change,Control program 2.2: corrects the restart after a power loss,1,Name,,Name,2026-12-01,production: Line 1,Ladder,2027-01-20,planned,no,PL-0004
+L-102,change,Emergency patch of the gateway after the attack,1,Name,,Name,2026-12-10,production,Python;Modbus TCP,2026-12-28,security event,no,
+L-103,document,As-built drawings of Line 1,40,Name,,Name,2026-12-05,,,2027-02-01,planned,no,
+L-104,ai-work,Findings that the AI reviewer accepted in December,220,reviewer-1,NAME 1.0,Name,2026-12-20,,,2027-01-15,planned,no,
+L-105,hardware,Remote I/O modules from the supplier,60,Name of the supplier,,Name,2026-12-01,test,remote-io,2027-01-31,planned,yes,

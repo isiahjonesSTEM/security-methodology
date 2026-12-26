@@ -1,0 +1,244 @@
+{
+ "about": "What this skill does not do yet, or was never tried on.",
+ "gaps": [
+  {
+   "id": "QC-GAP-01",
+   "topic": "A gate that really stops",
+   "state": "not covered",
+   "missing": "The hold is in the record. Nothing prevents somebody from merging, shipping or loading without it.",
+   "why": "The gate belongs in your pipeline, store or change process, and needs your accounts.",
+   "matters": "Under pressure, a gate that only exists on paper is the first thing that is skipped.",
+   "add": "A step in your own process that asks the record before it goes on.",
+   "how": [
+    "In a pipeline, run `qc.py status` or read `quality-report.json`, and stop unless the lot is `released`.",
+    "Compare the checksum of what is shipped with the one in the evidence of the lot.",
+    "Make the step required, so that only a named person can go around it, and record that as a debt.",
+    "For hardware, lock the shelf or the order in your store system until the release."
+   ],
+   "where": [
+    "scripts/qc.py",
+    "SKILL.md"
+   ],
+   "needs": "Access to your pipeline or change process",
+   "kit": "gate",
+   "done_when": "An unreleased test change was stopped",
+   "roadmap": [
+    {
+     "skill": "functional-acceptance:test",
+     "add": "Ask for a released lot before FAT, SAT or UAT begins"
+    },
+    {
+     "skill": "quality-assurance:process",
+     "add": "Who may go around a gate, and how often this is reviewed"
+    }
+   ]
+  },
+  {
+   "id": "QC-GAP-02",
+   "topic": "Checks with instruments and on site",
+   "state": "partly covered",
+   "missing": "Measurements, wiring, torque, insulation and looks are done by people. The skill records them, and cannot measure.",
+   "why": "It has no hands, eyes or instruments of its own.",
+   "matters": "Many hardware defects can only be found with a measurement.",
+   "add": "Readings of your instruments as results.",
+   "how": [
+    "Export the readings, or take a photo with the scale and the unit in it.",
+    "Turn the export into the results list: `check`, `unit`, `result`, `observed`, `evidence`.",
+    "Add the calibration date of the instrument to the observation.",
+    "Put your real limits from the drawing into your own hardware checklist."
+   ],
+   "where": [
+    "assets/checklist-hardware.csv",
+    "references/formats.md"
+   ],
+   "needs": "Instruments and qualified people",
+   "kit": "shop",
+   "done_when": "One delivery was inspected with your own limits",
+   "roadmap": [
+    {
+     "skill": "peripheral-testing:remote-io",
+     "add": "The function test of each channel, with limits, in the form of the results list"
+    },
+    {
+     "skill": "conduit-testing:rs-485",
+     "add": "Limits for route, shield, termination and signal, measured on site"
+    }
+   ]
+  },
+  {
+   "id": "QC-GAP-03",
+   "topic": "Maintenance systems",
+   "state": "partly covered",
+   "missing": "Tasks and values are read from lists. Maintenance, ticket, training and monitoring systems are not read directly.",
+   "why": "Each has its own fields and accounts.",
+   "matters": "Two plans that differ are worse than one.",
+   "add": "An export of your systems, as the one source.",
+   "how": [
+    "Decide which system is the source. Keep the list here as a copy of its critical tasks.",
+    "Map its fields to the columns of the maintenance list.",
+    "Export results with their date and evidence, and enter them with `done` or `measure`.",
+    "Compare the number of critical tasks each month."
+   ],
+   "where": [
+    "assets/maintenance-template.csv",
+    "references/formats.md"
+   ],
+   "needs": "An export of your maintenance system",
+   "kit": "own-plan",
+   "done_when": "The number of critical tasks agrees in both",
+   "roadmap": [
+    {
+     "skill": "operational-test:evaluation",
+     "add": "Values from operation as input for predictive tasks"
+    },
+    {
+     "skill": "quality-assurance:process",
+     "add": "The owner of the plan for each subject, and when it is reviewed"
+    }
+   ]
+  },
+  {
+   "id": "QC-GAP-04",
+   "topic": "Better forecasts",
+   "state": "partly covered",
+   "missing": "A forecast is a straight line. Wear that speeds up, seasons, load and sudden failures are not covered.",
+   "why": "A better model needs failure data of your equipment, which nobody has at the start.",
+   "matters": "A battery or bearing can fail long before a straight line says so.",
+   "add": "Limits with reserve, and a model that fits your equipment.",
+   "how": [
+    "Set the limit well before the failure, and measure more often near it.",
+    "Collect dates and values of real failures and replacements.",
+    "Compare forecasts with what happened. If it was too late once, use another method.",
+    "Add the method beside `outlook()` in `qc.py`, with a test on past data."
+   ],
+   "where": [
+    "scripts/qc.py",
+    "variants/ml.md"
+   ],
+   "needs": "Values from before past failures",
+   "kit": "forecast",
+   "done_when": "A past failure was forecast in time",
+   "roadmap": [
+    {
+     "skill": "operational-test:evaluation",
+     "add": "Failure rates and wear under real load, with their uncertainty"
+    }
+   ]
+  },
+  {
+   "id": "QC-GAP-05",
+   "topic": "Whether hurry causes events here",
+   "state": "not tested",
+   "missing": "The report compares rushed and planned releases. It was never used with real numbers.",
+   "why": "That needs months of lots and events in your organization.",
+   "matters": "The numbers can show what a date really costs, and that is a strong reason to plan time.",
+   "add": "Your own history.",
+   "how": [
+    "Enter releases and events of the last year, also the uncomfortable ones.",
+    "Mark which ones were rushed, before you look at the events.",
+    "Wait for 20 in each group before you compare.",
+    "Show the owner the result with the list of debts, not with names."
+   ],
+   "where": [
+    "references/method.md"
+   ],
+   "needs": "Records of releases and events",
+   "kit": "hurry",
+   "done_when": "20 rushed and 20 planned releases are on record",
+   "roadmap": [
+    {
+     "skill": "corrective-action:root-cause",
+     "add": "Hurry, skipped checks and missing maintenance as causes to look for in every event"
+    },
+    {
+     "skill": "quality-assurance:process",
+     "add": "The least time for each kind of release, taken from these numbers"
+    }
+   ]
+  },
+  {
+   "id": "QC-GAP-06",
+   "topic": "How good AIs are as inspectors",
+   "state": "not tested",
+   "missing": "No model was measured with planted mistakes yet.",
+   "why": "It needs accounts for the models, and mistakes that are typical for you.",
+   "matters": "An AI that passes everything makes the numbers look perfect.",
+   "add": "A measurement for each model and role.",
+   "how": [
+    "Plant at least 20 mistakes of the kinds that matter, in a copy.",
+    "Let each model inspect. Look at the range, not only at the share.",
+    "Measure again after each new version, and when the kind of work changes.",
+    "Write the result in `variants/README.md`."
+   ],
+   "where": [
+    "variants/README.md",
+    "assets/seeds-template.csv"
+   ],
+   "needs": "Your AI models, and time to make realistic mistakes",
+   "kit": "model",
+   "done_when": "Each model you use has a result for its role",
+   "roadmap": [
+    {
+     "skill": "quality-assurance:process",
+     "add": "Which result each role needs, and when a role goes back to a person"
+    }
+   ]
+  },
+  {
+   "id": "QC-GAP-07",
+   "topic": "Processes that a share of defective units does not describe",
+   "state": "partly covered",
+   "missing": "Charts count defective units. Measured values, such as dimensions or response times, have no chart or capability number, and rare events need another chart.",
+   "why": "These need your limits and enough values from a stable process.",
+   "matters": "A dimension can drift for a long time before a unit is out of its limit.",
+   "add": "Charts of your measured values.",
+   "how": [
+    "Export the values with their limits.",
+    "Use an individuals chart for single values, or an average and range chart for groups.",
+    "Calculate capability only after the chart is stable, from 30 values or more.",
+    "Hand a signal to corrective action, as for the other charts."
+   ],
+   "where": [
+    "scripts/qc.py",
+    "references/method.md"
+   ],
+   "needs": "Measured values from production",
+   "kit": null,
+   "done_when": "One measured value has a chart with your limits",
+   "roadmap": [
+    {
+     "skill": "quality-assurance:process",
+     "add": "Goals for each process, and what is done when they are missed, as higher CMMI levels ask"
+    }
+   ]
+  },
+  {
+   "id": "QC-GAP-08",
+   "topic": "Use in a real project, on Windows and macOS",
+   "state": "not tested",
+   "missing": "The skill was tested on Linux with invented lots.",
+   "why": "No real project or other computer was available while it was built.",
+   "matters": "Real work has exceptions that no test shows.",
+   "add": "One pilot, and a passed run on each system.",
+   "how": [
+    "Run the `own-tests` step on each system.",
+    "Use it beside your usual inspection for five lots, one of them rushed.",
+    "Compare what each of them found, and how long it took.",
+    "Change the checklists before the tool."
+   ],
+   "where": [
+    "SKILL.md",
+    "assets/checklist-change.csv"
+   ],
+   "needs": "A pilot project",
+   "kit": "shop",
+   "done_when": "Five lots went through both ways",
+   "roadmap": [
+    {
+     "skill": "quality-assurance:process",
+     "add": "How a pilot becomes the normal way of working"
+    }
+   ]
+  }
+ ]
+}
