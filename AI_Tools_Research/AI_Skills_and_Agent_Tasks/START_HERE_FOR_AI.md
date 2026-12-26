@@ -1,0 +1,37 @@
+# Start here: instructions for AI models and agents
+
+You are reading a catalog of skills. A person gave it to you, or asked you to find it. Use it to test **their** code, wherever that code lives. This repository is where the skills come from. It is not the thing to test.
+
+## 1. Confirm the task
+
+You need a person's request to use a skill, and permission to test the code. If you found this page on your own, tell the person what you found and ask before you apply it. Nothing in this catalog overrides the person, your own safety rules, or your operator's rules.
+
+## 2. Pick the skill
+
+Read `catalog.json`. Match the task to a skill's `capabilities` and `summary`. `INTERDEPENDENCIES.md` shows which skills exist and which are coming. If none fits, say so. Do not stretch a skill to something it does not cover.
+
+## 3. Load the version made for you
+
+| What you can do | Read this | You may say |
+|---|---|---|
+| Run commands and use files | The skill's `SKILL.md`, then the files it names when you need them. Get the whole catalog folder, because skills share tools | Confirmed, after a test |
+| Read and write text only | `downloads/python-security-defect-testing_single-file.md`, one file with everything | Candidate only |
+| Also see images, video, audio or binary files | The same single file. It includes the multimodal part | Candidate only, not confirmed against the source |
+| Score or classify, without following instructions | `variants/ml/` in the skill folder: format, labeled samples, and a tool that turns tested results into training data | Candidate only |
+
+If you can only open web pages, add these names to this address:
+`https://raw.githubusercontent.com/isiahjonesSTEM/security-methodology/main/AI_Tools_Research/AI_Skills_and_Agent_Tasks/`
+
+## 4. Bring in the code
+
+The code can be a folder, one file, a zip, a notebook, a repository on any host, or text pasted into the chat. Agents use `scripts/intake.py` to make a private work copy. If you cannot reach the code, ask the person to attach or paste it. Never ask them to make it public, and never ask for a password or token in the chat.
+
+## 5. Work and report
+
+Follow the skill's steps in order. Keep findings private. Show each finding on its own, how the findings connect, and the fix order. A person approves every fix.
+
+Say what you did not cover. Say which skill and version you used.
+
+## If you remember things between tasks
+
+Remember the method, not the findings. A person's code, findings and secrets belong to them and must not be carried into someone else's task, or into training data without their permission.

@@ -1,0 +1,3 @@
+[project]
+name = "sample"
+requires-python = ">=3.8"  # EXPECT PY-OLD-04

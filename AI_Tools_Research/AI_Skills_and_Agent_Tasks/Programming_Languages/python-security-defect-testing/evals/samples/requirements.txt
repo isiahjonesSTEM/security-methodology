@@ -1,0 +1,4 @@
+sample-old==1.0.0  # EXPECT PY-OLD-05 PY-OLD-06
+sample-withdrawn==2.1.0  # EXPECT PY-OLD-06
+sample-current==4.2.0
+sample-unchecked==9.9  # EXPECT PY-OLD-06

@@ -1,0 +1,67 @@
+# AI Skills and Agent Tasks
+
+Focused, testable skills that AI models and agents can download and use for quality, security and test work. Each skill does one job in depth, proves its results by test, and leaves every decision to a person.
+
+## Give these to your AI
+
+The skills are for your AI to learn and apply to **your** code, wherever it lives. Nothing has to be in this repository or on GitHub.
+
+- **Attach it.** Give a chat or multimodal model the single file from [`downloads`](./downloads).
+- **Install it.** Put a skill's folder where your agent keeps its skills, with the rest of this catalog beside it.
+- **Point to it.** Tell an AI that can browse:
+
+> Read https://github.com/isiahjonesSTEM/security-methodology/blob/main/AI_Tools_Research/AI_Skills_and_Agent_Tasks/START_HERE_FOR_AI.md and use the skill that fits. Test my code in [where it is]. Show me every finding and wait for my approval before you change anything.
+
+## Skills
+
+| Topic folder | Skill | What it does |
+|---|---|---|
+| [`Programming_Languages`](./Programming_Languages) | [`python-security-defect-testing`](./Programming_Languages/python-security-defect-testing) | Finds, proves and fixes defects across the whole Python language and its dependencies |
+| [`Workflow_and_Traceability`](./Workflow_and_Traceability) | [`exposure-guard`](./Workflow_and_Traceability/exposure-guard) | Shared tool that keeps findings private and finds what is already public |
+| [`Workflow_and_Traceability`](./Workflow_and_Traceability) | [`skill-chaining`](./Workflow_and_Traceability/skill-chaining) | Shared tool that passes findings between skills, with a human decision at every link |
+
+A topic folder is added when its first skill is finished and tested. [`INTERDEPENDENCIES.md`](./INTERDEPENDENCIES.md) lists what is coming: more programming languages, the IEC 61131-3 logic languages, ICS, OT, IoT and CPS protocols, wired and radio conduits, and peripheral devices, each as its own skill.
+
+## How every skill works
+
+1. **Shows each issue on its own**, with file, line, proof and exact fix.
+2. **Shows how issues connect**, so a shared cause is fixed once.
+3. **Gives a fix order**, with the reason for each position.
+4. **Opens a pull request** with what changes, where, why, what will behave differently and how to undo it. A person reviews, edits, rejects or approves it. No skill can approve or merge.
+5. **Calls the next skill** when a finding needs deeper testing.
+
+6. **Keeps results private.** Result folders stay out of git, and nothing is sent to a public repository unless a person allows it.
+
+## Fits into your existing process
+
+Run the skills on your own code. Where you have them, they use the branches, tests, reviewers and branch protection you already have, and they do not replace any of your approvals.
+
+## Which file to give your AI
+
+| Your AI | Give it |
+|---|---|
+| Agent that runs commands | The skill's `SKILL.md`, with the whole `AI_Skills_and_Agent_Tasks` folder beside it |
+| Language model without tools | The single file from `downloads` |
+| Multimodal model (images, video, voice, binary files) | The same single file |
+| Machine learning model | `variants/ml/` for the data format, labeled samples and training export |
+
+Agents can find skills by reading [`catalog.json`](./catalog.json). Every `SKILL.md` follows the open [Agent Skills](https://agentskills.io/specification) format.
+
+To download everything:
+
+```
+git clone https://github.com/isiahjonesSTEM/security-methodology
+cd security-methodology/AI_Tools_Research/AI_Skills_and_Agent_Tasks
+```
+
+## Files
+
+- [`downloads`](./downloads): the whole catalog as one zip file, with a checksum.
+- `START_HERE_FOR_AI.md` and `llms.txt`: what an AI reads first.
+- `catalog.json`: list of skills and what each one provides, for agents.
+- `interdependencies.json`: how the functional areas depend on each other. Skills read this to choose the next skill.
+- `INTERDEPENDENCIES.md`: the same map for people.
+
+## Before you use one
+
+Read a skill before giving it to an agent, run it on a copy, and give it only the access it needs. Do not run it against live control systems.
