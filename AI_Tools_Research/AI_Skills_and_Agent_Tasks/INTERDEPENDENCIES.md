@@ -254,7 +254,7 @@ These apply to every part of the stack.
 | 8 | Functional acceptance testing | `functional-acceptance:test` | Proof that users still get every agreed function | Coming |
 | 8 | ISA/IEC 62443-3-3 and 4-2 technical testing | `requirement-testing:iec-62443` | Proof by test for each technical security requirement | Coming |
 | 9 | Intrusive test case V&V | `intrusive-testing:v-and-v` | Attack cases run in an isolated environment | Coming |
-| 10 | Validation | `validation:intended-use` | Proof that the result serves its real purpose | Coming |
+| 10 | Validation | `validation:intended-use` | Proof that it does what its users need in real use, that what is handed over and running is what was approved, and that corrective actions last | Yes |
 | 11 | Operational test and evaluation | `operational-test:evaluation` | Behavior under realistic operation and load | Coming |
 | 12 | POA&M, punch list, workflow and traceability | `orchestration:traceability` | Tracks every item above from finding to closed decision | Yes |
 
@@ -279,6 +279,8 @@ flowchart TD
   INT --> VAL[Validation]
   VAL --> OTE[Operational test and evaluation]
   VER -- fails --> CA
+  VAL -- fails, or it came back --> CA
+  TRIG[Incident, change, release, corrective action or date] -- look again --> VAL
   FAT -- fails --> CA
   INT -- new defect --> DT
   OTE -- new defect --> DT
@@ -329,6 +331,38 @@ flowchart TD
 | `verification:independent` | safety requirement | `logic-testing:safety-logic` | The safety function needs its own test |
 | `verification:independent` | any | `orchestration:traceability` | The result goes on the POA&M, and the final review there closes the item |
 | `remediation:pull-request` | any | `verification:independent` | The retest repeats the proof of the finding skill; independent verification looks in another way |
+| `defect-testing:python` | fixed, interface | `validation:intended-use` | A fix or a new connection changes what the users see, so it is shown in real use |
+| `defect-testing:c` | fixed, device | `validation:intended-use` | The finished device is shown in the setting it is meant for |
+| `remediation:pull-request` | applied | `validation:intended-use` | The fix is in place; now show that the approved version runs there and the users can work |
+| `orchestration:traceability` | final_review, closed, reopened | `validation:intended-use` | What was fixed, accepted, closed or came back is shown in real use |
+| `verification:independent` | gap | `validation:intended-use` | A gap that stays open must cause no harm in this use |
+| `validation:intended-use` | failed, C- | `defect-testing:c` | It does not work in real use, so it goes back to the skill it came from |
+| `validation:intended-use` | failed, PY- | `defect-testing:python` | It does not work in real use, so it goes back to the skill it came from |
+| `validation:intended-use` | fix, not planned | `verification:independent` | A fix, change or restored system is verified first, then validated |
+| `validation:intended-use` | failed, fix | `remediation:pull-request` | It does not work for the users, so it needs another fix that a person approves |
+| `validation:intended-use` | corrective action, incident, shared-cause | `corrective-action:root-cause` | The problem came back, something went wrong, or the same kind of claim failed more than once |
+| `validation:intended-use` | change, emergency change, rollback | `quality-control:change` | Production changed; the change itself has to be under control |
+| `validation:intended-use` | acceptance | `functional-acceptance:test` | FAT, SAT and UAT run the test sheets, and the results come back |
+| `validation:intended-use` | validated, scenario | `operational-test:evaluation` | It worked in the case that was tried; now over time and under load |
+| `validation:intended-use` | interface | `dynamic-testing:input-output` | A connection is new or changed, so its behavior is tested before users rely on it |
+| `validation:intended-use` | attack, interface | `requirement-testing:iec-62443` | Security requirements are tested again at their level |
+| `validation:intended-use` | attack | `intrusive-testing:v-and-v` | Show in an isolated environment that the way in is closed |
+| `validation:intended-use` | weakness | `reference:cwe-cpe-cci` | Find out whether what runs is really affected |
+| `validation:intended-use` | safety | `logic-testing:safety-logic` | A hazard, limit or safety function changed, so the function is tested again |
+| `validation:intended-use` | use, people | `quality-assurance:process` | Other people, places or AI models do the work, so the process is looked at again |
+| `validation:intended-use` | any | `orchestration:traceability` | Results, unapproved differences and new problems go on the POA&M |
+
+## Every part, shown in real use
+
+Every part of the stack is also shown in real use. The skill of the part finds defects; validation shows that what the part carries or does is right for the people who use it. When a part changes, everything that is built on it and used in the system is looked at again.
+
+| Layer | Parts | What validation shows for each |
+|---|---|---|
+| Programming language | 17 | What runs in the part does its job with real data and real load, also after a stop and a restart |
+| Control logic | 8 | The logic in the part does what the operators and the process need in every mode: automatic, manual, start, stop, hold and restart |
+| Protocol | 71 | What goes over the part arrives with the right value, unit, time and quality, and the users see it when it does not |
+| Conduit | 24 | The part works in the real place, with its distances, noise, weather and other equipment, and the users see it when it fails |
+| Peripheral | 12 | What is shown or done at the part is what is really happening, and the users see it when it is not |
 
 ## Build plan
 
@@ -336,7 +370,7 @@ Order of work. One skill at a time, each in its own pull request. The order can 
 
 | Step | Skills, in order | Status |
 |---|---|---|
-| Shared verification and quality skills | Verification, Validation, Quality control, Corrective action, CWE, CPE and CCI references | 1 of 5 done |
+| Shared verification and quality skills | Verification, Validation, Quality control, Corrective action, CWE, CPE and CCI references | 2 of 5 done |
 | Languages | SQL, C++, Rust, Java, JavaScript and Node.js, Objective-C, R | 0 of 7 done |
 | Control logic | Structured Text, Ladder Diagram, Function Block Diagram, Sequential Function Chart, Instruction List, Safety logic | 0 of 6 done |
 | Test and acceptance skills | Quality assurance, Functional acceptance testing, Operational test and evaluation, ISA/IEC 62443-3-3 and 4-2 technical testing | 0 of 4 done |
@@ -358,20 +392,21 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 
 | Planned skill | What to add to it | Closes part of |
 |---|---|---|
-| Validation (`validation:intended-use`) | The finished device in the setting it is meant for | [C-GAP-05](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-05) Behavior on the real board |
-| Validation (`validation:intended-use`) | Proof that the device in place runs the approved version | [FIX-GAP-02](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-02) Controllers and devices |
-| Validation (`validation:intended-use`) | The user needs and risks as its starting list, with the requirement that covers each one, and the way real users and conditions are brought in | [VER-GAP-03](./Verification_and_Validation/independent-verification/GAPS.md#ver-gap-03) Requirements that are missing or wrong |
 | Quality control (`quality-control:change`) | The coverage limit that each change has to meet, and who may allow less | [PY-GAP-08](./Programming_Languages/python-security-defect-testing/GAPS.md#py-gap-08) Test coverage |
 | Quality control (`quality-control:change`) | The rule set, the allowed deviations and the coverage limit that each change has to meet | [C-GAP-10](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-10) MISRA C, CERT C and test coverage |
 | Quality control (`quality-control:change`) | A review of the verification plans themselves, with a sample of deliberate mistakes | [VER-GAP-06](./Verification_and_Validation/independent-verification/GAPS.md#ver-gap-06) Weak checks and unmeasurable wording |
 | Quality control (`quality-control:change`) | Known mistakes planted in running work, to measure approvers and reviewers | [VER-GAP-09](./Verification_and_Validation/independent-verification/GAPS.md#ver-gap-09) How good AIs are in each role |
+| Quality control (`quality-control:change`) | The planned comparison as a control, with limits and what happens when they are passed | [VAL-GAP-03](./Verification_and_Validation/validation/GAPS.md#val-gap-03) Watching production |
+| Quality control (`quality-control:change`) | The fields each approved change needs, so that it can be compared with what really changed | [VAL-GAP-07](./Verification_and_Validation/validation/GAPS.md#val-gap-07) Change systems and tickets |
 | Corrective action (`corrective-action:root-cause`) | The safety impact of each root cause, agreed with the functional safety person | [POAM-GAP-04](./Workflow_and_Traceability/poam-and-traceability/GAPS.md#poam-gap-04) Safety approval |
+| Corrective action (`corrective-action:root-cause`) | How long to wait before an action can be judged, from how often the problem occurred | [VAL-GAP-06](./Verification_and_Validation/validation/GAPS.md#val-gap-06) Behavior over time and under load |
 | CWE, CPE and CCI references (`reference:cwe-cpe-cci`) | Rule numbers of MISRA C and CERT C beside CWE, CPE and CCI | [C-GAP-10](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-10) MISRA C, CERT C and test coverage |
 | SQL (`defect-testing:sql`) | A retest command that proves a fix on a copy of the schema | [FIX-GAP-01](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-01) Languages without a skill |
 | C++ (`defect-testing:cpp`) | C++ and COM on Windows, and the C++ runtime protections | [C-GAP-02](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-02) Windows |
 | C++ (`defect-testing:cpp`) | A retest command with the same results as the C skill | [FIX-GAP-01](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-01) Languages without a skill |
 | Objective-C (`defect-testing:objective-c`) | The Objective-C and Swift side of XPC, Keychain and app permissions, because most Mac code calls these from there | [C-GAP-01](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-01) macOS |
 | Structured Text (`logic-testing:structured-text`) | A retest command that runs in a simulator, because controller logic has no other safe way | [FIX-GAP-01](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-01) Languages without a skill |
+| Ladder Diagram (`logic-testing:ladder`) | A form of a rung that can be compared, so a changed contact is shown as such | [VAL-GAP-01](./Verification_and_Validation/validation/GAPS.md#val-gap-01) Exports of controllers and devices |
 | Safety logic (`logic-testing:safety-logic`) | Proof that no value from a Python program can change a trip point, a bypass or a safety output | [PY-GAP-03](./Programming_Languages/python-security-defect-testing/GAPS.md#py-gap-03) Functional safety |
 | Safety logic (`logic-testing:safety-logic`) | Trip points, voting, bypass handling, response time and safe state of each safety function, against its requirement | [C-GAP-06](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-06) Functional safety |
 | Safety logic (`logic-testing:safety-logic`) | The safety tests that have to be repeated after a fix, for each function | [FIX-GAP-03](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-03) Safety functions |
@@ -383,28 +418,40 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | Quality assurance (`quality-assurance:process`) | Which findings need a functional safety approval, and from whom | [POAM-GAP-04](./Workflow_and_Traceability/poam-and-traceability/GAPS.md#poam-gap-04) Safety approval |
 | Quality assurance (`quality-assurance:process`) | Who may verify what, how accounts are kept apart, and how often this is checked | [VER-GAP-02](./Verification_and_Validation/independent-verification/GAPS.md#ver-gap-02) Proof of who verified |
 | Quality assurance (`quality-assurance:process`) | The lowest result a model needs for each role, when it is measured again, and when a role goes back to a person | [VER-GAP-09](./Verification_and_Validation/independent-verification/GAPS.md#ver-gap-09) How good AIs are in each role |
+| Quality assurance (`quality-assurance:process`) | Who keeps the list of connections up to date, and when | [VAL-GAP-08](./Verification_and_Validation/validation/GAPS.md#val-gap-08) Which part touches which |
+| Quality assurance (`quality-assurance:process`) | Who may decide for which users, and who takes over when they are away | [VAL-GAP-09](./Verification_and_Validation/validation/GAPS.md#val-gap-09) Proof of who decided |
+| Quality assurance (`quality-assurance:process`) | The lowest result a model needs for each role, and when a role goes back to a person | [VAL-GAP-10](./Verification_and_Validation/validation/GAPS.md#val-gap-10) Use in a real project, on Windows and macOS, and with other AI models |
 | Quality assurance (`quality-assurance:process`) | Who may approve, and how accounts for automation are kept apart | [CHAIN-GAP-01](./Workflow_and_Traceability/skill-chaining/GAPS.md#chain-gap-01) Person or script |
 | Functional acceptance testing (`functional-acceptance:test`) | One test for each output: lost connection, wrong value and stopped program all lead to the safe value | [PY-GAP-03](./Programming_Languages/python-security-defect-testing/GAPS.md#py-gap-03) Functional safety |
 | Functional acceptance testing (`functional-acceptance:test`) | One test for each safety function that causes the fault and measures the time to the safe state | [C-GAP-06](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-06) Functional safety |
 | Functional acceptance testing (`functional-acceptance:test`) | The list of safety functions to test again after each change | [FIX-GAP-03](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-03) Safety functions |
 | Functional acceptance testing (`functional-acceptance:test`) | The proof on the real equipment that each safety function reaches its safe state in time | [VER-GAP-04](./Verification_and_Validation/independent-verification/GAPS.md#ver-gap-04) Functional safety |
+| Functional acceptance testing (`functional-acceptance:test`) | How users are chosen, briefed and observed in UAT | [VAL-GAP-04](./Verification_and_Validation/validation/GAPS.md#val-gap-04) Real users and real places |
+| Functional acceptance testing (`functional-acceptance:test`) | Take the sheet, run each check with witnesses, and return results, deviations and punch list items in the form of this skill | [VAL-GAP-05](./Verification_and_Validation/validation/GAPS.md#val-gap-05) Running FAT, SAT and UAT |
 | Operational test and evaluation (`operational-test:evaluation`) | Timing, stack depth, memory use and restart behavior on the target over a long run, with limits agreed before the test | [C-GAP-05](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-05) Behavior on the real board |
 | Operational test and evaluation (`operational-test:evaluation`) | A check after the change in each environment, with what is watched, how long and by whom | [FIX-GAP-05](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-05) Your environments |
 | Operational test and evaluation (`operational-test:evaluation`) | Results under real load and over time, for requirements about capacity, speed and availability | [VER-GAP-05](./Verification_and_Validation/independent-verification/GAPS.md#ver-gap-05) Checks on real equipment and running interfaces |
+| Operational test and evaluation (`operational-test:evaluation`) | Use over weeks, with all shifts, seasons and loads | [VAL-GAP-04](./Verification_and_Validation/validation/GAPS.md#val-gap-04) Real users and real places |
+| Operational test and evaluation (`operational-test:evaluation`) | Plans over time with limits, sample sizes and the point at which to stop | [VAL-GAP-06](./Verification_and_Validation/validation/GAPS.md#val-gap-06) Behavior over time and under load |
 | ISA/IEC 62443-3-3 and 4-2 technical testing (`requirement-testing:iec-62443`) | Tests for user identification, use control and least privilege on each interface, per security level | [PY-GAP-04](./Programming_Languages/python-security-defect-testing/GAPS.md#py-gap-04) Permission checks |
 | ISA/IEC 62443-3-3 and 4-2 technical testing (`requirement-testing:iec-62443`) | Tests for user identification, use control and least privilege on each interface, per security level | [C-GAP-07](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-07) Permission checks |
 | ISA/IEC 62443-3-3 and 4-2 technical testing (`requirement-testing:iec-62443`) | A check that each approval on the record belongs to a person with that role | [POAM-GAP-03](./Workflow_and_Traceability/poam-and-traceability/GAPS.md#poam-gap-03) Who a person really is |
 | ISA/IEC 62443-3-3 and 4-2 technical testing (`requirement-testing:iec-62443`) | A repeatable technical test for each requirement and enhancement, with its result in a form this skill can take as evidence | [VER-GAP-01](./Verification_and_Validation/independent-verification/GAPS.md#ver-gap-01) ISA/IEC 62443 requirement list |
+| ISA/IEC 62443-3-3 and 4-2 technical testing (`requirement-testing:iec-62443`) | Zones and conduits as groups of parts, so that an event in one shows the others | [VAL-GAP-08](./Verification_and_Validation/validation/GAPS.md#val-gap-08) Which part touches which |
 | ISA/IEC 62443-3-3 and 4-2 technical testing (`requirement-testing:iec-62443`) | The information that must stay confidential, for each zone and conduit | [EXP-GAP-01](./Workflow_and_Traceability/exposure-guard/GAPS.md#exp-gap-01) Outside GitHub |
+| Modbus RTU and ASCII (`protocol-testing:modbus-rtu`) | The devices, addresses and registers behind each connection, as rows for the list of inputs and outputs | [VAL-GAP-08](./Verification_and_Validation/validation/GAPS.md#val-gap-08) Which part touches which |
 | Dynamic input and output testing (`dynamic-testing:input-output`) | The action and role table as the list of cases, each with its expected answer and the person who approved the test | [PY-GAP-04](./Programming_Languages/python-security-defect-testing/GAPS.md#py-gap-04) Permission checks |
 | Dynamic input and output testing (`dynamic-testing:input-output`) | The interface list of this skill as its input, the approval and environment for each run, and results in the same finding format | [PY-GAP-06](./Programming_Languages/python-security-defect-testing/GAPS.md#py-gap-06) Interfaces under real traffic |
 | Dynamic input and output testing (`dynamic-testing:input-output`) | The command and role table as the list of cases, each with its expected answer and the person who approved the test | [C-GAP-07](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-07) Permission checks |
 | Dynamic input and output testing (`dynamic-testing:input-output`) | The interface list of this skill as its input, the approval and environment for each run, and results in the same finding format | [C-GAP-08](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-08) Interfaces under real traffic |
 | Dynamic input and output testing (`dynamic-testing:input-output`) | Results per interface in the evidence form of this skill, with the approval and environment of each run | [VER-GAP-05](./Verification_and_Validation/independent-verification/GAPS.md#ver-gap-05) Checks on real equipment and running interfaces |
+| Dynamic input and output testing (`dynamic-testing:input-output`) | A list of live states that has to be recorded with each approved run, and how they are put back | [VAL-GAP-02](./Verification_and_Validation/validation/GAPS.md#val-gap-02) What an export leaves out |
 | Intrusive test case V&V (`intrusive-testing:v-and-v`) | The approval record, the isolated environment and the stop rules for each case, before anything runs | [PY-GAP-06](./Programming_Languages/python-security-defect-testing/GAPS.md#py-gap-06) Interfaces under real traffic |
 | Intrusive test case V&V (`intrusive-testing:v-and-v`) | The approval record, the isolated environment and the stop rules for each case, before anything runs | [C-GAP-08](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-08) Interfaces under real traffic |
 | Assembly (`defect-testing:assembly`) | Startup code and interrupt entry of each processor, which these compilers leave to assembly | [C-GAP-04](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-04) Commercial and small embedded compilers |
 | Vendor function blocks and libraries (`logic-testing:vendor-blocks`) | How to export and compare locked blocks of each vendor | [FIX-GAP-02](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-02) Controllers and devices |
+| Vendor function blocks and libraries (`logic-testing:vendor-blocks`) | How to export and compare blocks of each vendor, and which parts change by themselves | [VAL-GAP-01](./Verification_and_Validation/validation/GAPS.md#val-gap-01) Exports of controllers and devices |
+| Gateways and protocol converters (`peripheral-testing:gateways`) | What a gateway or converter keeps that its export does not show | [VAL-GAP-02](./Verification_and_Validation/validation/GAPS.md#val-gap-02) What an export leaves out |
 
 ### What every new skill does
 

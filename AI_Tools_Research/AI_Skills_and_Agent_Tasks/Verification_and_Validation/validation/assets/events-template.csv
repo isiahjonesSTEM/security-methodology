@@ -1,0 +1,4 @@
+id,kind,what,when,place,where,new,affects,parts,restored_by,level,level_by,level_reason
+EV-01,incident,The line stopped after an alarm flood,2026-12-01 02:40,Line 1,production: Line 1,,UN-01,HMI,Name,,,
+EV-02,release,Control program 2.2 was loaded,2026-12-05 09:00,Line 1,production: Line 1,,,Ladder,,,,
+EV-03,design,New tank farm with its own controller,2026-12-10 08:00,Tank farm,test,yes,*,,,,,

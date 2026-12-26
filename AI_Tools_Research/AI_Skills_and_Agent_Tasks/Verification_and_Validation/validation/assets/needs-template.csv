@@ -1,0 +1,6 @@
+id,kind,need,user,situation,covered_by,parts,stage,priority
+UN-01,need,Operators notice a high level and acknowledge it within 10 seconds,Control room operator,Night shift with one person,REQ-001,Modbus RTU;RS-485;HMI,,high
+UN-02,scenario,The line runs again within 30 minutes after a power loss,Shift lead,Power loss at full load,REQ-014;REQ-015,Ladder;UPS,,high
+UN-03,misuse,A bypassed alarm is visible to the next shift,Control room operator,Shift change,,HMI,,medium
+UN-04,safety,The tank does not overflow when the level sensor fails,Control room operator,Sensor failure while filling,REQ-020,Safety logic,,critical
+UN-05,acceptance,The shift report shows every alarm of the shift,Shift lead,End of shift,REQ-031,Python,UAT,medium

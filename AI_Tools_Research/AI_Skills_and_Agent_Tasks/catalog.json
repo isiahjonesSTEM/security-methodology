@@ -233,6 +233,20 @@
         "verification:independent"
       ],
       "weaknesses": []
+    },
+    {
+      "name": "validation",
+      "version": "1.0.0",
+      "topic": "Verification_and_Validation",
+      "path": "Verification_and_Validation/validation/SKILL.md",
+      "single_file": "Verification_and_Validation/validation/variants/llm.md",
+      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+      "user_guide": "Verification_and_Validation/validation/User_Guide.pdf",
+      "summary": "Shows that a product does what its users need in real use, that what is handed over and running is what was approved, and that corrective actions last. Every new design, change, incident or finding triggers a targeted, extended or full validation. AIs hold the roles, and a real user or the owner decides.",
+      "capabilities": [
+        "validation:intended-use"
+      ],
+      "weaknesses": []
     }
   ],
   "interdependencies": "interdependencies.json",

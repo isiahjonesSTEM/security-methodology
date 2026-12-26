@@ -1,0 +1,4 @@
+id,from,to,carries,parts,priority
+IO-01,Level sensor LT-101,PLC-1 input AI-3,"Tank level, 0 to 100 percent",current-loop,high
+IO-02,PLC-1,HMI-2,"Tank level and high level alarm",Modbus RTU;RS-485,high
+IO-03,PLC-1,Historian,"Tank level every second",OPC UA;Ethernet,medium

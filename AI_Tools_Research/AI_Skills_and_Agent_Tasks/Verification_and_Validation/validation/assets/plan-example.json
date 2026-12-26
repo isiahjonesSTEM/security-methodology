@@ -1,0 +1,22 @@
+{
+  "repeat_share": 10,
+  "claims": [
+    {
+      "id": "UN-01",
+      "independence": "fresh-session",
+      "criterion": "In 10 of 10 alarms, 3 operators acknowledge within 10 seconds, also during an alarm flood.",
+      "checks": [
+        {"case": "normal", "method": "demonstration", "setting": "representative", "users": "3 control room operators, one per shift", "steps": "Raise the high level alarm on the training system at a random time. Record the screen with a clock.", "expect": "acknowledged within 10 seconds", "environment": "test", "differs_from_real_use": "training room, no phone calls"},
+        {"case": "degraded", "method": "demonstration", "setting": "real", "users": "2 night shift operators", "steps": "Read the alarm log of the last 30 nights. Compare the time of each high level alarm with its acknowledgment.", "expect": "every one within 10 seconds", "environment": "test"}
+      ]
+    },
+    {
+      "id": "CA-01",
+      "independence": "fresh-session",
+      "criterion": "No hour with more than 10 alarms for one operator in 30 days, with the line at full load.",
+      "checks": [
+        {"case": "fault", "method": "analysis", "setting": "real", "steps": "Count alarms per hour from the exported log since the action, and mark the hours at full load.", "expect": "10 or fewer in every hour", "would_show": "more than 10 alarms in one hour, as on 1 December", "environment": "test"}
+      ]
+    }
+  ]
+}

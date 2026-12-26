@@ -127,7 +127,8 @@
     "Describe the board in the record: processor, clock, memory, compiler and options.",
     "Add a runner beside `prove.py` that builds with your cross compiler, runs on a simulator or test board, and reads the result over the debug port.",
     "Keep the same three parts and results, so `connect.py` and `fix_pr.py` work without a change.",
-    "Require a person's name for each run on hardware, and refuse anything marked production."
+    "Require a person's name for each run on hardware, and refuse anything marked production.",
+    "Show the finished device in the setting it is meant for with the `validation` skill."
    ],
    "where": [
     "scripts/prove.py",
@@ -140,10 +141,6 @@
     {
      "skill": "operational-test:evaluation",
      "add": "Timing, stack depth, memory use and restart behavior on the target over a long run, with limits agreed before the test"
-    },
-    {
-     "skill": "validation:intended-use",
-     "add": "The finished device in the setting it is meant for"
     }
    ]
   },

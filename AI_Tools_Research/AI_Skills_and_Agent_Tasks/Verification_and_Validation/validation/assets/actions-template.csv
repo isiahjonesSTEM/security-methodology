@@ -1,0 +1,2 @@
+id,event,problem,cause,action,who,done_on,check_on,items,priority
+CA-01,EV-01,The alarm flood hid the important alarm,Alarms had no priority and no filter,Priorities were agreed with the operators and a filter was added,Name,2026-12-05,2027-01-05;2027-03-05;2027-12-05,PL-0004,high

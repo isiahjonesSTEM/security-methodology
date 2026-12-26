@@ -103,11 +103,11 @@ What this skill does not do yet, or was never tried on.
   2. Add a runner beside `prove.py` that builds with your cross compiler, runs on a simulator or test board, and reads the result over the debug port.
   3. Keep the same three parts and results, so `connect.py` and `fix_pr.py` work without a change.
   4. Require a person's name for each run on hardware, and refuse anything marked production.
+  5. Show the finished device in the setting it is meant for with the `validation` skill.
 - **Where:** `scripts/prove.py`, `SKILL.md`
 - **Closed when:** One confirmed finding gives the same result on the board and here
 - **What to add to planned skills:**
   - Operational test and evaluation (`operational-test:evaluation`): Timing, stack depth, memory use and restart behavior on the target over a long run, with limits agreed before the test
-  - Validation (`validation:intended-use`): The finished device in the setting it is meant for
 
 ## C-GAP-06
 

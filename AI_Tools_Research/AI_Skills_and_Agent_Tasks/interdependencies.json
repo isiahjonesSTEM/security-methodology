@@ -95,7 +95,7 @@
    "capability": "validation:intended-use",
    "name": "Validation",
    "order": 10,
-   "gives": "Proof that the result serves its real purpose"
+   "gives": "Proof that it does what its users need in real use, that what is handed over and running is what was approved, and that corrective actions last"
   },
   {
    "capability": "operational-test:evaluation",
@@ -502,6 +502,181 @@
    ],
    "needs": "verification:independent",
    "because": "The retest repeats the proof of the finding skill; independent verification looks in another way"
+  },
+  {
+   "from": "defect-testing:python",
+   "when": [
+    "fixed",
+    "interface"
+   ],
+   "needs": "validation:intended-use",
+   "because": "A fix or a new connection changes what the users see, so it is shown in real use"
+  },
+  {
+   "from": "defect-testing:c",
+   "when": [
+    "fixed",
+    "device"
+   ],
+   "needs": "validation:intended-use",
+   "because": "The finished device is shown in the setting it is meant for"
+  },
+  {
+   "from": "remediation:pull-request",
+   "when": [
+    "applied"
+   ],
+   "needs": "validation:intended-use",
+   "because": "The fix is in place; now show that the approved version runs there and the users can work"
+  },
+  {
+   "from": "orchestration:traceability",
+   "when": [
+    "final_review",
+    "closed",
+    "reopened"
+   ],
+   "needs": "validation:intended-use",
+   "because": "What was fixed, accepted, closed or came back is shown in real use"
+  },
+  {
+   "from": "verification:independent",
+   "when": [
+    "gap"
+   ],
+   "needs": "validation:intended-use",
+   "because": "A gap that stays open must cause no harm in this use"
+  },
+  {
+   "from": "validation:intended-use",
+   "when": [
+    "failed",
+    "C-"
+   ],
+   "needs": "defect-testing:c",
+   "because": "It does not work in real use, so it goes back to the skill it came from"
+  },
+  {
+   "from": "validation:intended-use",
+   "when": [
+    "failed",
+    "PY-"
+   ],
+   "needs": "defect-testing:python",
+   "because": "It does not work in real use, so it goes back to the skill it came from"
+  },
+  {
+   "from": "validation:intended-use",
+   "when": [
+    "fix",
+    "not planned"
+   ],
+   "needs": "verification:independent",
+   "because": "A fix, change or restored system is verified first, then validated"
+  },
+  {
+   "from": "validation:intended-use",
+   "when": [
+    "failed",
+    "fix"
+   ],
+   "needs": "remediation:pull-request",
+   "because": "It does not work for the users, so it needs another fix that a person approves"
+  },
+  {
+   "from": "validation:intended-use",
+   "when": [
+    "corrective action",
+    "incident",
+    "shared-cause"
+   ],
+   "needs": "corrective-action:root-cause",
+   "because": "The problem came back, something went wrong, or the same kind of claim failed more than once"
+  },
+  {
+   "from": "validation:intended-use",
+   "when": [
+    "change",
+    "emergency change",
+    "rollback"
+   ],
+   "needs": "quality-control:change",
+   "because": "Production changed; the change itself has to be under control"
+  },
+  {
+   "from": "validation:intended-use",
+   "when": [
+    "acceptance"
+   ],
+   "needs": "functional-acceptance:test",
+   "because": "FAT, SAT and UAT run the test sheets, and the results come back"
+  },
+  {
+   "from": "validation:intended-use",
+   "when": [
+    "validated",
+    "scenario"
+   ],
+   "needs": "operational-test:evaluation",
+   "because": "It worked in the case that was tried; now over time and under load"
+  },
+  {
+   "from": "validation:intended-use",
+   "when": [
+    "interface"
+   ],
+   "needs": "dynamic-testing:input-output",
+   "because": "A connection is new or changed, so its behavior is tested before users rely on it"
+  },
+  {
+   "from": "validation:intended-use",
+   "when": [
+    "attack",
+    "interface"
+   ],
+   "needs": "requirement-testing:iec-62443",
+   "because": "Security requirements are tested again at their level"
+  },
+  {
+   "from": "validation:intended-use",
+   "when": [
+    "attack"
+   ],
+   "needs": "intrusive-testing:v-and-v",
+   "because": "Show in an isolated environment that the way in is closed"
+  },
+  {
+   "from": "validation:intended-use",
+   "when": [
+    "weakness"
+   ],
+   "needs": "reference:cwe-cpe-cci",
+   "because": "Find out whether what runs is really affected"
+  },
+  {
+   "from": "validation:intended-use",
+   "when": [
+    "safety"
+   ],
+   "needs": "logic-testing:safety-logic",
+   "because": "A hazard, limit or safety function changed, so the function is tested again"
+  },
+  {
+   "from": "validation:intended-use",
+   "when": [
+    "use",
+    "people"
+   ],
+   "needs": "quality-assurance:process",
+   "because": "Other people, places or AI models do the work, so the process is looked at again"
+  },
+  {
+   "from": "validation:intended-use",
+   "when": [
+    "any"
+   ],
+   "needs": "orchestration:traceability",
+   "because": "Results, unapproved differences and new problems go on the POA&M"
   }
  ],
  "build_plan": {
@@ -2301,5 +2476,15 @@
     "defect-testing:c"
    ]
   }
- ]
+ ],
+ "validation": {
+  "note": "Every part of the stack is also shown in real use. The skill of the part finds defects; validation shows that what the part carries or does is right for the people who use it. When a part changes, everything that is built on it and used in the system is looked at again.",
+  "by_layer": {
+   "Programming language": "What runs in {name} does its job with real data and real load, also after a stop and a restart",
+   "Control logic": "The logic in {name} does what the operators and the process need in every mode: automatic, manual, start, stop, hold and restart",
+   "Protocol": "What goes over {name} arrives with the right value, unit, time and quality, and the users see it when it does not",
+   "Conduit": "{name} works in the real place, with its distances, noise, weather and other equipment, and the users see it when it fails",
+   "Peripheral": "What is shown or done at {name} is what is really happening, and the users see it when it is not"
+  }
+ }
 }

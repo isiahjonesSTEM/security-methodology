@@ -1,0 +1,15 @@
+id,what,who,result,priority
+HO-01,"The programs, versions, settings and serial numbers handed over are listed, and the list matches what is installed",,,high
+HO-02,"The source or project file of every program and logic is handed over, and builds or loads to exactly what runs",,,high
+HO-03,"A restore from the handed-over backup works on a spare or test device",,,high
+HO-04,"No test account, default password or shared supplier account is left",,,critical
+HO-05,"Remote access of the supplier is off, or approved with a name and an end date",,,critical
+HO-06,"No forced value, bypass, simulation or debug setting from commissioning is left",,,critical
+HO-07,"Every temporary change from commissioning is removed, or approved and documented",,,high
+HO-08,"Drawings, network plan and settings show how it was really built",,,medium
+HO-09,"Licenses, certificates and keys belong to the owner, and their end dates are known",,,medium
+HO-10,"The list of components and their support end dates is handed over",,,medium
+HO-11,"The open items are known to the users, with an owner and a date for each",,,high
+HO-12,"Operators and maintenance people were trained on this version, and can do the tasks alone",,,high
+HO-13,"Procedures for normal use, failure, manual operation and recovery were tried by the people who will use them",,,high
+HO-14,"Alarms, logs, clocks and backups work after the supplier left",,,high

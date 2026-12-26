@@ -23,6 +23,7 @@ known = set(stack) | {a["capability"] for a in data["areas"]}
 problems = [f"{x['name']} depends on unknown {d}" for x in data["stack"] for d in x["depends_on"] if d not in stack]
 problems += [f"handoff to unknown {k['needs']}" for k in data["links"] if k["needs"] not in known]
 plan = data["build_plan"]
+problems += [f"validation says nothing about the layer {x}" for x in sorted({x["layer"] for x in data["stack"]} - set(data["validation"]["by_layer"]))]
 planned = [c for s in plan["steps"] for c in s["needs"]] + [x["capability"] for x in plan["required"]]
 problems += [f"the build plan names unknown {c}" for c in planned if c not in known]
 if problems:
@@ -93,9 +94,12 @@ out += ["", "Areas with the same order can run side by side. When a skill is not
         "  REF --> CA[Corrective action]", "  DT --> CA", "  CA --> REM[Remediation]", "  REM --> H{Human decision}", "  H -- approved --> QC[Quality control]",
         "  H -- rejected --> CA", "  QC --> VER[Verification]", "  QC --> DYN[Dynamic input and output testing]", "  DT -- interface gaps --> DYN",
         "  DYN -- new defect --> DT", "  VER --> FAT[Functional acceptance]", "  FAT --> INT[Intrusive test case V&V]", "  INT --> VAL[Validation]",
-        "  VAL --> OTE[Operational test and evaluation]", "  VER -- fails --> CA", "  FAT -- fails --> CA", "  INT -- new defect --> DT", "  OTE -- new defect --> DT",
+        "  VAL --> OTE[Operational test and evaluation]", "  VER -- fails --> CA", "  VAL -- fails, or it came back --> CA", "  TRIG[Incident, change, release, corrective action or date] -- look again --> VAL", "  FAT -- fails --> CA", "  INT -- new defect --> DT", "  OTE -- new defect --> DT",
         "  ORC[Orchestrator] -. tracks .- H", "```", "", "## Handoffs in use", "", "| From | When | To | Because |", "|---|---|---|---|"]
 out += [f"| `{k['from']}` | {', '.join(k['when'])} | `{k['needs']}` | {k['because']} |" for k in data["links"]]
+show = data["validation"]
+out += ["", "## Every part, shown in real use", "", show["note"], "", "| Layer | Parts | What validation shows for each |", "|---|---|---|"]
+out += [f"| {lay} | {sum(x['layer'] == lay for x in data['stack'])} | {say.format(name='the part')[0].upper() + say.format(name='the part')[1:]} |" for lay, say in show["by_layer"].items()]
 out += ["", "## Build plan", "", plan["note"], "", "| Step | Skills, in order | Status |", "|---|---|---|"]
 names = {x["capability"]: x["name"].split(" (")[0] for x in data["areas"] + data["stack"]}
 for x in plan["steps"]:

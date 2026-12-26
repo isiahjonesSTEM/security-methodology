@@ -1,0 +1,5 @@
+place,item,version,sha256,value
+Line 1,plc/main,2.1,,
+Line 1,plc/firmware,20.4,,
+Line 1,setpoint/level_high,,,80
+Line 1,network/remote_access,,,off
