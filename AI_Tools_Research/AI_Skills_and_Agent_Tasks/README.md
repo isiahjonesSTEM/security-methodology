@@ -17,6 +17,7 @@ The skills are for your AI to learn and apply to **your** code, wherever it live
 | Topic folder | Skill | What it does |
 |---|---|---|
 | [`Programming_Languages`](./Programming_Languages) | [`python-security-defect-testing`](./Programming_Languages/python-security-defect-testing) | Finds, proves and fixes defects across the whole Python language and its dependencies |
+| [`Workflow_and_Traceability`](./Workflow_and_Traceability) | [`poam-and-traceability`](./Workflow_and_Traceability/poam-and-traceability) | Tracks every finding from discovery to closure: POA&M, punch list, decisions, evidence, dashboard and exports |
 | [`Workflow_and_Traceability`](./Workflow_and_Traceability) | [`exposure-guard`](./Workflow_and_Traceability/exposure-guard) | Shared tool that keeps findings private and finds what is already public |
 | [`Workflow_and_Traceability`](./Workflow_and_Traceability) | [`skill-chaining`](./Workflow_and_Traceability/skill-chaining) | Shared tool that passes findings between skills, with a human decision at every link |
 

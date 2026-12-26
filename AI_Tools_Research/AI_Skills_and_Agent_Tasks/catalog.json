@@ -71,6 +71,20 @@
       "topic": "Programming_Languages",
       "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
       "user_guide": "Programming_Languages/python-security-defect-testing/User_Guide.pdf"
+    },
+    {
+      "name": "poam-and-traceability",
+      "version": "1.0.0",
+      "topic": "Workflow_and_Traceability",
+      "path": "Workflow_and_Traceability/poam-and-traceability/SKILL.md",
+      "single_file": "Workflow_and_Traceability/poam-and-traceability/variants/llm.md",
+      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+      "user_guide": "Workflow_and_Traceability/poam-and-traceability/User_Guide.pdf",
+      "summary": "Tracks every finding from discovery to closure in a POA&M and punch list, with a person approving every fix and choosing who closes it, full history, a live dashboard, exports, and updates to existing trackers.",
+      "capabilities": [
+        "orchestration:traceability"
+      ],
+      "weaknesses": []
     }
   ],
   "interdependencies": "interdependencies.json",

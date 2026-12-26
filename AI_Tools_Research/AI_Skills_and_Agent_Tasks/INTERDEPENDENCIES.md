@@ -255,7 +255,7 @@ These apply to every part of the stack.
 | 9 | Intrusive test case V&V | `intrusive-testing:v-and-v` | Attack cases run in an isolated environment | Coming |
 | 10 | Validation | `validation:intended-use` | Proof that the result serves its real purpose | Coming |
 | 11 | Operational test and evaluation | `operational-test:evaluation` | Behavior under realistic operation and load | Coming |
-| 12 | Pull request, workflow and traceability orchestrator | `orchestration:traceability` | Tracks every item above from finding to closed decision | Coming |
+| 12 | POA&M, punch list, workflow and traceability | `orchestration:traceability` | Tracks every item above from finding to closed decision | Yes |
 
 Areas with the same order can run side by side. When a skill is not available yet, the finding goes to a person.
 
@@ -300,6 +300,7 @@ flowchart TD
 | `defect-testing:python` | PY-ERR, PY-LOG | `functional-acceptance:test` | Changing error handling or logic can change results users rely on |
 | `defect-testing:python` | PY-SEC, PY-CRY, PY-RND, PY-TMP, PY-DBG, PY-OLD, EXP, known-vulnerability | `remediation:pull-request` | Needs steps outside the code, such as rotating a credential or upgrading a package |
 | `defect-testing:python` | any | `verification:independent` | The skill that made the fix cannot be its independent verifier |
+| `defect-testing:python` | any | `orchestration:traceability` | Every finding stays on the POA&M until it is approved, fixed, tested, and closed at a final review |
 
 ## Adding a part
 

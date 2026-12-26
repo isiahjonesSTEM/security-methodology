@@ -241,7 +241,9 @@ def body(e):
         out += [f"{i}. {p['skill']}: `{p['fingerprint']}` {p.get('pull_request') or ''}" for i, p in enumerate(c["path"], 1)]
     out += ["", "## Your options", "", "- **Approve** and merge if the fix and its effects are right.",
             "- **Edit** the branch, then run the check again, because the results above cover only commit "
-            f"`{e['head'][:12]}`.", "- **Reject** by closing, with the reason in a comment, so it is not raised again.", "",
+            f"`{e['head'][:12]}`.", "- **Reject** by closing, with the reason in a comment, so it is not raised again.",
+            "- **After the fix is tested,** a person closes the item. To let the AI do that for this one, add this line to a "
+            "comment before you merge, with only the choices you allow: `AI final review: close, retest, reopen`", "",
             "These tests were run by the same automation that proposed the fix. They are evidence for your "
             "review, not independent testing.", "",
             "Finding ID: " + ", ".join(f"`{g['fingerprint']}`" for g in e["findings"])]
@@ -270,7 +272,7 @@ def package(a):
         raise RuntimeError(p.stderr.decode())
     with open(os.path.join(a.out, "fix.patch"), "wb") as fh:
         fh.write(p.stdout)
-    decision = {"findings": [{"fingerprint": f["fingerprint"], "file": f["file"], "line": f["line"], "decision": "approve, edit or reject", "reason": ""}
+    decision = {"findings": [{"fingerprint": f["fingerprint"], "file": f["file"], "line": f["line"], "decision": "approve, edit or reject", "reason": "", "ai_final_review": "no"}
                              for f in e["findings"]], "decided_by": "", "decided_on": "", "patch_sha256": hashlib.sha256(p.stdout).hexdigest()}
     with open(os.path.join(a.out, "decision.json"), "w", encoding="utf-8") as fh:
         json.dump(decision, fh, indent=2)

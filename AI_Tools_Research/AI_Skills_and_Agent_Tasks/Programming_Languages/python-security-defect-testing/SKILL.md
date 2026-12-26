@@ -141,7 +141,7 @@ This runs the same proof on the old and new code in clean copies, reruns the pro
 python3 scripts/fix_pr.py package --repo work/code --out work/pr
 ```
 
-This writes the review page, the change as `fix.patch`, and `decision.json` for the person to fill in. Never fill it in for them. Put the three files in whatever they already use for reviews: a merge request, a ticket or an email. For a notebook, name the cell to change.
+This writes the review page, the change as `fix.patch`, and `decision.json` for the person to fill in. Never fill it in for them. `ai_final_review` stays `no` unless the person writes what the AI may do after the test: `close`, `retest`, `reopen`. Put the three files in whatever they already use for reviews: a merge request, a ticket or an email. For a notebook, name the cell to change.
 
 **Code on GitHub:**
 
@@ -158,6 +158,8 @@ After a rejection, stop and record the reason. A person can add an exception wit
 If the reviewer edits the branch, run step 6 again, because the evidence covers only the commit it was run on.
 
 ## 8. Call the next skill
+
+Put every finding on the POA&M with the `poam-and-traceability` skill, so open items are still there next time. For deeper testing, hand over:
 
 ```
 python3 ../../Workflow_and_Traceability/skill-chaining/chain.py handoff --evidence work/pr/evidence.json \

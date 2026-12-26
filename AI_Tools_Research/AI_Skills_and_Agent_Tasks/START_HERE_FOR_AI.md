@@ -15,9 +15,9 @@ Read `catalog.json`. Match the task to a skill's `capabilities` and `summary`. `
 | What you can do | Read this | You may say |
 |---|---|---|
 | Run commands and use files | The skill's `SKILL.md`, then the files it names when you need them. Get the whole catalog folder, because skills share tools | Confirmed, after a test |
-| Read and write text only | `downloads/python-security-defect-testing_single-file.md`, one file with everything | Candidate only |
-| Also see images, video, audio or binary files | The same single file. It includes the multimodal part | Candidate only, not confirmed against the source |
-| Score or classify, without following instructions | `variants/ml/` in the skill folder: format, labeled samples, and a tool that turns tested results into training data | Candidate only |
+| Read and write text only | The skill's `single_file` in `catalog.json` | Candidate only |
+| Also see images, video, audio or binary files | The same file, and the skill's `variants/lmm.md` | Candidate only, not confirmed against the source |
+| Score or classify, without following instructions | `variants/ml/` or `variants/ml.md` in the skill folder | Candidate only |
 
 If you can only open web pages, add these names to this address:
 `https://raw.githubusercontent.com/isiahjonesSTEM/security-methodology/main/AI_Tools_Research/AI_Skills_and_Agent_Tasks/`
@@ -28,7 +28,7 @@ The code can be a folder, one file, a zip, a notebook, a repository on any host,
 
 ## 5. Work and report
 
-Follow the skill's steps in order. Keep findings private. Show each finding on its own, how the findings connect, and the fix order. A person approves every fix.
+Follow the skill's steps in order. Record every finding with `poam-and-traceability`, so nothing is lost between runs. Keep findings private. Show each finding on its own, how the findings connect, and the fix order. A person approves every fix.
 
 Say what you did not cover. Say which skill and version you used.
 
