@@ -148,7 +148,7 @@
    "safety": "An operator screen can show false values, or send a command that nobody gave.",
    "quality": "Pages break with ordinary text.",
    "iec": ["CR 3.5", "CR 3.8"],
-   "skills": ["defect-testing:nodejs", "defect-testing:python"],
+   "skills": ["protocol-testing:http", "defect-testing:nodejs", "defect-testing:python"],
    "cwe": [79, 80, 352, 1021, 601, 346, 942, 1275, 1004, 614]
   },
   {
@@ -193,7 +193,7 @@
    "safety": "Anybody on the network can move something. A lockout at the wrong moment can also be dangerous, so emergency functions need their own answer.",
    "quality": "Nobody can say who changed a setting.",
    "iec": ["CR 1.1", "CR 1.2", "CR 1.11", "CR 2.5", "CR 2.6"],
-   "skills": ["requirement-testing:iec-62443"],
+   "skills": ["protocol-testing:directory-login", "requirement-testing:iec-62443"],
    "cwe": [287, 306, 307, 308, 290, 294, 384, 613, 620, 640, 304, 305, 303, 1390]
   },
   {
@@ -313,7 +313,7 @@
    "safety": "Service access can bypass every protection, also by mistake.",
    "quality": "Every site is set up in another way.",
    "iec": ["CR 7.7", "CR 7.6", "EDR 2.13"],
-   "skills": ["quality-control:change", "requirement-testing:iec-62443"],
+   "skills": ["protocol-testing:telnet", "quality-control:change", "requirement-testing:iec-62443"],
    "cwe": [1188, 489, 749, 1191, 912, 1394, 1242, 1244, 1313, 1269, 453, 1051]
   },
   {
@@ -328,7 +328,7 @@
    "safety": "After an event nobody can find out what happened, so it happens again.",
    "quality": "No facts for a corrective action.",
    "iec": ["CR 2.8", "CR 2.9", "CR 2.10", "CR 2.11", "CR 6.1"],
-   "skills": ["corrective-action:root-cause"],
+   "skills": ["protocol-testing:syslog", "corrective-action:root-cause"],
    "cwe": [778, 223, 224, 117, 532, 779]
   },
   {

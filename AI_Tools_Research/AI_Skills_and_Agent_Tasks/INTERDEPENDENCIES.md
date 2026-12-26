@@ -2,7 +2,7 @@
 
 How everything in this catalog depends on everything else. Each language, logic language, protocol, conduit and peripheral has or will have its own skill. This page shows what is available, what is coming, and how a weakness in one can come from or spread to another.
 
-**132 parts of the stack, 2 available now.** Every part is or will be its own skill. The dependencies reflect what these products are commonly built with, so confirm them for the actual product.
+**148 parts of the stack, 2 available now.** Every part is or will be its own skill. The dependencies reflect what these products are commonly built with, so confirm them for the actual product.
 
 `interdependencies.json` is the source, and skills read it. This page is built from it.
 
@@ -106,9 +106,9 @@ To trace one part both ways: `python3 Workflow_and_Traceability/build_interdepen
 | RS-422 | SY/MAX and monitor buses | Coming |
 | RS-485 | Modbus RTU and ASCII, PROFIBUS DP and PA, Koyo K-sequence, DirectNET and ECOM, PROFIsafe, DNP3 and Secure Authentication, IEC 60870-5-101, DLMS/COSEM metering, Schneider ION, BACnet/IP and MS/TP, LonWorks, KNX, Metasys N2, Siemens APOGEE P2 and FLN, Genset serial, SY/MAX and monitor buses, Emerson ROC Plus, Time, Serial device servers and gateways | Coming |
 | 4-20 mA current loop | FOUNDATION Fieldbus, HART and HART-IP | Coming |
-| Copper Ethernet | Modbus TCP, EtherNet/IP and CIP, PROFINET, Siemens S7comm and S7comm-Plus, Emerson SRTP and EGD, B&R ANSL and INA, Koyo K-sequence, DirectNET and ECOM, Ethernet POWERLINK, openSAFETY and X2X, Allen-Bradley CSP, Beckhoff ADS and AMS, EtherCAT, CC-Link IE, Omron FINS, Mitsubishi SLMP and MELSEC, FOUNDATION Fieldbus, IO-Link, ProConOS runtime, Red Lion Crimson, Yokogawa CENTUM and ProSafe-RS services, CIP Security, Schneider UMAS, CIP Safety, PROFIsafe, TriStation, OPC UA, OPC DA and Classic, MQTT and MQTT-SN, Sparkplug B, AVEVA SuiteLink, Rockwell FactoryTalk services, Ignition Gateway Network, AMQP, CoAP and LwM2M, DNP3 and Secure Authentication, IEC 60870-5-104, IEC 61850 MMS, IEC 61850 GOOSE and Sampled Values, ICCP and TASE.2, IEC 62351, DLMS/COSEM metering, Schneider ION, SEL ASCII and RTAC, BACnet/IP and MS/TP, BACnet/SC, LonWorks, KNX, Siemens APOGEE P2 and FLN, Niagara Fox, Foxs and oBIX, HART and HART-IP, Automatic tank gauges, Emerson ROC Plus, Thread and Matter, TLS and DTLS, Media redundancy, Time, Discovery and addressing, Serial device servers and gateways | Coming |
+| Copper Ethernet | Modbus TCP, EtherNet/IP and CIP, PROFINET, Siemens S7comm and S7comm-Plus, Emerson SRTP and EGD, B&R ANSL and INA, Koyo K-sequence, DirectNET and ECOM, Ethernet POWERLINK, openSAFETY and X2X, Allen-Bradley CSP, Beckhoff ADS and AMS, EtherCAT, CC-Link IE, Omron FINS, Mitsubishi SLMP and MELSEC, FOUNDATION Fieldbus, IO-Link, ProConOS runtime, Red Lion Crimson, Yokogawa CENTUM and ProSafe-RS services, CIP Security, Schneider UMAS, CIP Safety, PROFIsafe, TriStation, OPC UA, OPC DA and Classic, MQTT and MQTT-SN, Sparkplug B, AVEVA SuiteLink, Rockwell FactoryTalk services, Ignition Gateway Network, AMQP, CoAP and LwM2M, DNP3 and Secure Authentication, IEC 60870-5-104, IEC 61850 MMS, IEC 61850 GOOSE and Sampled Values, ICCP and TASE.2, IEC 62351, DLMS/COSEM metering, Schneider ION, SEL ASCII and RTAC, BACnet/IP and MS/TP, BACnet/SC, LonWorks, KNX, Siemens APOGEE P2 and FLN, Niagara Fox, Foxs and oBIX, HART and HART-IP, Automatic tank gauges, Emerson ROC Plus, Thread and Matter, TLS and DTLS, Media redundancy, Time, Discovery and addressing, Serial device servers and gateways, HTTP, REST and WebSocket, SNMP, SSH and SFTP, Telnet, FTP and TFTP, DNS and DHCP, File sharing, Remote desktop, Central login, Syslog, Server management, Windows remote management, Database connections, VPN, Container control, Model Context Protocol | Coming |
 | Single-pair Ethernet and Ethernet-APL | Used directly by devices | Coming |
-| Fiber optic | Modbus TCP, EtherNet/IP and CIP, PROFINET, PROFIBUS DP and PA, Siemens S7comm and S7comm-Plus, Emerson SRTP and EGD, B&R ANSL and INA, Ethernet POWERLINK, openSAFETY and X2X, Allen-Bradley CSP, Beckhoff ADS and AMS, EtherCAT, CC-Link IE, Omron FINS, Mitsubishi SLMP and MELSEC, ProConOS runtime, Red Lion Crimson, Yokogawa CENTUM and ProSafe-RS services, CIP Security, Schneider UMAS, CIP Safety, PROFIsafe, TriStation, OPC UA, OPC DA and Classic, MQTT and MQTT-SN, Sparkplug B, AVEVA SuiteLink, Rockwell FactoryTalk services, Ignition Gateway Network, AMQP, DNP3 and Secure Authentication, IEC 60870-5-104, IEC 61850 MMS, IEC 61850 GOOSE and Sampled Values, ICCP and TASE.2, IEC 62351, BACnet/SC, Niagara Fox, Foxs and oBIX, TLS and DTLS, Media redundancy, Time, Discovery and addressing | Coming |
+| Fiber optic | Modbus TCP, EtherNet/IP and CIP, PROFINET, PROFIBUS DP and PA, Siemens S7comm and S7comm-Plus, Emerson SRTP and EGD, B&R ANSL and INA, Ethernet POWERLINK, openSAFETY and X2X, Allen-Bradley CSP, Beckhoff ADS and AMS, EtherCAT, CC-Link IE, Omron FINS, Mitsubishi SLMP and MELSEC, ProConOS runtime, Red Lion Crimson, Yokogawa CENTUM and ProSafe-RS services, CIP Security, Schneider UMAS, CIP Safety, PROFIsafe, TriStation, OPC UA, OPC DA and Classic, MQTT and MQTT-SN, Sparkplug B, AVEVA SuiteLink, Rockwell FactoryTalk services, Ignition Gateway Network, AMQP, DNP3 and Secure Authentication, IEC 60870-5-104, IEC 61850 MMS, IEC 61850 GOOSE and Sampled Values, ICCP and TASE.2, IEC 62351, BACnet/SC, Niagara Fox, Foxs and oBIX, TLS and DTLS, Media redundancy, Time, Discovery and addressing, HTTP, REST and WebSocket, SNMP, SSH and SFTP, Telnet, FTP and TFTP, DNS and DHCP, File sharing, Remote desktop, Central login, Syslog, Server management, Windows remote management, Database connections, VPN, Container control, Model Context Protocol | Coming |
 | CAN bus wiring | CANopen, CAN and SAE J1939, Genset serial | Coming |
 | USB | Used directly by devices | Coming |
 | Power line carrier | DLMS/COSEM metering, LonWorks, KNX | Coming |
@@ -119,15 +119,15 @@ To trace one part both ways: `python3 Workflow_and_Traceability/build_interdepen
 
 | Conduit | Protocols that use it | Skill |
 |---|---|---|
-| Wi-Fi | Modbus TCP, EtherNet/IP and CIP, OPC UA, MQTT and MQTT-SN, Thread and Matter, TLS and DTLS | Coming |
+| Wi-Fi | Modbus TCP, EtherNet/IP and CIP, OPC UA, MQTT and MQTT-SN, Thread and Matter, TLS and DTLS, HTTP, REST and WebSocket, SSH and SFTP, DNS and DHCP, VPN | Coming |
 | Bluetooth Classic | Used directly by devices | Coming |
 | Bluetooth Low Energy | Bluetooth GATT profiles | Coming |
 | IEEE 802.15.4 | CoAP and LwM2M, WirelessHART, ISA100.11a, Zigbee, Thread and Matter | Coming |
 | Sub-GHz ISM and LoRa | KNX, Z-Wave, LoRaWAN | Coming |
-| Cellular LTE, 5G and private cellular | Modbus TCP, OPC UA, MQTT and MQTT-SN, Sparkplug B, CoAP and LwM2M, DNP3 and Secure Authentication, IEC 60870-5-104, DLMS/COSEM metering, Automatic tank gauges, Emerson ROC Plus, TLS and DTLS | Coming |
+| Cellular LTE, 5G and private cellular | Modbus TCP, OPC UA, MQTT and MQTT-SN, Sparkplug B, CoAP and LwM2M, DNP3 and Secure Authentication, IEC 60870-5-104, DLMS/COSEM metering, Automatic tank gauges, Emerson ROC Plus, TLS and DTLS, HTTP, REST and WebSocket, SNMP, SSH and SFTP, VPN | Coming |
 | SMS | Used directly by devices | Coming |
 | Licensed VHF and UHF telemetry | Modbus RTU and ASCII, DNP3 and Secure Authentication, IEC 60870-5-101, Emerson ROC Plus | Coming |
-| Microwave point to point | DNP3 and Secure Authentication | Coming |
+| Microwave point to point | DNP3 and Secure Authentication, SNMP | Coming |
 | Satellite | MQTT and MQTT-SN | Coming |
 | RFID and NFC | Used directly by devices | Coming |
 | GNSS timing and position | Time | Coming |
@@ -145,7 +145,7 @@ To trace one part both ways: `python3 Workflow_and_Traceability/build_interdepen
 | PROFIBUS DP and PA | C, C++ | RS-485, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
 | Siemens S7comm and S7comm-Plus | C, C++ | Copper Ethernet, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
 | Emerson SRTP and EGD | C, C++ | Copper Ethernet, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
-| B&R ANSL and INA | C, C++ | Copper Ethernet, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
+| B&R ANSL and INA | C, C++ | Copper Ethernet, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text, SNMP | Coming |
 | Koyo K-sequence, DirectNET and ECOM | C, C++ | RS-232, RS-485, Copper Ethernet | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
 | Ethernet POWERLINK, openSAFETY and X2X | C, C++ | Copper Ethernet, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
 | Allen-Bradley CSP (PLC-5, SLC 500) | C, C++ | Copper Ethernet, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
@@ -156,7 +156,7 @@ To trace one part both ways: `python3 Workflow_and_Traceability/build_interdepen
 | Mitsubishi SLMP and MELSEC | C, C++ | Copper Ethernet, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
 | FOUNDATION Fieldbus | C, C++ | Copper Ethernet, 4-20 mA current loop | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
 | CANopen | C, C++ | CAN bus wiring | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
-| IO-Link | C, C++ | Copper Ethernet | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
+| IO-Link | C, C++ | Copper Ethernet | Ladder Diagram, Function Block Diagram, Structured Text, HTTP, REST and WebSocket | Coming |
 | ProConOS runtime | C, C++ | Copper Ethernet, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
 | Red Lion Crimson | C, C++ | Copper Ethernet, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
 | Yokogawa CENTUM and ProSafe-RS services | C, C++ | Copper Ethernet, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
@@ -175,13 +175,13 @@ To trace one part both ways: `python3 Workflow_and_Traceability/build_interdepen
 
 | Name | Code it is commonly built from | Runs over | Works with | Skill |
 |---|---|---|---|---|
-| OPC UA | C, C++, Java, C# and .NET | Copper Ethernet, Fiber optic, Wi-Fi, Cellular LTE, 5G and private cellular | TLS and DTLS | Coming |
-| OPC DA and Classic (DCOM) | C++, C# and .NET, Visual Basic and VBA | Copper Ethernet, Fiber optic | None listed | Coming |
+| OPC UA | C, C++, Java, C# and .NET | Copper Ethernet, Fiber optic, Wi-Fi, Cellular LTE, 5G and private cellular | TLS and DTLS, HTTP, REST and WebSocket, DNS and DHCP | Coming |
+| OPC DA and Classic (DCOM) | C++, C# and .NET, Visual Basic and VBA | Copper Ethernet, Fiber optic | Central login | Coming |
 | MQTT and MQTT-SN | C, Java, Python | Copper Ethernet, Fiber optic, Wi-Fi, Cellular LTE, 5G and private cellular, Satellite | TLS and DTLS | Coming |
 | Sparkplug B | Java, Python, C++ | Copper Ethernet, Fiber optic, Cellular LTE, 5G and private cellular | MQTT and MQTT-SN | Coming |
-| AVEVA SuiteLink | C++, C# and .NET | Copper Ethernet, Fiber optic | None listed | Coming |
-| Rockwell FactoryTalk services | C++, C# and .NET | Copper Ethernet, Fiber optic | None listed | Coming |
-| Ignition Gateway Network | Java, Python, SQL | Copper Ethernet, Fiber optic | TLS and DTLS | Coming |
+| AVEVA SuiteLink | C++, C# and .NET | Copper Ethernet, Fiber optic | Database connections | Coming |
+| Rockwell FactoryTalk services | C++, C# and .NET | Copper Ethernet, Fiber optic | Central login, Database connections | Coming |
+| Ignition Gateway Network | Java, Python, SQL | Copper Ethernet, Fiber optic | TLS and DTLS, HTTP, REST and WebSocket, Central login, Database connections | Coming |
 | AMQP | Java, C | Copper Ethernet, Fiber optic | TLS and DTLS | Coming |
 | CoAP and LwM2M | C | Cellular LTE, 5G and private cellular, IEEE 802.15.4, Copper Ethernet | TLS and DTLS | Coming |
 
@@ -198,19 +198,19 @@ To trace one part both ways: `python3 Workflow_and_Traceability/build_interdepen
 | IEC 62351 | C, C++ | Copper Ethernet, Fiber optic | TLS and DTLS, DNP3 and Secure Authentication, IEC 60870-5-104, IEC 61850 MMS, IEC 61850 GOOSE and Sampled Values | Coming |
 | DLMS/COSEM metering | C, C++ | RS-485, Power line carrier, Cellular LTE, 5G and private cellular, Copper Ethernet | None listed | Coming |
 | Schneider ION | C, C++ | Copper Ethernet, RS-485 | None listed | Coming |
-| SEL ASCII and RTAC | C, C++ | RS-232, Copper Ethernet | None listed | Coming |
+| SEL ASCII and RTAC | C, C++ | RS-232, Copper Ethernet | HTTP, REST and WebSocket, Telnet | Coming |
 
 ### Building automation
 
 | Name | Code it is commonly built from | Runs over | Works with | Skill |
 |---|---|---|---|---|
 | BACnet/IP and MS/TP | C, C++, Java | Copper Ethernet, RS-485 | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
-| BACnet/SC | C, C++, Java | Copper Ethernet, Fiber optic | TLS and DTLS, BACnet/IP and MS/TP | Coming |
+| BACnet/SC | C, C++, Java | Copper Ethernet, Fiber optic | TLS and DTLS, BACnet/IP and MS/TP, HTTP, REST and WebSocket | Coming |
 | LonWorks | C, C++ | RS-485, Power line carrier, Copper Ethernet | None listed | Coming |
 | KNX | C, C++ | RS-485, Copper Ethernet, Sub-GHz ISM and LoRa, Power line carrier | None listed | Coming |
 | Metasys N2 | C, C++ | RS-485 | None listed | Coming |
 | Siemens APOGEE P2 and FLN | C, C++ | RS-485, Copper Ethernet | None listed | Coming |
-| Niagara Fox, Foxs and oBIX | Java | Copper Ethernet, Fiber optic | TLS and DTLS | Coming |
+| Niagara Fox, Foxs and oBIX | Java | Copper Ethernet, Fiber optic | TLS and DTLS, HTTP, REST and WebSocket | Coming |
 
 ### Field, process and machine
 
@@ -230,9 +230,9 @@ To trace one part both ways: `python3 Workflow_and_Traceability/build_interdepen
 | Name | Code it is commonly built from | Runs over | Works with | Skill |
 |---|---|---|---|---|
 | Zigbee | C | IEEE 802.15.4 | None listed | Coming |
-| Thread and Matter | C, C++ | IEEE 802.15.4, Wi-Fi, Copper Ethernet | None listed | Coming |
+| Thread and Matter | C, C++ | IEEE 802.15.4, Wi-Fi, Copper Ethernet | DNS and DHCP | Coming |
 | Z-Wave | C | Sub-GHz ISM and LoRa | None listed | Coming |
-| LoRaWAN | C, Go | Sub-GHz ISM and LoRa | None listed | Coming |
+| LoRaWAN | C, Go | Sub-GHz ISM and LoRa | HTTP, REST and WebSocket | Coming |
 | Bluetooth GATT profiles | C, Java, Swift | Bluetooth Low Energy | None listed | Coming |
 
 ### Network and shared
@@ -240,10 +240,33 @@ To trace one part both ways: `python3 Workflow_and_Traceability/build_interdepen
 | Name | Code it is commonly built from | Runs over | Works with | Skill |
 |---|---|---|---|---|
 | TLS and DTLS | C, Assembly | Copper Ethernet, Fiber optic, Wi-Fi, Cellular LTE, 5G and private cellular | None listed | Coming |
-| Media redundancy (DLR, MRP, PRP, HSR, RSTP) | C, C++ | Copper Ethernet, Fiber optic | None listed | Coming |
+| Media redundancy (DLR, MRP, PRP, HSR, RSTP) | C, C++ | Copper Ethernet, Fiber optic | SNMP | Coming |
 | Time (NTP, PTP, IRIG-B) | C, C++ | Copper Ethernet, Fiber optic, GNSS timing and position, RS-485 | None listed | Coming |
 | Discovery and addressing (LLDP, HiDiscovery, BOOTP, DCP) | C, C++ | Copper Ethernet, Fiber optic | None listed | Coming |
-| Serial device servers and gateways | C, C++ | RS-232, RS-485, Copper Ethernet | None listed | Coming |
+| Serial device servers and gateways | C, C++ | RS-232, RS-485, Copper Ethernet | SNMP, Telnet | Coming |
+
+### IT protocols that these systems use
+
+Only those that the parts on this page use. An IT protocol that no part uses does not belong here.
+
+| Name | Where these systems use it | Used by | Built from and carried by | Skill |
+|---|---|---|---|---|
+| HTTP, REST and WebSocket | Web pages and APIs of controllers, HMI, gateways, IO-Link masters, Ignition, oBIX and BACnet/SC | IO-Link, OPC UA, Ignition Gateway Network, SEL ASCII and RTAC, BACnet/SC, Niagara Fox, Foxs and oBIX, LoRaWAN, Server management, Windows remote management, Container control, Model Context Protocol, HMI panels and operator tablets, Gateways and protocol converters, Cameras and access control, UPS, PDU and power supplies | C, C++, Java, JavaScript and Node.js, Python, C# and .NET, TLS and DTLS, Copper Ethernet, Fiber optic, Wi-Fi, Cellular LTE, 5G and private cellular | Coming |
+| SNMP | Status and settings of industrial switches, gateways, radios and UPS | B&R ANSL and INA, Media redundancy, Serial device servers and gateways, Gateways and protocol converters, Radios, modems and antennas, UPS, PDU and power supplies | C, C++, Copper Ethernet, Fiber optic, Cellular LTE, 5G and private cellular, Microwave point to point | Coming |
+| SSH and SFTP | Service access and file transfer to controllers, gateways, switches and Linux devices | Gateways and protocol converters, USB devices and engineering laptops | C, Go, Shell and PowerShell, Copper Ethernet, Fiber optic, Wi-Fi, Cellular LTE, 5G and private cellular | Coming |
+| Telnet | Service access to older controllers, relays, switches and serial device servers | SEL ASCII and RTAC, Serial device servers and gateways | C, Copper Ethernet, Fiber optic | Coming |
+| FTP and TFTP | Firmware, logic, recipes and fault records of controllers, relays and drives | Drives and motor starters, Protective relays and meters | C, C++, Copper Ethernet, Fiber optic | Coming |
+| DNS and DHCP | Names and addresses of devices, OPC UA servers, Matter and Thread devices, and cloud connections | OPC UA, Thread and Matter, Central login, Gateways and protocol converters | C, Copper Ethernet, Fiber optic, Wi-Fi | Coming |
+| File sharing (SMB and NFS) | Projects, historian exports and batch files on Windows and Linux, and the boot files of some controllers | HMI panels and operator tablets, USB devices and engineering laptops | C, C# and .NET, Copper Ethernet, Fiber optic | Coming |
+| Remote desktop (RDP and VNC) | Remote operation and support of HMI panels and engineering stations | HMI panels and operator tablets, USB devices and engineering laptops | C, C++, TLS and DTLS, Copper Ethernet, Fiber optic | Coming |
+| Central login (LDAP, Kerberos and RADIUS) | Accounts and roles for HMI, SCADA, OPC, switches and remote access | OPC DA and Classic, Rockwell FactoryTalk services, Ignition Gateway Network, Windows remote management | C, C++, Java, TLS and DTLS, DNS and DHCP, Copper Ethernet, Fiber optic | Coming |
+| Syslog | Security and fault records of controllers, relays, gateways and switches | Protective relays and meters, Gateways and protocol converters | C, TLS and DTLS, Copper Ethernet, Fiber optic | Coming |
+| Server management (IPMI and Redfish) | SCADA servers, historians, edge computers and data center equipment | UPS, PDU and power supplies | C, Python, HTTP, REST and WebSocket, TLS and DTLS, Copper Ethernet, Fiber optic | Coming |
+| Windows remote management (WinRM and WMI) | Settings and checks of HMI, historian and engineering computers | HMI panels and operator tablets, USB devices and engineering laptops | C++, C# and .NET, Shell and PowerShell, HTTP, REST and WebSocket, Central login, Copper Ethernet, Fiber optic | Coming |
+| Database connections (SQL Server, Oracle, PostgreSQL and MySQL) | Historians, recipes, alarms and batch records | AVEVA SuiteLink, Rockwell FactoryTalk services, Ignition Gateway Network | SQL, C, C++, Java, C# and .NET, TLS and DTLS, Copper Ethernet, Fiber optic | Coming |
+| VPN (IPsec, OpenVPN and WireGuard) | Remote support, and links between sites, substations and cellular gateways | Gateways and protocol converters, Radios, modems and antennas | C, TLS and DTLS, Copper Ethernet, Fiber optic, Wi-Fi, Cellular LTE, 5G and private cellular | Coming |
+| Container control (Docker and Kubernetes) | Virtual controllers, edge gateways and OT applications that run in containers | Gateways and protocol converters | Go, HTTP, REST and WebSocket, TLS and DTLS, Copper Ethernet, Fiber optic | Coming |
+| Model Context Protocol (MCP) | AI agents that read from or act on engineering tools, data and devices | USB devices and engineering laptops | Python, JavaScript and Node.js, HTTP, REST and WebSocket, Copper Ethernet, Fiber optic | Coming |
 
 ## Peripherals
 
@@ -253,16 +276,16 @@ To trace one part both ways: `python3 Workflow_and_Traceability/build_interdepen
 |---|---|---|---|---|
 | Sensors and transmitters | C, Assembly | 4-20 mA current loop | FOUNDATION Fieldbus, LoRaWAN, Zigbee, HART and HART-IP, IO-Link, WirelessHART, Modbus RTU and ASCII | Coming |
 | Valves, actuators and positioners | C | None listed | HART and HART-IP, PROFIBUS DP and PA, FOUNDATION Fieldbus, Ladder Diagram | Coming |
-| Drives and motor starters | C, VHDL and Verilog | None listed | Modbus TCP, PROFIBUS DP and PA, CAN and SAE J1939, EtherNet/IP and CIP, PROFINET, Modbus RTU and ASCII | Coming |
+| Drives and motor starters | C, VHDL and Verilog | None listed | Modbus TCP, PROFIBUS DP and PA, CAN and SAE J1939, EtherNet/IP and CIP, PROFINET, Modbus RTU and ASCII, FTP and TFTP | Coming |
 | Remote I/O modules | C, VHDL and Verilog | None listed | Modbus TCP, PROFIBUS DP and PA, IO-Link, EtherNet/IP and CIP, PROFINET, EtherCAT, Ladder Diagram | Coming |
-| Protective relays and meters | C, VHDL and Verilog | None listed | Modbus RTU and ASCII, Modbus TCP, Schneider ION, DNP3 and Secure Authentication, IEC 61850 MMS, IEC 61850 GOOSE and Sampled Values, SEL ASCII and RTAC, DLMS/COSEM metering | Coming |
-| HMI panels and operator tablets | C++, C# and .NET, Java | USB, Wi-Fi, Bluetooth Low Energy | Modbus RTU and ASCII, Siemens S7comm and S7comm-Plus, BACnet/IP and MS/TP, OPC UA, EtherNet/IP and CIP, Modbus TCP | Coming |
-| Gateways and protocol converters | C, Python, Go | RS-485, Cellular LTE, 5G and private cellular, Wi-Fi | Modbus RTU and ASCII, BACnet/IP and MS/TP, DNP3 and Secure Authentication, EtherNet/IP and CIP, Serial device servers and gateways, Modbus TCP, MQTT and MQTT-SN, OPC UA | Coming |
-| Radios, modems and antennas | C, Assembly | Cellular LTE, 5G and private cellular, Licensed VHF and UHF telemetry, Microwave point to point, Satellite, SMS | None listed | Coming |
-| Cameras and access control | C, C++ | Copper Ethernet, Wi-Fi, RFID and NFC | None listed | Coming |
-| USB devices and engineering laptops | Shell and PowerShell, C# and .NET, Python | USB, RS-232 | None listed | Coming |
+| Protective relays and meters | C, VHDL and Verilog | None listed | Modbus RTU and ASCII, Modbus TCP, Schneider ION, DNP3 and Secure Authentication, IEC 61850 MMS, IEC 61850 GOOSE and Sampled Values, SEL ASCII and RTAC, DLMS/COSEM metering, FTP and TFTP, Syslog | Coming |
+| HMI panels and operator tablets | C++, C# and .NET, Java | USB, Wi-Fi, Bluetooth Low Energy | Modbus RTU and ASCII, Siemens S7comm and S7comm-Plus, BACnet/IP and MS/TP, OPC UA, EtherNet/IP and CIP, Modbus TCP, HTTP, REST and WebSocket, File sharing, Remote desktop, Windows remote management | Coming |
+| Gateways and protocol converters | C, Python, Go | RS-485, Cellular LTE, 5G and private cellular, Wi-Fi | Modbus RTU and ASCII, BACnet/IP and MS/TP, DNP3 and Secure Authentication, EtherNet/IP and CIP, Serial device servers and gateways, Modbus TCP, MQTT and MQTT-SN, OPC UA, HTTP, REST and WebSocket, SNMP, SSH and SFTP, DNS and DHCP, Syslog, VPN, Container control | Coming |
+| Radios, modems and antennas | C, Assembly | Cellular LTE, 5G and private cellular, Licensed VHF and UHF telemetry, Microwave point to point, Satellite, SMS | SNMP, VPN | Coming |
+| Cameras and access control | C, C++ | Copper Ethernet, Wi-Fi, RFID and NFC | HTTP, REST and WebSocket | Coming |
+| USB devices and engineering laptops | Shell and PowerShell, C# and .NET, Python | USB, RS-232 | SSH and SFTP, File sharing, Remote desktop, Windows remote management, Model Context Protocol | Coming |
 | Handheld communicators and calibrators | C++, Java | Bluetooth Low Energy, USB | HART and HART-IP, FOUNDATION Fieldbus | Coming |
-| UPS, PDU and power supplies | C | USB, RS-232, Copper Ethernet | Modbus RTU and ASCII, Modbus TCP, BACnet/IP and MS/TP | Coming |
+| UPS, PDU and power supplies | C | USB, RS-232, Copper Ethernet | Modbus RTU and ASCII, Modbus TCP, BACnet/IP and MS/TP, HTTP, REST and WebSocket, SNMP, Server management | Coming |
 
 ## Test and quality areas, in order
 
@@ -428,7 +451,7 @@ Every part of the stack is also shown in real use. The skill of the part finds d
 |---|---|---|
 | Programming language | 17 | What runs in the part does its job with real data and real load, also after a stop and a restart |
 | Control logic | 8 | The logic in the part does what the operators and the process need in every mode: automatic, manual, start, stop, hold and restart |
-| Protocol | 71 | What goes over the part arrives with the right value, unit, time and quality, and the users see it when it does not |
+| Protocol | 87 | What goes over the part arrives with the right value, unit, time and quality, and the users see it when it does not |
 | Conduit | 24 | The part works in the real place, with its distances, noise, weather and other equipment, and the users see it when it fails |
 | Peripheral | 12 | What is shown or done at the part is what is really happening, and the users see it when it is not |
 
@@ -455,7 +478,7 @@ Order of work. One skill at a time, each in its own pull request. The order can 
 | Control logic | Structured Text, Ladder Diagram, Function Block Diagram, Sequential Function Chart, Instruction List, Safety logic | 0 of 6 done |
 | Test and acceptance skills | Quality assurance, Functional acceptance testing, Operational test and evaluation, ISA/IEC 62443-3-3 and 4-2 technical testing | 0 of 4 done |
 | Protocols, one by one | Modbus TCP, Modbus RTU and ASCII, EtherNet/IP and CIP, Siemens S7comm and S7comm-Plus, DNP3 and Secure Authentication, BACnet/IP and MS/TP, OPC UA | 0 of 7 done |
-| The rest of the stack, one by one | Every other language, logic language, protocol, conduit and peripheral on this page | Coming |
+| The rest of the stack, one by one | Every other language, logic language, protocol, conduit and peripheral on this page, and the IT protocols that they use | Coming |
 
 ### Required, and not finished until they exist
 

@@ -26,6 +26,8 @@ plan = data["build_plan"]
 problems += [f"validation or quality control says nothing about the layer {x}" for x in sorted({x["layer"] for x in data["stack"]} - set(data["validation"]["by_layer"]) | {x["layer"] for x in data["stack"]} - set(data["quality_control"]["by_layer"]))]
 planned = [c for s in plan["steps"] for c in s["needs"]] + [x["capability"] for x in plan["required"]]
 problems += [f"the build plan names unknown {c}" for c in planned if c not in known]
+IT = "IT protocols that these systems use"
+problems += [f"{x['name']} is an IT protocol, and nothing on the map says where it is used" for x in stack.values() if x["group"] == IT and not (x.get("note") and any(x["capability"] in y["depends_on"] for y in stack.values() if y["group"] != IT))]
 if problems:
     sys.exit("\n".join(problems))
 
@@ -124,6 +126,9 @@ for (lay, group), rows in groups.items():
         for x in rows:
             up = [name(k) for k in used_by[x["capability"]] if stack[k]["layer"] == "Protocol"]
             out.append(f"| {x['name']} | {', '.join(up) or 'Used directly by devices'} | {state(x['capability'])} |")
+    elif group == IT:
+        out += ["Only those that the parts on this page use. An IT protocol that no part uses does not belong here.", "", "| Name | Where these systems use it | Used by | Built from and carried by | Skill |", "|---|---|---|---|---|"]
+        out += [f"| {x['name']} | {x['note']} | {', '.join(name(k) for k in used_by[x['capability']])} | {', '.join(map(name, x['depends_on']))} | {state(x['capability'])} |" for x in rows]
     elif lay in ("Programming language", "Control logic"):
         out += ["| Name | Where it is found | Depends on | Skill |", "|---|---|---|---|"]
         out += [f"| {x['name']} | {x.get('note', '')} | {', '.join(map(name, x['depends_on'])) or 'Hardware'} | {state(x['capability'])} |" for x in rows]
