@@ -3,7 +3,7 @@ import sqlite3
 
 
 def tag_rows(db, name):
-    return db.execute(f"SELECT value FROM tags WHERE name = '{name}'").fetchall()
+    return db.execute("SELECT value FROM tags WHERE name = ?", (name,)).fetchall()
 
 
 def load_state(path):
