@@ -136,6 +136,10 @@ Follow the final review rules of `poam-and-traceability`. Before the fix is rele
 3. What waits for a person: decisions, manual fixes, merges, production steps, final reviews.
 4. What was not applied or failed, and why.
 
+## A fix that changes a setting
+
+Plan it with `controls.py change` of `controls-and-benchmarks` before it is made. It gives the fix one list of checks for quality control, verification, dynamic testing, safety and validation. An item with a failed check cannot close.
+
 ## Gaps
 
 Read `GAPS.md` before you start. If the task falls in one of them, such as a system this skill was never tried on, tell the person first, name the gap, and say what it means for the result. Offer the step of `test_kit/kit.py` that belongs to it.

@@ -22,6 +22,20 @@ Save this as `results.json` and import it. Only `fingerprint`, `title` and `file
 
 The fingerprint decides whether a finding is new or already known. Use the tool's own stable ID, or build one from the rule, the place and the affected item. Do not use a line number or a date.
 
+## Checks shared for a change
+
+`change-checks.json` can come from any skill:
+
+```json
+{
+  "tool": "name of the skill",
+  "changes": [{"id": "MOC-7", "what": "Fewer tries before a lock", "where": "production: Line 1", "made_by": "", "approved_by": "", "approved_on": "2026-12-31", "safety": "yes or empty", "item": "PL-0004 or empty"}],
+  "checks": [{"id": "MOC-7-EFFECT", "change": "MOC-7", "question": "Does the protection work now?", "skill": "verification:independent", "round": 1, "state": "open"}]
+}
+```
+
+`state` is `open`, `pass`, `fail` or `not-needed`. With a result, add `observed`, `who`, `kind` (`person` or `agent`), `on`, `evidence` and `evidence_sha256`. A higher `round` means that the change was made again, so the check is due again. An open check never replaces a result of the same round.
+
 ## Status
 
 | Status | Meaning | Who moves it on |

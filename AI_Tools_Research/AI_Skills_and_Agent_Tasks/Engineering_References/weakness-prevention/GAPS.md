@@ -13,7 +13,7 @@ What this skill does not do yet, or was never tried on.
 | [WP-GAP-05](#wp-gap-05) | Sources of other countries | Not covered | Knowledge of the language and the terms of use | `known-answer` |
 | [WP-GAP-06](#wp-gap-06) | Several weaknesses together | Not covered | A team with security, safety and operation | `review` |
 | [WP-GAP-07](#wp-gap-07) | Weaknesses of AI | Partly covered | A person who knows the model and its use | `model` |
-| [WP-GAP-08](#wp-gap-08) | Controls and configuration | Not covered | The hardening guides of your products | `review` |
+| [WP-GAP-08](#wp-gap-08) | Controls and configuration | Partly covered | The hardening guides of your products | `review` |
 | [WP-GAP-09](#wp-gap-09) | Real projects, computers and AI models | Not tested | A project, and people who know it | `replay` |
 
 ## WP-GAP-01
@@ -139,20 +139,19 @@ What this skill does not do yet, or was never tried on.
 
 ## WP-GAP-08
 
-**Controls and configuration.** Nothing checks it yet.
+**Controls and configuration.** Some of it is checked.
 
-- **What is missing:** The rules say what has to be true. They do not say which setting, control number or benchmark item does it on your product.
-- **Why it is not in the skill:** That is the next skill of this folder.
+- **What is missing:** The rules say what has to be true. Which setting does it on your product is tested by the controls and benchmarks skill, and that needs the benchmark of your product.
+- **Why it is not in the skill:** Settings differ for each product and version.
 - **Why it matters:** A good rule can fail because of one setting.
 - **What to add:** The settings of your product, for each rule.
 - **How:**
-  1. For each open rule, look in the hardening guide of the product.
-  2. Write the setting into the design step, and its check into quality control.
-  3. Compare again after each update.
-- **Where:** `scripts/prevent.py`
+  1. Load the hardening guide or STIG of the product with `controls.py items`.
+  2. Look with `controls.py map RULE` for the control and CCI numbers of each open rule.
+  3. Read the settings, and let somebody else test them.
+  4. Use the result as evidence for the design and test step here.
+- **Where:** `../controls-and-benchmarks/SKILL.md`
 - **Closed when:** Each rule of one element names its settings
-- **What to add to planned skills:**
-  - Controls and benchmarks (CCI, NIST, configuration benchmarks) (`reference:controls-benchmarks`): CCI and NIST control numbers, benchmark items and settings for each rule
 
 ## WP-GAP-09
 

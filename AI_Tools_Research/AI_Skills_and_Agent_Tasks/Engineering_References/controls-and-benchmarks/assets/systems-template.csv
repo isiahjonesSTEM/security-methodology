@@ -1,0 +1,3 @@
+id,what,sources,set_by,where,control,safety,parts,owner
+GW-1,Gateway of line 1,Own-list,Name of the integrator,production: Line 1,yes,no,Modbus TCP;Gateways and protocol converters,Name
+GW-T,Test gateway,Own-list,Name of the integrator,test,yes,no,Modbus TCP;Gateways and protocol converters,Name

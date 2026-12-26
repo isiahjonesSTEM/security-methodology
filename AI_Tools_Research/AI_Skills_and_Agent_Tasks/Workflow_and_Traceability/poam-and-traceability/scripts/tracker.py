@@ -2,7 +2,7 @@
 """Track every finding from discovery to closure: POA&M, punch list, decisions and evidence.
 
   tracker.py --db poam.db init --project NAME
-  tracker.py --db poam.db import FILE [FILE ...] --by NAME [--agent]     results.json, connections.json, evidence.json
+  tracker.py --db poam.db import FILE [FILE ...] --by NAME [--agent]     results.json, connections.json, evidence.json, change-checks.json
   tracker.py --db poam.db assign ID [--owner NAME] [--due DATE] [--severity LEVEL] --by NAME
   tracker.py --db poam.db impact ID [--security yes|no] [--safety yes|no] [--quality yes|no] --reason TEXT --by NAME [--agent]
   tracker.py --db poam.db decide ID approve|edit|reject|defer|accept-risk --reason TEXT --by PERSON [--until DATE]
@@ -16,6 +16,8 @@
   tracker.py --db poam.db applied ID ENV --by NAME [--evidence FILE] [--agent]    the fix is now in this environment
   tracker.py --db poam.db delegate ID [ID ...] [--allow close,retest,reopen | --stop] --by PERSON
   tracker.py --db poam.db final ID close|retest|reopen --by NAME [--reason TEXT] [--agent]    the final review
+  tracker.py --db poam.db checks [--change ID] [--skill CAPABILITY] [--open]      the checks that all skills share for each change
+  tracker.py --db poam.db check CHECK pass|fail|not-needed --observed TEXT [--evidence FILE] --by NAME [--agent]
   tracker.py --db poam.db list [--status S] [--overdue] | show ID | history [ID] | audit
   tracker.py --db poam.db policy critical=7 high=30 medium=90 low=180 --by PERSON
 
@@ -28,6 +30,8 @@ The AI may touch production only for an item where a person allowed it, and only
 After the fix passed its test, the final review closes the item, asks for another
 test, or opens it again. A person does the final review, unless the person who decided handed it to the AI for
 that item. That permission ends when the item opens again. The history shows who allowed it and who did each step.
+A change of code, logic or settings brings one list of checks, and each check belongs to one skill or person. All of them read
+and write it here. An item with a failed check cannot close. Only a person says that a check is not needed.
 Exports, dashboards and other trackers: see report.py. Standard library only.
 Exit codes: 0 = done, 1 = refused or a problem was found, 2 = error.
 """
@@ -63,8 +67,12 @@ CREATE TABLE IF NOT EXISTS history(
   action TEXT NOT NULL, before TEXT, after TEXT, reason TEXT, evidence TEXT, evidence_sha256 TEXT, previous TEXT NOT NULL, hash TEXT NOT NULL);
 CREATE TRIGGER IF NOT EXISTS history_no_edit BEFORE UPDATE ON history BEGIN SELECT RAISE(ABORT, 'history cannot be edited'); END;
 CREATE TRIGGER IF NOT EXISTS history_no_delete BEFORE DELETE ON history BEGIN SELECT RAISE(ABORT, 'history cannot be deleted'); END;
+CREATE TABLE IF NOT EXISTS changes(id TEXT PRIMARY KEY, what TEXT, place TEXT, made_by TEXT, approved_by TEXT, approved_on TEXT, safety TEXT, item INTEGER, source TEXT);
+CREATE TABLE IF NOT EXISTS checks(id TEXT PRIMARY KEY, change TEXT NOT NULL, question TEXT, skill TEXT, round INTEGER DEFAULT 1, state TEXT NOT NULL, observed TEXT,
+  evidence TEXT, evidence_sha256 TEXT, who TEXT, kind TEXT, at TEXT);
 CREATE TABLE IF NOT EXISTS targets(name TEXT PRIMARY KEY, kind TEXT, place TEXT, allowed_by TEXT, allowed_on TEXT, last_history INTEGER DEFAULT 0);
 """
+CHECK = {"open": "Nobody has done it yet", "pass": "Passed", "fail": "Failed", "not-needed": "A person said that it is not needed"}
 LENS = ("security", "safety", "quality")
 FIELDS = ("item", "at", "who", "kind", "source", "action", "before", "after", "reason", "evidence", "evidence_sha256", "previous")
 
@@ -232,6 +240,10 @@ class Tracker:
 
         def add(result):
             count[result] = count.get(result, 0) + 1
+        if "changes" in d and "checks" in d:
+            for text in self.share(d, path, who, kind):
+                add(text)
+            return count
         if "fix_order" in d:
             causes = {g["id"]: f"{g['kind']}: {g['where']}" for g in d["groups"]}
             for r in d["fix_order"]:
@@ -259,8 +271,99 @@ class Tracker:
             for r in d["results"]:
                 add(self.seen(r["finding"], who, kind, test_result=r["result"]))
         else:
-            raise Refused(f"{path} is not a results, connections or evidence file")
+            raise Refused(f"{path} is not a results, connections, evidence or change checks file")
         return count
+
+    # ---------- the checks that all skills share for each change
+    def share(self, d, path, who, kind):
+        """Changes and checks from a skill. A result that is here already stays, unless the change was made again (a higher round)."""
+        out, known = [], {c["id"] for c in d["changes"]} | {r["id"] for r in self.db.execute("SELECT id FROM changes")}
+        for c in d["checks"]:
+            if c["change"] not in known or c.get("state", "open") not in CHECK:
+                raise Refused(f"{path}: {c['id']} belongs to no change, or has an unknown state")
+            if c.get("state") == "not-needed" and c.get("kind") != "person":
+                raise Refused(f"{path}: {c['id']}: only a person can say that a check is not needed")
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            for c in d["changes"]:
+                item = self.item(c["item"])["id"] if c.get("item") else None
+                row = [c["id"], c["what"], c.get("where"), c.get("made_by"), c.get("approved_by"), c.get("approved_on"), c.get("safety"), item, d.get("tool")]
+                old = self.db.execute("SELECT * FROM changes WHERE id=?", (c["id"],)).fetchone()
+                if old and old["item"] and not item:
+                    row[7] = old["item"]
+                if not old or list(old) != row:
+                    self.db.execute("INSERT OR REPLACE INTO changes VALUES(?,?,?,?,?,?,?,?,?)", row)
+                    self.log(row[7], who, kind, "import", f"change {c['id']} " + ("updated" if old else "recorded"), None, json.dumps({"change": c["id"], "row": row}), c["what"], path)
+                    out.append("change updated" if old else "new change")
+            for c in d["checks"]:
+                old = self.db.execute("SELECT * FROM checks WHERE id=?", (c["id"],)).fetchone()
+                again = old and int(c.get("round", 1)) > old["round"]
+                if old and not again and (c.get("state", "open") == "open" or (old["state"], old["observed"]) == (c["state"], c.get("observed"))):
+                    out.append("check unchanged")
+                    continue
+                self.keep(c, c.get("who") or who, c.get("kind") or kind, "import", again=again)
+                out.append("check due again" if again and c.get("state", "open") == "open" else f"check {c.get('state', 'open')}" if old else "new check")
+            self.db.execute("COMMIT")
+        except BaseException:
+            self.db.execute("ROLLBACK")
+            raise
+        return out
+
+    def keep(self, c, who, kind, source, again=False, path=None):
+        old = self.db.execute("SELECT * FROM checks WHERE id=?", (c["id"],)).fetchone()
+        ch = self.db.execute("SELECT * FROM changes WHERE id=?", (c["change"],)).fetchone()
+        state_ = c.get("state", "open")
+        if state_ in ("pass", "fail") and same(who, ch["made_by"]):
+            raise Refused(f"{c['id']}: {who} made the change; somebody else has to check it")
+        row = {"id": c["id"], "change": c["change"], "question": c["question"], "skill": c["skill"], "round": int(c.get("round", 1)), "state": state_, "observed": c.get("observed"), "evidence": os.path.basename(path) if path else c.get("evidence"),
+               "evidence_sha256": sha(path) if path else c.get("evidence_sha256"), "who": who if state_ != "open" else None, "kind": kind if state_ != "open" else None, "at": c.get("on") or now() if state_ != "open" else None}
+        self.db.execute(f"INSERT OR REPLACE INTO checks({','.join(row)}) VALUES({','.join('?' * len(row))})", list(row.values()))
+        self.log(ch["item"], who, kind, source, f"check {c['id']}: " + ("due again" if again and state_ == "open" else state_), old["state"] if old else None, json.dumps({"check": c["id"], "state": state_, "round": row["round"], "observed": row["observed"]}), row["observed"] or c["question"], path)
+        if state_ == "fail" and not ch["item"]:         # a failed check always has an item, so it is on the punch list
+            f = {"fingerprint": hashlib.sha256(f"{self.setting('project')}|change|{ch['id']}".encode()).hexdigest()[:16], "title": f"Change {ch['id']}: {ch['what']}"[:300], "rule": "CHANGE-CHECK", "file": ch["place"] or "", "line": 0}
+            it = self.db.execute("SELECT id FROM items WHERE fingerprint=?", (f["fingerprint"],)).fetchone()
+            if not it:
+                level = "critical" if ch["safety"] == "yes" else "high"
+                try:
+                    env = places(ch["place"]) if ch["place"] else None
+                except Refused:
+                    env = None
+                new = dict(f, found_in=env, severity=level, severity_basis="suggested, not confirmed by a person", status="open", found_by=who, found_on=now(), last_seen=now(), updated=now(), due=self.due_for(level), test_result="confirmed", **({"safety": "yes"} if ch["safety"] == "yes" else {}))
+                cur = self.db.execute(f"INSERT INTO items({','.join(new)}) VALUES({','.join('?' * len(new))})", list(new.values()))
+                self.log(cur.lastrowid, who, kind, source, "found", None, json.dumps({"status": "open", "severity": level}), f"{c['id']} failed: {row['observed']}")
+                it = {"id": cur.lastrowid}
+            self.db.execute("UPDATE changes SET item=? WHERE id=?", (it["id"], ch["id"]))
+            new_row = list(self.db.execute("SELECT * FROM changes WHERE id=?", (ch["id"],)).fetchone())
+            self.log(it["id"], who, kind, source, f"change {ch['id']} linked", None, json.dumps({"change": ch["id"], "row": new_row}))
+        elif state_ == "fail":
+            it = self.item(ch["item"])
+            if it["status"] == "closed":
+                self.db.execute("UPDATE items SET status='open', reopened=reopened+1, closed_on=NULL, approver=NULL, fixer=NULL, tester=NULL, ai_final=NULL, fix_by=NULL, fix_in=NULL, applied_in=NULL, production_ok=NULL, updated=? WHERE id=?", (now(), it["id"]))
+                self.log(it["id"], who, kind, source, "reopened", json.dumps({"status": "closed"}), json.dumps({"status": "open", **{k: None for k in ("approver", "tester", "ai_final", "fix_by", "fix_in", "applied_in", "production_ok")}}), f"{c['id']} failed: {row['observed']}")
+        return row
+
+    def check(self, ref, result, observed, who, kind, evidence=None):
+        old = self.db.execute("SELECT * FROM checks WHERE id=?", (ref,)).fetchone()
+        if not old:
+            raise Refused(f"no check {ref}")
+        if len((observed or "").split()) < 4:
+            raise Refused("say in --observed what was done and seen, or why it is not needed")
+        if result == "not-needed" and kind != "person":
+            raise Refused("only a person can say that a check is not needed")
+        if result != "not-needed" and not evidence:
+            raise Refused("a result needs --evidence")
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            row = self.keep(dict(old, state=result, observed=observed, on=None, evidence=None, evidence_sha256=None), who, kind, "stated", path=evidence)
+            self.db.execute("COMMIT")
+        except BaseException:
+            self.db.execute("ROLLBACK")
+            raise
+        return row
+
+    def checks(self, where="1=1", args=()):
+        return self.db.execute(f"SELECT c.*, h.what, h.place, h.made_by, h.approved_by, h.item, h.safety FROM checks c JOIN changes h ON h.id=c.change WHERE {where} "
+                               "ORDER BY CASE c.state WHEN 'fail' THEN 0 WHEN 'open' THEN 1 ELSE 2 END, CASE h.safety WHEN 'yes' THEN 0 ELSE 1 END, c.change, c.rowid", args).fetchall()
 
     # ---------- decisions
     def decide(self, ref, choice, reason, who, until=None, source="stated", at=None, evidence=None, ai_final=None):
@@ -436,8 +539,11 @@ class Tracker:
                 raise Refused(f"the AI may only {it['ai_final']} at the final review of {label(it['id'])}; ask a person to {choice} it")
             by = f" (AI, allowed by {gave['who']})"
         if choice == "close":
+            shared = self.checks("h.item=? AND c.state IN ('open','fail')", (it["id"],))
+            if any(c["state"] == "fail" for c in shared):
+                raise Refused(f"{label(it['id'])}: {', '.join(c['id'] for c in shared if c['state'] == 'fail')} failed. Correct it and check it again, or open the item again")
             todo, left = missing(it["fix_in"], it["applied_in"]), missing(it["found_in"], it["fix_in"])
-            text = "; ".join(filter(None, [f"the fix is not in {', '.join(todo)} yet" if todo else "", f"the problem stays in {', '.join(left)}" if left else ""]))
+            text = "; ".join(filter(None, [f"the fix is not in {', '.join(todo)} yet" if todo else "", f"the problem stays in {', '.join(left)}" if left else "", f"nobody has done {', '.join(c['id'] for c in shared)}" if shared else ""]))
             if kind == "agent" and (text or not it["fix_in"]):
                 raise Refused(f"{label(it['id'])}: {text or 'no person said which environments get the fix'}; a person has to decide")
             if text and not (reason or "").strip():
@@ -480,16 +586,23 @@ class Tracker:
         return self.change(it, who, kind, "stated", "looked at for " + ", ".join(new), reason, **new)
 
     def audit(self):
-        problems, previous, state = [], "start", {}
+        problems, previous, state, shared = [], "start", {}, {}
         for r in self.db.execute("SELECT * FROM history ORDER BY n"):
             if r["previous"] != previous or r["hash"] != hashlib.sha256(json.dumps([r[k] for k in FIELDS]).encode()).hexdigest():
                 problems.append(f"history entry {r['n']} was changed or an entry before it is missing")
                 break
             previous = r["hash"]
+            got = json.loads(r["after"] or "{}") if (r["after"] or "").startswith("{") else {}
+            if "check" in got or "change" in got and "row" in got:
+                shared[("check", got["check"]) if "check" in got else ("change", got["change"])] = got
+                continue
             if r["item"] is None:       # settings, such as the due date policy
                 continue
             state.setdefault(r["item"], {}).update(json.loads(r["after"] or "{}"))
         if not problems:
+            real = {("check", c["id"]): {"check": c["id"], "state": c["state"], "round": c["round"], "observed": c["observed"]} for c in self.db.execute("SELECT * FROM checks")}
+            real.update({("change", c["id"]): {"change": c["id"], "row": list(c)} for c in self.db.execute("SELECT * FROM changes")})
+            problems += [f"{k} {i} does not match the history" for k, i in sorted(set(real) | set(shared)) if real.get((k, i)) != shared.get((k, i))]
             for it in self.items():
                 want = state.get(it["id"])
                 if want is None:
@@ -532,6 +645,9 @@ class Tracker:
                 "no_environment": sum(not r["found_in"] for r in live), "overdue": len(late), "no_owner": sum(not r["owner"] for r in live), "no_due_date": sum(not r["due"] for r in live),
                 "severity_not_confirmed": sum(r["severity_basis"].startswith("suggested") for r in live),
                 "not_looked_at": sum(not all(r[k] for k in LENS) for r in live), "open_by_subject": {k: sum(r[k] == "yes" for r in live) for k in LENS},
+                "changes": self.db.execute("SELECT COUNT(*) c FROM changes").fetchone()["c"], "changes_with_open_checks": self.db.execute("SELECT COUNT(DISTINCT change) c FROM checks WHERE state IN ('open','fail')").fetchone()["c"],
+                "checks_open": self.db.execute("SELECT COUNT(*) c FROM checks WHERE state='open'").fetchone()["c"], "checks_failed": self.db.execute("SELECT COUNT(*) c FROM checks WHERE state='fail'").fetchone()["c"],
+                "checks_not_needed": self.db.execute("SELECT COUNT(*) c FROM checks WHERE state='not-needed'").fetchone()["c"],
                 "reopened": sum(r["reopened"] for r in rows), "rejected": rejected["c"], "rejected_without_reason": rejected["n"] or 0,
                 "average_days_to_decision": mean(wait), "average_days_to_close": mean(shut), "trend": trend}
 
@@ -546,6 +662,10 @@ def github(path):
 def line(it):
     late = " OVERDUE" if it["due"] and it["due"] < dt.date.today().isoformat() and it["status"] in ("open", "awaiting_decision", "approved", "fixed", "final_review") else ""
     return f"{label(it['id'])}  {it['severity']:<8} {it['status']:<17} {it['owner'] or 'no owner':<14} {it['due'] or 'no due date':<11}{late}  {it['title']}  {it['file']}:{it['line']}"
+
+
+def check_line(c):
+    return f"{c['id']}  {c['state'].upper() if c['state'] == 'fail' else c['state']:<10} {c['skill']:<28} {label(c['item']) if c['item'] else 'no item':<8} {c['question']}" + (f"  [{c['who']}{' (AI)' if c['kind'] == 'agent' else ''}: {c['observed']}]" if c["who"] else "")
 
 
 def open_eyes(it):
@@ -578,6 +698,8 @@ def main():
     p = sub.add_parser("verify", parents=[who, auto]); p.add_argument("id"); p.add_argument("result", choices=("pass", "fail")); p.add_argument("--evidence", required=True); p.add_argument("--reason", required=True)
     p = sub.add_parser("delegate", parents=[who, auto]); p.add_argument("ids", nargs="+"); p.add_argument("--allow", default=",".join(FINAL)); p.add_argument("--stop", action="store_true")
     p = sub.add_parser("final", parents=[who, auto]); p.add_argument("id"); p.add_argument("choice", choices=("close", "retest", "reopen")); p.add_argument("--reason")
+    p = sub.add_parser("checks"); p.add_argument("--change"); p.add_argument("--skill"); p.add_argument("--open", action="store_true", help="only open and failed ones")
+    p = sub.add_parser("check", parents=[who, auto]); p.add_argument("id"); p.add_argument("result", choices=("pass", "fail", "not-needed")); p.add_argument("--observed", required=True); p.add_argument("--evidence")
     p = sub.add_parser("list"); p.add_argument("--status", choices=STATUS); p.add_argument("--overdue", action="store_true")
     p = sub.add_parser("show"); p.add_argument("id")
     p = sub.add_parser("history"); p.add_argument("id", nargs="?")
@@ -650,6 +772,16 @@ def main():
             t.log(None, a.by, "person", "stated", "due date policy set", t.setting("policy"), json.dumps(days))
             t.setting("policy", json.dumps(days))
             print("Due dates for new items: " + ", ".join(f"{k} {v} days" for k, v in days.items()))
+        elif a.do == "checks":
+            rows = [c for c in t.checks() if a.change in (None, c["change"]) and a.skill in (None, c["skill"]) and (not a.open or c["state"] in ("open", "fail"))]
+            for c in rows:
+                print(check_line(c))
+            print(f"{len(rows)} checks")
+        elif a.do == "check":
+            t.check(a.id, a.result, a.observed, a.by, kind, a.evidence)
+            c = t.checks("c.id=?", (a.id,))[0]
+            print(check_line(c))
+            return int(c["state"] == "fail")
         elif a.do == "list":
             rows = t.items("status=?" if a.status else "status!='closed'", (a.status,) if a.status else ())
             rows = [r for r in rows if not a.overdue or " OVERDUE" in line(r)]
@@ -660,8 +792,14 @@ def main():
             for k in it.keys():
                 if it[k] not in (None, ""):
                     print(f"{k.replace('_', ' '):<16} {label(it[k]) if k == 'id' else it[k]}")
+            for c in t.checks("h.item=?", (it["id"],)):
+                print(f"{'change check':<16} {check_line(c)}")
         elif a.do == "history":
-            rows = t.db.execute("SELECT * FROM history WHERE item=? ORDER BY n", (t.item(a.id)["id"],)) if a.id else t.db.execute("SELECT * FROM history ORDER BY n")
+            rows = t.db.execute("SELECT * FROM history ORDER BY n").fetchall()
+            if a.id:        # also what the checks of its change showed before the item was there
+                n = t.item(a.id)["id"]
+                own = {f"check {c['id']}:" for c in t.checks("h.item=?", (n,))}
+                rows = [r for r in rows if r["item"] == n or r["action"].startswith("check ") and r["action"].split(":")[0] + ":" in own]
             for r in rows:
                 print(f"{r['at']}  {label(r['item']) if r['item'] else '-':<8} {r['who']} ({r['kind']}, {r['source']}): {r['action']}" +
                       (f". {r['reason']}" if r["reason"] else "") + (f" [{r['evidence']} sha256 {r['evidence_sha256'][:12]}]" if r["evidence"] else ""))

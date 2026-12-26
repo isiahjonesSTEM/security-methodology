@@ -51,9 +51,9 @@
   },
   {
    "capability": "reference:controls-benchmarks",
-   "name": "Controls and benchmarks (CCI, NIST, configuration benchmarks)",
+   "name": "Controls and benchmarks (CCI, NIST, STIG, ISA/IEC 62443)",
    "order": 1,
-   "gives": "The control, setting and check that carries out each rule on a product"
+   "gives": "Tested controls and settings, and one list of checks for each change that every skill shares"
   },
   {
    "capability": "reference:practices",
@@ -1001,6 +1001,104 @@
    ],
    "needs": "reference:cwe-cpe-cci",
    "because": "The weaknesses to design out are known before work begins"
+  },
+  {
+   "from": "reference:controls-benchmarks",
+   "when": [
+    "change"
+   ],
+   "needs": "quality-control:change",
+   "because": "Exactly the approved change was made, and nothing else"
+  },
+  {
+   "from": "reference:controls-benchmarks",
+   "when": [
+    "change"
+   ],
+   "needs": "verification:independent",
+   "because": "Somebody else shows that the protection works now, and that the way back works"
+  },
+  {
+   "from": "reference:controls-benchmarks",
+   "when": [
+    "change",
+    "interface"
+   ],
+   "needs": "dynamic-testing:input-output",
+   "because": "The inputs and outputs that a setting touches still answer right and in time"
+  },
+  {
+   "from": "reference:controls-benchmarks",
+   "when": [
+    "change"
+   ],
+   "needs": "validation:intended-use",
+   "because": "People can still operate, maintain, get in during an emergency, and recover"
+  },
+  {
+   "from": "reference:controls-benchmarks",
+   "when": [
+    "safety"
+   ],
+   "needs": "logic-testing:safety-logic",
+   "because": "Safety functions near the change still act in their time"
+  },
+  {
+   "from": "reference:controls-benchmarks",
+   "when": [
+    "not approved",
+    "does not protect"
+   ],
+   "needs": "corrective-action:root-cause",
+   "because": "Why it could be changed without approval, or why a right setting does not protect"
+  },
+  {
+   "from": "reference:controls-benchmarks",
+   "when": [
+    "any"
+   ],
+   "needs": "orchestration:traceability",
+   "because": "The shared checks are on the POA&M, the punch list and the dashboard, and in the history"
+  },
+  {
+   "from": "reference:controls-benchmarks",
+   "when": [
+    "missing rule"
+   ],
+   "needs": "reference:cwe-cpe-cci",
+   "because": "The design rule that a control carries out"
+  },
+  {
+   "from": "reference:controls-benchmarks",
+   "when": [
+    "security"
+   ],
+   "needs": "requirement-testing:iec-62443",
+   "because": "The requirement that the control belongs to is tested as a whole"
+  },
+  {
+   "from": "quality-control:change",
+   "when": [
+    "setting"
+   ],
+   "needs": "reference:controls-benchmarks",
+   "because": "The approved value is read from the system after the change"
+  },
+  {
+   "from": "remediation:pull-request",
+   "when": [
+    "setting"
+   ],
+   "needs": "reference:controls-benchmarks",
+   "because": "A fix that changes a setting brings the shared checks"
+  },
+  {
+   "from": "requirement-testing:iec-62443",
+   "when": [
+    "setting"
+   ],
+   "needs": "reference:controls-benchmarks",
+   "because": "The settings that carry out a requirement are read and tested"
   }
  ],
  "build_plan": {
@@ -3267,6 +3365,12 @@
     "safety": "What does the plant do when this rule fails: move, stop, or show a wrong value?",
     "quality": "Which promise breaks, and why was the rule not written in the first place?",
     "together": "One missing rule often causes all three: a value without a range opens an attack, trips a pump and spoils a batch. Write one requirement and one test that cover all three, and let the functional safety person decide when a protection could stop a safety function."
+   },
+   "controls-and-benchmarks": {
+    "security": "Does this setting stop what it has to stop, shown by somebody who tried?",
+    "safety": "What does it do to control and safety functions, now and in an emergency: lock out, delay, disconnect or restart?",
+    "quality": "Is it the approved value on every system, today, and does everything else still work?",
+    "together": "A good security setting can lock an operator out, and a good safety bypass can open an access. Nothing that can disturb control is approved before somebody tried it where it does no harm, and each change is checked by security, safety and quality from one shared list."
    }
   }
  }

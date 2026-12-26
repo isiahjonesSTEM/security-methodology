@@ -31,6 +31,7 @@ Security, safety and quality are one method here, not three. A gap in one opens 
 | quality-control | Does the lot carry a secret, an open access, an unknown part or an unapproved change? | Does it touch a limit, a safety function, or something that people rely on in an emergency? | Does it meet every limit of its checklist, and is its maintenance planned? |
 | corrective-action | Could somebody use this on purpose, or did somebody? | Could this hurt people, the environment or the plant? | What was promised, and not kept? |
 | weakness-prevention | Which kinds of weaknesses does this design invite, and who could use them on purpose? | What does the plant do when this rule fails: move, stop, or show a wrong value? | Which promise breaks, and why was the rule not written in the first place? |
+| controls-and-benchmarks | Does this setting stop what it has to stop, shown by somebody who tried? | What does it do to control and safety functions, now and in an emergency: lock out, delay, disconnect or restart? | Is it the approved value on every system, today, and does everything else still work? |
 
 ## The stack
 
@@ -295,7 +296,7 @@ These apply to every part of the stack.
 |---|---|---|---|---|
 | 1 | Quality assurance | `quality-assurance:process` | The process, criteria and required evidence agreed before testing starts | Coming |
 | 1 | Weakness prevention (CWE, CVE, CPE) | `reference:cwe-cpe-cci` | Design rules, requirements, tests and checks that keep known kinds of weaknesses out, and the way from a record or finding back to the missing rule | Yes |
-| 1 | Controls and benchmarks (CCI, NIST, configuration benchmarks) | `reference:controls-benchmarks` | The control, setting and check that carries out each rule on a product | Coming |
+| 1 | Controls and benchmarks (CCI, NIST, STIG, ISA/IEC 62443) | `reference:controls-benchmarks` | Tested controls and settings, and one list of checks for each change that every skill shares | Yes |
 | 1 | Practices for applications, AI and PLCs | `reference:practices` | Rules and tests from OWASP, MITRE ATLAS and ATT&CK for ICS, PLC Security Top 20, MISRA, CERT and the safety standards | Coming |
 | 4 | Corrective action | `corrective-action:root-cause` | Tested root causes, looked at for security, safety and quality together, and actions that a person approved, that were carried out everywhere, and that hold | Yes |
 | 5 | Remediation | `remediation:pull-request` | One reviewed change per cause | Yes |
@@ -442,6 +443,18 @@ flowchart TD
 | `defect-testing:c` | shared-cause | `reference:cwe-cpe-cci` | The rule that was missing, and the phase that could have prevented the defect |
 | `defect-testing:python` | shared-cause, known-vulnerability | `reference:cwe-cpe-cci` | The rule that was missing, and the phase that could have prevented the defect |
 | `quality-assurance:process` | design, order | `reference:cwe-cpe-cci` | The weaknesses to design out are known before work begins |
+| `reference:controls-benchmarks` | change | `quality-control:change` | Exactly the approved change was made, and nothing else |
+| `reference:controls-benchmarks` | change | `verification:independent` | Somebody else shows that the protection works now, and that the way back works |
+| `reference:controls-benchmarks` | change, interface | `dynamic-testing:input-output` | The inputs and outputs that a setting touches still answer right and in time |
+| `reference:controls-benchmarks` | change | `validation:intended-use` | People can still operate, maintain, get in during an emergency, and recover |
+| `reference:controls-benchmarks` | safety | `logic-testing:safety-logic` | Safety functions near the change still act in their time |
+| `reference:controls-benchmarks` | not approved, does not protect | `corrective-action:root-cause` | Why it could be changed without approval, or why a right setting does not protect |
+| `reference:controls-benchmarks` | any | `orchestration:traceability` | The shared checks are on the POA&M, the punch list and the dashboard, and in the history |
+| `reference:controls-benchmarks` | missing rule | `reference:cwe-cpe-cci` | The design rule that a control carries out |
+| `reference:controls-benchmarks` | security | `requirement-testing:iec-62443` | The requirement that the control belongs to is tested as a whole |
+| `quality-control:change` | setting | `reference:controls-benchmarks` | The approved value is read from the system after the change |
+| `remediation:pull-request` | setting | `reference:controls-benchmarks` | A fix that changes a setting brings the shared checks |
+| `requirement-testing:iec-62443` | setting | `reference:controls-benchmarks` | The settings that carry out a requirement are read and tested |
 
 ## Every part, shown in real use
 
@@ -473,7 +486,7 @@ Order of work. One skill at a time, each in its own pull request. The order can 
 
 | Step | Skills, in order | Status |
 |---|---|---|
-| Shared verification and quality skills | Verification, Validation, Quality control, Corrective action, Weakness prevention, Controls and benchmarks, Practices for applications, AI and PLCs | 5 of 7 done |
+| Shared verification and quality skills | Verification, Validation, Quality control, Corrective action, Weakness prevention, Controls and benchmarks, Practices for applications, AI and PLCs | 6 of 7 done |
 | Languages | SQL, C++, Rust, Java, JavaScript and Node.js, Objective-C, R | 0 of 7 done |
 | Control logic | Structured Text, Ladder Diagram, Function Block Diagram, Sequential Function Chart, Instruction List, Safety logic | 0 of 6 done |
 | Test and acceptance skills | Quality assurance, Functional acceptance testing, Operational test and evaluation, ISA/IEC 62443-3-3 and 4-2 technical testing | 0 of 4 done |
@@ -495,9 +508,9 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 
 | Planned skill | What to add to it | Closes part of |
 |---|---|---|
-| Controls and benchmarks (`reference:controls-benchmarks`) | CCI and NIST control numbers, benchmark items and settings for each rule | [WP-GAP-08](./Engineering_References/weakness-prevention/GAPS.md#wp-gap-08) Controls and configuration |
 | Practices for applications, AI and PLCs (`reference:practices`) | Rule numbers of MISRA C and CERT C beside the CWE numbers | [C-GAP-10](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-10) MISRA C, CERT C and test coverage |
 | Practices for applications, AI and PLCs (`reference:practices`) | Rules and tests for AI, from OWASP and MITRE ATLAS | [WP-GAP-07](./Engineering_References/weakness-prevention/GAPS.md#wp-gap-07) Weaknesses of AI |
+| Practices for applications, AI and PLCs (`reference:practices`) | Ready lists with their design rules and tests, in the item format of this skill | [KB-GAP-08](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-08) Practices for applications, AI and PLC logic |
 | SQL (`defect-testing:sql`) | A retest command that proves a fix on a copy of the schema | [FIX-GAP-01](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-01) Languages without a skill |
 | C++ (`defect-testing:cpp`) | C++ and COM on Windows, and the C++ runtime protections | [C-GAP-02](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-02) Windows |
 | C++ (`defect-testing:cpp`) | A retest command with the same results as the C skill | [FIX-GAP-01](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-01) Languages without a skill |
@@ -513,6 +526,7 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | Safety logic (`logic-testing:safety-logic`) | Tests of each safety function whose output this skill can take as evidence: trip point, voting, response time, bypass and restart | [VER-GAP-04](./Verification_and_Validation/independent-verification/GAPS.md#ver-gap-04) Functional safety |
 | Safety logic (`logic-testing:safety-logic`) | Which safety function each combination passes, and the result of its proof test | [CA-GAP-01](./Quality_and_Improvement/corrective-action/GAPS.md#ca-gap-01) Failure rates and integrity levels |
 | Safety logic (`logic-testing:safety-logic`) | Which safety function stands at the end of each path | [WP-GAP-06](./Engineering_References/weakness-prevention/GAPS.md#wp-gap-06) Several weaknesses together |
+| Safety logic (`logic-testing:safety-logic`) | Which safety functions share something with the changed system, and their measured times | [KB-GAP-04](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-04) Safety functions near a change |
 | Quality assurance (`quality-assurance:process`) | Which programs need which level of testing | [PY-GAP-08](./Programming_Languages/python-security-defect-testing/GAPS.md#py-gap-08) Test coverage |
 | Quality assurance (`quality-assurance:process`) | The lowest score a model needs, and when it has to be measured again | [PY-GAP-09](./Programming_Languages/python-security-defect-testing/GAPS.md#py-gap-09) Other AI models |
 | Quality assurance (`quality-assurance:process`) | The rule that safety findings need a functional safety person and an independent review | [C-GAP-06](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-06) Functional safety |
@@ -555,6 +569,7 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | ISA/IEC 62443-3-3 and 4-2 technical testing (`requirement-testing:iec-62443`) | A repeatable technical test for each requirement and enhancement, with its result in a form this skill can take as evidence | [VER-GAP-01](./Verification_and_Validation/independent-verification/GAPS.md#ver-gap-01) ISA/IEC 62443 requirement list |
 | ISA/IEC 62443-3-3 and 4-2 technical testing (`requirement-testing:iec-62443`) | Zones and conduits as groups of parts, so that an event in one shows the others | [VAL-GAP-08](./Verification_and_Validation/validation/GAPS.md#val-gap-08) Which part touches which |
 | ISA/IEC 62443-3-3 and 4-2 technical testing (`requirement-testing:iec-62443`) | A test for each requirement that the rules name | [WP-GAP-01](./Engineering_References/weakness-prevention/GAPS.md#wp-gap-01) Outside review of the rules |
+| ISA/IEC 62443-3-3 and 4-2 technical testing (`requirement-testing:iec-62443`) | The full test of each requirement, with the settings from here as one part | [KB-GAP-05](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-05) Whole requirements and security levels |
 | ISA/IEC 62443-3-3 and 4-2 technical testing (`requirement-testing:iec-62443`) | The information that must stay confidential, for each zone and conduit | [EXP-GAP-01](./Workflow_and_Traceability/exposure-guard/GAPS.md#exp-gap-01) Outside GitHub |
 | Modbus TCP (`protocol-testing:modbus-tcp`) | How to show on a test bench that a message caused an effect | [CA-GAP-05](./Quality_and_Improvement/corrective-action/GAPS.md#ca-gap-05) Whether the test of a cause was good |
 | Modbus RTU and ASCII (`protocol-testing:modbus-rtu`) | The devices, addresses and registers behind each connection, as rows for the list of inputs and outputs | [VAL-GAP-08](./Verification_and_Validation/validation/GAPS.md#val-gap-08) Which part touches which |
@@ -565,6 +580,7 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | Dynamic input and output testing (`dynamic-testing:input-output`) | Results per interface in the evidence form of this skill, with the approval and environment of each run | [VER-GAP-05](./Verification_and_Validation/independent-verification/GAPS.md#ver-gap-05) Checks on real equipment and running interfaces |
 | Dynamic input and output testing (`dynamic-testing:input-output`) | A list of live states that has to be recorded with each approved run, and how they are put back | [VAL-GAP-02](./Verification_and_Validation/validation/GAPS.md#val-gap-02) What an export leaves out |
 | Dynamic input and output testing (`dynamic-testing:input-output`) | An approved way to repeat a problem on a test system, with the result as evidence | [CA-GAP-05](./Quality_and_Improvement/corrective-action/GAPS.md#ca-gap-05) Whether the test of a cause was good |
+| Dynamic input and output testing (`dynamic-testing:input-output`) | Read open checks with `tracker.py checks --skill dynamic-testing:input-output`, and write results back with the same IDs | [KB-GAP-03](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-03) Dynamic testing of interfaces |
 | Intrusive test case V&V (`intrusive-testing:v-and-v`) | The approval record, the isolated environment and the stop rules for each case, before anything runs | [PY-GAP-06](./Programming_Languages/python-security-defect-testing/GAPS.md#py-gap-06) Interfaces under real traffic |
 | Intrusive test case V&V (`intrusive-testing:v-and-v`) | The approval record, the isolated environment and the stop rules for each case, before anything runs | [C-GAP-08](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-08) Interfaces under real traffic |
 | Intrusive test case V&V (`intrusive-testing:v-and-v`) | Paths through several weaknesses, tried in an isolated environment | [WP-GAP-06](./Engineering_References/weakness-prevention/GAPS.md#wp-gap-06) Several weaknesses together |

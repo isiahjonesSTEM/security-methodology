@@ -39,7 +39,7 @@ COLUMNS = [("ID", lambda r: label(r["id"])), ("Finding", lambda r: r["title"]), 
            ("Approved by", lambda r: r["approver"]), ("Tested by", lambda r: r["tester"]), ("Final review by", lambda r: r["final_review"]),
            ("Fix by", lambda r: {"ai": "AI", "person": "A person"}.get(r["fix_by"])), ("Problem is in", lambda r: r["found_in"]), ("Fix goes to", lambda r: r["fix_in"]), ("Fix is in place in", lambda r: r["applied_in"]), ("Evidence", lambda r: r["evidence"]),
            ("Pull request", lambda r: r["pull_request"]), ("Deeper testing", lambda r: r["next_skills"]), ("Found", lambda r: (r["found_on"] or "")[:10]),
-           ("Closed", lambda r: (r["closed_on"] or "")[:10]), ("Times reopened", lambda r: r["reopened"]), ("Security, safety, quality", lambda r: ", ".join(f"{k}: {r[k] or 'not looked at'}" for k in tracker.LENS)), ("Finding ID", lambda r: r["fingerprint"])]
+           ("Closed", lambda r: (r["closed_on"] or "")[:10]), ("Times reopened", lambda r: r["reopened"]), ("Security, safety, quality", lambda r: ", ".join(f"{k}: {r[k] or 'not looked at'}" for k in tracker.LENS)), ("Change checks", lambda r: r["change_checks"]), ("Finding ID", lambda r: r["fingerprint"])]
 MATCH = {"ID": ("id", "poam id", "poa&m id", "item", "item id", "item #", "#"), "Finding": ("finding", "weakness name", "title", "issue", "description", "weakness", "weakness description"),
          "Location": ("location", "file", "asset", "asset identifier", "where"), "Severity": ("severity", "risk", "priority", "risk rating", "original risk rating", "criticality"),
          "Status": ("status", "state"), "Owner": ("owner", "responsible", "assigned to", "assignee", "point of contact", "poc", "responsible party"),
@@ -59,8 +59,23 @@ def rows_of(t):
         r["final_review"] = d["who"] + (" (AI)" if d["kind"] == "agent" else "") if r["status"] == "closed" and d else f"AI may {r['ai_final']}" if r["ai_final"] else "A person" if r["status"] in ("approved", "fixed", "final_review") else ""
         r["evidence"] = "; ".join(f"{e['evidence']} ({e['evidence_sha256'][:12]})" for e in
                                   t.db.execute("SELECT DISTINCT evidence, evidence_sha256 FROM history WHERE item=? AND evidence IS NOT NULL", (it["id"],)))
+        mine = t.checks("h.item=?", (it["id"],))
+        r["change_checks"] = f"{sum(c['state'] in ('pass', 'not-needed') for c in mine)} of {len(mine)} done" + "".join(f"; {c['id']} {'FAILED' if c['state'] == 'fail' else 'open'}" for c in mine if c["state"] in ("fail", "open")) if mine else ""
         out.append(r)
     return out
+
+
+CHECKS = ("Check", "Change", "What changed", "Where", "Question", "Skill or person", "State", "What was seen", "By", "When", "Evidence", "Evidence SHA-256", "Item")
+
+
+def checks_table(t):
+    return [[c["id"], c["change"], c["what"], c["place"] or "", c["question"], c["skill"], c["state"], c["observed"] or "", (c["who"] or "") + (" (AI)" if c["kind"] == "agent" else ""), c["at"] or "", c["evidence"] or "", c["evidence_sha256"] or "", label(c["item"]) if c["item"] else ""] for c in t.checks()]
+
+
+def checks_open(t):
+    """Lines for the punch list: what is not done yet, for each change."""
+    rows = t.checks("c.state IN ('open','fail')")
+    return [f"{c['id']} {'FAILED' if c['state'] == 'fail' else 'is open'}, {c['skill']}: {c['question']}" + (f" Seen: {c['observed']}" if c["state"] == "fail" else "") for c in rows]
 
 
 def table(rows):
@@ -91,7 +106,7 @@ def write_csv(path, rows, _):
 
 def write_json(path, rows, t):
     with open(path, "w", encoding="utf-8") as fh:
-        json.dump({"metrics": t.metrics(), "items": rows, "history": [dict(h) for h in t.db.execute("SELECT * FROM history ORDER BY n")]}, fh, indent=2)
+        json.dump({"metrics": t.metrics(), "items": rows, "change_checks": [dict(c) for c in t.checks()], "history": [dict(h) for h in t.db.execute("SELECT * FROM history ORDER BY n")]}, fh, indent=2)
 
 
 def write_xlsx(path, rows, t):
@@ -115,19 +130,19 @@ def write_xlsx(path, rows, t):
         for h in t.db.execute("SELECT * FROM history ORDER BY n")]
     flat = [["Measure", "Value"]] + [[k.replace("_", " ").capitalize(), "not enough data" if v is None else v] for k, v in m.items() if not isinstance(v, (dict, list))] + \
         [[f"Open, {k}", v] for k, v in m["open_by_severity"].items()] + [[f"Open, touches {k}", v] for k, v in m["open_by_subject"].items()] + [[f"Status, {k.replace('_', ' ')}", v] for k, v in m["by_status"].items()]
-    sheets = [("POA&M", sheet([[c for c, _ in COLUMNS]] + table(rows), [10, 44, 11, 32, 10, 17, 18, 12, 9, 34, 44, 44, 18, 18, 18, 10, 24, 24, 24, 30, 34, 34, 11, 11, 9, 34, 20])),
-              ("Metrics", sheet(flat, [34, 26])), ("History", sheet(hist, [26, 10, 22, 15, 14, 30, 50, 22, 66]))]
+    sheets = [("POA&M", sheet([[c for c, _ in COLUMNS]] + table(rows), [10, 44, 11, 32, 10, 17, 18, 12, 9, 34, 44, 44, 18, 18, 18, 10, 24, 24, 24, 30, 34, 34, 11, 11, 9, 34, 40, 20])),
+              ("Metrics", sheet(flat, [34, 26])), ("History", sheet(hist, [26, 10, 22, 15, 14, 30, 50, 22, 66])), ("Change checks", sheet([list(CHECKS)] + checks_table(t), [22, 16, 40, 24, 60, 28, 12, 44, 22, 24, 24, 66, 10]))]
     ns = "http://schemas.openxmlformats.org"
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", f'<?xml version="1.0" encoding="UTF-8"?><Types xmlns="{ns}/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
                    '<Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
                    '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' + "".join(
-                       f'<Override PartName="/xl/worksheets/sheet{i}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' for i in range(1, 4)) + "</Types>")
+                       f'<Override PartName="/xl/worksheets/sheet{i}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' for i in range(1, len(sheets) + 1)) + "</Types>")
         z.writestr("_rels/.rels", f'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="{ns}/package/2006/relationships"><Relationship Id="r1" Type="{ns}/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>')
         z.writestr("xl/workbook.xml", f'<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="{ns}/spreadsheetml/2006/main" xmlns:r="{ns}/officeDocument/2006/relationships"><sheets>' + "".join(
             f'<sheet name="{escape(n)}" sheetId="{i}" r:id="r{i}"/>' for i, (n, _) in enumerate(sheets, 1)) + "</sheets></workbook>")
         z.writestr("xl/_rels/workbook.xml.rels", f'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="{ns}/package/2006/relationships">' + "".join(
-            f'<Relationship Id="r{i}" Type="{ns}/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet{i}.xml"/>' for i in range(1, 4)) +
+            f'<Relationship Id="r{i}" Type="{ns}/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet{i}.xml"/>' for i in range(1, len(sheets) + 1)) +
             f'<Relationship Id="r9" Type="{ns}/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>')
         z.writestr("xl/styles.xml", f'<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="{ns}/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>'
                    '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF14365C"/></patternFill></fill></fills>'
@@ -144,7 +159,7 @@ def summary(m):
            f"{m['by_status']['fixed']} waiting for a test, "
            f"{m['by_status']['final_review']} waiting for the final review."]
     gaps = [f"{m[k]} {text}" for k, text in (("no_owner", "without an owner"), ("no_due_date", "without a due date"), ("severity_not_confirmed", "with a severity no person has confirmed"),
-                                             ("rejected_without_reason", "rejected without a reason"), ("not_looked_at", "not looked at for security, safety and quality together")) if m[k]]
+                                             ("rejected_without_reason", "rejected without a reason"), ("checks_failed", "failed change checks"), ("checks_open", "change checks that nobody has done yet"), ("not_looked_at", "not looked at for security, safety and quality together")) if m[k]]
     return out + ([f"Needs attention: {', '.join(gaps)}."] if gaps else [])
 
 
@@ -165,7 +180,7 @@ def write_docx(path, rows, t):
     edge = "".join(f'<w:{s} w:val="single" w:sz="4" w:color="C5CED9"/>' for s in ("top", "left", "bottom", "right", "insideH", "insideV"))
     body = para(f"POA&M and punch list: {m['project']}", 36, True, "14365C") + para(f"As of {m['generated'][:10]}") + "".join(map(para, summary(m))) + \
         f'<w:tbl><w:tblPr><w:tblW w:w="{sum(wide)}" w:type="dxa"/><w:tblBorders>{edge}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>{"".join(f"<w:gridCol w:w={chr(34)}{x}{chr(34)}/>" for x in wide)}</w:tblGrid>' + \
-        row(SHORT, True) + "".join(row([r[i] for i in pick]) for r in table(rows)) + "</w:tbl>" + para("")
+        row(SHORT, True) + "".join(row([r[i] for i in pick]) for r in table(rows)) + "</w:tbl>" + para("") + (para("Change checks that are open or failed", 28, True, "14365C") + "".join(map(para, checks_open(t))) if checks_open(t) else "")
     ns = "http://schemas.openxmlformats.org"
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", f'<?xml version="1.0" encoding="UTF-8"?><Types xmlns="{ns}/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
@@ -232,6 +247,17 @@ def write_pdf(path, rows, t):
                 put(x, y - k * 11, text)
             x += w
         y -= high
+    if checks_open(t):
+        y -= 14
+        for text, z, bold in [("Change checks that are open or failed", 12, True)] + [(x, 9, False) for x in checks_open(t)]:
+            lines = wrap(text, 715, z)
+            if y - 12 * len(lines) < 40:
+                pages.append([])
+                y = 565
+            for part in lines:
+                put(36, y, part, z, bold)
+                y -= 12
+            y -= 4
     for n, p in enumerate(pages, 1):
         p.append(f"BT 0.35 0.4 0.46 rg /F1 8 Tf 36 22 Td (Page {n} of {len(pages)}) Tj ET".encode())
     objs = [b"<</Type/Catalog/Pages 2 0 R>>", f"<</Type/Pages/Count {len(pages)}/Kids[{' '.join(f'{5 + 2 * i} 0 R' for i in range(len(pages)))}]>>".encode()] + \
@@ -254,10 +280,10 @@ PAGE = open(os.path.join(HERE, "..", "assets", "dashboard.html"), encoding="utf-
 
 def state(t):
     keep = ("id", "title", "weakness", "file", "line", "severity", "severity_basis", "status", "owner", "due", "until", "fix_order", "shared_cause", "exact_fix", "decision", "approver", "fixer", "tester", "final_review", "fix_by", "found_in", "fix_in", "applied_in", "production_ok",
-            "evidence", "pull_request", "next_skills", "found_on", "closed_on", "reopened", "seen", *tracker.LENS)
+            "evidence", "pull_request", "next_skills", "change_checks", "found_on", "closed_on", "reopened", "seen", *tracker.LENS)
     rows = [dict({k: r[k] for k in keep}, label=label(r["id"])) for r in rows_of(t)]
     hist = [dict(h, label=label(h["item"]) if h["item"] else "") for h in t.db.execute("SELECT item, at, who, kind, source, action, reason, evidence FROM history ORDER BY n DESC LIMIT 500")]
-    return {"metrics": t.metrics(), "items": rows, "history": hist, "status": tracker.STATUS, "history_ok": not t.audit()}
+    return {"metrics": t.metrics(), "items": rows, "checks": [dict(c, item=label(c["item"]) if c["item"] else "") for c in t.checks()], "history": hist, "status": tracker.STATUS, "history_ok": not t.audit()}
 
 
 def write_html(path, rows, t):

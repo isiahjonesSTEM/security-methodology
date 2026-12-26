@@ -190,28 +190,24 @@
     {
       "id": "WP-GAP-08",
       "topic": "Controls and configuration",
-      "state": "not covered",
-      "missing": "The rules say what has to be true. They do not say which setting, control number or benchmark item does it on your product.",
-      "why": "That is the next skill of this folder.",
+      "state": "partly covered",
+      "missing": "The rules say what has to be true. Which setting does it on your product is tested by the controls and benchmarks skill, and that needs the benchmark of your product.",
+      "why": "Settings differ for each product and version.",
       "matters": "A good rule can fail because of one setting.",
       "add": "The settings of your product, for each rule.",
       "how": [
-        "For each open rule, look in the hardening guide of the product.",
-        "Write the setting into the design step, and its check into quality control.",
-        "Compare again after each update."
+        "Load the hardening guide or STIG of the product with `controls.py items`.",
+        "Look with `controls.py map RULE` for the control and CCI numbers of each open rule.",
+        "Read the settings, and let somebody else test them.",
+        "Use the result as evidence for the design and test step here."
       ],
       "where": [
-        "scripts/prevent.py"
+        "../controls-and-benchmarks/SKILL.md"
       ],
       "needs": "The hardening guides of your products",
       "kit": "review",
       "done_when": "Each rule of one element names its settings",
-      "roadmap": [
-        {
-          "skill": "reference:controls-benchmarks",
-          "add": "CCI and NIST control numbers, benchmark items and settings for each rule"
-        }
-      ]
+      "roadmap": []
     },
     {
       "id": "WP-GAP-09",
