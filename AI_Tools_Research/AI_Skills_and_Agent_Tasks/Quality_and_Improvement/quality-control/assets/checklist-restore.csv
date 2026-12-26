@@ -1,0 +1,14 @@
+id,check,class,limit,how,evidence,auto,when
+RS-01,"The way in or the cause of the failure is closed, not only the damage repaired",critical,"Shown by a test, or watched with an end date",Read the cause and the test,Test or plan,,
+RS-02,"Every emergency change is listed, and approved afterward or taken back",critical,0 without a decision,Compare the state with the approved one,The comparison,,
+RS-03,"Bypasses, forced values, opened ports and shared accounts from the event are gone",critical,0 left,Look at the system and its settings,Photo or export,,
+RS-04,"Passwords, keys and certificates that may be known to others were replaced",critical,All on the list,Compare the dates of change with the event,"The dates, not the values",,
+RS-05,"What was restored is from before the event, and was checked before use",critical,Date and check for each backup,Read the log,The log,,
+RS-06,"Data that was lost, late or wrong during the event is found and marked",major,Time span and list,"Compare records before, during and after",The list,,
+RS-07,The same weakness was looked for on every similar system,critical,Every system on the list,Read the results,The results,,
+RS-08,"Protection, logging and alarms work again",critical,1 test alarm arrives,Set off a test alarm,The alarm with its time,,
+RS-09,Safety functions were tested again before the restart,critical,Every affected function,Read the signed test,The test record,,safety
+RS-10,"The maintenance that could have prevented it is named, and is on the plan",critical,"At least 1 task, or a reason why none could",Read the cause and the task list,The task list,,
+RS-11,"The check that should have found it earlier is named, and is on a checklist",major,"At least 1 check, or a reason why none could",Read the cause and the checklists,The checklist,,
+RS-12,The people on shift know what changed and what is still open,major,Every shift,Ask one person of each shift,Names or signatures,,
+RS-13,What is still open has an owner and a date before the next release,critical,Every item,Read the open items,The list,,

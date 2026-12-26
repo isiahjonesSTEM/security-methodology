@@ -1,0 +1,3 @@
+check,unit,result,observed,evidence
+HW-01,3,pass,Model and serial number equal the order,photos/unit-3.jpg
+HW-03,3,fail,Terminal 4 is bent,photos/unit-3b.jpg

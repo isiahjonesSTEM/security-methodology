@@ -113,7 +113,7 @@ Give the person a list with the item, exact fix, place, environments and how to 
 
 ## 7. Close and pass on
 
-Follow the final review rules of `poam-and-traceability`. Then offer `independent-verification`: your retest repeats the proof of the finding skill, and that skill checks the fix in another way, in a new session. After the fix was applied, offer `validation`: it compares what runs with the approved version, and shows that the users can still do their work. For root causes and wider tests, hand over with `skill-chaining`.
+Follow the final review rules of `poam-and-traceability`. Before the fix is released, offer `quality-control`: it holds the change until its checklist is done, and tracks what was left out. Then offer `independent-verification`: your retest repeats the proof of the finding skill, and that skill checks the fix in another way, in a new session. After the fix was applied, offer `validation`: it compares what runs with the approved version, and shows that the users can still do their work. For root causes and wider tests, hand over with `skill-chaining`.
 
 ## Report back
 

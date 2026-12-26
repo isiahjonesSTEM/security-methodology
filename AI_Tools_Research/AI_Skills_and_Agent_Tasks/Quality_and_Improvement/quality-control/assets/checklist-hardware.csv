@@ -1,0 +1,14 @@
+id,check,class,limit,how,evidence,auto,when
+HW-01,"Maker, model, version and serial number match the order and the label",critical,0 differences,"Read the label, and compare",Photo of the label,,
+HW-02,"It comes from the maker or an agreed supplier, and the seals are whole",critical,0 doubts,Check the papers and seals,Papers and photo,,
+HW-03,"No damage, moisture, corrosion, loose or missing part",major,0,Look at every side,Photo,,
+HW-04,Firmware and settings are the approved ones,critical,Same version and checksum,Read it on a separate test network,Output,,
+HW-05,"Default passwords, unused services and unknown interfaces are off or listed",critical,0 unknown,Compare with the approved settings,Export,,
+HW-06,"Dimensions, wiring, terminals and torque are within the drawing",major,The limits in the drawing,Measure,Readings with the instrument,,
+HW-07,"Grounding, insulation and protection are within limits",critical,The limits in the standard you work to,Measured by a qualified person,Test record,,
+HW-08,Measuring instruments used were calibrated,major,Valid date for each,Read the certificate,The certificate,,
+HW-09,"It works in the function test, also after power off and on",major,Every function,Run the test,Test record,,
+HW-10,"Parts, licenses, manuals, certificates and spare parts are complete",minor,The packing list,Count,The list,,
+HW-11,"Support end date is known, and leaves enough time",major,The time in your process,Ask the maker,The statement,,
+HW-12,Maintenance tasks and first dates are planned,major,1 task or more,Read the task list,The task list,,
+HW-13,The certificate of the safety function belongs to exactly this version,critical,Same version,Compare the certificate,The certificate,,safety

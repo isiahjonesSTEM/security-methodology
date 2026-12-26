@@ -69,10 +69,9 @@ What this skill does not do yet, or was never tried on.
   3. Send only the number of differences as a message, never the content.
   4. Record every unapproved difference as an event.
   5. For due dates, let your scheduler run `todo` each morning and send the number of claims that are due.
+  6. Put the comparison on the maintenance plan of the `quality-control` skill as a critical task. If it is overdue or fails, it holds the next release.
 - **Where:** `SKILL.md`, `scripts/validate.py`
 - **Closed when:** A test change is reported on the next planned run
-- **What to add to planned skills:**
-  - Quality control (`quality-control:change`): The planned comparison as a control, with limits and what happens when they are passed
 
 ## VAL-GAP-04
 
@@ -143,10 +142,9 @@ What this skill does not do yet, or was never tried on.
   2. Map the fields to `id`, `item`, `change`, `to_version`, `approved_by` and `approved_on`.
   3. Compare the number of rows with the system.
   4. For a direct reader, add a function beside `allowed()` in `validate.py` that only reads.
+  5. Use `qc.py pass-on` of the `quality-control` skill. It writes the released changes in the columns of the change list. Add the item and its approved version, checksum or value.
 - **Where:** `scripts/validate.py`, `references/formats.md`
 - **Closed when:** The changes of one month were read completely
-- **What to add to planned skills:**
-  - Quality control (`quality-control:change`): The fields each approved change needs, so that it can be compared with what really changed
 
 ## VAL-GAP-08
 

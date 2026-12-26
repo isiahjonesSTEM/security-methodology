@@ -1,0 +1,22 @@
+id,check,class,limit,how,evidence,auto,when
+CH-01,"The change has an approval by a person, dated before the work began",critical,1 approval by someone who did not make it,Read the approval,The approval,approval,
+CH-02,Only what was approved was changed,critical,0 files or settings outside the approved scope,Compare the list of changes with the approval,The list of changes,scope,
+CH-03,"The change does what it is for, and nothing else, on the finished version",critical,Every stated result seen,Repeat the test of the change on the version that will be released,Test output with the version,,
+CH-04,The test fails without the change,major,At least 1 test that fails on the version before,Run the test on the version before,Both outputs,,
+CH-05,Tests were added or changed with the code,major,"At least 1 test file, or a reason",Read the list of changes,The list of changes,tests,
+CH-06,Test coverage is not below the agreed limit,major,"The limit in your process, for changed lines",Read the coverage report,The report,,
+CH-07,"No new finding of the agreed rule set, and every deviation is allowed in writing",major,0 without a written permission,Compare the analysis before and after,Both results,,
+CH-08,"No password, key or token is in the change",critical,0,Search the change,The search result,secrets,
+CH-09,"No test, debug, forced or temporary setting is left",critical,0,"Search the change, and look at the settings",The search result,leftovers,
+CH-10,No conflict mark or unfinished text is left,major,0,Search the change,The search result,unfinished,
+CH-11,"The version number changed, and is shown by the product",major,New number on the product,Read it on the product,Photo or output,,
+CH-12,What was built is exactly what was reviewed,critical,Same checksum,Compare the checksum with the reviewed build,Both checksums,,
+CH-13,"The way back was tried, and works in the time that is allowed",critical,Worked once on a test system,Go back and forward once,Log with times,,
+CH-14,"Interfaces, dependencies and older versions that use it still work",major,Every one on the list,"Test each, or show the test",Test output,,
+CH-15,"Documents, drawings and operating instructions match the change",minor,0 differences,Compare,Marked document,,
+CH-16,Maintenance tasks for what is new or changed are planned,major,"1 task for each new asset, account, data store and procedure",Read the task list,The task list,,
+CH-17,"Production is backed up, and the backup was restored somewhere else",critical,1 restore that works,Restore on a test system,Log of the restore,,production
+CH-18,"The time, the people, the stop rule and the watch after the change are agreed",critical,A name for each,Read the plan,The plan,,production
+CH-19,The safety function was tested after the change by the person responsible for it,critical,Every affected function,Read the signed test,The test record,,safety
+CH-20,No check was dropped because of time without a person who carries it,critical,0 without a name and a date,Compare with the full list,The list of skipped checks,skips,rushed
+CH-21,What the schedule or event left out has an owner and a date,critical,Every item,Read the open items,The list,,rushed

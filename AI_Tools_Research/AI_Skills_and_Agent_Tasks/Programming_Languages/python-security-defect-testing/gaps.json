@@ -200,7 +200,8 @@
    "how": [
     "Run your tests with coverage and export JSON.",
     "Add a reader for it beside `project()` in `checks_safety.py`, and report functions below your limit.",
-    "Put the limit where your process says so, not in the skill."
+    "Put the limit where your process says so, not in the skill.",
+    "Enter the coverage limit in check CH-06 of the `quality-control` skill. Allowing less is a concession there, with a name and a date."
    ],
    "where": [
     "scripts/checks_safety.py"
@@ -209,10 +210,6 @@
    "kit": null,
    "done_when": "Functions below your limit appear on the POA&M",
    "roadmap": [
-    {
-     "skill": "quality-control:change",
-     "add": "The coverage limit that each change has to meet, and who may allow less"
-    },
     {
      "skill": "quality-assurance:process",
      "add": "Which programs need which level of testing"

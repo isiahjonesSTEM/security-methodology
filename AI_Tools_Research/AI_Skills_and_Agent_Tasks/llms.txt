@@ -15,6 +15,7 @@
 - [C security defect testing, single file](https://raw.githubusercontent.com/isiahjonesSTEM/security-methodology/main/AI_Tools_Research/AI_Skills_and_Agent_Tasks/downloads/c-security-defect-testing_single-file.md): for chat and multimodal models
 - [Independent verification](https://raw.githubusercontent.com/isiahjonesSTEM/security-methodology/main/AI_Tools_Research/AI_Skills_and_Agent_Tasks/Verification_and_Validation/independent-verification/SKILL.md): checks the work of other skills, AIs and people, with AIs as approver, testers and reviewer, and a person in the loop
 - [Validation](https://raw.githubusercontent.com/isiahjonesSTEM/security-methodology/main/AI_Tools_Research/AI_Skills_and_Agent_Tasks/Verification_and_Validation/validation/SKILL.md): shows that it works for its users, that what is handed over and running is what was approved, and that corrective actions last; runs again after every new design, change or incident
+- [Quality control](https://raw.githubusercontent.com/isiahjonesSTEM/security-methodology/main/AI_Tools_Research/AI_Skills_and_Agent_Tasks/Quality_and_Improvement/quality-control/SKILL.md): inspects changes, documents, AI work and hardware before release, tracks skipped checks, and tests and forecasts maintenance
 - [POA&M, punch list and traceability](https://raw.githubusercontent.com/isiahjonesSTEM/security-methodology/main/AI_Tools_Research/AI_Skills_and_Agent_Tasks/Workflow_and_Traceability/poam-and-traceability/SKILL.md): tracks every finding to closure
 - [Approved fix remediation](https://raw.githubusercontent.com/isiahjonesSTEM/security-methodology/main/AI_Tools_Research/AI_Skills_and_Agent_Tasks/Workflow_and_Traceability/approved-fix-remediation/SKILL.md): makes only approved fixes, and flags production
 
@@ -22,5 +23,6 @@
 
 - [Independent verification user guide](https://raw.githubusercontent.com/isiahjonesSTEM/security-methodology/main/AI_Tools_Research/AI_Skills_and_Agent_Tasks/Verification_and_Validation/independent-verification/User_Guide.pdf): for people
 - [Validation user guide](https://raw.githubusercontent.com/isiahjonesSTEM/security-methodology/main/AI_Tools_Research/AI_Skills_and_Agent_Tasks/Verification_and_Validation/validation/User_Guide.pdf): for people
+- [Quality control user guide](https://raw.githubusercontent.com/isiahjonesSTEM/security-methodology/main/AI_Tools_Research/AI_Skills_and_Agent_Tasks/Quality_and_Improvement/quality-control/User_Guide.pdf): for people
 - [C user guide](https://raw.githubusercontent.com/isiahjonesSTEM/security-methodology/main/AI_Tools_Research/AI_Skills_and_Agent_Tasks/Programming_Languages/c-security-defect-testing/User_Guide.pdf): for people
 - [Python user guide](https://raw.githubusercontent.com/isiahjonesSTEM/security-methodology/main/AI_Tools_Research/AI_Skills_and_Agent_Tasks/Programming_Languages/python-security-defect-testing/User_Guide.pdf): for people

@@ -247,6 +247,20 @@
         "validation:intended-use"
       ],
       "weaknesses": []
+    },
+    {
+      "name": "quality-control",
+      "version": "1.0.0",
+      "topic": "Quality_and_Improvement",
+      "path": "Quality_and_Improvement/quality-control/SKILL.md",
+      "single_file": "Quality_and_Improvement/quality-control/variants/llm.md",
+      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+      "user_guide": "Quality_and_Improvement/quality-control/User_Guide.pdf",
+      "summary": "Holds changes, documents, AI work and hardware until they are inspected and released, with locked checklists, calculated samples, second inspectors, control charts and planted mistakes. Tracks what a hurry or a security event left out, and tests and forecasts maintenance for assets, people, data and operations.",
+      "capabilities": [
+        "quality-control:change"
+      ],
+      "weaknesses": []
     }
   ],
   "interdependencies": "interdependencies.json",

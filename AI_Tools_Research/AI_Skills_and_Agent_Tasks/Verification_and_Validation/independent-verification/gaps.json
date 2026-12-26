@@ -153,7 +153,8 @@
    "how": [
     "For an important claim, make a small wrong change in a copy, such as 32 to 33, and give that version as `fails_on`.",
     "Add your words, or another language, to `VAGUE` in `verify.py`, with a test.",
-    "Let the reviewer ask for each check: which mistake would it not see?"
+    "Let the reviewer ask for each check: which mistake would it not see?",
+    "Let `quality-control` inspect a sample of the plans, with deliberate mistakes planted in it."
    ],
    "where": [
     "scripts/verify.py",
@@ -162,12 +163,7 @@
    "needs": "Time, and knowledge of the subject",
    "kit": "documents",
    "done_when": "Critical claims have a check that catches a deliberate small mistake",
-   "roadmap": [
-    {
-     "skill": "quality-control:change",
-     "add": "A review of the verification plans themselves, with a sample of deliberate mistakes"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "VER-GAP-07",
@@ -226,7 +222,8 @@
     "Run the `model` step with every model you use, and again after each new version.",
     "Put known mistakes in: a plan with a weak check, evidence of the wrong version, a human review with a wrong result. Count how many each role finds.",
     "Use two models from different makers for tester and second tester, and compare how often they differ.",
-    "Set the share for people from these numbers. Write model, version, role, date and result in `variants/README.md`."
+    "Set the share for people from these numbers. Write model, version, role, date and result in `variants/README.md`.",
+    "In running work, plant known mistakes with `qc.py plant` of the `quality-control` skill. It counts what each AI finds."
    ],
    "where": [
     "variants/README.md",
@@ -240,10 +237,6 @@
     {
      "skill": "quality-assurance:process",
      "add": "The lowest result a model needs for each role, when it is measured again, and when a role goes back to a person"
-    },
-    {
-     "skill": "quality-control:change",
-     "add": "Known mistakes planted in running work, to measure approvers and reviewers"
     }
    ]
   }

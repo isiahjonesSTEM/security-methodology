@@ -1,0 +1,14 @@
+id,check,class,limit,how,evidence,auto,when
+DO-01,"It has a title, version, date, author and status",minor,All 5,Look,The page,,
+DO-02,"It is the right version, and older ones are marked",major,1 valid version,Compare with the list of documents,The list,,
+DO-03,"Nothing is unfinished: no placeholder, sample text or empty section",major,0,Search and read,The search result,unfinished,
+DO-04,Every link and reference leads to the right place,major,0 broken,Follow each one,The list,links,
+DO-05,"Numbers, units, names and dates agree inside the document and with their source",critical,0 differences,Compare each with its source,Marked document,,
+DO-06,Every statement of a result points to its evidence,major,0 without,Follow each one,Marked document,,
+DO-07,"The conclusion follows from the evidence, and limits are stated",critical,0 claims that go further,Read against the evidence,Marked document,,
+DO-08,Everything that was asked for is there,major,Every point of the order or requirement,Compare with the order,The comparison,,
+DO-09,Steps can be followed by someone who did not write them,major,1 person followed them,Have them followed once,Notes of that person,,
+DO-10,Drawings and lists show what is really built,critical,0 differences in the sample,Compare with the system,Marked drawing,,
+DO-11,Nothing confidential is in it that the reader must not see,critical,0,"Read, and look at properties and comments",The search result,secrets,
+DO-12,Warnings stand before the step they belong to,critical,Every warning,Read the steps,Marked document,,safety
+DO-13,"Reviewer and approver are named, and are not the author",major,2 names,Read,The page,,

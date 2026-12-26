@@ -156,6 +156,10 @@ Lead with problems in production that are not fixed there. Then what needs a per
 
 Before the final review, offer `independent-verification` for fixes that matter, and for items that are untested, inconclusive, rejected or tested only by the one who fixed them. It writes its result here with `verify.py push`. The final review stays the last step.
 
+## Quality control
+
+Offer `quality-control` for each fix before it is released. It reads the fixes here with `collect --poam`, and writes back with `qc.py push`: defects, overdue skipped checks and overdue maintenance become items. Name these separately in your report, because they are what the next event is made of.
+
 ## Validation
 
 Offer `validation` when a fix was applied, an item was reopened, a risk was accepted, or a corrective action was made. It shows whether the fix works for the users and whether the approved version really runs there. It reads this record with `collect --poam`, and writes back with `validate.py push`: a failed fix opens again, and a new problem becomes a new item. Tell the person to collect again after every change here, because each change can make an earlier validation due.

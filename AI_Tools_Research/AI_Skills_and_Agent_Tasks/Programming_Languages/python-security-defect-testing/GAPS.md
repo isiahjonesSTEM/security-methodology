@@ -146,10 +146,10 @@ What this skill does not do yet, or was never tried on.
   1. Run your tests with coverage and export JSON.
   2. Add a reader for it beside `project()` in `checks_safety.py`, and report functions below your limit.
   3. Put the limit where your process says so, not in the skill.
+  4. Enter the coverage limit in check CH-06 of the `quality-control` skill. Allowing less is a concession there, with a name and a date.
 - **Where:** `scripts/checks_safety.py`
 - **Closed when:** Functions below your limit appear on the POA&M
 - **What to add to planned skills:**
-  - Quality control (`quality-control:change`): The coverage limit that each change has to meet, and who may allow less
   - Quality assurance (`quality-assurance:process`): Which programs need which level of testing
 
 ## PY-GAP-09
