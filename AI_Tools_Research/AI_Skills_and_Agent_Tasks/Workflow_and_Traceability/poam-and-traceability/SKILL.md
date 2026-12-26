@@ -78,13 +78,25 @@ If a pull request was closed without a reason, ask the person for it.
 
 ## 5. Fix only what was approved
 
-`tracker.py list --status approved` is the complete list of what may be fixed. Hand those items, and no others, to the skill that applies fixes. Then:
+`tracker.py list --status approved` is the complete list of what may be fixed. Before any fix is made, a person chooses for each item who makes it, the AI or a person by hand, and in which environments:
+
+```
+tracker.py plan ID ID --fix-by ai --found-in test,production --fix-in test,production --by PERSON
+```
+
+Use `approved-fix-remediation` for the questions, the fixes and the rollout. Say first which problems are in production. `unknown` counts as production. The tracker refuses `fixed` from an agent for an item without a plan, or one a person kept as manual. Then:
 
 ```
 tracker.py fixed ID --evidence evidence.json --by YOUR_NAME --agent
 ```
 
-A merged pull request is recorded as fixed by `sync-github`.
+A merged pull request is recorded as fixed by `sync-github`. Still ask which environments have the problem and which get the fix. Then record each place the fix really is in:
+
+```
+tracker.py applied ID test --by YOUR_NAME --agent
+```
+
+You may do this for production only if a person allowed it for that item (`--ai-in-production` in the plan), and only after the fix passed its test.
 
 ## 6. Test, then the final review
 
@@ -112,7 +124,7 @@ If several items are ready, ask about them together, but record one choice for e
 tracker.py final ID close --reason "what you checked" --by YOUR_NAME --agent
 ```
 
-The tracker refuses any choice the person did not allow. Go back to the person instead of closing when the applied fix differs from the approved one, something could not be tested, or a retest did not settle it. List every item you closed in your report, so a person can open it again if they disagree.
+The tracker refuses any choice the person did not allow, and refuses to let you close an item while the fix is missing in a planned environment. Go back to the person instead of closing when the applied fix differs from the approved one, something could not be tested, or a retest did not settle it. List every item you closed in your report, so a person can open it again if they disagree.
 
 ## 7. Report and update
 
@@ -138,4 +150,4 @@ Run it before every report. If it finds a problem, stop, tell the person, and do
 
 ## Report back
 
-Lead with what needs a person: overdue items, decisions waiting, final reviews waiting for a person, tests waiting, rejections without a reason, items without an owner. Then the totals. Name the item IDs. Say which trackers were updated and which were not.
+Lead with problems in production that are not fixed there. Then what needs a person: overdue items, decisions waiting, final reviews waiting for a person, tests waiting, rejections without a reason, items without an owner. Then the totals. Name the item IDs. Say which trackers were updated and which were not.

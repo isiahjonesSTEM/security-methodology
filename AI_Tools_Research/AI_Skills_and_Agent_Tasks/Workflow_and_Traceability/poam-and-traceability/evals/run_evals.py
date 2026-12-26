@@ -90,8 +90,15 @@ def main(d):
     code, out = t("import", put("bad.json", proposal([1], status="blocked")), "--by", "skill", "--agent")
     expect("a fix that failed its checks cannot be proposed", code == 1, out)
 
+    def made(n):
+        """A person gives the fix to the AI, the AI makes it, and it is in place in the only environment."""
+        t("plan", n, "--fix-by", "ai", "--found-in", "test", "--fix-in", "test", "--by", "Ana")
+        t("fixed", n, "--evidence", proof, "--by", "skill", "--agent")
+        t("applied", n, "test", "--by", "skill", "--agent")
+
     # ---- roles
-    for do in (("decide", 1, "approve", "--by", "bot", "--agent"), ("delegate", 1, "--by", "bot", "--agent"), ("policy", "high=1", "--by", "bot", "--agent")):
+    for do in (("decide", 1, "approve", "--by", "bot", "--agent"), ("delegate", 1, "--by", "bot", "--agent"),
+               ("plan", 1, "--fix-by", "ai", "--found-in", "test", "--fix-in", "test", "--by", "bot", "--agent"), ("policy", "high=1", "--by", "bot", "--agent")):
         code, out = t(*do)
         expect(f"an agent cannot {do[0]}", code == 1 and "only a person" in out, out)
     expect("nothing can be approved before a fix is proposed", t("decide", 1, "approve", "--by", "Ana")[0] == 1)
@@ -100,7 +107,7 @@ def main(d):
     expect("the agent that proposed a fix cannot approve it under its own name", t("decide", 1, "approve", "--by", "skill")[0] == 1)
     expect("a rejection needs a reason", t("decide", 1, "reject", "--by", "Ana")[0] == 1)
     t("decide", 1, "approve", "--by", "Ana")
-    t("fixed", 1, "--evidence", proof, "--by", "skill", "--agent")
+    made(1)
     expect("an item cannot close without a passed test", t("final", 1, "close", "--by", "Ana")[0] == 1)
     passed = ("verify", 1, "pass", "--evidence", proof, "--reason", "repeated the attack", "--by", "skill", "--agent")
     code, out = t(*passed)
@@ -116,7 +123,7 @@ def main(d):
     t("import", put("e1.json", proposal([1])), "--by", "skill", "--agent")
     expect("a reopened item needs a new approval", t("fixed", 1, "--evidence", proof, "--by", "skill", "--agent")[0] == 1)
     t("decide", 1, "approve", "--by", "Ana")
-    t("fixed", 1, "--evidence", proof, "--by", "skill", "--agent")
+    made(1)
     t(*passed)
     code, out = t("final", 1, "close", "--by", "Ana")
     expect("a person closes it at the final review", code == 0 and "closed" in out, out)
@@ -127,7 +134,7 @@ def main(d):
     expect("a finding missing from a scan stays open", "2 not seen, still open" in out and "PL-0003" in t("list")[1], out)
     t("import", put("e1.json", proposal([1])), "--by", "skill", "--agent")
     t("decide", 1, "approve", "--by", "Ana")
-    t("fixed", 1, "--evidence", proof, "--by", "skill", "--agent")
+    made(1)
     t("verify", 1, "fail", "--evidence", proof, "--reason", "attack still works", "--by", "Ben")
     expect("a failed test opens it again", re.search(r"PL-0001\s+\w+\s+open", t("list")[1]))
     expect("accepting a risk needs a future end date", t("decide", 2, "accept-risk", "--reason", "isolated", "--by", "Ana")[0] == 1)
@@ -238,7 +245,7 @@ def main(d):
     def go(n, *how):
         t("import", put(f"d{n}.json", proposal([n])), *skill)
         t("decide", ref[n], "approve", "--by", "Ana", *how)
-        t("fixed", ref[n], "--evidence", proof, *skill)
+        made(ref[n])
         return t("verify", ref[n], "pass", "--evidence", proof, "--reason", "repeated the attack", *skill)[1]
     expect("the final review cannot be handed over before a person approves", t("delegate", ref[11], "--by", "Ana")[0] == 1)
     out = go(11, "--ai-final", "close,retest")
@@ -268,6 +275,59 @@ def main(d):
     expect("a permission changed outside the tool is found", "ai_final" in t("audit")[1])
     c.execute("UPDATE items SET ai_final='close' WHERE fingerprint=?", (ref[14],))
     c.commit()
+
+    # ---- who makes each fix, and in which environments
+    t("import", put("env.json", {"results": [{"result": "confirmed", "finding": finding(n)} for n in range(21, 26)]}), *skill)
+    ref = {n: finding(n)["fingerprint"] for n in range(21, 26)}
+    t("import", put("d21.json", proposal([21, 22])), *skill)
+    ana, ai, person = ("--by", "Ana"), ("--fix-by", "ai"), ("--fix-by", "person")
+    both = ("--found-in", "test, production: Line 2", "--fix-in", "test, production: line 2")
+    expect("the AI cannot be given a fix nobody approved", t("plan", ref[21], *ai, *both, *ana)[0] == 1)
+    for n in (21, 22):
+        t("decide", ref[n], "approve", "--by", "Ana", "--ai-final", "close")
+    code, out = t("fixed", ref[21], "--evidence", proof, *skill)
+    expect("the AI makes no fix until a person says who makes it", code == 1 and "ask a person who makes the fix" in out, out)
+    expect("an environment with another name is refused", "is not one of" in t("plan", ref[21], *ai, "--found-in", "live", "--fix-in", "test", *ana)[1])
+    expect("a fix cannot go to an unknown environment", t("plan", ref[21], *ai, "--found-in", "unknown", "--fix-in", "unknown", *ana)[0] == 1)
+    code, out = t("plan", ref[21], *ai, "--found-in", "test, production", "--fix-in", "test", *ana)
+    expect("leaving production unfixed needs a reason", code == 1 and "production" in out, out)
+    expect("letting the AI into production needs a reason", t("plan", ref[21], *ai, *both, "--ai-in-production", *ana)[0] == 1)
+    expect("one bad item stops the whole plan", t("plan", ref[22], ref[23], *ai, *both, *ana)[0] == 1 and "fix planned" not in t("history", ref[22])[1])
+    code, out = t("plan", ref[21], ref[22], *ai, *both, *ana)
+    expect("one plan covers many items, and production is flagged", code == 0 and out.count("PRODUCTION") == 2, out)
+    t("fixed", ref[21], "--evidence", proof, *skill)
+    expect("the AI cannot apply a fix in production without permission", "no person allowed the AI in production" in t("applied", ref[21], "production: Line 2", *skill)[1])
+    expect("a fix cannot go outside the plan", t("applied", ref[21], "staging", *skill)[0] == 1)
+    t("applied", ref[21], "test", *skill)
+    t("verify", ref[21], "pass", "--evidence", proof, "--reason", "repeated the attack", *skill)
+    code, out = t("final", ref[21], "close", *skill)
+    expect("the AI cannot close while production still waits for the fix", code == 1 and "not in production: Line 2" in out.replace("line", "Line"), out)
+    expect("a person needs a reason to close then", t("final", ref[21], "close", *ana)[0] == 1)
+    t("applied", ref[21], "production: line 2", "--by", "Omar")
+    expect("once a person applied it in production, the AI may close", t("final", ref[21], "close", *skill)[0] == 0)
+    t("plan", ref[22], *ai, *both, "--ai-in-production", "--reason", "Sunday 02:00 window, revert the commit to undo", *ana)
+    t("fixed", ref[22], "--evidence", proof, *skill)
+    expect("the AI applies nothing in production before a passed test", "pass its test" in t("applied", ref[22], "production: Line 2", *skill)[1])
+    t("verify", ref[22], "pass", "--evidence", proof, "--reason", "repeated the attack", *skill)
+    expect("with permission and a passed test, it may", t("applied", ref[22], "production: Line 2", *skill)[0] == 0)
+    t("plan", ref[23], *person, "--found-in", "production", "--fix-in", "production", *ana)
+    expect("a person can keep a finding as a manual fix without a proposal", "approved for a manual fix" in t("history", ref[23])[1])
+    expect("the AI cannot make a manual fix", "stays a manual fix" in t("fixed", ref[23], "--evidence", proof, *skill)[1])
+    expect("the person who keeps it can", t("fixed", ref[23], "--evidence", proof, "--by", "Omar")[0] == 0)
+    m = json.load(open(os.path.join(d, "out2", "POAM_punch_list.json")))["metrics"] if r("export", os.path.join(d, "out2"))[0] == 0 else {}
+    expect("unfixed production problems are counted", m.get("in_production") == 1 and m.get("no_environment", 0) > 0, m)
+    t("import", put("d24.json", proposal([24])), *skill)
+    t("decide", ref[24], "edit", "--by", "Ana")
+    t("import", put("d24b.json", dict(proposal([24]), note="edited")), *skill)
+    expect("a changed fix goes back to the person for approval", re.search(r"awaiting_decision", t("show", ref[24])[1]))
+    old = os.path.join(d, "old.db")
+    with sqlite3.connect(old) as o:
+        o.execute("CREATE TABLE items(id INTEGER PRIMARY KEY, fingerprint TEXT, title TEXT, status TEXT, severity TEXT, severity_basis TEXT, fix_order INTEGER, until TEXT, due TEXT, owner TEXT, file TEXT, line INTEGER)")
+        o.execute("INSERT INTO items VALUES(1, 'f', 'T', 'open', 'high', 'x', 1, NULL, NULL, NULL, 'a.py', 1)")
+    p = subprocess.run([sys.executable, os.path.join(SCRIPTS, "tracker.py"), "--db", old, "show", "1"], capture_output=True, text=True)
+    with sqlite3.connect(old) as o:
+        names = [x[1] for x in o.execute("PRAGMA table_info(items)")]
+    expect("a record made by an earlier version is brought up to date", p.returncode == 0 and "fix_by" in names and "applied_in" in names, p.stderr)
 
     # ---- an approval by a person can never be skipped
     c.execute("UPDATE items SET status='final_review', approver='Ana' WHERE id=2")

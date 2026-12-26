@@ -7,6 +7,7 @@ One record of every finding from discovery to closure: who found it, who decided
 - A POA&M and punch list that other skills fill in by themselves.
 - A person approves every fix. After it is tested, a final review closes it, retests it or opens it again.
 - With each approval, the person chooses who does that final review: a person, or the AI, limited to what they allow. The record shows who allowed it and who did each step.
+- For each item, who makes the fix, which environments have the problem, and where the fix is in place. Problems in production are flagged.
 - A history that shows if anyone changed it outside the tool.
 - Exports to Excel, CSV, PDF, Word, JSON and HTML.
 - A live dashboard on your computer.

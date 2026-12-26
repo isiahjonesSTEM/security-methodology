@@ -28,11 +28,15 @@ The fingerprint decides whether a finding is new or already known. Use the tool'
 |---|---|---|
 | open | Needs a fix or a decision | A skill proposes a fix, or a person decides |
 | awaiting decision | A fix is proposed | A person |
-| approved | The fix may be applied | The skill or person that applies it |
+| approved | The fix may be applied | The AI or the person chosen in the plan |
 | fixed | Applied | A person or agent tests it |
 | final review | The test passed | A person closes it, asks for a retest, or opens it again. The AI can, if a person allowed it for that item |
 | closed | Approved, fixed, tested, and closed at the final review | Opens again if the finding returns |
 | deferred, risk accepted | Postponed or accepted until a date | Opens again on that date |
+
+## Environments
+
+`found_in` is where the problem is, `fix_in` is where the fix should go, and `applied_in` is where it is in place. Each is a list of `development`, `test`, `staging`, `production` or `unknown`, with an optional detail such as `production: Line 2`. `unknown` counts as production. `fix_by` is `ai` or `person`. `production_ok` names the person who allowed the AI in production. A record made by an earlier version is updated when it is opened.
 
 ## Metrics files
 

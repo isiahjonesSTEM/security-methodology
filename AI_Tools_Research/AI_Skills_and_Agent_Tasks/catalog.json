@@ -85,6 +85,20 @@
         "orchestration:traceability"
       ],
       "weaknesses": []
+    },
+    {
+      "name": "approved-fix-remediation",
+      "version": "1.0.0",
+      "topic": "Workflow_and_Traceability",
+      "path": "Workflow_and_Traceability/approved-fix-remediation/SKILL.md",
+      "single_file": "Workflow_and_Traceability/approved-fix-remediation/variants/llm.md",
+      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+      "user_guide": "Workflow_and_Traceability/approved-fix-remediation/User_Guide.pdf",
+      "summary": "Makes only the fixes a person approved, after asking which ones the AI makes, which stay manual, and which environments each fix goes into, with production flagged. Retests each fix and updates the POA&M.",
+      "capabilities": [
+        "remediation:pull-request"
+      ],
+      "weaknesses": []
     }
   ],
   "interdependencies": "interdependencies.json",

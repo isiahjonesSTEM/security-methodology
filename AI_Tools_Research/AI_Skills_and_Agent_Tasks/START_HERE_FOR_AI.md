@@ -28,7 +28,7 @@ The code can be a folder, one file, a zip, a notebook, a repository on any host,
 
 ## 5. Work and report
 
-Follow the skill's steps in order. Record every finding with `poam-and-traceability`, so nothing is lost between runs. Keep findings private. Show each finding on its own, how the findings connect, and the fix order. A person approves every fix.
+Follow the skill's steps in order. Record every finding with `poam-and-traceability`, so nothing is lost between runs. Keep findings private. Show each finding on its own, how the findings connect, and the fix order. A person approves every fix. Make approved fixes with `approved-fix-remediation`, which asks who makes each one and where it goes.
 
 Say what you did not cover. Say which skill and version you used.
 

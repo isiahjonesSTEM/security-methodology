@@ -8,8 +8,11 @@
                                  [--ai-final close,retest,reopen]     with an approval: let the AI do the final review
   tracker.py --db poam.db decide --form decision.json                    a decision form a person filled in
   tracker.py --db poam.db sync-github                                    read decisions from linked pull requests
+  tracker.py --db poam.db plan ID [ID ...] --fix-by ai|person --found-in ENV,ENV --fix-in ENV,ENV --by PERSON
+                                 [--reason TEXT] [--ai-in-production]    who fixes it, and in which environments
   tracker.py --db poam.db fixed ID --evidence evidence.json --by NAME [--agent]
   tracker.py --db poam.db verify ID pass|fail --evidence FILE --reason TEXT --by NAME [--agent]
+  tracker.py --db poam.db applied ID ENV --by NAME [--evidence FILE] [--agent]    the fix is now in this environment
   tracker.py --db poam.db delegate ID [ID ...] [--allow close,retest,reopen | --stop] --by PERSON
   tracker.py --db poam.db final ID close|retest|reopen --by NAME [--reason TEXT] [--agent]    the final review
   tracker.py --db poam.db list [--status S] [--overdue] | show ID | history [ID] | audit
@@ -18,7 +21,10 @@
 Every change is saved at once to one SQLite file, with who, when, what and why. The history can be added to
 but not edited; `audit` shows whether anyone changed it outside this tool.
 
-A person approves every fix. After the fix passed its test, the final review closes the item, asks for another
+A person approves every fix, and chooses which fixes the AI makes and which stay manual. ENV is development, test,
+staging, production or unknown, with a detail if useful, such as "production: Line 2". Unknown counts as production.
+The AI may touch production only for an item where a person allowed it, and only after the fix passed its test.
+After the fix passed its test, the final review closes the item, asks for another
 test, or opens it again. A person does the final review, unless the person who decided handed it to the AI for
 that item. That permission ends when the item opens again. The history shows who allowed it and who did each step.
 Exports, dashboards and other trackers: see report.py. Standard library only.
@@ -41,6 +47,7 @@ STATUS = {"open": "Needs a fix or a decision", "awaiting_decision": "A fix is pr
           "final_review": "Test passed; it needs a final review: close, retest or open again", "deferred": "Postponed by a person until a date",
           "risk_accepted": "Risk accepted by a person until a date", "closed": "Approved by a person, fixed, tested, and closed at the final review"}
 FINAL = ("close", "retest", "reopen")
+PLACES = ("development", "test", "staging", "production", "unknown")
 OPEN = [s for s in STATUS if s != "closed"]
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
@@ -49,7 +56,7 @@ CREATE TABLE IF NOT EXISTS items(
   scope TEXT, severity TEXT, severity_basis TEXT, status TEXT NOT NULL, owner TEXT, due TEXT, until TEXT, fix_order INTEGER,
   shared_cause TEXT, test_result TEXT, exact_fix TEXT, pull_request TEXT, pr_repository TEXT, pr_number INTEGER, next_skills TEXT,
   chain TEXT, approver TEXT, fixer TEXT, tester TEXT, found_by TEXT, found_on TEXT, last_seen TEXT, seen INTEGER DEFAULT 1,
-  reopened INTEGER DEFAULT 0, closed_on TEXT, updated TEXT, ai_final TEXT);
+  reopened INTEGER DEFAULT 0, closed_on TEXT, updated TEXT, ai_final TEXT, fix_by TEXT, found_in TEXT, fix_in TEXT, applied_in TEXT, production_ok TEXT);
 CREATE TABLE IF NOT EXISTS history(
   n INTEGER PRIMARY KEY AUTOINCREMENT, item INTEGER, at TEXT NOT NULL, who TEXT NOT NULL, kind TEXT NOT NULL, source TEXT NOT NULL,
   action TEXT NOT NULL, before TEXT, after TEXT, reason TEXT, evidence TEXT, evidence_sha256 TEXT, previous TEXT NOT NULL, hash TEXT NOT NULL);
@@ -96,6 +103,30 @@ def allowed(text):
     return ", ".join(w for w in FINAL if w in words)
 
 
+def places(text):
+    """Environments in one spelling. Anything else is refused, so production cannot hide behind another name."""
+    out = []
+    for part in filter(None, (x.strip() for x in (text or "").split(","))):
+        name, _, detail = (x.strip() for x in part.partition(":"))
+        if name.lower() not in PLACES:
+            raise Refused(f"environment {part!r} is not one of {', '.join(PLACES)}; add a detail after a colon, such as 'production: Line 2'")
+        text = name.lower() + (f": {detail}" if detail else "")
+        if text not in out:
+            out.append(text)
+    return ", ".join(out)
+
+
+def missing(want, have):
+    """Environments in `want` that are not in `have`."""
+    have = [x.casefold() for x in (have or "").split(", ")]
+    return [x for x in (want or "").split(", ") if x and x.casefold() not in have]
+
+
+def production(text):
+    """The production environments in a list. Unknown counts, until a person says what it is."""
+    return [x for x in (text or "").split(", ") if x.startswith(("production", "unknown"))]
+
+
 class Tracker:
     def __init__(self, path, create=False):
         if not create and not os.path.exists(path):
@@ -104,6 +135,10 @@ class Tracker:
         self.db = sqlite3.connect(path, timeout=20, isolation_level=None)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
+        have = {r["name"] for r in self.db.execute("PRAGMA table_info(items)")}
+        for column in ("ai_final", "fix_by", "found_in", "fix_in", "applied_in", "production_ok"):
+            if column not in have:      # a record made by an earlier version
+                self.db.execute(f"ALTER TABLE items ADD COLUMN {column} TEXT")
         if new and os.name == "posix":
             os.chmod(path, 0o600)
 
@@ -138,8 +173,8 @@ class Tracker:
 
     def change(self, it, who, kind, source, action, reason=None, evidence=None, at=None, **new):
         """One item change and its history entry, saved together or not at all."""
-        if new.get("status") in ("open", "awaiting_decision") and it["ai_final"]:
-            new["ai_final"] = None      # a new decision by a person is needed, and with it a new permission
+        if new.get("status") in ("open", "awaiting_decision"):      # a new decision by a person is needed, and with it new permissions
+            new.update({k: None for k in ("ai_final", "fix_by", "fix_in", "applied_in", "production_ok") if it[k]})
         old = {k: it[k] for k in new if it[k] != new[k]}
         self.db.execute("BEGIN IMMEDIATE")
         try:
@@ -213,7 +248,8 @@ class Tracker:
             for f in d["findings"]:
                 add(self.seen(f, who, kind))
                 it = self.item(f["fingerprint"])
-                if it["status"] in ("open", "awaiting_decision", "deferred"):
+                last = self.db.execute("SELECT evidence_sha256 e FROM history WHERE item=? AND action='fix proposed' ORDER BY n DESC LIMIT 1", (it["id"],)).fetchone()
+                if it["status"] in ("open", "awaiting_decision", "deferred") or it["status"] == "approved" and not (last and last["e"] == sha(path)):
                     self.change(it, who, kind, "import", "fix proposed", evidence=path, status="awaiting_decision", fixer=who,
                                 exact_fix=d["fix"].get("exact_fix"), pull_request=pr.get("url"), pr_repository=pr.get("repository"),
                                 pr_number=pr.get("number"), chain=(d.get("chain") or {}).get("id"))
@@ -319,11 +355,56 @@ class Tracker:
                 out.append((it, "waiting for a decision"))
         return out
 
+    # ---------- who fixes it, and where
+    def plan(self, ref, fix_by, found_in, fix_in, reason, who, ai_in_production=False, source="stated", evidence=None, dry=False):
+        it = self.item(ref)
+        name, found, to = label(it["id"]), places(found_in), places(fix_in)
+        if fix_by not in ("ai", "person"):
+            raise Refused(f"{name}: say who makes the fix, ai or person")
+        if not found or not to:
+            raise Refused(f"{name}: say which environments have the problem and which ones get the fix")
+        if any(x.startswith("unknown") for x in to.split(", ")):
+            raise Refused(f"{name}: a fix cannot go to an unknown environment")
+        ok = ("approved", "fixed", "final_review") + (("open", "awaiting_decision") if fix_by == "person" else ())
+        if it["status"] not in ok:
+            raise Refused(f"{name} is {it['status'].replace('_', ' ')}; the AI can only be given a fix that a person approved")
+        left = missing(found, to)
+        if left and not (reason or "").strip():
+            raise Refused(f"{name}: the problem is in {', '.join(left)} but the fix does not go there; give a reason or add it")
+        if ai_in_production and (fix_by != "ai" or not production(to)):
+            raise Refused(f"{name}: allowing the AI in production needs fix by ai and production in the environments")
+        if ai_in_production and not (reason or "").strip():
+            raise Refused(f"{name}: allowing the AI in production needs a reason that says when, and how to undo it")
+        if dry:
+            return it
+        text = f"fix by {'the AI' if fix_by == 'ai' else 'a person'}; problem in {found}; fix goes to {to}" + \
+            ("; the AI may apply it in production" if ai_in_production else "") + (f"; NOT fixed in {', '.join(left)}" if left else "") + (f". {reason}" if reason else "")
+        new = {"fix_by": fix_by, "found_in": found, "fix_in": to, "production_ok": who if ai_in_production else None}
+        if it["status"] in ("open", "awaiting_decision"):
+            it = self.change(it, who, "person", source, "approved for a manual fix", reason, evidence, status="approved", approver=who, until=None)
+        return self.change(it, who, "person", source, "fix planned", text, evidence, **new)
+
+    def applied(self, ref, env, who, kind, evidence=None):
+        it, env = self.item(ref), places(env)
+        name = label(it["id"])
+        if it["status"] not in ("fixed", "final_review"):
+            raise Refused(f"{name} has no finished fix to apply (status {it['status']})")
+        if not env or "," in env or missing(env, it["fix_in"]):
+            raise Refused(f"{name}: the plan by a person covers {it['fix_in'] or 'no environment'}, not {env}")
+        if production(env) and kind == "agent":
+            if not it["production_ok"]:
+                raise Refused(f"{name}: no person allowed the AI in production; a person applies it there")
+            if it["status"] != "final_review":
+                raise Refused(f"{name}: the fix has to pass its test before the AI applies it in production")
+        return self.change(it, who, kind, "stated", f"applied in {env}", None, evidence, applied_in=", ".join(filter(None, [it["applied_in"], *missing(env, it["applied_in"])])))
+
     # ---------- fix, test, close
     def fixed(self, ref, evidence, who, kind):
         it = self.item(ref)
         if it["status"] != "approved":
             raise Refused(f"{label(it['id'])} is not approved (status {it['status']}); only approved fixes may be applied")
+        if kind == "agent" and it["fix_by"] != "ai":
+            raise Refused(f"{label(it['id'])} " + ("stays a manual fix; a person makes it" if it["fix_by"] else "has no plan; ask a person who makes the fix and where it goes"))
         return self.change(it, who, kind, "stated", "fix applied", None, evidence, status="fixed", fixer=who)
 
     def verify(self, ref, result, reason, evidence, who, kind):
@@ -352,6 +433,14 @@ class Tracker:
             if choice not in it["ai_final"].split(", "):
                 raise Refused(f"the AI may only {it['ai_final']} at the final review of {label(it['id'])}; ask a person to {choice} it")
             by = f" (AI, allowed by {gave['who']})"
+        if choice == "close":
+            todo, left = missing(it["fix_in"], it["applied_in"]), missing(it["found_in"], it["fix_in"])
+            text = "; ".join(filter(None, [f"the fix is not in {', '.join(todo)} yet" if todo else "", f"the problem stays in {', '.join(left)}" if left else ""]))
+            if kind == "agent" and (text or not it["fix_in"]):
+                raise Refused(f"{label(it['id'])}: {text or 'no person said which environments get the fix'}; a person has to decide")
+            if text and not (reason or "").strip():
+                raise Refused(f"{label(it['id'])}: {text}; apply it there, or give a reason to close anyway")
+            by += f". CLOSED WHILE {text}" if text else ""
         if choice != "close" and not (reason or "").strip():
             raise Refused(f"a reason is needed to {choice}: what should be looked at again?")
         if choice == "retest":
@@ -393,7 +482,7 @@ class Tracker:
                 if want is None:
                     problems.append(f"{label(it['id'])} has no history")
                     continue
-                for k in ("status", "approver", "tester", "severity", "ai_final"):
+                for k in ("status", "approver", "tester", "severity", "ai_final", "fix_by", "found_in", "fix_in", "applied_in", "production_ok"):
                     if k in want and want[k] != it[k]:
                         problems.append(f"{label(it['id'])}: {k} is {it[k]!r} but the history says {want[k]!r}")
         return problems
@@ -426,7 +515,8 @@ class Tracker:
         return {"project": self.setting("project"), "generated": now(), "total": len(rows), "open": len(live), "closed": len(rows) - len(live),
                 "by_status": {s: sum(r["status"] == s for r in rows) for s in STATUS},
                 "open_by_severity": {s: sum(r["severity"] == s for r in live) for s in LEVELS},
-                "overdue": len(late), "no_owner": sum(not r["owner"] for r in live), "no_due_date": sum(not r["due"] for r in live),
+                "in_production": sum(bool([x for x in production(r["found_in"]) if missing(x, r["applied_in"])]) for r in live),
+                "no_environment": sum(not r["found_in"] for r in live), "overdue": len(late), "no_owner": sum(not r["owner"] for r in live), "no_due_date": sum(not r["due"] for r in live),
                 "severity_not_confirmed": sum(r["severity_basis"].startswith("suggested") for r in live),
                 "reopened": sum(r["reopened"] for r in rows), "rejected": rejected["c"], "rejected_without_reason": rejected["n"] or 0,
                 "average_days_to_decision": mean(wait), "average_days_to_close": mean(shut), "trend": trend}
@@ -459,6 +549,9 @@ def main():
     p.add_argument("--reason"); p.add_argument("--by"); p.add_argument("--until"); p.add_argument("--form")
     p.add_argument("--ai-final", nargs="?", const=",".join(FINAL), help="with an approval: the AI may do the final review")
     sub.add_parser("sync-github")
+    p = sub.add_parser("plan", parents=[who, auto]); p.add_argument("ids", nargs="+"); p.add_argument("--fix-by", required=True, choices=("ai", "person")); p.add_argument("--reason")
+    p.add_argument("--found-in", required=True); p.add_argument("--fix-in", required=True); p.add_argument("--ai-in-production", action="store_true")
+    p = sub.add_parser("applied", parents=[who, auto]); p.add_argument("id"); p.add_argument("env"); p.add_argument("--evidence")
     p = sub.add_parser("fixed", parents=[who, auto]); p.add_argument("id"); p.add_argument("--evidence", required=True)
     p = sub.add_parser("verify", parents=[who, auto]); p.add_argument("id"); p.add_argument("result", choices=("pass", "fail")); p.add_argument("--evidence", required=True); p.add_argument("--reason", required=True)
     p = sub.add_parser("delegate", parents=[who, auto]); p.add_argument("ids", nargs="+"); p.add_argument("--allow", default=",".join(FINAL)); p.add_argument("--stop", action="store_true")
@@ -472,8 +565,8 @@ def main():
     try:
         t = Tracker(a.db, a.do == "init")
         kind = "agent" if getattr(a, "agent", False) else "person"
-        if kind == "agent" and a.do in ("decide", "delegate", "policy"):
-            raise Refused("only a person can " + {"delegate": "hand over the final review", "policy": "set the policy"}.get(a.do, "decide"))
+        if kind == "agent" and a.do in ("decide", "delegate", "plan", "policy"):
+            raise Refused("only a person can " + {"delegate": "hand over the final review", "plan": "choose who makes a fix and where it goes", "policy": "set the policy"}.get(a.do, "decide"))
         if a.do == "init":
             t.setting("project", a.project)
             print(f"{a.db} is ready for {a.project}. Keep it private and backed up.")
@@ -498,6 +591,16 @@ def main():
         elif a.do == "sync-github":
             for it, text in t.sync(github):
                 print(f"{label(it['id'])}  {text}")
+        elif a.do == "plan":
+            ask = (a.fix_by, a.found_in, a.fix_in, a.reason, a.by, a.ai_in_production)
+            for i in a.ids:
+                t.plan(i, *ask, dry=True)       # all or none
+            for i in a.ids:
+                it = t.plan(i, *ask)
+                print(f"{label(it['id'])}  fix by {it['fix_by']}  found in {it['found_in']}  goes to {it['fix_in']}" + ("  PRODUCTION" if production(it["found_in"]) or production(it["fix_in"]) else ""))
+        elif a.do == "applied":
+            it = t.applied(a.id, a.env, a.by, kind, a.evidence)
+            print(f"{label(it['id'])}  in place in {it['applied_in']}; still to do: {', '.join(missing(it['fix_in'], it['applied_in'])) or 'none'}")
         elif a.do == "fixed":
             print(line(t.fixed(a.id, a.evidence, a.by, kind)))
         elif a.do == "verify":
