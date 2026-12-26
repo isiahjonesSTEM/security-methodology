@@ -247,7 +247,7 @@ These apply to every part of the stack.
 | 1 | Quality assurance | `quality-assurance:process` | The process, criteria and required evidence agreed before testing starts | Coming |
 | 3 | CWE, CPE and CCI references | `reference:cwe-cpe-cci` | Confirmed weakness, product and control identifiers | Coming |
 | 4 | Corrective action | `corrective-action:root-cause` | Root cause and the action that stops the whole class of defect | Coming |
-| 5 | Remediation | `remediation:pull-request` | One reviewed change per cause | Coming |
+| 5 | Remediation | `remediation:pull-request` | One reviewed change per cause | Yes |
 | 6 | Quality control | `quality-control:change` | Inspection of each change against the agreed criteria | Coming |
 | 7 | Dynamic input and output testing | `dynamic-testing:input-output` | Every interface run with wrong, missing, oversized, late and hostile input, and its output checked | Coming |
 | 7 | Verification | `verification:independent` | Independent proof that the change meets the requirement | Coming |

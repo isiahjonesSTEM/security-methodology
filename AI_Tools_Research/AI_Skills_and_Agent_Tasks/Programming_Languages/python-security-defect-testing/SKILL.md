@@ -155,6 +155,8 @@ Use a token from a separate automation account where possible. GitHub does not l
 
 After a rejection, stop and record the reason. A person can add an exception with an end date to `security-dispositions.json` (see `assets/dispositions-template.json`) and pass it with `--dispositions`.
 
+When a person approves without merging a pull request, such as in a decision form or in chat, hand the fix to `approved-fix-remediation`. It asks who makes the fix and which environments it goes into. Keep `fix.json` and the proof files beside `evidence.json` for it.
+
 If the reviewer edits the branch, run step 6 again, because the evidence covers only the commit it was run on.
 
 ## 8. Call the next skill
