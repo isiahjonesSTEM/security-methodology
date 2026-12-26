@@ -18,6 +18,7 @@ The skills are for your AI to learn and apply to **your** code, wherever it live
 
 | Topic folder | Skill | What it does |
 |---|---|---|
+| [`Engineering_References`](./Engineering_References) | [`weakness-prevention`](./Engineering_References/weakness-prevention) | Turns known weaknesses into design rules, requirements and tests before something is ordered, designed or built, and leads each finding back to the rule that was missing |
 | [`Programming_Languages`](./Programming_Languages) | [`python-security-defect-testing`](./Programming_Languages/python-security-defect-testing) | Finds, proves and fixes defects across the whole Python language and its dependencies |
 | [`Programming_Languages`](./Programming_Languages) | [`c-security-defect-testing`](./Programming_Languages/c-security-defect-testing) | Finds, proves and fixes defects in C from K&R to C23, in applications, firmware, drivers and the C under other languages |
 | [`Verification_and_Validation`](./Verification_and_Validation) | [`independent-verification`](./Verification_and_Validation/independent-verification) | Checks the work of other skills, AIs and people. AIs hold the roles, and a person stays in the loop |

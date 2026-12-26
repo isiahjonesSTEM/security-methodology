@@ -136,8 +136,8 @@ out += ["", "## Test and quality areas, in order", "", "These apply to every par
 out += [f"| {a['order']} | {a['name']} | `{a['capability']}` | {a['gives']} | {state(a['capability'])} |" for a in sorted(data["areas"], key=lambda a: a["order"])
         if a["capability"] not in stack]
 out += ["", "Areas with the same order can run side by side. When a skill is not available yet, the finding goes to a person.", "", "```mermaid", "flowchart TD",
-        "  QA[Quality assurance] --> DT[Defect testing by language, logic, protocol, conduit and peripheral]", "  DT --> REF[CWE, CPE and CCI references]",
-        "  REF --> CA[Corrective action]", "  DT --> CA", "  CA --> REM[Remediation]", "  REM --> H{Human decision}", "  H -- approved --> QC[Quality control]",
+        "  QA[Quality assurance] --> DT[Defect testing by language, logic, protocol, conduit and peripheral]", "  DT --> REF[References: weakness prevention, controls, practices]",
+        "  REF -- design rules before the work begins --> QA", "  REF --> CA[Corrective action]", "  DT --> CA", "  CA --> REM[Remediation]", "  REM --> H{Human decision}", "  H -- approved --> QC[Quality control]",
         "  H -- rejected --> CA", "  QC --> VER[Verification]", "  QC --> DYN[Dynamic input and output testing]", "  DT -- interface gaps --> DYN",
         "  DYN -- new defect --> DT", "  VER --> FAT[Functional acceptance]", "  FAT --> INT[Intrusive test case V&V]", "  INT --> VAL[Validation]",
         "  VAL --> OTE[Operational test and evaluation]", "  VER -- fails --> CA", "  VAL -- fails, or it came back --> CA", "  QC -- event, moved process or failed maintenance --> CA", "  MT[Maintenance: assets, people, data, operations] -- overdue or about to fail --> QC", "  TRIG[Incident, change, release, corrective action or date] -- look again --> VAL", "  FAT -- fails --> CA", "  INT -- new defect --> DT", "  OTE -- new defect --> DT",

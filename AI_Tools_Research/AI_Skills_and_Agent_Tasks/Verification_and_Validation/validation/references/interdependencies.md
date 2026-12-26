@@ -26,7 +26,7 @@ Validation depends on more skills than any other, because everything ends in rea
 | Operational test and evaluation | Results over time and under load | What worked once, and has to last |
 | ISA/IEC 62443 technical testing | Results at the security level | Interface changes and attacks |
 | Intrusive test cases | Results from an isolated environment | Which ways in have to be shown closed |
-| CWE, CPE and CCI references | Whether a weakness concerns you | What really runs, with versions |
+| Weakness prevention | Whether a weakness concerns you | What really runs, with versions |
 
 ## Workflow, orchestration and traceability
 

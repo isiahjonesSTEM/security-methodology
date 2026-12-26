@@ -169,7 +169,8 @@ What stands behind three cases or more is in the process: the same hurry, the sa
 | Approved action in code, logic or settings | Remediation |
 | New maintenance or check | Quality control |
 | Actions that are done | Verification, then validation |
-| Security requirement or weakness behind it | ISA/IEC 62443 testing, CWE, CPE and CCI references |
+| Weakness behind it, and the design rule that was missing | Weakness prevention: `prevent.py learn` and `trace` |
+| Security requirement behind it | ISA/IEC 62443 testing |
 | Safety function behind it | Safety logic, and the functional safety person |
 | Each open case | POA&M and punch list |
 

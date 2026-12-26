@@ -45,9 +45,21 @@
   },
   {
    "capability": "reference:cwe-cpe-cci",
-   "name": "CWE, CPE and CCI references",
-   "order": 3,
-   "gives": "Confirmed weakness, product and control identifiers"
+   "name": "Weakness prevention (CWE, CVE, CPE)",
+   "order": 1,
+   "gives": "Design rules, requirements, tests and checks that keep known kinds of weaknesses out, and the way from a record or finding back to the missing rule"
+  },
+  {
+   "capability": "reference:controls-benchmarks",
+   "name": "Controls and benchmarks (CCI, NIST, configuration benchmarks)",
+   "order": 1,
+   "gives": "The control, setting and check that carries out each rule on a product"
+  },
+  {
+   "capability": "reference:practices",
+   "name": "Practices for applications, AI and PLCs",
+   "order": 1,
+   "gives": "Rules and tests from OWASP, MITRE ATLAS and ATT&CK for ICS, PLC Security Top 20, MISRA, CERT and the safety standards"
   },
   {
    "capability": "corrective-action:root-cause",
@@ -853,7 +865,7 @@
     "security"
    ],
    "needs": "reference:cwe-cpe-cci",
-   "because": "The weakness, the affected products and the controls get their names"
+   "because": "Which design rule was missing, and which earlier phase could have prevented it?"
   },
   {
    "from": "corrective-action:root-cause",
@@ -888,6 +900,107 @@
    ],
    "needs": "orchestration:traceability",
    "because": "Each open case is an item on the POA&M"
+  },
+  {
+   "from": "reference:cwe-cpe-cci",
+   "when": [
+    "requirement"
+   ],
+   "needs": "verification:independent",
+   "because": "Somebody else shows that each design rule holds"
+  },
+  {
+   "from": "reference:cwe-cpe-cci",
+   "when": [
+    "use"
+   ],
+   "needs": "validation:intended-use",
+   "because": "What a missing rule would do to users is shown not to happen in real use"
+  },
+  {
+   "from": "reference:cwe-cpe-cci",
+   "when": [
+    "check",
+    "maintenance"
+   ],
+   "needs": "quality-control:change",
+   "because": "Each change is checked against the rules, and parts and references are kept up to date"
+  },
+  {
+   "from": "reference:cwe-cpe-cci",
+   "when": [
+    "pattern",
+    "missed"
+   ],
+   "needs": "corrective-action:root-cause",
+   "because": "Findings with the same missing rule get one corrective action, and so does a test that did not see one"
+  },
+  {
+   "from": "reference:cwe-cpe-cci",
+   "when": [
+    "safety"
+   ],
+   "needs": "logic-testing:safety-logic",
+   "because": "A rule on an element that touches safety is tested with its safety function"
+  },
+  {
+   "from": "reference:cwe-cpe-cci",
+   "when": [
+    "any"
+   ],
+   "needs": "orchestration:traceability",
+   "because": "Broken rules and affected parts are items on the POA&M"
+  },
+  {
+   "from": "reference:cwe-cpe-cci",
+   "when": [
+    "setting"
+   ],
+   "needs": "reference:controls-benchmarks",
+   "because": "The setting and control number for each rule"
+  },
+  {
+   "from": "reference:cwe-cpe-cci",
+   "when": [
+    "ai",
+    "practice"
+   ],
+   "needs": "reference:practices",
+   "because": "Rules for AI, applications and PLC logic that go further"
+  },
+  {
+   "from": "reference:cwe-cpe-cci",
+   "when": [
+    "security"
+   ],
+   "needs": "requirement-testing:iec-62443",
+   "because": "The component requirements that the rules name are tested"
+  },
+  {
+   "from": "defect-testing:c",
+   "when": [
+    "shared-cause"
+   ],
+   "needs": "reference:cwe-cpe-cci",
+   "because": "The rule that was missing, and the phase that could have prevented the defect"
+  },
+  {
+   "from": "defect-testing:python",
+   "when": [
+    "shared-cause",
+    "known-vulnerability"
+   ],
+   "needs": "reference:cwe-cpe-cci",
+   "because": "The rule that was missing, and the phase that could have prevented the defect"
+  },
+  {
+   "from": "quality-assurance:process",
+   "when": [
+    "design",
+    "order"
+   ],
+   "needs": "reference:cwe-cpe-cci",
+   "because": "The weaknesses to design out are known before work begins"
   }
  ],
  "build_plan": {
@@ -900,7 +1013,9 @@
      "validation:intended-use",
      "quality-control:change",
      "corrective-action:root-cause",
-     "reference:cwe-cpe-cci"
+     "reference:cwe-cpe-cci",
+     "reference:controls-benchmarks",
+     "reference:practices"
     ]
    },
    {
@@ -2865,6 +2980,12 @@
     "safety": "Could this hurt people, the environment or the plant?",
     "quality": "What was promised, and not kept?",
     "together": "Answer all three for every case, whatever started it, and say for every action what it does to each. A conflict is normal. It needs a person who decides, not a skill that hides it."
+   },
+   "weakness-prevention": {
+    "security": "Which kinds of weaknesses does this design invite, and who could use them on purpose?",
+    "safety": "What does the plant do when this rule fails: move, stop, or show a wrong value?",
+    "quality": "Which promise breaks, and why was the rule not written in the first place?",
+    "together": "One missing rule often causes all three: a value without a range opens an attack, trips a pump and spoils a batch. Write one requirement and one test that cover all three, and let the functional safety person decide when a protection could stop a safety function."
    }
   }
  }

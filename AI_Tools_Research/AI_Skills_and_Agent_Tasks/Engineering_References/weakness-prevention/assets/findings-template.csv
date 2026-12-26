@@ -1,0 +1,4 @@
+id,what,cwe,cve,rule,found_in,element,where
+F-01,A write was accepted after the session had ended,CWE-613,,,operate,GW,Site 1
+F-02,The gateway stopped after a message that was too long,CWE-787,,,test,GW,Test bench
+F-03,The level showed 0 while the sensor was broken,,,FAIL,install,PLC,Site 2

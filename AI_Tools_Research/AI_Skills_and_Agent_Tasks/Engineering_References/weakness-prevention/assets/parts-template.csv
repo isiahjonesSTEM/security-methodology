@@ -1,0 +1,3 @@
+id,name,vendor,product,version,element,why,support_until,replaceable,also
+P-01,Acme controller firmware,acme,controller_5_firmware,33.011,PLC,Runs the control logic,2035-01-01,yes,acme automation/controller 5
+P-02,Acme network viewer,acme,netview,3.2,GW,Shows the state of the network,2028-01-01,yes,

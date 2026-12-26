@@ -1,0 +1,4 @@
+id,what,does,parts,safety,where,stage
+GW,Gateway between controller and plant server,native;takes-data;users;secrets;sends;connects;updates;device,C;Modbus TCP;TLS,no,test,design
+PLC,Logic that stops the feed pump at high level,takes-data;users;updates;outputs;sequence;device,Structured Text;Modbus TCP,yes,test,design
+HMI,Operator screen with level and pump state,takes-data;users;web;screen,HMI,no,test,design

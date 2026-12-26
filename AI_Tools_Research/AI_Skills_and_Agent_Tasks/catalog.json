@@ -275,6 +275,20 @@
         "corrective-action:root-cause"
       ],
       "weaknesses": []
+    },
+    {
+      "name": "weakness-prevention",
+      "version": "1.0.0",
+      "topic": "Engineering_References",
+      "path": "Engineering_References/weakness-prevention/SKILL.md",
+      "single_file": "Engineering_References/weakness-prevention/variants/llm.md",
+      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+      "user_guide": "Engineering_References/weakness-prevention/User_Guide.pdf",
+      "summary": "Turns what is known about weaknesses (CWE, CAPEC, CVE, CPE, CVSS, KEV, EPSS, ICS advisories) into design rules, requirements, tests and checks before they become defects. Works from a design, an order, a parts list, a record or findings, with a dated offline copy of the sources. Not a patch list or a score.",
+      "capabilities": [
+        "reference:cwe-cpe-cci"
+      ],
+      "weaknesses": []
     }
   ],
   "interdependencies": "interdependencies.json",
