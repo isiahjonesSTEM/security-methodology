@@ -1,0 +1,6 @@
+id,action,type,causes,owner,due,security,safety,quality,because,about,subject,phase,test,every_days,low,high,lead_days,limit,how,checklist
+A1,Supplier access opens only for a ticket and closes by itself after 4 hours,engineer,R2,Network lead,2099-02-15,better,same,same,,,,,,,,,,,,
+A2,The update refuses to finish without the second factor,engineer,R3,Development lead,2099-02-28,better,same,same,,,,,,,,,,,,
+A3,Alarms for unknown logins go to the control room,detect,R4,Shift lead,2099-01-31,better,same,same,,,,,,,,,,,,
+A4,Open checks at release have an owner and a date and block the next release,check,R5,Quality lead,2099-02-15,better,better,same,,,,,,,,,,0 open checks without owner and date,Compare with the full list,change
+A5,Compare firewall rules and accounts with the approved list,maintenance,R6,Network lead,2099-01-31,better,same,same,,operation,Access rules,operate,0 differences without approval,30,,,7,,,

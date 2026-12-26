@@ -261,6 +261,20 @@
         "quality-control:change"
       ],
       "weaknesses": []
+    },
+    {
+      "name": "corrective-action",
+      "version": "1.0.0",
+      "topic": "Quality_and_Improvement",
+      "path": "Quality_and_Improvement/corrective-action/SKILL.md",
+      "single_file": "Quality_and_Improvement/corrective-action/variants/llm.md",
+      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+      "user_guide": "Quality_and_Improvement/corrective-action/User_Guide.pdf",
+      "summary": "Finds why something went wrong, in security, safety or quality, and keeps it from happening again: containment, facts, tested root causes, an independent challenge, actions that a person approved, a look at other places, and proof over time. Starts from 20 kinds of events, gaps and violations.",
+      "capabilities": [
+        "corrective-action:root-cause"
+      ],
+      "weaknesses": []
     }
   ],
   "interdependencies": "interdependencies.json",

@@ -1,0 +1,6 @@
+barrier,lens,did,why
+Login with a second factor,security,missing,Switched off during the update and never switched on again
+Firewall rule for remote access,security,bypassed,Opened for the supplier during the update
+Safe state of the line when the gateway fails,safety,worked,Stopped in 2 seconds
+Alarm for unknown logins,security,failed,Went to a mailbox that nobody reads at night
+Test before release,quality,too weak,No check looks at access settings after an update

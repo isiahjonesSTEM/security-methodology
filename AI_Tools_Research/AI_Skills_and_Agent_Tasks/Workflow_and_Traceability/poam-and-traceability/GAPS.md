@@ -74,11 +74,11 @@ What this skill does not do yet, or was never tried with.
   2. Add a role to the approval in `tracker.py`, and refuse to approve or close such an item without the functional safety role.
   3. Show the missing approval on the dashboard and in the exports.
   4. Add a test that tries to close a safety item without it.
+  5. Open a case with the `corrective-action` skill for each root cause. It asks for the effect on safety, and a functional safety person approves the actions.
 - **Where:** `scripts/tracker.py`, `scripts/report.py`, `assets/dashboard.html`
 - **Closed when:** The skill's tests show that a safety item cannot close without the safety role
 - **What to add to planned skills:**
   - Quality assurance (`quality-assurance:process`): Which findings need a functional safety approval, and from whom
-  - Corrective action (`corrective-action:root-cause`): The safety impact of each root cause, agreed with the functional safety person
 
 ## POAM-GAP-05
 

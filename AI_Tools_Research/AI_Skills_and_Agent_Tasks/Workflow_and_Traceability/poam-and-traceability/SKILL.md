@@ -156,6 +156,10 @@ Lead with problems in production that are not fixed there. Then what needs a per
 
 Before the final review, offer `independent-verification` for fixes that matter, and for items that are untested, inconclusive, rejected or tested only by the one who fixed them. It writes its result here with `verify.py push`. The final review stays the last step.
 
+## Corrective action
+
+Offer `corrective-action` for items that came back, that are overdue, and for a weakness that was found three times or more. It reads them here with `collect --poam`, and writes back with `capa.py push`: each open case becomes an item, and the items it came from show the cause.
+
 ## Quality control
 
 Offer `quality-control` for each fix before it is released. It reads the fixes here with `collect --poam`, and writes back with `qc.py push`: defects, overdue skipped checks and overdue maintenance become items. Name these separately in your report, because they are what the next event is made of.

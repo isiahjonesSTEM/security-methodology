@@ -161,7 +161,8 @@
     "Choose the number that would show the trouble, such as stops per week or response time.",
     "Agree on the limit before you look.",
     "Take it from the logs before and after the change, counted in the same way.",
-    "Plan the next look with `revalidate CLAIM --on DATE`."
+    "Plan the next look with `revalidate CLAIM --on DATE`.",
+    "Let the `corrective-action` skill calculate the first date to look, from how often the problem occurred. `capa.py pass-on` writes it into the list of actions."
    ],
    "where": [
     "references/method.md"
@@ -173,10 +174,6 @@
     {
      "skill": "operational-test:evaluation",
      "add": "Plans over time with limits, sample sizes and the point at which to stop"
-    },
-    {
-     "skill": "corrective-action:root-cause",
-     "add": "How long to wait before an action can be judged, from how often the problem occurred"
     }
    ]
   },

@@ -1,0 +1,7 @@
+id,effect,cause,path,category,gate,answers
+R1,TOP,The gateway accepted a login from outside with only a password,occur,access,all,
+R2,R1,The firewall rule for the supplier stayed open after the update,occur,access,,leftover;change
+R3,R1,The second factor was switched off by the update and nothing sets it again,occur,design,,change
+R4,TOP,Alarms for unknown logins go to a mailbox without a reader at night,escape,method,,detect;predict
+R5,TOP,The release process allows a date to replace open checks without an owner,system,management,,rushed;skipped;known
+R6,TOP,No maintenance task compares access rules with the approved ones each month,system,management,,prevent

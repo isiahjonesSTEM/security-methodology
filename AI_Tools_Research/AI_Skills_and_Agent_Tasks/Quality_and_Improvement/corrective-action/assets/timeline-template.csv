@@ -1,0 +1,6 @@
+when,what,source,type
+2026-11-20,The gateway update was announced for the next day,Change ticket,different
+2026-11-21 16:00,The update was loaded without the rollback test,Change ticket and log,different
+2026-11-29 23:10,Unknown address logs in,Gateway log,warning
+2026-12-01 02:40,The line stops,Alarm log,event
+2026-12-01 03:30,The old version is loaded,Shift log,response

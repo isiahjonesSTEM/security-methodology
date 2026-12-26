@@ -57,7 +57,8 @@ state = lambda k: "Yes" if k in have else "Coming"
 out = ["# Interdependencies", "", "How everything in this catalog depends on everything else. Each language, logic language, protocol, conduit and "
        "peripheral has or will have its own skill. This page shows what is available, what is coming, and how a weakness in one can come from or "
        "spread to another.", "", f"**{len(stack)} parts of the stack, {sum(k in have for k in stack)} available now.** " + data["stack_note"], "",
-       "`interdependencies.json` is the source, and skills read it. This page is built from it.", "", "## The stack", "", "```mermaid", "flowchart BT",
+       "`interdependencies.json` is the source, and skills read it. This page is built from it.", "", "## Security, safety and quality as one method", "", data["focus"]["note"], "", "| Look at it for | Ask | Examples |", "|---|---|---|",
+       *[f"| {x['name']} | {x['asks']} | {x['examples']} |" for x in data["focus"]["lenses"]], "", *[f"- {x}" for x in data["focus"]["rules"]], "", "## The stack", "", "```mermaid", "flowchart BT",
        "  HW[Conduits: wired and radio] --> PR[ICS, OT, IoT and CPS protocols]", "  LANG[Languages: assembly, C, C++, Rust, Java, Python and more] --> PR",
        "  LANG --> LOGIC[Control logic: IEC 61131-3 and related]", "  LANG --> HW", "  PR --> PER[Peripherals: sensors, drives, relays, HMI, gateways]",
        "  LOGIC --> PER", "  HW --> PER", "  PR <--> LOGIC", "  PER --> PROC[Physical process]", "  LOGIC --> PROC", "```", "",

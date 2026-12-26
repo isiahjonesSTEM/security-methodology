@@ -1,0 +1,203 @@
+{
+ "about": "What this skill does not do yet, or was never tried on.",
+ "gaps": [
+  {
+   "id": "CA-GAP-01",
+   "topic": "Failure rates and integrity levels",
+   "state": "not covered",
+   "missing": "The fault tree shows which combinations are enough. It has no failure rates, no common causes and no safety integrity level.",
+   "why": "These need data of your devices, and a qualified person.",
+   "matters": "A plan can break every combination, and the remaining risk can still be too high.",
+   "add": "Your safety calculation beside the case.",
+   "how": [
+    "Give the combinations from `capa.py tree` to the functional safety person.",
+    "Add devices and failure rates in your own safety tool, with common causes.",
+    "Attach the result as evidence of the test of the cause or of the action.",
+    "If the calculation says that the risk is too high, add an action of type `engineer` or stronger."
+   ],
+   "where": [
+    "references/method.md",
+    "scripts/capa.py"
+   ],
+   "needs": "A qualified functional safety person and device data",
+   "kit": "three",
+   "done_when": "One safety case has a calculation attached",
+   "roadmap": [
+    {
+     "skill": "logic-testing:safety-logic",
+     "add": "Which safety function each combination passes, and the result of its proof test"
+    }
+   ]
+  },
+  {
+   "id": "CA-GAP-02",
+   "topic": "Response and forensics during an incident",
+   "state": "not covered",
+   "missing": "The skill begins when it is contained. It does not stop an attack, save evidence for a court or restore a system.",
+   "why": "That is urgent work for trained people, under your emergency plan and the law.",
+   "matters": "Evidence that is lost in the first hour can make the cause impossible to find.",
+   "add": "Your emergency plan, with a step that keeps facts for this skill.",
+   "how": [
+    "In the plan, name who copies logs, settings and memory before a restart, and where to.",
+    "Note times, and the difference between clocks.",
+    "Start the timeline from these copies, and leave the originals untouched.",
+    "Open the case as soon as people and plant are safe."
+   ],
+   "where": [
+    "SKILL.md",
+    "assets/timeline-template.csv"
+   ],
+   "needs": "An emergency plan and trained people",
+   "kit": "duties",
+   "done_when": "A drill ended with a usable timeline",
+   "roadmap": [
+    {
+     "skill": "operational-test:evaluation",
+     "add": "Drills that check whether enough facts are left to find a cause"
+    }
+   ]
+  },
+  {
+   "id": "CA-GAP-03",
+   "topic": "Reporting duties",
+   "state": "not covered",
+   "missing": "The skill does not know which event you have to report to whom, and in which time.",
+   "why": "It depends on country, sector and contract, and it changes.",
+   "matters": "Some times are only hours long.",
+   "add": "Your own list of duties.",
+   "how": [
+    "Write the list with your legal and safety people: event, receiver, time, who sends it.",
+    "Add it as `duties.csv` in your private folder.",
+    "Tell the AI in your request to show it on the first day of each case.",
+    "Review it once a year. Put that on the maintenance plan of quality control."
+   ],
+   "where": [
+    "SKILL.md"
+   ],
+   "needs": "Legal and safety people",
+   "kit": "duties",
+   "done_when": "The list exists and was reviewed this year",
+   "roadmap": [
+    {
+     "skill": "quality-assurance:process",
+     "add": "Who keeps the list, and how a new duty gets onto it"
+    }
+   ]
+  },
+  {
+   "id": "CA-GAP-04",
+   "topic": "Systems that already hold cases",
+   "state": "partly covered",
+   "missing": "Cases come from lists, the POA&M and the reports of this catalog. Safety, quality, ticket and audit systems are not read directly.",
+   "why": "Each has its own fields and accounts.",
+   "matters": "Two systems with different states hide what is still open.",
+   "add": "An export of your system.",
+   "how": [
+    "Map its fields to the columns of `cases-template.csv`.",
+    "Give the kinds: which of your types is which kind here?",
+    "Compare the number of open cases each month.",
+    "For a direct reader, add a function beside `collect()` in `capa.py` that only reads."
+   ],
+   "where": [
+    "scripts/capa.py",
+    "references/formats.md"
+   ],
+   "needs": "An export of your system",
+   "kit": "own-cases",
+   "done_when": "The number of open cases agrees",
+   "roadmap": [
+    {
+     "skill": "quality-assurance:process",
+     "add": "Which system is the source for which kind of case"
+    }
+   ]
+  },
+  {
+   "id": "CA-GAP-05",
+   "topic": "Whether the test of a cause was good",
+   "state": "partly covered",
+   "missing": "The tool sees that a test and evidence exist, and has somebody else challenge full cases. It cannot tell a good experiment from a weak one.",
+   "why": "That needs knowledge of the subject.",
+   "matters": "A wrong cause with evidence looks as convincing as a right one.",
+   "add": "Someone who knows the subject in the challenge.",
+   "how": [
+    "For important cases, let a person who knows the system challenge it, not only an AI.",
+    "Ask for one place or time where the cause was there and nothing happened.",
+    "Change one thing at a time in a test.",
+    "Look at cases that came back: which test had misled you? Add that to `references/method.md`."
+   ],
+   "where": [
+    "SKILL.md",
+    "references/method.md"
+   ],
+   "needs": "People who know the system",
+   "kit": "replay",
+   "done_when": "A past case was replayed, and its true cause was found",
+   "roadmap": [
+    {
+     "skill": "dynamic-testing:input-output",
+     "add": "An approved way to repeat a problem on a test system, with the result as evidence"
+    },
+    {
+     "skill": "protocol-testing:modbus-tcp",
+     "add": "How to show on a test bench that a message caused an effect"
+    }
+   ]
+  },
+  {
+   "id": "CA-GAP-06",
+   "topic": "Problems that do not come at random",
+   "state": "partly covered",
+   "missing": "The waiting time assumes a steady, random rate. Seasons, load, wear and groups of events do not follow that.",
+   "why": "Better methods need more events than most sites have.",
+   "matters": "A problem of the summer looks solved in winter.",
+   "add": "The same conditions in both times.",
+   "how": [
+    "Compare the same season, load and shifts before and after.",
+    "Count warnings and near misses, too. They come more often, and tell you earlier.",
+    "For wear, count running hours instead of days.",
+    "If events come in groups, count the groups."
+   ],
+   "where": [
+    "references/method.md",
+    "scripts/capa.py"
+   ],
+   "needs": "Counts from before and after",
+   "kit": "count",
+   "done_when": "One case was judged with your own numbers, and people on site agree",
+   "roadmap": [
+    {
+     "skill": "operational-test:evaluation",
+     "add": "Rates under different load and seasons, with their uncertainty"
+    }
+   ]
+  },
+  {
+   "id": "CA-GAP-07",
+   "topic": "Use in real cases, on Windows and macOS, and with other AI models",
+   "state": "not tested",
+   "missing": "The skill was tested on Linux with invented cases and scripted AI names.",
+   "why": "No real case, other computer or other model was available while it was built.",
+   "matters": "Real cases have missing facts and different opinions, and models like quick answers.",
+   "add": "Past cases, and a measurement of each model.",
+   "how": [
+    "Run the `own-tests` step on each system.",
+    "Replay three closed cases, one each from security, safety and quality.",
+    "Give each model the `model` step.",
+    "Write model, version, role, date and result in `variants/README.md`."
+   ],
+   "where": [
+    "variants/README.md"
+   ],
+   "needs": "Closed cases and your AI models",
+   "kit": "model",
+   "done_when": "Three past cases were replayed",
+   "roadmap": [
+    {
+     "skill": "quality-assurance:process",
+     "add": "The lowest result a model needs for each role, and when a role goes back to a person"
+    }
+   ]
+  }
+ ]
+}

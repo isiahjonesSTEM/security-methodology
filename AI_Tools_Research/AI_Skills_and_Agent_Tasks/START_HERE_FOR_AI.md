@@ -30,6 +30,10 @@ The code can be a folder, one file, a zip, a notebook, a repository on any host,
 
 Follow the skill's steps in order. Record every finding with `poam-and-traceability`, so nothing is lost between runs. Keep findings private. Show each finding on its own, how the findings connect, and the fix order. A person approves every fix. Make approved fixes with `approved-fix-remediation`, which asks who makes each one and where it goes. Hold each change with `quality-control` until it was inspected and released, and let it track every check that a hurry or an event left out. Then have fixes, unsettled findings and requirements checked with `independent-verification`, where AIs act as approver, testers and reviewer, each in a new session that did not see the earlier work. It checks work of people too. Then show with `validation` that it works for its users and that what runs is what was approved. Every new design, change, incident or corrective action needs that again, at the level the skill sets.
 
+When something went wrong, came back, or was changed without approval, open a case with `corrective-action`.
+
+**Security, safety and quality belong together.** Whatever the task starts from, ask all three: could somebody use this on purpose, could it hurt people, the environment or the plant, and does it do what was promised? A fix for one must not make another worse without a person who decides that. Pass on what belongs to another skill, or say that a person has to look at it.
+
 Read the skill's `GAPS.md` before you start, and tell the person when their task falls in a gap. Say what you did not cover. Say which skill and version you used.
 
 ## If you remember things between tasks

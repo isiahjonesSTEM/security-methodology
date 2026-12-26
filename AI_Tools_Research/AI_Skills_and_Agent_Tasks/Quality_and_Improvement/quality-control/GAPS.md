@@ -103,10 +103,10 @@ What this skill does not do yet, or was never tried on.
   2. Mark which ones were rushed, before you look at the events.
   3. Wait for 20 in each group before you compare.
   4. Show the owner the result with the list of debts, not with names.
+  5. Open a case in the `corrective-action` skill for each event. It always asks about hurry, skipped checks and missing maintenance, and its report counts them over all cases.
 - **Where:** `references/method.md`
 - **Closed when:** 20 rushed and 20 planned releases are on record
 - **What to add to planned skills:**
-  - Corrective action (`corrective-action:root-cause`): Hurry, skipped checks and missing maintenance as causes to look for in every event
   - Quality assurance (`quality-assurance:process`): The least time for each kind of release, taken from these numbers
 
 ## QC-GAP-06
