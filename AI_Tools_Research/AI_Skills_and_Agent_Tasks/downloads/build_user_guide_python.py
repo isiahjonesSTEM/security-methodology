@@ -1,94 +1,13 @@
 #!/usr/bin/env python3
-"""Build User_Guide.pdf for the Python security defect testing skill. Needs reportlab."""
+"""Build the user guide of the Python security defect testing skill. Needs reportlab."""
 import os
-import re
 import sys
 
-from reportlab.lib import colors
-from reportlab.lib.pagesizes import letter
-from reportlab.lib.styles import ParagraphStyle
-from reportlab.lib.units import inch
-from reportlab.platypus import (BaseDocTemplate, Frame, KeepTogether, PageBreak, PageTemplate, Paragraph, Preformatted,
-                                Spacer, Table, TableStyle)
-from reportlab.platypus.tableofcontents import TableOfContents
+from guide_kit import build, bullets, chapter, code, h2, p, steps, table
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-SKILL = os.path.join(ROOT, "Programming_Languages", "python-security-defect-testing")
+SKILL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Programming_Languages", "python-security-defect-testing")
 sys.path.insert(0, os.path.join(SKILL, "scripts"))
 import scan  # noqa: E402
-
-NAVY, LINE, FILL = colors.HexColor("#14365c"), colors.HexColor("#c5ced9"), colors.HexColor("#f1f4f8")
-T = "Python Security Defect Testing: User Guide"
-S = {"b": ParagraphStyle("b", fontName="Helvetica", fontSize=11, leading=15.5, spaceAfter=8),
-     "h1": ParagraphStyle("h1", fontName="Helvetica-Bold", fontSize=19, leading=23, textColor=NAVY, spaceAfter=10),
-     "h2": ParagraphStyle("h2", fontName="Helvetica-Bold", fontSize=13, leading=17, textColor=NAVY, spaceBefore=10, spaceAfter=5, keepWithNext=1),
-     "c": ParagraphStyle("c", fontName="Helvetica", fontSize=9.5, leading=12.5), "ch": ParagraphStyle("ch", fontName="Helvetica-Bold", fontSize=9.5, leading=12.5, textColor=colors.white),
-     "code": ParagraphStyle("code", fontName="Courier", fontSize=8.6, leading=11.8, backColor=FILL, borderPadding=6, leftIndent=6, rightIndent=6, spaceBefore=6, spaceAfter=13),
-     "l": ParagraphStyle("l", fontName="Helvetica", fontSize=11, leading=15, leftIndent=16, bulletIndent=3, spaceAfter=4)}
-
-
-def fmt(t):
-    t = t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    t = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", t)
-    return re.sub(r"`(.+?)`", r'<font face="Courier" size="9">\1</font>', t)
-
-
-p = lambda t: Paragraph(fmt(t), S["b"])
-h2 = lambda t: Paragraph(fmt(t), S["h2"])
-code = lambda t: Preformatted(t.strip("\n"), S["code"])
-bullets = lambda *x: [Paragraph(fmt(t), S["l"], bulletText="\u2022") for t in x] + [Spacer(1, 6)]
-steps = lambda *x: [Paragraph(fmt(t), S["l"], bulletText=f"{n}.") for n, t in enumerate(x, 1)] + [Spacer(1, 6)]
-
-
-def table(head, rows, widths):
-    t = Table([[Paragraph(fmt(c), S["ch"]) for c in head]] + [[Paragraph(fmt(c), S["c"]) for c in r] for r in rows],
-              colWidths=[w * inch for w in widths], repeatRows=1)
-    t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), NAVY), ("GRID", (0, 0), (-1, -1), 0.5, LINE), ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                           ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, FILL]), ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 5)]))
-    return [t, Spacer(1, 12)]
-
-
-class Doc(BaseDocTemplate):
-    def afterFlowable(self, f):
-        if isinstance(f, Paragraph) and f.style.name == "h1" and f.getPlainText() != "Contents":
-            key = f"s{self.seq.nextf('s')}"
-            self.canv.bookmarkPage(key)
-            self.canv.addOutlineEntry(f.getPlainText(), key)
-            self.notify("TOCEntry", (0, f.getPlainText(), self.page, key))
-
-
-def footer(c, d):
-    c.setFont("Helvetica", 9)
-    c.setFillColor(colors.HexColor("#5a6675"))
-    c.drawString(inch, 0.6 * inch, T)
-    c.drawRightString(7.5 * inch, 0.6 * inch, f"Page {d.page}")
-
-
-def cover(c, d):
-    c.setFillColor(NAVY)
-    c.rect(0, 0, *letter, stroke=0, fill=1)
-    c.setFillColor(colors.white)
-    c.setFont("Helvetica-Bold", 32)
-    c.drawString(inch, 7.4 * inch, "Python Security")
-    c.drawString(inch, 6.9 * inch, "Defect Testing")
-    c.setFont("Helvetica", 17)
-    c.drawString(inch, 6.4 * inch, "User Guide")
-    c.setFont("Helvetica", 12)
-    for n, t in enumerate(("Version 1.0.0", "An AI skill for finding, proving and fixing defects in Python code,", "with a person deciding every fix.")):
-        c.drawString(inch, (5.6 - n * 0.27) * inch, t)
-    c.drawString(inch, 1.25 * inch, "Isiah Jones")
-    c.drawString(inch, 1.0 * inch, "Licensed under GPL-3.0")
-
-
-toc = TableOfContents(levelStyles=[ParagraphStyle("t", fontName="Helvetica", fontSize=11.5, leading=21)])
-story = [Spacer(1, 1), PageBreak(), Paragraph("Contents", S["h1"]), toc]
-
-
-def chapter(title, *parts):
-    story.extend([PageBreak(), Paragraph(fmt(title), S["h1"])])
-    for x in parts:
-        story.extend(x if isinstance(x, list) else [x])
-
 
 SH = "python3 scripts/"
 chapter("1. What this skill does",
@@ -168,7 +87,7 @@ chapter("7. Reviewing a fix", p("Each fix comes with a review page, as a pull re
         table(["Part", "What to look for"], [["What and where", "The weakness, file, line and function"], ["Why it matters", "Does this apply to how you really use the code?"], ["Exact fix and change", "Is this the change you would make?"],
         ["What will behave differently", "Will it break equipment, users or other systems? This is the most important part to check"], ["How to undo", "Can you go back quickly?"], ["Checks", "Every line must say Pass"], ["Questions only you can answer", "Answer these before you merge"],
         ["Deeper testing", "Which skill or person should look next"]], [2.1, 4.4]),
-        h2("Your choices"), bullets("**Approve and merge** when the fix and its effects are right.", "**Edit** the branch, then run the check again. The old results do not cover your edit.", "**Reject** by closing it, and write the reason in a comment. The finding stays open and is not raised again."),
+        h2("Your choices"), bullets("**Approve and merge** when the fix and its effects are right.", "**Edit** the branch, then run the check again. The old results do not cover your edit.", "**Choose who closes it.** After the fix is tested, a person closes the item. To let the AI do that for this one, add this line to a comment before you merge: `AI final review: close, retest, reopen`.", "**Reject** by closing it, and write the reason in a comment. The finding stays open and is not raised again."),
         h2("What blocks a fix before you see it"), bullets("The defect is hidden from the scanner but still works.", "Normal use or one of your own tests breaks.", "It adds a new finding, or changes unrelated files.", "It moves a package to a version nobody checked.", "The explanation is missing or too long.", "The target branch changed since the tests ran."))
 chapter("8. Setting up human approval", p("The skill cannot approve or merge. Your repository settings are what make approval mandatory for everyone else."),
         steps("Keep the repository private.", "Turn on branch protection for your main branch, and require at least one review.", "Give the automation its own account or GitHub App, with rights to push branches and open pull requests, and nothing more.", "Do not let that account bypass branch protection."),
@@ -194,10 +113,5 @@ chapter("12. Limits", *[bullets("The scanner finds candidates by pattern. It mis
         h2("Independence"), p("The automation that writes a fix also tests it. This does not meet requirements for independent testers, such as SVV-5 in ISA/IEC 62443-4-1. Have different people verify the fixes where that applies. `references/standards.md` shows what each step supports and what it does not.")])
 rows = [[f"`{k}`", v[1], v[0]] for k, v in scan.RULES.items()]
 chapter("Appendix: automatic checks", p(f"These {len(rows)} checks run automatically. `references/checks.md` explains how to prove and repair each one. The full scope of the skill is `references/language-surface.md`."), table(["Check", "Defect", "CWE"], rows, [1.1, 4.4, 1.0]))
-
-out = os.path.join(SKILL, "User_Guide.pdf")
-doc = Doc(out, pagesize=letter, title=T, author="Isiah Jones", leftMargin=inch, rightMargin=inch, topMargin=0.9 * inch, bottomMargin=0.95 * inch)
-frame = Frame(inch, 0.95 * inch, 6.5 * inch, 9.15 * inch, leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
-doc.addPageTemplates([PageTemplate("cover", [frame], onPage=cover, autoNextPageTemplate="body"), PageTemplate("body", [frame], onPage=footer)])
-doc.multiBuild(story)
-print(out)
+build(SKILL, "Python Security Defect Testing", ["Python Security", "Defect Testing"],
+      ["An AI skill for finding, proving and fixing defects in Python code,", "with a person deciding every fix."], "1.0.0")

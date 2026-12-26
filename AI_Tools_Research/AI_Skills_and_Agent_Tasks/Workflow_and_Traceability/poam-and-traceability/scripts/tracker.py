@@ -1,0 +1,551 @@
+#!/usr/bin/env python3
+"""Track every finding from discovery to closure: POA&M, punch list, decisions and evidence.
+
+  tracker.py --db poam.db init --project NAME
+  tracker.py --db poam.db import FILE [FILE ...] --by NAME [--agent]     results.json, connections.json, evidence.json
+  tracker.py --db poam.db assign ID [--owner NAME] [--due DATE] [--severity LEVEL] --by NAME
+  tracker.py --db poam.db decide ID approve|edit|reject|defer|accept-risk --reason TEXT --by PERSON [--until DATE]
+                                 [--ai-final close,retest,reopen]     with an approval: let the AI do the final review
+  tracker.py --db poam.db decide --form decision.json                    a decision form a person filled in
+  tracker.py --db poam.db sync-github                                    read decisions from linked pull requests
+  tracker.py --db poam.db fixed ID --evidence evidence.json --by NAME [--agent]
+  tracker.py --db poam.db verify ID pass|fail --evidence FILE --reason TEXT --by NAME [--agent]
+  tracker.py --db poam.db delegate ID [ID ...] [--allow close,retest,reopen | --stop] --by PERSON
+  tracker.py --db poam.db final ID close|retest|reopen --by NAME [--reason TEXT] [--agent]    the final review
+  tracker.py --db poam.db list [--status S] [--overdue] | show ID | history [ID] | audit
+  tracker.py --db poam.db policy critical=7 high=30 medium=90 low=180 --by PERSON
+
+Every change is saved at once to one SQLite file, with who, when, what and why. The history can be added to
+but not edited; `audit` shows whether anyone changed it outside this tool.
+
+A person approves every fix. After the fix passed its test, the final review closes the item, asks for another
+test, or opens it again. A person does the final review, unless the person who decided handed it to the AI for
+that item. That permission ends when the item opens again. The history shows who allowed it and who did each step.
+Exports, dashboards and other trackers: see report.py. Standard library only.
+Exit codes: 0 = done, 1 = refused or a problem was found, 2 = error.
+"""
+import argparse
+import datetime as dt
+import hashlib
+import json
+import os
+import re
+import sqlite3
+import sys
+import urllib.request
+
+LEVELS = ("critical", "high", "medium", "low", "info")
+TIER = {1: "critical", 2: "critical", 3: "high", 4: "medium", 5: "medium", 6: "low", 7: "info"}
+STATUS = {"open": "Needs a fix or a decision", "awaiting_decision": "A fix is proposed; a person must decide",
+          "approved": "Approved; the fix may be applied", "fixed": "Applied; it must be tested",
+          "final_review": "Test passed; it needs a final review: close, retest or open again", "deferred": "Postponed by a person until a date",
+          "risk_accepted": "Risk accepted by a person until a date", "closed": "Approved by a person, fixed, tested, and closed at the final review"}
+FINAL = ("close", "retest", "reopen")
+OPEN = [s for s in STATUS if s != "closed"]
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS items(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, fingerprint TEXT UNIQUE NOT NULL, title TEXT, weakness TEXT, rule TEXT, file TEXT, line INTEGER,
+  scope TEXT, severity TEXT, severity_basis TEXT, status TEXT NOT NULL, owner TEXT, due TEXT, until TEXT, fix_order INTEGER,
+  shared_cause TEXT, test_result TEXT, exact_fix TEXT, pull_request TEXT, pr_repository TEXT, pr_number INTEGER, next_skills TEXT,
+  chain TEXT, approver TEXT, fixer TEXT, tester TEXT, found_by TEXT, found_on TEXT, last_seen TEXT, seen INTEGER DEFAULT 1,
+  reopened INTEGER DEFAULT 0, closed_on TEXT, updated TEXT, ai_final TEXT);
+CREATE TABLE IF NOT EXISTS history(
+  n INTEGER PRIMARY KEY AUTOINCREMENT, item INTEGER, at TEXT NOT NULL, who TEXT NOT NULL, kind TEXT NOT NULL, source TEXT NOT NULL,
+  action TEXT NOT NULL, before TEXT, after TEXT, reason TEXT, evidence TEXT, evidence_sha256 TEXT, previous TEXT NOT NULL, hash TEXT NOT NULL);
+CREATE TRIGGER IF NOT EXISTS history_no_edit BEFORE UPDATE ON history BEGIN SELECT RAISE(ABORT, 'history cannot be edited'); END;
+CREATE TRIGGER IF NOT EXISTS history_no_delete BEFORE DELETE ON history BEGIN SELECT RAISE(ABORT, 'history cannot be deleted'); END;
+CREATE TABLE IF NOT EXISTS targets(name TEXT PRIMARY KEY, kind TEXT, place TEXT, allowed_by TEXT, allowed_on TEXT, last_history INTEGER DEFAULT 0);
+"""
+FIELDS = ("item", "at", "who", "kind", "source", "action", "before", "after", "reason", "evidence", "evidence_sha256", "previous")
+
+
+class Refused(Exception):
+    pass
+
+
+def now():
+    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+
+
+def label(n):
+    return f"PL-{n:04d}"
+
+
+def sha(path):
+    with open(path, "rb") as fh:
+        return hashlib.sha256(fh.read()).hexdigest()
+
+
+def same(a, b):
+    """The same person, whatever the capitals or spaces."""
+    return bool(a and b) and " ".join(a.split()).casefold() == " ".join(b.split()).casefold()
+
+
+def day(text):
+    return dt.date.fromisoformat(text).isoformat()
+
+
+def allowed(text):
+    """Which final review choices a person gives the AI. Nothing, or "no", keeps the final review with a person."""
+    words = [w for w in re.split(r"[\s,]+", (text or "").strip().lower()) if w]
+    if words in ([], ["no"]):
+        return None
+    if set(words) - set(FINAL):
+        raise Refused(f"the AI can be allowed to {', '.join(FINAL)}; not understood: {text}")
+    return ", ".join(w for w in FINAL if w in words)
+
+
+class Tracker:
+    def __init__(self, path, create=False):
+        if not create and not os.path.exists(path):
+            raise Refused(f"{path} does not exist; run init first")
+        new = not os.path.exists(path)
+        self.db = sqlite3.connect(path, timeout=20, isolation_level=None)
+        self.db.row_factory = sqlite3.Row
+        self.db.executescript(SCHEMA)
+        if new and os.name == "posix":
+            os.chmod(path, 0o600)
+
+    def setting(self, key, value=None):
+        if value is None:
+            row = self.db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+            return row["value"] if row else None
+        self.db.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (key, value))
+
+    def item(self, ref):
+        m = re.fullmatch(r"(?:PL-)?0*(\d+)", str(ref), re.I) if len(str(ref)) < 12 else None
+        row = self.db.execute("SELECT * FROM items WHERE id=?", (int(m.group(1)),)).fetchone() if m else \
+            self.db.execute("SELECT * FROM items WHERE fingerprint=?", (str(ref),)).fetchone()
+        if not row:
+            raise Refused(f"no item {ref}")
+        return row
+
+    def items(self, where="1=1", args=()):
+        return self.db.execute(f"SELECT * FROM items WHERE {where} ORDER BY CASE status WHEN 'closed' THEN 1 ELSE 0 END, "
+                               "CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END, "
+                               "COALESCE(fix_order, 9999), id", args).fetchall()
+
+    def log(self, item, who, kind, source, action, before=None, after=None, reason=None, evidence=None, at=None):
+        if not (who or "").strip():
+            raise Refused("a name is needed: who did this?")
+        last = self.db.execute("SELECT hash FROM history ORDER BY n DESC LIMIT 1").fetchone()
+        row = {"item": item, "at": at or now(), "who": who.strip(), "kind": kind, "source": source, "action": action, "before": before, "after": after,
+               "reason": reason, "evidence": os.path.basename(evidence) if evidence else None,
+               "evidence_sha256": sha(evidence) if evidence else None, "previous": last["hash"] if last else "start"}
+        row["hash"] = hashlib.sha256(json.dumps([row[k] for k in FIELDS]).encode()).hexdigest()
+        self.db.execute(f"INSERT INTO history({','.join(FIELDS)},hash) VALUES({','.join('?' * 13)})", [row[k] for k in FIELDS] + [row["hash"]])
+
+    def change(self, it, who, kind, source, action, reason=None, evidence=None, at=None, **new):
+        """One item change and its history entry, saved together or not at all."""
+        if new.get("status") in ("open", "awaiting_decision") and it["ai_final"]:
+            new["ai_final"] = None      # a new decision by a person is needed, and with it a new permission
+        old = {k: it[k] for k in new if it[k] != new[k]}
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            sets = ", ".join(f"{k}=?" for k in new) + (", " if new else "") + "updated=?"
+            self.db.execute(f"UPDATE items SET {sets} WHERE id=?", [*new.values(), now(), it["id"]])
+            self.log(it["id"], who, kind, source, action, json.dumps(old), json.dumps({k: new[k] for k in old}), reason, evidence, at)
+            self.db.execute("COMMIT")
+        except BaseException:
+            self.db.execute("ROLLBACK")
+            raise
+        return self.item(it["id"])
+
+    # ---------- findings in
+    def due_for(self, severity):
+        days = json.loads(self.setting("policy") or "{}").get(severity)
+        return (dt.date.today() + dt.timedelta(days=days)).isoformat() if days is not None else None
+
+    def seen(self, f, who, kind, **more):
+        row = self.db.execute("SELECT * FROM items WHERE fingerprint=?", (f["fingerprint"],)).fetchone()
+        base = {"title": f.get("title"), "weakness": f.get("cwe"), "rule": f.get("rule"), "file": f.get("file"), "line": f.get("line"),
+                "scope": f.get("scope"), "last_seen": now(), "seen": 1, **{k: v for k, v in more.items() if v is not None}}
+        if row is None:
+            level = base.pop("suggested", None) or "medium"
+            base.update(severity=level, severity_basis="suggested, not confirmed by a person", status="open", found_by=who, found_on=now(),
+                        updated=now(), due=self.due_for(level), fingerprint=f["fingerprint"])
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                cur = self.db.execute(f"INSERT INTO items({','.join(base)}) VALUES({','.join('?' * len(base))})", list(base.values()))
+                self.log(cur.lastrowid, who, kind, "import", "found", None, json.dumps({"status": "open", "severity": level}))
+                self.db.execute("COMMIT")
+            except BaseException:
+                self.db.execute("ROLLBACK")
+                raise
+            return "new"
+        level = base.pop("suggested", None)
+        if level and row["severity_basis"].startswith("suggested"):
+            base["severity"] = level
+        if row["status"] == "closed":
+            self.change(row, who, kind, "import", "reopened", "found again after it was closed", status="open", reopened=row["reopened"] + 1,
+                        closed_on=None, approver=None, fixer=None, tester=None, pull_request=None, pr_repository=None, pr_number=None, **base)
+            return "reopened"
+        changed = {k: v for k, v in base.items() if k not in ("last_seen",) and row[k] != v}
+        if changed:
+            self.change(row, who, kind, "import", "updated", **base)
+            return "updated"
+        self.db.execute("UPDATE items SET last_seen=? WHERE id=?", (base["last_seen"], row["id"]))
+        return "unchanged"
+
+    def load(self, path, who, kind):
+        with open(path, encoding="utf-8") as fh:
+            d = json.load(fh)
+        count = {}
+
+        def add(result):
+            count[result] = count.get(result, 0) + 1
+        if "fix_order" in d:
+            causes = {g["id"]: f"{g['kind']}: {g['where']}" for g in d["groups"]}
+            for r in d["fix_order"]:
+                add(self.seen(r["finding"], who, kind, suggested=TIER.get(r["tier"], "medium"), fix_order=r["order"],
+                              test_result=r["result"], shared_cause="; ".join(causes[g] for g in r["groups"]) or None,
+                              next_skills=", ".join(n["capability"] for n in r["next_skills"]) or None))
+            current = {r["finding"]["fingerprint"] for r in d["fix_order"]}
+            for it in self.items("status != 'closed' AND seen=1 AND rule IS NOT NULL"):
+                if it["fingerprint"] not in current:
+                    self.change(it, who, kind, "import", "not seen in the latest scan", "still open: a missing finding is not proof of a fix", seen=0)
+                    add("not seen, still open")
+        elif "gates" in d:
+            if d["status"] != "ready_for_human_review":
+                raise Refused(f"{path}: this fix was blocked by its checks, so it cannot be proposed")
+            pr = d.get("pull_request") or {}
+            for f in d["findings"]:
+                add(self.seen(f, who, kind))
+                it = self.item(f["fingerprint"])
+                if it["status"] in ("open", "awaiting_decision", "deferred"):
+                    self.change(it, who, kind, "import", "fix proposed", evidence=path, status="awaiting_decision", fixer=who,
+                                exact_fix=d["fix"].get("exact_fix"), pull_request=pr.get("url"), pr_repository=pr.get("repository"),
+                                pr_number=pr.get("number"), chain=(d.get("chain") or {}).get("id"))
+        elif "results" in d:
+            for r in d["results"]:
+                add(self.seen(r["finding"], who, kind, test_result=r["result"]))
+        else:
+            raise Refused(f"{path} is not a results, connections or evidence file")
+        return count
+
+    # ---------- decisions
+    def decide(self, ref, choice, reason, who, until=None, source="stated", at=None, evidence=None, ai_final=None):
+        ai_final = allowed(ai_final)
+        if ai_final and choice not in ("approve", "edit"):
+            raise Refused("the final review can be handed to the AI only with an approval")
+        it = self.item(ref)
+        if choice in ("approve", "edit"):
+            if it["status"] != "awaiting_decision":
+                raise Refused(f"{label(it['id'])} has no proposed fix to approve (status {it['status']})")
+            made = self.db.execute("SELECT kind FROM history WHERE item=? AND action='fix proposed' ORDER BY n DESC LIMIT 1", (it["id"],)).fetchone()
+            if made and made["kind"] == "agent" and same(who, it["fixer"]):
+                raise Refused(f"{who} proposed this fix and cannot approve it")
+            it = self.change(it, who, "person", source, "approved" if choice == "approve" else "approved with edits", reason, evidence, at,
+                             status="approved", approver=who, until=None)
+            return self.delegate(it["id"], ai_final, who, source, at, evidence) if ai_final else it
+        if not (reason or "").strip():
+            raise Refused(f"a reason is needed to {choice.replace('-', ' ')}")
+        if it["status"] == "closed":
+            raise Refused(f"{label(it['id'])} is closed")
+        if choice == "reject":
+            return self.change(it, who, "person", source, "fix rejected", reason, evidence, at, status="open", approver=None)
+        if not until or day(until) <= dt.date.today().isoformat():
+            raise Refused("give a future end date with --until; it opens again on that day")
+        return self.change(it, who, "person", source, "deferred" if choice == "defer" else "risk accepted", reason, evidence, at,
+                           status="deferred" if choice == "defer" else "risk_accepted", until=day(until))
+
+    def delegate(self, ref, choices, who, source="stated", at=None, evidence=None):
+        """A person lets the AI do the final review of one item they decided on, or takes that back."""
+        it, choices = self.item(ref), allowed(choices)
+        if it["status"] not in ("approved", "fixed", "final_review"):
+            raise Refused(f"{label(it['id'])} needs a person's approval of the fix first (status {it['status']})")
+        return self.change(it, who, "person", source, "final review handed to AI" if choices else "final review kept with a person",
+                           f"AI may: {choices}" if choices else None, evidence, at, ai_final=choices)
+
+    def form(self, path):
+        with open(path, encoding="utf-8") as fh:
+            d = json.load(fh)
+        if not d.get("decided_by", "").strip() or not d.get("decided_on", "").strip():
+            raise Refused("the form has no name or date; a person has to fill it in")
+        words = {"approve", "edit", "reject"}
+        blank = [f["fingerprint"] for f in d["findings"] if f["decision"].strip().lower() not in words]
+        for f in d["findings"]:
+            allowed(f.get("ai_final_review"))       # refuse a form that is not clear before anything is recorded
+        done = [self.decide(f["fingerprint"], f["decision"].strip().lower(), f.get("reason") or None, d["decided_by"], source="decision form", evidence=path,
+                            ai_final=f.get("ai_final_review") if f["decision"].strip().lower() != "reject" else None)
+                for f in d["findings"] if f["decision"].strip().lower() in words]
+        return done, blank
+
+    def expire(self):
+        """Postponed and accepted items open again when their date passes."""
+        today = dt.date.today().isoformat()
+        for it in self.items("status IN ('deferred','risk_accepted') AND until < ?", (today,)):
+            self.change(it, "tracker", "tool", "date", f"{it['status'].replace('_', ' ')} ended", f"end date {it['until']} passed", status="open", until=None)
+
+    def sync(self, fetch):
+        out = []
+        for it in self.items("status='awaiting_decision' AND pr_number IS NOT NULL"):
+            pr = fetch(f"/repos/{it['pr_repository']}/pulls/{it['pr_number']}")
+            if pr.get("merged"):
+                by = pr.get("merged_by") or {}
+                if by.get("type") != "User":
+                    out.append((it, "merged by a bot, which is not an approval; a person must decide"))
+                    continue
+                reviews = fetch(f"/repos/{it['pr_repository']}/pulls/{it['pr_number']}/reviews")
+                approved = [r["user"]["login"] for r in reviews if r["state"] == "APPROVED" and r["user"]["type"] == "User"]
+                who = approved[-1] if approved else by["login"]
+                it = self.change(it, who, "person", "GitHub", "approved", f"{'review approved' if approved else 'merged, no separate review'}: {it['pull_request']}",
+                                 at=pr["merged_at"], status="approved", approver=who)
+                it = self.change(it, by["login"], "person", "GitHub", "fix merged", it["pull_request"], at=pr["merged_at"], status="fixed")
+                text = f"approved by {who}, merged by {by['login']}"
+                # The person who approved or merged can hand over the final review with one line in a review or comment.
+                for n in reviews + fetch(f"/repos/{it['pr_repository']}/issues/{it['pr_number']}/comments"):
+                    said = re.search(r"^AI final review:[ \t]*(.+?)\s*$", n.get("body") or "", re.I | re.M)
+                    if said and n["user"]["type"] == "User" and n["user"]["login"] in (who, by["login"]):
+                        try:
+                            it = self.delegate(it["id"], said.group(1), n["user"]["login"], "GitHub", pr["merged_at"])
+                            text += f"; final review: {'AI may ' + it['ai_final'] if it['ai_final'] else 'a person'}"
+                        except Refused as exc:
+                            text += f"; final review stays with a person: {exc}"
+                out.append((it, text))
+            elif pr.get("state") == "closed":
+                shut = fetch(f"/repos/{it['pr_repository']}/issues/{it['pr_number']}").get("closed_by") or {}
+                if shut.get("type") != "User":
+                    out.append((it, "closed by a bot or an unknown account, which is not a decision; a person must decide"))
+                    continue
+                who = shut["login"]
+                notes = fetch(f"/repos/{it['pr_repository']}/issues/{it['pr_number']}/comments")
+                said = [n for n in notes if n["user"]["type"] == "User"]
+                reason = said[-1]["body"][:500] if said else "NO REASON GIVEN; ask the person who closed it"
+                self.change(it, who, "person", "GitHub", "fix rejected", reason, at=pr["closed_at"], status="open")
+                out.append((it, "rejected" + ("" if said else ", no reason given")))
+            else:
+                out.append((it, "waiting for a decision"))
+        return out
+
+    # ---------- fix, test, close
+    def fixed(self, ref, evidence, who, kind):
+        it = self.item(ref)
+        if it["status"] != "approved":
+            raise Refused(f"{label(it['id'])} is not approved (status {it['status']}); only approved fixes may be applied")
+        return self.change(it, who, kind, "stated", "fix applied", None, evidence, status="fixed", fixer=who)
+
+    def verify(self, ref, result, reason, evidence, who, kind):
+        it = self.item(ref)
+        if it["status"] != "fixed":
+            raise Refused(f"{label(it['id'])} has no applied fix to test (status {it['status']})")
+        if not (reason or "").strip():
+            raise Refused("say what was tested")
+        if result == "pass":
+            return self.change(it, who, kind, "stated", "test passed", reason, evidence, status="final_review", tester=who)
+        return self.change(it, who, kind, "stated", "test failed", reason, evidence, status="open", tester=None, approver=None)
+
+    def final(self, ref, choice, reason, who, kind="person"):
+        it = self.item(ref)
+        if it["status"] != "final_review":
+            raise Refused(f"{label(it['id'])} is not ready for final review (status {it['status']}): it needs a fix approved by a person and a passed test")
+        ok = self.db.execute("SELECT n, who, kind FROM history WHERE item=? AND action LIKE 'approved%' ORDER BY n DESC LIMIT 1", (it["id"],)).fetchone()
+        if not ok or ok["kind"] != "person" or not same(ok["who"], it["approver"]):
+            raise Refused(f"{label(it['id'])} has no approval by a person on record")
+        by = ""
+        if kind == "agent":
+            gave = self.db.execute("SELECT n, who, kind, action, after FROM history WHERE item=? AND action LIKE 'final review %person' OR item=? AND action='final review handed to AI' "
+                                   "ORDER BY n DESC LIMIT 1", (it["id"], it["id"])).fetchone()
+            if not (it["ai_final"] and gave and gave["kind"] == "person" and gave["n"] > ok["n"] and gave["action"].endswith("AI")):
+                raise Refused(f"no person handed the final review of {label(it['id'])} to the AI; ask a person to decide")
+            if choice not in it["ai_final"].split(", "):
+                raise Refused(f"the AI may only {it['ai_final']} at the final review of {label(it['id'])}; ask a person to {choice} it")
+            by = f" (AI, allowed by {gave['who']})"
+        if choice != "close" and not (reason or "").strip():
+            raise Refused(f"a reason is needed to {choice}: what should be looked at again?")
+        if choice == "retest":
+            return self.change(it, who, kind, "stated", "final review: retest", reason + by, status="fixed", tester=None)
+        if choice == "reopen":
+            return self.change(it, who, kind, "stated", "final review: opened again", reason + by, status="open", tester=None, approver=None)
+        text = f"Approved by {it['approver']}, tested by {it['tester']}, final review by {who}{by}"
+        return self.change(it, who, kind, "stated", "closed", f"{reason}. {text}" if reason else text, status="closed", closed_on=now())
+
+    def assign(self, ref, who, kind, owner=None, due=None, severity=None):
+        it, new = self.item(ref), {}
+        if owner:
+            new["owner"] = owner
+        if due:
+            new["due"] = day(due)
+        if severity:
+            if kind != "person":
+                raise Refused("an agent can suggest a severity but a person sets it")
+            new.update(severity=severity, severity_basis=f"set by {who}")
+            if not due and self.due_for(severity) and it["severity_basis"].startswith("suggested"):
+                new["due"] = self.due_for(severity)
+        if not new:
+            raise Refused("nothing to change")
+        return self.change(it, who, kind, "stated", "assigned", **new)
+
+    def audit(self):
+        problems, previous, state = [], "start", {}
+        for r in self.db.execute("SELECT * FROM history ORDER BY n"):
+            if r["previous"] != previous or r["hash"] != hashlib.sha256(json.dumps([r[k] for k in FIELDS]).encode()).hexdigest():
+                problems.append(f"history entry {r['n']} was changed or an entry before it is missing")
+                break
+            previous = r["hash"]
+            if r["item"] is None:       # settings, such as the due date policy
+                continue
+            state.setdefault(r["item"], {}).update(json.loads(r["after"] or "{}"))
+        if not problems:
+            for it in self.items():
+                want = state.get(it["id"])
+                if want is None:
+                    problems.append(f"{label(it['id'])} has no history")
+                    continue
+                for k in ("status", "approver", "tester", "severity", "ai_final"):
+                    if k in want and want[k] != it[k]:
+                        problems.append(f"{label(it['id'])}: {k} is {it[k]!r} but the history says {want[k]!r}")
+        return problems
+
+    def metrics(self):
+        today, rows = dt.date.today(), self.items()
+        live = [r for r in rows if r["status"] != "closed"]
+        late = [r for r in live if r["due"] and r["due"] < today.isoformat() and r["status"] not in ("deferred", "risk_accepted")]
+        days = lambda a, b: (dt.datetime.fromisoformat(b.replace("Z", "+00:00")) - dt.datetime.fromisoformat(a)).total_seconds() / 86400
+        shut = [days(r["found_on"], r["closed_on"]) for r in rows if r["closed_on"]]
+        wait = []
+        for r in rows:
+            h = self.db.execute("SELECT action, at FROM history WHERE item=? AND action IN ('fix proposed','approved','approved with edits','fix rejected') ORDER BY n", (r["id"],)).fetchall()
+            start = None
+            for e in h:
+                if e["action"] == "fix proposed":
+                    start = start or e["at"]
+                elif start:
+                    wait.append(max(0, days(start, e["at"])))
+                    start = None
+        rejected = self.db.execute("SELECT COUNT(*) c, SUM(reason LIKE 'NO REASON%') n FROM history WHERE action LIKE 'fix rejected%'").fetchone()
+        trend, opened, closed = [], {}, {}
+        for r in self.db.execute("SELECT substr(at,1,10) d, action, COUNT(*) c FROM history WHERE action IN ('found','reopened','closed') GROUP BY d, action"):
+            (closed if r["action"] == "closed" else opened)[r["d"]] = (closed if r["action"] == "closed" else opened).get(r["d"], 0) + r["c"]
+        level = 0
+        for d in sorted(set(opened) | set(closed)):
+            level += opened.get(d, 0) - closed.get(d, 0)
+            trend.append({"date": d, "found": opened.get(d, 0), "closed": closed.get(d, 0), "open": level})
+        mean = lambda x: round(sum(x) / len(x), 1) if x else None
+        return {"project": self.setting("project"), "generated": now(), "total": len(rows), "open": len(live), "closed": len(rows) - len(live),
+                "by_status": {s: sum(r["status"] == s for r in rows) for s in STATUS},
+                "open_by_severity": {s: sum(r["severity"] == s for r in live) for s in LEVELS},
+                "overdue": len(late), "no_owner": sum(not r["owner"] for r in live), "no_due_date": sum(not r["due"] for r in live),
+                "severity_not_confirmed": sum(r["severity_basis"].startswith("suggested") for r in live),
+                "reopened": sum(r["reopened"] for r in rows), "rejected": rejected["c"], "rejected_without_reason": rejected["n"] or 0,
+                "average_days_to_decision": mean(wait), "average_days_to_close": mean(shut), "trend": trend}
+
+
+def github(path):
+    base, token = os.environ.get("GITHUB_API_URL", "https://api.github.com"), os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    head = {"Accept": "application/vnd.github+json", **({"Authorization": f"Bearer {token}"} if token else {})}
+    with urllib.request.urlopen(urllib.request.Request(base + path, headers=head), timeout=30) as r:
+        return json.load(r)
+
+
+def line(it):
+    late = " OVERDUE" if it["due"] and it["due"] < dt.date.today().isoformat() and it["status"] in ("open", "awaiting_decision", "approved", "fixed", "final_review") else ""
+    return f"{label(it['id'])}  {it['severity']:<8} {it['status']:<17} {it['owner'] or 'no owner':<14} {it['due'] or 'no due date':<11}{late}  {it['title']}  {it['file']}:{it['line']}"
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--db", required=True)
+    sub = ap.add_subparsers(dest="do", required=True)
+    who = argparse.ArgumentParser(add_help=False)
+    who.add_argument("--by", required=True, help="name of the person or agent doing this")
+    auto = argparse.ArgumentParser(add_help=False)
+    auto.add_argument("--agent", action="store_true", help="the one doing this is an AI agent or a script")
+    p = sub.add_parser("init"); p.add_argument("--project", required=True)
+    p = sub.add_parser("import", parents=[who, auto]); p.add_argument("files", nargs="+")
+    p = sub.add_parser("assign", parents=[who, auto]); p.add_argument("id"); p.add_argument("--owner"); p.add_argument("--due"); p.add_argument("--severity", choices=LEVELS)
+    p = sub.add_parser("decide", parents=[auto]); p.add_argument("id", nargs="?"); p.add_argument("choice", nargs="?", choices=("approve", "edit", "reject", "defer", "accept-risk"))
+    p.add_argument("--reason"); p.add_argument("--by"); p.add_argument("--until"); p.add_argument("--form")
+    p.add_argument("--ai-final", nargs="?", const=",".join(FINAL), help="with an approval: the AI may do the final review")
+    sub.add_parser("sync-github")
+    p = sub.add_parser("fixed", parents=[who, auto]); p.add_argument("id"); p.add_argument("--evidence", required=True)
+    p = sub.add_parser("verify", parents=[who, auto]); p.add_argument("id"); p.add_argument("result", choices=("pass", "fail")); p.add_argument("--evidence", required=True); p.add_argument("--reason", required=True)
+    p = sub.add_parser("delegate", parents=[who, auto]); p.add_argument("ids", nargs="+"); p.add_argument("--allow", default=",".join(FINAL)); p.add_argument("--stop", action="store_true")
+    p = sub.add_parser("final", parents=[who, auto]); p.add_argument("id"); p.add_argument("choice", choices=("close", "retest", "reopen")); p.add_argument("--reason")
+    p = sub.add_parser("list"); p.add_argument("--status", choices=STATUS); p.add_argument("--overdue", action="store_true")
+    p = sub.add_parser("show"); p.add_argument("id")
+    p = sub.add_parser("history"); p.add_argument("id", nargs="?")
+    sub.add_parser("audit")
+    p = sub.add_parser("policy", parents=[who, auto]); p.add_argument("days", nargs="+", help="severity=days")
+    a = ap.parse_args()
+    try:
+        t = Tracker(a.db, a.do == "init")
+        kind = "agent" if getattr(a, "agent", False) else "person"
+        if kind == "agent" and a.do in ("decide", "delegate", "policy"):
+            raise Refused("only a person can " + {"delegate": "hand over the final review", "policy": "set the policy"}.get(a.do, "decide"))
+        if a.do == "init":
+            t.setting("project", a.project)
+            print(f"{a.db} is ready for {a.project}. Keep it private and backed up.")
+            return 0
+        t.expire()
+        if a.do == "import":
+            for f in a.files:
+                print(f"{f}: " + (", ".join(f"{n} {k}" for k, n in t.load(f, a.by, kind).items()) or "nothing new"))
+        elif a.do == "assign":
+            print(line(t.assign(a.id, a.by, kind, a.owner, a.due, a.severity)))
+        elif a.do == "decide":
+            if a.form:
+                done, blank = t.form(a.form)
+                for it in done:
+                    print(line(it))
+                for b in blank:
+                    print(f"NO DECISION for {b}; it stays open")
+            else:
+                if not (a.id and a.choice):
+                    ap.error("give an ID and a decision, or --form")
+                print(line(t.decide(a.id, a.choice, a.reason, a.by, a.until, ai_final=a.ai_final)))
+        elif a.do == "sync-github":
+            for it, text in t.sync(github):
+                print(f"{label(it['id'])}  {text}")
+        elif a.do == "fixed":
+            print(line(t.fixed(a.id, a.evidence, a.by, kind)))
+        elif a.do == "verify":
+            it = t.verify(a.id, a.result, a.reason, a.evidence, a.by, kind)
+            print(line(it))
+            if it["status"] == "final_review":
+                print(f"FINAL REVIEW: a person let the AI {it['ai_final']} {label(it['id'])}; check the evidence, then use final with --agent" if it["ai_final"] else
+                      f"FINAL REVIEW NEEDED: ask a person to close {label(it['id'])}, retest it, or open it again")
+        elif a.do == "delegate":
+            for i in a.ids:
+                it = t.delegate(i, None if a.stop else a.allow, a.by)
+                print(f"{label(it['id'])}  final review: " + (f"the AI may {it['ai_final']}" if it["ai_final"] else "a person"))
+        elif a.do == "final":
+            print(line(t.final(a.id, a.choice, a.reason, a.by, kind)))
+        elif a.do == "policy":
+            days = {k: int(v) for k, v in (x.split("=") for x in a.days)}
+            if set(days) - set(LEVELS):
+                raise Refused(f"severity must be one of {', '.join(LEVELS)}")
+            t.log(None, a.by, "person", "stated", "due date policy set", t.setting("policy"), json.dumps(days))
+            t.setting("policy", json.dumps(days))
+            print("Due dates for new items: " + ", ".join(f"{k} {v} days" for k, v in days.items()))
+        elif a.do == "list":
+            rows = t.items("status=?" if a.status else "status!='closed'", (a.status,) if a.status else ())
+            rows = [r for r in rows if not a.overdue or " OVERDUE" in line(r)]
+            print("\n".join(map(line, rows)) or "none")
+            print(f"{len(rows)} items")
+        elif a.do == "show":
+            it = t.item(a.id)
+            for k in it.keys():
+                if it[k] not in (None, ""):
+                    print(f"{k.replace('_', ' '):<16} {label(it[k]) if k == 'id' else it[k]}")
+        elif a.do == "history":
+            rows = t.db.execute("SELECT * FROM history WHERE item=? ORDER BY n", (t.item(a.id)["id"],)) if a.id else t.db.execute("SELECT * FROM history ORDER BY n")
+            for r in rows:
+                print(f"{r['at']}  {label(r['item']) if r['item'] else '-':<8} {r['who']} ({r['kind']}, {r['source']}): {r['action']}" +
+                      (f". {r['reason']}" if r["reason"] else "") + (f" [{r['evidence']} sha256 {r['evidence_sha256'][:12]}]" if r["evidence"] else ""))
+        elif a.do == "audit":
+            bad = t.audit()
+            print("\n".join(bad) or "History is complete and matches every item")
+            return 1 if bad else 0
+        return 0
+    except Refused as exc:
+        print(f"Refused: {exc}", file=sys.stderr)
+        return 1
+    except (OSError, ValueError, KeyError, sqlite3.Error) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

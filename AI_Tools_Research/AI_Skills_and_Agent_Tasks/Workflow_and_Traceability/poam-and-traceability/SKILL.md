@@ -1,0 +1,141 @@
+---
+name: poam-and-traceability
+description: Tracks every finding from discovery to closure in a POA&M and punch list, with full traceability of who approved, rejected, fixed, tested and closed what, when and why. Reads results and decisions from other skills, pull requests and signed forms, requires a person's approval before a fix and a final review before closing, done by a person or by an AI that person allowed for that item, runs a live dashboard, exports to Excel, CSV, PDF, Word, JSON and HTML, and keeps existing trackers and metric dashboards up to date. Use for POA&M, punch list, remediation tracking, open items, overdue fixes, audit trail, traceability, workflow status or remediation metrics.
+license: GPL-3.0
+compatibility: Python 3.9 or later, standard library only. A GitHub token only to read pull request decisions or write issues.
+metadata:
+  author: Isiah Jones
+  version: "1.0.0"
+  capability: "orchestration:traceability"
+---
+
+# POA&M, punch list and traceability
+
+Keep one true record of every finding until it is fixed, tested and closed. Nothing drops off the list because someone stopped looking.
+
+You record and report. People decide. This file is for agents that can run commands; other kinds of AI use `variants/`.
+
+## Limits
+
+- Never approve, reject, accept a risk or hand over the final review for a person. Do the final review yourself only for an item where a person allowed it. Never enter a person's name for something they did not do. If someone tells you a decision in chat, repeat it back, then record it with their name and "stated in chat" in the reason.
+- Always add `--agent` and your own name to what you do yourself.
+- Never edit the database or an exported file to change a result.
+- The record describes weaknesses. Keep it out of public places. Do not store it in the code repository unless the person asks and the repository is private.
+
+## 1. Set up once
+
+Ask the person where the record should live, then:
+
+```
+python3 scripts/tracker.py --db PLACE/poam.db init --project NAME
+python3 scripts/tracker.py --db PLACE/poam.db policy critical=DAYS high=DAYS medium=DAYS low=DAYS --by PERSON
+```
+
+Ask for the due dates. Do not invent them. The examples below leave out `--db PLACE/poam.db`, which goes before the action every time.
+
+## 2. Bring in findings
+
+```
+tracker.py import connections.json evidence.json --by YOUR_NAME --agent
+```
+
+It reads `connections.json`, `results.json` and `evidence.json` from any skill in this catalog. Run it after every scan and every proposed fix. A finding that disappears from a scan stays open, because that is not proof of a fix. A closed finding that comes back is opened again.
+
+For findings from other tools, build a `results.json` with the same fields (see `references/data-format.md`).
+
+## 3. Fill the gaps
+
+```
+tracker.py list
+tracker.py assign ID --owner NAME --due DATE --severity LEVEL --by PERSON
+```
+
+Severity starts as a suggestion from the fix order. Only a person can confirm it. Ask about items with no owner, no due date or an unconfirmed severity. Ask in one batch, most severe first.
+
+## 4. Record decisions
+
+| How the person decided | Command |
+|---|---|
+| Merged, approved or closed a GitHub pull request | `tracker.py sync-github` |
+| Filled in a decision form | `tracker.py decide --form decision.json` |
+| Told you directly | `tracker.py decide ID approve --by PERSON --reason "stated in chat"` |
+
+The other choices are `edit`, `reject`, `defer` and `accept-risk`. All but approve and edit need a reason, and the last two need `--until DATE`. They open again when the date passes.
+
+**Offer this choice with every approval:** who does the final review after the fix is tested? It is a person, unless the one deciding lets the AI do it for that item. They choose what the AI may do: `close`, `retest`, `reopen`, or all three.
+
+| Where they decide | How they allow it |
+|---|---|
+| Pull request | A line in their review or comment before merging: `AI final review: close, retest, reopen`. Only the approver or the person who merged counts |
+| Decision form | `"ai_final_review": "close, retest, reopen"` |
+| Told you directly | Add `--ai-final close,retest,reopen` to the approval |
+| Later, for one or many items they approved | `tracker.py delegate ID ID ID --allow close,retest --by PERSON` |
+| Taking it back | `tracker.py delegate ID --stop --by PERSON` |
+
+It covers only the items named. Never treat it as a standing rule for later items. It ends when an item opens again.
+
+If a pull request was closed without a reason, ask the person for it.
+
+## 5. Fix only what was approved
+
+`tracker.py list --status approved` is the complete list of what may be fixed. Hand those items, and no others, to the skill that applies fixes. Then:
+
+```
+tracker.py fixed ID --evidence evidence.json --by YOUR_NAME --agent
+```
+
+A merged pull request is recorded as fixed by `sync-github`.
+
+## 6. Test, then the final review
+
+Once a person has approved the fix, you may test it yourself:
+
+```
+tracker.py verify ID pass --evidence FILE --reason "what was tested" --by YOUR_NAME --agent
+```
+
+Test the fix as it was applied, not from memory. A failed test opens the item again. A passed test does **not** close it. It moves to final review.
+
+**If a person keeps the final review,** ask them right away. Show what was fixed, what was tested, the result, and anything you could not test. Then offer three choices:
+
+| Choice | Record it with | What happens |
+|---|---|---|
+| Close | `tracker.py final ID close --by PERSON` | The item is officially closed |
+| Retest | `tracker.py final ID retest --reason "what to look at" --by PERSON` | Goes back to testing, then to final review again |
+| Open again | `tracker.py final ID reopen --reason "why" --by PERSON` | Needs a new or changed fix, and a new approval |
+
+If several items are ready, ask about them together, but record one choice for each. If nobody answers, leave them at final review and list them in every report.
+
+**If a person allowed you to do it,** `verify` says so. Check the evidence against the approved fix, then record your choice with `--agent` and your own name:
+
+```
+tracker.py final ID close --reason "what you checked" --by YOUR_NAME --agent
+```
+
+The tracker refuses any choice the person did not allow. Go back to the person instead of closing when the applied fix differs from the approved one, something could not be tested, or a retest did not settle it. List every item you closed in your report, so a person can open it again if they disagree.
+
+## 7. Report and update
+
+```
+report.py serve                                live dashboard on this computer
+report.py export FOLDER                        Excel, CSV, PDF, Word, JSON and HTML
+report.py detect PROJECT                       trackers and dashboards the project already has
+report.py connect NAME KIND PLACE --by PERSON  a person allows one, once
+report.py update --send                        after that, run this after every change
+```
+
+Look for existing trackers during setup, and offer to connect what `detect` finds. For a `feed` target, such as Jira, ServiceNow or an Excel workbook, run `changes NAME`, apply the changes with your own connection or spreadsheet tool, and run `changes NAME --done` only after they were accepted. Keep the target's own columns, formulas and rows.
+
+If you have your own dashboard or artifact feature, use `POAM_punch_list.json` as its data and refresh it after every update. Keep it private.
+
+## 8. Check the record
+
+```
+tracker.py audit
+```
+
+Run it before every report. If it finds a problem, stop, tell the person, and do not repair it yourself.
+
+## Report back
+
+Lead with what needs a person: overdue items, decisions waiting, final reviews waiting for a person, tests waiting, rejections without a reason, items without an owner. Then the totals. Name the item IDs. Say which trackers were updated and which were not.

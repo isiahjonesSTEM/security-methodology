@@ -105,7 +105,7 @@
   },
   {
    "capability": "orchestration:traceability",
-   "name": "Pull request, workflow and traceability orchestrator",
+   "name": "POA&M, punch list, workflow and traceability",
    "order": 12,
    "gives": "Tracks every item above from finding to closed decision"
   }
@@ -234,6 +234,14 @@
    ],
    "needs": "verification:independent",
    "because": "The skill that made the fix cannot be its independent verifier"
+  },
+  {
+   "from": "defect-testing:python",
+   "when": [
+    "any"
+   ],
+   "needs": "orchestration:traceability",
+   "because": "Every finding stays on the POA&M until it is approved, fixed, tested, and closed at a final review"
   }
  ],
  "stack_note": "Every part is or will be its own skill. The dependencies reflect what these products are commonly built with, so confirm them for the actual product.",

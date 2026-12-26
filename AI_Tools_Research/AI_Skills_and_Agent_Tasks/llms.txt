@@ -10,6 +10,7 @@
 
 - [Python security defect testing](https://raw.githubusercontent.com/isiahjonesSTEM/security-methodology/main/AI_Tools_Research/AI_Skills_and_Agent_Tasks/Programming_Languages/python-security-defect-testing/SKILL.md): for agents that run commands
 - [Python security defect testing, single file](https://raw.githubusercontent.com/isiahjonesSTEM/security-methodology/main/AI_Tools_Research/AI_Skills_and_Agent_Tasks/downloads/python-security-defect-testing_single-file.md): for chat and multimodal models
+- [POA&M, punch list and traceability](https://raw.githubusercontent.com/isiahjonesSTEM/security-methodology/main/AI_Tools_Research/AI_Skills_and_Agent_Tasks/Workflow_and_Traceability/poam-and-traceability/SKILL.md): tracks every finding to closure
 
 ## Optional
 
