@@ -41,7 +41,7 @@ On the labeled samples in `evals`: 80 defects, 73 found, 7 missed, no false alar
 ## Limits
 
 - The scanner finds candidates. Values passed through settings, other files or `**options` can be missed.
-- It cannot test native code. It finds it and hands it over.
+- It cannot test native code. It finds it and hands C code to [`c-security-defect-testing`](../c-security-defect-testing).
 - Build languages are recognized by marks inside the file, so a stripped file can be labeled wrong.
 - A clean result means nothing was found by these methods. It does not mean the code is free of defects.
 

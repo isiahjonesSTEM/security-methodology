@@ -2,7 +2,7 @@
 
 How everything in this catalog depends on everything else. Each language, logic language, protocol, conduit and peripheral has or will have its own skill. This page shows what is available, what is coming, and how a weakness in one can come from or spread to another.
 
-**132 parts of the stack, 1 available now.** Every part is or will be its own skill. The dependencies reflect what these products are commonly built with, so confirm them for the actual product.
+**132 parts of the stack, 2 available now.** Every part is or will be its own skill. The dependencies reflect what these products are commonly built with, so confirm them for the actual product.
 
 `interdependencies.json` is the source, and skills read it. This page is built from it.
 
@@ -33,7 +33,7 @@ To trace one part both ways: `python3 Workflow_and_Traceability/build_interdepen
 | Name | Where it is found | Depends on | Skill |
 |---|---|---|---|
 | Assembly | Boot code, drivers, interrupt handlers and firmware | Hardware | Coming |
-| C | Protocol stacks, controller runtimes, operating systems and the Python interpreter | Assembly | Coming |
+| C | Protocol stacks, controller runtimes, operating systems and the Python interpreter | Assembly | Yes |
 | C++ | HMI, engineering tools, protocol libraries and AI runtimes | C, Assembly | Coming |
 | Rust | Newer drivers, gateways and Python extensions | C, Assembly | Coming |
 | Go | Cloud agents, brokers and gateways | C, Assembly | Coming |
@@ -252,6 +252,7 @@ These apply to every part of the stack.
 | 7 | Dynamic input and output testing | `dynamic-testing:input-output` | Every interface run with wrong, missing, oversized, late and hostile input, and its output checked | Coming |
 | 7 | Verification | `verification:independent` | Independent proof that the change meets the requirement | Coming |
 | 8 | Functional acceptance testing | `functional-acceptance:test` | Proof that users still get every agreed function | Coming |
+| 8 | ISA/IEC 62443-3-3 and 4-2 technical testing | `requirement-testing:iec-62443` | Proof by test for each technical security requirement | Coming |
 | 9 | Intrusive test case V&V | `intrusive-testing:v-and-v` | Attack cases run in an isolated environment | Coming |
 | 10 | Validation | `validation:intended-use` | Proof that the result serves its real purpose | Coming |
 | 11 | Operational test and evaluation | `operational-test:evaluation` | Behavior under realistic operation and load | Coming |
@@ -301,6 +302,47 @@ flowchart TD
 | `defect-testing:python` | PY-SEC, PY-CRY, PY-RND, PY-TMP, PY-DBG, PY-OLD, EXP, known-vulnerability | `remediation:pull-request` | Needs steps outside the code, such as rotating a credential or upgrading a package |
 | `defect-testing:python` | any | `verification:independent` | The skill that made the fix cannot be its independent verifier |
 | `defect-testing:python` | any | `orchestration:traceability` | Every finding stays on the POA&M until it is approved, fixed, tested, and closed at a final review |
+| `defect-testing:c` | C-SQL-01 | `defect-testing:sql` | The statement, account privileges and schema need testing, not only the C line |
+| `defect-testing:c` | C-FFI, language:python | `defect-testing:python` | The Python side of the boundary passes types and lengths that C trusts |
+| `defect-testing:c` | shared-cause | `corrective-action:root-cause` | The same cause produced several findings, so the process that allowed it needs a corrective action |
+| `defect-testing:c` | C-MEM-30, C-NET, C-INT-01, C-INT-02, C-INT-10, C-INT-13, C-LOG-06, C-RES-03, C-RES-04, C-FFI, C-KRN | `dynamic-testing:input-output` | The source shows a check is missing; running the interface with real inputs shows what happens and proves the fix |
+| `defect-testing:c` | C-MEM, C-FMT-01, C-FMT-02, C-CMD, C-SQL, C-FIL-05, C-PRV, C-SEC-02, C-TLS, C-NET-06, C-EMB-05, C-DIS-03 | `intrusive-testing:v-and-v` | Outside input can reach this, so it needs attack cases in an isolated environment |
+| `defect-testing:c` | C-CON, C-RES, C-EMB-02, C-NET-04, C-MEM-29, C-MEM-15 | `operational-test:evaluation` | Races, leaks and blocked tasks show up under realistic load and run time |
+| `defect-testing:c` | C-ERR, C-LOG, C-INT, C-UND | `functional-acceptance:test` | Changing error handling, arithmetic or logic can change results users rely on |
+| `defect-testing:c` | C-SEC, C-CRY, C-OLD, C-BLD, EXP | `remediation:pull-request` | Needs steps outside the code, such as replacing a key, a library, a compiler or an operating system |
+| `defect-testing:c` | C-EMB | `logic-testing:structured-text` | The control logic above this firmware depends on the values and timing it gives |
+| `defect-testing:c` | any | `verification:independent` | The skill that made the fix cannot be its independent verifier |
+| `defect-testing:c` | any | `orchestration:traceability` | Every finding stays on the POA&M until it is approved, fixed, tested, and closed at a final review |
+
+## Build plan
+
+Order of work. One skill at a time, each in its own pull request. The order can change; nothing is dropped from it.
+
+| Step | Skills, in order | Status |
+|---|---|---|
+| Shared quality skills | Verification, Quality control, Corrective action, CWE, CPE and CCI references | 0 of 4 done |
+| Languages | SQL, C++, Rust, Java, JavaScript and Node.js, Objective-C, R | 0 of 7 done |
+| Control logic | Structured Text, Ladder Diagram, Function Block Diagram, Sequential Function Chart, Instruction List, Safety logic | 0 of 6 done |
+| Test and acceptance skills | Quality assurance, Functional acceptance testing, Validation, Operational test and evaluation, ISA/IEC 62443-3-3 and 4-2 technical testing | 0 of 5 done |
+| Protocols, one by one | Modbus TCP, Modbus RTU and ASCII, EtherNet/IP and CIP, Siemens S7comm and S7comm-Plus, DNP3 and Secure Authentication, BACnet/IP and MS/TP, OPC UA | 0 of 7 done |
+| The rest of the stack, one by one | Every other language, logic language, protocol, conduit and peripheral on this page | Coming |
+
+### Required, and not finished until they exist
+
+Never in production, unless a person approves testing an existing production weakness. The AI asks first, and the approval is recorded with the finding.
+
+| Skill | Why it is needed | What it covers | Until it exists | Status |
+|---|---|---|---|---|
+| Dynamic input and output testing (`dynamic-testing:input-output`) | Reading source and testing single functions cannot show how a running interface treats real input | Every interface of every language, protocol and device: wrong, missing, oversized, late and hostile input, and the output it gives | Skills list the interfaces that were not run, and a person arranges the tests | Not built yet |
+| Intrusive test case V&V (`intrusive-testing:v-and-v`) | Some weaknesses only show when an attack case is run from end to end | Attack cases in an isolated environment, for findings that outside input can reach | Skills hand the finding to a person with the evidence so far | Not built yet |
+
+### What every new skill does
+
+1. Covers old versions as well as current ones: the language or protocol itself, its tools, its libraries and the platforms it runs on.
+2. Checks interfaces, third-party exposure and what is already public.
+3. Has a guide, tests of its own, and versions for each kind of AI.
+4. Arrives in its own pull request.
+5. Updates its status everywhere. `build_interdependencies.py --check` names every page that still says it is coming, or does not list it.
 
 ## Adding a part
 

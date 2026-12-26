@@ -10,9 +10,12 @@
 
 - [Python security defect testing](https://raw.githubusercontent.com/isiahjonesSTEM/security-methodology/main/AI_Tools_Research/AI_Skills_and_Agent_Tasks/Programming_Languages/python-security-defect-testing/SKILL.md): for agents that run commands
 - [Python security defect testing, single file](https://raw.githubusercontent.com/isiahjonesSTEM/security-methodology/main/AI_Tools_Research/AI_Skills_and_Agent_Tasks/downloads/python-security-defect-testing_single-file.md): for chat and multimodal models
+- [C security defect testing](https://raw.githubusercontent.com/isiahjonesSTEM/security-methodology/main/AI_Tools_Research/AI_Skills_and_Agent_Tasks/Programming_Languages/c-security-defect-testing/SKILL.md): for agents that run commands, covers firmware, drivers and the C under other languages
+- [C security defect testing, single file](https://raw.githubusercontent.com/isiahjonesSTEM/security-methodology/main/AI_Tools_Research/AI_Skills_and_Agent_Tasks/downloads/c-security-defect-testing_single-file.md): for chat and multimodal models
 - [POA&M, punch list and traceability](https://raw.githubusercontent.com/isiahjonesSTEM/security-methodology/main/AI_Tools_Research/AI_Skills_and_Agent_Tasks/Workflow_and_Traceability/poam-and-traceability/SKILL.md): tracks every finding to closure
 - [Approved fix remediation](https://raw.githubusercontent.com/isiahjonesSTEM/security-methodology/main/AI_Tools_Research/AI_Skills_and_Agent_Tasks/Workflow_and_Traceability/approved-fix-remediation/SKILL.md): makes only approved fixes, and flags production
 
 ## Optional
 
-- [User guide](https://raw.githubusercontent.com/isiahjonesSTEM/security-methodology/main/AI_Tools_Research/AI_Skills_and_Agent_Tasks/Programming_Languages/python-security-defect-testing/User_Guide.pdf): for people
+- [C user guide](https://raw.githubusercontent.com/isiahjonesSTEM/security-methodology/main/AI_Tools_Research/AI_Skills_and_Agent_Tasks/Programming_Languages/c-security-defect-testing/User_Guide.pdf): for people
+- [Python user guide](https://raw.githubusercontent.com/isiahjonesSTEM/security-methodology/main/AI_Tools_Research/AI_Skills_and_Agent_Tasks/Programming_Languages/python-security-defect-testing/User_Guide.pdf): for people

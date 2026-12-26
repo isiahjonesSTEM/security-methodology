@@ -108,6 +108,12 @@
    "name": "POA&M, punch list, workflow and traceability",
    "order": 12,
    "gives": "Tracks every item above from finding to closed decision"
+  },
+  {
+   "capability": "requirement-testing:iec-62443",
+   "name": "ISA/IEC 62443-3-3 and 4-2 technical testing",
+   "order": 8,
+   "gives": "Proof by test for each technical security requirement"
   }
  ],
  "links": [
@@ -242,8 +248,209 @@
    ],
    "needs": "orchestration:traceability",
    "because": "Every finding stays on the POA&M until it is approved, fixed, tested, and closed at a final review"
+  },
+  {
+   "from": "defect-testing:c",
+   "when": [
+    "C-SQL-01"
+   ],
+   "needs": "defect-testing:sql",
+   "because": "The statement, account privileges and schema need testing, not only the C line"
+  },
+  {
+   "from": "defect-testing:c",
+   "when": [
+    "C-FFI",
+    "language:python"
+   ],
+   "needs": "defect-testing:python",
+   "because": "The Python side of the boundary passes types and lengths that C trusts"
+  },
+  {
+   "from": "defect-testing:c",
+   "when": [
+    "shared-cause"
+   ],
+   "needs": "corrective-action:root-cause",
+   "because": "The same cause produced several findings, so the process that allowed it needs a corrective action"
+  },
+  {
+   "from": "defect-testing:c",
+   "when": [
+    "C-MEM-30",
+    "C-NET",
+    "C-INT-01",
+    "C-INT-02",
+    "C-INT-10",
+    "C-INT-13",
+    "C-LOG-06",
+    "C-RES-03",
+    "C-RES-04",
+    "C-FFI",
+    "C-KRN"
+   ],
+   "needs": "dynamic-testing:input-output",
+   "because": "The source shows a check is missing; running the interface with real inputs shows what happens and proves the fix"
+  },
+  {
+   "from": "defect-testing:c",
+   "when": [
+    "C-MEM",
+    "C-FMT-01",
+    "C-FMT-02",
+    "C-CMD",
+    "C-SQL",
+    "C-FIL-05",
+    "C-PRV",
+    "C-SEC-02",
+    "C-TLS",
+    "C-NET-06",
+    "C-EMB-05",
+    "C-DIS-03"
+   ],
+   "needs": "intrusive-testing:v-and-v",
+   "because": "Outside input can reach this, so it needs attack cases in an isolated environment"
+  },
+  {
+   "from": "defect-testing:c",
+   "when": [
+    "C-CON",
+    "C-RES",
+    "C-EMB-02",
+    "C-NET-04",
+    "C-MEM-29",
+    "C-MEM-15"
+   ],
+   "needs": "operational-test:evaluation",
+   "because": "Races, leaks and blocked tasks show up under realistic load and run time"
+  },
+  {
+   "from": "defect-testing:c",
+   "when": [
+    "C-ERR",
+    "C-LOG",
+    "C-INT",
+    "C-UND"
+   ],
+   "needs": "functional-acceptance:test",
+   "because": "Changing error handling, arithmetic or logic can change results users rely on"
+  },
+  {
+   "from": "defect-testing:c",
+   "when": [
+    "C-SEC",
+    "C-CRY",
+    "C-OLD",
+    "C-BLD",
+    "EXP"
+   ],
+   "needs": "remediation:pull-request",
+   "because": "Needs steps outside the code, such as replacing a key, a library, a compiler or an operating system"
+  },
+  {
+   "from": "defect-testing:c",
+   "when": [
+    "C-EMB"
+   ],
+   "needs": "logic-testing:structured-text",
+   "because": "The control logic above this firmware depends on the values and timing it gives"
+  },
+  {
+   "from": "defect-testing:c",
+   "when": [
+    "any"
+   ],
+   "needs": "verification:independent",
+   "because": "The skill that made the fix cannot be its independent verifier"
+  },
+  {
+   "from": "defect-testing:c",
+   "when": [
+    "any"
+   ],
+   "needs": "orchestration:traceability",
+   "because": "Every finding stays on the POA&M until it is approved, fixed, tested, and closed at a final review"
   }
  ],
+ "build_plan": {
+  "note": "Order of work. One skill at a time, each in its own pull request. The order can change; nothing is dropped from it.",
+  "steps": [
+   {
+    "what": "Shared quality skills",
+    "needs": [
+     "verification:independent",
+     "quality-control:change",
+     "corrective-action:root-cause",
+     "reference:cwe-cpe-cci"
+    ]
+   },
+   {
+    "what": "Languages",
+    "needs": [
+     "defect-testing:sql",
+     "defect-testing:cpp",
+     "defect-testing:rust",
+     "defect-testing:java",
+     "defect-testing:nodejs",
+     "defect-testing:objective-c",
+     "defect-testing:r"
+    ]
+   },
+   {
+    "what": "Control logic",
+    "needs": [
+     "logic-testing:structured-text",
+     "logic-testing:ladder",
+     "logic-testing:fbd",
+     "logic-testing:sfc",
+     "logic-testing:instruction-list",
+     "logic-testing:safety-logic"
+    ]
+   },
+   {
+    "what": "Test and acceptance skills",
+    "needs": [
+     "quality-assurance:process",
+     "functional-acceptance:test",
+     "validation:intended-use",
+     "operational-test:evaluation",
+     "requirement-testing:iec-62443"
+    ]
+   },
+   {
+    "what": "Protocols, one by one",
+    "needs": [
+     "protocol-testing:modbus-tcp",
+     "protocol-testing:modbus-rtu",
+     "protocol-testing:ethernet-ip",
+     "protocol-testing:s7comm",
+     "protocol-testing:dnp3",
+     "protocol-testing:bacnet",
+     "protocol-testing:opc-ua"
+    ]
+   },
+   {
+    "what": "The rest of the stack, one by one",
+    "needs": [],
+    "note": "Every other language, logic language, protocol, conduit and peripheral on this page"
+   }
+  ],
+  "required": [
+   {
+    "capability": "dynamic-testing:input-output",
+    "why": "Reading source and testing single functions cannot show how a running interface treats real input",
+    "scope": "Every interface of every language, protocol and device: wrong, missing, oversized, late and hostile input, and the output it gives",
+    "until_then": "Skills list the interfaces that were not run, and a person arranges the tests"
+   },
+   {
+    "capability": "intrusive-testing:v-and-v",
+    "why": "Some weaknesses only show when an attack case is run from end to end",
+    "scope": "Attack cases in an isolated environment, for findings that outside input can reach",
+    "until_then": "Skills hand the finding to a person with the evidence so far"
+   }
+  ],
+  "required_rules": "Never in production, unless a person approves testing an existing production weakness. The AI asks first, and the approval is recorded with the finding."
+ },
  "stack_note": "Every part is or will be its own skill. The dependencies reflect what these products are commonly built with, so confirm them for the actual product.",
  "stack": [
   {

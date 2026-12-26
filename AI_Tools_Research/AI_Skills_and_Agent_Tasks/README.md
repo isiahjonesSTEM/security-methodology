@@ -17,12 +17,13 @@ The skills are for your AI to learn and apply to **your** code, wherever it live
 | Topic folder | Skill | What it does |
 |---|---|---|
 | [`Programming_Languages`](./Programming_Languages) | [`python-security-defect-testing`](./Programming_Languages/python-security-defect-testing) | Finds, proves and fixes defects across the whole Python language and its dependencies |
+| [`Programming_Languages`](./Programming_Languages) | [`c-security-defect-testing`](./Programming_Languages/c-security-defect-testing) | Finds, proves and fixes defects in C from K&R to C23, in applications, firmware, drivers and the C under other languages |
 | [`Workflow_and_Traceability`](./Workflow_and_Traceability) | [`poam-and-traceability`](./Workflow_and_Traceability/poam-and-traceability) | Tracks every finding from discovery to closure: POA&M, punch list, decisions, evidence, dashboard and exports |
 | [`Workflow_and_Traceability`](./Workflow_and_Traceability) | [`approved-fix-remediation`](./Workflow_and_Traceability/approved-fix-remediation) | Makes only approved fixes, after asking who makes each one and which environments it goes into |
 | [`Workflow_and_Traceability`](./Workflow_and_Traceability) | [`exposure-guard`](./Workflow_and_Traceability/exposure-guard) | Shared tool that keeps findings private and finds what is already public |
 | [`Workflow_and_Traceability`](./Workflow_and_Traceability) | [`skill-chaining`](./Workflow_and_Traceability/skill-chaining) | Shared tool that passes findings between skills, with a human decision at every link |
 
-A topic folder is added when its first skill is finished and tested. [`INTERDEPENDENCIES.md`](./INTERDEPENDENCIES.md) lists what is coming: more programming languages, the IEC 61131-3 logic languages, ICS, OT, IoT and CPS protocols, wired and radio conduits, and peripheral devices, each as its own skill.
+A topic folder is added when its first skill is finished and tested. [`INTERDEPENDENCIES.md`](./INTERDEPENDENCIES.md) lists what is coming: more programming languages, the IEC 61131-3 logic languages, ICS, OT, IoT and CPS protocols, wired and radio conduits, and peripheral devices, each as its own skill. Its build plan also names the dynamic and intrusive testing skills that must still be built.
 
 ## How every skill works
 
