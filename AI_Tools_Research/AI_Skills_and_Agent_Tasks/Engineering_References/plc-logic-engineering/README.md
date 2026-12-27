@@ -67,12 +67,12 @@ PLCs, IoT devices, APIs and AI grow together, so five skills test them, each one
 | Skill | Tests |
 |---|---|
 | **This one** | Control logic, functions and the plant behind them |
-| API and application testing, planned | What an interface or application lets through. OWASP API Security Top 10 and OWASP Top 10 |
+| [`api-application-testing`](../api-application-testing) | What an interface or application lets through. The full OWASP lists |
 | AI model testing, planned | Language, multimodal and machine learning models. OWASP Top 10 for LLM Applications, OWASP AI Testing Guide, MITRE ATLAS |
 | AI agent testing, planned | Tools, rights, memory, and agents among each other. OWASP Top 10 for Agentic Applications, MITRE ATLAS |
 | IoT and embedded device testing, planned | Devices, firmware, radio and their cloud. OWASP IoT, ETSI EN 303 645, ISA/IEC 62443-4-2 |
 
-Until they exist, this skill looks only at the border: what arrives at the controller, and what the controller checks.
+For the planned ones, this skill looks only at the border: what arrives at the controller, and what the controller checks. `assets/handoffs.json` says what goes to each and what comes back.
 
 ## Limits
 

@@ -3,6 +3,7 @@
 | File | Use |
 |---|---|
 | `conditions.json` | The library: 118 conditions that must never happen, with effect, cause, what prevents it, test, class, phase, design rules and sources |
+| `handoffs.json` | What goes to each other skill, what comes back, and who does it until that skill exists |
 | `platforms.json` | Each PLC platform and language: whether it is checked, why not, what to pull, and how far it was tested |
 | `elements-template.csv` | The elements of a unit. Names are invented |
 | `own-conditions-template.csv` | What people say must never happen here |

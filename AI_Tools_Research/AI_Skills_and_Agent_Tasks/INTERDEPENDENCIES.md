@@ -33,6 +33,7 @@ Security, safety and quality are one method here, not three. A gap in one opens 
 | weakness-prevention | Which kinds of weaknesses does this design invite, and who could use them on purpose? | What does the plant do when this rule fails: move, stop, or show a wrong value? | Which promise breaks, and why was the rule not written in the first place? |
 | controls-and-benchmarks | Does this setting stop what it has to stop, shown by somebody who tried? | What does it do to control and safety functions, now and in an emergency: lock out, delay, disconnect or restart? | Is it the approved value on every system, today, and does everything else still work? |
 | plc-logic-engineering | Who could bring this about on purpose, and does the plant accept it from anybody who can reach it? | Whom or what does it hurt, what prevents it, and what does that protection share with the thing that it guards? | Does it do its function in every situation, also after a failure, a restart and a change, and did anybody try to make it fail? |
+| api-application-testing | Who may call this, what can they reach through it, and does the last part before control check by itself? | What can this call move, stop or hide, and does a protection share a login, server or network with it? | Does it refuse what is wrong, late, twice or too much, and do people see what happened? |
 
 ## The stack
 
@@ -299,10 +300,10 @@ These apply to every part of the stack.
 | 1 | Weakness prevention (CWE, CVE, CPE) | `reference:cwe-cpe-cci` | Design rules, requirements, tests and checks that keep known kinds of weaknesses out, and the way from a record or finding back to the missing rule | Yes |
 | 1 | Controls and benchmarks (CCI, NIST, STIG, ISA/IEC 62443) | `reference:controls-benchmarks` | Tested controls and settings, and one list of checks for each change that every skill shares | Yes |
 | 1 | PLC and control logic engineering: what must never happen | `engineering-check:plc-logic` | Conditions that must never happen in control logic and the plant, a search for a way to each, FAT and SAT tests, and every chain from AI, APIs, IoT and edge programs to an output | Yes |
-| 1 | API and application testing | `application-testing:api` | What an interface or application must never let through, from OWASP API Security Top 10 and OWASP Top 10 | Coming |
+| 1 | API and application testing | `application-testing:api` | Every way from outside to control and what is checked on it, the full OWASP lists for each application, rights by role, and the checks that a device test, AI test or control logic review has to take | Yes |
 | 1 | AI model testing (LLM, multimodal, machine learning) | `ai-testing:models` | What a model must never answer, decide or miss, from OWASP Top 10 for LLM Applications, OWASP AI Testing Guide and MITRE ATLAS | Coming |
 | 1 | AI agent testing | `ai-testing:agents` | What an agent must never do with its tools, rights and memory, from OWASP Top 10 for Agentic Applications and MITRE ATLAS | Coming |
-| 1 | IoT and embedded device testing | `device-testing:iot` | What a connected device must never do or allow, from OWASP IoT, ETSI EN 303 645, ISA/IEC 62443-4-2 and MITRE ATT&CK for ICS | Coming |
+| 1 | IoT and embedded device testing | `device-testing:iot` | What a connected device must never do or allow, from OWASP IoT, ISVS and ISTG, ETSI EN 303 645, ISA/IEC 62443-4-2 and MITRE ATT&CK for ICS. Takes the firmware, boot, radio, port and chip checks of API and application testing, and gives the results back | Coming |
 | 4 | Corrective action | `corrective-action:root-cause` | Tested root causes, looked at for security, safety and quality together, and actions that a person approved, that were carried out everywhere, and that hold | Yes |
 | 5 | Remediation | `remediation:pull-request` | One reviewed change per cause | Yes |
 | 6 | Quality control | `quality-control:change` | Released changes, documents, AI work and hardware, a list of what was left out in a hurry, and tested maintenance for assets, people, data and operations | Yes |
@@ -526,6 +527,44 @@ flowchart TD
 | `device-testing:iot` | change | `reference:controls-benchmarks` | A new version, model or firmware is a change with shared checks |
 | `application-testing:api` | running | `dynamic-testing:input-output` | The running interface is tried outside production |
 | `device-testing:iot` | firmware | `defect-testing:c` | Firmware in C |
+| `application-testing:api` | native | `defect-testing:c` | Memory of native code in a client, server or driver |
+| `application-testing:api` | web | `intrusive-testing:v-and-v` | Open ways are tried from the first sender to the output, on a bench |
+| `application-testing:api` | mqtt | `protocol-testing:mqtt` | The broker, its topics and its rights |
+| `application-testing:api` | login | `protocol-testing:directory-login` | The login service behind the application |
+
+## Work that skills pass on
+
+Each skill goes deep into its own part, so checks move between skills. This table is built from `assets/handoffs.json` of each skill. The build stops if one side passes on something that the other side does not take, or if nobody is named who does the work until a planned skill exists.
+
+| From | To | What | File | Comes back | Until it exists |
+|---|---|---|---|---|---|
+| plc-logic-engineering | `application-testing:api` | Each API, screen and application that feeds control: what the controller checks of it, and what it could move | `elements.csv` | id, what, kind, consequence, built_by, feeds, checks | It exists |
+| plc-logic-engineering | `device-testing:iot` | Each IoT device and edge controller that feeds control, and what the controller checks of it | `elements.csv` | Its own report | A person tests the device on a bench, and records it with test |
+| plc-logic-engineering | `ai-testing:models` | Each model whose value, advice or code reaches control | `elements.csv` | Its own report | A person tries wrong, old and missing answers of the model against the controller |
+| plc-logic-engineering | `ai-testing:agents` | Each agent that can write logic, values or commands | `elements.csv` | Its own report | A person lists what the agent may do, and tries what it may not |
+| plc-logic-engineering | `verification:independent` | Every condition that somebody else has to try | `work-for-verification.csv` | claims | It exists |
+| plc-logic-engineering | `validation:intended-use` | Whether people notice it in time and can act | `needs-for-validation.csv` | needs | It exists |
+| plc-logic-engineering | `dynamic-testing:input-output` | Conditions that only the running device can show | `requests-for-dynamic-testing.csv` | Its own report | A person tries it on a bench or at the factory, and records it with test |
+| plc-logic-engineering | `corrective-action:root-cause` | What can happen, as cases | `cases-for-corrective-action.csv` | Its own report | It exists |
+| api-application-testing | `device-testing:iot` | Every check on firmware, boot, update, memory, radio, ports and chips, and every test that needs the device on a bench. **168 checks** | `work-for-device-testing.csv` | id, result, observed, who, kind, where, evidence | A person with the device on a bench does it, and records it with test --where 'test: bench' |
+| api-application-testing | `engineering-check:plc-logic` | Each part that reaches control, as an element of the never list, with what it feeds and checks | `elements-for-plc-logic.csv` | chain, checked, missing | It exists |
+| api-application-testing | `ai-testing:models` | Parts that use an AI model: whether its answer can become a query, a command, a page or a setpoint | `work-for-ai-testing.csv` | id, result, observed, who, kind, where, evidence | A person tries wrong, false and hostile answers of the model against this part |
+| api-application-testing | `ai-testing:agents` | Parts that an AI agent can use as a tool, with the rights it has there | `work-for-ai-testing.csv` | id, result, observed, who, kind, where, evidence | A person lists what the agent may call, and tries what it may not |
+| api-application-testing | `defect-testing:c` | Memory of native code in an application | `work-for-defect-testing.csv` | Its own report | It exists |
+| api-application-testing | `verification:independent` | Every check that somebody else has to try | `work-for-verification.csv` | claims | It exists |
+| api-application-testing | `corrective-action:root-cause` | What happens, as cases | `cases-for-corrective-action.csv` | Its own report | It exists |
+
+### What a planned skill has to take on its first day
+
+| Planned skill | Takes from | Reads | Gives back |
+|---|---|---|---|
+| IoT and embedded device testing (`device-testing:iot`) | plc-logic-engineering | `elements.csv`: id, what, kind, consequence, built_by, feeds, checks | Its own report |
+| IoT and embedded device testing (`device-testing:iot`) | api-application-testing | `work-for-device-testing.csv`: id, part, check, official_name, must_never_happen, how_to_try, what_was_seen_here, consequence, not_by | id, result, observed, who, kind, where, evidence |
+| AI model testing (LLM, multimodal, machine learning) (`ai-testing:models`) | plc-logic-engineering | `elements.csv`: id, what, kind, consequence, built_by, feeds, checks | Its own report |
+| AI model testing (LLM, multimodal, machine learning) (`ai-testing:models`) | api-application-testing | `work-for-ai-testing.csv`: id, part, must_never_happen, how_to_try, consequence | id, result, observed, who, kind, where, evidence |
+| AI agent testing (`ai-testing:agents`) | plc-logic-engineering | `elements.csv`: id, what, kind, consequence, built_by, feeds, checks | Its own report |
+| AI agent testing (`ai-testing:agents`) | api-application-testing | `work-for-ai-testing.csv`: id, part, must_never_happen, how_to_try, consequence | id, result, observed, who, kind, where, evidence |
+| Dynamic input and output testing (`dynamic-testing:input-output`) | plc-logic-engineering | `requests-for-dynamic-testing.csv`: id, element, must_never_happen, how_to_try, test_where | Its own report |
 
 ## Every part, shown in real use
 
@@ -558,7 +597,7 @@ Order of work. One skill at a time, each in its own pull request. The order can 
 | Step | Skills, in order | Status |
 |---|---|---|
 | Shared verification and quality skills | Verification, Validation, Quality control, Corrective action, Weakness prevention, Controls and benchmarks | 6 of 6 done |
-| What must never happen: control logic, APIs, AI and IoT on one list | PLC and control logic engineering: what must never happen, API and application testing, AI model testing, AI agent testing, IoT and embedded device testing | 1 of 5 done |
+| What must never happen: control logic, APIs, AI and IoT on one list | PLC and control logic engineering: what must never happen, API and application testing, AI model testing, AI agent testing, IoT and embedded device testing | 2 of 5 done |
 | Languages | SQL, C++, Rust, Java, JavaScript and Node.js, Objective-C, R | 0 of 7 done |
 | Control logic | Structured Text, Ladder Diagram, Function Block Diagram, Sequential Function Chart, Instruction List, Safety logic | 0 of 6 done |
 | Test and acceptance skills | Quality assurance, Functional acceptance testing, Operational test and evaluation, ISA/IEC 62443-3-3 and 4-2 technical testing | 0 of 4 done |
@@ -580,20 +619,27 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 
 | Planned skill | What to add to it | Closes part of |
 |---|---|---|
-| API and application testing (`application-testing:api`) | What an interface or application must never let through | [KB-GAP-08](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-08) Practices for applications, AI and PLC logic |
-| API and application testing (`application-testing:api`) | What an interface or application lets through | [PLC-GAP-07](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-07) The inside of APIs, applications, AI and IoT devices |
 | AI model testing (`ai-testing:models`) | What a model must never answer, from OWASP and MITRE ATLAS | [WP-GAP-07](./Engineering_References/weakness-prevention/GAPS.md#wp-gap-07) Weaknesses of AI |
-| AI model testing (`ai-testing:models`) | Wrong, unsure, changed and misled answers of a model | [PLC-GAP-07](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-07) The inside of APIs, applications, AI and IoT devices |
+| AI model testing (`ai-testing:models`) | Wrong, unsure, changed and misled answers of a model | [PLC-GAP-07](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-07) The inside of AI and IoT devices |
+| AI model testing (`ai-testing:models`) | Reads `work-for-ai-testing.csv`, and gives back the columns of `results-template.csv` | [API-GAP-05](./Engineering_References/api-application-testing/GAPS.md#api-gap-05) AI behind or in front of the interface |
 | AI agent testing (`ai-testing:agents`) | What an agent must never do with its tools | [WP-GAP-07](./Engineering_References/weakness-prevention/GAPS.md#wp-gap-07) Weaknesses of AI |
-| AI agent testing (`ai-testing:agents`) | Tools, rights and memory of an agent | [PLC-GAP-07](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-07) The inside of APIs, applications, AI and IoT devices |
+| AI agent testing (`ai-testing:agents`) | Tools, rights and memory of an agent | [PLC-GAP-07](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-07) The inside of AI and IoT devices |
+| AI agent testing (`ai-testing:agents`) | The same, for the functions that an agent may call, with its rights | [API-GAP-05](./Engineering_References/api-application-testing/GAPS.md#api-gap-05) AI behind or in front of the interface |
 | IoT and embedded device testing (`device-testing:iot`) | What a connected device must never do or allow | [KB-GAP-08](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-08) Practices for applications, AI and PLC logic |
-| IoT and embedded device testing (`device-testing:iot`) | The device, its firmware, radio and cloud | [PLC-GAP-07](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-07) The inside of APIs, applications, AI and IoT devices |
+| IoT and embedded device testing (`device-testing:iot`) | The device, its firmware, radio and cloud | [PLC-GAP-07](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-07) The inside of AI and IoT devices |
+| IoT and embedded device testing (`device-testing:iot`) | The 168 checks marked with `deeper` in `assets/checks.json`: 85 of ISVS, 77 of ISTG, 4 of the embedded best practices, 2 of the IoT Top 10 | [API-GAP-01](./Engineering_References/api-application-testing/GAPS.md#api-gap-01) Firmware, boot, memory, radio, ports and chips |
+| IoT and embedded device testing (`device-testing:iot`) | Reads `work-for-device-testing.csv` with the columns in `references/handoffs.md`, and gives back the columns of `results-template.csv` | [API-GAP-01](./Engineering_References/api-application-testing/GAPS.md#api-gap-01) Firmware, boot, memory, radio, ports and chips |
+| IoT and embedded device testing (`device-testing:iot`) | Gives the cloud, app and local web page of a device to this skill as parts | [API-GAP-01](./Engineering_References/api-application-testing/GAPS.md#api-gap-01) Firmware, boot, memory, radio, ports and chips |
 | SQL (`defect-testing:sql`) | A retest command that proves a fix on a copy of the schema | [FIX-GAP-01](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-01) Languages without a skill |
+| SQL (`defect-testing:sql`) | Queries and rights in the database | [API-GAP-09](./Engineering_References/api-application-testing/GAPS.md#api-gap-09) Programs and apps as built files |
 | C++ (`defect-testing:cpp`) | C++ and COM on Windows, and the C++ runtime protections | [C-GAP-02](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-02) Windows |
 | C++ (`defect-testing:cpp`) | A retest command with the same results as the C skill | [FIX-GAP-01](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-01) Languages without a skill |
+| C++ (`defect-testing:cpp`) | Memory and lifetime defects in native parts of clients and servers | [API-GAP-01](./Engineering_References/api-application-testing/GAPS.md#api-gap-01) Firmware, boot, memory, radio, ports and chips |
 | Rust (`defect-testing:rust`) | Crates, compared with OSV | [WP-GAP-04](./Engineering_References/weakness-prevention/GAPS.md#wp-gap-04) Open source packages |
 | Java (`defect-testing:java`) | Packages of Maven, compared with OSV | [WP-GAP-04](./Engineering_References/weakness-prevention/GAPS.md#wp-gap-04) Open source packages |
+| Java (`defect-testing:java`) | Servers and Android apps: queries, files, objects from strangers, rights in each call | [API-GAP-09](./Engineering_References/api-application-testing/GAPS.md#api-gap-09) Programs and apps as built files |
 | JavaScript and Node.js (`defect-testing:nodejs`) | Packages of npm, compared with OSV | [WP-GAP-04](./Engineering_References/weakness-prevention/GAPS.md#wp-gap-04) Open source packages |
+| JavaScript and Node.js (`defect-testing:nodejs`) | Web servers and flows, such as Node-RED | [API-GAP-09](./Engineering_References/api-application-testing/GAPS.md#api-gap-09) Programs and apps as built files |
 | Objective-C (`defect-testing:objective-c`) | The Objective-C and Swift side of XPC, Keychain and app permissions, because most Mac code calls these from there | [C-GAP-01](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-01) macOS |
 | Structured Text (`logic-testing:structured-text`) | A retest command that runs in a simulator, because controller logic has no other safe way | [FIX-GAP-01](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-01) Languages without a skill |
 | Ladder Diagram (`logic-testing:ladder`) | A form of a rung that can be compared, so a changed contact is shown as such | [VAL-GAP-01](./Verification_and_Validation/validation/GAPS.md#val-gap-01) Exports of controllers and devices |
@@ -656,6 +702,8 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | ISA/IEC 62443-3-3 and 4-2 technical testing (`requirement-testing:iec-62443`) | The information that must stay confidential, for each zone and conduit | [EXP-GAP-01](./Workflow_and_Traceability/exposure-guard/GAPS.md#exp-gap-01) Outside GitHub |
 | Modbus TCP (`protocol-testing:modbus-tcp`) | How to show on a test bench that a message caused an effect | [CA-GAP-05](./Quality_and_Improvement/corrective-action/GAPS.md#ca-gap-05) Whether the test of a cause was good |
 | Modbus RTU and ASCII (`protocol-testing:modbus-rtu`) | The devices, addresses and registers behind each connection, as rows for the list of inputs and outputs | [VAL-GAP-08](./Verification_and_Validation/validation/GAPS.md#val-gap-08) Which part touches which |
+| BACnet/IP and MS/TP (`protocol-testing:bacnet`) | Priorities and writes behind a BMS portal | [API-GAP-04](./Engineering_References/api-application-testing/GAPS.md#api-gap-04) Protocols behind the interface |
+| OPC UA (`protocol-testing:opc-ua`) | Policies, users and writable nodes behind an API | [API-GAP-04](./Engineering_References/api-application-testing/GAPS.md#api-gap-04) Protocols behind the interface |
 | Dynamic input and output testing (`dynamic-testing:input-output`) | The action and role table as the list of cases, each with its expected answer and the person who approved the test | [PY-GAP-04](./Programming_Languages/python-security-defect-testing/GAPS.md#py-gap-04) Permission checks |
 | Dynamic input and output testing (`dynamic-testing:input-output`) | The interface list of this skill as its input, the approval and environment for each run, and results in the same finding format | [PY-GAP-06](./Programming_Languages/python-security-defect-testing/GAPS.md#py-gap-06) Interfaces under real traffic |
 | Dynamic input and output testing (`dynamic-testing:input-output`) | The command and role table as the list of cases, each with its expected answer and the person who approved the test | [C-GAP-07](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-07) Permission checks |
@@ -665,9 +713,11 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | Dynamic input and output testing (`dynamic-testing:input-output`) | An approved way to repeat a problem on a test system, with the result as evidence | [CA-GAP-05](./Quality_and_Improvement/corrective-action/GAPS.md#ca-gap-05) Whether the test of a cause was good |
 | Dynamic input and output testing (`dynamic-testing:input-output`) | Read open checks with `tracker.py checks --skill dynamic-testing:input-output`, and write results back with the same IDs | [KB-GAP-03](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-03) Dynamic testing of interfaces |
 | Dynamic input and output testing (`dynamic-testing:input-output`) | Tries every input and output of a running device outside production | [PLC-GAP-03](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-03) The real controller and wiring |
+| Dynamic input and output testing (`dynamic-testing:input-output`) | Sends wrong, old, repeated, missing and too many values to an interface outside production, with the themes INPUT, FLOW, LOAD and ERROR | [API-GAP-02](./Engineering_References/api-application-testing/GAPS.md#api-gap-02) The running interface |
 | Intrusive test case V&V (`intrusive-testing:v-and-v`) | The approval record, the isolated environment and the stop rules for each case, before anything runs | [PY-GAP-06](./Programming_Languages/python-security-defect-testing/GAPS.md#py-gap-06) Interfaces under real traffic |
 | Intrusive test case V&V (`intrusive-testing:v-and-v`) | The approval record, the isolated environment and the stop rules for each case, before anything runs | [C-GAP-08](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-08) Interfaces under real traffic |
 | Intrusive test case V&V (`intrusive-testing:v-and-v`) | Paths through several weaknesses, tried in an isolated environment | [WP-GAP-06](./Engineering_References/weakness-prevention/GAPS.md#wp-gap-06) Several weaknesses together |
+| Intrusive test case V&V (`intrusive-testing:v-and-v`) | Tries the ways that `ways` shows as open, from the first sender to the output, on a bench | [API-GAP-02](./Engineering_References/api-application-testing/GAPS.md#api-gap-02) The running interface |
 | RS-485 (`conduit-testing:rs-485`) | Limits for route, shield, termination and signal, measured on site | [QC-GAP-02](./Quality_and_Improvement/quality-control/GAPS.md#qc-gap-02) Checks with instruments and on site |
 | Assembly (`defect-testing:assembly`) | Startup code and interrupt entry of each processor, which these compilers leave to assembly | [C-GAP-04](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-04) Commercial and small embedded compilers |
 | Vendor function blocks and libraries (`logic-testing:vendor-blocks`) | How to export and compare locked blocks of each vendor | [FIX-GAP-02](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-02) Controllers and devices |
@@ -680,6 +730,9 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | Gateways and protocol converters (`peripheral-testing:gateways`) | What a gateway or converter keeps that its export does not show | [VAL-GAP-02](./Verification_and_Validation/validation/GAPS.md#val-gap-02) What an export leaves out |
 | Protective relays and meters (`peripheral-testing:relays-meters`) | Settings and logic equations of relays, IEDs and meters | [PLC-GAP-10](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-10) Exports of each platform |
 | Remote I/O modules (`peripheral-testing:remote-io`) | The function test of each channel, with limits, in the form of the results list | [QC-GAP-02](./Quality_and_Improvement/quality-control/GAPS.md#qc-gap-02) Checks with instruments and on site |
+| Database connections (`protocol-testing:database`) | Accounts and rights of the application in its database | [API-GAP-04](./Engineering_References/api-application-testing/GAPS.md#api-gap-04) Protocols behind the interface |
+| Central login (`protocol-testing:directory-login`) | The login service behind an application | [API-GAP-04](./Engineering_References/api-application-testing/GAPS.md#api-gap-04) Protocols behind the interface |
+| MQTT and MQTT-SN (`protocol-testing:mqtt`) | Topics, wills, retained messages and rights of the broker, from the themes STREAM and FLOW | [API-GAP-04](./Engineering_References/api-application-testing/GAPS.md#api-gap-04) Protocols behind the interface |
 
 ### What every new skill does
 
@@ -692,6 +745,7 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 7. Has a guide, tests of its own, and versions for each kind of AI.
 8. Arrives in its own pull request.
 9. Updates its status everywhere. `build_interdependencies.py --check` names every page that still says it is coming, or does not list it.
+10. Has `assets/handoffs.json`: what it passes on, in which file and columns, what comes back, who does the work until the other skill exists, and from whom it takes work. It takes everything that finished skills already pass to it.
 
 ## Adding a part
 

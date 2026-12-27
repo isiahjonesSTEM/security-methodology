@@ -193,6 +193,8 @@ Cases that come from `controls-and-benchmarks` are changes that nobody approved,
 
 Cases that come from `plc-logic-engineering` are conditions that must never happen, and can. Ask why nobody had written them down, and which other elements have the same. Add what an event teaches to the never list with `never_list.py add`.
 
+Cases that come from `api-application-testing` name the way from outside to control. Ask which other interfaces trust the same sender, and why the last part before control did not check by itself.
+
 ## Gaps
 
 Read `GAPS.md` before you start. If the task falls in one of them, tell the person first, name the gap, and say what it means for the result. Offer the step of `test_kit/kit.py` that belongs to it.

@@ -1,0 +1,9 @@
+id,what,types,systems,has,consequence,controls,from_outside,feeds,checks,safety,level,built_by,owner,where
+OP-WEB,Web screen of the SCADA for operators and guests,SAR,SCADA,web;api;websocket;token,equipment,no,yes,SCADA-SRV,who,no,2,Ben Costa,Mara Olsen,test: copy of line 2
+SCADA-SRV,SCADA server with tag API and historian,SAR;HDR,SCADA;HIST;VIRT,api;desktop;hypervisor;service-accounts,equipment,no,no,PLC-10,who;may,no,2,Ben Costa,Mara Olsen,test: copy of line 2
+PLC-10,"Controller with web server, switch and radio",EDR;SAR;NDR,PLC;IOT,web;api;mqtt;firmware;wifi;uart,injury,yes,no,,range,no,3,Vendor A,Mara Olsen,test: bench 4
+CLOUD-GW,Cloud gateway of the maintenance vendor,EDR;NDR,IOT;ENG,api;mqtt;firmware;container;cloud,injury,no,yes,PLC-10,,no,3,Vendor B,Mara Olsen,test: bench 4
+BMS-PORTAL,Tenant portal of the building,SAR,BMS;WEB,web;api;oauth;upload;mobile;cloud;pipeline,equipment,no,yes,BMS-CTL,who,no,2,Vendor C,Ivo Lang,test: portal copy
+BMS-CTL,Air handling controller,EDR,BMS;PLC,api;firmware,equipment,yes,no,,range;rate,no,2,Vendor C,Ivo Lang,test: bench 2
+SIS-ENG,Engineering station of the safety system,HDR;SAR,SIS;ENG,desktop;upload,injury,yes,no,,who;may;person,yes,3,Vendor D,Sena Aydin,test: training system
+ADVISOR,Assistant that proposes setpoints,SAR,WEB,api;ai;agent;cloud,equipment,no,yes,SCADA-SRV,,no,2,Data team,Mara Olsen,test: cloud copy

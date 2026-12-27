@@ -317,6 +317,20 @@
         "engineering-check:plc-logic"
       ],
       "weaknesses": []
+    },
+    {
+      "name": "api-application-testing",
+      "version": "1.0.0",
+      "topic": "Engineering_References",
+      "path": "Engineering_References/api-application-testing/SKILL.md",
+      "single_file": "Engineering_References/api-application-testing/variants/llm.md",
+      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+      "user_guide": "Engineering_References/api-application-testing/User_Guide.pdf",
+      "summary": "Finds what an API or application must never let through in DCS, SCADA, BMS, SIS, historians, IoT, web, cloud, containers and virtual machines, and shows whether it can. Holds the full OWASP lists, 974 checks from 21 lists, with a crosswalk to ISA/IEC 62443, NIST SP 800-53 and CWE. Follows every way from outside to control, looks into descriptions, recordings and settings, tests rights by role, and passes firmware, radio and hardware checks to device testing.",
+      "capabilities": [
+        "application-testing:api"
+      ],
+      "weaknesses": []
     }
   ],
   "interdependencies": "interdependencies.json",

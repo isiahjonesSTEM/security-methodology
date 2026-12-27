@@ -65,7 +65,7 @@
    "capability": "application-testing:api",
    "name": "API and application testing",
    "order": 1,
-   "gives": "What an interface or application must never let through, from OWASP API Security Top 10 and OWASP Top 10"
+   "gives": "Every way from outside to control and what is checked on it, the full OWASP lists for each application, rights by role, and the checks that a device test, AI test or control logic review has to take"
   },
   {
    "capability": "ai-testing:models",
@@ -83,7 +83,7 @@
    "capability": "device-testing:iot",
    "name": "IoT and embedded device testing",
    "order": 1,
-   "gives": "What a connected device must never do or allow, from OWASP IoT, ETSI EN 303 645, ISA/IEC 62443-4-2 and MITRE ATT&CK for ICS"
+   "gives": "What a connected device must never do or allow, from OWASP IoT, ISVS and ISTG, ETSI EN 303 645, ISA/IEC 62443-4-2 and MITRE ATT&CK for ICS. Takes the firmware, boot, radio, port and chip checks of API and application testing, and gives the results back"
   },
   {
    "capability": "corrective-action:root-cause",
@@ -1666,6 +1666,38 @@
    ],
    "needs": "defect-testing:c",
    "because": "Firmware in C"
+  },
+  {
+   "from": "application-testing:api",
+   "when": [
+    "native"
+   ],
+   "needs": "defect-testing:c",
+   "because": "Memory of native code in a client, server or driver"
+  },
+  {
+   "from": "application-testing:api",
+   "when": [
+    "web"
+   ],
+   "needs": "intrusive-testing:v-and-v",
+   "because": "Open ways are tried from the first sender to the output, on a bench"
+  },
+  {
+   "from": "application-testing:api",
+   "when": [
+    "mqtt"
+   ],
+   "needs": "protocol-testing:mqtt",
+   "because": "The broker, its topics and its rights"
+  },
+  {
+   "from": "application-testing:api",
+   "when": [
+    "login"
+   ],
+   "needs": "protocol-testing:directory-login",
+   "because": "The login service behind the application"
   }
  ],
  "build_plan": {
@@ -3954,6 +3986,12 @@
     "safety": "Whom or what does it hurt, what prevents it, and what does that protection share with the thing that it guards?",
     "quality": "Does it do its function in every situation, also after a failure, a restart and a change, and did anybody try to make it fail?",
     "together": "The same hole serves a mistake, a failure and an attack. A valve that takes both commands does not ask who sent them. So there is one list of what must never happen, and security, safety and quality test it together."
+   },
+   "api-application-testing": {
+    "security": "Who may call this, what can they reach through it, and does the last part before control check by itself?",
+    "safety": "What can this call move, stop or hide, and does a protection share a login, server or network with it?",
+    "quality": "Does it refuse what is wrong, late, twice or too much, and do people see what happened?",
+    "together": "A viewer who can start a pump, a setpoint in the wrong unit and an alarm list that a report has cleared come through the same hole: a check that nobody wrote. So each way from outside to control is followed once, and all three ask on it."
    }
   }
  }
