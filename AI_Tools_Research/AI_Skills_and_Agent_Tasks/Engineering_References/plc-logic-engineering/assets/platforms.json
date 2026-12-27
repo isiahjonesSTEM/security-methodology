@@ -1,0 +1,778 @@
+{
+ "what": "The platforms where at least one language can be checked: each language, how, why not, and what to pull. Names belong to their owners",
+ "status": {
+  "full search": "Every input in every state is tried",
+  "looked through": "Known patterns of mistakes are looked for. It shows no proof",
+  "not checked": "This part has to be read by a person, or written as Structured Text"
+ },
+ "common": {
+  "why_not_from_the_device": "Most controllers hold compiled code. Their source is only in them if it was downloaded too. So the program comes from the engineering project, and the device shows whether it still runs that program.",
+  "pull": [
+   "The engineering project of the version that runs, and an export of it in the form that is named for its platform.",
+   "The answer of the maker's software to a comparison of the project with the controller, with its date: same or different, and where.",
+   "The declarations: names, types, start values, what survives a power loss, addresses of inputs and outputs, and presets of timers and counters.",
+   "The list of tasks with their times and order, and which program runs in which task.",
+   "Your own blocks and libraries, with their versions.",
+   "The type and firmware of the controller, and its mode.",
+   "What is forced, bypassed or changed online at this moment."
+  ],
+  "who": "A person who is allowed to work on this controller does it, with the maker's software, reading only. An AI never connects to the controller. It gets the files.",
+  "if_no_project": "If nobody has the project, ask the integrator. If the source is in the controller, the maker's software can upload it. If neither, list the inputs and outputs, and test each condition on a copy or at standstill."
+ },
+ "platforms": [
+  {
+   "name": "PLCopen XML",
+   "for": "any platform that exports it",
+   "project_files": [],
+   "languages": {
+    "LD": {
+     "check": "full search",
+     "why": "Jumps between networks are refused",
+     "pull": "Export PLCopen XML with the programs, the blocks that they use, and the global variables"
+    },
+    "FBD": {
+     "check": "full search",
+     "why": "Jumps are refused. Blocks for text, dates and Python are marked as not understood",
+     "pull": "Export PLCopen XML with the programs, the blocks that they use, and the global variables"
+    },
+    "SFC": {
+     "check": "full search",
+     "why": "Macro steps, and entry and exit actions that a maker adds, are refused",
+     "pull": "Export PLCopen XML with the programs, the blocks that they use, and the global variables"
+    },
+    "ST": {
+     "check": "full search",
+     "why": "Dates, structures and pointers are refused. Text can be stored and compared, not cut or formatted",
+     "pull": "Export PLCopen XML with the programs, the blocks that they use, and the global variables"
+    },
+    "IL": {
+     "check": "full search",
+     "why": "Jumps are refused",
+     "pull": "Export PLCopen XML with the programs, the blocks that they use, and the global variables"
+    }
+   },
+   "tested": "54 projects of Beremiz and 6 of OpenPLC with all five languages. 600 published ladder programs of a research project: 569 act as the Structured Text that was published with them, and in 31 that text has another order of rungs than the drawing. Random drawings against a compiler for IEC 61131-3",
+   "source": "PLCopen, https://plcopen.org/node/75"
+  },
+  {
+   "name": "OpenPLC and Beremiz",
+   "for": "OpenPLC Runtime on Linux, Raspberry Pi, ESP32 and Arduino boards, CONTROLLINO, and Beremiz",
+   "project_files": [],
+   "languages": {
+    "LD": {
+     "check": "full search",
+     "why": "",
+     "pull": "Older projects: use plc.xml. Version 4: export PLCopen XML in the editor"
+    },
+    "FBD": {
+     "check": "full search",
+     "why": "",
+     "pull": "Older projects: use plc.xml. Version 4: export PLCopen XML in the editor"
+    },
+    "SFC": {
+     "check": "full search",
+     "why": "Here every transition that is true is taken, also two at once. The search looks for that",
+     "pull": "Older projects: use plc.xml. Version 4: export PLCopen XML in the editor"
+    },
+    "ST": {
+     "check": "full search",
+     "why": "",
+     "pull": "Older projects: use plc.xml. Version 4: export PLCopen XML in the editor, or take the .st file"
+    },
+    "IL": {
+     "check": "full search",
+     "why": "Jumps are refused",
+     "pull": "Older projects: use plc.xml. Version 4: export PLCopen XML in the editor, or take the .il file"
+    }
+   },
+   "tested": "As PLCopen XML, with public projects",
+   "source": "the source code of the editor, and https://edge.autonomylogic.com/docs/openplc-editor/building-deploying/xml-export"
+  },
+  {
+   "name": "CODESYS and platforms built on it",
+   "for": "ABB AC500, Bosch Rexroth ctrlX, Schneider Modicon M241, M251 and M262, WAGO, Eaton XC and XV, Festo, Lenze, ifm, Turck, Hitachi HX, Delta AX, Weintek, AutomationDirect ProductivityCODESYS, Berghof, Weidmüller, Exor, Beijer and many more. Also ABB ACS880 drives with Drive Application Builder",
+   "project_files": [
+    ".project",
+    ".projectarchive",
+    ".library",
+    ".export",
+    ".pro",
+    ".ecp"
+   ],
+   "languages": {
+    "LD": {
+     "check": "full search",
+     "why": "",
+     "pull": "Choose Project, Export PLCopenXML. Take the programs, blocks, global variable lists and task configuration"
+    },
+    "FBD": {
+     "check": "full search",
+     "why": "CFC is not in the standard. It is refused",
+     "pull": "Choose Project, Export PLCopenXML. Take the programs, blocks, global variable lists and task configuration"
+    },
+    "SFC": {
+     "check": "full search",
+     "why": "Entry, exit and step actions of CODESYS are refused, because they are not in the standard part of the file",
+     "pull": "The same, and copy the entry and exit actions as Structured Text"
+    },
+    "ST": {
+     "check": "full search",
+     "why": "Methods, pointers and structures are refused. Lists of names (enumerations) and text are read",
+     "pull": "Choose Project, Export PLCopenXML. Take the programs, blocks, global variable lists and task configuration"
+    },
+    "IL": {
+     "check": "full search",
+     "why": "Jumps are refused",
+     "pull": "Choose Project, Export PLCopenXML. Take the programs, blocks, global variable lists and task configuration"
+    }
+   },
+   "tested": "Three public exports of a real CODESYS project: 33 programs and blocks were read whole, 4 in part, 13 were refused with the reason. The common format is tested too",
+   "source": "the maker's help, https://content.helpme-codesys.com. The list of brands comes from third parties. The maker says that the export does not hold everything"
+  },
+  {
+   "name": "Beckhoff TwinCAT 3",
+   "for": "Beckhoff controllers and embedded PCs",
+   "project_files": [
+    ".tnzip",
+    ".tpzip"
+   ],
+   "languages": {
+    "LD": {
+     "check": "full search",
+     "why": "Not in the .TcPOU file itself: its drawing has a form of the maker",
+     "pull": "In TwinCAT, export PLCopen XML for these programs"
+    },
+    "FBD": {
+     "check": "full search",
+     "why": "The same",
+     "pull": "In TwinCAT, export PLCopen XML for these programs"
+    },
+    "SFC": {
+     "check": "full search",
+     "why": "The same. Entry and exit actions are refused",
+     "pull": "In TwinCAT, export PLCopen XML for these programs"
+    },
+    "ST": {
+     "check": "full search",
+     "why": "Methods and pointers are only looked through",
+     "pull": "The .TcPOU files of the project. The .TcGVL files too, copied into a VAR_GLOBAL part"
+    },
+    "IL": {
+     "check": "full search",
+     "why": "",
+     "pull": "In TwinCAT, export PLCopen XML for these programs"
+    }
+   },
+   "tested": "Looked through: 79 files of a public project, which the search refused because of pointers and methods. Search: samples",
+   "source": "files of a public project"
+  },
+  {
+   "name": "Siemens TIA Portal",
+   "for": "S7-1200, S7-1500, S7-300, S7-400",
+   "project_files": [
+    ".ap13",
+    ".ap14",
+    ".ap15",
+    ".ap15_1",
+    ".ap16",
+    ".ap17",
+    ".ap18",
+    ".ap19",
+    ".ap20",
+    ".ap21",
+    ".zap13",
+    ".zap14",
+    ".zap15",
+    ".zap15_1",
+    ".zap16",
+    ".zap17",
+    ".zap18",
+    ".zap19",
+    ".zap20",
+    ".zap21",
+    ".s7dcl",
+    ".s7res"
+   ],
+   "languages": {
+    "LD": {
+     "check": "full search",
+     "why": "One block at a time. What a block from another file writes is marked as not understood. Jumps are refused",
+     "pull": "Export the block as XML, with TIA Openness or the version control interface. Take the blocks that it calls, the data blocks and the tag table too"
+    },
+    "FBD": {
+     "check": "full search",
+     "why": "The same",
+     "pull": "Export the block as XML, with TIA Openness or the version control interface. Take the blocks that it calls, the data blocks and the tag table too"
+    },
+    "SFC": {
+     "check": "looked through",
+     "why": "GRAPH has modes, interlocks and supervision that the standard does not have. Its steps and ways are looked at, its actions are not",
+     "pull": "The XML export. For a search, write the chart as SFC of the standard, and let somebody compare both"
+    },
+    "ST": {
+     "check": "full search",
+     "why": "SCL. Pointers, text and structures as a whole are refused",
+     "pull": "A source (.scl), or the block as XML"
+    },
+    "IL": {
+     "check": "looked through",
+     "why": "STL has a status word and rules of its own, and no independent check was at hand",
+     "pull": "A source (.awl or .stl). For a search, convert the block to ladder, FBD or SCL in TIA Portal"
+    }
+   },
+   "tested": "Real exports of V21 from a public project. Three networks gave the same as the reference answers of that project in 60,000 scans. The schema of the maker",
+   "source": "the schema files of the maker, and public exports"
+  },
+  {
+   "name": "Siemens STEP 7 Classic",
+   "for": "S7-300, S7-400",
+   "project_files": [
+    ".s7p",
+    ".s5d"
+   ],
+   "languages": {
+    "LD": {
+     "check": "not checked",
+     "why": "There is no known export of the drawing",
+     "pull": "Generate a source: it becomes STL and is looked through. For a search, open the project in TIA Portal and export XML"
+    },
+    "FBD": {
+     "check": "not checked",
+     "why": "The same",
+     "pull": "The same"
+    },
+    "SFC": {
+     "check": "not checked",
+     "why": "S7-GRAPH: no sample of its source was at hand",
+     "pull": "The printed chart, written as SFC of the standard"
+    },
+    "ST": {
+     "check": "full search",
+     "why": "As for TIA Portal",
+     "pull": "The .scl source"
+    },
+    "IL": {
+     "check": "looked through",
+     "why": "As for TIA Portal",
+     "pull": "The .awl source"
+    }
+   },
+   "tested": "Five public listings with STL. SCL with samples",
+   "source": "public files"
+  },
+  {
+   "name": "Rockwell Studio 5000 Logix Designer",
+   "for": "ControlLogix, CompactLogix, GuardLogix",
+   "project_files": [
+    ".acd"
+   ],
+   "languages": {
+    "LD": {
+     "check": "full search",
+     "why": "An instruction that is not known, such as MSG, PID or your own, marks what it can write as not understood. JMP and MCR are not followed. An L5K file has no presets of timers",
+     "pull": "Choose File, Save As, and .L5X. Take the whole program, not a single rung, so that tags and presets of timers are in it"
+    },
+    "FBD": {
+     "check": "full search",
+     "why": "Logic, comparisons and arithmetic. Other blocks are marked as not understood",
+     "pull": "Choose File, Save As, and .L5X. Take the whole program, not a single rung, so that tags and presets of timers are in it"
+    },
+    "SFC": {
+     "check": "looked through",
+     "why": "What happens in the last scan of a step, and where it starts again, is a setting of the controller",
+     "pull": "The .L5X, and from the controller properties the SFC execution settings. For a search, write the chart as SFC of the standard"
+    },
+    "ST": {
+     "check": "full search",
+     "why": "Structures and text are refused",
+     "pull": "Choose File, Save As, and .L5X. Take the whole program, not a single rung, so that tags and presets of timers are in it"
+    }
+   },
+   "tested": "Real public exports of ladder, FBD, SFC and Structured Text. Random ladder programs against the common form",
+   "source": "public exports. The instructions are described at https://www.rockwellautomation.com/en-au/docs/factorytalk-design-studio/current/contents-ditamap/code-editor-dsl-syntax/neutral-text-for-ladder-instructions.html"
+  },
+  {
+   "name": "Arduino PLC IDE and other LogicLab platforms",
+   "for": "Arduino Opta and Portenta Machine Control, Finder Opta",
+   "project_files": [
+    ".ppjs",
+    ".plclib",
+    ".pll"
+   ],
+   "languages": {
+    "LD": {
+     "check": "full search",
+     "why": "",
+     "pull": "The .plcprj file of the project. The sketches in C++ too: they share variables with the program, and a person has to read them"
+    },
+    "FBD": {
+     "check": "full search",
+     "why": "",
+     "pull": "The .plcprj file of the project. The sketches in C++ too: they share variables with the program, and a person has to read them"
+    },
+    "SFC": {
+     "check": "not checked",
+     "why": "No project with a chart was at hand, so its form in the file is not known",
+     "pull": "A project with a small chart, so that a reader can be made. Until then, write it as SFC of the standard"
+    },
+    "ST": {
+     "check": "full search",
+     "why": "",
+     "pull": "The .plcprj file of the project. The sketches in C++ too: they share variables with the program, and a person has to read them"
+    },
+    "IL": {
+     "check": "full search",
+     "why": "Jumps are refused",
+     "pull": "The .plcprj file of the project. The sketches in C++ too: they share variables with the program, and a person has to read them"
+    }
+   },
+   "tested": "Five public projects for the Opta with ladder, FBD and Structured Text",
+   "source": "files of public projects"
+  },
+  {
+   "name": "AutomationDirect CLICK and CLICK PLUS",
+   "for": "CLICK C0 and CLICK PLUS C2 controllers",
+   "project_files": [
+    ".ckp"
+   ],
+   "languages": {
+    "LD": {
+     "check": "full search",
+     "why": "Contacts, edges, comparisons, coils, copy, math, timers, counters, shift registers, subroutines and loops with a fixed count. Drums, search, pack, send, receive, e-mail, motion, text and pointers mark what they write as not understood. Break, continue and loops with a variable count are refused",
+     "pull": "CLICK Programming Software has no export of the ladder as text. Open the project in it and export the ladder to CSV with the community tool ClickNick, or save the ladder CSV with ClickBench. Keep main.csv and the folder subroutines together. Both tools come from users, not from the maker: use them on a copy, on an engineering computer"
+    }
+   },
+   "tested": "The public example files of laddercodec, one of them a real machine program with its subroutines, and random ladder programs against the common form. What the instructions do follows the notes of the open source tool pyrung, not a test on a controller",
+   "source": "the description of the format, https://ssweber.github.io/laddercodec/, and https://pypi.org/project/clicknick/"
+  },
+  {
+   "name": "AutomationDirect Productivity Suite",
+   "for": "Productivity1000, Productivity2000 and Productivity3000",
+   "project_files": [
+    ".adpro"
+   ],
+   "languages": {
+    "LD": {
+     "check": "not checked",
+     "why": "No export of the ladder in a described form was found",
+     "pull": "Print the tasks to PDF, and write the rungs that matter as Structured Text. Let somebody compare both"
+    },
+    "ST": {
+     "check": "full search",
+     "why": "The maker says that it is similar to IEC 61131-3, not identical. Its own operators, @CALL and @UDI are refused. A division by zero gives 0 there, and the search reports it as a fault",
+     "pull": "From version 4.7: copy each Structured Text task into an .st file, and write the declarations of its tags from the tag database around it"
+    }
+   },
+   "tested": "Structured Text is tested. No file of this platform was at hand",
+   "source": "the maker's help, https://cdn.automationdirect.com/static/helpfiles/productivity/content/346.htm"
+  },
+  {
+   "name": "AutomationDirect Do-more Designer",
+   "for": "BRX, Do-more H2 and T1H",
+   "project_files": [
+    ".dmd"
+   ],
+   "languages": {
+    "LD": {
+     "check": "full search",
+     "why": "Contacts, comparisons, NOT, OUT, SET and RST. Each program and task is searched alone. Timers, counters, stages and subroutines are marked as not understood",
+     "pull": "Use Export Project. It makes a text file with every block of code"
+    }
+   },
+   "tested": "Written from documentation and a public sample of the text form, and random ladder programs against the common form. No export of a real project was at hand",
+   "source": "the maker's help, https://hosteng.com/DmDHelp/Content/Import_Export/Export_Project.htm, and a public sample of the text form"
+  },
+  {
+   "name": "AutomationDirect DirectSOFT, Koyo and JTEKT",
+   "for": "DirectLOGIC 05, 06, 205, 305, 405",
+   "project_files": [
+    ".prj"
+   ],
+   "languages": {
+    "LD": {
+     "check": "full search",
+     "why": "As Do-more. RLL with stages is not followed",
+     "pull": "Choose File, Export, Program, and save it as .txt"
+    }
+   },
+   "tested": "As Do-more",
+   "source": "JTEKT, which shows the steps: https://www.electronics.jtekt.co.jp/en/knowledge-base/plc-14"
+  },
+  {
+   "name": "Omron Sysmac Studio",
+   "for": "NJ, NX, NY",
+   "project_files": [
+    ".smc2",
+    ".csm2"
+   ],
+   "languages": {
+    "LD": {
+     "check": "looked through",
+     "why": "The reader for this standard was not compared with its official schema, so coils and text are looked through, and the rest is named as not read",
+     "pull": "Choose the export to IEC 61131-10 XML"
+    },
+    "FBD": {
+     "check": "not checked",
+     "why": "The reader for this standard was not compared with its official schema, so coils and text are looked through, and the rest is named as not read",
+     "pull": "Choose the export to IEC 61131-10 XML, so that a reader can be made. Until then, write the networks that matter as Structured Text"
+    },
+    "SFC": {
+     "check": "not checked",
+     "why": "The reader for this standard was not compared with its official schema, so coils and text are looked through, and the rest is named as not read",
+     "pull": "The same"
+    },
+    "ST": {
+     "check": "full search",
+     "why": "",
+     "pull": "Copy the program with its declarations into an .st file"
+    }
+   },
+   "tested": "Samples only. No export was at hand",
+   "source": "MathWorks, for version 1.30 and later"
+  },
+  {
+   "name": "Phoenix Contact PLCnext Engineer",
+   "for": "PLCnext controllers",
+   "project_files": [
+    ".pcwex",
+    ".pcwef"
+   ],
+   "languages": {
+    "LD": {
+     "check": "looked through",
+     "why": "The reader for this standard was not compared with its official schema, so coils and text are looked through, and the rest is named as not read",
+     "pull": "Choose the export to IEC 61131-10 XML"
+    },
+    "FBD": {
+     "check": "not checked",
+     "why": "The reader for this standard was not compared with its official schema, so coils and text are looked through, and the rest is named as not read",
+     "pull": "Choose the export to IEC 61131-10 XML, so that a reader can be made. Until then, write the networks that matter as Structured Text"
+    },
+    "SFC": {
+     "check": "not checked",
+     "why": "The reader for this standard was not compared with its official schema, so coils and text are looked through, and the rest is named as not read",
+     "pull": "The same"
+    },
+    "ST": {
+     "check": "full search",
+     "why": "",
+     "pull": "Copy the program with its declarations into an .st file"
+    }
+   },
+   "tested": "Samples only. No export was at hand",
+   "source": "the maker's help, https://engineer.plcnext.help"
+  },
+  {
+   "name": "Yaskawa iCube Engineer",
+   "for": "controllers of the iC9000 family",
+   "project_files": [],
+   "languages": {
+    "LD": {
+     "check": "looked through",
+     "why": "The reader for this standard was not compared with its official schema, so coils and text are looked through, and the rest is named as not read",
+     "pull": "Choose the export to IEC 61131-10 XML"
+    },
+    "FBD": {
+     "check": "not checked",
+     "why": "The reader for this standard was not compared with its official schema, so coils and text are looked through, and the rest is named as not read",
+     "pull": "Choose the export to IEC 61131-10 XML, so that a reader can be made. Until then, write the networks that matter as Structured Text"
+    },
+    "SFC": {
+     "check": "not checked",
+     "why": "The reader for this standard was not compared with its official schema, so coils and text are looked through, and the rest is named as not read",
+     "pull": "The same"
+    },
+    "ST": {
+     "check": "full search",
+     "why": "",
+     "pull": "Copy the program with its declarations into an .st file"
+    }
+   },
+   "tested": "Samples only. No export was at hand",
+   "source": "Control Engineering, https://www.controleng.com/?p=135571. It shows the import"
+  },
+  {
+   "name": "Mitsubishi GX Works3",
+   "for": "MELSEC iQ-R, iQ-F",
+   "project_files": [
+    ".gx3",
+    ".gxw"
+   ],
+   "languages": {
+    "LD": {
+     "check": "full search",
+     "why": "",
+     "pull": "Export PLCopen XML"
+    },
+    "FBD": {
+     "check": "full search",
+     "why": "",
+     "pull": "Export PLCopen XML"
+    },
+    "SFC": {
+     "check": "full search",
+     "why": "",
+     "pull": "Export PLCopen XML"
+    },
+    "ST": {
+     "check": "full search",
+     "why": "",
+     "pull": "Export PLCopen XML, or copy it into an .st file"
+    }
+   },
+   "tested": "A small public export of ladder. The common format is tested too",
+   "source": "Schneider, which reads this export in its converter"
+  },
+  {
+   "name": "Schneider EcoStruxure Control Expert (Unity Pro)",
+   "for": "Modicon M340, M580, Quantum, Premium, and SCADAPack x70 with RemoteConnect",
+   "project_files": [
+    ".stu",
+    ".sta",
+    ".zef",
+    ".xef",
+    ".xst",
+    ".xld",
+    ".xbd",
+    ".xsf",
+    ".xil",
+    ".xdb"
+   ],
+   "languages": {
+    "LD": {
+     "check": "not checked",
+     "why": "No exported section (.XLD) was at hand",
+     "pull": "The exported section, so that a reader can be made. Until then, write the rungs or networks that matter as Structured Text"
+    },
+    "FBD": {
+     "check": "not checked",
+     "why": "No exported section (.XBD) was at hand",
+     "pull": "The exported section, so that a reader can be made. Until then, write the rungs or networks that matter as Structured Text"
+    },
+    "SFC": {
+     "check": "not checked",
+     "why": "No exported section (.XSF) was at hand",
+     "pull": "The exported section, so that a reader can be made. Until then, write the rungs or networks that matter as Structured Text"
+    },
+    "ST": {
+     "check": "full search",
+     "why": "",
+     "pull": "Copy the program with its declarations into an .st file"
+    },
+    "IL": {
+     "check": "full search",
+     "why": "Jumps are refused",
+     "pull": "Copy it into an .il file"
+    }
+   },
+   "tested": "Structured Text is tested. No file of this platform was at hand",
+   "source": "the maker, https://www.se.com/us/en/faqs/FA198016"
+  },
+  {
+   "name": "B&R Automation Studio",
+   "for": "X20, X90, APC",
+   "project_files": [],
+   "languages": {
+    "LD": {
+     "check": "not checked",
+     "why": "No export of this platform was at hand",
+     "pull": "A sample export. Until then, write the rungs or networks that matter as Structured Text"
+    },
+    "FBD": {
+     "check": "not checked",
+     "why": "No export of this platform was at hand",
+     "pull": "A sample export. Until then, write the rungs or networks that matter as Structured Text"
+    },
+    "SFC": {
+     "check": "not checked",
+     "why": "No export of this platform was at hand",
+     "pull": "A sample export. Until then, write the rungs or networks that matter as Structured Text"
+    },
+    "ST": {
+     "check": "full search",
+     "why": "",
+     "pull": "Copy the program with its declarations into an .st file"
+    }
+   },
+   "tested": "Structured Text is tested. No file of this platform was at hand",
+   "source": "MathWorks, which writes Structured Text for it"
+  },
+  {
+   "name": "Rockwell Connected Components Workbench",
+   "for": "Micro800",
+   "project_files": [
+    ".ccwsln",
+    ".ccwarc"
+   ],
+   "languages": {
+    "LD": {
+     "check": "not checked",
+     "why": "No export of this platform was at hand",
+     "pull": "A sample export. Until then, write the rungs or networks that matter as Structured Text"
+    },
+    "FBD": {
+     "check": "not checked",
+     "why": "No export of this platform was at hand",
+     "pull": "A sample export. Until then, write the rungs or networks that matter as Structured Text"
+    },
+    "SFC": {
+     "check": "not checked",
+     "why": "No export of this platform was at hand",
+     "pull": "A sample export. Until then, write the rungs or networks that matter as Structured Text"
+    },
+    "ST": {
+     "check": "full search",
+     "why": "",
+     "pull": "Copy the program with its declarations into an .st file"
+    }
+   },
+   "tested": "Structured Text is tested. No file of this platform was at hand",
+   "source": "general knowledge. Ask the maker"
+  },
+  {
+   "name": "Delta ISPSoft",
+   "for": "DVP, AH500, AS",
+   "project_files": [],
+   "languages": {
+    "LD": {
+     "check": "not checked",
+     "why": "No export of this platform was at hand",
+     "pull": "A sample export. Until then, write the rungs or networks that matter as Structured Text"
+    },
+    "FBD": {
+     "check": "not checked",
+     "why": "No export of this platform was at hand",
+     "pull": "A sample export. Until then, write the rungs or networks that matter as Structured Text"
+    },
+    "SFC": {
+     "check": "not checked",
+     "why": "No export of this platform was at hand",
+     "pull": "A sample export. Until then, write the rungs or networks that matter as Structured Text"
+    },
+    "ST": {
+     "check": "full search",
+     "why": "",
+     "pull": "Copy the program with its declarations into an .st file"
+    }
+   },
+   "tested": "Structured Text is tested. No file of this platform was at hand",
+   "source": "the maker's manual, which names all five languages"
+  },
+  {
+   "name": "Panasonic FPWIN Pro",
+   "for": "FP series",
+   "project_files": [],
+   "languages": {
+    "LD": {
+     "check": "not checked",
+     "why": "No export of this platform was at hand",
+     "pull": "A sample export. Until then, write the rungs or networks that matter as Structured Text"
+    },
+    "FBD": {
+     "check": "not checked",
+     "why": "No export of this platform was at hand",
+     "pull": "A sample export. Until then, write the rungs or networks that matter as Structured Text"
+    },
+    "SFC": {
+     "check": "not checked",
+     "why": "No export of this platform was at hand",
+     "pull": "A sample export. Until then, write the rungs or networks that matter as Structured Text"
+    },
+    "ST": {
+     "check": "full search",
+     "why": "",
+     "pull": "Copy the program with its declarations into an .st file"
+    }
+   },
+   "tested": "Structured Text is tested. No file of this platform was at hand",
+   "source": "the maker, https://industry.panasonic.com/kr/ko/products/fasys/plc/software/fpwinpro7"
+  },
+  {
+   "name": "Inovance InoProShop",
+   "for": "AM300 and others",
+   "project_files": [],
+   "languages": {
+    "LD": {
+     "check": "not checked",
+     "why": "No export of this platform was at hand",
+     "pull": "A sample export. Until then, write the rungs or networks that matter as Structured Text"
+    },
+    "FBD": {
+     "check": "not checked",
+     "why": "No export of this platform was at hand",
+     "pull": "A sample export. Until then, write the rungs or networks that matter as Structured Text"
+    },
+    "SFC": {
+     "check": "not checked",
+     "why": "No export of this platform was at hand",
+     "pull": "A sample export. Until then, write the rungs or networks that matter as Structured Text"
+    },
+    "ST": {
+     "check": "full search",
+     "why": "",
+     "pull": "Copy the program with its declarations into an .st file"
+    }
+   },
+   "tested": "Structured Text is tested. No file of this platform was at hand",
+   "source": "the maker, https://www.inovance.com/global/content/details_815_403255.html"
+  },
+  {
+   "name": "Honeywell ControlEdge Builder",
+   "for": "ControlEdge RTU",
+   "project_files": [],
+   "languages": {
+    "LD": {
+     "check": "not checked",
+     "why": "No export of this platform was at hand",
+     "pull": "A sample export. Until then, write the rungs or networks that matter as Structured Text"
+    },
+    "FBD": {
+     "check": "not checked",
+     "why": "No export of this platform was at hand",
+     "pull": "A sample export. Until then, write the rungs or networks that matter as Structured Text"
+    },
+    "SFC": {
+     "check": "not checked",
+     "why": "No export of this platform was at hand",
+     "pull": "A sample export. Until then, write the rungs or networks that matter as Structured Text"
+    },
+    "ST": {
+     "check": "full search",
+     "why": "",
+     "pull": "Copy the program with its declarations into an .st file"
+    }
+   },
+   "tested": "Structured Text is tested. No file of this platform was at hand",
+   "source": "the maker, https://process.honeywell.com/us/en/products/control-and-supervisory-systems/remote-terminal-units-rtu/controledge-rtu"
+  },
+  {
+   "name": "SEL RTAC",
+   "for": "SEL-3530, 3555 and others",
+   "project_files": [],
+   "languages": {
+    "LD": {
+     "check": "not checked",
+     "why": "No export of this platform was at hand",
+     "pull": "A sample export. Until then, write the rungs or networks that matter as Structured Text"
+    },
+    "FBD": {
+     "check": "not checked",
+     "why": "No export of this platform was at hand",
+     "pull": "A sample export. Until then, write the rungs or networks that matter as Structured Text"
+    },
+    "SFC": {
+     "check": "not checked",
+     "why": "No export of this platform was at hand",
+     "pull": "A sample export. Until then, write the rungs or networks that matter as Structured Text"
+    },
+    "ST": {
+     "check": "full search",
+     "why": "",
+     "pull": "Copy the program with its declarations into an .st file"
+    }
+   },
+   "tested": "Structured Text is tested. No file of this platform was at hand",
+   "source": "the maker's manuals for its IEC 61131-3 libraries"
+  }
+ ]
+}

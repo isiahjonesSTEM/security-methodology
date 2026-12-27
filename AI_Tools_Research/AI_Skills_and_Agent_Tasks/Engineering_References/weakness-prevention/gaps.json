@@ -172,7 +172,7 @@
         "Treat the AI as an element that takes data, builds commands and connects to other systems.",
         "Add requirements for what it may never do, and for who checks its output.",
         "Write tests with misleading input.",
-        "Compare them with the practices skill when it exists."
+        "List the AI as an element in `plc-logic-engineering`. It follows what the AI can reach in the plant. The model and the agent themselves get their own skills."
       ],
       "where": [
         "assets/rules.json"
@@ -182,8 +182,12 @@
       "done_when": "One AI element has its own requirements and tests",
       "roadmap": [
         {
-          "skill": "reference:practices",
-          "add": "Rules and tests for AI, from OWASP and MITRE ATLAS"
+          "skill": "ai-testing:models",
+          "add": "What a model must never answer, from OWASP and MITRE ATLAS"
+        },
+        {
+          "skill": "ai-testing:agents",
+          "add": "What an agent must never do with its tools"
         }
       ]
     },

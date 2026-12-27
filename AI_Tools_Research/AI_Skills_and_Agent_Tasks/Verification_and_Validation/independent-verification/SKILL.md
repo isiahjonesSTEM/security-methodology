@@ -231,6 +231,8 @@ A skill that does not exist yet means a person takes it. On the POA&M, a pass le
 
 Work that comes from `controls-and-benchmarks` has IDs such as `MOC-7-EFFECT`. They are the same on the POA&M and in every other skill, so keep them. After the review, give your report back with `controls.py collect --verification verification-report.json`, or record the result with `tracker.py check`.
 
+Work that comes from `plc-logic-engineering` has IDs such as `XV-1-PAIR-01`, and says what must never happen. Try to make it happen; do not only show that the good case works. A search of the logic is a hint for you, not your result. Give your report back with `never_list.py collect --verification verification-report.json`.
+
 ## Gaps
 
 Read `GAPS.md` before you start. If the task falls in one of them, tell the person first, name the gap, and say what it means for the result. Offer the step of `test_kit/kit.py` that belongs to it.

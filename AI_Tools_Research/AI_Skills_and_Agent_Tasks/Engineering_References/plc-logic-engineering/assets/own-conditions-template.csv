@@ -1,0 +1,3 @@
+id,element,never,because,said_by,when,seconds,test,class,rule
+OWN-1,XV-101,The inlet opens while the drain is open,Product goes into the drain,Shift leader,XV101_Open AND XV105_Open,2,Open the drain by hand and ask for filling from every place,technical,FLOW
+OWN-2,UNIT-1,Somebody enters the tank without the lock on the inlet,Two people were nearly hurt in 2024,Maintenance,,,Go through the last three permits with the people who were there,procedural,GUARD

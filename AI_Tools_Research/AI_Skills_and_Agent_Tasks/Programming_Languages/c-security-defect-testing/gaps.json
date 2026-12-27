@@ -294,12 +294,7 @@
    "needs": "Your license, your tool and its results",
    "kit": null,
    "done_when": "Every finding of your tool appears on the POA&M with its rule number",
-   "roadmap": [
-    {
-     "skill": "reference:practices",
-     "add": "Rule numbers of MISRA C and CERT C beside the CWE numbers"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "C-GAP-11",

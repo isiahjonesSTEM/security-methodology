@@ -1,0 +1,301 @@
+{
+  "about": "What this skill does not do yet, or was never tried on.",
+  "gaps": [
+    {
+      "id": "PLC-GAP-01",
+      "topic": "What must never happen in your plant",
+      "state": "partly covered",
+      "missing": "The library knows what is common. What is special in your process, product and plant is not in it.",
+      "why": "Only the people there know it.",
+      "matters": "The state that hurts somebody may be the one that nobody wrote down.",
+      "add": "The conditions of your unit, in the words of the people.",
+      "how": [
+        "Sit down with operation, maintenance, process, safety, quality and security, one group at a time.",
+        "Ask the five questions of step 2 in `SKILL.md`.",
+        "Write each answer into `assets/own-conditions-template.csv` with a way to try it, and load it with `add`.",
+        "Read near misses, permits, alarm lists and shift books of the last two years for more."
+      ],
+      "where": [
+        "assets/own-conditions-template.csv"
+      ],
+      "needs": "People from each group, and an hour with each",
+      "kit": "own-unit",
+      "done_when": "Each group was asked, and the list was approved",
+      "roadmap": []
+    },
+    {
+      "id": "PLC-GAP-02",
+      "topic": "Parts of the languages that are not searched",
+      "state": "partly covered",
+      "missing": "Ladder, FBD, SFC, Structured Text and Instruction List are searched. Not searched are jumps, motion and PID blocks, most blocks of a maker, functions that cut or format text, pointers and methods, STL and GRAPH of Siemens, and SFC of Rockwell.",
+      "why": "Each has rules that belong to its maker or are settings of the controller. No independent compiler for them was at hand.",
+      "matters": "A condition that depends on such a part gets no answer. The person who reads the report has to look there.",
+      "add": "A person or AI that writes the rungs that matter as Structured Text, and a second one that compares them.",
+      "how": [
+        "Run `prove`, and collect the conditions that are `not looked at here`.",
+        "Write the part that they depend on as Structured Text, or as ladder, FBD or SFC of the standard.",
+        "Let somebody else compare both line by line.",
+        "Run `prove` again, and play each way through in the maker's own simulation."
+      ],
+      "where": [
+        "scripts/drawings.py",
+        "scripts/makers.py",
+        "references/languages.md"
+      ],
+      "needs": "Somebody who knows the language and the controller",
+      "kit": "own-logic",
+      "done_when": "The outputs that can hurt somebody were searched, and the ways were confirmed in the simulation",
+      "roadmap": [
+        {
+          "skill": "logic-testing:ladder",
+          "add": "Jumps, and the instructions of each maker"
+        },
+        {
+          "skill": "logic-testing:fbd",
+          "add": "PID and motion blocks"
+        },
+        {
+          "skill": "logic-testing:sfc",
+          "add": "GRAPH of Siemens and SFC of Rockwell with their settings"
+        },
+        {
+          "skill": "logic-testing:instruction-list",
+          "add": "STL and jumps"
+        },
+        {
+          "skill": "logic-testing:vendor-blocks",
+          "add": "What the blocks of each maker do"
+        }
+      ]
+    },
+    {
+      "id": "PLC-GAP-03",
+      "topic": "The real controller and wiring",
+      "state": "not covered",
+      "missing": "A search and a recording say nothing about the device: update order of inputs and outputs, tasks, overflow, wiring, contacts, hydraulics, drives.",
+      "why": "That needs the hardware.",
+      "matters": "The logic is right, and the contactor is welded.",
+      "add": "A test on a bench or with the real controller in simulation, for each condition with a bad consequence.",
+      "how": [
+        "Take `test-cases-for-fat-and-sat.csv` from `share`.",
+        "Run each case at the factory or on a bench with the real controller and the real program version.",
+        "Break wires, pull modules and networks, and cut the power, outside production.",
+        "Record each with `test`."
+      ],
+      "where": [
+        "assets/elements-template.csv"
+      ],
+      "needs": "A bench or factory test, and people who did not build it",
+      "kit": "bench",
+      "done_when": "Every condition with injury or environment as consequence was tried on the real controller",
+      "roadmap": [
+        {
+          "skill": "dynamic-testing:input-output",
+          "add": "Tries every input and output of a running device outside production"
+        },
+        {
+          "skill": "peripheral-testing:actuators",
+          "add": "Valves, positioners and their feedback"
+        },
+        {
+          "skill": "peripheral-testing:drives",
+          "add": "Drives, contactors and their feedback"
+        }
+      ]
+    },
+    {
+      "id": "PLC-GAP-04",
+      "topic": "Functional safety",
+      "state": "not covered",
+      "missing": "The skill gives states, ways and questions. It does not judge risk, integrity level, proof test or independence of a safety function.",
+      "why": "Qualified people do this, with their own standards.",
+      "matters": "A protection can hold in the logic and still not be good enough.",
+      "add": "The hazard analysis and the safety requirements of the unit, and the person who answers for them.",
+      "how": [
+        "Compare the never list with the HAZOP, LOPA or machine risk assessment. What is only in one of them?",
+        "Load what is missing with `add`.",
+        "Give `requests-for-safety.csv` and the result of `shared` to the functional safety person."
+      ],
+      "where": [
+        "references/standards.md"
+      ],
+      "needs": "A functional safety person, and the analysis",
+      "kit": "safety-review",
+      "done_when": "The never list and the hazard analysis were compared, and each difference has an owner",
+      "roadmap": [
+        {
+          "skill": "logic-testing:safety-logic",
+          "add": "The test of the safety program"
+        }
+      ]
+    },
+    {
+      "id": "PLC-GAP-05",
+      "topic": "PLC Security Top 20 version 2, and more lists",
+      "state": "partly covered",
+      "missing": "Version 1.0 is linked. Version 2 is in review by its project and is not used. The rules of MISRA C, SEI CERT C and the maker's own guidelines are not in the library.",
+      "why": "Only published lists are used. Others are licensed or belong to a maker.",
+      "matters": "New practices, for example for virtual controllers, are missing until then.",
+      "add": "The new version when it is approved, and the lists that your site follows.",
+      "how": [
+        "Wait for the published version.",
+        "Compare each practice with `library`. Add what is missing to `assets/conditions.json`, with a test.",
+        "Add its ID and official title to `sources`, and keep version 1.0 for older reports.",
+        "Run the evals, and propose a pull request."
+      ],
+      "where": [
+        "assets/conditions.json"
+      ],
+      "needs": "The published list",
+      "kit": "review",
+      "done_when": "The new version is linked, and every practice in it leads to a condition",
+      "roadmap": []
+    },
+    {
+      "id": "PLC-GAP-06",
+      "topic": "Outside review of the library",
+      "state": "not tested",
+      "missing": "The 118 conditions, their classes, tests and links were written for this catalog. No outside expert has reviewed them.",
+      "why": "It needs people from operation, safety, control and security.",
+      "matters": "A wrong test shows something that is not true.",
+      "add": "A review by people who build and run plants.",
+      "how": [
+        "Give `library` to at least one person from each field.",
+        "Ask: which one is wrong here, which one is missing, and which test would you not accept?",
+        "Change `assets/conditions.json`, run the evals, and propose a pull request."
+      ],
+      "where": [
+        "assets/conditions.json"
+      ],
+      "needs": "Four people from different fields",
+      "kit": "review",
+      "done_when": "People from operation, control, safety and security have reviewed it, and their changes are merged",
+      "roadmap": []
+    },
+    {
+      "id": "PLC-GAP-07",
+      "topic": "The inside of APIs, applications, AI and IoT devices",
+      "state": "partly covered",
+      "missing": "This skill looks at the border: what reaches the controller, and what the controller checks. It does not test an API, an application, a model, an agent or a device by itself.",
+      "why": "Each needs its own methods and lists, and gets its own skill.",
+      "matters": "A chain holds only as far as its parts were tested.",
+      "add": "A test of each part by somebody who knows it, until its skill exists.",
+      "how": [
+        "List each part that reaches the controller, with `feeds` and `checks`.",
+        "Run `chain`, and begin with the ways that are open and end at the worst consequence.",
+        "Let somebody test the part itself with the lists that belong to it: OWASP for APIs, applications, models and agents, MITRE ATLAS for AI, and ETSI EN 303 645 or ISA/IEC 62443-4-2 for devices.",
+        "Try the whole way outside production with a wrong value at its beginning."
+      ],
+      "where": [
+        "assets/elements-template.csv",
+        "references/languages.md"
+      ],
+      "needs": "Copies of the parts outside production",
+      "kit": "chain",
+      "done_when": "Each way to a dangerous output was tried from its first sender",
+      "roadmap": [
+        {
+          "skill": "application-testing:api",
+          "add": "What an interface or application lets through"
+        },
+        {
+          "skill": "ai-testing:models",
+          "add": "Wrong, unsure, changed and misled answers of a model"
+        },
+        {
+          "skill": "ai-testing:agents",
+          "add": "Tools, rights and memory of an agent"
+        },
+        {
+          "skill": "device-testing:iot",
+          "add": "The device, its firmware, radio and cloud"
+        }
+      ]
+    },
+    {
+      "id": "PLC-GAP-08",
+      "topic": "Large programs",
+      "state": "partly covered",
+      "missing": "A search can end before every state was tried. Then it says so. Several programs that write the same tags are not searched together.",
+      "why": "The number of states grows with every timer and number.",
+      "matters": "The way that matters may be in the part that was not tried.",
+      "add": "A smaller piece with a clear border, better values, or more time.",
+      "how": [
+        "Search one element at a time with `--element`.",
+        "Give the values that matter with `--values`, and a coarser time step with `--grid`.",
+        "Give more time with `--seconds`.",
+        "Cut out the part that writes the output, and treat what comes from the rest as inputs. Then more is tried than can happen, never less."
+      ],
+      "where": [
+        "scripts/logic.py"
+      ],
+      "needs": "Time, and somebody who knows the program",
+      "kit": "own-logic",
+      "done_when": "The outputs that can hurt somebody have `no way in logic`, or a test on the device",
+      "roadmap": []
+    },
+    {
+      "id": "PLC-GAP-09",
+      "topic": "Real projects, computers and AI models",
+      "state": "not tested",
+      "missing": "It was run on Linux with invented plants. No real plant, no Windows or macOS, few real exports of a maker (PLC-GAP-10), and no measured AI models.",
+      "why": "None of these were available.",
+      "matters": "Exports differ, and a model may fall back to vulnerabilities and compliance.",
+      "add": "One real unit, on your computers, with your model.",
+      "how": [
+        "Run `python3 test_kit/kit.py` on each computer.",
+        "Take one unit from the first question to the report.",
+        "Run the `model` step, and add the result to `variants/README.md`."
+      ],
+      "where": [
+        "test_kit/kit.py",
+        "variants/README.md"
+      ],
+      "needs": "A unit, a test system, and people who know it",
+      "kit": "model",
+      "done_when": "The kit passed on each system, and one unit went through all steps",
+      "roadmap": []
+    },
+    {
+      "id": "PLC-GAP-10",
+      "topic": "Exports of each platform",
+      "state": "partly covered",
+      "missing": "Real public files were searched for OpenPLC, Beremiz, CODESYS, Arduino PLC IDE, TIA Portal, Rockwell and AutomationDirect CLICK, and one small file for GX Works3. For Do-more only a sample of the text form was at hand, and for DirectSOFT and Productivity Suite nothing. What the instructions of CLICK do was taken from an open source tool, and not tested on a controller. For Omron, PLCnext and Yaskawa, the reader for IEC 61131-10 was not compared with its schema. For other platforms, only Structured Text is checked. Platforms without any language that can be checked are not in the list.",
+      "why": "Their engineering software and real exports were not at hand, and a format that is guessed gives wrong answers.",
+      "matters": "A part that is not read looks the same as a part without mistakes, if nobody says so.",
+      "add": "A real export from each platform that you use, and somebody who knows the program.",
+      "how": [
+        "Run `never_list.py platforms NAME`, and make the export that it names.",
+        "Export a small program with a double coil, a latch without reset and a conditional call.",
+        "Run `look`. Compare what it finds with what is in the program.",
+        "If something is missing, add it to `scripts/platforms.py`, with the file as a sample in the evals.",
+        "Change `tested` in `assets/platforms.json`."
+      ],
+      "where": [
+        "scripts/platforms.py",
+        "assets/platforms.json"
+      ],
+      "needs": "The engineering software. Several makers give it away or have a trial",
+      "kit": "own-logic",
+      "done_when": "Each platform that you use has a real export in the evals",
+      "roadmap": [
+        {
+          "skill": "logic-testing:vendor-blocks",
+          "add": "The blocks and export formats of each maker"
+        },
+        {
+          "skill": "peripheral-testing:drives",
+          "add": "Logic in the parameters of drives"
+        },
+        {
+          "skill": "peripheral-testing:relays-meters",
+          "add": "Settings and logic equations of relays, IEDs and meters"
+        },
+        {
+          "skill": "logic-testing:safety-logic",
+          "add": "Exports of safety controllers"
+        }
+      ]
+    }
+  ]
+}

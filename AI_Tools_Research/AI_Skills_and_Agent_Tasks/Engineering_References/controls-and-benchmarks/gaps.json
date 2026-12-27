@@ -177,13 +177,13 @@
       "id": "KB-GAP-08",
       "topic": "Practices for applications, AI and PLC logic",
       "state": "partly covered",
-      "missing": "Lists such as OWASP, MITRE ATLAS, the PLC Security Top 20 or MISRA do not come with the skill, and have no links yet.",
-      "why": "They are the next skill of this folder.",
+      "missing": "Lists such as OWASP, MITRE ATLAS, the PLC Security Top 20 or MISRA are not benchmarks of settings, so this skill does not test them. `plc-logic-engineering` does that for control logic. APIs, AI and IoT devices get their own skills.",
+      "why": "They ask what a program does, not how it is set.",
       "matters": "Good logic and application practices are not found by looking at settings.",
-      "add": "Your own list from these sources.",
+      "add": "The never list of `plc-logic-engineering`, beside your settings.",
       "how": [
-        "Write the practices that you use into `assets/items-template.csv`, with a design rule and a test.",
-        "Load them as their own source, for the systems that they fit."
+        "List the elements of the unit in `plc-logic-engineering`, and search the logic for what must never happen.",
+        "Load the settings that a practice needs here, such as key switch, open ports and program protection, as items with their own test."
       ],
       "where": [
         "assets/items-template.csv"
@@ -193,8 +193,12 @@
       "done_when": "One practice list is loaded, and each item has a test",
       "roadmap": [
         {
-          "skill": "reference:practices",
-          "add": "Ready lists with their design rules and tests, in the item format of this skill"
+          "skill": "application-testing:api",
+          "add": "What an interface or application must never let through"
+        },
+        {
+          "skill": "device-testing:iot",
+          "add": "What a connected device must never do or allow"
         }
       ]
     },

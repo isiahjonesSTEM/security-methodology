@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Document>
+  <Engineering version="V21" />
+  <SW.Blocks.FC ID="0">
+    <AttributeList><Name>ValveControl</Name><Number>1</Number><ProgrammingLanguage>LAD</ProgrammingLanguage></AttributeList>
+    <ObjectList>
+      <SW.Blocks.CompileUnit ID="1" CompositionName="CompileUnits"><AttributeList><NetworkSource>
+        <FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5">
+          <Parts>
+            <Access Scope="GlobalVariable" UId="21"><Symbol><Component Name="HandOpen" /></Symbol></Access>
+            <Access Scope="GlobalVariable" UId="22"><Symbol><Component Name="XV101_Open" /></Symbol></Access>
+            <Part Name="Contact" UId="23" /><Part Name="Coil" UId="24" />
+          </Parts>
+          <Wires>
+            <Wire UId="25"><Powerrail /><NameCon UId="23" Name="in" /></Wire>
+            <Wire UId="26"><IdentCon UId="21" /><NameCon UId="23" Name="operand" /></Wire>
+            <Wire UId="27"><NameCon UId="23" Name="out" /><NameCon UId="24" Name="in" /></Wire>
+            <Wire UId="28"><IdentCon UId="22" /><NameCon UId="24" Name="operand" /></Wire>
+          </Wires>
+        </FlgNet></NetworkSource><ProgrammingLanguage>LAD</ProgrammingLanguage></AttributeList></SW.Blocks.CompileUnit>
+      <SW.Blocks.CompileUnit ID="2" CompositionName="CompileUnits"><AttributeList><NetworkSource>
+        <FlgNet xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/FlgNet/v5">
+          <Parts>
+            <Access Scope="GlobalVariable" UId="21"><Symbol><Component Name="Recipe" /><Component Name="Start" /></Symbol></Access>
+            <Access Scope="GlobalVariable" UId="22"><Symbol><Component Name="XV101_Open" /></Symbol></Access>
+            <Access Scope="GlobalVariable" UId="29"><Symbol><Component Name="XV101_Close" /></Symbol></Access>
+            <Access Scope="GlobalVariable" UId="30"><Symbol><Component Name="Total" /></Symbol></Access>
+            <Access Scope="GlobalVariable" UId="31"><Symbol><Component Name="Count" /></Symbol></Access>
+            <Part Name="Contact" UId="23" /><Part Name="Coil" UId="24" /><Part Name="SCoil" UId="32" />
+            <Part Name="Div" Version="1.0" UId="33"><TemplateValue Name="SrcType" Type="Type">Int</TemplateValue></Part>
+            <Call UId="34"><CallInfo Name="Dose" BlockType="FC" /></Call>
+          </Parts>
+          <Wires>
+            <Wire UId="40"><Powerrail /><NameCon UId="23" Name="in" /></Wire>
+            <Wire UId="41"><IdentCon UId="21" /><NameCon UId="23" Name="operand" /></Wire>
+            <Wire UId="42"><NameCon UId="23" Name="out" /><NameCon UId="24" Name="in" /><NameCon UId="32" Name="in" /><NameCon UId="33" Name="en" /><NameCon UId="34" Name="en" /></Wire>
+            <Wire UId="43"><IdentCon UId="22" /><NameCon UId="24" Name="operand" /></Wire>
+            <Wire UId="44"><IdentCon UId="29" /><NameCon UId="32" Name="operand" /></Wire>
+            <Wire UId="45"><IdentCon UId="30" /><NameCon UId="33" Name="in1" /></Wire>
+            <Wire UId="46"><IdentCon UId="31" /><NameCon UId="33" Name="in2" /></Wire>
+          </Wires>
+        </FlgNet></NetworkSource><ProgrammingLanguage>LAD</ProgrammingLanguage></AttributeList></SW.Blocks.CompileUnit>
+      <SW.Blocks.CompileUnit ID="3" CompositionName="CompileUnits"><AttributeList><NetworkSource>
+        <StructuredText xmlns="http://www.siemens.com/automation/Openness/SW/NetworkSource/StructuredText/v4">
+          <Access Scope="GlobalVariable" UId="21"><Symbol UId="22"><Component Name="Rate" UId="23" /></Symbol></Access><Blank UId="24" />
+          <Token Text=":=" UId="25" /><Blank UId="26" />
+          <Access Scope="GlobalVariable" UId="27"><Symbol UId="28"><Component Name="Total" UId="29" /></Symbol></Access><Blank UId="30" />
+          <Token Text="/" UId="31" /><Blank UId="32" />
+          <Access Scope="GlobalVariable" UId="33"><Symbol UId="34"><Component Name="Hours" UId="35" /></Symbol></Access><Token Text=";" UId="36" />
+        </StructuredText></NetworkSource><ProgrammingLanguage>SCL</ProgrammingLanguage></AttributeList></SW.Blocks.CompileUnit>
+    </ObjectList>
+  </SW.Blocks.FC>
+</Document>

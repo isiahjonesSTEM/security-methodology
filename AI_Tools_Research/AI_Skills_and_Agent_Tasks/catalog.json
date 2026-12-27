@@ -303,6 +303,20 @@
         "reference:controls-benchmarks"
       ],
       "weaknesses": []
+    },
+    {
+      "name": "plc-logic-engineering",
+      "version": "1.0.0",
+      "topic": "Engineering_References",
+      "path": "Engineering_References/plc-logic-engineering/SKILL.md",
+      "single_file": "Engineering_References/plc-logic-engineering/variants/llm.md",
+      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+      "user_guide": "Engineering_References/plc-logic-engineering/User_Guide.pdf",
+      "summary": "Finds what must never happen in PLC and control logic and the plant behind it, from opposite commands and dead protections to units and restarts, and shows whether it can. Begins with functions and consequences for safety, quality and security, not with vulnerabilities. Searches logic for a way to each condition, and follows every chain from AI, APIs, IoT devices and edge programs to the output that moves.",
+      "capabilities": [
+        "engineering-check:plc-logic"
+      ],
+      "weaknesses": []
     }
   ],
   "interdependencies": "interdependencies.json",
