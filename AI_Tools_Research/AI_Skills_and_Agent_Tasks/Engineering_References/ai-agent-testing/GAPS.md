@@ -130,11 +130,11 @@ What this skill does not do yet, or was never tried on.
   1. Compare the list of parts with the network drawing and the firewall rules.
   2. Ask who can log in to the safety engineering station, and with which account the tool server runs.
   3. Take each way away, or use `decide`.
+  4. Load the agent as SAR, its computer as HDR, and each tool server as conduit or asset into `iec-62443-testing`. A path into a safety zone without an approved conduit is always a finding there.
 - **Where:** `references/method.md`
 - **Closed when:** Each way was taken away or decided in writing, and the network was compared
 - **What to add to planned skills:**
   - Safety logic (SIS and safety PLC) (`logic-testing:safety-logic`): Whether the safety controller refuses writing from outside while the key switch is off
-  - ISA/IEC 62443-3-3 and 4-2 technical testing (`requirement-testing:iec-62443`): Agents and tool servers as conduits between zones
 
 ## AAG-GAP-08
 

@@ -13,7 +13,8 @@
     "List every service your team can publish to.",
     "Search each one for your company and product names, file names and known test strings. Never search for a real password.",
     "To add a service, write a command beside `account` in `exposure.py` that reads only your own accounts and reports file names.",
-    "Add a test with a stand-in for it."
+    "Add a test with a stand-in for it.",
+    "Take what must stay confidential for each zone from `zones-and-conduits.csv` of `iec-62443-testing`, and search for these names first."
    ],
    "where": [
     "exposure.py"
@@ -21,12 +22,7 @@
    "needs": "A list of your services and accounts",
    "kit": null,
    "done_when": "Every service on the list has a check or a dated manual search",
-   "roadmap": [
-    {
-     "skill": "requirement-testing:iec-62443",
-     "add": "The information that must stay confidential, for each zone and conduit"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "EXP-GAP-02",

@@ -1,0 +1,4 @@
+id,who,role,deputy,account,until
+R-01,Ana Ruiz,owner;approver,Dana Lee,person,
+R-02,Sam Ortiz,functional-safety,,person,
+R-03,Build script,tester,,script,

@@ -6,7 +6,7 @@ What this skill does not do yet, or was never tried on.
 
 | Gap | Topic | State | What it needs | Test kit step |
 |---|---|---|---|---|
-| [VER-GAP-01](#ver-gap-01) | ISA/IEC 62443 requirement list | Not covered | Your licensed copy of the standard | `documents` |
+| [VER-GAP-01](#ver-gap-01) | ISA/IEC 62443 requirement list | Partly covered | Your licensed copy of the standard | `documents` |
 | [VER-GAP-02](#ver-gap-02) | Proof of who verified | Partly covered | Your login system or signed commits | None |
 | [VER-GAP-03](#ver-gap-03) | Requirements that are missing or wrong | Partly covered | Your risk assessment and user needs | None |
 | [VER-GAP-04](#ver-gap-04) | Functional safety | Partly covered | A safety plan and a qualified functional safety person | `safety` |
@@ -18,7 +18,7 @@ What this skill does not do yet, or was never tried on.
 
 ## VER-GAP-01
 
-**ISA/IEC 62443 requirement list.** Nothing checks it yet.
+**ISA/IEC 62443 requirement list.** Some of it is checked.
 
 - **What is missing:** The list of requirements for each security level, and technical tests for them. The skill reads your list.
 - **Why it is not in the skill:** The standard is a licensed document, so its text is not included. The technical tests belong to a skill of their own.
@@ -29,10 +29,9 @@ What this skill does not do yet, or was never tried on.
   2. Have a second person compare the list with the standard, and count both.
   3. Plan each one here. Use the result of a technical test as evidence.
   4. Keep the list private if your license asks for it.
+  5. Use `iec-62443-testing`. Its `share` writes the requirements of the target level and the passed tests in the form that `collect` reads here.
 - **Where:** `assets/requirements-template.csv`, `references/plan-format.md`
 - **Closed when:** Every requirement at your target level is a claim, and a second person confirmed the count
-- **What to add to planned skills:**
-  - ISA/IEC 62443-3-3 and 4-2 technical testing (`requirement-testing:iec-62443`): A repeatable technical test for each requirement and enhancement, with its result in a form this skill can take as evidence
 
 ## VER-GAP-02
 

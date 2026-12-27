@@ -143,10 +143,10 @@ What this skill does not do yet, or was never tried on.
   2. Add your own names to `ACCESS` and `MOVES` in `checks_safety.py`.
   3. Add a proof per command: allowed role works, other role is refused, no login is refused.
   4. Add one sample with the defect, marked `EXPECT`, and one correct look-alike.
+  5. Test 1.1, 1.2, 2.1, 2.5, 2.6 and 3.8 of the program with `iec-62443-testing`, on each interface, at the target level.
 - **Where:** `scripts/checks_safety.py`, `scripts/interfaces.py`, `evals/samples/defects_access_quality.c`
 - **Closed when:** Every command in the table has a proof for each role
 - **What to add to planned skills:**
-  - ISA/IEC 62443-3-3 and 4-2 technical testing (`requirement-testing:iec-62443`): Tests for user identification, use control and least privilege on each interface, per security level
   - Dynamic input and output testing (`dynamic-testing:input-output`): The command and role table as the list of cases, each with its expected answer and the person who approved the test
 
 ## C-GAP-08

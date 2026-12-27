@@ -60,10 +60,9 @@ What this skill does not do yet, or was never tried on.
   1. Look at the pages of NIST and IEC twice a year. Put that on the list of owners.
   2. Compare numbers and names, and add or change checks.
   3. Say in `standards.md` from when the new edition counts for you.
+  4. For 62443-3-3 and 4-2, take the editions from `editions.csv` of `iec-62443-testing`, so that both use the same.
 - **Where:** `assets/checks.json`, `references/standards.md`
 - **Closed when:** The edition in `checks.json` is the one that counts today
-- **What to add to planned skills:**
-  - ISA/IEC 62443-3-3 and 4-2 technical testing (`requirement-testing:iec-62443`): Take the editions from here, so both use the same
 
 ## QA-GAP-04
 

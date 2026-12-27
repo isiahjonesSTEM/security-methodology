@@ -1,0 +1,303 @@
+{
+ "about": "What this skill does not do yet, or was never tried on.",
+ "gaps": [
+  {
+   "id": "IEC-GAP-01",
+   "topic": "Names and levels against your own copy",
+   "state": "partly covered",
+   "missing": "The levels of the 4-2 enhancements were compared with two public tables, and the ones of 3-3 with the test tracker of this repository. Nobody compared all 98 with a licensed copy while building this.",
+   "why": "The wording is licensed, and the skill does not hold it.",
+   "matters": "One wrong level changes the result of a zone.",
+   "add": "Your comparison.",
+   "how": [
+    "Print the list with `iec.py library` for each number, or open `requirements.json`.",
+    "Compare ID, name and level with Annex B of 3-3 and the tables of 4-2 in your copy.",
+    "Correct what differs, run the evals, and say in a pull request what it was. Do not copy the wording."
+   ],
+   "where": [
+    "assets/requirements.json",
+    "references/standards.md"
+   ],
+   "needs": "Copies of ISA/IEC 62443-3-3 and 4-2",
+   "kit": "sources",
+   "done_when": "A second person compared all requirements and enhancements",
+   "roadmap": []
+  },
+  {
+   "id": "IEC-GAP-02",
+   "topic": "Official evaluation criteria for components",
+   "state": "not covered",
+   "missing": "IEC TS 62443-6-2:2025 describes how 4-2 is evaluated. Its criteria are not in the crosswalk.",
+   "why": "It is licensed, and its numbers are not public.",
+   "matters": "A laboratory uses it, and its result can differ from yours.",
+   "add": "Numbers and names of its evaluation criteria.",
+   "how": [
+    "Take them from your own copy, without the text.",
+    "Add them to the crosswalk of each number.",
+    "Compare the steps of ten numbers with yours, and correct the steps that ask for less."
+   ],
+   "where": [
+    "assets/requirements.json",
+    "references/standards.md"
+   ],
+   "needs": "A copy of the technical specification",
+   "kit": "sources",
+   "done_when": "Each component requirement names its evaluation criteria",
+   "roadmap": []
+  },
+  {
+   "id": "IEC-GAP-03",
+   "topic": "The risk assessment behind SL-T",
+   "state": "not covered",
+   "missing": "The skill asks for zones, conduits, the worst case and the target. It does not do the assessment after ISA/IEC 62443-3-2.",
+   "why": "That needs people who know the process, and decisions of the owner.",
+   "matters": "A wrong target makes every result useless.",
+   "add": "The result of your risk assessment.",
+   "how": [
+    "Do the assessment with process, safety, operation and security people together.",
+    "Write zones, worst cases and conduits into the tables.",
+    "Set each target that is not SL 3 with `target`, and the assessment as evidence."
+   ],
+   "where": [
+    "assets/zones-example.csv"
+   ],
+   "needs": "People who know the process, and the owner",
+   "kit": "own-plan",
+   "done_when": "Each zone has its worst case, and somebody else reviewed the targets",
+   "roadmap": []
+  },
+  {
+   "id": "IEC-GAP-04",
+   "topic": "Steps for each product",
+   "state": "partly covered",
+   "missing": "The checks say what each component type has to show. Menus and commands of a product are not in the skill.",
+   "why": "There are thousands of products, and an invented command does harm.",
+   "matters": "A tester who does not find the setting writes down a guess.",
+   "add": "A checklist for your product and version.",
+   "how": [
+    "Look into `Testing_Assessment_Checklists_Templates/ProductChecklistCheatSheets` of this repository. It covers more than 60 products at SL 3.",
+    "If yours is missing, write one from the manual of the maker, with document and page for each step. The generator in that folder helps.",
+    "Let somebody try the steps on a spare device before they go to a site."
+   ],
+   "where": [
+    "references/formats.md"
+   ],
+   "needs": "The manual, and a spare device",
+   "kit": "product",
+   "done_when": "One product was tested from its own checklist, and somebody else found every menu",
+   "roadmap": []
+  },
+  {
+   "id": "IEC-GAP-05",
+   "topic": "A real plant",
+   "state": "not tested",
+   "missing": "The skill was tried with invented plants of up to 300 components.",
+   "why": "None was available while it was built.",
+   "matters": "Real plants have old devices, missing versions, and answers that do not fit into a table.",
+   "add": "One small system of yours.",
+   "how": [
+    "Take one zone with five to ten components.",
+    "Fill in the tables with the people who run it, and test it before the start or in a planned stop.",
+    "Write down which question nobody understood, and which finding was useless."
+   ],
+   "where": [
+    "references/method.md"
+   ],
+   "needs": "A small system, and a planned stop",
+   "kit": "pilot",
+   "done_when": "The owner used the result for a decision",
+   "roadmap": []
+  },
+  {
+   "id": "IEC-GAP-06",
+   "topic": "Comparison with another assessment",
+   "state": "not tested",
+   "missing": "Nobody compared the levels with the result of a laboratory or of an experienced assessor.",
+   "why": "It needs a component that somebody else assessed.",
+   "matters": "The way from components to a system is a rule of this catalog. The standard leaves room here.",
+   "add": "The same component or system, assessed twice.",
+   "how": [
+    "Take a component with a certificate and its report, or a system that an assessor looked at.",
+    "Test it here without reading that result.",
+    "Look at each number where the two differ, and write down why."
+   ],
+   "where": [
+    "references/method.md"
+   ],
+   "needs": "A component or system with another assessment",
+   "kit": "second-look",
+   "done_when": "Each difference has a reason, and the rule was corrected where it was wrong",
+   "roadmap": []
+  },
+  {
+   "id": "IEC-GAP-07",
+   "topic": "Load, wrong messages and lost partners",
+   "state": "partly covered",
+   "missing": "The skill says what to try for 3.1, 3.5, 3.6, 3.7, 3.8, 7.1 and 7.2, and reads the result. It does not make such input.",
+   "why": "That needs a tool for each protocol, and a bench.",
+   "matters": "A device can pass every reading, and stop at the first odd message.",
+   "add": "Tests on a bench, with your tools.",
+   "how": [
+    "Take `cases-for-dynamic-testing.csv` from `share`.",
+    "Build the part on a bench with real inputs and outputs. Watch cycle time, outputs and alarms.",
+    "Load the results as SL-C."
+   ],
+   "where": [
+    "assets/requirements.json"
+   ],
+   "needs": "A bench, and a test tool for the protocol",
+   "kit": "bench",
+   "done_when": "Each case of one component has a result from a bench",
+   "roadmap": [
+    {
+     "skill": "dynamic-testing:input-output",
+     "add": "Wrong, missing, oversized, late and hostile input, load and lost partners for the numbers 3.1, 3.5, 3.6, 3.7, 3.8, 7.1 and 7.2, with results in the form of the test sheet"
+    },
+    {
+     "skill": "intrusive-testing:v-and-v",
+     "add": "Attack cases that try to get past a requirement that passed, on a bench"
+    }
+   ]
+  },
+  {
+   "id": "IEC-GAP-08",
+   "topic": "Running acceptance tests",
+   "state": "partly covered",
+   "missing": "The skill writes the open cases for FAT and SAT. It does not lead the acceptance test, and does not follow a level over the years.",
+   "why": "Those are skills of their own.",
+   "matters": "A level that was reached at the start is lost in small steps.",
+   "add": "Your acceptance procedure, and a date for the next look.",
+   "how": [
+    "Put `test-cases-for-fat-and-sat.csv` into your procedure.",
+    "Load the results of the factory as SL-C, and the ones on site as SL-A.",
+    "Set a date for the next test of each zone, also when nothing changed."
+   ],
+   "where": [
+    "references/formats.md"
+   ],
+   "needs": "An acceptance test",
+   "kit": "own-plan",
+   "done_when": "One system went from factory to site with this list",
+   "roadmap": [
+    {
+     "skill": "functional-acceptance:test",
+     "add": "The open cases for each component and system type, as steps with roles, stop points and signatures"
+    },
+    {
+     "skill": "operational-test:evaluation",
+     "add": "How SL-A changes in use: drift of settings, overdue measures, new paths and new versions"
+    }
+   ]
+  },
+  {
+   "id": "IEC-GAP-09",
+   "topic": "Reading settings by itself",
+   "state": "partly covered",
+   "missing": "Results come from people, test sheets and `checks.csv` of other skills. An export of a device is not read here.",
+   "why": "`controls-and-benchmarks` reads settings, and `iot-device-testing` looks at devices. Doing it twice would give two answers.",
+   "matters": "Somebody types a value, and makes a mistake.",
+   "add": "The settings of your devices in the other skills.",
+   "how": [
+    "Load the baseline and the export into `controls-and-benchmarks`.",
+    "Record what the setting shows with the number of the requirement.",
+    "Bring reports of ReadOnlyEnum or other read-only tools as evidence."
+   ],
+   "where": [
+    "scripts/iec.py"
+   ],
+   "needs": "Exports of your devices",
+   "kit": "product",
+   "done_when": "The settings of one zone were read from exports, and not typed",
+   "roadmap": []
+  },
+  {
+   "id": "IEC-GAP-10",
+   "topic": "Protections",
+   "state": "partly covered",
+   "missing": "Safety zones have stricter rules here. The skill does not assess functional safety after IEC 61511 or ISA-TR84.00.09.",
+   "why": "It needs a qualified person.",
+   "matters": "A security test can harm a protection, and a protection can hide a security gap.",
+   "add": "The review of your functional safety person.",
+   "how": [
+    "Show the zones, paths and measures of one protection to that person.",
+    "Let them choose which tests may touch the logic solver, and when it is validated again.",
+    "Add their questions to the walk."
+   ],
+   "where": [
+    "references/method.md"
+   ],
+   "needs": "A functional safety person",
+   "kit": "safety",
+   "done_when": "The person confirmed that no test and no measure weakens the protection",
+   "roadmap": [
+    {
+     "skill": "logic-testing:safety-logic",
+     "add": "Which security requirements a safety program has to show in its logic, such as bypass, reset and force"
+    }
+   ]
+  },
+  {
+   "id": "IEC-GAP-11",
+   "topic": "Who really gave a name",
+   "state": "partly covered",
+   "missing": "`approvals` compares names on the POA&M with your list of roles. It cannot prove that the person sat at the keyboard.",
+   "why": "Names are stated. Only your login system can prove them.",
+   "matters": "A borrowed name approves a gap in a safety zone.",
+   "add": "A link to the system in which people approve.",
+   "how": [
+    "Take ten approvals and compare them with the login record of that system.",
+    "Let people approve in a system with their own login, and keep its record as evidence."
+   ],
+   "where": [
+    "scripts/iec.py"
+   ],
+   "needs": "A system with own logins",
+   "kit": "accounts",
+   "done_when": "Ten approvals were compared, and each one came from the account of that person",
+   "roadmap": []
+  },
+  {
+   "id": "IEC-GAP-12",
+   "topic": "How well an AI does this",
+   "state": "not tested",
+   "missing": "No model was measured with planted mistakes in this kind of work.",
+   "why": "Models change, and each user has another one.",
+   "matters": "An AI that misses a way into a safety zone sounds as sure as one that finds it.",
+   "add": "A measurement of your model.",
+   "how": [
+    "Plant 20 mistakes in a copy of a filled plant: a wrong type, a missing conduit, a claim, one open interface, an old version.",
+    "Let the model prepare the findings with its variant.",
+    "Load the result into `quality-assurance` with `load models`, and ask `may`."
+   ],
+   "where": [
+    "variants/README.md"
+   ],
+   "needs": "A copy of a plant with planted mistakes",
+   "kit": "model",
+   "done_when": "The model found the agreed share, and missed nothing critical",
+   "roadmap": []
+  },
+  {
+   "id": "IEC-GAP-13",
+   "topic": "Second editions",
+   "state": "partly covered",
+   "missing": "Second editions of 3-3 and 4-2 are being written. Their numbers and levels are not in here.",
+   "why": "They were not published on December 27, 2026.",
+   "matters": "A contract can ask for the new edition from one day to the next.",
+   "add": "The new numbers, names and levels, beside the old ones.",
+   "how": [
+    "Look at the pages of ISA and IEC before each project.",
+    "When one is published, add it as a new list, and keep the old one for running projects.",
+    "Say in each report which edition was used."
+   ],
+   "where": [
+    "assets/requirements.json",
+    "references/standards.md"
+   ],
+   "needs": "The new edition",
+   "kit": "sources",
+   "done_when": "Each report names the edition that the contract asks for",
+   "roadmap": []
+  }
+ ]
+}

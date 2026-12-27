@@ -1,0 +1,202 @@
+{
+ "about": "What this skill passes on, what it takes back, and what holds until the other skill exists",
+ "gives": [
+  {
+   "to": "engineering-check:plc-logic",
+   "what": "Limits, modes, chosen states and reserve that a controller still has to show",
+   "file": "the handoffs of next",
+   "sends": [
+    "asset",
+    "requirement",
+    "why"
+   ],
+   "takes_back": [
+    "never-list.csv, over collect --checks"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "application-testing:api",
+   "what": "Rights, sessions and ways in that a program still has to show",
+   "file": "the handoffs of next",
+   "sends": [
+    "asset",
+    "requirement",
+    "why"
+   ],
+   "takes_back": [
+    "checks.csv, over collect --checks"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "device-testing:iot",
+   "what": "Devices, borders and paths with their zone and target",
+   "file": "the handoffs of next, zones-and-conduits.csv",
+   "sends": [
+    "id",
+    "what",
+    "kind",
+    "trust",
+    "safety",
+    "connects"
+   ],
+   "takes_back": [
+    "checks.csv, over collect --checks"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "reference:controls-benchmarks",
+   "what": "Requirements that are not met, and settings to correct",
+   "file": "requirements-for-controls.csv, settings-to-correct.csv",
+   "sends": [
+    "standard",
+    "requirement",
+    "name",
+    "class",
+    "action",
+    "owner",
+    "items"
+   ],
+   "takes_back": [
+    "settings that were read, as evidence"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "verification:independent",
+   "what": "Each requirement as a claim, and the passed tests for a second look",
+   "file": "requirements-for-verification.csv, work-for-verification.csv",
+   "sends": [
+    "id",
+    "text",
+    "kind",
+    "priority",
+    "level",
+    "crosswalk"
+   ],
+   "takes_back": [
+    "verification-report.json"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "validation:intended-use",
+   "what": "Zones and conduits with everything in them, so an event in one shows the others",
+   "file": "zones-and-conduits.csv",
+   "sends": [
+    "id",
+    "what",
+    "kind",
+    "trust",
+    "safety",
+    "connects",
+    "must_stay_confidential",
+    "owner",
+    "worst",
+    "systems",
+    "assets"
+   ],
+   "takes_back": [
+    "whether the protection works alone"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "corrective-action:root-cause",
+   "what": "What is always a finding, and critical and high ones",
+   "file": "cases-for-corrective-action.csv",
+   "sends": [
+    "id",
+    "kind",
+    "what",
+    "when",
+    "where",
+    "parts",
+    "lens",
+    "severity"
+   ],
+   "takes_back": [
+    "the change, which is tested here again"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "quality-assurance:process",
+   "what": "A result for each security criterion",
+   "file": "results-for-quality-assurance.csv",
+   "sends": [
+    "id",
+    "result",
+    "why",
+    "criterion"
+   ],
+   "takes_back": [
+    "criteria-for-verification.csv, over collect --criteria"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "functional-acceptance:test",
+   "what": "Open cases for each component and system",
+   "file": "test-cases-for-fat-and-sat.csv",
+   "sends": [
+    "id",
+    "part",
+    "must_never_happen",
+    "how",
+    "expected",
+    "checks",
+    "consequence",
+    "not_by",
+    "where"
+   ],
+   "takes_back": [
+    "results for the test sheet"
+   ],
+   "until_then": "A person runs them at the factory and on site"
+  },
+  {
+   "to": "dynamic-testing:input-output",
+   "what": "Cases that need wrong input, lost partners or load",
+   "file": "cases-for-dynamic-testing.csv",
+   "sends": [
+    "id",
+    "part",
+    "requirement",
+    "official_name",
+    "what",
+    "watch",
+    "never_in",
+    "crosswalk"
+   ],
+   "takes_back": [
+    "results for the test sheet, as SL-C"
+   ],
+   "until_then": "A person with the part on a bench does it"
+  }
+ ],
+ "accepts": [
+  {
+   "from": "quality-assurance:process",
+   "what": "Security criteria, the effort and who may test",
+   "with": "collect --criteria criteria-for-verification.csv, and read effort-for-all-skills.csv"
+  },
+  {
+   "from": "device-testing:iot",
+   "what": "What a device failed or showed, by requirement",
+   "with": "collect --checks checks.csv"
+  },
+  {
+   "from": "application-testing:api",
+   "what": "What a program failed or showed, by requirement",
+   "with": "collect --checks checks.csv"
+  },
+  {
+   "from": "engineering-check:plc-logic",
+   "what": "What the logic failed or showed, by requirement",
+   "with": "collect --checks never-list.csv"
+  }
+ ]
+}

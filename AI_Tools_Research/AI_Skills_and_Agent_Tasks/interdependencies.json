@@ -1268,6 +1268,139 @@
    "because": "The settings that carry out a requirement are read and tested"
   },
   {
+   "from": "requirement-testing:iec-62443",
+   "when": [
+    "2.1",
+    "3.5",
+    "3.6",
+    "7.2"
+   ],
+   "needs": "engineering-check:plc-logic",
+   "because": "Limits, modes and the chosen state of each output are in the logic"
+  },
+  {
+   "from": "requirement-testing:iec-62443",
+   "when": [
+    "SAR",
+    "web page",
+    "API"
+   ],
+   "needs": "application-testing:api",
+   "because": "Each function with each role, on each way in"
+  },
+  {
+   "from": "requirement-testing:iec-62443",
+   "when": [
+    "EDR",
+    "NDR",
+    "border"
+   ],
+   "needs": "device-testing:iot",
+   "because": "Firmware, ports and zone borders are looked at in the device"
+  },
+  {
+   "from": "requirement-testing:iec-62443",
+   "when": [
+    "passed test",
+    "CLAIM"
+   ],
+   "needs": "verification:independent",
+   "because": "Somebody else repeats a part of the passed tests, and tries what a document only says"
+  },
+  {
+   "from": "requirement-testing:iec-62443",
+   "when": [
+    "SAFETY",
+    "zones"
+   ],
+   "needs": "validation:intended-use",
+   "because": "The protection has to work alone, whatever comes over a path"
+  },
+  {
+   "from": "requirement-testing:iec-62443",
+   "when": [
+    "ESSENTIAL",
+    "comes back"
+   ],
+   "needs": "corrective-action:root-cause",
+   "because": "Why could a security function stop the plant?"
+  },
+  {
+   "from": "requirement-testing:iec-62443",
+   "when": [
+    "gap"
+   ],
+   "needs": "reference:cwe-cpe-cci",
+   "because": "Which design would meet the requirement?"
+  },
+  {
+   "from": "requirement-testing:iec-62443",
+   "when": [
+    "open case"
+   ],
+   "needs": "functional-acceptance:test",
+   "because": "Open requirements belong into FAT and SAT"
+  },
+  {
+   "from": "requirement-testing:iec-62443",
+   "when": [
+    "3.1",
+    "3.5",
+    "3.7",
+    "7.1"
+   ],
+   "needs": "dynamic-testing:input-output",
+   "because": "Wrong input, lost partners and load need a bench"
+  },
+  {
+   "from": "requirement-testing:iec-62443",
+   "when": [
+    "passed requirement"
+   ],
+   "needs": "intrusive-testing:v-and-v",
+   "because": "An attack case shows whether a passed requirement holds"
+  },
+  {
+   "from": "requirement-testing:iec-62443",
+   "when": [
+    "SL-A over time"
+   ],
+   "needs": "operational-test:evaluation",
+   "because": "A level gets lost in small steps while the plant runs"
+  },
+  {
+   "from": "requirement-testing:iec-62443",
+   "when": [
+    "criterion"
+   ],
+   "needs": "quality-assurance:process",
+   "because": "Each security criterion gets its result"
+  },
+  {
+   "from": "requirement-testing:iec-62443",
+   "when": [
+    "any"
+   ],
+   "needs": "orchestration:traceability",
+   "because": "Findings, measures and their end dates are on the same POA&M"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "requirement"
+   ],
+   "needs": "requirement-testing:iec-62443",
+   "because": "A device result counts for the level of its system and zone"
+  },
+  {
+   "from": "application-testing:api",
+   "when": [
+    "requirement"
+   ],
+   "needs": "requirement-testing:iec-62443",
+   "because": "A result of a program counts for the level of its system and zone"
+  },
+  {
    "from": "engineering-check:plc-logic",
    "when": [
     "condition",
@@ -4212,6 +4345,13 @@
     "quality": "Can the users do their work with it, and is what runs what was approved?",
     "traceability": "Who decided for the users, in which place and situation, from which evidence, and what did they accept?",
     "together": "Users find a way around protection that is in their way. Watch for that, and bring the conflict to the owner before the decision. Every change in one is a reason to look at the other two again."
+   },
+   "iec-62443-testing": {
+    "security": "Does the function refuse, record and report, on each interface and not only on the screen?",
+    "safety": "Does the function leave control, alarms, the view and protections alone, also when it fails?",
+    "quality": "Is the result from the right version and setting, can it be repeated, and is there evidence?",
+    "traceability": "Who or which AI tested what, when, where, how and why, and which requirement, zone, finding, fix and retest belong together?",
+    "together": "A lockout that stops an attacker can also stop the operator, and a passed test of last year says nothing about the version of today. Each requirement is tested for what it refuses, for what it must not disturb, and for what shows it."
    },
    "quality-assurance": {
     "security": "Who can approve, change a criterion, or go around a gate without a trace?",

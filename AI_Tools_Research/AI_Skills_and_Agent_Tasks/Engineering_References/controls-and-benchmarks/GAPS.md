@@ -98,10 +98,9 @@ What this skill does not do yet, or was never tried on.
   3. Add these as items with their own `test`, or with `require` when only people can show them.
   4. Do the manual actions, and record them with `confirm` or `tracker.py manual`.
   5. Let somebody who knows the standard decide whether the parts together are enough.
+  6. Run `iec-62443-testing` for the asset. It tests the whole requirement with each enhancement, and takes the settings from here as evidence.
 - **Where:** `assets/items-template.csv`, `assets/requirements-template.csv`
 - **Closed when:** One requirement has all of its parts, and its manual action was confirmed
-- **What to add to planned skills:**
-  - ISA/IEC 62443-3-3 and 4-2 technical testing (`requirement-testing:iec-62443`): The full test of each requirement, with the settings from here as one part
 
 ## KB-GAP-06
 

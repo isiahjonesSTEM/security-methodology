@@ -1,0 +1,3 @@
+id,from,to,what,conduit
+P-01,AHU-1,BMC-1,Heat demand over the network,
+P-02,SUP-1,BMC-1,Status of the burner for the screen,C-OUT

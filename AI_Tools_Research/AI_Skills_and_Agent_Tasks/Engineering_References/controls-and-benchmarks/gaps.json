@@ -114,7 +114,8 @@
         "List what else it needs beside the settings.",
         "Add these as items with their own `test`, or with `require` when only people can show them.",
         "Do the manual actions, and record them with `confirm` or `tracker.py manual`.",
-        "Let somebody who knows the standard decide whether the parts together are enough."
+        "Let somebody who knows the standard decide whether the parts together are enough.",
+        "Run `iec-62443-testing` for the asset. It tests the whole requirement with each enhancement, and takes the settings from here as evidence."
       ],
       "where": [
         "assets/items-template.csv",
@@ -123,12 +124,7 @@
       "needs": "A copy of the standard, and somebody who knows it",
       "kit": "manual",
       "done_when": "One requirement has all of its parts, and its manual action was confirmed",
-      "roadmap": [
-        {
-          "skill": "requirement-testing:iec-62443",
-          "add": "The full test of each requirement, with the settings from here as one part"
-        }
-      ]
+      "roadmap": []
     },
     {
       "id": "KB-GAP-06",

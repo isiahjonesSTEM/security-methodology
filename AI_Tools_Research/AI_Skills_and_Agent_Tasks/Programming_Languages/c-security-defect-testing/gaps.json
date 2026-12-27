@@ -191,7 +191,8 @@
     "Write down each command, who may send it, and in which operating mode.",
     "Add your own names to `ACCESS` and `MOVES` in `checks_safety.py`.",
     "Add a proof per command: allowed role works, other role is refused, no login is refused.",
-    "Add one sample with the defect, marked `EXPECT`, and one correct look-alike."
+    "Add one sample with the defect, marked `EXPECT`, and one correct look-alike.",
+    "Test 1.1, 1.2, 2.1, 2.5, 2.6 and 3.8 of the program with `iec-62443-testing`, on each interface, at the target level."
    ],
    "where": [
     "scripts/checks_safety.py",
@@ -202,10 +203,6 @@
    "kit": "platform-api",
    "done_when": "Every command in the table has a proof for each role",
    "roadmap": [
-    {
-     "skill": "requirement-testing:iec-62443",
-     "add": "Tests for user identification, use control and least privilege on each interface, per security level"
-    },
     {
      "skill": "dynamic-testing:input-output",
      "add": "The command and role table as the list of cases, each with its expected answer and the person who approved the test"

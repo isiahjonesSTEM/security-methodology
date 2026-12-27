@@ -144,6 +144,7 @@ devicetest.py next --handoffs work/handoffs
 | `results-for-ai-agent-testing.csv` | `agenttest.py collect --device` | |
 | `parts-for-application-testing.csv` | `api-application-testing`: `parts`. Web page, cloud and app | Its report |
 | `elements-for-plc-logic.csv` | `plc-logic-engineering`: `elements`, `chain`. What the controller refuses | What can happen. Record it with `test` |
+| `checks.csv` | `iec-62443-testing`: `iec.py collect --checks` | The security level of the part, its system and zone |
 | `work-for-verification.csv` | `verify.py collect --work` | `collect --verification` |
 | `needs-for-validation.csv` | `validate.py collect --needs` | Its report |
 | `test-cases-for-fat-and-sat.csv` | People with the device on a bench. Later `dynamic-testing:input-output` | Results, recorded with `test` |

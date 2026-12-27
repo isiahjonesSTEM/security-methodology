@@ -98,6 +98,22 @@
    "until_then": ""
   },
   {
+   "to": "requirement-testing:iec-62443",
+   "what": "What failed or was shown, for each requirement of 62443-4-2 behind it",
+   "file": "checks.csv",
+   "sends": [
+    "part",
+    "check",
+    "state",
+    "why",
+    "crosswalk"
+   ],
+   "takes_back": [
+    "iec62443-report.json: the level of the part, its system and zone"
+   ],
+   "until_then": ""
+  },
+  {
    "to": "verification:independent",
    "what": "Every check that somebody else has to try",
    "file": "work-for-verification.csv",
@@ -194,6 +210,11 @@
    "from": "quality-assurance:process",
    "what": "How much testing each item needs, who tests it, and what an AI may do",
    "with": "read effort-for-all-skills.csv before choosing tests"
+  },
+  {
+   "from": "requirement-testing:iec-62443",
+   "what": "Which device, border or path has to be looked at, with its zone and target level",
+   "with": "next --handoffs; answer with share, and hand back checks.csv"
   }
  ]
 }

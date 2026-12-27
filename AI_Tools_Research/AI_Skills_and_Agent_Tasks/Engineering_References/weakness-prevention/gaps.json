@@ -13,7 +13,8 @@
         "Run `prevent.py rules`, and `prevent.py rules ID` for the details.",
         "Let one expert each mark what is wrong, missing or cannot be tested.",
         "Compare the requirement IDs with your own copy of the standard.",
-        "Change `assets/rules.json`, add a check to the evals, and propose a pull request."
+        "Change `assets/rules.json`, add a check to the evals, and propose a pull request.",
+        "Test the requirements that a rule names with `iec-62443-testing`. A rule whose requirement fails again and again needs a second look."
       ],
       "where": [
         "assets/rules.json"
@@ -21,12 +22,7 @@
       "needs": "Experts, and a copy of ISA/IEC 62443-4-2",
       "kit": "review",
       "done_when": "Three experts have reviewed every rule, and their changes are merged",
-      "roadmap": [
-        {
-          "skill": "requirement-testing:iec-62443",
-          "add": "A test for each requirement that the rules name"
-        }
-      ]
+      "roadmap": []
     },
     {
       "id": "WP-GAP-02",

@@ -1,0 +1,4 @@
+id,what,kind,trust,safety,connects,secret,owner,drawing,worst
+Z-BLD,Building automation,zone,2,no,,Door and room use,Ana Ruiz,,Critical room gets too warm
+Z-BURN,Burner management of boiler 1,zone,4,yes,,Trip values and bypass list,Sam Ortiz,,Explosion in the furnace
+C-OUT,Border from building to burner,conduit,,no,Z-BLD;Z-BURN,nothing,Lee Park,DWG-104 rev 3,

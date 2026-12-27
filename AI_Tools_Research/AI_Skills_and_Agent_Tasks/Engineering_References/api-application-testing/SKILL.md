@@ -134,6 +134,7 @@ apptest.py next --handoffs work/handoffs
 | `elements-for-plc-logic.csv` | `plc-logic-engineering`: `never_list.py elements`, then `chain` | What the controller itself checks |
 | `work-for-ai-testing.csv` | `ai-model-testing` and `ai-agent-testing`: `collect --application` | `collect --ai` |
 | `work-for-defect-testing.csv` | `c-defect-testing`, for native code | Its defects, on the POA&M |
+| `checks.csv` | `iec-62443-testing`: `iec.py collect --checks` | The security level of the part, its system and zone |
 | `work-for-verification.csv` | `verify.py collect --work` | `collect --verification` |
 | `cases-for-corrective-action.csv` | `capa.py open` | The cause, and where else it is |
 | `test-cases-for-fat-and-sat.csv`, `requirements.csv`, `requests-for-safety.csv`, `manual-actions-for-people.csv` | The test plan, the specification, the functional safety person, people | Results, with `test` and `confirm` |
