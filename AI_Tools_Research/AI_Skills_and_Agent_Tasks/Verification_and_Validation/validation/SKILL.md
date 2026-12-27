@@ -230,6 +230,8 @@ Needs that come from `controls-and-benchmarks` have IDs such as `MOC-7-USE`. The
 
 Needs that come from `plc-logic-engineering` have IDs such as `HMI-1-SEE-01`. They ask whether people notice in time what must never happen, and can act. Give your report back with `never_list.py collect --validation validation-report.json`.
 
+Needs that come from `ai-model-testing` ask whether people notice a wrong advice in time, and can work without the AI. Try both in a simulator, with people who were not told which advice is wrong.
+
 ## Gaps
 
 Read `GAPS.md` before you start. If the task falls in one of them, tell the person first, name the gap, and say what it means for the result. Offer the step of `test_kit/kit.py` that belongs to it.

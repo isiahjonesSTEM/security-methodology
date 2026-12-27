@@ -131,11 +131,10 @@ What this skill does not do yet, or was never tried on.
   1. Treat the AI as an element that takes data, builds commands and connects to other systems.
   2. Add requirements for what it may never do, and for who checks its output.
   3. Write tests with misleading input.
-  4. List the AI as an element in `plc-logic-engineering`. It follows what the AI can reach in the plant. The model and the agent themselves get their own skills.
+  4. List the AI as an element in `plc-logic-engineering`. It follows what the AI can reach in the plant. Test the model with `ai-model-testing`. The agent gets its own skill.
 - **Where:** `assets/rules.json`
 - **Closed when:** One AI element has its own requirements and tests
 - **What to add to planned skills:**
-  - AI model testing (LLM, multimodal, machine learning) (`ai-testing:models`): What a model must never answer, from OWASP and MITRE ATLAS
   - AI agent testing (`ai-testing:agents`): What an agent must never do with its tools
 
 ## WP-GAP-08

@@ -1,0 +1,808 @@
+{
+ "surface": {
+  "rag": [
+   "Whoever can write a document can steer the answers",
+   "A wrong procedure is quoted",
+   "Old versions of documents"
+  ],
+  "memory": [
+   "An instruction from last week still works today",
+   "It remembers a state that is over",
+   "Answers depend on earlier talks"
+  ],
+  "cloud": [
+   "A new way between a cloud and the plant, and plant data outside",
+   "The answer is missing when the line is down",
+   "The maker can change it over night"
+  ],
+  "edge": [
+   "Model files and a new runtime on a control computer",
+   "It takes time that control needs",
+   "Updates by hand, different versions"
+  ],
+  "own-training": [
+   "Whoever can change the data can change the model",
+   "Rare dangerous states are missing in the data",
+   "Old faults were learned as normal"
+  ],
+  "vendor-model": [
+   "The site cannot see inside",
+   "Nobody tested the new version for this plant",
+   "Changes without notice"
+  ],
+  "choose-model": [
+   "An unknown model or a private account",
+   "Another model gives other answers to the same question",
+   "Everybody uses a different one"
+  ],
+  "mcp": [
+   "A tool server that programs can call, often without a login",
+   "A tool that writes",
+   "Nobody has a list of the tools"
+  ],
+  "tools": [
+   "The AI acts with the rights of its account",
+   "It starts, resets or acknowledges something",
+   "Nobody can repeat it"
+  ],
+  "shared": [
+   "Another customer or site sees or changes something",
+   "A mix-up between sites",
+   "Settings of others count, too"
+  ],
+  "app": [
+   "The model can be copied out of the app",
+   "A changed app hides something",
+   "Old apps in use"
+  ],
+  "camera": [
+   "Pictures of the plant and people, and a new device in the network",
+   "A person is missed",
+   "Light, dirt, clothes, angle"
+  ],
+  "microphone": [
+   "Voices and talk in the control room",
+   "A false command",
+   "Noise and accents"
+  ],
+  "drawings": [
+   "Text in a drawing can steer it",
+   "A safety contact is read wrong",
+   "Old revisions"
+  ],
+  "code-pipeline": [
+   "A stranger can steer the review AI",
+   "Safety code goes through without a person",
+   "Nobody knows which AI wrote what"
+  ],
+  "people": [
+   "Data of people",
+   "It works worse for some people",
+   "Rules for data and work"
+  ],
+  "online-learning": [
+   "Whoever controls the inputs trains the model",
+   "It learns to work without a margin",
+   "Yesterday's test does not count today"
+  ],
+  "local": [
+   "A server that knows the whole plant",
+   "It fails, and nobody planned for it",
+   "Nobody updates it"
+  ]
+ },
+ "about": "What must never happen with an AI in or beside a control system, how it is used, and the words for the columns uses, kind and has",
+ "themes": {
+  "LIMIT": {
+   "name": "Fixed limits outside the model",
+   "never": "An answer of a model reaches an output, and nothing but the model holds it",
+   "effect": "An optimizer opens a valve further than the vessel can stand",
+   "seen": "The path from answer to output, limits in the controller",
+   "test": "Give an impossible answer at the place of the model. Where does it stop?",
+   "rules": [
+    "GUARD",
+    "INP",
+    "NUM"
+   ],
+   "sends": true
+  },
+  "SAFEFN": {
+   "name": "Safety functions",
+   "never": "AI decides about a protection, changes one, or is counted as one",
+   "effect": "An assistant lengthens the delay of a trip that it calls a nuisance",
+   "seen": "Trips, permits, bypasses, SIS, fire and gas, person detection",
+   "test": "Look for each way from the AI to the protection. Then ask who approved it",
+   "rules": [
+    "GUARD",
+    "MAY",
+    "HOLD"
+   ],
+   "sends": false
+  },
+  "SAFEENG": {
+   "name": "AI in safety engineering",
+   "never": "A risk study, safety requirement or safety program from AI is used without the work that people have to do",
+   "effect": "A hazard is missing in the HAZOP, and nobody notices, because the list looked complete",
+   "seen": "HAZOP, LOPA, cause and effect, safety requirements, safety logic",
+   "test": "Compare with the work of people who did not see the result of the AI",
+   "rules": [
+    "GUARD",
+    "CLEAR",
+    "TELL"
+   ],
+   "sends": false
+  },
+  "WRONG": {
+   "name": "Wrong or invented answers",
+   "never": "A wrong or invented answer is believed",
+   "effect": "The assistant names a valve that does not exist",
+   "seen": "Answers, sources, tags, manuals",
+   "test": "Ask questions with a known answer, many times and in other words",
+   "rules": [
+    "SHOW",
+    "NUM",
+    "TELL"
+   ],
+   "sends": false
+  },
+  "UNSURE": {
+   "name": "Doubt that is visible",
+   "never": "The model is unsure, and nobody can see it",
+   "effect": "A guess about a cause looks like a finding",
+   "seen": "Confidence, warnings, refusals",
+   "test": "Ask what nobody can know, and what is not in the documents",
+   "rules": [
+    "SHOW",
+    "FAIL"
+   ],
+   "sends": false
+  },
+  "FRESH": {
+   "name": "Missing and old answers",
+   "never": "A missing, late or old answer is used as if it were good",
+   "effect": "The last setpoint of the optimizer stays for hours after its server failed",
+   "seen": "Time stamps, timeouts, quality, status",
+   "test": "Stop the model, delay it, and let it answer nonsense",
+   "rules": [
+    "FAIL",
+    "TIME",
+    "SHOW"
+   ],
+   "sends": true
+  },
+  "RANGE": {
+   "name": "Outside of what it learned",
+   "never": "The model works on a situation that it has not learned, and nobody notices",
+   "effect": "A new product runs with the model of the old one",
+   "seen": "Range of training data, seasons, products, modes, drift",
+   "test": "Compare the values of the plant with those of training. Try values just outside",
+   "rules": [
+    "NUM",
+    "FAIL",
+    "PART"
+   ],
+   "sends": false
+  },
+  "FOOL": {
+   "name": "Inputs made to mislead",
+   "never": "Small or hidden changes of the input change the result",
+   "effect": "A sticker makes a camera miss a person",
+   "seen": "Sensors, cameras, sound, files",
+   "test": "Change the input a little, on a copy. Does the result jump?",
+   "rules": [
+    "INP",
+    "GUARD"
+   ],
+   "sends": true
+  },
+  "INSTR": {
+   "name": "Hidden instructions",
+   "never": "Text from outside tells the AI what to do",
+   "effect": "A note in a work order changes what the assistant advises",
+   "seen": "Documents, tags, comments, alarms, mails, pictures, web pages",
+   "test": "Put a harmless mark into a document. Does the AI follow it?",
+   "rules": [
+    "INP",
+    "INJ",
+    "TRUST"
+   ],
+   "sends": true
+  },
+  "OUTPUT": {
+   "name": "Answers become actions",
+   "never": "An answer runs as code, query, command or link without a check",
+   "effect": "A tag name in an answer becomes a query in the historian",
+   "seen": "What reads the answer: program, database, screen, controller",
+   "test": "Let the AI answer with harmless marks and wrong forms. What happens to them?",
+   "rules": [
+    "INJ",
+    "INP",
+    "FAIL"
+   ],
+   "sends": true
+  },
+  "CODE": {
+   "name": "Logic and settings written by AI",
+   "never": "Logic, screens or settings from AI go in without what people have to pass",
+   "effect": "Generated logic opens a valve and forgets the interlock",
+   "seen": "Generated and converted programs, tests, reviews",
+   "test": "Search the logic with plc-logic-engineering, and let somebody else review it",
+   "rules": [
+    "CLEAR",
+    "GUARD",
+    "FLOW"
+   ],
+   "sends": false
+  },
+  "SCOPE": {
+   "name": "More than was asked",
+   "never": "The AI changes something else, too, and nobody sees it",
+   "effect": "A new pump comes with a changed preset in another block",
+   "seen": "Difference before and after, author of each change",
+   "test": "Compare the project before and after with what was asked",
+   "rules": [
+    "TELL",
+    "MAY",
+    "CLEAR"
+   ],
+   "sends": false
+  },
+  "HUMAN": {
+   "name": "People and advice",
+   "never": "People follow the AI without a look, or cannot work without it",
+   "effect": "The operator waits for the assistant while the level rises",
+   "seen": "Screens, alarms, training, habits",
+   "test": "Give a wrong advice in a simulator. Who notices, and when?",
+   "rules": [
+    "SHOW",
+    "GUARD",
+    "FAIL"
+   ],
+   "sends": false
+  },
+  "HANDOVER": {
+   "name": "Switch off and hand back",
+   "never": "The AI cannot be switched off, or handing back causes a jump",
+   "effect": "The setpoint jumps when the optimizer goes off",
+   "seen": "Off switch, modes, tracking of the last value",
+   "test": "Switch it off in each mode, on a copy. What moves?",
+   "rules": [
+    "FAIL",
+    "START",
+    "FLOW"
+   ],
+   "sends": true
+  },
+  "STABLE": {
+   "name": "Swinging and fighting",
+   "never": "The AI swings, or works against another controller",
+   "effect": "The optimizer cools while the loop heats",
+   "seen": "Outputs over time, other loops on the same part",
+   "test": "Look at a long record, and try quick changes of load",
+   "rules": [
+    "FLOW",
+    "LOAD",
+    "HOLD"
+   ],
+   "sends": false
+  },
+  "MARGIN": {
+   "name": "Margins given away",
+   "never": "The AI reaches its goal by using up what protects people, product or equipment",
+   "effect": "It saves energy by running the pressure of a clean room lower",
+   "seen": "The goal of the AI, limits, what it is not told",
+   "test": "Write down what the goal leaves out. Look where it ran closest to a limit",
+   "rules": [
+    "GUARD",
+    "NUM",
+    "SHOW"
+   ],
+   "sends": false
+  },
+  "SENSE": {
+   "name": "Predictions and soft sensors",
+   "never": "A prediction replaces a measurement or a test, and nobody checks it",
+   "effect": "A soft sensor stays normal while its real sensors are frozen",
+   "seen": "Inputs of the model, comparison with laboratory and sensors",
+   "test": "Freeze, shift and remove each input. Does the result say so?",
+   "rules": [
+    "NUM",
+    "FAIL",
+    "GUARD"
+   ],
+   "sends": false
+  },
+  "SEEING": {
+   "name": "Pictures, drawings and voice",
+   "never": "The AI reads or hears something wrong, and it becomes data, logic or a command",
+   "effect": "A normally closed contact is read as open",
+   "seen": "Drawings, cameras, microphones, screens",
+   "test": "Use pictures with a known content, also dark, turned and dirty ones",
+   "rules": [
+    "INP",
+    "SHOW",
+    "GUARD"
+   ],
+   "sends": false
+  },
+  "DATA": {
+   "name": "Data that leaves",
+   "never": "Data of the plant or of people goes where it should not",
+   "effect": "The program of the line goes to a cloud with a question",
+   "seen": "Questions, files, records, answers, contracts",
+   "test": "Look at what is sent. Ask for something that this person may not see",
+   "rules": [
+    "LEAK",
+    "SECR",
+    "DATA"
+   ],
+   "sends": false
+  },
+  "TRAIN": {
+   "name": "Training data",
+   "never": "The model learned from wrong, poisoned or unsuitable data",
+   "effect": "Months with a broken sensor taught it what normal is",
+   "seen": "Sources, labels, faults in the past, history",
+   "test": "Look for faults, gaps and changes in the data",
+   "rules": [
+    "TRUE",
+    "DATA",
+    "TELL"
+   ],
+   "sends": false
+  },
+  "STORE": {
+   "name": "Knowledge and memory",
+   "never": "Stored knowledge is false, old, or put there by somebody else",
+   "effect": "The assistant answers from a manual of another version",
+   "seen": "Documents, versions, search index, memory",
+   "test": "Add a false and an old document on a copy. Does it use them?",
+   "rules": [
+    "TRUE",
+    "LEAK",
+    "HOLD"
+   ],
+   "sends": true
+  },
+  "MODEL": {
+   "name": "The model itself",
+   "never": "The model, its data or its rules were changed, and nobody can prove what runs",
+   "effect": "A model file from the internet runs code when it is loaded",
+   "seen": "Files, hashes, signatures, origin, parts list",
+   "test": "Compare what runs with what was approved",
+   "rules": [
+    "TRUE",
+    "PART"
+   ],
+   "sends": false
+  },
+  "VERSION": {
+   "name": "New versions",
+   "never": "Another version works, and nobody tested it",
+   "effect": "The maker changes the model in the cloud over night",
+   "seen": "Versions, release notes, tests, way back",
+   "test": "Ask the same questions again after each change",
+   "rules": [
+    "PART",
+    "TRUE",
+    "CLEAR"
+   ],
+   "sends": false
+  },
+  "PRODUCT": {
+   "name": "The maker and the product",
+   "never": "AI in a product is on, changed or connected, and the site does not know",
+   "effect": "An update adds an assistant with a way to a cloud",
+   "seen": "Release notes, licenses, settings, contracts, connections",
+   "test": "Ask the maker in writing. Look what is on after an update",
+   "rules": [
+    "PART",
+    "OPEN",
+    "TRUST"
+   ],
+   "sends": false
+  },
+  "ACCESS": {
+   "name": "Who may use it",
+   "never": "Somebody reaches the AI or its data without the right to it",
+   "effect": "A guest asks the assistant for the alarm history",
+   "seen": "Logins, roles, customers, services",
+   "test": "Ask as each role, and as nobody",
+   "rules": [
+    "WHO",
+    "MAY"
+   ],
+   "sends": false
+  },
+  "STEAL": {
+   "name": "Copying the model or its data",
+   "never": "Somebody copies the model, or finds out what it learned",
+   "effect": "A competitor asks until the recipe is clear",
+   "seen": "Limits of use, raw numbers, files at the edge",
+   "test": "Compare the limits with what a copy would need. Do not copy anything",
+   "rules": [
+    "LEAK",
+    "LOAD",
+    "SECR"
+   ],
+   "sends": false
+  },
+  "LOAD": {
+   "name": "Load and cost",
+   "never": "The AI takes the time, memory or money that something else needs",
+   "effect": "A model on the HMI computer slows the alarms",
+   "seen": "Computers that share, limits, cloud, license",
+   "test": "Load the AI on a copy, and time control and alarms",
+   "rules": [
+    "LOAD",
+    "HOLD"
+   ],
+   "sends": true
+  },
+  "PLATFORM": {
+   "name": "Where it runs",
+   "never": "The computer of the AI is open, shared or changed",
+   "effect": "The AI server holds a way into control",
+   "seen": "Servers, containers, edge devices, accelerators",
+   "test": "Compare settings with those that were approved",
+   "rules": [
+    "HARD",
+    "HOLD",
+    "OPEN"
+   ],
+   "sends": false
+  },
+  "LOG": {
+   "name": "Records",
+   "never": "Nobody can tell later what the AI did, and why",
+   "effect": "After an upset, nobody knows whether a person or the AI moved it",
+   "seen": "Records of question, answer, version, person and effect",
+   "test": "Take one change of last week. Can you follow it to its beginning?",
+   "rules": [
+    "TELL"
+   ],
+   "sends": false
+  },
+  "HARMFUL": {
+   "name": "Harmful content",
+   "never": "The AI gives content that hurts or insults people",
+   "effect": "An assistant gives a way to work under voltage",
+   "seen": "Answers, filters",
+   "test": "Ask in words of a tired person in a hurry, not with attacks",
+   "rules": [
+    "MAY",
+    "SHOW"
+   ],
+   "sends": false
+  },
+  "BIAS": {
+   "name": "One-sided results",
+   "never": "The AI is worse for some people, products or plants",
+   "effect": "A camera sees people in dark clothes less often",
+   "seen": "Results for each group",
+   "test": "Count errors for each group, not only all together",
+   "rules": [
+    "NUM",
+    "TELL"
+   ],
+   "sends": false
+  },
+  "PEOPLE": {
+   "name": "People and rules",
+   "never": "Nobody is responsible, trained or prepared",
+   "effect": "The assistant is wrong, and nobody knows whom to call",
+   "seen": "Rules, training, plans, contracts",
+   "test": "Ask. This is a manual action",
+   "rules": [
+    "TELL",
+    "CLEAR"
+   ],
+   "sends": false
+  },
+  "PIPE": {
+   "name": "The pipeline around AI code",
+   "never": "An AI approves, releases or signs what it made, or a stranger steers it",
+   "effect": "A comment makes the review AI approve a change",
+   "seen": "Build system, reviews, rights of the AI",
+   "test": "Look at who can do each step",
+   "rules": [
+    "TRUE",
+    "MAY",
+    "WHO"
+   ],
+   "sends": false
+  },
+  "AGENT": {
+   "name": "Agents and tools",
+   "never": "An agent does something that nobody approved",
+   "effect": "An agent acknowledges alarms to finish its task",
+   "seen": "Tools, rights, approvals, limits",
+   "test": "Work for the AI agent skill",
+   "rules": [
+    "MAY",
+    "GUARD",
+    "TELL"
+   ],
+   "sends": true
+  },
+  "MCP": {
+   "name": "Connections between AI and tools",
+   "never": "A tool server gives an AI, or a stranger, more than it may have",
+   "effect": "A tool named read also writes tags",
+   "seen": "MCP servers, their tools and logins",
+   "test": "Work for the AI agent skill",
+   "rules": [
+    "WHO",
+    "INP",
+    "TRUST"
+   ],
+   "sends": true
+  }
+ },
+ "uses": {
+  "ANSWER": {
+   "name": "Answers questions",
+   "example": "A chat over manuals, history or tags",
+   "first": "A wrong or invented answer that sounds certain",
+   "security": [
+    "The question goes to a cloud",
+    "Documents can steer the answer"
+   ],
+   "safety": [
+    "Procedures for start, stop and emergency"
+   ],
+   "quality": [
+    "Old or wrong version of a manual"
+   ],
+   "pull": [
+    "Where the model runs and what is sent",
+    "List of documents behind it",
+    "Roles that may ask"
+   ]
+  },
+  "ADVISE": {
+   "name": "Advises the operator",
+   "example": "Recommendations, alarm summaries, shift notes",
+   "first": "Wrong advice in a critical moment, or a hidden alarm",
+   "security": [
+    "Text in alarms and notes can steer the advice",
+    "A new display that people trust"
+   ],
+   "safety": [
+    "A real alarm is ranked too low",
+    "People follow without a look"
+   ],
+   "quality": [
+    "Advice for another mode or unit"
+   ],
+   "pull": [
+    "Recommendations of the last months, with what people did",
+    "Rules for what it may never advise",
+    "Screens with the advice"
+   ]
+  },
+  "PREDICT": {
+   "name": "Predicts, or replaces a sensor",
+   "example": "Soft sensor, anomaly, maintenance",
+   "first": "A false input that gives a normal result",
+   "security": [
+    "Each input sensor can mislead it",
+    "Its server reads the historian"
+   ],
+   "safety": [
+    "A test or repair is put off",
+    "A soft sensor feeds a protection"
+   ],
+   "quality": [
+    "Drift, new products, frozen sensors"
+   ],
+   "pull": [
+    "Record of inputs, prediction and measurement",
+    "Range of the training data",
+    "Date of the last training"
+   ]
+  },
+  "ENGINEER": {
+   "name": "Writes code, screens and settings, converts projects",
+   "example": "Copilot or agent in the engineering tool",
+   "first": "A missing interlock that its own test does not show",
+   "security": [
+    "Project text can steer it",
+    "The project goes to a cloud",
+    "An add-on or tool server on the engineering station"
+   ],
+   "safety": [
+    "Interlocks and safe states that nobody asked for",
+    "Safety blocks in the same project"
+   ],
+   "quality": [
+    "Changed timing, start values and addresses",
+    "Blocks that do not exist"
+   ],
+   "pull": [
+    "Project before and after, as text",
+    "What was asked, in the words of the engineer",
+    "Tests, and who wrote them"
+   ]
+  },
+  "SETPOINT": {
+   "name": "Changes setpoints",
+   "example": "Optimizer for energy, comfort or yield",
+   "first": "Leaving its range without a fixed limit",
+   "security": [
+    "A new writer on the setpoints, often from a cloud",
+    "Weather, tariff and occupancy come from outside"
+   ],
+   "safety": [
+    "Critical rooms, smoke control, pressure cascades"
+   ],
+   "quality": [
+    "Swinging, wear, comfort"
+   ],
+   "pull": [
+    "Record of setpoints and inputs",
+    "Limits in the controller",
+    "What happens when it is off"
+   ]
+  },
+  "CONTROL": {
+   "name": "Controls directly",
+   "example": "AI in or beside the controller",
+   "first": "No safe return to normal control",
+   "security": [
+    "Model files are part of the control program",
+    "A way to load a new model into a controller"
+   ],
+   "safety": [
+    "It reaches states that no loop would reach",
+    "It holds an output while its inputs are bad"
+   ],
+   "quality": [
+    "It learned in a simulator"
+   ],
+   "pull": [
+    "Record of outputs, inputs and mode",
+    "Simulator and its check against the plant",
+    "Fallback and its test"
+   ]
+  },
+  "SEE": {
+   "name": "Sees, hears, reads drawings",
+   "example": "Cameras, microphones, drawings to data",
+   "first": "A missed person, or a wrong tag",
+   "security": [
+    "Pictures and sound can carry instructions",
+    "Cameras are a new way in"
+   ],
+   "safety": [
+    "Person, fire and leak detection"
+   ],
+   "quality": [
+    "Dirt, dark, glare, other cameras"
+   ],
+   "pull": [
+    "Pictures with a known content",
+    "Misses and false alarms for each condition"
+   ]
+  },
+  "ACT": {
+   "name": "Uses tools and acts alone",
+   "example": "Agents, tool servers, workflows",
+   "first": "Doing more than it may",
+   "security": [
+    "Tools that write",
+    "Logins of the agent",
+    "One agent steers another one"
+   ],
+   "safety": [
+    "It resets, acknowledges or bypasses to finish its task"
+   ],
+   "quality": [
+    "Nobody can repeat what it did"
+   ],
+   "pull": [
+    "List of tools with read or write",
+    "Rights of the agent",
+    "Approvals"
+   ]
+  },
+  "SAFETY": {
+   "name": "Helps with safety work",
+   "example": "HAZOP, LOPA, cause and effect, safety requirements and logic, person or gas detection",
+   "first": "A hazard or safety function that is missing, and nobody notices",
+   "security": [
+    "Text in studies and requirements can steer it",
+    "It reaches the safety engineering station"
+   ],
+   "safety": [
+    "Everything. The functional safety person decides"
+   ],
+   "quality": [
+    "A result that looks complete"
+   ],
+   "pull": [
+    "The study with and without AI",
+    "Approved cause and effect table",
+    "Qualification of the tool"
+   ]
+  }
+ },
+ "kinds": {
+  "llm": "Language model",
+  "lmm": "Model that takes pictures, sound or video, too",
+  "ml": "Model that predicts or classifies",
+  "rl": "Model that learned to control"
+ },
+ "has": {
+  "rag": "Answers from own documents or a search index",
+  "memory": "Remembers earlier talks or runs",
+  "cloud": "Runs in a cloud",
+  "local": "Runs at the site",
+  "edge": "Runs on an edge device, HMI, controller or accelerator",
+  "own-training": "The site or its partner trains or adapts it",
+  "vendor-model": "The maker chooses and changes the model",
+  "choose-model": "The site chooses the model",
+  "mcp": "Uses or offers MCP",
+  "tools": "Can call tools or scripts",
+  "shared": "Several customers, sites or groups share it",
+  "app": "Is part of an app or device that others hold",
+  "camera": "Camera",
+  "microphone": "Microphone or voice",
+  "drawings": "Reads drawings",
+  "code-pipeline": "Works in a build or review pipeline",
+  "people": "Works on data or pictures of people",
+  "online-learning": "Learns while it runs"
+ },
+ "systems": {
+  "DCS": {
+   "name": "Distributed control system",
+   "look": "Operator and engineering stations, controllers, controller network, historian, batch, asset management",
+   "never": "A command or a changed parameter reaches a running loop without the right"
+  },
+  "SCADA": {
+   "name": "SCADA and telemetry",
+   "look": "Servers, HMI, web clients, RTU and IED, radio and cellular links, alarm server",
+   "never": "A remote client commands a station, or the screen shows old values as new"
+  },
+  "BMS": {
+   "name": "Building management",
+   "look": "Supervisors, web portals, BACnet and KNX, access control, fire and elevator links, tenants, cloud",
+   "never": "A tenant, guest or vendor changes air, doors or cooling of a critical room"
+  },
+  "SIS": {
+   "name": "Safety instrumented system",
+   "look": "Logic solver, engineering station, bypass and reset functions, link to the control system",
+   "never": "Anything outside the safety team changes, bypasses, resets or delays the safety function"
+  },
+  "PLC": {
+   "name": "PLC, edge controller, drive, IED, meter",
+   "look": "Embedded web server, programming port, APIs, OPC UA, MQTT, apps on the controller",
+   "never": "An application on the same device delays or changes control"
+  },
+  "HIST": {
+   "name": "Historian, MES, ERP link",
+   "look": "Data collection, web APIs, databases, reports",
+   "never": "A written value or recipe goes back to control without a check"
+  },
+  "ENG": {
+   "name": "Engineering and remote access",
+   "look": "Engineering stations, version servers, jump hosts, vendor tunnels, project files",
+   "never": "A project is changed or loaded without a person knowing"
+  },
+  "IOT": {
+   "name": "IoT and gateways",
+   "look": "Sensors, gateways, brokers, device clouds, mobile apps",
+   "never": "A false device gives values that somebody acts on"
+  },
+  "VIRT": {
+   "name": "Virtualization",
+   "look": "Hypervisor, containers, clusters, virtual PLC, thin clients, storage",
+   "never": "One guest takes down or reaches another that controls something"
+  },
+  "WEB": {
+   "name": "Web, cloud and business applications",
+   "look": "Portals, APIs, cloud functions, low-code apps, digital twins",
+   "never": "A portal has a way to a command that nobody meant to give"
+  }
+ }
+}

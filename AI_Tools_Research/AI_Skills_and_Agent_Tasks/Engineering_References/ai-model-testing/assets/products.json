@@ -1,0 +1,1185 @@
+{
+ "about": "Products with AI for control, buildings and safety engineering, as their makers or the press described them in December 2026. Nothing here was tested. It helps to find a feature and to ask the right questions. What is installed at the site counts",
+ "checked": "2026-12-27",
+ "searched_and_not_found": [
+  "AutomationDirect: no AI of its own was found. People can use an outside AI with it, see ANY-CHAT"
+ ],
+ "products": [
+  {
+   "id": "SIEMENS-EIGEN",
+   "maker": "Siemens",
+   "product": "Eigen Engineering Agent for TIA Portal, before that Engineering Copilot TIA",
+   "what": "Writes PLC code in SCL and ladder, HMI screens and device settings, reads electrical drawings, tests its own code",
+   "uses": [
+    "ENGINEER",
+    "ACT"
+   ],
+   "kind": [
+    "llm",
+    "lmm"
+   ],
+   "systems": [
+    "ENG",
+    "PLC"
+   ],
+   "has": [
+    "tools",
+    "drawings",
+    "vendor-model"
+   ],
+   "runs": "ask the maker",
+   "status": "on sale",
+   "date": "2026-06",
+   "source": "https://www.siemens.com/en-us/products/tia-portal/engineering-copilot-tia-standard/",
+   "source_kind": "maker",
+   "ask": [
+    "Can it open or change safety blocks and the safety program?",
+    "Who wrote the test that its code passed?",
+    "Which parts of the project leave the station?",
+    "What did it change besides what was asked? Compare two exports"
+   ]
+  },
+  {
+   "id": "SIEMENS-BUILDINGX",
+   "maker": "Siemens",
+   "product": "Building X",
+   "what": "Named AI agents for buildings, and a plan toward autonomy",
+   "uses": [
+    "ANSWER",
+    "ADVISE",
+    "ACT"
+   ],
+   "kind": [
+    "llm",
+    "ml"
+   ],
+   "systems": [
+    "BMS"
+   ],
+   "has": [
+    "cloud",
+    "tools",
+    "shared",
+    "vendor-model"
+   ],
+   "runs": "cloud",
+   "status": "on sale",
+   "date": "2025-03",
+   "source": "https://memoori.com/ai-strategies-smart-building-incumbents/",
+   "source_kind": "market study",
+   "ask": [
+    "Which agent can write to the building, and which only reads?",
+    "Which other customer shares the service?"
+   ]
+  },
+  {
+   "id": "ROCKWELL-DESIGNSTUDIO",
+   "maker": "Rockwell Automation",
+   "product": "FactoryTalk Design Studio Copilot",
+   "what": "Writes, explains and helps to test Logix code in a cloud design tool",
+   "uses": [
+    "ENGINEER",
+    "ANSWER"
+   ],
+   "kind": [
+    "llm"
+   ],
+   "systems": [
+    "ENG",
+    "PLC"
+   ],
+   "has": [
+    "cloud",
+    "vendor-model"
+   ],
+   "runs": "cloud",
+   "status": "on sale",
+   "date": "2025-11",
+   "source": "https://www.rockwellautomation.com/en-us/company/news/press-releases.html",
+   "source_kind": "maker",
+   "ask": [
+    "Which project data stays in the cloud, and for how long?",
+    "Is safety logic in the same project?"
+   ]
+  },
+  {
+   "id": "ROCKWELL-CONDUCTOR",
+   "maker": "Rockwell Automation",
+   "product": "FactoryTalk Conductor",
+   "what": "Agents that work with Studio 5000, emulation and HMI tools. Shown offline at the edge with a model of its own",
+   "uses": [
+    "ENGINEER",
+    "ACT"
+   ],
+   "kind": [
+    "llm"
+   ],
+   "systems": [
+    "ENG",
+    "PLC"
+   ],
+   "has": [
+    "tools",
+    "local",
+    "edge",
+    "vendor-model"
+   ],
+   "runs": "site or cloud",
+   "status": "shown, ask for the state",
+   "date": "2026-12",
+   "source": "https://www.rockwellautomation.com/en-us/company/news/press-releases.html",
+   "source_kind": "maker",
+   "ask": [
+    "Which tools may an agent start, and which of them download to a controller?",
+    "Who approves each step, and does the person see the whole change?",
+    "Who may replace the model file on the edge computer?"
+   ]
+  },
+  {
+   "id": "HONEYWELL-EOA",
+   "maker": "Honeywell",
+   "product": "Experion Operations Assistant",
+   "what": "Predicts events and advises operators of the Experion PKS DCS",
+   "uses": [
+    "ADVISE",
+    "PREDICT"
+   ],
+   "kind": [
+    "ml",
+    "llm"
+   ],
+   "systems": [
+    "DCS"
+   ],
+   "has": [
+    "local",
+    "vendor-model"
+   ],
+   "runs": "ask the maker",
+   "status": "on sale",
+   "date": "2026-03",
+   "source": "https://www.honeywell.com/us/en/news/press-releases/2026/03/honeywell-unveils-commercial-launch-of-ai-powered-control-room-assistant-following-successful-pilot",
+   "source_kind": "maker",
+   "ask": [
+    "How long before an alarm does it warn, and how often is it wrong?",
+    "Can its advice cover, delay or rank down a real alarm?",
+    "What does it do when its input sensors are frozen?"
+   ]
+  },
+  {
+   "id": "HONEYWELL-COGNITION",
+   "maker": "Honeywell",
+   "product": "Experion Cognition",
+   "what": "Agents that act for the operator and make automated decisions",
+   "uses": [
+    "CONTROL",
+    "SETPOINT",
+    "ACT"
+   ],
+   "kind": [
+    "ml",
+    "llm"
+   ],
+   "systems": [
+    "DCS"
+   ],
+   "has": [
+    "tools",
+    "vendor-model"
+   ],
+   "runs": "beside the control system",
+   "status": "first projects",
+   "date": "2026-06",
+   "source": "https://www.honeywell.com/us/en/news/press-releases/2026/06/honeywell-introduces-experion-cognition-to-deliver-autonomous-control-room-operations-for-borouge-international",
+   "source_kind": "maker",
+   "ask": [
+    "Which outputs and setpoints may it write, with which fixed limits in the controller?",
+    "How does the operator take over, and what moves then?",
+    "Which abnormal situations was it never tried on?"
+   ]
+  },
+  {
+   "id": "HONEYWELL-FORGE",
+   "maker": "Honeywell",
+   "product": "Forge Cognition and AI assistants for buildings",
+   "what": "Agents rank building alarms and judge equipment",
+   "uses": [
+    "ADVISE",
+    "PREDICT",
+    "ACT"
+   ],
+   "kind": [
+    "llm",
+    "ml"
+   ],
+   "systems": [
+    "BMS"
+   ],
+   "has": [
+    "cloud",
+    "tools",
+    "vendor-model",
+    "shared"
+   ],
+   "runs": "cloud",
+   "status": "on sale",
+   "date": "2026",
+   "source": "https://www.facilitiesdive.com/news/honeywell-bolsters-forge-cognition-capabilities-teasing-other-ai-buffs-ahe/874394/",
+   "source_kind": "press",
+   "ask": [
+    "Are fire, smoke, access and life safety alarms outside of the ranking?",
+    "Which writes reach the building?"
+   ]
+  },
+  {
+   "id": "TRIDIUM-NIAGARA",
+   "maker": "Tridium, a Honeywell company",
+   "product": "Niagara 5",
+   "what": "The maker presented MCP as the way for AI agents to read Niagara data. Planned for 2027",
+   "uses": [
+    "ANSWER",
+    "ACT"
+   ],
+   "kind": [
+    "llm"
+   ],
+   "systems": [
+    "BMS"
+   ],
+   "has": [
+    "mcp",
+    "tools",
+    "choose-model"
+   ],
+   "runs": "ask the maker",
+   "status": "announced",
+   "date": "2026-05",
+   "source": "https://www.automatedbuildings.com/2026/05/niagara5-cloudevolution/",
+   "source_kind": "press",
+   "ask": [
+    "Can a tool write points, schedules or overrides?",
+    "Does an agent have its own user, and with which role?"
+   ]
+  },
+  {
+   "id": "IGNITION-CATALYST",
+   "maker": "Inductive Automation",
+   "product": "Ignition 2027: Catalyst Core and Catalyst Agent",
+   "what": "Help in the Designer, status summaries, own agents, MCP server and client. Optional modules, off until switched on. The site chooses the model",
+   "uses": [
+    "ANSWER",
+    "ENGINEER",
+    "ACT"
+   ],
+   "kind": [
+    "llm"
+   ],
+   "systems": [
+    "SCADA",
+    "HIST"
+   ],
+   "has": [
+    "mcp",
+    "tools",
+    "choose-model",
+    "cloud",
+    "local"
+   ],
+   "runs": "site, with a model in a cloud or at the site",
+   "status": "planned for February 2027",
+   "date": "2026-10",
+   "source": "https://forum.inductiveautomation.com/t/ignition-software-and-artificial-intelligence-ai/117601",
+   "source_kind": "maker",
+   "ask": [
+    "Read each tool script: does it write tags, run queries or acknowledge alarms?",
+    "Which role and security zone does each agent have?",
+    "Which provider gets project and tag data?"
+   ]
+  },
+  {
+   "id": "IGNITION-83",
+   "maker": "Inductive Automation",
+   "product": "Ignition 8.1 and 8.3 with an AI of others",
+   "what": "No AI of its own. Sites connect one by scripts, databases, APIs or modules of others. The early MCP module of the maker has ended",
+   "uses": [
+    "ANSWER",
+    "ACT"
+   ],
+   "kind": [
+    "llm"
+   ],
+   "systems": [
+    "SCADA",
+    "HIST"
+   ],
+   "has": [
+    "mcp",
+    "tools",
+    "choose-model"
+   ],
+   "runs": "site",
+   "status": "in use, built by the site",
+   "date": "2026-10",
+   "source": "https://forum.inductiveautomation.com/t/ignition-software-and-artificial-intelligence-ai/117601",
+   "source_kind": "maker",
+   "ask": [
+    "Is the early MCP module still installed?",
+    "Who wrote the module or script, and who maintains it?"
+   ]
+  },
+  {
+   "id": "SCHNEIDER-EAE",
+   "maker": "Schneider Electric",
+   "product": "EcoStruxure Automation Expert AI Assistant and industrial copilot",
+   "what": "Writes and explains code, and writes test code",
+   "uses": [
+    "ENGINEER"
+   ],
+   "kind": [
+    "llm"
+   ],
+   "systems": [
+    "ENG",
+    "PLC"
+   ],
+   "has": [
+    "cloud",
+    "vendor-model"
+   ],
+   "runs": "cloud",
+   "status": "on sale",
+   "date": "2025-12",
+   "source": "https://www.se.com/us/en/download/document/EIO0000005740",
+   "source_kind": "maker",
+   "ask": [
+    "Who writes the test when the assistant wrote the code?",
+    "Which project data goes to the cloud?"
+   ]
+  },
+  {
+   "id": "SCHNEIDER-SAFETY",
+   "maker": "Schneider Electric",
+   "product": "AI for process safety studies, EcoStruxure Triconex Safety",
+   "what": "A patent for AI that looks for hazards and safeguards. Ask whether it is in a product",
+   "uses": [
+    "SAFETY"
+   ],
+   "kind": [
+    "ml",
+    "rl"
+   ],
+   "systems": [
+    "SIS",
+    "ENG"
+   ],
+   "has": [
+    "vendor-model"
+   ],
+   "runs": "ask the maker",
+   "status": "patent",
+   "date": "2025-02",
+   "source": "https://www.se.com/us/en/about-us/newsroom/news/press-releases/schneider-electric-reveals-new-patent-introducing-ai-to-process-safety-to-help-reduce-hazards-67ab5fbb0804b7a22a0570d3",
+   "source_kind": "maker",
+   "ask": [
+    "Is any part of a study from AI, and is it marked?"
+   ]
+  },
+  {
+   "id": "AVEVA",
+   "maker": "AVEVA",
+   "product": "System Platform, Historian, PI and CONNECT",
+   "what": "Assistants and MCP access to historian and SCADA data. The maker showed reads, with alarms and events as a next step",
+   "uses": [
+    "ANSWER",
+    "ADVISE",
+    "ACT"
+   ],
+   "kind": [
+    "llm",
+    "ml"
+   ],
+   "systems": [
+    "SCADA",
+    "HIST"
+   ],
+   "has": [
+    "mcp",
+    "tools",
+    "cloud"
+   ],
+   "runs": "site and cloud",
+   "status": "part on sale, part shown",
+   "date": "2026-05",
+   "source": "https://www.aveva.com",
+   "source_kind": "maker, talk",
+   "ask": [
+    "Which tool servers run, and do they only read?",
+    "Does the AI see alarms, and may it acknowledge them?"
+   ]
+  },
+  {
+   "id": "YOKOGAWA-CENTUM",
+   "maker": "Yokogawa",
+   "product": "CENTUM R7.02: AI Control and AI Estimation",
+   "what": "AI Control runs in the field control station beside normal loops. AI Estimation is a soft sensor",
+   "uses": [
+    "CONTROL",
+    "PREDICT"
+   ],
+   "kind": [
+    "rl",
+    "ml"
+   ],
+   "systems": [
+    "DCS"
+   ],
+   "has": [
+    "local",
+    "edge"
+   ],
+   "runs": "inside the controller",
+   "status": "on sale",
+   "date": "2026-11",
+   "source": "https://www.verdantix.com/expertise/blog/autonomous-plant-ambitions-prompt-control-system-vendors-to-put-ai-inside-alongside-or-outside-the-dcs",
+   "source_kind": "market study",
+   "ask": [
+    "How well was the simulator compared with the plant?",
+    "What happens at bad input, and when the operator takes over?",
+    "Who may load a new model into the control station?"
+   ]
+  },
+  {
+   "id": "ABB-EXTENDED",
+   "maker": "ABB",
+   "product": "Automation Extended",
+   "what": "Keeps AI beside the deterministic control",
+   "uses": [
+    "ADVISE",
+    "PREDICT"
+   ],
+   "kind": [
+    "ml",
+    "llm"
+   ],
+   "systems": [
+    "DCS"
+   ],
+   "has": [
+    "vendor-model"
+   ],
+   "runs": "beside the control system",
+   "status": "on sale",
+   "date": "2026-02",
+   "source": "https://www.verdantix.com/expertise/blog/autonomous-plant-ambitions-prompt-control-system-vendors-to-put-ai-inside-alongside-or-outside-the-dcs",
+   "source_kind": "market study",
+   "ask": [
+    "Is there any way from the AI side to a write?"
+   ]
+  },
+  {
+   "id": "EMERSON-OVATION",
+   "maker": "Emerson",
+   "product": "Ovation Virtual Advisor and Ovation AI Agents",
+   "what": "Advice, diagnosis and guidance for operators of power plants",
+   "uses": [
+    "ADVISE",
+    "ANSWER",
+    "ACT"
+   ],
+   "kind": [
+    "llm",
+    "ml"
+   ],
+   "systems": [
+    "DCS"
+   ],
+   "has": [
+    "tools",
+    "rag",
+    "vendor-model"
+   ],
+   "runs": "ask the maker",
+   "status": "on sale",
+   "date": "2026",
+   "source": "https://www.emerson.com/en/automation-systems/ovation/ovation-ai/what-is-ai-assisted-operation-in-power-plants",
+   "source_kind": "maker",
+   "ask": [
+    "Which procedures does it quote, and of which version?"
+   ]
+  },
+  {
+   "id": "EMERSON-CONVERT",
+   "maker": "Emerson",
+   "product": "AI conversion of old configurations to DeltaV",
+   "what": "Converts configurations of older control systems",
+   "uses": [
+    "ENGINEER",
+    "SAFETY"
+   ],
+   "kind": [
+    "llm",
+    "ml"
+   ],
+   "systems": [
+    "DCS",
+    "SIS",
+    "ENG"
+   ],
+   "has": [
+    "vendor-model"
+   ],
+   "runs": "ask the maker",
+   "status": "on sale",
+   "date": "2026",
+   "source": "https://www.arcweb.com/node/164311",
+   "source_kind": "press",
+   "ask": [
+    "Does it also convert safety configurations?",
+    "How were scan order, filters, start values and failure positions compared?"
+   ]
+  },
+  {
+   "id": "EMERSON-AVA",
+   "maker": "Emerson, AspenTech",
+   "product": "AVA",
+   "what": "Agents that support decisions from data above the control system",
+   "uses": [
+    "ADVISE",
+    "ACT"
+   ],
+   "kind": [
+    "llm",
+    "ml"
+   ],
+   "systems": [
+    "DCS",
+    "HIST"
+   ],
+   "has": [
+    "tools",
+    "vendor-model"
+   ],
+   "runs": "above the control system",
+   "status": "on sale",
+   "date": "2026",
+   "source": "https://www.verdantix.com/expertise/blog/autonomous-plant-ambitions-prompt-control-system-vendors-to-put-ai-inside-alongside-or-outside-the-dcs",
+   "source_kind": "market study",
+   "ask": [
+    "Can its result become a setpoint without a person?"
+   ]
+  },
+  {
+   "id": "BECKHOFF-COAGENT-ENG",
+   "maker": "Beckhoff",
+   "product": "TwinCAT 3 CoAgent for Engineering",
+   "what": "Writes PLC, I/O and HMI parts in the engineering tool",
+   "uses": [
+    "ENGINEER",
+    "ACT"
+   ],
+   "kind": [
+    "llm",
+    "lmm"
+   ],
+   "systems": [
+    "ENG",
+    "PLC"
+   ],
+   "has": [
+    "mcp",
+    "tools",
+    "choose-model",
+    "cloud",
+    "local"
+   ],
+   "runs": "site, with a model in a cloud or at the site",
+   "status": "on sale",
+   "date": "2026-06",
+   "source": "https://www.beckhoff.com/en-us/company/press/open-model-independent-ai-assistance-for-automation-programming-and-controls-engineering-2026-06.html",
+   "source_kind": "maker",
+   "ask": [
+    "Is TwinSAFE in the same project, and can it touch it?",
+    "Does it reach a running controller for online values?"
+   ]
+  },
+  {
+   "id": "BECKHOFF-COAGENT-OP",
+   "maker": "Beckhoff",
+   "product": "TwinCAT 3 CoAgent for Operations",
+   "what": "Helps service and maintenance at the running machine",
+   "uses": [
+    "ADVISE",
+    "ANSWER",
+    "ACT"
+   ],
+   "kind": [
+    "llm"
+   ],
+   "systems": [
+    "PLC"
+   ],
+   "has": [
+    "mcp",
+    "tools",
+    "choose-model",
+    "edge"
+   ],
+   "runs": "at the machine",
+   "status": "on sale",
+   "date": "2026-06",
+   "source": "https://www.beckhoff.com/en-en/products/automation/twincat-projects-with-ai-supported-engineering/",
+   "source_kind": "maker",
+   "ask": [
+    "Which values can it write on the running machine?",
+    "Which computing time does it share with control?"
+   ]
+  },
+  {
+   "id": "CODESYS-MCP",
+   "maker": "CODESYS",
+   "product": "Development System MCP Server, chat over the online help, code completion",
+   "what": "Lets an outside AI read projects, write program blocks and change code",
+   "uses": [
+    "ENGINEER",
+    "ACT",
+    "ANSWER"
+   ],
+   "kind": [
+    "llm"
+   ],
+   "systems": [
+    "ENG",
+    "PLC"
+   ],
+   "has": [
+    "mcp",
+    "tools",
+    "choose-model",
+    "cloud",
+    "local"
+   ],
+   "runs": "engineering station, with a model that the site chooses",
+   "status": "on sale",
+   "date": "2026-04",
+   "source": "https://www.codesys.com/products/engineering/ai-supported-engineering/",
+   "source_kind": "maker",
+   "ask": [
+    "Can the AI log in to a controller, download or write values through it?",
+    "Which other controllers of the site are made with CODESYS under another name?"
+   ]
+  },
+  {
+   "id": "WAGO-AGENT",
+   "maker": "WAGO",
+   "product": "PLC Agent",
+   "what": "Writes and explains code in the CODESYS environment. Reads code, structure and errors of the project",
+   "uses": [
+    "ENGINEER",
+    "ANSWER"
+   ],
+   "kind": [
+    "llm"
+   ],
+   "systems": [
+    "ENG",
+    "PLC"
+   ],
+   "has": [
+    "cloud",
+    "vendor-model"
+   ],
+   "runs": "cloud, ask the maker",
+   "status": "on sale",
+   "date": "2026-05",
+   "source": "https://www.wago.com/global/automation-technology/discover-software/plc-agent",
+   "source_kind": "maker",
+   "ask": [
+    "What of the project does it fetch by itself?"
+   ]
+  },
+  {
+   "id": "PHOENIX-ASSISTANT",
+   "maker": "Phoenix Contact",
+   "product": "PLCnext Engineer AI Assistant",
+   "what": "AI in the engineering tool, and MCP between engineering, control and diagnosis. The company chooses the model",
+   "uses": [
+    "ENGINEER",
+    "ADVISE",
+    "ACT"
+   ],
+   "kind": [
+    "llm"
+   ],
+   "systems": [
+    "ENG",
+    "PLC"
+   ],
+   "has": [
+    "mcp",
+    "tools",
+    "choose-model"
+   ],
+   "runs": "engineering station, with a model that the site chooses",
+   "status": "on sale",
+   "date": "2026",
+   "source": "https://www.mynewsdesk.com/uk/phoenix-contact-uk/pressreleases/phoenix-contact-integrates-generative-ai-into-the-plcnext-engineer-engineering-environment-3470137",
+   "source_kind": "maker",
+   "ask": [
+    "Can the MCP side of the controller write?"
+   ]
+  },
+  {
+   "id": "MITSUBISHI-LADDER",
+   "maker": "Mitsubishi Electric",
+   "product": "AI that writes ladder and Structured Text for GX Works3",
+   "what": "Shown in development. In an interview, the maker named its own test result as 60 to 70 of 100",
+   "uses": [
+    "ENGINEER"
+   ],
+   "kind": [
+    "llm"
+   ],
+   "systems": [
+    "ENG",
+    "PLC"
+   ],
+   "has": [
+    "cloud",
+    "vendor-model"
+   ],
+   "runs": "ask the maker",
+   "status": "shown, in development",
+   "date": "2026-03",
+   "source": "https://monoist.itmedia.co.jp/mn/articles/2603/16/news017.html",
+   "source_kind": "press, interview",
+   "ask": [
+    "Which mistakes were in the part that failed?"
+   ]
+  },
+  {
+   "id": "OMRON-AGENT",
+   "maker": "Omron",
+   "product": "CX-One Agent and Automation Teams",
+   "what": "Searches old PLC programs and manuals, and writes Structured Text, as a cloud service",
+   "uses": [
+    "ENGINEER",
+    "ANSWER"
+   ],
+   "kind": [
+    "llm"
+   ],
+   "systems": [
+    "ENG",
+    "PLC"
+   ],
+   "has": [
+    "cloud",
+    "rag",
+    "vendor-model",
+    "shared"
+   ],
+   "runs": "cloud",
+   "status": "trial, sale planned for February 2027",
+   "date": "2026-09",
+   "source": "https://news.mynavi.jp/techplus/article/20260929-5047071/",
+   "source_kind": "press",
+   "ask": [
+    "Which old programs are uploaded, and who can find them there?"
+   ]
+  },
+  {
+   "id": "OMRON-AICTRL",
+   "maker": "Omron",
+   "product": "Sysmac AI Controller",
+   "what": "Finds unusual behavior of machines in the controller, for maintenance",
+   "uses": [
+    "PREDICT"
+   ],
+   "kind": [
+    "ml"
+   ],
+   "systems": [
+    "PLC"
+   ],
+   "has": [
+    "edge",
+    "own-training"
+   ],
+   "runs": "inside the controller",
+   "status": "on sale",
+   "date": "2023",
+   "source": "https://www.automate.org/vision/news/new-sysmac-ai-controller-from-omron-extends-equipment-life-with-machine-learning/anc",
+   "source_kind": "press",
+   "ask": [
+    "Does a good result put off a test or repair?"
+   ]
+  },
+  {
+   "id": "UNITRONICS-WIZARD",
+   "maker": "Unitronics",
+   "product": "UniLogic AI Wizard",
+   "what": "Adds project data and rules to a question for an outside AI, which writes Structured Text",
+   "uses": [
+    "ENGINEER"
+   ],
+   "kind": [
+    "llm"
+   ],
+   "systems": [
+    "ENG",
+    "PLC"
+   ],
+   "has": [
+    "cloud",
+    "choose-model"
+   ],
+   "runs": "outside AI, chosen by the user",
+   "status": "on sale",
+   "date": "2026-10",
+   "source": "https://www.automation.com/article/unitronics-uses-ai-to-take-plc-logic-from-machine-requirements-to-code-in-minutes",
+   "source_kind": "press",
+   "ask": [
+    "Which account does each engineer use, and what does it store?"
+   ]
+  },
+  {
+   "id": "COPADATA-ZENON",
+   "maker": "COPA-DATA",
+   "product": "zenon Engineering Assistant",
+   "what": "Answers questions about engineering with zenon",
+   "uses": [
+    "ANSWER"
+   ],
+   "kind": [
+    "llm"
+   ],
+   "systems": [
+    "SCADA"
+   ],
+   "has": [
+    "cloud",
+    "rag",
+    "vendor-model"
+   ],
+   "runs": "cloud, ask the maker",
+   "status": "in use",
+   "date": "2026",
+   "source": "https://www.copadata.com/en/downloads/magazine-information-unlimited/",
+   "source_kind": "maker",
+   "ask": [
+    "Is it only a help, or does it reach a project?"
+   ]
+  },
+  {
+   "id": "GE-PROFICY",
+   "maker": "GE Vernova",
+   "product": "Proficy",
+   "what": "A plan for chat with MES and historian, a screen builder, and MCP server and client",
+   "uses": [
+    "ANSWER",
+    "ENGINEER",
+    "ACT"
+   ],
+   "kind": [
+    "llm"
+   ],
+   "systems": [
+    "SCADA",
+    "HIST"
+   ],
+   "has": [
+    "mcp",
+    "tools"
+   ],
+   "runs": "ask the maker",
+   "status": "planned, in parts",
+   "date": "2026",
+   "source": "https://iiot-world.com/smart-manufacturing/ai-agents-mes-beyond-chatbot",
+   "source_kind": "press",
+   "ask": [
+    "Which of these is on after the last update?"
+   ]
+  },
+  {
+   "id": "BOSCH-IXI",
+   "maker": "Bosch Rexroth",
+   "product": "Agent iXi for ctrlX AUTOMATION",
+   "what": "An agent in the operating system of the controller that plans steps, writes IEC 61131-3 code and sets up I/O through MCP",
+   "uses": [
+    "ENGINEER",
+    "ACT"
+   ],
+   "kind": [
+    "llm"
+   ],
+   "systems": [
+    "ENG",
+    "PLC"
+   ],
+   "has": [
+    "mcp",
+    "tools",
+    "edge"
+   ],
+   "runs": "in the controller platform",
+   "status": "test with customers, sale planned for early 2027",
+   "date": "2026-10",
+   "source": "https://apps.boschrexroth.com/microsites/ctrlx-automation/en/news-stories",
+   "source_kind": "maker and press",
+   "ask": [
+    "Which parts of the running controller can it change?",
+    "Which of its steps wait for a person?"
+   ]
+  },
+  {
+   "id": "NEURON-SAFETY",
+   "maker": "Neuron Automation",
+   "product": "Neuron AI Assistant in Neuron Smart Engineer",
+   "what": "Proposes Structured Text, tests and documents from safety requirements. Testing and release stay with the developer, says the maker",
+   "uses": [
+    "SAFETY",
+    "ENGINEER"
+   ],
+   "kind": [
+    "llm"
+   ],
+   "systems": [
+    "SIS",
+    "ENG",
+    "PLC"
+   ],
+   "has": [
+    "local",
+    "rag",
+    "vendor-model"
+   ],
+   "runs": "site or cloud, can work offline",
+   "status": "shown and nominated for awards, ask for the state",
+   "date": "2026-10",
+   "source": "https://www.computer-automation.de/safety---security/neuron-automation--ai-tool-for-safety-engineering.htm",
+   "source_kind": "press",
+   "ask": [
+    "The tool is qualified. Is its AI part, too, and by whom?",
+    "Who writes the tests, and from which document?"
+   ]
+  },
+  {
+   "id": "JCI-OPENBLUE",
+   "maker": "Johnson Controls",
+   "product": "OpenBlue Intelligence",
+   "what": "Changes HVAC setpoints and schedules by itself, optimizes plants, and answers questions",
+   "uses": [
+    "SETPOINT",
+    "ADVISE",
+    "ANSWER"
+   ],
+   "kind": [
+    "ml",
+    "llm"
+   ],
+   "systems": [
+    "BMS"
+   ],
+   "has": [
+    "cloud",
+    "vendor-model",
+    "shared"
+   ],
+   "runs": "cloud",
+   "status": "on sale",
+   "date": "2026-08",
+   "source": "https://openblue.johnsoncontrols.com/openblue-intelligence",
+   "source_kind": "maker",
+   "ask": [
+    "Which rooms and pressures may it never touch, and where is that fixed?",
+    "What stays when the cloud is gone?"
+   ]
+  },
+  {
+   "id": "TRANE-AICONTROL",
+   "maker": "Trane Technologies, BrainBox AI",
+   "product": "AI Control and ARIA",
+   "what": "Changes HVAC by itself. ARIA answers and advises",
+   "uses": [
+    "SETPOINT",
+    "ADVISE",
+    "ANSWER"
+   ],
+   "kind": [
+    "ml",
+    "llm"
+   ],
+   "systems": [
+    "BMS"
+   ],
+   "has": [
+    "cloud",
+    "vendor-model",
+    "shared"
+   ],
+   "runs": "cloud",
+   "status": "on sale",
+   "date": "2026",
+   "source": "https://www.environmentenergyleader.com/directories/371-solutions-directory/listing/5-brainbox-ai",
+   "source_kind": "press",
+   "ask": [
+    "Which priority do its writes have in the controller?",
+    "How does a person override it, and until when?"
+   ]
+  },
+  {
+   "id": "CARRIER-ABOUND",
+   "maker": "Carrier",
+   "product": "Abound with an HVAC agent",
+   "what": "Agent for HVAC data in a cloud",
+   "uses": [
+    "ANSWER",
+    "ADVISE",
+    "ACT"
+   ],
+   "kind": [
+    "llm",
+    "ml"
+   ],
+   "systems": [
+    "BMS"
+   ],
+   "has": [
+    "cloud",
+    "tools",
+    "vendor-model",
+    "shared"
+   ],
+   "runs": "cloud",
+   "status": "on sale",
+   "date": "2026-02",
+   "source": "https://memoori.com/ai-strategies-smart-building-incumbents/",
+   "source_kind": "market study",
+   "ask": [
+    "Does it write, or only read?"
+   ]
+  },
+  {
+   "id": "DISTECH-APEX",
+   "maker": "Acuity, Distech Controls",
+   "product": "ECLYPSE Apex",
+   "what": "Building controller with a processor for AI at the edge",
+   "uses": [
+    "SETPOINT",
+    "CONTROL",
+    "PREDICT"
+   ],
+   "kind": [
+    "ml",
+    "rl"
+   ],
+   "systems": [
+    "BMS"
+   ],
+   "has": [
+    "edge"
+   ],
+   "runs": "inside the controller",
+   "status": "on sale",
+   "date": "2026",
+   "source": "https://memoori.com/ai-strategies-smart-building-incumbents/",
+   "source_kind": "market study",
+   "ask": [
+    "Who may load a model, and is it signed?"
+   ]
+  },
+  {
+   "id": "ANY-CHAT",
+   "maker": "Any",
+   "product": "A public or company chat AI beside the engineering tool",
+   "what": "People copy logic, alarms and drawings into it, and copy answers back",
+   "uses": [
+    "ENGINEER",
+    "ANSWER",
+    "SAFETY"
+   ],
+   "kind": [
+    "llm",
+    "lmm"
+   ],
+   "systems": [
+    "ENG"
+   ],
+   "has": [
+    "cloud",
+    "drawings",
+    "choose-model"
+   ],
+   "runs": "cloud",
+   "status": "in use almost everywhere",
+   "date": "",
+   "source": "",
+   "source_kind": "none",
+   "ask": [
+    "Ask the engineers, without blame. What do they use it for?",
+    "Is there a rule for what may be pasted?"
+   ]
+  },
+  {
+   "id": "ANY-VISION",
+   "maker": "Any",
+   "product": "Cameras with AI for people, fire, leaks, quality or access",
+   "what": "Finds people, flames, leaks, defects or faces",
+   "uses": [
+    "SEE",
+    "PREDICT"
+   ],
+   "kind": [
+    "ml",
+    "lmm"
+   ],
+   "systems": [
+    "IOT",
+    "BMS"
+   ],
+   "has": [
+    "camera",
+    "edge",
+    "people",
+    "vendor-model"
+   ],
+   "runs": "camera, edge or cloud",
+   "status": "in use",
+   "date": "",
+   "source": "",
+   "source_kind": "none",
+   "ask": [
+    "Is it counted as a protection anywhere?",
+    "Who gets the pictures?"
+   ]
+  },
+  {
+   "id": "ANY-PREDICT",
+   "maker": "Any",
+   "product": "Predictive maintenance and anomaly detection",
+   "what": "Predicts faults from vibration, current, temperature or traffic",
+   "uses": [
+    "PREDICT"
+   ],
+   "kind": [
+    "ml"
+   ],
+   "systems": [
+    "HIST",
+    "IOT"
+   ],
+   "has": [
+    "cloud",
+    "vendor-model"
+   ],
+   "runs": "cloud or site",
+   "status": "in use",
+   "date": "",
+   "source": "",
+   "source_kind": "none",
+   "ask": [
+    "Was a test, repair or inspection put off because of it?"
+   ]
+  }
+ ]
+}

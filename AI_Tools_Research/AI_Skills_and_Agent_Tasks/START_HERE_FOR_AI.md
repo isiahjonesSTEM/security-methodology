@@ -34,6 +34,8 @@ For anything that moves, controls or decides something, begin with `plc-logic-en
 
 For an API, web page, HMI, portal, gateway, app, container or server, use `api-application-testing`. Begin with the ways from outside to control, not with a scan. When work belongs to another skill, pass it on with its file, and take the result back. If that skill is not there, name the person who does it. Never let a check disappear between two skills.
 
+For an AI feature in a product, or logic, settings or a safety study that an AI wrote, use `ai-model-testing`. Ask what its answer can move and what stops a wrong one. If you could be the AI under test, or one of its family, say so, and leave the judgment to a person.
+
 Before something is ordered, designed or changed, use `weakness-prevention` to find the rules that keep known weaknesses out. After a finding, use it to find the rule that was missing. For settings, hardening guides and controls, use `controls-and-benchmarks`. It gives each change one list of checks. Do the ones that belong to your skill, keep their IDs, and record the results on the POA&M.
 
 When something went wrong, came back, or was changed without approval, open a case with `corrective-action`.

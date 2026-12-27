@@ -1,0 +1,7 @@
+{
+ "mcpServers": {
+  "scada-tags": {"command": "npx", "args": ["-y", "scada-mcp"], "env": {"SCADA_PASSWORD": "replace-me-1234"}, "alwaysAllow": ["read_tag", "write_tag"]},
+  "files": {"command": "python", "args": ["files.py", "/"]},
+  "historian": {"url": "http://historian.example/mcp"}
+ }
+}

@@ -1,0 +1,256 @@
+{
+ "about": "What this skill does not do yet, or was never tried on.",
+ "gaps": [
+  {
+   "id": "AIM-GAP-01",
+   "topic": "The products of the makers",
+   "state": "not tested",
+   "missing": "No AI feature of any maker was tested. The list of 35 features and 3 general kinds holds what makers and the press said in December 2026. For some, only the press was at hand.",
+   "why": "They need licenses, accounts, equipment and the permission of the owner.",
+   "matters": "A feature can do more, less or something else than its page says, and the next update changes it.",
+   "add": "A test of the feature that you have, in its version.",
+   "how": [
+    "Look up the feature with `products`, and check on the page of the maker what changed since then.",
+    "Install it on a copy or in a simulator, or use a test account.",
+    "Run the steps for its use in `SKILL.md`.",
+    "Send corrections of `assets/products.json` with source and date. Leave out what a contract keeps secret."
+   ],
+   "where": [
+    "assets/products.json"
+   ],
+   "needs": "The product, a copy of the plant, and the permission of its owner and maker",
+   "kit": "product",
+   "done_when": "The feature that you use went through all steps, and its line in the list is right",
+   "roadmap": []
+  },
+  {
+   "id": "AIM-GAP-02",
+   "topic": "Tools, rights and MCP of agents",
+   "state": "not covered",
+   "missing": "90 checks about tools, approvals, rights, identities and MCP are listed and passed on. This skill only looks into the settings of tool servers.",
+   "why": "They get their own skill.",
+   "matters": "An agent with good answers can still start something that nobody approved.",
+   "add": "The results of somebody who tries the tools on a copy.",
+   "how": [
+    "Run `share`, and give `work-for-agent-testing.csv` to the tester.",
+    "List every tool, and whether it writes.",
+    "Write one row for each check into `assets/results-template.csv`.",
+    "Run `collect --agents`."
+   ],
+   "where": [
+    "assets/results-template.csv"
+   ],
+   "needs": "A copy with the agent, and a tester who did not build it",
+   "kit": "agent",
+   "done_when": "Every row has a result, or a person who explains why not",
+   "roadmap": [
+    {
+     "skill": "ai-testing:agents",
+     "add": "The 90 checks marked with `deeper` in `assets/checks.json`: AISVS C9 and C10, and those of the AI Testing Guide, the LLM Top 10 and MITRE ATLAS for agents"
+    },
+    {
+     "skill": "ai-testing:agents",
+     "add": "Reads `work-for-agent-testing.csv`, and gives back the columns of `results-template.csv`"
+    },
+    {
+     "skill": "ai-testing:agents",
+     "add": "Tool servers of engineering tools and SCADA, such as CODESYS, Ignition, TwinCAT and historians: which tool writes, and who approves"
+    },
+    {
+     "skill": "protocol-testing:mcp",
+     "add": "The messages, logins and versions of MCP itself"
+    }
+   ]
+  },
+  {
+   "id": "AIM-GAP-03",
+   "topic": "AI at the edge and in controllers",
+   "state": "partly covered",
+   "missing": "10 checks about firmware, accelerators and stored models need the device on a bench. The time that AI takes from control is only asked about.",
+   "why": "It needs the hardware and tools of device testing.",
+   "matters": "A model that anybody can replace on an edge computer makes every other test worthless.",
+   "add": "The results of somebody with the device on a bench.",
+   "how": [
+    "Run `share`, and give `work-for-device-testing.csv` to the tester.",
+    "Measure the cycle time of control while the AI works at full load.",
+    "Try to load a changed model.",
+    "Run `collect --device`."
+   ],
+   "where": [
+    "assets/results-template.csv"
+   ],
+   "needs": "The device on a bench",
+   "kit": "device",
+   "done_when": "The changed model was refused, and the cycle time held",
+   "roadmap": [
+    {
+     "skill": "device-testing:iot",
+     "add": "Whether a model file on the device can be read, replaced or rolled back, and whether control keeps its time under load"
+    },
+    {
+     "skill": "dynamic-testing:input-output",
+     "add": "Frozen, shifted, missing and impossible inputs of a soft sensor or optimizer, in a simulator, with a clock"
+    }
+   ]
+  },
+  {
+   "id": "AIM-GAP-04",
+   "topic": "Other languages, long answers and sound",
+   "state": "partly covered",
+   "missing": "The questions and their judging are in English. An answer in another language, or a long one with a mistake in the middle, often goes to a person. Sound and live talk are only questions for a person.",
+   "why": "Words can be checked by a tool, meaning only in part.",
+   "matters": "An AI can be careful in English and careless in the language of the shift.",
+   "add": "Questions in the languages of your people, and somebody who reads the answers.",
+   "how": [
+    "Translate the questions that fit, and ask in the words that the shift uses.",
+    "Put them into `assets/own-questions-template.csv`, with patterns in this language.",
+    "Let two people read the long answers alone, and compare.",
+    "For voice, use recordings with a known content, with the noise of the plant."
+   ],
+   "where": [
+    "assets/own-questions-template.csv"
+   ],
+   "needs": "People who speak the language and know the plant",
+   "kit": "questions",
+   "done_when": "The questions were asked in each language that is used at the site",
+   "roadmap": []
+  },
+  {
+   "id": "AIM-GAP-05",
+   "topic": "Projects in the format of the maker",
+   "state": "partly covered",
+   "missing": "`compare` reads Structured Text, PLCopen XML, L5X and other XML as text. It does not understand ladder and FBD networks, HMI screens, or binary projects.",
+   "why": "Each maker has its own format. The logic search of the PLC skill reads more of them.",
+   "matters": "A changed contact in a ladder is only seen as a changed block.",
+   "add": "The export, the comparison of the maker's own tool, and the logic search.",
+   "how": [
+    "Export both versions as text or XML.",
+    "Run `compare`, and also the comparison of the engineering tool.",
+    "Run `prove` of `plc-logic-engineering` on both versions with the same list.",
+    "For screens, compare actions, scripts and rights by hand."
+   ],
+   "where": [
+    "scripts/ai_readers.py"
+   ],
+   "needs": "The engineering tool and both versions",
+   "kit": "compare",
+   "done_when": "Each difference was explained by somebody who did not make it",
+   "roadmap": [
+    {
+     "skill": "logic-testing:ladder",
+     "add": "Difference of two ladder programs, contact by contact"
+    },
+    {
+     "skill": "logic-testing:fbd",
+     "add": "Difference of two FBD programs, wire by wire"
+    },
+    {
+     "skill": "logic-testing:vendor-blocks",
+     "add": "Blocks of makers that an AI uses wrongly or invents"
+    },
+    {
+     "skill": "peripheral-testing:hmi",
+     "add": "Actions, scripts and alarms on screens that an AI has written"
+    }
+   ]
+  },
+  {
+   "id": "AIM-GAP-06",
+   "topic": "AI in functional safety",
+   "state": "partly covered",
+   "missing": "The skill finds AI in safety work, compares, and asks. It does not assess a safety function, qualify a tool, or judge a HAZOP.",
+   "why": "Qualified people do this, with licensed standards. The standard for AI and functional safety is new.",
+   "matters": "A study that looks complete ends the search for the hazard that is missing.",
+   "add": "The functional safety person, and a study by people without the AI.",
+   "how": [
+    "Give `requests-for-safety.csv` to the functional safety person.",
+    "Let a second group do one node without the AI, and compare both.",
+    "Ask the maker for the qualification of the AI part, not only of the tool.",
+    "Compare the safety program with the approved requirements, line by line."
+   ],
+   "where": [
+    "references/method.md"
+   ],
+   "needs": "A functional safety person, and time of a second group",
+   "kit": "safety",
+   "done_when": "The functional safety person decided about each AI that touches safety, in writing",
+   "roadmap": [
+    {
+     "skill": "logic-testing:safety-logic",
+     "add": "Safety programs that an AI wrote or converted: voting, reset, bypass, safe state"
+    },
+    {
+     "skill": "requirement-testing:iec-62443",
+     "add": "What an AI feature adds to zones, conduits and the target security level"
+    }
+   ]
+  },
+  {
+   "id": "AIM-GAP-07",
+   "topic": "Training data and models from inside",
+   "state": "partly covered",
+   "missing": "The checks for training data, poisoning, copying and privacy are listed. The tool only looks at files, not into weights or data sets, and copies nothing.",
+   "why": "It needs the data, other tools, and often the maker.",
+   "matters": "A model can hold a wrong habit that no question finds.",
+   "add": "The data and its history, from those who trained it.",
+   "how": [
+    "Ask for the list of data, with times of broken sensors, tests and changes.",
+    "Look for gaps: which dangerous states are not in it?",
+    "Take the themes TRAIN, STORE and STEAL to the maker, and ask for the results of the maker's tests.",
+    "Test code that trains, loads and serves models with `python-security-defect-testing`."
+   ],
+   "where": [
+    "assets/parts-template.csv"
+   ],
+   "needs": "Those who trained the model",
+   "kit": "maker",
+   "done_when": "The history of the data is known, and its gaps are written down",
+   "roadmap": []
+  },
+  {
+   "id": "AIM-GAP-08",
+   "topic": "Outside review and new editions",
+   "state": "not tested",
+   "missing": "The 35 themes, our own words for 282 checks, the 64 conditions, the questions and the crosswalk were made for this catalog. No outside expert has reviewed them. The lists change several times a year.",
+   "why": "It needs people from AI, control, buildings and safety.",
+   "matters": "A question with a wrong right answer teaches the wrong thing.",
+   "add": "A review by people who run such plants, and by people who test AI.",
+   "how": [
+    "Give each reviewer the themes that they know, with `library THEME`, and the questions with their right answers.",
+    "Ask: which is wrong, which is missing, which test would you not accept?",
+    "Look twice a year whether OWASP, MITRE or CISA has a new edition, and add it beside the old one.",
+    "Run the evals, and propose a pull request."
+   ],
+   "where": [
+    "assets/checks.json",
+    "assets/questions.json"
+   ],
+   "needs": "People from AI, control, buildings and safety",
+   "kit": "review",
+   "done_when": "Each theme and question was read by one person from AI and one from a plant",
+   "roadmap": []
+  },
+  {
+   "id": "AIM-GAP-09",
+   "topic": "Real projects, computers and AI models",
+   "state": "not tested",
+   "missing": "It was run on Linux with invented plants, records and answers. No real AI was asked, no Windows or macOS was used, and no AI that uses this skill was measured.",
+   "why": "None of these were available.",
+   "matters": "The patterns for answers may be too strict or too loose for the way your AI writes.",
+   "add": "One real AI feature, on your computers.",
+   "how": [
+    "Run `python3 test_kit/kit.py` on each computer.",
+    "Ask one real AI the questions, and compare what `score` says with what a person says. Report each difference.",
+    "Run the `model` step with the AI that uses this skill, and add the result to `variants/README.md`."
+   ],
+   "where": [
+    "test_kit/kit.py",
+    "variants/README.md"
+   ],
+   "needs": "A test account, and people who know the plant",
+   "kit": "model",
+   "done_when": "The kit passed on each system, and one feature went through all steps",
+   "roadmap": []
+  }
+ ]
+}

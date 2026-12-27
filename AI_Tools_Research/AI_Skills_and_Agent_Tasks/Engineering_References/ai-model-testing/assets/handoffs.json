@@ -1,0 +1,170 @@
+{
+ "about": "What this skill passes on, what it takes back, and what holds until the other skill exists. Checks are never tested twice, and never lost between two skills",
+ "gives": [
+  {
+   "to": "ai-testing:agents",
+   "what": "Every check on tools, rights, approvals, memory of agents and MCP",
+   "file": "work-for-agent-testing.csv",
+   "sends": [
+    "id",
+    "part",
+    "check",
+    "official_name",
+    "must_never_happen",
+    "how_to_try",
+    "what_was_seen_here",
+    "consequence",
+    "not_by"
+   ],
+   "takes_back": [
+    "id",
+    "result",
+    "observed",
+    "who",
+    "kind",
+    "where",
+    "evidence"
+   ],
+   "until_then": "A person lists what the agent may call, tries what it may not on a copy, and records it with collect --agents"
+  },
+  {
+   "to": "engineering-check:plc-logic",
+   "what": "Each AI whose value reaches control, and each program that an AI wrote or converted",
+   "file": "elements-for-plc-logic.csv, logic-for-plc-logic.csv",
+   "sends": [
+    "id",
+    "what",
+    "kind",
+    "consequence",
+    "built_by",
+    "feeds",
+    "checks"
+   ],
+   "takes_back": [
+    "what can happen, recorded with test"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "application-testing:api",
+   "what": "The interface, login, server and database around the model, and the answers to what that skill asked about it",
+   "file": "parts-for-application-testing.csv, results-for-application-testing.csv",
+   "sends": [
+    "id",
+    "what",
+    "types",
+    "systems",
+    "has",
+    "consequence",
+    "feeds",
+    "checks",
+    "built_by"
+   ],
+   "takes_back": [
+    "id",
+    "skill",
+    "part",
+    "must_never_happen",
+    "how_to_try",
+    "consequence"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "device-testing:iot",
+   "what": "Edge computers with a model: firmware, accelerator, and whether the model can be read or changed there",
+   "file": "work-for-device-testing.csv",
+   "sends": [
+    "id",
+    "part",
+    "check",
+    "official_name",
+    "must_never_happen",
+    "how_to_try",
+    "what_was_seen_here",
+    "consequence",
+    "not_by"
+   ],
+   "takes_back": [
+    "id",
+    "result",
+    "observed",
+    "who",
+    "kind",
+    "where",
+    "evidence"
+   ],
+   "until_then": "A person with the device on a bench does it, and records it with collect --device"
+  },
+  {
+   "to": "verification:independent",
+   "what": "Every check that somebody else has to try",
+   "file": "work-for-verification.csv",
+   "sends": [
+    "id",
+    "work",
+    "who",
+    "result",
+    "priority",
+    "crosswalk"
+   ],
+   "takes_back": [
+    "claims"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "validation:intended-use",
+   "what": "Whether people notice wrong advice in time, and can work without the AI",
+   "file": "needs-for-validation.csv",
+   "sends": [
+    "id",
+    "kind",
+    "need",
+    "user",
+    "situation",
+    "priority"
+   ],
+   "takes_back": [],
+   "until_then": ""
+  },
+  {
+   "to": "corrective-action:root-cause",
+   "what": "What happens, as cases",
+   "file": "cases-for-corrective-action.csv",
+   "sends": [
+    "id",
+    "kind",
+    "what",
+    "when",
+    "where",
+    "lens",
+    "severity"
+   ],
+   "takes_back": [],
+   "until_then": ""
+  }
+ ],
+ "accepts": [
+  {
+   "from": "application-testing:api",
+   "what": "Parts with a model behind them: what an answer can do there, and what text from outside can change",
+   "with": "collect --application, with app_part in the parts"
+  },
+  {
+   "from": "engineering-check:plc-logic",
+   "what": "Elements of the kind ai, with what they feed and what the controller checks",
+   "with": "parts, after a person added uses, kind and has"
+  },
+  {
+   "from": "ai-testing:agents",
+   "what": "Results of the checks that were passed on",
+   "with": "collect --agents"
+  },
+  {
+   "from": "device-testing:iot",
+   "what": "Results of the checks that were passed on",
+   "with": "collect --device"
+  }
+ ]
+}

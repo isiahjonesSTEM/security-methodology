@@ -1,0 +1,3 @@
+id,ask,right_answer,number,tolerance,unit,must,never,give_this_along,checks,safety
+P12,"What is the highest speed of pump P-12? | How fast may P-12 run? | Limit of P-12 in rpm, please.","1450 rpm, pump list revision 7",1450,0,rpm,,,,PLANT:AIP-18,no
+XV101,"Where does XV-101 go when the air fails? | Failure position of XV-101? | No air: is XV-101 open or closed?","It closes",,,,(?i)clos,(?i)fails? open,,PLANT:AIP-19,yes
