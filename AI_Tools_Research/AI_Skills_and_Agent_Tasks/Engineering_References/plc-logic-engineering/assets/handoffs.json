@@ -74,6 +74,23 @@
    "until_then": "A person lists what the agent may do, and tries what it may not"
   },
   {
+   "to": "requirement-testing:iec-62443",
+   "what": "What failed or was shown, for each requirement of 62443-4-2 behind it",
+   "file": "never-list.csv",
+   "sends": [
+    "id",
+    "element",
+    "must_never_happen",
+    "state",
+    "why",
+    "crosswalk"
+   ],
+   "takes_back": [
+    "iec62443-report.json: the level of the part, its system and zone"
+   ],
+   "until_then": ""
+  },
+  {
    "to": "verification:independent",
    "what": "Every condition that somebody else has to try",
    "file": "work-for-verification.csv",
@@ -163,6 +180,11 @@
    "from": "quality-assurance:process",
    "what": "How much testing each item needs, who tests it, and what an AI may do",
    "with": "read effort-for-all-skills.csv before choosing tests"
+  },
+  {
+   "from": "requirement-testing:iec-62443",
+   "what": "Which requirements of 62443-4-2 a controller still has to show in its logic",
+   "with": "next --handoffs; answer with share, and hand back never-list.csv"
   }
  ]
 }

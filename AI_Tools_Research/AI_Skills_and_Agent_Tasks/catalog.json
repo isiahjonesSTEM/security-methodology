@@ -249,6 +249,20 @@
       "weaknesses": []
     },
     {
+      "name": "iec-62443-testing",
+      "version": "1.0.0",
+      "topic": "Verification_and_Validation",
+      "path": "Verification_and_Validation/iec-62443-testing/SKILL.md",
+      "single_file": "Verification_and_Validation/iec-62443-testing/variants/llm.md",
+      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+      "user_guide": "Verification_and_Validation/iec-62443-testing/User_Guide.pdf",
+      "summary": "Tests ISA/IEC 62443-4-2 for each component type (EDR, HDR, NDR, SAR) and 62443-3-3 for each system type, such as SCADA, DCS, PCS, SIS, burner management, building automation and EPMS. Compares SL-T, SL-C and SL-A for each foundational requirement of each zone, with SL 3 as the minimum baseline until a named person sets another level. Holds 124 requirements and 98 enhancements with ID, official name, level and crosswalk, and 56 own conditions. Six things are always a finding, such as a level that stands only on a certificate, or a security function that can stop control.",
+      "capabilities": [
+        "requirement-testing:iec-62443"
+      ],
+      "weaknesses": []
+    },
+    {
       "name": "quality-assurance",
       "version": "1.0.0",
       "topic": "Quality_and_Improvement",

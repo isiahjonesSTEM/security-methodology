@@ -23,10 +23,9 @@ What this shared tool does not look at.
   2. Search each one for your company and product names, file names and known test strings. Never search for a real password.
   3. To add a service, write a command beside `account` in `exposure.py` that reads only your own accounts and reports file names.
   4. Add a test with a stand-in for it.
+  5. Take what must stay confidential for each zone from `zones-and-conduits.csv` of `iec-62443-testing`, and search for these names first.
 - **Where:** `exposure.py`
 - **Closed when:** Every service on the list has a check or a dated manual search
-- **What to add to planned skills:**
-  - ISA/IEC 62443-3-3 and 4-2 technical testing (`requirement-testing:iec-62443`): The information that must stay confidential, for each zone and conduit
 
 ## EXP-GAP-02
 

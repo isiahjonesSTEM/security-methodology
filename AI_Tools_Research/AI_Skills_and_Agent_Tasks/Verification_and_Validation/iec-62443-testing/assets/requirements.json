@@ -1,0 +1,2656 @@
+{
+ "about": "ISA/IEC 62443-3-3 and 4-2 as tests. IDs, official names and levels, with checks in our own words. The standards are licensed: read the wording in your own copy.",
+ "editions": [
+  {
+   "standard": "ISA/IEC 62443-3-3",
+   "edition": "2013",
+   "note": "Current on 2026-12-27. A second edition is in work"
+  },
+  {
+   "standard": "ISA/IEC 62443-4-2",
+   "edition": "2018 (ANSI/ISA), 2019 (IEC)",
+   "note": "Current on 2026-12-27. A second edition is in work"
+  },
+  {
+   "standard": "ISA/IEC 62443-3-2",
+   "edition": "2020",
+   "note": "Source of zones, conduits and SL-T. Not tested here"
+  },
+  {
+   "standard": "IEC TS 62443-6-2",
+   "edition": "2025",
+   "note": "Evaluation methodology for 4-2. Not used here, see GAPS.md"
+  }
+ ],
+ "foundational": {
+  "1": "Identification and authentication control",
+  "2": "Use control",
+  "3": "System integrity",
+  "4": "Data confidentiality",
+  "5": "Restricted data flow",
+  "6": "Timely response to events",
+  "7": "Resource availability"
+ },
+ "types": {
+  "EDR": "Embedded device",
+  "HDR": "Host device",
+  "NDR": "Network device",
+  "SAR": "Software application"
+ },
+ "requirements": {
+  "SR 1.1": {
+   "name": "Human user identification and authentication",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Unique identification and authentication",
+     "from": 2
+    },
+    {
+     "name": "Multifactor authentication for untrusted networks",
+     "from": 3
+    },
+    {
+     "name": "Multifactor authentication for all networks",
+     "from": 4
+    }
+   ]
+  },
+  "SR 1.2": {
+   "name": "Software process and device identification and authentication",
+   "standard": "3-3",
+   "from": 2,
+   "enhancements": [
+    {
+     "name": "Unique identification and authentication",
+     "from": 3
+    }
+   ]
+  },
+  "SR 1.3": {
+   "name": "Account management",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Unified account management",
+     "from": 3
+    }
+   ]
+  },
+  "SR 1.4": {
+   "name": "Identifier management",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": []
+  },
+  "SR 1.5": {
+   "name": "Authenticator management",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Hardware security for software process identity credentials",
+     "from": 3
+    }
+   ]
+  },
+  "SR 1.6": {
+   "name": "Wireless access management",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Unique identification and authentication",
+     "from": 2
+    }
+   ]
+  },
+  "SR 1.7": {
+   "name": "Strength of password-based authentication",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Password generation and lifetime restrictions for human users",
+     "from": 3
+    },
+    {
+     "name": "Password lifetime restrictions for all users",
+     "from": 4
+    }
+   ]
+  },
+  "SR 1.8": {
+   "name": "Public key infrastructure certificates",
+   "standard": "3-3",
+   "from": 2,
+   "enhancements": []
+  },
+  "SR 1.9": {
+   "name": "Strength of public key authentication",
+   "standard": "3-3",
+   "from": 2,
+   "enhancements": [
+    {
+     "name": "Hardware security for public key authentication",
+     "from": 3
+    }
+   ]
+  },
+  "SR 1.10": {
+   "name": "Authenticator feedback",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": []
+  },
+  "SR 1.11": {
+   "name": "Unsuccessful login attempts",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": []
+  },
+  "SR 1.12": {
+   "name": "System use notification",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": []
+  },
+  "SR 1.13": {
+   "name": "Access via untrusted networks",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Explicit access request approval",
+     "from": 2
+    }
+   ]
+  },
+  "SR 2.1": {
+   "name": "Authorization enforcement",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Authorization enforcement for all users",
+     "from": 2
+    },
+    {
+     "name": "Permission mapping to roles",
+     "from": 2
+    },
+    {
+     "name": "Supervisor override",
+     "from": 3
+    },
+    {
+     "name": "Dual approval",
+     "from": 4
+    }
+   ]
+  },
+  "SR 2.2": {
+   "name": "Wireless use control",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Identify and report unauthorized wireless devices",
+     "from": 3
+    }
+   ]
+  },
+  "SR 2.3": {
+   "name": "Use control for portable and mobile devices",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Enforcement of security status of portable and mobile devices",
+     "from": 3
+    }
+   ]
+  },
+  "SR 2.4": {
+   "name": "Mobile code",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Mobile code integrity check",
+     "from": 3
+    }
+   ]
+  },
+  "SR 2.5": {
+   "name": "Session lock",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": []
+  },
+  "SR 2.6": {
+   "name": "Remote session termination",
+   "standard": "3-3",
+   "from": 2,
+   "enhancements": []
+  },
+  "SR 2.7": {
+   "name": "Concurrent session control",
+   "standard": "3-3",
+   "from": 3,
+   "enhancements": []
+  },
+  "SR 2.8": {
+   "name": "Auditable events",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Centrally managed, system-wide audit trail",
+     "from": 3
+    }
+   ]
+  },
+  "SR 2.9": {
+   "name": "Audit storage capacity",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Warn when audit record storage capacity threshold reached",
+     "from": 3
+    }
+   ]
+  },
+  "SR 2.10": {
+   "name": "Response to audit processing failures",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": []
+  },
+  "SR 2.11": {
+   "name": "Timestamps",
+   "standard": "3-3",
+   "from": 2,
+   "enhancements": [
+    {
+     "name": "Internal time synchronization",
+     "from": 3
+    },
+    {
+     "name": "Protection of time source integrity",
+     "from": 4
+    }
+   ]
+  },
+  "SR 2.12": {
+   "name": "Non-repudiation",
+   "standard": "3-3",
+   "from": 3,
+   "enhancements": [
+    {
+     "name": "Non-repudiation for all users",
+     "from": 4
+    }
+   ]
+  },
+  "SR 3.1": {
+   "name": "Communication integrity",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Cryptographic integrity protection",
+     "from": 3
+    }
+   ]
+  },
+  "SR 3.2": {
+   "name": "Malicious code protection",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Malicious code protection on entry and exit points",
+     "from": 2
+    },
+    {
+     "name": "Central management and reporting for malicious code protection",
+     "from": 3
+    }
+   ]
+  },
+  "SR 3.3": {
+   "name": "Security functionality verification",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Automated mechanisms for security functionality verification",
+     "from": 3
+    },
+    {
+     "name": "Security functionality verification during normal operation",
+     "from": 4
+    }
+   ]
+  },
+  "SR 3.4": {
+   "name": "Software and information integrity",
+   "standard": "3-3",
+   "from": 2,
+   "enhancements": [
+    {
+     "name": "Automated notification about integrity violations",
+     "from": 3
+    }
+   ]
+  },
+  "SR 3.5": {
+   "name": "Input validation",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": []
+  },
+  "SR 3.6": {
+   "name": "Deterministic output",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": []
+  },
+  "SR 3.7": {
+   "name": "Error handling",
+   "standard": "3-3",
+   "from": 2,
+   "enhancements": []
+  },
+  "SR 3.8": {
+   "name": "Session integrity",
+   "standard": "3-3",
+   "from": 2,
+   "enhancements": [
+    {
+     "name": "Invalidation of session IDs after session termination",
+     "from": 3
+    },
+    {
+     "name": "Unique session ID generation",
+     "from": 3
+    },
+    {
+     "name": "Randomness of session IDs",
+     "from": 4
+    }
+   ]
+  },
+  "SR 3.9": {
+   "name": "Protection of audit information",
+   "standard": "3-3",
+   "from": 2,
+   "enhancements": [
+    {
+     "name": "Audit records on write-once media",
+     "from": 4
+    }
+   ]
+  },
+  "SR 4.1": {
+   "name": "Information confidentiality",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Protection of confidentiality at rest or in transit via untrusted networks",
+     "from": 2
+    },
+    {
+     "name": "Protection of confidentiality across zone boundaries",
+     "from": 4
+    }
+   ]
+  },
+  "SR 4.2": {
+   "name": "Information persistence",
+   "standard": "3-3",
+   "from": 2,
+   "enhancements": [
+    {
+     "name": "Purging of shared memory resources",
+     "from": 3
+    }
+   ]
+  },
+  "SR 4.3": {
+   "name": "Use of cryptography",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": []
+  },
+  "SR 5.1": {
+   "name": "Network segmentation",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Physical network segmentation",
+     "from": 2
+    },
+    {
+     "name": "Independence from non-control system networks",
+     "from": 3
+    },
+    {
+     "name": "Logical and physical isolation of critical networks",
+     "from": 4
+    }
+   ]
+  },
+  "SR 5.2": {
+   "name": "Zone boundary protection",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Deny by default, allow by exception",
+     "from": 2
+    },
+    {
+     "name": "Island mode",
+     "from": 3
+    },
+    {
+     "name": "Fail close",
+     "from": 3
+    }
+   ]
+  },
+  "SR 5.3": {
+   "name": "General purpose person-to-person communication restrictions",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Prohibit all general purpose person-to-person communications",
+     "from": 3
+    }
+   ]
+  },
+  "SR 5.4": {
+   "name": "Application partitioning",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": []
+  },
+  "SR 6.1": {
+   "name": "Audit log accessibility",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Programmatic access to audit logs",
+     "from": 3
+    }
+   ]
+  },
+  "SR 6.2": {
+   "name": "Continuous monitoring",
+   "standard": "3-3",
+   "from": 2,
+   "enhancements": []
+  },
+  "SR 7.1": {
+   "name": "Denial of service protection",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Manage communication loads",
+     "from": 2
+    },
+    {
+     "name": "Limit DoS effects to other systems or networks",
+     "from": 3
+    }
+   ]
+  },
+  "SR 7.2": {
+   "name": "Resource management",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": []
+  },
+  "SR 7.3": {
+   "name": "Control system backup",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Backup verification",
+     "from": 2
+    },
+    {
+     "name": "Backup automation",
+     "from": 3
+    }
+   ]
+  },
+  "SR 7.4": {
+   "name": "Control system recovery and reconstitution",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": []
+  },
+  "SR 7.5": {
+   "name": "Emergency power",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": []
+  },
+  "SR 7.6": {
+   "name": "Network and security configuration settings",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Machine-readable reporting of current security settings",
+     "from": 3
+    }
+   ]
+  },
+  "SR 7.7": {
+   "name": "Least functionality",
+   "standard": "3-3",
+   "from": 1,
+   "enhancements": []
+  },
+  "SR 7.8": {
+   "name": "Control system component inventory",
+   "standard": "3-3",
+   "from": 2,
+   "enhancements": []
+  },
+  "CR 1.1": {
+   "name": "Human user identification and authentication",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Unique identification and authentication",
+     "from": 2
+    },
+    {
+     "name": "Multifactor authentication for all interfaces",
+     "from": 3
+    }
+   ]
+  },
+  "CR 1.2": {
+   "name": "Software process and device identification and authentication",
+   "standard": "4-2",
+   "from": 2,
+   "enhancements": [
+    {
+     "name": "Unique identification and authentication",
+     "from": 3
+    }
+   ]
+  },
+  "CR 1.3": {
+   "name": "Account management",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": []
+  },
+  "CR 1.4": {
+   "name": "Identifier management",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": []
+  },
+  "CR 1.5": {
+   "name": "Authenticator management",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Hardware security for authenticators",
+     "from": 3
+    }
+   ]
+  },
+  "NDR 1.6": {
+   "name": "Wireless access management",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Unique identification and authentication",
+     "from": 2
+    }
+   ]
+  },
+  "CR 1.7": {
+   "name": "Strength of password-based authentication",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Password generation and lifetime restrictions for human users",
+     "from": 3
+    },
+    {
+     "name": "Password lifetime restrictions for all users",
+     "from": 4
+    }
+   ]
+  },
+  "CR 1.8": {
+   "name": "Public key infrastructure certificates",
+   "standard": "4-2",
+   "from": 2,
+   "enhancements": []
+  },
+  "CR 1.9": {
+   "name": "Strength of public key-based authentication",
+   "standard": "4-2",
+   "from": 2,
+   "enhancements": [
+    {
+     "name": "Hardware security for public key-based authentication",
+     "from": 3
+    }
+   ]
+  },
+  "CR 1.10": {
+   "name": "Authenticator feedback",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": []
+  },
+  "CR 1.11": {
+   "name": "Unsuccessful login attempts",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": []
+  },
+  "CR 1.12": {
+   "name": "System use notification",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": []
+  },
+  "NDR 1.13": {
+   "name": "Access via untrusted networks",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Explicit access request approval",
+     "from": 3
+    }
+   ]
+  },
+  "CR 1.14": {
+   "name": "Strength of symmetric key-based authentication",
+   "standard": "4-2",
+   "from": 2,
+   "enhancements": [
+    {
+     "name": "Hardware security for symmetric key-based authentication",
+     "from": 3
+    }
+   ]
+  },
+  "CR 2.1": {
+   "name": "Authorization enforcement",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Authorization enforcement for all users",
+     "from": 2
+    },
+    {
+     "name": "Permission mapping to roles",
+     "from": 2
+    },
+    {
+     "name": "Supervisor override",
+     "from": 3
+    },
+    {
+     "name": "Dual approval",
+     "from": 4
+    }
+   ]
+  },
+  "CR 2.2": {
+   "name": "Wireless use control",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": []
+  },
+  "EDR 2.4": {
+   "name": "Mobile code",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Mobile code authenticity check",
+     "from": 2
+    }
+   ]
+  },
+  "HDR 2.4": {
+   "name": "Mobile code",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Mobile code authenticity check",
+     "from": 2
+    }
+   ]
+  },
+  "NDR 2.4": {
+   "name": "Mobile code",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Mobile code authenticity check",
+     "from": 2
+    }
+   ]
+  },
+  "SAR 2.4": {
+   "name": "Mobile code",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Mobile code authenticity check",
+     "from": 2
+    }
+   ]
+  },
+  "CR 2.5": {
+   "name": "Session lock",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": []
+  },
+  "CR 2.6": {
+   "name": "Remote session termination",
+   "standard": "4-2",
+   "from": 2,
+   "enhancements": []
+  },
+  "CR 2.7": {
+   "name": "Concurrent session control",
+   "standard": "4-2",
+   "from": 3,
+   "enhancements": []
+  },
+  "CR 2.8": {
+   "name": "Auditable events",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": []
+  },
+  "CR 2.9": {
+   "name": "Audit storage capacity",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Warn when audit record storage capacity threshold reached",
+     "from": 3
+    }
+   ]
+  },
+  "CR 2.10": {
+   "name": "Response to audit processing failures",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": []
+  },
+  "CR 2.11": {
+   "name": "Timestamps",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Time synchronization",
+     "from": 2
+    },
+    {
+     "name": "Protection of time source integrity",
+     "from": 4
+    }
+   ]
+  },
+  "CR 2.12": {
+   "name": "Non-repudiation",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Non-repudiation for all users",
+     "from": 4
+    }
+   ]
+  },
+  "EDR 2.13": {
+   "name": "Use of physical diagnostic and test interfaces",
+   "standard": "4-2",
+   "from": 2,
+   "enhancements": [
+    {
+     "name": "Active monitoring",
+     "from": 3
+    }
+   ]
+  },
+  "HDR 2.13": {
+   "name": "Use of physical diagnostic and test interfaces",
+   "standard": "4-2",
+   "from": 2,
+   "enhancements": [
+    {
+     "name": "Active monitoring",
+     "from": 3
+    }
+   ]
+  },
+  "NDR 2.13": {
+   "name": "Use of physical diagnostic and test interfaces",
+   "standard": "4-2",
+   "from": 2,
+   "enhancements": [
+    {
+     "name": "Active monitoring",
+     "from": 3
+    }
+   ]
+  },
+  "CR 3.1": {
+   "name": "Communication integrity",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Communication authentication",
+     "from": 2
+    }
+   ]
+  },
+  "EDR 3.2": {
+   "name": "Protection from malicious code",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": []
+  },
+  "HDR 3.2": {
+   "name": "Protection from malicious code",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Report version of code protection",
+     "from": 2
+    }
+   ]
+  },
+  "NDR 3.2": {
+   "name": "Protection from malicious code",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": []
+  },
+  "SAR 3.2": {
+   "name": "Protection from malicious code",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": []
+  },
+  "CR 3.3": {
+   "name": "Security functionality verification",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Security functionality verification during normal operation",
+     "from": 4
+    }
+   ]
+  },
+  "CR 3.4": {
+   "name": "Software and information integrity",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Authenticity of software and information",
+     "from": 2
+    },
+    {
+     "name": "Automated notification of integrity violations",
+     "from": 3
+    }
+   ]
+  },
+  "CR 3.5": {
+   "name": "Input validation",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": []
+  },
+  "CR 3.6": {
+   "name": "Deterministic output",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": []
+  },
+  "CR 3.7": {
+   "name": "Error handling",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": []
+  },
+  "CR 3.8": {
+   "name": "Session integrity",
+   "standard": "4-2",
+   "from": 2,
+   "enhancements": []
+  },
+  "CR 3.9": {
+   "name": "Protection of audit information",
+   "standard": "4-2",
+   "from": 2,
+   "enhancements": [
+    {
+     "name": "Audit records on write-once media",
+     "from": 4
+    }
+   ]
+  },
+  "EDR 3.10": {
+   "name": "Support for updates",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Update authenticity and integrity",
+     "from": 2
+    }
+   ]
+  },
+  "HDR 3.10": {
+   "name": "Support for updates",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Update authenticity and integrity",
+     "from": 2
+    }
+   ]
+  },
+  "NDR 3.10": {
+   "name": "Support for updates",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Update authenticity and integrity",
+     "from": 2
+    }
+   ]
+  },
+  "EDR 3.11": {
+   "name": "Physical tamper resistance and detection",
+   "standard": "4-2",
+   "from": 2,
+   "enhancements": [
+    {
+     "name": "Notification of a tampering attempt",
+     "from": 3
+    }
+   ]
+  },
+  "HDR 3.11": {
+   "name": "Physical tamper resistance and detection",
+   "standard": "4-2",
+   "from": 2,
+   "enhancements": [
+    {
+     "name": "Notification of a tampering attempt",
+     "from": 3
+    }
+   ]
+  },
+  "NDR 3.11": {
+   "name": "Physical tamper resistance and detection",
+   "standard": "4-2",
+   "from": 2,
+   "enhancements": [
+    {
+     "name": "Notification of a tampering attempt",
+     "from": 3
+    }
+   ]
+  },
+  "EDR 3.12": {
+   "name": "Provisioning product supplier roots of trust",
+   "standard": "4-2",
+   "from": 2,
+   "enhancements": []
+  },
+  "HDR 3.12": {
+   "name": "Provisioning product supplier roots of trust",
+   "standard": "4-2",
+   "from": 2,
+   "enhancements": []
+  },
+  "NDR 3.12": {
+   "name": "Provisioning product supplier roots of trust",
+   "standard": "4-2",
+   "from": 2,
+   "enhancements": []
+  },
+  "EDR 3.13": {
+   "name": "Provisioning asset owner roots of trust",
+   "standard": "4-2",
+   "from": 2,
+   "enhancements": []
+  },
+  "HDR 3.13": {
+   "name": "Provisioning asset owner roots of trust",
+   "standard": "4-2",
+   "from": 2,
+   "enhancements": []
+  },
+  "NDR 3.13": {
+   "name": "Provisioning asset owner roots of trust",
+   "standard": "4-2",
+   "from": 2,
+   "enhancements": []
+  },
+  "EDR 3.14": {
+   "name": "Integrity of the boot process",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Authenticity of the boot process",
+     "from": 2
+    }
+   ]
+  },
+  "HDR 3.14": {
+   "name": "Integrity of the boot process",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Authenticity of the boot process",
+     "from": 2
+    }
+   ]
+  },
+  "NDR 3.14": {
+   "name": "Integrity of the boot process",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Authenticity of the boot process",
+     "from": 2
+    }
+   ]
+  },
+  "CR 4.1": {
+   "name": "Information confidentiality",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": []
+  },
+  "CR 4.2": {
+   "name": "Information persistence",
+   "standard": "4-2",
+   "from": 2,
+   "enhancements": [
+    {
+     "name": "Erase of shared memory resources",
+     "from": 3
+    },
+    {
+     "name": "Erase verification",
+     "from": 3
+    }
+   ]
+  },
+  "CR 4.3": {
+   "name": "Use of cryptography",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": []
+  },
+  "CR 5.1": {
+   "name": "Network segmentation",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": []
+  },
+  "NDR 5.2": {
+   "name": "Zone boundary protection",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Deny all, permit by exception",
+     "from": 2
+    },
+    {
+     "name": "Island mode",
+     "from": 3
+    },
+    {
+     "name": "Fail close",
+     "from": 3
+    }
+   ]
+  },
+  "NDR 5.3": {
+   "name": "General purpose person-to-person communication restrictions",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": []
+  },
+  "CR 6.1": {
+   "name": "Audit log accessibility",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Programmatic access to audit logs",
+     "from": 3
+    }
+   ]
+  },
+  "CR 6.2": {
+   "name": "Continuous monitoring",
+   "standard": "4-2",
+   "from": 2,
+   "enhancements": []
+  },
+  "CR 7.1": {
+   "name": "Denial of service protection",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Manage communication load from component",
+     "from": 2
+    }
+   ]
+  },
+  "CR 7.2": {
+   "name": "Resource management",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": []
+  },
+  "CR 7.3": {
+   "name": "Control system backup",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Backup integrity verification",
+     "from": 2
+    }
+   ]
+  },
+  "CR 7.4": {
+   "name": "Control system recovery and reconstitution",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": []
+  },
+  "CR 7.6": {
+   "name": "Network and security configuration settings",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": [
+    {
+     "name": "Machine-readable reporting of current security settings",
+     "from": 3
+    }
+   ]
+  },
+  "CR 7.7": {
+   "name": "Least functionality",
+   "standard": "4-2",
+   "from": 1,
+   "enhancements": []
+  },
+  "CR 7.8": {
+   "name": "Control system component inventory",
+   "standard": "4-2",
+   "from": 2,
+   "enhancements": []
+  }
+ },
+ "numbers": {
+  "1.1": {
+   "class": "T",
+   "never": "Somebody works on a screen, port or engineering tool without a login, or a shared name hides who it was",
+   "read": "User list, login settings of every interface, MFA policy",
+   "try": "Open each interface without a login. Use one person's login on each. Try from outside without the second factor",
+   "each_interface": true,
+   "for": {
+    "EDR": "Programming port, web page, display and keypad each ask who it is",
+    "HDR": "Console, remote desktop, SSH and BIOS setup each ask",
+    "NDR": "Console, SSH, web, SNMP and engineering profile each ask",
+    "SAR": "Client, web client, designer, gateway page and API each ask"
+   }
+  },
+  "1.2": {
+   "class": "T",
+   "never": "A strange program or device talks to a controller and is accepted",
+   "read": "Certificates, keys, allowed partners, protocol security mode",
+   "try": "Connect a second client that is not on the list. Is it refused and recorded?",
+   "each_interface": false,
+   "for": {
+    "EDR": "Only a known engineering station, master or peer is accepted",
+    "HDR": "Services run under own accounts. The host proves its identity",
+    "NDR": "Devices prove themselves at the port. Links between switches do too",
+    "SAR": "Drivers, databases and other servers prove who they are"
+   }
+  },
+  "1.3": {
+   "class": "T",
+   "never": "A person left, and the account still opens the plant",
+   "read": "Account list beside the staff list, dates, owners",
+   "try": "Disable a test account. Is it closed everywhere, also in open sessions?",
+   "each_interface": false,
+   "for": {
+    "EDR": "Local accounts, or the central ones that it uses",
+    "HDR": "Local, domain and service accounts, unused ones closed",
+    "NDR": "Named accounts from a central server, one local for emergencies",
+    "SAR": "Application users and groups, linked to the central ones"
+   }
+  },
+  "1.4": {
+   "class": "T",
+   "never": "Two people or devices share one name, or an old name comes back with old rights",
+   "read": "Names by user, group, role and interface",
+   "try": "Create a second one with the same name. Give an old name again",
+   "each_interface": false,
+   "for": {
+    "EDR": "Each device has its own name, and each role its own user",
+    "HDR": "No doubled user numbers, no shared login for shifts",
+    "NDR": "Each switch has its own name and identity",
+    "SAR": "Names in the application fit the names in the directory"
+   }
+  },
+  "1.5": {
+   "class": "T",
+   "never": "A default or fixed password works, or a password stands readable in a file",
+   "read": "State of each default, storage of secrets, date of change. Values are never shown",
+   "try": "Try the published default on a copy. Search a backup for a harmless mark that was used as password",
+   "each_interface": true,
+   "for": {
+    "EDR": "Factory passwords are gone, also for service and web",
+    "HDR": "Password store protected, service passwords changed",
+    "NDR": "No factory user, no readable secrets in the configuration",
+    "SAR": "No default administrator, no password in project or database links"
+   }
+  },
+  "1.6": {
+   "class": "T",
+   "never": "Somebody in the parking lot is in the control network",
+   "read": "Radio settings, list of access points and users",
+   "try": "Join with a device that is not approved",
+   "each_interface": false,
+   "for": {
+    "EDR": "Radio in the device or a module: only known partners",
+    "HDR": "Radio card and Bluetooth: off, or only known networks",
+    "NDR": "Access points and radio bridges: each user and device proves itself",
+    "SAR": "What the application gives to wireless clients"
+   }
+  },
+  "1.7": {
+   "class": "T",
+   "never": "Short or easy passwords are accepted",
+   "read": "Password rules on each interface",
+   "try": "Set a password that breaks each rule, one by one",
+   "each_interface": true,
+   "for": {
+    "EDR": "Rules in the device, or enforced where the user logs in",
+    "HDR": "Length, age and history from the policy that really applies",
+    "NDR": "Rules for local users and for keys of protocols",
+    "SAR": "Rules in the application, also for its own database users"
+   }
+  },
+  "1.8": {
+   "class": "T",
+   "never": "A certificate has expired, nobody can say who issued it, or the plant stops because of it",
+   "read": "Certificate list, issuer, end date, revocation",
+   "try": "Offer an expired, a revoked and a self-made certificate",
+   "each_interface": false,
+   "for": {
+    "EDR": "Certificate of the device: who issued it, when does it end?",
+    "HDR": "Store of trusted issuers holds only approved ones",
+    "NDR": "Certificates for management and port login",
+    "SAR": "Certificates of server, clients and OPC UA partners"
+   }
+  },
+  "1.9": {
+   "class": "T",
+   "never": "A certificate counts, and nobody checks the chain, the name or the private key",
+   "read": "Validation settings, mapping to users, key storage",
+   "try": "Offer a certificate with a wrong name, a broken chain, and without the key",
+   "each_interface": false,
+   "for": {
+    "EDR": "Device checks chain and name of a partner",
+    "HDR": "Key logins checked, private keys protected",
+    "NDR": "Strong keys for management, partner really checked",
+    "SAR": "Client does not accept any certificate with one click"
+   }
+  },
+  "1.10": {
+   "class": "T",
+   "never": "The screen shows the password, or tells if the name was right",
+   "read": "Login pages and their answers",
+   "try": "Compare the answer for a wrong name and for a wrong password",
+   "each_interface": true,
+   "for": {
+    "EDR": "Display and web page hide the entry",
+    "HDR": "Login screens hide the entry and the reason of failure",
+    "NDR": "Console and web hide the entry, no hint about the user",
+    "SAR": "Login page and API give the same answer to each failure"
+   }
+  },
+  "1.11": {
+   "class": "T",
+   "never": "Endless guessing is possible. Or guessing locks out the operator in an emergency",
+   "read": "Limit, waiting time, exceptions for operator stations",
+   "try": "Go over the limit with a test account. Check that the operator can still operate",
+   "each_interface": true,
+   "for": {
+    "EDR": "Lock or delay, and control goes on",
+    "HDR": "Lockout, with an exception for operator stations",
+    "NDR": "Delay on each management path, central server away included",
+    "SAR": "Limit in the application, and alarms stay visible"
+   }
+  },
+  "1.12": {
+   "class": "T",
+   "never": "Nobody is told whose system it is and that use is recorded",
+   "read": "Text before the login on each interface",
+   "try": "Open each interface. Is the text there before the login?",
+   "each_interface": true,
+   "for": {
+    "EDR": "Text on web page or display, or outside if it has none",
+    "HDR": "Text at console and remote login",
+    "NDR": "Text on console, SSH and web",
+    "SAR": "Text before the login of each client"
+   }
+  },
+  "1.13": {
+   "class": "T",
+   "never": "A supplier is in the plant through a line that nobody watches",
+   "read": "List of all ways in, approvals, records, end times",
+   "try": "Ask for access without approval. Let the approval run out during a session",
+   "each_interface": false,
+   "for": {
+    "EDR": "What the device gives to someone from outside",
+    "HDR": "Remote access only through the approved path",
+    "NDR": "The way in itself: allowed, watched, ended on request",
+    "SAR": "Remote clients only through the approved way"
+   }
+  },
+  "1.14": {
+   "class": "T",
+   "never": "One shared key opens all devices, and stands readable in each",
+   "read": "Where keys are kept, who has them, if each pair has its own",
+   "try": "Use the key of one device on another",
+   "each_interface": false,
+   "for": {
+    "EDR": "Shared keys of protocols differ for each device",
+    "HDR": "Keys for tunnels and services differ for each host",
+    "NDR": "Keys for login server, routing and SNMP differ",
+    "SAR": "Keys for links to devices and other servers differ"
+   }
+  },
+  "2.1": {
+   "class": "T",
+   "never": "An operator can load a program, or a viewer can write a setpoint",
+   "read": "Roles and rights of each function, override, dual approval",
+   "try": "With each role, try one thing just above its rights, on every interface",
+   "each_interface": true,
+   "for": {
+    "EDR": "Read, write, load, run and stop need different rights",
+    "HDR": "Users have no administrator rights, services only what they need",
+    "NDR": "Read and change are split, commands by role",
+    "SAR": "Rights for each screen, tag, command, script and API"
+   }
+  },
+  "2.2": {
+   "class": "T",
+   "never": "A radio link carries commands that nobody allowed",
+   "read": "Allowed uses, power, coverage, records",
+   "try": "Switch on an unknown access point on the bench. Is it reported?",
+   "each_interface": false,
+   "for": {
+    "EDR": "Radio may be switched off, and only allowed use works",
+    "HDR": "Rules for radio cards, with a record",
+    "NDR": "Allowed uses, channels and power. Unknown access points are reported",
+    "SAR": "What wireless clients may do in the application"
+   }
+  },
+  "2.3": {
+   "class": "S",
+   "never": "A private USB stick or laptop runs in the control room",
+   "read": "Settings for ports and media, allowed list",
+   "try": "Plug in media and a laptop that are not approved, with a harmless file",
+   "each_interface": false,
+   "for": {
+    "EDR": "Memory card and programming laptop",
+    "HDR": "USB, disk and phone rules in the operating system",
+    "NDR": "USB, memory card and laptops at a free port",
+    "SAR": "Files from media, and mobile clients"
+   }
+  },
+  "2.4": {
+   "class": "T",
+   "never": "A script, macro or applet runs, and nobody allowed it",
+   "read": "Allowed kinds of code, signatures, browser and office settings",
+   "try": "Offer harmless unsigned and changed code",
+   "each_interface": false,
+   "for": {
+    "EDR": "Scripts, blocks and web content in the device",
+    "HDR": "Macros, scripts and browser content",
+    "NDR": "Scripts and apps on the switch or gateway",
+    "SAR": "Scripts, expressions, add-ons and web content in projects"
+   }
+  },
+  "2.5": {
+   "class": "T",
+   "never": "An open screen in an empty room. Or a lock hides the process from the operator",
+   "read": "Time, stations with an exception and what protects these",
+   "try": "Wait and lock by hand. Can alarms still be seen?",
+   "each_interface": true,
+   "for": {
+    "EDR": "Display and web page lock, control and alarms stay",
+    "HDR": "Screen lock. Operator stations with another protection",
+    "NDR": "Console and web lock",
+    "SAR": "Client locks or changes to view only, alarms stay"
+   }
+  },
+  "2.6": {
+   "class": "T",
+   "never": "A remote session stays open for days",
+   "read": "Time limit, end by hand, records",
+   "try": "Leave a session, and end one from inside. Is it really over?",
+   "each_interface": true,
+   "for": {
+    "EDR": "Forgotten engineering connection is ended",
+    "HDR": "Remote desktop and SSH end after a time",
+    "NDR": "SSH, web and tunnels end after a time",
+    "SAR": "Web and remote clients end after a time"
+   }
+  },
+  "2.7": {
+   "class": "T",
+   "never": "One login is used in many places at once, or open sessions block the operator",
+   "read": "Limit for each interface",
+   "try": "Open one session too many. Does the operator still get in?",
+   "each_interface": false,
+   "for": {
+    "EDR": "Number of connections is limited, the main partner keeps its place",
+    "HDR": "Number of remote sessions for each user",
+    "NDR": "Number of management sessions",
+    "SAR": "Number of sessions for each user, operator first"
+   }
+  },
+  "2.8": {
+   "class": "T",
+   "never": "Something was changed, and there is no record",
+   "read": "Kinds of events, fields, clock, where records go",
+   "try": "Do one of each kind: login, wrong login, change, download, backup. Find each record",
+   "each_interface": false,
+   "for": {
+    "EDR": "Login, load, mode, force and firmware leave a record",
+    "HDR": "Audit policy of the system is on for each kind",
+    "NDR": "Login, change, link and refused traffic",
+    "SAR": "Login, write, acknowledge, project and user change"
+   }
+  },
+  "2.9": {
+   "class": "T",
+   "never": "Records are full, and the old ones or the plant are lost",
+   "read": "Size, how long it lasts, warning",
+   "try": "Fill the store on the bench. When does the warning come?",
+   "each_interface": false,
+   "for": {
+    "EDR": "How many records fit, and what is lost first?",
+    "HDR": "Size and room on the disk",
+    "NDR": "Buffer in memory is lost at restart: sent elsewhere?",
+    "SAR": "Database and files grow: limit and warning"
+   }
+  },
+  "2.10": {
+   "class": "T",
+   "never": "Recording fails, and nobody knows. Or the plant stops because of it",
+   "read": "What happens on failure, who is told",
+   "try": "Take away the record server. Does the process go on, and does somebody hear?",
+   "each_interface": false,
+   "for": {
+    "EDR": "Recording fails, control goes on, somebody hears",
+    "HDR": "System does not stop when the log is full",
+    "NDR": "Log server away: buffered and reported",
+    "SAR": "Database away: records kept, operator told"
+   }
+  },
+  "2.11": {
+   "class": "T",
+   "never": "Two records of one event do not fit, because clocks differ",
+   "read": "Time source, difference between all devices, protection",
+   "try": "Offer a wrong time from another source on the bench",
+   "each_interface": false,
+   "for": {
+    "EDR": "Clock from the approved source",
+    "HDR": "Host and domain have one source",
+    "NDR": "Time for itself, and what it passes on",
+    "SAR": "Time of server, client and device beside each value"
+   }
+  },
+  "2.12": {
+   "class": "S",
+   "never": "Nobody can say who gave the command",
+   "read": "Records with a person, shared accounts, scripts",
+   "try": "Give a command as each kind of user. Can a second person find who it was?",
+   "each_interface": false,
+   "for": {
+    "EDR": "Record names a person, not only a station",
+    "HDR": "Own accounts, no shared desktop user",
+    "NDR": "Commands with the name of the person",
+    "SAR": "Command with person, station and reason"
+   }
+  },
+  "2.13": {
+   "class": "T",
+   "never": "Somebody opens a cabinet and gets in over a service or test port",
+   "read": "Photos, port state, settings",
+   "try": "Connect at the bench to each port. Is it closed, asked for a login, and reported?",
+   "each_interface": false,
+   "for": {
+    "EDR": "Service, USB and debug ports on the board",
+    "HDR": "Service processor, USB, serial, start menu",
+    "NDR": "Console, USB, reset button"
+   }
+  },
+  "3.1": {
+   "class": "T",
+   "never": "A command or a measured value is changed on the way, and is accepted",
+   "read": "Protocol protection for each conduit",
+   "try": "Change, repeat and delay a harmless value between two test devices",
+   "each_interface": false,
+   "for": {
+    "EDR": "Commands come with protection, or the conduit gives it",
+    "HDR": "Signed file and directory traffic",
+    "NDR": "Protected management and links",
+    "SAR": "Protected OPC UA, database and client traffic"
+   }
+  },
+  "3.2": {
+   "class": "T",
+   "never": "Harmful code runs, or the protection against it stops the process",
+   "read": "Protection, version, updates, allowed programs, exclusions",
+   "try": "Use the harmless industry test file. Start an unknown program",
+   "each_interface": false,
+   "for": {
+    "EDR": "Only released programs and firmware run",
+    "HDR": "Allowed programs or malware protection, tested with control running",
+    "NDR": "Only the image of the maker runs",
+    "SAR": "Runs beside the protection, needs no exception for all"
+   }
+  },
+  "3.3": {
+   "class": "T",
+   "never": "A protection was switched off months ago, and nobody saw it",
+   "read": "Method and date of the last check of each function",
+   "try": "Switch off one function on a copy. Who sees it, and when?",
+   "each_interface": false,
+   "for": {
+    "EDR": "Which protection can be shown to work, and how?",
+    "HDR": "Regular check of settings against the approved ones",
+    "NDR": "Test of rules, port login and log after each change",
+    "SAR": "Test project for rights, records and encryption"
+   }
+  },
+  "3.4": {
+   "class": "T",
+   "never": "Program, firmware or settings differ from the release",
+   "read": "Compare with the released copy, hash, signature",
+   "try": "Change one harmless value. Is it found, recorded and reported?",
+   "each_interface": false,
+   "for": {
+    "EDR": "Program in the device is the released one",
+    "HDR": "Files and settings of the system watched",
+    "NDR": "Running and saved settings are the released ones",
+    "SAR": "Project, scripts and program files are the released ones"
+   }
+  },
+  "3.5": {
+   "class": "T",
+   "never": "A value outside of its range reaches an output",
+   "read": "Limits in program, interface and screen",
+   "try": "Send values below, above, empty, too long and of a wrong kind, on the bench",
+   "each_interface": false,
+   "for": {
+    "EDR": "Limits in the logic, wrong messages refused",
+    "HDR": "Inputs of services that listen",
+    "NDR": "Damaged packets do not stop it",
+    "SAR": "Limits at the screen, the script and the API"
+   }
+  },
+  "3.6": {
+   "class": "T",
+   "never": "Communication stops, and outputs do something nobody chose",
+   "read": "Chosen state for each output, reason, who approved it",
+   "try": "Pull each cable and stop each partner. Compare with the chosen state",
+   "each_interface": false,
+   "for": {
+    "EDR": "Each output has its chosen state on loss",
+    "HDR": "Loss of the host leaves control in its chosen state",
+    "NDR": "Loss leaves the chosen path, redundancy takes over",
+    "SAR": "Loss shows old values as old, and commands nothing"
+   }
+  },
+  "3.7": {
+   "class": "T",
+   "never": "An error message tells names, paths or versions. Or an error stops the task",
+   "read": "Texts, records, handling",
+   "try": "Cause one error of each kind. What is shown, and does the task go on?",
+   "each_interface": true,
+   "for": {
+    "EDR": "Fault handling, web page tells no details",
+    "HDR": "Messages to users tell no details",
+    "NDR": "Errors are recorded, answers tell no details",
+    "SAR": "No program details on the screen or in the API"
+   }
+  },
+  "3.8": {
+   "class": "T",
+   "never": "An old or guessed session still works",
+   "read": "Session settings, end after logout",
+   "try": "Use a session again after logout. Compare many session names for patterns",
+   "each_interface": true,
+   "for": {
+    "EDR": "Web and engineering sessions cannot be guessed or used again",
+    "HDR": "Sessions of remote access",
+    "NDR": "Sessions of the web management",
+    "SAR": "Sessions of web clients and API"
+   }
+  },
+  "3.9": {
+   "class": "T",
+   "never": "The one who did it can delete the record",
+   "read": "Rights on records and tools, copy elsewhere",
+   "try": "Try to change and delete a record with each role, also administrator",
+   "each_interface": false,
+   "for": {
+    "EDR": "Records cannot be deleted by the user who wrote them",
+    "HDR": "Only the right group reads and clears logs",
+    "NDR": "Clearing the log leaves a record, copy elsewhere",
+    "SAR": "Operator and designer cannot change records"
+   }
+  },
+  "3.10": {
+   "class": "T",
+   "never": "A device cannot be updated, or takes any file as an update",
+   "read": "Way to update, signature, version, way back",
+   "try": "Offer a changed, an unsigned and an older file, on a spare device",
+   "each_interface": false,
+   "for": {
+    "EDR": "Signed firmware, older version refused or approved",
+    "HDR": "Updates tested, from an approved source",
+    "NDR": "Signed image, way back"
+   }
+  },
+  "3.11": {
+   "class": "P",
+   "never": "A cabinet or device was opened, and nobody sees it",
+   "read": "Photos of seals, locks, switches, alarms",
+   "try": "A person opens a spare or test cabinet. Is it seen and reported?",
+   "each_interface": false,
+   "for": {
+    "EDR": "Door, seal, cover contact",
+    "HDR": "Case lock, port locks, open-case alarm",
+    "NDR": "Locked cabinet, free ports closed, port alarm"
+   }
+  },
+  "3.12": {
+   "class": "T",
+   "never": "Nobody can prove that the firmware comes from the maker",
+   "read": "Where the maker's keys are, and what protects them",
+   "try": "Look for a way to replace the key on a spare device",
+   "each_interface": false,
+   "for": {
+    "EDR": "Key of the maker in protected hardware",
+    "HDR": "Security chip and keys of the maker",
+    "NDR": "Trust anchor of the maker"
+   }
+  },
+  "3.13": {
+   "class": "T",
+   "never": "The owner cannot use own keys, or anybody can add one",
+   "read": "Own keys, who may add, where they come from",
+   "try": "Add a key as a normal user, and from outside of the zone",
+   "each_interface": false,
+   "for": {
+    "EDR": "Own certificate or key of the owner can be put in",
+    "HDR": "Own keys for start, disk and certificates",
+    "NDR": "Own certificates and issuers"
+   }
+  },
+  "3.14": {
+   "class": "T",
+   "never": "A changed start program runs",
+   "read": "Secure boot state, chain, report",
+   "try": "Start a spare device with a changed image. Does it stop and report?",
+   "each_interface": false,
+   "for": {
+    "EDR": "Device checks firmware, program and settings at start",
+    "HDR": "Secure start is on and measured",
+    "NDR": "Signed start chain"
+   }
+  },
+  "4.1": {
+   "class": "T",
+   "never": "Recipes, passwords or drawings can be read on the way or in a store",
+   "read": "Which information is confidential, encryption at rest and on the way",
+   "try": "Search traffic and backup of the test setup for a harmless mark",
+   "each_interface": false,
+   "for": {
+    "EDR": "Program and recipe protection, reads need a right",
+    "HDR": "Disk encryption, rights on files",
+    "NDR": "Encrypted management, no secrets in clear",
+    "SAR": "Encrypted database, exports and links"
+   }
+  },
+  "4.2": {
+   "class": "S",
+   "never": "A device is sold or repaired, with passwords and program inside",
+   "read": "Method, proof for each device, shared memory",
+   "try": "Write a harmless mark, erase, then search for it",
+   "each_interface": false,
+   "for": {
+    "EDR": "Clear before repair or sale, memory card too",
+    "HDR": "Wipe disk and memory",
+    "NDR": "Erase settings, keys and logs",
+    "SAR": "Remove data, backups and temporary files"
+   }
+  },
+  "4.3": {
+   "class": "T",
+   "never": "A weak or home-made method, or a key that is the same everywhere",
+   "read": "Methods, key sizes, library versions, key plan",
+   "try": "Offer only weak methods. Is the connection refused?",
+   "each_interface": false,
+   "for": {
+    "EDR": "Methods and versions of the protocols",
+    "HDR": "Old methods off for the whole system",
+    "NDR": "Strong methods only, on each management path",
+    "SAR": "Methods of server, OPC UA and database"
+   }
+  },
+  "5.1": {
+   "class": "T",
+   "never": "Office, guests or cameras are in one network with the controllers",
+   "read": "Drawing beside the real network, separation, shared parts",
+   "try": "From each network, ask for one harmless service in the control network",
+   "each_interface": false,
+   "for": {
+    "EDR": "Separate ports or networks for control and office",
+    "HDR": "No bridge between two network cards",
+    "NDR": "VLANs, zones, management network apart",
+    "SAR": "Parts of the application can be placed in different zones"
+   }
+  },
+  "5.2": {
+   "class": "T",
+   "never": "A border lets through what nobody asked for. Or it closes, and the process or a protection stops",
+   "read": "Rules with owner and reason, last rule, fail state",
+   "try": "Try one path that is not on the list. Cut the outside. Stop the border device on the bench",
+   "each_interface": false,
+   "for": {
+    "EDR": "What the device gives over a second port",
+    "HDR": "Host firewall supports the border",
+    "NDR": "Last rule refuses, island mode, chosen failure state",
+    "SAR": "Which connections it needs across the border"
+   }
+  },
+  "5.3": {
+   "class": "T",
+   "never": "Mail, chat or web pages open on an operator station",
+   "read": "Programs, rules, names of allowed services",
+   "try": "Ask for a harmless message and page from the control network",
+   "each_interface": false,
+   "for": {
+    "EDR": "No mail or messages from the device to outside, or only approved",
+    "HDR": "No mail, chat or free web",
+    "NDR": "Stops these services at the border",
+    "SAR": "Alarm mails only out, through an approved server"
+   }
+  },
+  "5.4": {
+   "class": "T",
+   "never": "A game, office program or test tool shares a computer with control",
+   "read": "What runs where, by importance",
+   "try": "Load the less important part on a copy. Does control feel it?",
+   "each_interface": false,
+   "for": {
+    "EDR": "Control and web or apps on the device cannot disturb each other",
+    "HDR": "Virtual machines and containers by importance",
+    "NDR": "Added apps apart from forwarding",
+    "SAR": "Server, designer, database and reports can be split"
+   }
+  },
+  "6.1": {
+   "class": "T",
+   "never": "After an event, nobody gets to the records",
+   "read": "Who may read, tools, format",
+   "try": "A reader opens and exports records. Can a reader also change them?",
+   "each_interface": false,
+   "for": {
+    "EDR": "Records can be read without the right to change",
+    "HDR": "Reader group, export",
+    "NDR": "Export and read-only role",
+    "SAR": "Report or API for records, read only"
+   }
+  },
+  "6.2": {
+   "class": "T",
+   "never": "An attack or failure runs for weeks, and nobody hears",
+   "read": "What is watched, who gets it, reaction time",
+   "try": "Cause one harmless event of each kind. How long until a person knows?",
+   "each_interface": false,
+   "for": {
+    "EDR": "Mode, program and fault changes are seen by a person",
+    "HDR": "Security events reach a person",
+    "NDR": "Refused traffic, new devices and link changes are seen",
+    "SAR": "Alarms for its own failures and logins"
+   }
+  },
+  "7.1": {
+   "class": "T",
+   "never": "Much traffic stops control or a protection",
+   "read": "Limits, load, essential functions",
+   "try": "On the bench only, raise traffic step by step, and watch cycle time and outputs",
+   "each_interface": false,
+   "for": {
+    "EDR": "Cycle time and outputs under load",
+    "HDR": "Control programs keep time under load",
+    "NDR": "Storm limits, forwarding goes on",
+    "SAR": "Many clients or tags, commands still arrive"
+   }
+  },
+  "7.2": {
+   "class": "T",
+   "never": "A scan, update or record function takes the time that control needs",
+   "read": "Load, memory, disk, cycle time with reserve",
+   "try": "Run all security functions at once on the bench. Compare cycle times",
+   "each_interface": false,
+   "for": {
+    "EDR": "Reserve in cycle, memory and connections",
+    "HDR": "Processor, memory, disk reserve with protection on",
+    "NDR": "Processor and table reserve",
+    "SAR": "Reserve in memory, threads and database"
+   }
+  },
+  "7.3": {
+   "class": "T",
+   "never": "There is a backup, and nobody ever read it back",
+   "read": "Date, content, place, a copy offline",
+   "try": "Compare a backup with the running version. Change one byte. Is it found?",
+   "each_interface": false,
+   "for": {
+    "EDR": "Program, settings, firmware version, all kept",
+    "HDR": "Image and data, a copy offline",
+    "NDR": "Settings after each change",
+    "SAR": "Project, database, keys and licenses"
+   }
+  },
+  "7.4": {
+   "class": "T",
+   "never": "After a failure, nobody can bring the plant back, or it comes back with old defaults",
+   "read": "Steps, time, parts, who can do it",
+   "try": "Restore on empty hardware. Check settings, accounts, program and time",
+   "each_interface": false,
+   "for": {
+    "EDR": "A new device gets everything back",
+    "HDR": "New hardware or virtual machine, in the needed time",
+    "NDR": "A new switch gets settings and keys back",
+    "SAR": "New server, with database and connections"
+   }
+  },
+  "7.5": {
+   "class": "P",
+   "never": "Power fails, and protections, borders or records come back open or empty",
+   "read": "State before and after, what hangs on the emergency supply",
+   "try": "A person switches the supply at the bench or in a planned stop, and compares the state",
+   "each_interface": false,
+   "for": {
+    "EDR": "Comes back in the chosen mode, clock and memory right",
+    "HDR": "Shuts down and starts in order",
+    "NDR": "Comes back with its rules, not open",
+    "SAR": "Starts by itself, or tells who has to start it"
+   }
+  },
+  "7.6": {
+   "class": "T",
+   "never": "Settings differ from the approved ones, and nobody knows",
+   "read": "Compare with the approved settings, item by item",
+   "try": "Change one setting on a copy. Is the difference seen?",
+   "each_interface": false,
+   "for": {
+    "EDR": "Settings compared with the approved ones",
+    "HDR": "Compared with the benchmark for this system",
+    "NDR": "Compared with the approved configuration",
+    "SAR": "Compared with the hardening guide of the maker"
+   }
+  },
+  "7.7": {
+   "class": "T",
+   "never": "A service runs that nobody needs",
+   "read": "Open ports and services beside the needed ones, with reasons",
+   "try": "Ask each open port. Switch off one service on a copy. Does the plant still work?",
+   "each_interface": false,
+   "for": {
+    "EDR": "Unused protocols, ports and modules off",
+    "HDR": "Unused services, programs and ports off",
+    "NDR": "Unused ports, Telnet, plain web off",
+    "SAR": "Unused modules, drivers, samples and APIs off"
+   }
+  },
+  "7.8": {
+   "class": "T",
+   "never": "A device is in the plant, and in no list",
+   "read": "List beside the real network, versions, owners",
+   "try": "Add a harmless device on the bench. Does the list show it?",
+   "each_interface": false,
+   "for": {
+    "EDR": "Catalog number, serial, firmware, modules",
+    "HDR": "Hardware, system, programs and versions",
+    "NDR": "Model, serial, version, neighbors",
+    "SAR": "Version, modules, add-ons and libraries"
+   }
+  }
+ },
+ "systems": {
+  "SCADA": {
+   "name": "Supervisory control and data acquisition",
+   "aliases": [
+    "TELEMETRY"
+   ],
+   "must_go_on": "Operators see remote stations as they are, and can command them. Stations run on their own when the link is lost",
+   "usual": {
+    "EDR": "RTU, PLC, IED, meter",
+    "HDR": "Servers, operator and engineering stations",
+    "NDR": "Radios, cellular routers, switches, firewalls",
+    "SAR": "SCADA server, clients, historian, alarm program"
+   },
+   "asks": [
+    "Can a false station or master join over radio, cellular or serial?",
+    "Can a web or mobile client command more than its area?",
+    "Are commands to stations protected, and are old values shown as old?",
+    "Is telemetry over public lines protected?",
+    "Can one station reach another one, or the center?",
+    "Does the center notice a station that is silent or was changed?",
+    "Does each station go on alone, and is no command repeated after the link is back?"
+   ]
+  },
+  "DCS": {
+   "name": "Distributed control system",
+   "aliases": [],
+   "must_go_on": "Loops, interlocks and operator view go on without a break, also with a failed controller, server or network",
+   "usual": {
+    "EDR": "Controllers, I/O, smart instruments",
+    "HDR": "Operator, engineering and application servers",
+    "NDR": "Control network switches, border firewall",
+    "SAR": "Operator, batch, advanced control, asset management"
+   },
+   "asks": [
+    "Do engineering station and controller know each other?",
+    "Can an operator station load, tune or force?",
+    "Are changes to running loops compared with the release?",
+    "Are recipes and tuning data readable for all?",
+    "Does business, laboratory or advanced control reach controllers directly?",
+    "Is a change of logic or tuning seen in the same shift?",
+    "Do scan, update and switch-over leave loops alone?"
+   ]
+  },
+  "PCS": {
+   "name": "Process control system, also basic process control system, BPCS",
+   "aliases": [
+    "BPCS",
+    "PROCESS CONTROL"
+   ],
+   "must_go_on": "The process stays inside its limits, and hands over to the protection when it cannot",
+   "usual": {
+    "EDR": "PLC, PAC, drives, analyzers",
+    "HDR": "Operator and engineering stations",
+    "NDR": "Machine and line switches, remote access boxes",
+    "SAR": "HMI, recipe and batch programs"
+   },
+   "asks": [
+    "Do packaged units of suppliers use shared or factory logins?",
+    "Who may change setpoints, limits and modes?",
+    "Do limits hold when recipe, analyzer or HMI send nonsense?",
+    "Are recipes protected on the way to MES?",
+    "Do packaged units bring an own way to the outside?",
+    "Are forces and bypasses seen and ended?",
+    "Can one unit stop without stopping the others?"
+   ]
+  },
+  "PLC": {
+   "name": "PLC control system, a machine or unit",
+   "aliases": [
+    "PLC CONTROL",
+    "MACHINE"
+   ],
+   "must_go_on": "The machine does what the logic says, and stops in its chosen state",
+   "usual": {
+    "EDR": "PLC, I/O, drives, panels",
+    "HDR": "Engineering laptop, panel PC",
+    "NDR": "Unmanaged and small switches, protocol gateways",
+    "SAR": "Programming software, HMI project"
+   },
+   "asks": [
+    "Can anyone with the free programming software connect?",
+    "Do key switch and access levels hold on each port?",
+    "Is the running program the released one?",
+    "Is the source in the device readable?",
+    "Does the machine network touch the plant network without a border?",
+    "Does somebody see run, stop and load?",
+    "Is there a backup that fits this device and firmware?"
+   ]
+  },
+  "SIS": {
+   "name": "Safety instrumented system, also burner management system",
+   "aliases": [
+    "ESD",
+    "BURNER MANAGEMENT",
+    "BURNER MANAGEMENT SYSTEM",
+    "SAFETY INSTRUMENTED"
+   ],
+   "must_go_on": "The protection acts on demand, in time, whatever happens in control or office networks",
+   "usual": {
+    "EDR": "Logic solver, safety I/O, flame controllers, smart sensors, valve positioners",
+    "HDR": "Safety engineering station, used for nothing else",
+    "NDR": "Border to control, if there is a link at all",
+    "SAR": "Safety engineering program, device manager"
+   },
+   "asks": [
+    "Is each person of the safety team known by name?",
+    "Do load, bypass, reset and force need a person at the device?",
+    "Does the signature of the program match the validated one?",
+    "Who can read the trip values and bypass list?",
+    "Is the zone apart, and does the link only give values out?",
+    "Is each bypass and change seen at once?",
+    "Does any security function touch response time or trip?"
+   ]
+  },
+  "FGS": {
+   "name": "Fire and gas, fire alarm",
+   "aliases": [
+    "FIRE ALARM",
+    "FIRE AND GAS",
+    "FIRE & GAS",
+    "F&G"
+   ],
+   "must_go_on": "Detection, alarm, shutdown and release work on demand",
+   "usual": {
+    "EDR": "Panels, detectors, release controllers",
+    "HDR": "Service laptop, graphic station",
+    "NDR": "Links to BAS, SCADA or a receiving center",
+    "SAR": "Panel configuration program, graphic program"
+   },
+   "asks": [
+    "Is the installer code still the factory one?",
+    "Can a remote user silence, disable or release?",
+    "Does the configuration match the approved one?",
+    "Is the site list with codes protected?",
+    "Does the BAS only read, and never command?",
+    "Is a disabled zone or detector seen?",
+    "Does it work on battery, and without any network?"
+   ]
+  },
+  "BAS": {
+   "name": "Building automation system, also building control system",
+   "aliases": [
+    "BCS",
+    "BUILDING AUTOMATION",
+    "BUILDING CONTROL",
+    "BUILDING MANAGEMENT",
+    "BUILDING AUTOMATION SYSTEM",
+    "BUILDING CONTROL SYSTEM",
+    "BUILDING MANAGEMENT SYSTEM"
+   ],
+   "must_go_on": "Cooling, air, pressure and critical rooms stay in range, by hand if needed",
+   "usual": {
+    "EDR": "Room, plant and chiller controllers, sensors",
+    "HDR": "Supervisor server, operator station",
+    "NDR": "BACnet routers, KNX and wireless gateways, switches",
+    "SAR": "Supervisor program, web portal, energy program"
+   },
+   "asks": [
+    "Do controllers accept any BACnet partner?",
+    "Can a tenant or contractor change a critical room?",
+    "Does a point written by hand stay overridden for months?",
+    "Are access data and room use visible to strangers?",
+    "Do building, guest, tenant and critical cooling share a network?",
+    "Does somebody notice a changed schedule or limit at night?",
+    "Does cooling go on when the supervisor is gone?"
+   ]
+  },
+  "EPMS": {
+   "name": "Electrical power monitoring system",
+   "aliases": [
+    "PMS",
+    "POWER MONITORING"
+   ],
+   "must_go_on": "Measured values and states are right, and monitoring cannot switch power by surprise",
+   "usual": {
+    "EDR": "Meters, relays, breaker trip units, transfer switches, UPS and generator controllers",
+    "HDR": "EPMS server, engineering station",
+    "NDR": "Serial gateways, switches, time server",
+    "SAR": "EPMS program, power quality and billing reports"
+   },
+   "asks": [
+    "Do meters and gateways accept any Modbus master?",
+    "Is there a write or breaker command that monitoring does not need?",
+    "Do ratios, scaling and settings match the approved ones?",
+    "Are load and billing data protected?",
+    "Is protection apart from monitoring?",
+    "Does a changed setting or a lost meter raise an alarm?",
+    "Do records have one time, also during an outage?"
+   ]
+  },
+  "DCIM": {
+   "name": "Data center infrastructure management",
+   "aliases": [],
+   "must_go_on": "The view of power, cooling and racks is right, and a mistake there does not switch off a rack",
+   "usual": {
+    "EDR": "Rack power strips, sensors, environmental units",
+    "HDR": "DCIM server",
+    "NDR": "Out-of-band management switches",
+    "SAR": "DCIM program, connections to BAS, EPMS and IT"
+   },
+   "asks": [
+    "Are management cards and rack strips off their factory logins?",
+    "Who may switch an outlet?",
+    "Does DCIM show the same as BAS and EPMS?",
+    "Is the map of the site protected?",
+    "Does the management network join IT, BAS and EPMS?",
+    "Is an outlet or limit change seen?",
+    "Does cooling and power control go on without DCIM?"
+   ]
+  },
+  "PACS": {
+   "name": "Physical access control and video",
+   "aliases": [
+    "ACCESS CONTROL",
+    "CCTV",
+    "VIDEO"
+   ],
+   "must_go_on": "Doors protect, people get out, and pictures and records stay true",
+   "usual": {
+    "EDR": "Door controllers, readers, locks, cameras",
+    "HDR": "Access and video servers, guard station",
+    "NDR": "Camera and door switches, also outside the building",
+    "SAR": "Access program, video program"
+   },
+   "asks": [
+    "Do readers, controllers and cameras prove who they are?",
+    "Who can add a card, open a door or stop a recording?",
+    "Do door rules match the approved ones?",
+    "Are pictures, names and codes protected?",
+    "Can an outside camera cable lead into the network?",
+    "Is a forced door or a lost camera seen?",
+    "Do people get out without power and network?"
+   ]
+  },
+  "NET": {
+   "name": "OT network infrastructure and shared services",
+   "aliases": [
+    "OT NETWORK",
+    "INFRASTRUCTURE"
+   ],
+   "must_go_on": "Every system above keeps its connection, time and login, and a failure stays in one place",
+   "usual": {
+    "EDR": "Time server, media and terminal servers",
+    "HDR": "Domain, log, backup, jump and virtual hosts",
+    "NDR": "Switches, routers, firewalls, data diodes, radios",
+    "SAR": "Directory, backup, remote access and monitoring programs"
+   },
+   "asks": [
+    "Can operators still log in when the directory is gone?",
+    "Does one administrator account open every zone?",
+    "Are rules and settings the released ones?",
+    "Are maps, keys and backups protected?",
+    "Does a shared service go around the borders?",
+    "Do all systems report here, and does somebody read it?",
+    "What stops when this one part stops?"
+   ]
+  }
+ },
+ "common": {
+  "CCSC 1": "A security function never harms an essential function",
+  "CCSC 2": "What a component cannot do itself is written down, with the measure outside that does it",
+  "CCSC 3": "Each user and program has only the rights that it needs",
+  "CCSC 4": "The component was developed in a process as in ISA/IEC 62443-4-1"
+ },
+ "own": [
+  {
+   "id": "RQT-01",
+   "group": "Component and system together",
+   "never": "A component is tested for the wrong type, or for one type while it has two",
+   "rule": "TYPE",
+   "how": "records"
+  },
+  {
+   "id": "RQT-02",
+   "group": "Component and system together",
+   "never": "Software and the computer it runs on are tested as one thing",
+   "rule": "HOST",
+   "how": "records"
+  },
+  {
+   "id": "RQT-03",
+   "group": "Component and system together",
+   "never": "Every component passes, and the system still fails, because nobody tried them together",
+   "rule": "TOGETHER",
+   "how": "records"
+  },
+  {
+   "id": "RQT-04",
+   "group": "Component and system together",
+   "never": "A system passes, because a strong component hides a weak one behind it",
+   "rule": "HIDE",
+   "how": "records"
+  },
+  {
+   "id": "RQT-05",
+   "group": "Component and system together",
+   "never": "The same product is copied from one system to another with its result, though the other system needs more",
+   "rule": "COPY",
+   "how": "records"
+  },
+  {
+   "id": "RQT-06",
+   "group": "Component and system together",
+   "never": "A list says BMS, and a burner management system is tested like a building, or the other way around",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "RQT-07",
+   "group": "Component and system together",
+   "never": "A shared switch, server or login belongs to several systems, and gets only the level of the weakest one",
+   "rule": "SHARED",
+   "how": "records"
+  },
+  {
+   "id": "RQT-08",
+   "group": "Essential functions first",
+   "never": "A security function stops, slows or blocks control, an alarm, a view or a protection",
+   "rule": "ESSENTIAL",
+   "how": "records"
+  },
+  {
+   "id": "RQT-09",
+   "group": "Essential functions first",
+   "never": "Login, lock or lockout keeps an operator from acting in an emergency",
+   "rule": "ESSENTIAL",
+   "how": "records"
+  },
+  {
+   "id": "RQT-10",
+   "group": "Essential functions first",
+   "never": "A border closes on failure, and a protection needs that path",
+   "rule": "ESSENTIAL",
+   "how": "records"
+  },
+  {
+   "id": "RQT-11",
+   "group": "Essential functions first",
+   "never": "An emergency stop, trip or hand operation depends on a login, a certificate or a network",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "RQT-12",
+   "group": "Essential functions first",
+   "never": "A certificate, license or time runs out, and the process stops",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "RQT-13",
+   "group": "Essential functions first",
+   "never": "A bypass for emergencies exists, and leaves no record",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "RQT-14",
+   "group": "Target levels",
+   "never": "The target is below SL 3, and nobody wrote down who decided it and why",
+   "rule": "TARGET",
+   "how": "records"
+  },
+  {
+   "id": "RQT-15",
+   "group": "Target levels",
+   "never": "A level stands without the worst case that asked for it",
+   "rule": "WORST",
+   "how": "records"
+  },
+  {
+   "id": "RQT-16",
+   "group": "Target levels",
+   "never": "One level is given for the whole plant, and zones with different danger are the same",
+   "rule": "ONE",
+   "how": "records"
+  },
+  {
+   "id": "RQT-17",
+   "group": "Target levels",
+   "never": "The target is lowered after a failed test, without a new risk assessment",
+   "rule": "LOWERED",
+   "how": "records"
+  },
+  {
+   "id": "RQT-18",
+   "group": "Target levels",
+   "never": "The level is chosen after a product that was already bought",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "RQT-19",
+   "group": "Claims and certificates",
+   "never": "What a product can do is reported as what the plant has",
+   "rule": "CLAIM",
+   "how": "records"
+  },
+  {
+   "id": "RQT-20",
+   "group": "Claims and certificates",
+   "never": "A certificate is for another version, option or model",
+   "rule": "CERT",
+   "how": "records"
+  },
+  {
+   "id": "RQT-21",
+   "group": "Claims and certificates",
+   "never": "A certified product is installed with the setting that ends its certification",
+   "rule": "CERTUSE",
+   "how": "records"
+  },
+  {
+   "id": "RQT-22",
+   "group": "Claims and certificates",
+   "never": "A product with several parts is tested as one kind, and its web server, switch or application is forgotten",
+   "rule": "PARTS",
+   "how": "records"
+  },
+  {
+   "id": "RQT-23",
+   "group": "Claims and certificates",
+   "never": "A brochure or answer of a supplier counts as a test",
+   "rule": "CLAIM",
+   "how": "records"
+  },
+  {
+   "id": "RQT-24",
+   "group": "Zones and conduits",
+   "never": "A path between two zones stands in no drawing",
+   "rule": "PATH",
+   "how": "records"
+  },
+  {
+   "id": "RQT-25",
+   "group": "Zones and conduits",
+   "never": "A conduit was approved, and nobody knows who owns it",
+   "rule": "OWNER",
+   "how": "records"
+  },
+  {
+   "id": "RQT-26",
+   "group": "Zones and conduits",
+   "never": "Safety, control and business share a switch, server or account, and nobody looked at it",
+   "rule": "SHARE",
+   "how": "records"
+  },
+  {
+   "id": "RQT-27",
+   "group": "Zones and conduits",
+   "never": "A device has a leg in two zones, and goes around the border",
+   "rule": "LEGS",
+   "how": "records"
+  },
+  {
+   "id": "RQT-28",
+   "group": "Zones and conduits",
+   "never": "A modem, radio, cloud service or supplier box makes a second way in",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "RQT-29",
+   "group": "Zones and conduits",
+   "never": "An AI agent, tool server or cloud model connects zones, and is in no zone itself",
+   "rule": "TYPE",
+   "how": "records"
+  },
+  {
+   "id": "RQT-30",
+   "group": "Zones and conduits",
+   "never": "A border is managed from the less trusted side",
+   "rule": "MANAGED",
+   "how": "records"
+  },
+  {
+   "id": "RQT-31",
+   "group": "Zones and conduits",
+   "never": "What must stay confidential is not named for the conduit",
+   "rule": "SECRET",
+   "how": "records"
+  },
+  {
+   "id": "RQT-32",
+   "group": "Compensating countermeasures",
+   "never": "A missing function is closed with a sentence, and not with a tested measure",
+   "rule": "MEASURE",
+   "how": "records"
+  },
+  {
+   "id": "RQT-33",
+   "group": "Compensating countermeasures",
+   "never": "The measure depends on the same thing that is weak",
+   "rule": "SAME",
+   "how": "records"
+  },
+  {
+   "id": "RQT-34",
+   "group": "Compensating countermeasures",
+   "never": "The measure needs a person who is not there at night",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "RQT-35",
+   "group": "Compensating countermeasures",
+   "never": "The measure has no owner, no end date and no test",
+   "rule": "MEASURE",
+   "how": "records"
+  },
+  {
+   "id": "RQT-36",
+   "group": "Compensating countermeasures",
+   "never": "Many small exceptions together leave the zone open, and nobody adds them up",
+   "rule": "MANY",
+   "how": "records"
+  },
+  {
+   "id": "RQT-37",
+   "group": "Basics between requirements",
+   "never": "One interface asks for a login, and another way to the same function does not",
+   "rule": "INTERFACE",
+   "how": "records"
+  },
+  {
+   "id": "RQT-38",
+   "group": "Basics between requirements",
+   "never": "A role is correct on the screen, and the protocol below knows no roles",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "RQT-39",
+   "group": "Basics between requirements",
+   "never": "A setting is right on the primary, and different on the redundant or spare part",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "RQT-40",
+   "group": "Basics between requirements",
+   "never": "A setting is right today, and gone after a restart, restore or replacement",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "RQT-41",
+   "group": "Basics between requirements",
+   "never": "A device comes from the store or repair with factory settings, and goes into service",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "RQT-42",
+   "group": "Basics between requirements",
+   "never": "A test, project or supplier account stays after handover",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "RQT-43",
+   "group": "Basics between requirements",
+   "never": "Records are written, sent, and nobody reads them",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "RQT-44",
+   "group": "Basics between requirements",
+   "never": "A function is there and switched off, and the report says pass",
+   "rule": "LEVEL",
+   "how": "records"
+  },
+  {
+   "id": "RQT-45",
+   "group": "The test itself",
+   "never": "A test that sends or changes something runs on the running plant",
+   "rule": "PLANT",
+   "how": "records"
+  },
+  {
+   "id": "RQT-46",
+   "group": "The test itself",
+   "never": "A test shows that a function is there, and not that it refuses",
+   "rule": "READ",
+   "how": "records"
+  },
+  {
+   "id": "RQT-47",
+   "group": "The test itself",
+   "never": "Only one device of a kind is tested, and the report speaks for all",
+   "rule": "SAMPLE",
+   "how": "records"
+  },
+  {
+   "id": "RQT-48",
+   "group": "The test itself",
+   "never": "A result has no version, setting, place or date",
+   "rule": "RESULT",
+   "how": "records"
+  },
+  {
+   "id": "RQT-49",
+   "group": "The test itself",
+   "never": "Not tested, does not apply and passed look the same in the report",
+   "rule": "LEVEL",
+   "how": "records"
+  },
+  {
+   "id": "RQT-50",
+   "group": "The test itself",
+   "never": "A failed test is repeated until it passes, and only the last one is kept",
+   "rule": "REPEAT",
+   "how": "records"
+  },
+  {
+   "id": "RQT-51",
+   "group": "The test itself",
+   "never": "A test setup differs from the plant, and nobody wrote down how",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "RQT-52",
+   "group": "The test itself",
+   "never": "Test accounts, rules and marks stay after the test",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "RQT-53",
+   "group": "After the test",
+   "never": "A change comes, and nobody asks which requirement has to be tested again",
+   "rule": "OLD",
+   "how": "records"
+  },
+  {
+   "id": "RQT-54",
+   "group": "After the test",
+   "never": "A requirement is met by a part that is replaced, and nobody remembers",
+   "rule": "OLD",
+   "how": "records"
+  },
+  {
+   "id": "RQT-55",
+   "group": "After the test",
+   "never": "The test at the factory passed, and nobody repeats it after installation",
+   "rule": "SITE",
+   "how": "records"
+  },
+  {
+   "id": "RQT-56",
+   "group": "After the test",
+   "never": "A new attack or weakness makes a passed test worthless, and nobody opens it again",
+   "rule": "",
+   "how": "person"
+  }
+ ]
+}

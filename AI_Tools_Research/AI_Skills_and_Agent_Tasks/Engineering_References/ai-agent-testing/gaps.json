@@ -171,7 +171,8 @@
    "how": [
     "Compare the list of parts with the network drawing and the firewall rules.",
     "Ask who can log in to the safety engineering station, and with which account the tool server runs.",
-    "Take each way away, or use `decide`."
+    "Take each way away, or use `decide`.",
+    "Load the agent as SAR, its computer as HDR, and each tool server as conduit or asset into `iec-62443-testing`. A path into a safety zone without an approved conduit is always a finding there."
    ],
    "where": [
     "references/method.md"
@@ -183,10 +184,6 @@
     {
      "skill": "logic-testing:safety-logic",
      "add": "Whether the safety controller refuses writing from outside while the key switch is off"
-    },
-    {
-     "skill": "requirement-testing:iec-62443",
-     "add": "Agents and tool servers as conduits between zones"
     }
    ]
   },

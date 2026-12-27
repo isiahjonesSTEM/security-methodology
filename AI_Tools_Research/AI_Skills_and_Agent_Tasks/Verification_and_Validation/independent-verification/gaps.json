@@ -4,7 +4,7 @@
   {
    "id": "VER-GAP-01",
    "topic": "ISA/IEC 62443 requirement list",
-   "state": "not covered",
+   "state": "partly covered",
    "missing": "The list of requirements for each security level, and technical tests for them. The skill reads your list.",
    "why": "The standard is a licensed document, so its text is not included. The technical tests belong to a skill of their own.",
    "matters": "Without a complete list, a requirement nobody entered is never verified.",
@@ -13,7 +13,8 @@
     "Enter ID, your own wording and security level in `requirements-template.csv`, one row for each requirement and enhancement at your target level.",
     "Have a second person compare the list with the standard, and count both.",
     "Plan each one here. Use the result of a technical test as evidence.",
-    "Keep the list private if your license asks for it."
+    "Keep the list private if your license asks for it.",
+    "Use `iec-62443-testing`. Its `share` writes the requirements of the target level and the passed tests in the form that `collect` reads here."
    ],
    "where": [
     "assets/requirements-template.csv",
@@ -22,12 +23,7 @@
    "needs": "Your licensed copy of the standard",
    "kit": "documents",
    "done_when": "Every requirement at your target level is a claim, and a second person confirmed the count",
-   "roadmap": [
-    {
-     "skill": "requirement-testing:iec-62443",
-     "add": "A repeatable technical test for each requirement and enhancement, with its result in a form this skill can take as evidence"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "VER-GAP-02",

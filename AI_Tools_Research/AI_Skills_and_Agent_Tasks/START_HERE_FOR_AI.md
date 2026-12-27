@@ -42,6 +42,8 @@ For an agent, a tool server such as MCP, or a skill that can read, write or star
 
 For a device, such as a PLC, relay, meter, drive, HMI, switch, converter, firewall, sensor or safety device, use `iot-device-testing`. What nobody knows about a device is not fine. Look up threats and mitigations at MITRE, never from memory. Do not connect to a device.
 
+For ISA/IEC 62443, a security level, zones and conduits, or a certificate of a product, use `iec-62443-testing`. Name the component type and the system type first, because the same requirement is shown in another way on each. SL 3 counts until a named person sets another target. Keep what is needed (SL-T), what the product can do (SL-C) and what is really there (SL-A) apart. If somebody says BMS, ask whether it is the building or burner management.
+
 Before something is ordered, designed or changed, use `weakness-prevention` to find the rules that keep known weaknesses out. After a finding, use it to find the rule that was missing. For settings, hardening guides and controls, use `controls-and-benchmarks`. It gives each change one list of checks. Do the ones that belong to your skill, keep their IDs, and record the results on the POA&M.
 
 When something went wrong, came back, or was changed without approval, open a case with `corrective-action`.

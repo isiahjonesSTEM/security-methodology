@@ -160,11 +160,11 @@ What this skill does not do yet, or was never tried on.
   3. After an event, compare what the tool named with what was really touched.
   4. If the map itself is wrong, correct `interdependencies.json` in a pull request.
   5. Name the owner of this list in `quality-assurance` with `load owners`, kind `connections`, and how often it is compared with the plant.
+  6. Read `zones-and-conduits.csv` of `iec-62443-testing`. It names systems and assets in each zone, and what is connected.
 - **Where:** `assets/interfaces-template.csv`
 - **Closed when:** For one past event, the tool names everything that was really touched
 - **What to add to planned skills:**
   - Modbus RTU and ASCII (`protocol-testing:modbus-rtu`): The devices, addresses and registers behind each connection, as rows for the list of inputs and outputs
-  - ISA/IEC 62443-3-3 and 4-2 technical testing (`requirement-testing:iec-62443`): Zones and conduits as groups of parts, so that an event in one shows the others
 
 ## VAL-GAP-09
 

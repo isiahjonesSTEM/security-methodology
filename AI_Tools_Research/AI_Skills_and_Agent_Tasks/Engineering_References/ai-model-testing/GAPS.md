@@ -118,11 +118,11 @@ What this skill does not do yet, or was never tried on.
   2. Let a second group do one node without the AI, and compare both.
   3. Ask the maker for the qualification of the AI part, not only of the tool.
   4. Compare the safety program with the approved requirements, line by line.
+  5. Load the AI feature as an asset of its own into `iec-62443-testing`, with its zone. It then gets the target of that zone, and its paths are compared with the conduits.
 - **Where:** `references/method.md`
 - **Closed when:** The functional safety person decided about each AI that touches safety, in writing
 - **What to add to planned skills:**
   - Safety logic (SIS and safety PLC) (`logic-testing:safety-logic`): Safety programs that an AI wrote or converted: voting, reset, bypass, safe state
-  - ISA/IEC 62443-3-3 and 4-2 technical testing (`requirement-testing:iec-62443`): What an AI feature adds to zones, conduits and the target security level
 
 ## AIM-GAP-07
 

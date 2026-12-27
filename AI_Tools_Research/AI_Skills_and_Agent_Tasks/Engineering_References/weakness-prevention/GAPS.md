@@ -29,10 +29,9 @@ What this skill does not do yet, or was never tried on.
   2. Let one expert each mark what is wrong, missing or cannot be tested.
   3. Compare the requirement IDs with your own copy of the standard.
   4. Change `assets/rules.json`, add a check to the evals, and propose a pull request.
+  5. Test the requirements that a rule names with `iec-62443-testing`. A rule whose requirement fails again and again needs a second look.
 - **Where:** `assets/rules.json`
 - **Closed when:** Three experts have reviewed every rule, and their changes are merged
-- **What to add to planned skills:**
-  - ISA/IEC 62443-3-3 and 4-2 technical testing (`requirement-testing:iec-62443`): A test for each requirement that the rules name
 
 ## WP-GAP-02
 

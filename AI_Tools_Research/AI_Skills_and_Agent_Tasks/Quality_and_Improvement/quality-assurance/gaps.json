@@ -57,7 +57,8 @@
    "how": [
     "Look at the pages of NIST and IEC twice a year. Put that on the list of owners.",
     "Compare numbers and names, and add or change checks.",
-    "Say in `standards.md` from when the new edition counts for you."
+    "Say in `standards.md` from when the new edition counts for you.",
+    "For 62443-3-3 and 4-2, take the editions from `editions.csv` of `iec-62443-testing`, so that both use the same."
    ],
    "where": [
     "assets/checks.json",
@@ -66,12 +67,7 @@
    "needs": "Internet, and a copy of the IEC standard",
    "kit": "sources",
    "done_when": "The edition in `checks.json` is the one that counts today",
-   "roadmap": [
-    {
-     "skill": "requirement-testing:iec-62443",
-     "add": "Take the editions from here, so both use the same"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "QA-GAP-04",

@@ -262,9 +262,9 @@
     "level"
    ],
    "takes_back": [
-    "results against each criterion"
+    "results-for-quality-assurance.csv: a result for each criterion"
    ],
-   "until_then": "A person who knows the system tests them"
+   "until_then": ""
   },
   {
    "to": "functional-acceptance:test",
@@ -324,6 +324,11 @@
    "from": "orchestration:traceability",
    "what": "Who made, approved, tested and closed each fix",
    "with": "collect --poam"
+  },
+  {
+   "from": "requirement-testing:iec-62443",
+   "what": "A result for each security criterion",
+   "with": "results-for-quality-assurance.csv, as the evidence of the criterion"
   }
  ]
 }

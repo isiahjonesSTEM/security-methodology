@@ -56,10 +56,9 @@ What this skill does not do yet, or was never tried with.
   1. Use pull requests with required reviews now, because GitHub checks the account.
   2. To add your own login, read the signed-in user from your system in `tracker.py` and store it as the source of the decision.
   3. Let only that way approve items in production or items that touch safety.
+  4. Run `iec.py approvals --poam poam.db --people roles.csv` of `iec-62443-testing`. It shows approvals of people without that role, scripts and AIs.
 - **Where:** `scripts/tracker.py`
 - **Closed when:** An approval typed by hand is refused for the items you chose
-- **What to add to planned skills:**
-  - ISA/IEC 62443-3-3 and 4-2 technical testing (`requirement-testing:iec-62443`): A check that each approval on the record belongs to a person with that role
 
 ## POAM-GAP-04
 

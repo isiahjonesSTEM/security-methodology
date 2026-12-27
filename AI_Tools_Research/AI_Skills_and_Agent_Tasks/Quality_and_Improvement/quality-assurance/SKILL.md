@@ -197,7 +197,7 @@ Tell the person, in this order:
 | Critical miss of an AI, missed goal, a change that did not hold | `corrective-action` |
 | Nobody said what must never happen | `weakness-prevention` |
 | Parts of an item | The skill of that language, logic, protocol or device, with the effort |
-| Security criteria | `requirement-testing:iec-62443`. Until it exists, a person tests them |
+| Security criteria | `iec-62443-testing`: `iec.py collect --criteria criteria-for-verification.csv`. It gives a result for each one |
 | Gates for FAT, SAT and UAT, and for use over time | `functional-acceptance:test` and `operational-test:evaluation`. Until they exist, a person does it |
 | Findings | The POA&M, with the crosswalk |
 

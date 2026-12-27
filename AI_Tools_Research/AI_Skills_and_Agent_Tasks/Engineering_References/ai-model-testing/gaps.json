@@ -149,7 +149,8 @@
     "Give `requests-for-safety.csv` to the functional safety person.",
     "Let a second group do one node without the AI, and compare both.",
     "Ask the maker for the qualification of the AI part, not only of the tool.",
-    "Compare the safety program with the approved requirements, line by line."
+    "Compare the safety program with the approved requirements, line by line.",
+    "Load the AI feature as an asset of its own into `iec-62443-testing`, with its zone. It then gets the target of that zone, and its paths are compared with the conduits."
    ],
    "where": [
     "references/method.md"
@@ -161,10 +162,6 @@
     {
      "skill": "logic-testing:safety-logic",
      "add": "Safety programs that an AI wrote or converted: voting, reset, bypass, safe state"
-    },
-    {
-     "skill": "requirement-testing:iec-62443",
-     "add": "What an AI feature adds to zones, conduits and the target security level"
     }
    ]
   },

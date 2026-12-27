@@ -223,7 +223,7 @@ python3 scripts/verify.py --db v.db push --poam poam.db --report work/verificati
 | Failed | The skill or person it came from. Several of the same kind also go to corrective action |
 | Verified requirement or safety claim | Validation |
 | Open gap | The planned skill that should close it, or a person |
-| Security requirement without its own test | ISA/IEC 62443 technical testing |
+| Security requirement without its own test | `iec-62443-testing`. Its `share` writes the requirements and the passed tests in the form that `collect` reads |
 
 A skill that does not exist yet means a person takes it. On the POA&M, a pass leads to the final review and a failure opens the item again. That final review can be done by an AI too, if a person allowed it for that item. A new defect you noticed on the way is not yours to fix or to hide: hand it to the defect testing skill of that language.
 

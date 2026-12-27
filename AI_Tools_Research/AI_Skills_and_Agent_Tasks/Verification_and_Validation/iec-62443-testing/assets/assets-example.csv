@@ -1,0 +1,6 @@
+id,what,types,systems,zones,asset_type,maker,model,version,interfaces,runs_on,runs_programs,managed_from,process_area,subsystem,owner,works
+SUP-1,Supervisor program,SAR,BAS-1,Z-BLD,SCADA software,Example,Supervisor,8.2,web client;API,HOST-1,no,,Block A,,Ana Ruiz,SUP-*
+HOST-1,Server of the supervisor,HDR,BAS-1,Z-BLD,server,Example,Server R2,2025.10,console;remote desktop,,yes,,Block A,,Ana Ruiz,
+AHU-1,Controller of the air handler,EDR,BAS-1,Z-BLD,PLC,Example,C-200,4.1,web page;programming port,,no,,Block A,Air,Ana Ruiz,
+SW-1,Switch and border,NDR,BAS-1,C-OUT;Z-BLD,switch,Example,S-8,17.3,SSH;web page,,no,Z-BLD,Block A,,Lee Park,
+BMC-1,Burner controller,EDR,BURN-1,Z-BURN,safety controller,Example,F-30,2.6,programming port;display,,no,,Boiler 1,Burner,Sam Ortiz,
