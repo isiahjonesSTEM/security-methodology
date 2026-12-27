@@ -1,0 +1,67 @@
+# Engineering practices
+
+Asks what must never happen in a plant or program, and tries to make it happen before the plant does. For safety, quality and security as one method.
+
+## What makes it different
+
+| Often | Here |
+|---|---|
+| Work begins with zero days, patches, networks and compliance | It begins with what the plant does, and the worst that can really happen |
+| The basics are taken for granted | They are the list: opposite commands, broken wires, restarts, units, latches, shared supplies |
+| Tests show that it works | Tests try to make the forbidden thing happen |
+| "We never saw it" | `not seen` is not proof. Only a full search or a test that tries it says more |
+| Each finding stands alone | It shows what one failure takes with it, also a machine with its protection |
+| Practices are a document | Each has a test, a design rule, an owner, and a place on the POA&M |
+
+## What it does
+
+- **Brings 123 conditions** for 28 kinds of elements: valves, drives, pumps, heaters, tanks, electrical sources, protections, modes, sequences, sensors, setpoints, control loops, controllers, logic, interfaces, APIs, applications, screens, alarms, AI, and the unit from idea to operation. Each says what it does, how it comes by mistake or on purpose, what prevents it, and how to try it.
+- **Asks people for theirs.** The list cannot be approved before that.
+- **Searches Structured Text** for a way to each one: every input in every state, scan by scan, with timers and power loss. It prints the way.
+- **Looks through** Structured Text, Rockwell L5X and PLCopen XML with ladder, FBD and SFC for double writes, latches without a way off, steps without an end, test switches, and pairs that nobody put on the list.
+- **Reads recordings** of simulations, tests and historians.
+- **Shares** requirements, FAT and SAT cases, work and needs with verification, validation, dynamic testing, functional safety, corrective action and the POA&M, and collects their results.
+- **Shows the crosswalk** of each condition, always with ID and official name: PLC Security Top 20 V1.0, PLCopen Coding Guidelines, MITRE ATT&CK for ICS and ATLAS, OWASP Top 10, API, LLM and Agentic lists, NIST SP 800-53, ISA/IEC 62443, CWE and the safety standards.
+
+## Start
+
+Read the [`User_Guide.pdf`](./User_Guide.pdf). Agents read [`SKILL.md`](./SKILL.md). Other AI types use [`variants`](./variants).
+
+```
+python3 scripts/practices.py library valve
+python3 scripts/practices.py --db p.db init --project "My unit"
+python3 scripts/practices.py --db p.db elements assets/elements-template.csv --by "My name"
+python3 scripts/practices.py --db p.db add assets/own-conditions-template.csv --by "My name"
+python3 scripts/practices.py --db p.db prove assets/example-tank.st --by "My name"
+```
+
+It needs the rest of the catalog, so download all of it. Every step is saved at once in one file. **Keep it private: it says how to hurt your plant.**
+
+## PLC Security Top 20
+
+All 20 practices of version 1.0 are linked to conditions, with their official titles. Version 2 is not published yet and is not used here. It will be added when the project has approved it. Many conditions go beyond the list. *Top 20 Secure PLC Coding Practices*, copyright (c) admeritia GmbH, is used under its [license](./references/standards.md#license-of-the-top-20).
+
+## Limits
+
+- The list is as good as the people who were asked.
+- The search knows a part of Structured Text, and refuses the rest. It has no wiring, no device and no other program that writes the same tags. Numbers are tried around their limits, not all of them.
+- Ladder, FBD and SFC are looked through for patterns, not searched.
+- Controllers differ, for example in how they treat an overflow in the middle of a calculation.
+- It is not a hazard analysis such as a HAZOP or LOPA, and not a safety validation. It gives them questions and evidence.
+- The conditions and the crosswalk were written for this catalog, and nobody outside has reviewed them yet.
+- Tested on Linux with invented plants. The reader of logic was compared with the open-source compiler matiec. Not yet used in a real project.
+
+## Gaps and test kit
+
+[`GAPS.md`](./GAPS.md) lists what is missing or was never tried, why, and what a person adds, how and where, to close it. [`test_kit`](./test_kit) shows what works on your computer and with your logic.
+
+## Folders
+
+| Folder | Contents |
+|---|---|
+| [`scripts`](./scripts) | The tool, and the reader of logic |
+| [`references`](./references) | The method, what goes wrong in each language and interface, the formats and the standards |
+| [`assets`](./assets) | The library of conditions, an example, and templates |
+| [`variants`](./variants) | Versions for other kinds of AI |
+| [`evals`](./evals) | Tests of the skill itself |
+| [`test_kit`](./test_kit) | Shows what works on your computer and with your logic |

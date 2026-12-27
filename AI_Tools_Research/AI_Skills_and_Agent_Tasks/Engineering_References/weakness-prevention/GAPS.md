@@ -131,11 +131,9 @@ What this skill does not do yet, or was never tried on.
   1. Treat the AI as an element that takes data, builds commands and connects to other systems.
   2. Add requirements for what it may never do, and for who checks its output.
   3. Write tests with misleading input.
-  4. Compare them with the practices skill when it exists.
+  4. List the AI as an element in `engineering-practices`. It has conditions and tests for its output, rights, data, absence and drift.
 - **Where:** `assets/rules.json`
 - **Closed when:** One AI element has its own requirements and tests
-- **What to add to planned skills:**
-  - Practices for applications, AI and PLCs (`reference:practices`): Rules and tests for AI, from OWASP and MITRE ATLAS
 
 ## WP-GAP-08
 

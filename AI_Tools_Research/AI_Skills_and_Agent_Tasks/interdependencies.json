@@ -57,9 +57,9 @@
   },
   {
    "capability": "reference:practices",
-   "name": "Practices for applications, AI and PLCs",
+   "name": "Engineering practices: what must never happen",
    "order": 1,
-   "gives": "Rules and tests from OWASP, MITRE ATLAS and ATT&CK for ICS, PLC Security Top 20, MISRA, CERT and the safety standards"
+   "gives": "Conditions that must never happen in functions, logic, interfaces, screens and AI, a search of the logic for a way to each, tests for FAT and SAT, and what one failure takes with it"
   },
   {
    "capability": "corrective-action:root-cause",
@@ -1099,6 +1099,176 @@
    ],
    "needs": "reference:controls-benchmarks",
    "because": "The settings that carry out a requirement are read and tested"
+  },
+  {
+   "from": "reference:practices",
+   "when": [
+    "condition",
+    "logic"
+   ],
+   "needs": "verification:independent",
+   "because": "Somebody who did not build it tries to make each forbidden condition happen"
+  },
+  {
+   "from": "reference:practices",
+   "when": [
+    "people",
+    "screen",
+    "alarm",
+    "ai"
+   ],
+   "needs": "validation:intended-use",
+   "because": "People notice it in time, and can act"
+  },
+  {
+   "from": "reference:practices",
+   "when": [
+    "happens"
+   ],
+   "needs": "corrective-action:root-cause",
+   "because": "Why the logic, design or habit allowed it, and where else it does"
+  },
+  {
+   "from": "reference:practices",
+   "when": [
+    "correction"
+   ],
+   "needs": "quality-control:change",
+   "because": "The corrected logic is inspected before it is released"
+  },
+  {
+   "from": "reference:practices",
+   "when": [
+    "correction",
+    "setting"
+   ],
+   "needs": "reference:controls-benchmarks",
+   "because": "A correction is a change, with one list of shared checks"
+  },
+  {
+   "from": "reference:practices",
+   "when": [
+    "design",
+    "order"
+   ],
+   "needs": "reference:cwe-cpe-cci",
+   "because": "The design rule behind each condition, for what is bought and built next"
+  },
+  {
+   "from": "reference:practices",
+   "when": [
+    "any"
+   ],
+   "needs": "orchestration:traceability",
+   "because": "What can happen, shared protections and manual actions are on the POA&M"
+  },
+  {
+   "from": "reference:practices",
+   "when": [
+    "safety"
+   ],
+   "needs": "logic-testing:safety-logic",
+   "because": "Protections are tested with their safety program"
+  },
+  {
+   "from": "reference:practices",
+   "when": [
+    "interface",
+    "device"
+   ],
+   "needs": "dynamic-testing:input-output",
+   "because": "Each condition is tried on the running device, outside production"
+  },
+  {
+   "from": "reference:practices",
+   "when": [
+    "requirement"
+   ],
+   "needs": "requirement-testing:iec-62443",
+   "because": "The requirements behind the conditions are tested as a whole"
+  },
+  {
+   "from": "logic-testing:structured-text",
+   "when": [
+    "any"
+   ],
+   "needs": "reference:practices",
+   "because": "What this logic must never do"
+  },
+  {
+   "from": "logic-testing:ladder",
+   "when": [
+    "any"
+   ],
+   "needs": "reference:practices",
+   "because": "What this logic must never do"
+  },
+  {
+   "from": "logic-testing:fbd",
+   "when": [
+    "any"
+   ],
+   "needs": "reference:practices",
+   "because": "What this logic must never do"
+  },
+  {
+   "from": "logic-testing:sfc",
+   "when": [
+    "any"
+   ],
+   "needs": "reference:practices",
+   "because": "What this logic must never do"
+  },
+  {
+   "from": "defect-testing:python",
+   "when": [
+    "control",
+    "interface"
+   ],
+   "needs": "reference:practices",
+   "because": "Which effect on a plant must never come out of the defect"
+  },
+  {
+   "from": "defect-testing:c",
+   "when": [
+    "control",
+    "interface"
+   ],
+   "needs": "reference:practices",
+   "because": "Which effect on a plant must never come out of the defect"
+  },
+  {
+   "from": "corrective-action:root-cause",
+   "when": [
+    "event"
+   ],
+   "needs": "reference:practices",
+   "because": "Which condition that must never happen was missing on the list"
+  },
+  {
+   "from": "validation:intended-use",
+   "when": [
+    "turnover",
+    "change"
+   ],
+   "needs": "reference:practices",
+   "because": "What must never happen in real use"
+  },
+  {
+   "from": "functional-acceptance:test",
+   "when": [
+    "any"
+   ],
+   "needs": "reference:practices",
+   "because": "Acceptance also tries what must never happen"
+  },
+  {
+   "from": "operational-test:evaluation",
+   "when": [
+    "any"
+   ],
+   "needs": "reference:practices",
+   "because": "Operation is tried with failures and in the worst moment"
   }
  ],
  "build_plan": {
@@ -3371,6 +3541,12 @@
     "safety": "What does it do to control and safety functions, now and in an emergency: lock out, delay, disconnect or restart?",
     "quality": "Is it the approved value on every system, today, and does everything else still work?",
     "together": "A good security setting can lock an operator out, and a good safety bypass can open an access. Nothing that can disturb control is approved before somebody tried it where it does no harm, and each change is checked by security, safety and quality from one shared list."
+   },
+   "engineering-practices": {
+    "security": "Who could bring this about on purpose, and does the plant accept it from anybody who can reach it?",
+    "safety": "Whom or what does it hurt, what prevents it, and what does that protection share with the thing that it guards?",
+    "quality": "Does it do its function in every situation, also after a failure, a restart and a change, and did anybody try to make it fail?",
+    "together": "The same hole serves a mistake, a failure and an attack. A valve that takes both commands does not ask who sent them. So there is one list of what must never happen, and security, safety and quality test it together."
    }
   }
  }

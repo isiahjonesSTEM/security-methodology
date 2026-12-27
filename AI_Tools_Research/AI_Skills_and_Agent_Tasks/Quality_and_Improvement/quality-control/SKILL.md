@@ -187,6 +187,8 @@ A skill that does not exist yet means a person takes it. Say that.
 
 Lots that come from `controls-and-benchmarks` have IDs such as `MOC-7-APPROVED`. They are the same on the POA&M and in every other skill, so keep them. Look at the other checks of the change with `tracker.py checks --change MOC-7` before you release it. Give your report back with `controls.py collect --quality quality-report.json`.
 
+For a change of logic, ask for the result of `practices.py prove` and `look` from `engineering-practices` for the new version. A way that was found, or an unanswered question, holds the lot.
+
 ## Gaps
 
 Read `GAPS.md` before you start. If the task falls in one of them, tell the person first, name the gap, and say what it means for the result. Offer the step of `test_kit/kit.py` that belongs to it.

@@ -172,7 +172,7 @@
         "Treat the AI as an element that takes data, builds commands and connects to other systems.",
         "Add requirements for what it may never do, and for who checks its output.",
         "Write tests with misleading input.",
-        "Compare them with the practices skill when it exists."
+        "List the AI as an element in `engineering-practices`. It has conditions and tests for its output, rights, data, absence and drift."
       ],
       "where": [
         "assets/rules.json"
@@ -180,12 +180,7 @@
       "needs": "A person who knows the model and its use",
       "kit": "model",
       "done_when": "One AI element has its own requirements and tests",
-      "roadmap": [
-        {
-          "skill": "reference:practices",
-          "add": "Rules and tests for AI, from OWASP and MITRE ATLAS"
-        }
-      ]
+      "roadmap": []
     },
     {
       "id": "WP-GAP-08",

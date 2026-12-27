@@ -1,0 +1,246 @@
+{
+  "about": "What this skill does not do yet, or was never tried on.",
+  "gaps": [
+    {
+      "id": "EP-GAP-01",
+      "topic": "What must never happen in your plant",
+      "state": "partly covered",
+      "missing": "The library knows what is common. What is special in your process, product and plant is not in it.",
+      "why": "Only the people there know it.",
+      "matters": "The state that hurts somebody may be the one that nobody wrote down.",
+      "add": "The conditions of your unit, in the words of the people.",
+      "how": [
+        "Sit down with operation, maintenance, process, safety, quality and security, one group at a time.",
+        "Ask the five questions of step 2 in `SKILL.md`.",
+        "Write each answer into `assets/own-conditions-template.csv` with a way to try it, and load it with `add`.",
+        "Read near misses, permits, alarm lists and shift books of the last two years for more."
+      ],
+      "where": [
+        "assets/own-conditions-template.csv"
+      ],
+      "needs": "People from each group, and an hour with each",
+      "kit": "own-unit",
+      "done_when": "Each group was asked, and the list was approved",
+      "roadmap": []
+    },
+    {
+      "id": "EP-GAP-02",
+      "topic": "Searching ladder, FBD and SFC",
+      "state": "partly covered",
+      "missing": "These languages are looked through for patterns. Only Structured Text is searched for a way to a condition. Instruction List, motion blocks and most blocks of a maker are not read at all.",
+      "why": "Each has its own file format and its own rules for the order of work.",
+      "matters": "Most plants run on ladder. A way that no pattern shows stays unseen.",
+      "add": "A person or AI that writes the rungs that matter as Structured Text, and a second one that compares them.",
+      "how": [
+        "Take the outputs with the worst consequences first.",
+        "Write every rung that writes them, and what these read, as Structured Text.",
+        "Let somebody else compare both line by line.",
+        "Run `prove`, and play each way through in the maker's own simulation."
+      ],
+      "where": [
+        "scripts/logic.py",
+        "references/languages.md"
+      ],
+      "needs": "Somebody who knows the language and the controller",
+      "kit": "own-logic",
+      "done_when": "The outputs that can hurt somebody were searched, and the ways were confirmed in the simulation",
+      "roadmap": [
+        {
+          "skill": "logic-testing:ladder",
+          "add": "A reader for rungs"
+        },
+        {
+          "skill": "logic-testing:fbd",
+          "add": "A reader for networks and their order"
+        },
+        {
+          "skill": "logic-testing:sfc",
+          "add": "A reader for steps, qualifiers and branches"
+        },
+        {
+          "skill": "logic-testing:instruction-list",
+          "add": "A reader for old programs"
+        },
+        {
+          "skill": "logic-testing:vendor-blocks",
+          "add": "What the blocks of each maker do"
+        }
+      ]
+    },
+    {
+      "id": "EP-GAP-03",
+      "topic": "The real controller and wiring",
+      "state": "not covered",
+      "missing": "A search and a recording say nothing about the device: update order of inputs and outputs, tasks, overflow, wiring, contacts, hydraulics, drives.",
+      "why": "That needs the hardware.",
+      "matters": "The logic is right, and the contactor is welded.",
+      "add": "A test on a bench or with the real controller in simulation, for each condition with a bad consequence.",
+      "how": [
+        "Take `test-cases-for-fat-and-sat.csv` from `share`.",
+        "Run each case at the factory or on a bench with the real controller and the real program version.",
+        "Break wires, pull modules and networks, and cut the power, outside production.",
+        "Record each with `test`."
+      ],
+      "where": [
+        "assets/elements-template.csv"
+      ],
+      "needs": "A bench or factory test, and people who did not build it",
+      "kit": "bench",
+      "done_when": "Every condition with injury or environment as consequence was tried on the real controller",
+      "roadmap": [
+        {
+          "skill": "dynamic-testing:input-output",
+          "add": "Tries every input and output of a running device outside production"
+        },
+        {
+          "skill": "peripheral-testing:actuators",
+          "add": "Valves, positioners and their feedback"
+        },
+        {
+          "skill": "peripheral-testing:drives",
+          "add": "Drives, contactors and their feedback"
+        }
+      ]
+    },
+    {
+      "id": "EP-GAP-04",
+      "topic": "Functional safety",
+      "state": "not covered",
+      "missing": "The skill gives states, ways and questions. It does not judge risk, integrity level, proof test or independence of a safety function.",
+      "why": "Qualified people do this, with their own standards.",
+      "matters": "A protection can hold in the logic and still not be good enough.",
+      "add": "The hazard analysis and the safety requirements of the unit, and the person who answers for them.",
+      "how": [
+        "Compare the never list with the HAZOP, LOPA or machine risk assessment. What is only in one of them?",
+        "Load what is missing with `add`.",
+        "Give `requests-for-safety.csv` and the result of `shared` to the functional safety person."
+      ],
+      "where": [
+        "references/standards.md"
+      ],
+      "needs": "A functional safety person, and the analysis",
+      "kit": "safety-review",
+      "done_when": "The never list and the hazard analysis were compared, and each difference has an owner",
+      "roadmap": [
+        {
+          "skill": "logic-testing:safety-logic",
+          "add": "The test of the safety program"
+        }
+      ]
+    },
+    {
+      "id": "EP-GAP-05",
+      "topic": "PLC Security Top 20 version 2, and more lists",
+      "state": "partly covered",
+      "missing": "Version 1.0 is linked. Version 2 is in review by its project and is not used. The rules of MISRA C, SEI CERT C and the maker's own guidelines are not in the library.",
+      "why": "Only published lists are used. Others are licensed or belong to a maker.",
+      "matters": "New practices, for example for virtual controllers, are missing until then.",
+      "add": "The new version when it is approved, and the lists that your site follows.",
+      "how": [
+        "Wait for the published version.",
+        "Compare each practice with `library`. Add what is missing to `assets/conditions.json`, with a test.",
+        "Add its ID and official title to `sources`, and keep version 1.0 for older reports.",
+        "Run the evals, and propose a pull request."
+      ],
+      "where": [
+        "assets/conditions.json"
+      ],
+      "needs": "The published list",
+      "kit": "review",
+      "done_when": "The new version is linked, and every practice in it leads to a condition",
+      "roadmap": []
+    },
+    {
+      "id": "EP-GAP-06",
+      "topic": "Outside review of the library",
+      "state": "not tested",
+      "missing": "The 123 conditions, their classes, tests and links were written for this catalog. No outside expert has reviewed them.",
+      "why": "It needs people from operation, safety, control and security.",
+      "matters": "A wrong test shows something that is not true.",
+      "add": "A review by people who build and run plants.",
+      "how": [
+        "Give `library` to at least one person from each field.",
+        "Ask: which one is wrong here, which one is missing, and which test would you not accept?",
+        "Change `assets/conditions.json`, run the evals, and propose a pull request."
+      ],
+      "where": [
+        "assets/conditions.json"
+      ],
+      "needs": "Four people from different fields",
+      "kit": "review",
+      "done_when": "People from operation, control, safety and security have reviewed it, and their changes are merged",
+      "roadmap": []
+    },
+    {
+      "id": "EP-GAP-07",
+      "topic": "Interfaces, APIs, applications and AI",
+      "state": "partly covered",
+      "missing": "For these, the skill has conditions and tests, but no tool that tries them. It does not call an API, send a message or ask a model.",
+      "why": "That is dynamic testing, with its own rules and approvals.",
+      "matters": "An interface that looks right on paper repeats a command.",
+      "add": "A tester with a copy of the interface outside production.",
+      "how": [
+        "Load each interface, API, screen and AI as an element.",
+        "Take their cases from `requests-for-dynamic-testing.csv`.",
+        "Try them on a copy, with invented data.",
+        "Record each with `test`."
+      ],
+      "where": [
+        "references/languages.md"
+      ],
+      "needs": "A test system for each interface",
+      "kit": "interface",
+      "done_when": "Each interface that can move something was tried outside production",
+      "roadmap": [
+        {
+          "skill": "dynamic-testing:input-output",
+          "add": "Tries wrong, late, missing, repeated and too many messages"
+        }
+      ]
+    },
+    {
+      "id": "EP-GAP-08",
+      "topic": "Large programs",
+      "state": "partly covered",
+      "missing": "A search can end before every state was tried. Then it says so. Several programs that write the same tags are not searched together.",
+      "why": "The number of states grows with every timer and number.",
+      "matters": "The way that matters may be in the part that was not tried.",
+      "add": "A smaller piece with a clear border, better values, or more time.",
+      "how": [
+        "Search one element at a time with `--element`.",
+        "Give the values that matter with `--values`, and a coarser time step with `--grid`.",
+        "Give more time with `--seconds`.",
+        "Cut out the part that writes the output, and treat what comes from the rest as inputs. Then more is tried than can happen, never less."
+      ],
+      "where": [
+        "scripts/logic.py"
+      ],
+      "needs": "Time, and somebody who knows the program",
+      "kit": "own-logic",
+      "done_when": "The outputs that can hurt somebody have `no way in logic`, or a test on the device",
+      "roadmap": []
+    },
+    {
+      "id": "EP-GAP-09",
+      "topic": "Real projects, computers and AI models",
+      "state": "not tested",
+      "missing": "It was run on Linux with invented plants. No real plant, no Windows or macOS, no real export of a maker, and no measured AI models.",
+      "why": "None of these were available.",
+      "matters": "Exports differ, and a model may fall back to vulnerabilities and compliance.",
+      "add": "One real unit, on your computers, with your model.",
+      "how": [
+        "Run `python3 test_kit/kit.py` on each computer.",
+        "Take one unit from the first question to the report.",
+        "Run the `model` step, and add the result to `variants/README.md`."
+      ],
+      "where": [
+        "test_kit/kit.py",
+        "variants/README.md"
+      ],
+      "needs": "A unit, a test system, and people who know it",
+      "kit": "model",
+      "done_when": "The kit passed on each system, and one unit went through all steps",
+      "roadmap": []
+    }
+  ]
+}

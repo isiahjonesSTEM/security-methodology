@@ -303,6 +303,20 @@
         "reference:controls-benchmarks"
       ],
       "weaknesses": []
+    },
+    {
+      "name": "engineering-practices",
+      "version": "1.0.0",
+      "topic": "Engineering_References",
+      "path": "Engineering_References/engineering-practices/SKILL.md",
+      "single_file": "Engineering_References/engineering-practices/variants/llm.md",
+      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+      "user_guide": "Engineering_References/engineering-practices/User_Guide.pdf",
+      "summary": "Finds what must never happen in a plant or program, from opposite commands and dead protections to units, restarts, interfaces, screens and AI, and shows whether it can. Begins with functions and consequences for safety, quality and security, not with vulnerabilities. Searches logic for a way to each condition, and shares requirements, FAT and SAT cases and findings with the other skills.",
+      "capabilities": [
+        "reference:practices"
+      ],
+      "weaknesses": []
     }
   ],
   "interdependencies": "interdependencies.json",

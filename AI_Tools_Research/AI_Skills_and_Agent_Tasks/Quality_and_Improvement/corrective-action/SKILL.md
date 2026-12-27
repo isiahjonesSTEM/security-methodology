@@ -191,6 +191,8 @@ A skill that does not exist yet means a person takes it. Say that.
 
 Cases that come from `controls-and-benchmarks` are changes that nobody approved, or that failed a check. Keep their IDs. When the case is closed, give your report back with `controls.py collect --corrective corrective-action-report.json`, so the change can be finished everywhere.
 
+Cases that come from `engineering-practices` are conditions that must never happen, and can. Ask why nobody had written them down, and which other elements have the same. Add what an event teaches to the never list with `practices.py add`.
+
 ## Gaps
 
 Read `GAPS.md` before you start. If the task falls in one of them, tell the person first, name the gap, and say what it means for the result. Offer the step of `test_kit/kit.py` that belongs to it.

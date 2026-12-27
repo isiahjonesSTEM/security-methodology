@@ -200,8 +200,6 @@ What this skill does not do yet, or was never tried on.
   5. Enter the rule set, the allowed deviations and the coverage limit in the checks CH-06 and CH-07 of the `quality-control` skill, so that every change has to meet them.
 - **Where:** `scripts/rules.py`, `scripts/builds.py`, `references/coding-standards.md`
 - **Closed when:** Every finding of your tool appears on the POA&M with its rule number
-- **What to add to planned skills:**
-  - Practices for applications, AI and PLCs (`reference:practices`): Rule numbers of MISRA C and CERT C beside the CWE numbers
 
 ## C-GAP-11
 
