@@ -83,7 +83,8 @@
     "Take the verification activities from your safety plan, and enter each one as a safety claim.",
     "Use `other-person` or `other-organization`, as the plan says.",
     "Attach the calculation as evidence of an `analysis` check, with its inputs.",
-    "Let the functional safety person approve the plan and accept each result."
+    "Let the functional safety person approve the plan and accept each result.",
+    "Take the results of SAT with `chain` from `acceptance-testing` as evidence: real sensor, real final element, measured time."
    ],
    "where": [
     "references/plan-format.md",
@@ -96,10 +97,6 @@
     {
      "skill": "logic-testing:safety-logic",
      "add": "Tests of each safety function whose output this skill can take as evidence: trip point, voting, response time, bypass and restart"
-    },
-    {
-     "skill": "functional-acceptance:test",
-     "add": "The proof on the real equipment that each safety function reaches its safe state in time"
     }
    ]
   },

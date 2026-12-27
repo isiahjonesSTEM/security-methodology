@@ -102,7 +102,8 @@
     "Name at least two users for each need, from different shifts.",
     "Let them work without help, and write down where they stop, ask or work around.",
     "Agree on observation with the people and, where needed, with their representatives.",
-    "Compare how many claims are `real` and how many are `paper` in each report."
+    "Compare how many claims are `real` and how many are `paper` in each report.",
+    "Load the users of each shift into `acceptance-testing`. A UAT without them is always a finding there."
    ],
    "where": [
     "assets/needs-template.csv",
@@ -112,10 +113,6 @@
    "kit": "users",
    "done_when": "One need was tried by real users in the real place",
    "roadmap": [
-    {
-     "skill": "functional-acceptance:test",
-     "add": "How users are chosen, briefed and observed in UAT"
-    },
     {
      "skill": "operational-test:evaluation",
      "add": "Use over weeks, with all shifts, seasons and loads"
@@ -134,7 +131,8 @@
     "Give out the sheet from `sheets`, and freeze the version before the first test.",
     "Record each result with `record`, under the name of the one who tested.",
     "Put every deviation on the punch list the same day.",
-    "After a correction, repeat the check and what is built on it."
+    "After a correction, repeat the check and what is built on it.",
+    "Load the sheet into `acceptance-testing` with `collect --sheets`. It keeps witnesses, deviations and punch list, and gives the results back."
    ],
    "where": [
     "SKILL.md"
@@ -142,12 +140,7 @@
    "needs": "A planned FAT, SAT or UAT",
    "kit": "stages",
    "done_when": "One stage was run from the sheet, with its results recorded here",
-   "roadmap": [
-    {
-     "skill": "functional-acceptance:test",
-     "add": "Take the sheet, run each check with witnesses, and return results, deviations and punch list items in the form of this skill"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "VAL-GAP-06",

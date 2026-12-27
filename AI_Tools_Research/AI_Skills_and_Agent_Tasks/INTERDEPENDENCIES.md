@@ -31,6 +31,7 @@ Security, safety, quality and traceability are one method here, not four. A gap 
 | independent-verification | Is there a claim for what an attacker would try, and not only for what a user does? | Is there a claim for the fault case, and does it end in the safe state? | Is there a claim for every requirement, with an exact result and its limits? | Who planned, approved, tested and reviewed each claim, and can somebody repeat it from the record alone? |
 | validation | Does it stay protected the way people really use it, with shared screens, supplier access and workarounds? | Can the users keep the process safe on a bad day, also when this fails? | Can the users do their work with it, and is what runs what was approved? | Who decided for the users, in which place and situation, from which evidence, and what did they accept? |
 | iec-62443-testing | Does the function refuse, record and report, on each interface and not only on the screen? | Does the function leave control, alarms, the view and protections alone, also when it fails? | Is the result from the right version and setting, can it be repeated, and is there evidence? | Who or which AI tested what, when, where, how and why, and which requirement, zone, finding, fix and retest belong together? |
+| acceptance-testing | Does it refuse, record and report, and does the plant go on when a security function fails? | Does each protection act completely, in time and alone, and does nothing of the test stay behind? | Is it the right version, is the result repeatable, and does somebody else than the maker confirm it? | Who or which AI tested, saw, decided and signed what, when, where, how and why, and for which requirement of which source? |
 | quality-assurance | Who can approve, change a criterion, or go around a gate without a trace? | Does the effort follow the worst that can happen, and does the right person decide about a protection? | Can each criterion be measured, was it set before the result, and is there evidence? | For each step, can somebody see who did it, in which role, where, how and why, and compare that with the plan? |
 | quality-control | Does the lot carry a secret, an open access, an unknown part or an unapproved change? | Does it touch a limit, a safety function, or something that people rely on in an emergency? | Does it meet every limit of its checklist, and is its maintenance planned? | Who inspected, skipped, allowed and released each lot, by which check, and why was it let go? |
 | corrective-action | Could somebody use this on purpose, or did somebody? | Could this hurt people, the environment or the plant? | What was promised, and not kept? | Can somebody follow the case from the event to the cause, the action and the proof that it holds, with every name and reason? |
@@ -316,7 +317,7 @@ These apply to every part of the stack.
 | 6 | Quality control | `quality-control:change` | Released changes, documents, AI work and hardware, a list of what was left out in a hurry, and tested maintenance for assets, people, data and operations | Yes |
 | 7 | Dynamic input and output testing | `dynamic-testing:input-output` | Every interface run with wrong, missing, oversized, late and hostile input, and its output checked | Coming |
 | 7 | Verification | `verification:independent` | Independent proof that the change meets the requirement | Yes |
-| 8 | Functional acceptance testing | `functional-acceptance:test` | Proof that users still get every agreed function | Coming |
+| 8 | Acceptance testing: FAT, SAT and UAT | `functional-acceptance:test` | Proof that every quality, safety and security function works as required, expected and designed, for each requirement source of the user | Yes |
 | 8 | ISA/IEC 62443-3-3 and 4-2 technical testing | `requirement-testing:iec-62443` | Proof by test for each technical security requirement | Yes |
 | 9 | Intrusive test case V&V | `intrusive-testing:v-and-v` | Attack cases run in an isolated environment | Coming |
 | 10 | Validation | `validation:intended-use` | Proof that it does what its users need in real use, that what is handed over and running is what was approved, and that corrective actions last | Yes |
@@ -519,6 +520,22 @@ flowchart TD
 | `corrective-action:root-cause` | event | `engineering-check:plc-logic` | Which condition that must never happen was missing on the list |
 | `validation:intended-use` | turnover, change | `engineering-check:plc-logic` | What must never happen in real use |
 | `functional-acceptance:test` | any | `engineering-check:plc-logic` | Acceptance also tries what must never happen |
+| `functional-acceptance:test` | OPENGATE, REPEAT, punch list | `corrective-action:root-cause` | Why did it fail, and why did work go on? |
+| `functional-acceptance:test` | passed check, SELF | `verification:independent` | Somebody else repeats a part of the passed checks |
+| `functional-acceptance:test` | CHAIN, UAT, sheet | `validation:intended-use` | Results of the sheets, and whether the protection works alone in real use |
+| `functional-acceptance:test` | criterion, SCOPE, DIFFER | `quality-assurance:process` | Each criterion gets its result, and somebody decides which one counts |
+| `functional-acceptance:test` | BACKPORT, CHANGED, version | `quality-control:change` | What runs has to be the released version |
+| `functional-acceptance:test` | 62443 | `requirement-testing:iec-62443` | A result of FAT is SL-C, and one of SAT is SL-A |
+| `functional-acceptance:test` | CAP-02, COM-02 | `dynamic-testing:input-output` | Load and wrong input need a bench |
+| `functional-acceptance:test` | SEC-08 | `intrusive-testing:v-and-v` | Attack cases are planned with the skill for them, and never on a part that is shipped without a retest |
+| `functional-acceptance:test` | handover | `operational-test:evaluation` | Baseline, limits of use and conditions have to hold over time |
+| `functional-acceptance:test` | any | `orchestration:traceability` | The punch list, its owners and dates are on the same POA&M |
+| `application-testing:api` | test case | `functional-acceptance:test` | The cases are run at the factory and on site, with witness and punch list |
+| `device-testing:iot` | test case | `functional-acceptance:test` | The cases are run at the factory and on site, with witness and punch list |
+| `ai-testing:models` | test case | `functional-acceptance:test` | The cases are run at the factory and on site, with witness and punch list |
+| `ai-testing:agents` | test case | `functional-acceptance:test` | The cases are run at the factory and on site, with witness and punch list |
+| `engineering-check:plc-logic` | test case | `functional-acceptance:test` | What must never happen is tried at the device |
+| `corrective-action:root-cause` | fix | `functional-acceptance:test` | The failed check is run again at its stage |
 | `operational-test:evaluation` | any | `engineering-check:plc-logic` | Operation is tried with failures and in the worst moment |
 | `engineering-check:plc-logic` | api, chain | `application-testing:api` | What the interface lets through before it reaches the controller |
 | `engineering-check:plc-logic` | ai, chain | `ai-testing:models` | What the model answers before it becomes a setpoint, advice or code |
@@ -597,8 +614,17 @@ Each skill goes deep into its own part, so checks move between skills. This tabl
 | iec-62443-testing | `validation:intended-use` | Zones and conduits with everything in them, so an event in one shows the others | `zones-and-conduits.csv` | whether the protection works alone | It exists |
 | iec-62443-testing | `corrective-action:root-cause` | What is always a finding, and critical and high ones | `cases-for-corrective-action.csv` | the change, which is tested here again | It exists |
 | iec-62443-testing | `quality-assurance:process` | A result for each security criterion | `results-for-quality-assurance.csv` | criteria-for-verification.csv, over collect --criteria | It exists |
-| iec-62443-testing | `functional-acceptance:test` | Open cases for each component and system | `test-cases-for-fat-and-sat.csv` | results for the test sheet | A person runs them at the factory and on site |
+| iec-62443-testing | `functional-acceptance:test` | Open cases for each component and system | `test-cases-for-fat-and-sat.csv` | results-for-iec-62443.csv: FAT as SL-C, SAT as SL-A. A person adds interface and approver | It exists |
 | iec-62443-testing | `dynamic-testing:input-output` | Cases that need wrong input, lost partners or load | `cases-for-dynamic-testing.csv` | results for the test sheet, as SL-C | A person with the part on a bench does it |
+| acceptance-testing | `requirement-testing:iec-62443` | Results of 62443 cases, FAT as SL-C and SAT as SL-A | `results-for-iec-62443.csv` | levels.csv: the level of each zone | It exists |
+| acceptance-testing | `engineering-check:plc-logic` | A system whose never list is missing here | `the handoffs of next` | test-cases-for-fat-and-sat.csv, over collect --cases | It exists |
+| acceptance-testing | `quality-assurance:process` | A result for each criterion | `results-for-quality-assurance.csv` | criteria-for-verification.csv, over collect --requirements | It exists |
+| acceptance-testing | `quality-control:change` | Changes that are not in the released source, and versions that differ | `the handoffs of next` | the released version, for freeze | It exists |
+| acceptance-testing | `verification:independent` | Passed checks, for a second look | `work-for-verification.csv` | verification-report.json | It exists |
+| acceptance-testing | `validation:intended-use` | Results of the FAT, SAT and UAT sheets | `results-for-validation.csv` | the sheets of validate.py sheets, over collect --sheets | It exists |
+| acceptance-testing | `corrective-action:root-cause` | Failed checks, and findings that are critical or high | `cases-for-corrective-action.csv` | the cause and the change, recorded with change, and tested again | It exists |
+| acceptance-testing | `dynamic-testing:input-output` | Load and wrong input for a bench | `cases-for-dynamic-testing.csv` | results for the FAT sheet | A person with the part on a bench does it |
+| acceptance-testing | `operational-test:evaluation` | Baseline, limits of use, conditions, measured values and decisions | `for-operation.csv` | what did not hold in use | The owner gives it to operation and maintenance |
 | quality-assurance | `engineering-check:plc-logic` | How much testing each item needs, who tests it, and what an AI may do | `effort-for-all-skills.csv` | who made, tested and approved it, with which evidence, over the POA&M | It exists |
 | quality-assurance | `application-testing:api` | How much testing each item needs, who tests it, and what an AI may do | `effort-for-all-skills.csv` | who made, tested and approved it, with which evidence, over the POA&M | It exists |
 | quality-assurance | `ai-testing:models` | How much testing each item needs, who tests it, and what an AI may do | `effort-for-all-skills.csv` | who made, tested and approved it, with which evidence, over the POA&M | It exists |
@@ -611,13 +637,14 @@ Each skill goes deep into its own part, so checks move between skills. This tabl
 | quality-assurance | `quality-control:change` | Limits for inspectors, and the dates on which lists and duties are looked at again | `limits-for-quality-control.txt, maintenance-for-quality-control.csv` | quality-report.json, with the results of planted mistakes | It exists |
 | quality-assurance | `corrective-action:root-cause` | Critical misses of an AI, missed goals, and changes of the process that did not hold | `cases-for-corrective-action.csv` | corrective-action-report.json, with causes behind three cases or more | It exists |
 | quality-assurance | `requirement-testing:iec-62443` | The security criteria, and the effort | `criteria-for-verification.csv, effort-for-all-skills.csv` | results-for-quality-assurance.csv: a result for each criterion | It exists |
-| quality-assurance | `functional-acceptance:test` | Criteria, gates and evidence for FAT, SAT and UAT | `criteria-for-verification.csv, effort-for-all-skills.csv` | results against each criterion | A person writes and runs the acceptance test |
+| quality-assurance | `functional-acceptance:test` | Criteria, gates and evidence for FAT, SAT and UAT | `criteria-for-verification.csv, effort-for-all-skills.csv` | results-for-quality-assurance.csv: a result for each criterion | It exists |
 | quality-assurance | `operational-test:evaluation` | Criteria that need time, load and real use | `criteria-for-verification.csv, effort-for-all-skills.csv` | results over time | A person watches the plant after the start |
 | plc-logic-engineering | `application-testing:api` | Each API, screen and application that feeds control: what the controller checks of it, and what it could move | `elements.csv` | id, what, kind, consequence, built_by, feeds, checks | It exists |
 | plc-logic-engineering | `device-testing:iot` | Each IoT device and edge controller that feeds control, and what the controller checks of it | `elements.csv` | Its own report | It exists |
 | plc-logic-engineering | `ai-testing:models` | Each model whose value, advice or code reaches control | `elements.csv` | Its own report | It exists |
 | plc-logic-engineering | `ai-testing:agents` | Each agent that can write logic, values or commands | `elements.csv` | Its own report | It exists |
 | plc-logic-engineering | `requirement-testing:iec-62443` | What failed or was shown, for each requirement of 62443-4-2 behind it | `never-list.csv` | iec62443-report.json: the level of the part, its system and zone | It exists |
+| plc-logic-engineering | `functional-acceptance:test` | What must never happen, as cases for the factory and the site | `test-cases-for-fat-and-sat.csv` | requirement-results.csv: what really happened at the device | It exists |
 | plc-logic-engineering | `verification:independent` | Every condition that somebody else has to try | `work-for-verification.csv` | claims | It exists |
 | plc-logic-engineering | `validation:intended-use` | Whether people notice it in time and can act | `needs-for-validation.csv` | needs | It exists |
 | plc-logic-engineering | `dynamic-testing:input-output` | Conditions that only the running device can show | `requests-for-dynamic-testing.csv` | Its own report | A person tries it on a bench or at the factory, and records it with test |
@@ -628,12 +655,14 @@ Each skill goes deep into its own part, so checks move between skills. This tabl
 | api-application-testing | `ai-testing:agents` | Parts that an AI agent can use as a tool, with the rights it has there | `work-for-ai-testing.csv` | id, result, observed, who, kind, where, evidence | It exists |
 | api-application-testing | `defect-testing:c` | Memory of native code in an application | `work-for-defect-testing.csv` | Its own report | It exists |
 | api-application-testing | `requirement-testing:iec-62443` | What failed or was shown, for each requirement of 62443-4-2 behind it | `checks.csv` | iec62443-report.json: the level of the part, its system and zone | It exists |
+| api-application-testing | `functional-acceptance:test` | What must never happen in a program or interface, as cases for the factory and the site | `test-cases-for-fat-and-sat.csv` | requirement-results.csv: what really happened | It exists |
 | api-application-testing | `verification:independent` | Every check that somebody else has to try | `work-for-verification.csv` | claims | It exists |
 | api-application-testing | `corrective-action:root-cause` | What happens, as cases | `cases-for-corrective-action.csv` | Its own report | It exists |
 | ai-model-testing | `ai-testing:agents` | Every check on tools, rights, approvals, memory of agents and MCP. **179 checks** | `work-for-agent-testing.csv` | id, result, observed, who, kind, where, evidence | It exists |
 | ai-model-testing | `engineering-check:plc-logic` | Each AI whose value reaches control, and each program that an AI wrote or converted | `elements-for-plc-logic.csv, logic-for-plc-logic.csv` | what can happen, recorded with test | It exists |
 | ai-model-testing | `application-testing:api` | The interface, login, server and database around the model, and the answers to what that skill asked about it | `parts-for-application-testing.csv, results-for-application-testing.csv` | id, skill, part, must_never_happen, how_to_try, consequence | It exists |
 | ai-model-testing | `device-testing:iot` | Edge computers with a model: firmware, accelerator, and whether the model can be read or changed there. **10 checks** | `work-for-device-testing.csv` | id, result, observed, who, kind, where, evidence | It exists |
+| ai-model-testing | `functional-acceptance:test` | What an AI feature must never do, as cases for the factory and the site | `test-cases-for-fat-and-sat.csv` | requirement-results.csv: what really happened | It exists |
 | ai-model-testing | `verification:independent` | Every check that somebody else has to try | `work-for-verification.csv` | claims | It exists |
 | ai-model-testing | `validation:intended-use` | Whether people notice wrong advice in time, and can work without the AI | `needs-for-validation.csv` | Its own report | It exists |
 | ai-model-testing | `corrective-action:root-cause` | What happens, as cases | `cases-for-corrective-action.csv` | Its own report | It exists |
@@ -642,6 +671,7 @@ Each skill goes deep into its own part, so checks move between skills. This tabl
 | ai-agent-testing | `application-testing:api` | The interface, login and network of each tool server, and the answers to what that skill asked about agents | `parts-for-application-testing.csv, results-for-application-testing.csv` | id, skill, part, must_never_happen, how_to_try, consequence | It exists |
 | ai-agent-testing | `device-testing:iot` | Agents and tool servers on edge devices, HMIs and controllers: keys, files and the time that control needs | `work-for-device-testing.csv` | id, result, observed, who, kind, where, evidence | It exists |
 | ai-agent-testing | `protocol-testing:mcp` | Details of logins, handles and addresses in the messages of MCP. **6 checks** | `work-for-protocol-testing.csv` | id, result, observed, who, kind, where, evidence | Somebody who knows OAuth and MCP tries it on a copy, and records it with collect --protocol |
+| ai-agent-testing | `functional-acceptance:test` | What an agent must never do, as cases for the factory and the site | `test-cases-for-fat-and-sat.csv` | requirement-results.csv: what really happened | It exists |
 | ai-agent-testing | `verification:independent` | Every check that somebody else has to try | `work-for-verification.csv` | claims | It exists |
 | ai-agent-testing | `validation:intended-use` | Whether people notice, approve with a look, stop it, and take over | `needs-for-validation.csv` | Its own report | It exists |
 | ai-agent-testing | `corrective-action:root-cause` | What happens, as cases | `cases-for-corrective-action.csv` | Its own report | It exists |
@@ -650,6 +680,7 @@ Each skill goes deep into its own part, so checks move between skills. This tabl
 | iot-device-testing | `ai-testing:agents` | The results for agents and tool servers that run on a device | `results-for-ai-agent-testing.csv` | id, part, check, official_name, must_never_happen, how_to_try, what_was_seen_here, consequence, not_by | It exists |
 | iot-device-testing | `engineering-check:plc-logic` | Each device whose value or command reaches control, with what it checks | `elements-for-plc-logic.csv` | what can happen, recorded with test | It exists |
 | iot-device-testing | `requirement-testing:iec-62443` | What failed or was shown, for each requirement of 62443-4-2 behind it | `checks.csv` | iec62443-report.json: the level of the part, its system and zone | It exists |
+| iot-device-testing | `functional-acceptance:test` | What must never happen in a device, as cases for the factory and the site | `test-cases-for-fat-and-sat.csv` | requirement-results.csv: what really happened | It exists |
 | iot-device-testing | `verification:independent` | Every check that somebody else has to try | `work-for-verification.csv` | claims | It exists |
 | iot-device-testing | `validation:intended-use` | Whether people notice a bypass, a test mode or a wrong panel, and bring a device back | `needs-for-validation.csv` | Its own report | It exists |
 | iot-device-testing | `corrective-action:root-cause` | What happens, as cases | `cases-for-corrective-action.csv` | Its own report | It exists |
@@ -659,11 +690,11 @@ Each skill goes deep into its own part, so checks move between skills. This tabl
 
 | Planned skill | Takes from | Reads | Gives back |
 |---|---|---|---|
-| Functional acceptance testing (`functional-acceptance:test`) | iec-62443-testing | `test-cases-for-fat-and-sat.csv`: id, part, must_never_happen, how, expected, checks, consequence, not_by, where | results for the test sheet |
-| Functional acceptance testing (`functional-acceptance:test`) | quality-assurance | `criteria-for-verification.csv, effort-for-all-skills.csv`: id, text, kind, priority, level | results against each criterion |
 | Dynamic input and output testing (`dynamic-testing:input-output`) | iec-62443-testing | `cases-for-dynamic-testing.csv`: id, part, requirement, official_name, what, watch, never_in, crosswalk | results for the test sheet, as SL-C |
+| Dynamic input and output testing (`dynamic-testing:input-output`) | acceptance-testing | `cases-for-dynamic-testing.csv`: id, part, what, watch, never_in, crosswalk | results for the FAT sheet |
 | Dynamic input and output testing (`dynamic-testing:input-output`) | plc-logic-engineering | `requests-for-dynamic-testing.csv`: id, element, must_never_happen, how_to_try, test_where | Its own report |
 | Dynamic input and output testing (`dynamic-testing:input-output`) | iot-device-testing | `test-cases-for-fat-and-sat.csv`: id, part, must_never_happen, how, expected, checks, consequence, not_by, where | result, seen, by, evidence |
+| Operational test and evaluation (`operational-test:evaluation`) | acceptance-testing | `for-operation.csv`: what, about, text, owner, until | what did not hold in use |
 | Operational test and evaluation (`operational-test:evaluation`) | quality-assurance | `criteria-for-verification.csv, effort-for-all-skills.csv`: id, text, kind, priority, level | results over time |
 | Model Context Protocol (MCP) (`protocol-testing:mcp`) | ai-agent-testing | `work-for-protocol-testing.csv`: id, part, check, official_name, must_never_happen, how_to_try, what_was_seen_here, consequence, not_by | id, result, observed, who, kind, where, evidence |
 
@@ -699,7 +730,7 @@ Order of work. One skill at a time, each in its own pull request. The order can 
 |---|---|---|
 | Shared verification and quality skills | Quality assurance, Verification, Validation, Quality control, Corrective action, Weakness prevention, Controls and benchmarks | 7 of 7 done |
 | What must never happen: control logic, APIs, AI and IoT on one list | PLC and control logic engineering: what must never happen, API and application testing, AI model testing, AI agent testing, IoT and embedded device testing | 5 of 5 done |
-| Test and acceptance skills | ISA/IEC 62443-3-3 and 4-2 technical testing, Functional acceptance testing, Operational test and evaluation, Dynamic input and output testing, Intrusive test case V&V | 1 of 5 done |
+| Test and acceptance skills | ISA/IEC 62443-3-3 and 4-2 technical testing, Acceptance testing: FAT, SAT and UAT, Operational test and evaluation, Dynamic input and output testing, Intrusive test case V&V | 2 of 5 done |
 | Languages | SQL, C++, Rust, Java, JavaScript and Node.js, Objective-C, R | 0 of 7 done |
 | Control logic | Structured Text, Ladder Diagram, Function Block Diagram, Sequential Function Chart, Instruction List, Safety logic | 0 of 6 done |
 | Protocols, one by one | Modbus TCP, Modbus RTU and ASCII, EtherNet/IP and CIP, Siemens S7comm and S7comm-Plus, DNP3 and Secure Authentication, BACnet/IP and MS/TP, OPC UA | 0 of 7 done |
@@ -720,22 +751,13 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 
 | Planned skill | What to add to it | Closes part of |
 |---|---|---|
-| Functional acceptance testing (`functional-acceptance:test`) | One test for each output: lost connection, wrong value and stopped program all lead to the safe value | [PY-GAP-03](./Programming_Languages/python-security-defect-testing/GAPS.md#py-gap-03) Functional safety |
-| Functional acceptance testing (`functional-acceptance:test`) | One test for each safety function that causes the fault and measures the time to the safe state | [C-GAP-06](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-06) Functional safety |
-| Functional acceptance testing (`functional-acceptance:test`) | The list of safety functions to test again after each change | [FIX-GAP-03](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-03) Safety functions |
-| Functional acceptance testing (`functional-acceptance:test`) | The proof on the real equipment that each safety function reaches its safe state in time | [VER-GAP-04](./Verification_and_Validation/independent-verification/GAPS.md#ver-gap-04) Functional safety |
-| Functional acceptance testing (`functional-acceptance:test`) | How users are chosen, briefed and observed in UAT | [VAL-GAP-04](./Verification_and_Validation/validation/GAPS.md#val-gap-04) Real users and real places |
-| Functional acceptance testing (`functional-acceptance:test`) | Take the sheet, run each check with witnesses, and return results, deviations and punch list items in the form of this skill | [VAL-GAP-05](./Verification_and_Validation/validation/GAPS.md#val-gap-05) Running FAT, SAT and UAT |
-| Functional acceptance testing (`functional-acceptance:test`) | The open cases for each component and system type, as steps with roles, stop points and signatures | [IEC-GAP-08](./Verification_and_Validation/iec-62443-testing/GAPS.md#iec-gap-08) Running acceptance tests |
-| Functional acceptance testing (`functional-acceptance:test`) | Take criteria and gates from an approved plan, and give back the results | [QA-GAP-10](./Quality_and_Improvement/quality-assurance/GAPS.md#qa-gap-10) Use in a real project, on Windows and macOS |
-| Functional acceptance testing (`functional-acceptance:test`) | Ask for a released lot before FAT, SAT or UAT begins | [QC-GAP-01](./Quality_and_Improvement/quality-control/GAPS.md#qc-gap-01) A gate that really stops |
-| Functional acceptance testing (`functional-acceptance:test`) | Who was there at FAT, SAT and UAT, in which role, and who signed | [ATT-GAP-02](./Workflow_and_Traceability/attribution/GAPS.md#att-gap-02) Steps outside the tools |
 | Operational test and evaluation (`operational-test:evaluation`) | Timing, stack depth, memory use and restart behavior on the target over a long run, with limits agreed before the test | [C-GAP-05](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-05) Behavior on the real board |
 | Operational test and evaluation (`operational-test:evaluation`) | A check after the change in each environment, with what is watched, how long and by whom | [FIX-GAP-05](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-05) Your environments |
 | Operational test and evaluation (`operational-test:evaluation`) | Results under real load and over time, for requirements about capacity, speed and availability | [VER-GAP-05](./Verification_and_Validation/independent-verification/GAPS.md#ver-gap-05) Checks on real equipment and running interfaces |
 | Operational test and evaluation (`operational-test:evaluation`) | Use over weeks, with all shifts, seasons and loads | [VAL-GAP-04](./Verification_and_Validation/validation/GAPS.md#val-gap-04) Real users and real places |
 | Operational test and evaluation (`operational-test:evaluation`) | Plans over time with limits, sample sizes and the point at which to stop | [VAL-GAP-06](./Verification_and_Validation/validation/GAPS.md#val-gap-06) Behavior over time and under load |
 | Operational test and evaluation (`operational-test:evaluation`) | How SL-A changes in use: drift of settings, overdue measures, new paths and new versions | [IEC-GAP-08](./Verification_and_Validation/iec-62443-testing/GAPS.md#iec-gap-08) Running acceptance tests |
+| Operational test and evaluation (`operational-test:evaluation`) | Take baseline, conditions and measured values, and see over weeks with all shifts, seasons and loads whether they stay | [ACC-GAP-08](./Verification_and_Validation/acceptance-testing/GAPS.md#acc-gap-08) Life after the handover |
 | Operational test and evaluation (`operational-test:evaluation`) | Take the criteria that need time and load | [QA-GAP-10](./Quality_and_Improvement/quality-assurance/GAPS.md#qa-gap-10) Use in a real project, on Windows and macOS |
 | Operational test and evaluation (`operational-test:evaluation`) | Values from operation as input for predictive tasks | [QC-GAP-03](./Quality_and_Improvement/quality-control/GAPS.md#qc-gap-03) Maintenance systems |
 | Operational test and evaluation (`operational-test:evaluation`) | Failure rates and wear under real load, with their uncertainty | [QC-GAP-04](./Quality_and_Improvement/quality-control/GAPS.md#qc-gap-04) Better forecasts |
@@ -768,6 +790,7 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | Safety logic (`logic-testing:safety-logic`) | The safety tests that have to be repeated after a fix, for each function | [FIX-GAP-03](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-03) Safety functions |
 | Safety logic (`logic-testing:safety-logic`) | Tests of each safety function whose output this skill can take as evidence: trip point, voting, response time, bypass and restart | [VER-GAP-04](./Verification_and_Validation/independent-verification/GAPS.md#ver-gap-04) Functional safety |
 | Safety logic (`logic-testing:safety-logic`) | Which security requirements a safety program has to show in its logic, such as bypass, reset and force | [IEC-GAP-10](./Verification_and_Validation/iec-62443-testing/GAPS.md#iec-gap-10) Protections |
+| Safety logic (`logic-testing:safety-logic`) | Cases for votes, bypasses, resets and first-out in a safety program, in the form of `cases.csv` | [ACC-GAP-07](./Verification_and_Validation/acceptance-testing/GAPS.md#acc-gap-07) Protections |
 | Safety logic (`logic-testing:safety-logic`) | Which assessment has to be there before safety logic is loaded | [QA-GAP-04](./Quality_and_Improvement/quality-assurance/GAPS.md#qa-gap-04) Functional safety management |
 | Safety logic (`logic-testing:safety-logic`) | Which safety function each combination passes, and the result of its proof test | [CA-GAP-01](./Quality_and_Improvement/corrective-action/GAPS.md#ca-gap-01) Failure rates and integrity levels |
 | Safety logic (`logic-testing:safety-logic`) | Which safety function stands at the end of each path | [WP-GAP-06](./Engineering_References/weakness-prevention/GAPS.md#wp-gap-06) Several weaknesses together |
@@ -789,6 +812,7 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | Dynamic input and output testing (`dynamic-testing:input-output`) | Results per interface in the evidence form of this skill, with the approval and environment of each run | [VER-GAP-05](./Verification_and_Validation/independent-verification/GAPS.md#ver-gap-05) Checks on real equipment and running interfaces |
 | Dynamic input and output testing (`dynamic-testing:input-output`) | A list of live states that has to be recorded with each approved run, and how they are put back | [VAL-GAP-02](./Verification_and_Validation/validation/GAPS.md#val-gap-02) What an export leaves out |
 | Dynamic input and output testing (`dynamic-testing:input-output`) | Wrong, missing, oversized, late and hostile input, load and lost partners for the numbers 3.1, 3.5, 3.6, 3.7, 3.8, 7.1 and 7.2, with results in the form of the test sheet | [IEC-GAP-07](./Verification_and_Validation/iec-62443-testing/GAPS.md#iec-gap-07) Load, wrong messages and lost partners |
+| Dynamic input and output testing (`dynamic-testing:input-output`) | Load, wrong, missing and late input for CAP-02 and COM-02, with results in the form of the test sheet | [ACC-GAP-06](./Verification_and_Validation/acceptance-testing/GAPS.md#acc-gap-06) Load, wrong input and attack |
 | Dynamic input and output testing (`dynamic-testing:input-output`) | An approved way to repeat a problem on a test system, with the result as evidence | [CA-GAP-05](./Quality_and_Improvement/corrective-action/GAPS.md#ca-gap-05) Whether the test of a cause was good |
 | Dynamic input and output testing (`dynamic-testing:input-output`) | Read open checks with `tracker.py checks --skill dynamic-testing:input-output`, and write results back with the same IDs | [KB-GAP-03](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-03) Dynamic testing of interfaces |
 | Dynamic input and output testing (`dynamic-testing:input-output`) | Tries every input and output of a running device outside production | [PLC-GAP-03](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-03) The real controller and wiring |
@@ -800,6 +824,7 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | Intrusive test case V&V (`intrusive-testing:v-and-v`) | The approval record, the isolated environment and the stop rules for each case, before anything runs | [PY-GAP-06](./Programming_Languages/python-security-defect-testing/GAPS.md#py-gap-06) Interfaces under real traffic |
 | Intrusive test case V&V (`intrusive-testing:v-and-v`) | The approval record, the isolated environment and the stop rules for each case, before anything runs | [C-GAP-08](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-08) Interfaces under real traffic |
 | Intrusive test case V&V (`intrusive-testing:v-and-v`) | Attack cases that try to get past a requirement that passed, on a bench | [IEC-GAP-07](./Verification_and_Validation/iec-62443-testing/GAPS.md#iec-gap-07) Load, wrong messages and lost partners |
+| Intrusive test case V&V (`intrusive-testing:v-and-v`) | Attack cases for SEC-08, on a bench, with a list of what has to be tested again afterwards | [ACC-GAP-06](./Verification_and_Validation/acceptance-testing/GAPS.md#acc-gap-06) Load, wrong input and attack |
 | Intrusive test case V&V (`intrusive-testing:v-and-v`) | Paths through several weaknesses, tried in an isolated environment | [WP-GAP-06](./Engineering_References/weakness-prevention/GAPS.md#wp-gap-06) Several weaknesses together |
 | Intrusive test case V&V (`intrusive-testing:v-and-v`) | Tries the ways that `ways` shows as open, from the first sender to the output, on a bench | [API-GAP-02](./Engineering_References/api-application-testing/GAPS.md#api-gap-02) The running interface |
 | Intrusive test case V&V (`intrusive-testing:v-and-v`) | Ports, start and memory of a device in a laboratory, after a written approval | [IOT-GAP-02](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-02) Bench tests |

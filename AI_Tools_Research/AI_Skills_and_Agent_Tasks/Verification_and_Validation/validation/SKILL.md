@@ -147,7 +147,7 @@ Fill in `validation-plan.json`. `references/formats.md` explains each field, and
 - **Setting:** `real`, `representative`, `simulated` or `paper`, honestly, with what differs from real use. Use, handover, parts and corrective actions need one check that is real or representative. If that is impossible, give a `realism_reason`; the report shows it.
 - **Users:** who does it. A developer who plays operator is not a user.
 - **Corrective action:** `would_show` says how the problem would be seen if it were still there.
-- **FAT, SAT and UAT:** give each criterion its stage. The functional acceptance skill or a person runs them with the sheet from `sheets --stage UAT --out work/uat`, and the results are recorded here.
+- **FAT, SAT and UAT:** give each criterion its stage. `acceptance-testing` reads the sheet from `sheets --stage UAT --out work/uat` with `accept.py collect --sheets`, people run it, and `results-for-validation.csv` comes back to be recorded here.
 
 ```
 python3 scripts/validate.py --db u.db plan work/validation/validation-plan.json AI
@@ -220,7 +220,7 @@ python3 scripts/validate.py --db u.db push --poam poam.db --report work/validati
 | A difference nobody approved, and every new problem | POA&M, for a person to approve, undo or correct |
 | An event, a problem that came back, or several failures of one kind | Corrective action |
 | A change of any kind | Verification and quality control first, then back here |
-| Acceptance criteria | Functional acceptance |
+| Acceptance criteria | `acceptance-testing` |
 | What worked once | Operational test and evaluation, over time and under load |
 
 `references/interdependencies.md` has the whole picture. A skill that does not exist yet means a person takes it. Say that, and do not do its work under the name of this skill. On the POA&M, a failed fix opens again, a failed claim becomes a new item, and the pull request for its fix follows the usual approval.

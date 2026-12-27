@@ -147,7 +147,7 @@ devicetest.py next --handoffs work/handoffs
 | `checks.csv` | `iec-62443-testing`: `iec.py collect --checks` | The security level of the part, its system and zone |
 | `work-for-verification.csv` | `verify.py collect --work` | `collect --verification` |
 | `needs-for-validation.csv` | `validate.py collect --needs` | Its report |
-| `test-cases-for-fat-and-sat.csv` | People with the device on a bench. Later `dynamic-testing:input-output` | Results, recorded with `test` |
+| `test-cases-for-fat-and-sat.csv` | `acceptance-testing`: `accept.py collect --cases`. Load and wrong input go to a bench, and later to `dynamic-testing:input-output` | Results, recorded with `test` |
 | `requests-for-responsible-people.csv` | Protection engineer, functional safety person, supply and zone owners | A change, or `decide` |
 | `questions-for-the-maker.csv` | The maker, in writing | Answers, as a source for `properties`, `threats` and `confirm` |
 | `cases-for-corrective-action.csv` | `capa.py open` | The cause, and where else it is |

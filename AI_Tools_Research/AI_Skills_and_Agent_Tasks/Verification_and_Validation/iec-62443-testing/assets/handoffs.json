@@ -153,9 +153,9 @@
     "where"
    ],
    "takes_back": [
-    "results for the test sheet"
+    "results-for-iec-62443.csv: FAT as SL-C, SAT as SL-A. A person adds interface and approver"
    ],
-   "until_then": "A person runs them at the factory and on site"
+   "until_then": ""
   },
   {
    "to": "dynamic-testing:input-output",
@@ -197,6 +197,11 @@
    "from": "engineering-check:plc-logic",
    "what": "What the logic failed or showed, by requirement",
    "with": "collect --checks never-list.csv"
+  },
+  {
+   "from": "functional-acceptance:test",
+   "what": "Results of the cases that were run in FAT and SAT",
+   "with": "load results results-for-iec-62443.csv, after a person added interface and approver"
   }
  ]
 }

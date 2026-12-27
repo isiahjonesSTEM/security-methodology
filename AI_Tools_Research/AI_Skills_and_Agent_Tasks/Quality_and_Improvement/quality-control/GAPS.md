@@ -29,10 +29,9 @@ What this skill does not do yet, or was never tried on.
   3. Make the step required, so that only a named person can go around it, and record that as a debt.
   4. For hardware, lock the shelf or the order in your store system until the release.
   5. Load what went around the gate into `quality-assurance`. It finds a gate without evidence or owner, and asks somebody to look at all exceptions every 90 days.
+  6. For deliveries, use the gates of `acceptance-testing`. They open only with a frozen version, and compare what runs with what was accepted.
 - **Where:** `scripts/qc.py`, `SKILL.md`
 - **Closed when:** An unreleased test change was stopped
-- **What to add to planned skills:**
-  - Functional acceptance testing (`functional-acceptance:test`): Ask for a released lot before FAT, SAT or UAT begins
 
 ## QC-GAP-02
 

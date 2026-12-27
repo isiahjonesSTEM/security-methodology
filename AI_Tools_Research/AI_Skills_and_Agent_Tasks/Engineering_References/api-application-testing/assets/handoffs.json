@@ -121,6 +121,25 @@
    "until_then": ""
   },
   {
+   "to": "functional-acceptance:test",
+   "what": "What must never happen in a program or interface, as cases for the factory and the site",
+   "file": "test-cases-for-fat-and-sat.csv",
+   "sends": [
+    "id",
+    "part",
+    "how",
+    "expected",
+    "checks",
+    "consequence",
+    "not_by",
+    "where"
+   ],
+   "takes_back": [
+    "requirement-results.csv: what really happened"
+   ],
+   "until_then": ""
+  },
+  {
    "to": "verification:independent",
    "what": "Every check that somebody else has to try",
    "file": "work-for-verification.csv",

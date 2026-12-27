@@ -198,7 +198,8 @@ Tell the person, in this order:
 | Nobody said what must never happen | `weakness-prevention` |
 | Parts of an item | The skill of that language, logic, protocol or device, with the effort |
 | Security criteria | `iec-62443-testing`: `iec.py collect --criteria criteria-for-verification.csv`. It gives a result for each one |
-| Gates for FAT, SAT and UAT, and for use over time | `functional-acceptance:test` and `operational-test:evaluation`. Until they exist, a person does it |
+| Criteria and gates for FAT, SAT and UAT | `acceptance-testing`: `accept.py collect --requirements criteria-for-verification.csv`. It gives a result for each one |
+| Use over time | `operational-test:evaluation`. Until it exists, a person does it |
 | Findings | The POA&M, with the crosswalk |
 
 A skill that does not exist yet means a person takes it. Say that.

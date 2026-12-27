@@ -263,6 +263,20 @@
       "weaknesses": []
     },
     {
+      "name": "acceptance-testing",
+      "version": "1.0.0",
+      "topic": "Verification_and_Validation",
+      "path": "Verification_and_Validation/acceptance-testing/SKILL.md",
+      "single_file": "Verification_and_Validation/acceptance-testing/variants/llm.md",
+      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+      "user_guide": "Verification_and_Validation/acceptance-testing/User_Guide.pdf",
+      "summary": "Factory, site and user acceptance testing (FAT, SAT, UAT, and SIT) of every quality, safety and security function, as required, as expected and as designed. The same steps for every requirement source: laws, regulations, standards, contracts, customers, and the user's own internal security, quality and safety rules. Knows 15 lifecycles, such as GMP with IQ, OQ and PQ, FRCS and RMF, ISA/IEC 62443, functional safety and commissioning, and takes any other. 70 function checks, 12 system types, gates that only people open, a punch list with retests, and eight things that are always a finding.",
+      "capabilities": [
+        "functional-acceptance:test"
+      ],
+      "weaknesses": []
+    },
+    {
       "name": "quality-assurance",
       "version": "1.0.0",
       "topic": "Quality_and_Improvement",

@@ -1,0 +1,3 @@
+id,what,system,maker,model,ordered,delivered,spare
+PLC-3,Controller of the line,LINE-3,Example,C-200,4.1,4.1,3.9
+HMI-3,Panel,LINE-3,Example,P-7,2.0,2.1,

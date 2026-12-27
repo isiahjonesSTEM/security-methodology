@@ -86,10 +86,10 @@ What this skill does not do yet, or was never tried on.
   2. Let them work without help, and write down where they stop, ask or work around.
   3. Agree on observation with the people and, where needed, with their representatives.
   4. Compare how many claims are `real` and how many are `paper` in each report.
+  5. Load the users of each shift into `acceptance-testing`. A UAT without them is always a finding there.
 - **Where:** `assets/needs-template.csv`, `references/method.md`
 - **Closed when:** One need was tried by real users in the real place
 - **What to add to planned skills:**
-  - Functional acceptance testing (`functional-acceptance:test`): How users are chosen, briefed and observed in UAT
   - Operational test and evaluation (`operational-test:evaluation`): Use over weeks, with all shifts, seasons and loads
 
 ## VAL-GAP-05
@@ -105,10 +105,9 @@ What this skill does not do yet, or was never tried on.
   2. Record each result with `record`, under the name of the one who tested.
   3. Put every deviation on the punch list the same day.
   4. After a correction, repeat the check and what is built on it.
+  5. Load the sheet into `acceptance-testing` with `collect --sheets`. It keeps witnesses, deviations and punch list, and gives the results back.
 - **Where:** `SKILL.md`
 - **Closed when:** One stage was run from the sheet, with its results recorded here
-- **What to add to planned skills:**
-  - Functional acceptance testing (`functional-acceptance:test`): Take the sheet, run each check with witnesses, and return results, deviations and punch list items in the form of this skill
 
 ## VAL-GAP-06
 

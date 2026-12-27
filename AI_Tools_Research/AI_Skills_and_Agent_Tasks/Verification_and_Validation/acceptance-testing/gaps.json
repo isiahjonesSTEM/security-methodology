@@ -1,0 +1,258 @@
+{
+ "about": "What this skill does not do yet, or was never tried on.",
+ "gaps": [
+  {
+   "id": "ACC-GAP-01",
+   "topic": "Your requirements",
+   "state": "partly covered",
+   "missing": "The skill knows stages and names of 15 lifecycles. Only two requirement sets are ready to load. All others, and your internal rules, are not in here.",
+   "why": "Texts are licensed, private, or different in each contract.",
+   "matters": "A set that nobody loads is not tested, however good the rest is.",
+   "add": "Your sets, with ID, name, criterion and stage.",
+   "how": [
+    "Ask legal, quality, safety, security, purchasing and the plant for the rules that they use.",
+    "Write each set into `sets.csv`, and its requirements into `requirements.csv`. Take texts only as your license allows.",
+    "Let the owner of each set look at the list and at `plan`."
+   ],
+   "where": [
+    "assets/sets-example.csv",
+    "assets/requirements-example.csv",
+    "references/formats.md"
+   ],
+   "needs": "The owners of your requirements",
+   "kit": "own-plan",
+   "done_when": "Each owner confirmed that the set is complete",
+   "roadmap": []
+  },
+  {
+   "id": "ACC-GAP-02",
+   "topic": "Internal rules that nobody wrote down",
+   "state": "partly covered",
+   "missing": "The tool asks for own rules and has questions for users. It cannot find a rule that only lives in the heads of people.",
+   "why": "That needs a talk at the place of work.",
+   "matters": "Exactly these rules are missed after the start.",
+   "add": "Talks before the plan is approved.",
+   "how": [
+    "Take `questions-for-users.md` to each shift, one person at a time.",
+    "Ask maintenance and safety what went wrong at the last project.",
+    "Load the answers as a set of kind `internal` or `user`."
+   ],
+   "where": [
+    "references/method.md"
+   ],
+   "needs": "One hour with each shift",
+   "kit": "users",
+   "done_when": "At least one answer became a requirement with a test",
+   "roadmap": []
+  },
+  {
+   "id": "ACC-GAP-03",
+   "topic": "Editions and local codes",
+   "state": "partly covered",
+   "missing": "Editions of the main sources were looked up on December 27, 2026. Local codes for fire, electricity, pressure, buildings and environment are not named.",
+   "why": "They differ by country, state and city, and they change.",
+   "matters": "A test after the wrong edition is done twice.",
+   "add": "The editions and codes for your site.",
+   "how": [
+    "Ask the authority, and look at the contract.",
+    "Write `edition` and `contract_edition` for each set.",
+    "Look again before each stage of a long project."
+   ],
+   "where": [
+    "references/lifecycles.md",
+    "references/standards.md"
+   ],
+   "needs": "Contract and authority",
+   "kit": "sources",
+   "done_when": "Somebody else confirmed each edition",
+   "roadmap": []
+  },
+  {
+   "id": "ACC-GAP-04",
+   "topic": "A real acceptance",
+   "state": "not tested",
+   "missing": "The skill was tried with invented plants of up to ten systems.",
+   "why": "None was available while it was built.",
+   "matters": "Real projects have late parts, missing papers and three suppliers in one room.",
+   "add": "One small delivery of yours.",
+   "how": [
+    "Take one panel or skid, with FAT and SAT within a few weeks.",
+    "Run it beside your usual procedure, and compare the punch lists.",
+    "Write down which question was useless, and what was found only by one of the two."
+   ],
+   "where": [
+    "references/method.md"
+   ],
+   "needs": "A small delivery",
+   "kit": "pilot",
+   "done_when": "The owner used the record for the signature",
+   "roadmap": []
+  },
+  {
+   "id": "ACC-GAP-05",
+   "topic": "Tests at the device",
+   "state": "not covered",
+   "missing": "The skill never touches equipment. It cannot measure, simulate a signal or watch a valve.",
+   "why": "A person has to be there who can stop it.",
+   "matters": "A record is only as good as the person at the device.",
+   "add": "Tester, witness and measuring tools.",
+   "how": [
+    "Load people with roles, and train them with one sheet.",
+    "Check that instruments are calibrated, with number and date.",
+    "Let a second person see each hold point."
+   ],
+   "where": [
+    "references/formats.md"
+   ],
+   "needs": "Trained people and calibrated tools",
+   "kit": "bench",
+   "done_when": "One sheet was carried out as written, and a second person got the same",
+   "roadmap": []
+  },
+  {
+   "id": "ACC-GAP-06",
+   "topic": "Load, wrong input and attack",
+   "state": "partly covered",
+   "missing": "CAP-02, COM-02 and SEC-08 say what to try. The skill does not make load, damaged messages or attacks.",
+   "why": "That needs tools for each protocol, and a bench.",
+   "matters": "Many systems pass every normal test, and stop at the first odd message.",
+   "add": "Tests on a bench, with your tools.",
+   "how": [
+    "Take `cases-for-dynamic-testing.csv` from `share`.",
+    "Run them on a copy or bench, never on a part that is shipped without a full retest.",
+    "Record the results in FAT."
+   ],
+   "where": [
+    "assets/library.json"
+   ],
+   "needs": "A bench, and test tools",
+   "kit": "bench",
+   "done_when": "Each case has a result from a bench",
+   "roadmap": [
+    {
+     "skill": "dynamic-testing:input-output",
+     "add": "Load, wrong, missing and late input for CAP-02 and COM-02, with results in the form of the test sheet"
+    },
+    {
+     "skill": "intrusive-testing:v-and-v",
+     "add": "Attack cases for SEC-08, on a bench, with a list of what has to be tested again afterwards"
+    }
+   ]
+  },
+  {
+   "id": "ACC-GAP-07",
+   "topic": "Protections",
+   "state": "partly covered",
+   "missing": "Protections have stricter rules here. The skill does not assess functional safety, and does not calculate proof test intervals.",
+   "why": "It needs a qualified person.",
+   "matters": "A trip that works once in SAT can still be wrong for its purpose.",
+   "add": "The review of your functional safety person.",
+   "how": [
+    "Let that person look at the cases of group SIF and at each `chain`.",
+    "Compare the measured times with the safety requirements.",
+    "Take the values into the proof test plan."
+   ],
+   "where": [
+    "assets/library.json"
+   ],
+   "needs": "A functional safety person",
+   "kit": "safety",
+   "done_when": "The person confirmed cases, times and the return to normal",
+   "roadmap": [
+    {
+     "skill": "logic-testing:safety-logic",
+     "add": "Cases for votes, bypasses, resets and first-out in a safety program, in the form of `cases.csv`"
+    }
+   ]
+  },
+  {
+   "id": "ACC-GAP-08",
+   "topic": "Life after the handover",
+   "state": "partly covered",
+   "missing": "`for-operation.csv` passes on baseline, limits, conditions and values. Nobody here looks whether they are followed.",
+   "why": "That is the next skill.",
+   "matters": "Conditions are forgotten when the project team leaves.",
+   "add": "An owner in operation, and a date.",
+   "how": [
+    "Hand over the file in a meeting with operation and maintenance.",
+    "Put each condition and its date into their system.",
+    "Look after 30 and 90 days."
+   ],
+   "where": [
+    "references/method.md"
+   ],
+   "needs": "Operation and maintenance",
+   "kit": "own-plan",
+   "done_when": "Each condition was closed or renewed on its date",
+   "roadmap": [
+    {
+     "skill": "operational-test:evaluation",
+     "add": "Take baseline, conditions and measured values, and see over weeks with all shifts, seasons and loads whether they stay"
+    }
+   ]
+  },
+  {
+   "id": "ACC-GAP-09",
+   "topic": "Names and signatures",
+   "state": "partly covered",
+   "missing": "Names and roles are stated. The record shows changes, and cannot prove who sat at the keyboard. It is no electronic signature in the sense of 21 CFR Part 11 or EU GMP Annex 11.",
+   "why": "Only a system with own logins can do that.",
+   "matters": "An authority can refuse the record.",
+   "add": "Your signature system.",
+   "how": [
+    "Let people sign the exported report or sheet in your validated system.",
+    "Take that file as evidence for the gate and for `accept`.",
+    "Compare ten names with the login record."
+   ],
+   "where": [
+    "scripts/accept.py"
+   ],
+   "needs": "A system with own logins",
+   "kit": "accounts",
+   "done_when": "The authority or quality unit accepted the way of signing",
+   "roadmap": []
+  },
+  {
+   "id": "ACC-GAP-10",
+   "topic": "Checks and conditions",
+   "state": "not tested",
+   "missing": "The 70 checks, the events and the 46 conditions were written for this catalog. No outside expert has reviewed them.",
+   "why": "It is new.",
+   "matters": "A missing check is not noticed.",
+   "add": "A review by somebody who runs acceptances.",
+   "how": [
+    "Compare the checks with your last three punch lists.",
+    "Say which finding no check would have caught.",
+    "Add it to `assets/library.json`, add a test to the evals, and propose a pull request."
+   ],
+   "where": [
+    "assets/library.json"
+   ],
+   "needs": "Three old punch lists",
+   "kit": "second-look",
+   "done_when": "Each old finding belongs to a check",
+   "roadmap": []
+  },
+  {
+   "id": "ACC-GAP-11",
+   "topic": "How well an AI does this",
+   "state": "not tested",
+   "missing": "No model was measured with planted mistakes in this kind of work.",
+   "why": "Models change, and each user has another one.",
+   "matters": "An AI that misses a left bypass sounds as sure as one that finds it.",
+   "add": "A measurement of your model.",
+   "how": [
+    "Plant 20 mistakes in a copy of a filled project: a missing own rule, a wrong edition, only the good way, a left bypass, a changed version.",
+    "Let the model prepare the findings with its variant.",
+    "Load the result into `quality-assurance` with `load models`, and ask `may`."
+   ],
+   "where": [
+    "variants/README.md"
+   ],
+   "needs": "A copy of a project with planted mistakes",
+   "kit": "model",
+   "done_when": "The model found the agreed share, and missed nothing critical",
+   "roadmap": []
+  }
+ ]
+}

@@ -1,0 +1,4 @@
+id,what,stages,expected,function,requirements,allowed,forbidden,unit,chain,hold,partner
+C-01,Feed pump stops at low level,FAT;SAT,"P-101 stops, XV-101 is closed, and the alarm names the cause",F-01,,"Fill to 50 percent, let it run empty","Take the level signal away, and start with the maintenance switch on",,,,
+C-02,Setpoint above the released recipe,FAT,The value is refused in the controller and recorded with the name,F-02,,Write 80 percent from the screen,"Write 95 percent from the screen, and over the interface",,,,
+C-03,"Overfill trip, from the sensor to the valve",FAT;SAT,"XV-301 closes within 1 second, and the alarm comes",F-03,,Raise the level at LSHH-301,"Break the wire of LSHH-301, and take the air from XV-301",,yes,yes,

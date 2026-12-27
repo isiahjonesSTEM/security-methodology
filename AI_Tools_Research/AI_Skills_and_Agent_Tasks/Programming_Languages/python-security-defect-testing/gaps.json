@@ -60,7 +60,8 @@
     "Ask your functional safety person which Python programs can affect a safety function.",
     "Add your names to `OUTPUT`, `SENSOR`, `FRESH` and `BYPASS` in `checks_safety.py`.",
     "For each output, add a proof with a stand-in device that causes the fault and reads the safe value.",
-    "Add one sample with the defect, marked `EXPECT`, and one correct look-alike."
+    "Add one sample with the defect, marked `EXPECT`, and one correct look-alike.",
+    "Write each output as a case into `acceptance-testing`, with the lost connection, the wrong value and the stopped program as the failure way."
    ],
    "where": [
     "scripts/checks_safety.py",
@@ -74,10 +75,6 @@
     {
      "skill": "logic-testing:safety-logic",
      "add": "Proof that no value from a Python program can change a trip point, a bypass or a safety output"
-    },
-    {
-     "skill": "functional-acceptance:test",
-     "add": "One test for each output: lost connection, wrong value and stopped program all lead to the safe value"
     }
    ]
   },

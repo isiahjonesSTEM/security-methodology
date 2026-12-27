@@ -91,6 +91,25 @@
    "until_then": ""
   },
   {
+   "to": "functional-acceptance:test",
+   "what": "What must never happen, as cases for the factory and the site",
+   "file": "test-cases-for-fat-and-sat.csv",
+   "sends": [
+    "id",
+    "element",
+    "try_to_make_this_happen",
+    "how",
+    "expected",
+    "consequence",
+    "not_by",
+    "where"
+   ],
+   "takes_back": [
+    "requirement-results.csv: what really happened at the device"
+   ],
+   "until_then": ""
+  },
+  {
    "to": "verification:independent",
    "what": "Every condition that somebody else has to try",
    "file": "work-for-verification.csv",
@@ -185,6 +204,11 @@
    "from": "requirement-testing:iec-62443",
    "what": "Which requirements of 62443-4-2 a controller still has to show in its logic",
    "with": "next --handoffs; answer with share, and hand back never-list.csv"
+  },
+  {
+   "from": "functional-acceptance:test",
+   "what": "A system whose never list is missing in the acceptance",
+   "with": "next --handoffs; answer with test-cases-for-fat-and-sat.csv"
   }
  ]
 }

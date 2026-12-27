@@ -1,0 +1,8 @@
+who,role,company,stages
+Ana Ruiz,owner,Example Foods,
+Dana Lee,test-lead,Example Foods,
+Sam Ortiz,functional-safety,Example Foods,
+Kim Novak,user,Example Foods,UAT
+Lou Berg,user,Example Foods,UAT
+Rae Kim,tester,Example Integrators,FAT;SAT
+Jo Park,security,Example Foods,

@@ -147,7 +147,7 @@ never_list.py next --handoffs work/handoffs
 | File from `share` | Goes to |
 |---|---|
 | `requirements.csv` | The specification, and `verify.py collect --requirements` |
-| `test-cases-for-fat-and-sat.csv` | The test plan. Each case tries to make it happen, and names who may not do it |
+| `test-cases-for-fat-and-sat.csv` | `acceptance-testing`: `accept.py collect --cases`. Each case tries to make it happen, and names who may not do it |
 | `never-list.csv` | `iec-62443-testing`: `iec.py collect --checks`. What happens here counts for the security level of the controller |
 | `work-for-verification.csv` | `verify.py collect --work` |
 | `needs-for-validation.csv` | `validate.py collect --needs` |
