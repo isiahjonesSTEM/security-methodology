@@ -63,10 +63,9 @@ What this skill does not do yet, or was never tried on.
   2. Add it as `duties.csv` in your private folder.
   3. Tell the AI in your request to show it on the first day of each case.
   4. Review it once a year. Put that on the maintenance plan of quality control.
+  5. Keep the list in `quality-assurance` with `load owners`, kind `duty`: owner, deputy, time limit and date of the next look.
 - **Where:** `SKILL.md`
 - **Closed when:** The list exists and was reviewed this year
-- **What to add to planned skills:**
-  - Quality assurance (`quality-assurance:process`): Who keeps the list, and how a new duty gets onto it
 
 ## CA-GAP-04
 
@@ -81,10 +80,9 @@ What this skill does not do yet, or was never tried on.
   2. Give the kinds: which of your types is which kind here?
   3. Compare the number of open cases each month.
   4. For a direct reader, add a function beside `collect()` in `capa.py` that only reads.
+  5. Write in `quality-assurance` with `load owners`, kind `source`, which system counts for which kind of case. It finds two systems that both count.
 - **Where:** `scripts/capa.py`, `references/formats.md`
 - **Closed when:** The number of open cases agrees
-- **What to add to planned skills:**
-  - Quality assurance (`quality-assurance:process`): Which system is the source for which kind of case
 
 ## CA-GAP-05
 
@@ -136,10 +134,9 @@ What this skill does not do yet, or was never tried on.
   2. Replay three closed cases, one each from security, safety and quality.
   3. Give each model the `model` step.
   4. Write model, version, role, date and result in `variants/README.md`.
+  5. Load the result into `quality-assurance` with `load models`, and ask `may` before the model gets a role.
 - **Where:** `variants/README.md`
 - **Closed when:** Three past cases were replayed
-- **What to add to planned skills:**
-  - Quality assurance (`quality-assurance:process`): The lowest result a model needs for each role, and when a role goes back to a person
 
 ## Closing a gap
 

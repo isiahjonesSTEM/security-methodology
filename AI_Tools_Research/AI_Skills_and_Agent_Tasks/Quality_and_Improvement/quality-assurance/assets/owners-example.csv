@@ -1,0 +1,10 @@
+id,kind,what,owner,deputy,every_days,last,within,system
+O-01,process,This plan,Ana Ruiz,Dana Lee,365,2026-12-01,,
+O-02,connections,List of connections between control and office,Pat Maker,Kim Novak,180,2026-11-15,,
+O-03,duty,Report a serious incident to the authority,,,365,2026-10-01,,
+O-04,source,Findings,Ana Ruiz,,,,,POA&M
+O-05,source,Findings,Kim Novak,,,,,Spreadsheet of the test team
+O-06,interface,Line between gateway and PLC,,,,,,
+O-07,maintenance,Backup of the logic and a try to restore it,Pat Maker,Kim Novak,90,2026-05-02,,
+O-08,exceptions,Everything that went around a gate,Ana Ruiz,Dana Lee,90,2026-12-01,,
+O-09,records,Test records are kept as long as the plant runs,Ana Ruiz,Dana Lee,,,,

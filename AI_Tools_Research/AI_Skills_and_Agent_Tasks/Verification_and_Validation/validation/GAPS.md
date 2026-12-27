@@ -159,12 +159,12 @@ What this skill does not do yet, or was never tried on.
   2. Name the exact cable or radio link, so other ones are left out.
   3. After an event, compare what the tool named with what was really touched.
   4. If the map itself is wrong, correct `interdependencies.json` in a pull request.
+  5. Name the owner of this list in `quality-assurance` with `load owners`, kind `connections`, and how often it is compared with the plant.
 - **Where:** `assets/interfaces-template.csv`
 - **Closed when:** For one past event, the tool names everything that was really touched
 - **What to add to planned skills:**
   - Modbus RTU and ASCII (`protocol-testing:modbus-rtu`): The devices, addresses and registers behind each connection, as rows for the list of inputs and outputs
   - ISA/IEC 62443-3-3 and 4-2 technical testing (`requirement-testing:iec-62443`): Zones and conduits as groups of parts, so that an event in one shows the others
-  - Quality assurance (`quality-assurance:process`): Who keeps the list of connections up to date, and when
 
 ## VAL-GAP-09
 
@@ -178,10 +178,9 @@ What this skill does not do yet, or was never tried on.
   1. Give each AI role an account of its own, and never the account of a person.
   2. Let the user or owner confirm the report from their own account, such as a signed commit or a review.
   3. Read that account in `decide()` in `validate.py`, and refuse a decision without it.
+  4. Write in `quality-assurance` with `load roles` who may decide for which users, and who takes over.
 - **Where:** `scripts/validate.py`
 - **Closed when:** A decision without a checked account is refused
-- **What to add to planned skills:**
-  - Quality assurance (`quality-assurance:process`): Who may decide for which users, and who takes over when they are away
 
 ## VAL-GAP-10
 
@@ -196,10 +195,9 @@ What this skill does not do yet, or was never tried on.
   2. Take one finished handover. Compare what was approved with what runs, and count the differences nobody knew.
   3. Give each model the `model` step, for every role.
   4. Write model, version, role, date and result in `variants/README.md`.
+  5. Load the result into `quality-assurance` with `load models`, and the pilot with `load pilots`.
 - **Where:** `SKILL.md`, `variants/README.md`
 - **Closed when:** The pilot ended with a decision by a real user or owner
-- **What to add to planned skills:**
-  - Quality assurance (`quality-assurance:process`): The lowest result a model needs for each role, and when a role goes back to a person
 
 ## Closing a gap
 

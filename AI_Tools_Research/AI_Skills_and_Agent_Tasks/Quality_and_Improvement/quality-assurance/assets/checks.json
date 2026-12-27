@@ -1,0 +1,1927 @@
+{
+ "about": "What quality assurance asks. IDs and official names are the ones of each list. Everything else is written in our own words. For licensed standards, the standard itself is the authority.",
+ "how": {
+  "records": "The tool compares the records with the plan. A person confirms what is met",
+  "support": "The tool shows what it sees as supporting evidence. A person decides",
+  "person": "Only people can see it. They walk through the work and answer"
+ },
+ "topics": {
+  "PLAN": {
+   "name": "Plan and criteria",
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": {
+     "PL-2": "System Security and Privacy Plans",
+     "SA-15": "Development Process, Standards, and Tools",
+     "SA-3": "System Development Life Cycle"
+    },
+    "ISO 9001:2026": {
+     "6": "Planning",
+     "8": "Operation"
+    },
+    "CMMI 3.0": {
+     "PLAN": "Planning",
+     "RDM": "Requirements Development and Management",
+     "PQA": "Process Quality Assurance"
+    }
+   }
+  },
+  "EFFORT": {
+   "name": "Consequence decides the effort",
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": {
+     "RA-2": "Security Categorization",
+     "RA-9": "Criticality Analysis",
+     "SA-11": "Developer Testing and Evaluation"
+    },
+    "ISO 9001:2026": {
+     "6": "Planning",
+     "8": "Operation"
+    },
+    "CMMI 3.0": {
+     "RSK": "Risk and Opportunity Management",
+     "PLAN": "Planning"
+    }
+   }
+  },
+  "ROLES": {
+   "name": "Roles and independence",
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": {
+     "AC-5": "Separation of Duties",
+     "PS-7": "External Personnel Security",
+     "PM-2": "Information Security Program Leadership Role",
+     "AC-2": "Account Management"
+    },
+    "ISO 9001:2026": {
+     "5": "Leadership",
+     "7": "Support"
+    },
+    "CMMI 3.0": {
+     "GOV": "Governance",
+     "PQA": "Process Quality Assurance"
+    }
+   }
+  },
+  "AI": {
+   "name": "AI in a role",
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": {
+     "SA-11": "Developer Testing and Evaluation",
+     "CA-2": "Control Assessments",
+     "SA-15": "Development Process, Standards, and Tools"
+    },
+    "ISO 9001:2026": {
+     "7": "Support",
+     "8": "Operation"
+    },
+    "CMMI 3.0": {
+     "PQA": "Process Quality Assurance",
+     "VV": "Verification and Validation"
+    }
+   }
+  },
+  "EVIDENCE": {
+   "name": "Evidence and records",
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": {
+     "AU-9": "Protection of Audit Information",
+     "AU-10": "Non-repudiation",
+     "AU-11": "Audit Record Retention",
+     "SI-12": "Information Management and Retention"
+    },
+    "ISO 9001:2026": {
+     "7": "Support"
+    },
+    "CMMI 3.0": {
+     "PQA": "Process Quality Assurance",
+     "CM": "Configuration Management"
+    }
+   }
+  },
+  "GATE": {
+   "name": "Gates and hurry",
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": {
+     "CM-3": "Configuration Change Control",
+     "CM-4": "Impact Analyses",
+     "CA-6": "Authorization"
+    },
+    "ISO 9001:2026": {
+     "8": "Operation"
+    },
+    "CMMI 3.0": {
+     "PQA": "Process Quality Assurance",
+     "MC": "Monitor and Control",
+     "CM": "Configuration Management"
+    }
+   }
+  },
+  "HANDOVER": {
+   "name": "Between phases and trades",
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": {
+     "CM-8": "System Component Inventory",
+     "CM-9": "Configuration Management Plan",
+     "SA-5": "System Documentation"
+    },
+    "ISO 9001:2026": {
+     "4": "Context of the organization",
+     "7": "Support",
+     "8": "Operation"
+    },
+    "CMMI 3.0": {
+     "PI": "Product Integration",
+     "CM": "Configuration Management",
+     "II": "Implementation Infrastructure"
+    }
+   }
+  },
+  "SUPPLIER": {
+   "name": "Suppliers and integrators",
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": {
+     "SA-4": "Acquisition Process",
+     "SA-9": "External System Services",
+     "SR-3": "Supply Chain Controls and Processes",
+     "SR-6": "Supplier Assessments and Reviews"
+    },
+    "ISO 9001:2026": {
+     "8": "Operation"
+    },
+    "CMMI 3.0": {
+     "SAM": "Supplier Agreement Management"
+    }
+   }
+  },
+  "PEOPLE": {
+   "name": "People and tools",
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": {
+     "AT-3": "Role-based Training",
+     "SA-15": "Development Process, Standards, and Tools"
+    },
+    "ISO 9001:2026": {
+     "7": "Support"
+    },
+    "CMMI 3.0": {
+     "OT": "Organizational Training",
+     "II": "Implementation Infrastructure"
+    }
+   }
+  },
+  "OPERATE": {
+   "name": "Operation and maintenance",
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": {
+     "MA-2": "Controlled Maintenance",
+     "CA-7": "Continuous Monitoring",
+     "IR-6": "Incident Reporting"
+    },
+    "ISO 9001:2026": {
+     "8": "Operation",
+     "9": "Performance evaluation"
+    },
+    "CMMI 3.0": {
+     "CONT": "Continuity",
+     "MC": "Monitor and Control"
+    }
+   }
+  },
+  "MEASURE": {
+   "name": "Measures and goals",
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": {
+     "PM-6": "Measures of Performance",
+     "CA-7": "Continuous Monitoring"
+    },
+    "ISO 9001:2026": {
+     "9": "Performance evaluation"
+    },
+    "CMMI 3.0": {
+     "MPM": "Managing Performance and Measurement"
+    }
+   }
+  },
+  "IMPROVE": {
+   "name": "Audits and improvement",
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": {
+     "CA-2": "Control Assessments",
+     "CA-5": "Plan of Action and Milestones",
+     "PM-4": "Plan of Action and Milestones Process"
+    },
+    "ISO 9001:2026": {
+     "9": "Performance evaluation",
+     "10": "Improvement"
+    },
+    "CMMI 3.0": {
+     "PCM": "Process Management",
+     "CAR": "Causal Analysis and Resolution",
+     "PQA": "Process Quality Assurance"
+    }
+   }
+  }
+ },
+ "lists": [
+  {
+   "id": "4-1",
+   "name": "ISA/IEC 62443-4-1",
+   "edition": "2018",
+   "for": [
+    "maker",
+    "integrator"
+   ],
+   "about": "Secure product development lifecycle requirements",
+   "items": [
+    {
+     "id": "SM-1",
+     "name": "Development process",
+     "topic": "PLAN",
+     "how": "support",
+     "rule": "nocrit",
+     "wants": "There is one described way from the first idea to the end of support, and the work follows it",
+     "ask": "Show me the last change, from the request to the release. Where did it leave the described way?",
+     "look": "The described way beside the records of one real change"
+    },
+    {
+     "id": "SM-2",
+     "name": "Identification of responsibilities",
+     "topic": "ROLES",
+     "how": "records",
+     "rule": "role",
+     "wants": "For each step of that way, one role is named that answers for it",
+     "ask": "Who answers for this step today?",
+     "look": "List of roles, with deputies"
+    },
+    {
+     "id": "SM-3",
+     "name": "Identification of applicability",
+     "topic": "PLAN",
+     "how": "person",
+     "rule": "",
+     "wants": "It is written down for which products, versions and parts this way counts",
+     "ask": "Which product is outside of it, and who decided that?",
+     "look": "List of products and parts"
+    },
+    {
+     "id": "SM-4",
+     "name": "Security expertise",
+     "topic": "PEOPLE",
+     "how": "support",
+     "rule": "skill",
+     "wants": "People with a security role have the skill for it, and that is shown and renewed",
+     "ask": "How did somebody check that you can do this?",
+     "look": "Proof of skill for each role"
+    },
+    {
+     "id": "SM-5",
+     "name": "Process scoping",
+     "topic": "EFFORT",
+     "how": "person",
+     "rule": "",
+     "wants": "If a step is left out for a product, there is a reason that comes from the risk",
+     "ask": "Which step did you leave out, and why was that safe?",
+     "look": "The reason, with name and date"
+    },
+    {
+     "id": "SM-6",
+     "name": "File integrity",
+     "topic": "EVIDENCE",
+     "how": "support",
+     "rule": "changed",
+     "wants": "A customer can check that programs and files are the ones that the maker released",
+     "ask": "How would a customer notice a changed file?",
+     "look": "Signature or checksum, tried by somebody outside"
+    },
+    {
+     "id": "SM-7",
+     "name": "Development environment security",
+     "topic": "PEOPLE",
+     "how": "person",
+     "rule": "",
+     "wants": "The places where it is developed, built and delivered are protected, technically and by rules",
+     "ask": "Who can change the build without anybody seeing it?",
+     "look": "Rights and changes of the build system"
+    },
+    {
+     "id": "SM-8",
+     "name": "Controls for private keys",
+     "topic": "ROLES",
+     "how": "person",
+     "rule": "",
+     "wants": "Private keys for signing are protected against copying and misuse",
+     "ask": "Who can sign a release alone?",
+     "look": "Where the keys are, and the list of who used them"
+    },
+    {
+     "id": "SM-9",
+     "name": "Security requirements for externally provided components",
+     "topic": "SUPPLIER",
+     "how": "person",
+     "rule": "",
+     "wants": "The risk of parts from outside is known and handled, for the whole life of the product",
+     "ask": "Which part would hurt most if its maker stopped tomorrow?",
+     "look": "List of parts with risk and owner"
+    },
+    {
+     "id": "SM-10",
+     "name": "Custom developed components from third-party suppliers",
+     "topic": "SUPPLIER",
+     "how": "person",
+     "rule": "",
+     "wants": "Parts that others develop for this product follow the same way of working",
+     "ask": "What did you ask from this supplier, and what did you see?",
+     "look": "Contract, and evidence of the supplier"
+    },
+    {
+     "id": "SM-11",
+     "name": "Assessing and addressing security-related issues",
+     "topic": "GATE",
+     "how": "records",
+     "rule": "debt",
+     "wants": "Before a release, each known security point is assessed and handled",
+     "ask": "What was known and open on the day of the release?",
+     "look": "Open points on the date of the release"
+    },
+    {
+     "id": "SM-12",
+     "name": "Process verification",
+     "topic": "GATE",
+     "how": "records",
+     "rule": "GATE",
+     "wants": "Before a release, somebody checks that each step was done, and has a record",
+     "ask": "Which step has no record?",
+     "look": "The gate with its evidence"
+    },
+    {
+     "id": "SM-13",
+     "name": "Continuous improvement",
+     "topic": "IMPROVE",
+     "how": "records",
+     "rule": "self",
+     "wants": "The way of working is looked at regularly, and gets better from what went wrong",
+     "ask": "What did you change in the last year, because of a mistake?",
+     "look": "Changes of the process, with their reason"
+    },
+    {
+     "id": "SR-1",
+     "name": "Product security context",
+     "topic": "PLAN",
+     "how": "person",
+     "rule": "",
+     "wants": "It is written down in which surroundings the product is expected to work, and what protects it there",
+     "ask": "What does the product expect from the plant, and does the plant know?",
+     "look": "Description of the surroundings"
+    },
+    {
+     "id": "SR-2",
+     "name": "Threat model",
+     "topic": "PLAN",
+     "how": "person",
+     "rule": "",
+     "wants": "There is a threat model for the product, it is kept up to date, and people look at it again",
+     "ask": "What changed since the last look at the threats?",
+     "look": "The threat model, with its last date"
+    },
+    {
+     "id": "SR-3",
+     "name": "Product security requirements",
+     "topic": "PLAN",
+     "how": "support",
+     "rule": "lens",
+     "wants": "Security requirements are written down, also for installing, operating, maintaining and ending",
+     "ask": "Which requirement is about taking it out of service?",
+     "look": "The list of requirements"
+    },
+    {
+     "id": "SR-4",
+     "name": "Product security requirements content",
+     "topic": "PLAN",
+     "how": "records",
+     "rule": "vague",
+     "wants": "Each requirement says for what it counts and which level it has to reach",
+     "ask": "How would you test this sentence?",
+     "look": "Requirement, scope, level and test"
+    },
+    {
+     "id": "SR-5",
+     "name": "Security requirements review",
+     "topic": "PLAN",
+     "how": "person",
+     "rule": "",
+     "wants": "The people who build, test, sell and support it look at the requirements, and agree",
+     "ask": "Who disagreed, and what happened?",
+     "look": "Record of the review"
+    },
+    {
+     "id": "SD-1",
+     "name": "Secure design principles",
+     "topic": "HANDOVER",
+     "how": "support",
+     "rule": "interface",
+     "wants": "Each interface is described, with what may cross it and who may use it",
+     "ask": "Which interface is in the product and not in this list?",
+     "look": "List of interfaces"
+    },
+    {
+     "id": "SD-2",
+     "name": "Defense in depth design",
+     "topic": "PLAN",
+     "how": "person",
+     "rule": "",
+     "wants": "Several layers protect it, and each layer knows what it has to do",
+     "ask": "If this layer fails, what is left?",
+     "look": "The design, with the layers"
+    },
+    {
+     "id": "SD-3",
+     "name": "Security design review",
+     "topic": "HANDOVER",
+     "how": "person",
+     "rule": "",
+     "wants": "The design is reviewed for security, and each point that was found is followed",
+     "ask": "Which point of the last review is still open?",
+     "look": "Record of the review, and open points"
+    },
+    {
+     "id": "SD-4",
+     "name": "Secure design best practices",
+     "topic": "PLAN",
+     "how": "person",
+     "rule": "",
+     "wants": "There are written practices for secure design, they are used, and they are renewed",
+     "ask": "Which practice did you not follow here, and why?",
+     "look": "The practices beside one design"
+    },
+    {
+     "id": "SI-1",
+     "name": "Security implementation review",
+     "topic": "EVIDENCE",
+     "how": "person",
+     "rule": "",
+     "wants": "The code or build is reviewed against requirements, design and rules for writing it",
+     "ask": "What did the last review find?",
+     "look": "Record of the review"
+    },
+    {
+     "id": "SI-2",
+     "name": "Secure coding standards",
+     "topic": "PLAN",
+     "how": "person",
+     "rule": "",
+     "wants": "There are rules for writing secure code, and they are checked",
+     "ask": "Which rule is broken most, and what do you do about it?",
+     "look": "The rules, and the result of the check"
+    },
+    {
+     "id": "SVV-1",
+     "name": "Security requirements testing",
+     "topic": "EVIDENCE",
+     "how": "records",
+     "rule": "noevidence",
+     "wants": "Tests show that the security functions do what was required, also with bad input and load",
+     "ask": "Which requirement has no test?",
+     "look": "Requirement beside test and result"
+    },
+    {
+     "id": "SVV-2",
+     "name": "Threat mitigation testing",
+     "topic": "EVIDENCE",
+     "how": "person",
+     "rule": "",
+     "wants": "Tests show that each measure against a threat works, and that people tried to get around it",
+     "ask": "Which measure did nobody try to get around?",
+     "look": "Threat, measure and test"
+    },
+    {
+     "id": "SVV-3",
+     "name": "Vulnerability testing",
+     "topic": "EVIDENCE",
+     "how": "person",
+     "rule": "",
+     "wants": "Known and unknown weaknesses are looked for, in a way that fits the product",
+     "ask": "What did you not look for?",
+     "look": "Report of the tests, with what was left out"
+    },
+    {
+     "id": "SVV-4",
+     "name": "Penetration testing",
+     "topic": "EVIDENCE",
+     "how": "person",
+     "rule": "",
+     "wants": "Somebody tries, like an attacker would, to find what the other tests did not",
+     "ask": "Who tried it, and how long did they have?",
+     "look": "The report. This skill does not do that test"
+    },
+    {
+     "id": "SVV-5",
+     "name": "Independence of testers",
+     "topic": "ROLES",
+     "how": "records",
+     "rule": "SELF",
+     "wants": "The ones who test are independent of the ones who develop, as far as the kind of test asks for it",
+     "ask": "Who could tell the tester what to find?",
+     "look": "Names, teams and who they report to"
+    },
+    {
+     "id": "DM-1",
+     "name": "Receiving notifications of security-related issues",
+     "topic": "OPERATE",
+     "how": "records",
+     "rule": "owners:duty",
+     "wants": "People inside and outside can report a security problem, and somebody takes it",
+     "ask": "Send a test message. Who answers, and when?",
+     "look": "The way to report, tried"
+    },
+    {
+     "id": "DM-2",
+     "name": "Reviewing security-related issues",
+     "topic": "OPERATE",
+     "how": "person",
+     "rule": "",
+     "wants": "Each report is looked at in time: does it apply, can it be repeated, is it real?",
+     "ask": "Which report is oldest?",
+     "look": "List of reports with dates"
+    },
+    {
+     "id": "DM-3",
+     "name": "Assessing security-related issues",
+     "topic": "EFFORT",
+     "how": "person",
+     "rule": "",
+     "wants": "The effect of each problem is judged, with other parts and products that have it, too",
+     "ask": "Where else is this?",
+     "look": "Assessment of one report"
+    },
+    {
+     "id": "DM-4",
+     "name": "Addressing security-related issues",
+     "topic": "OPERATE",
+     "how": "person",
+     "rule": "",
+     "wants": "For each problem somebody decides what happens: correct, protect, wait or accept, with a reason",
+     "ask": "Which decision has no reason?",
+     "look": "The list of decisions"
+    },
+    {
+     "id": "DM-5",
+     "name": "Disclosing security-related issues",
+     "topic": "OPERATE",
+     "how": "person",
+     "rule": "",
+     "wants": "Users learn in time about problems, and what they can do",
+     "ask": "How did the users hear of the last one?",
+     "look": "The last notice, with its date"
+    },
+    {
+     "id": "DM-6",
+     "name": "Periodic review of security defect management practice",
+     "topic": "IMPROVE",
+     "how": "support",
+     "rule": "late",
+     "wants": "Regularly, somebody looks at how well all of this works",
+     "ask": "What was better at the last look than at the one before?",
+     "look": "Record of the last look"
+    },
+    {
+     "id": "SUM-1",
+     "name": "Security update qualification",
+     "topic": "GATE",
+     "how": "support",
+     "rule": "emergency",
+     "wants": "A security update is tested: it corrects the problem, and breaks nothing else",
+     "ask": "What did the last update break?",
+     "look": "The test of the last update"
+    },
+    {
+     "id": "SUM-2",
+     "name": "Security update documentation",
+     "topic": "HANDOVER",
+     "how": "person",
+     "rule": "",
+     "wants": "Users get instructions for the update, how to check it, and what happens without it",
+     "ask": "Could you install it with only this page?",
+     "look": "The instructions of the last update"
+    },
+    {
+     "id": "SUM-3",
+     "name": "Dependent component or operating system security update documentation",
+     "topic": "SUPPLIER",
+     "how": "person",
+     "rule": "",
+     "wants": "Users learn whether updates of other makers fit to the product",
+     "ask": "Who tells the user whether this system update is safe here?",
+     "look": "The list of tested updates"
+    },
+    {
+     "id": "SUM-4",
+     "name": "Security update delivery",
+     "topic": "SUPPLIER",
+     "how": "person",
+     "rule": "",
+     "wants": "Users can get updates in a way that shows that they are real",
+     "ask": "How do you know that this file is from the maker?",
+     "look": "The way of delivery, tried"
+    },
+    {
+     "id": "SUM-5",
+     "name": "Timely delivery of security patches",
+     "topic": "OPERATE",
+     "how": "person",
+     "rule": "",
+     "wants": "There are times for updates, depending on the risk, and they are kept",
+     "ask": "Which update was late, and why?",
+     "look": "Times planned and reached"
+    },
+    {
+     "id": "SG-1",
+     "name": "Product defense in depth",
+     "topic": "HANDOVER",
+     "how": "person",
+     "rule": "",
+     "wants": "The user can read how the product protects itself in layers",
+     "ask": "Can the user name the layers after reading it?",
+     "look": "The user document"
+    },
+    {
+     "id": "SG-2",
+     "name": "Defense in depth measures expected in the environment",
+     "topic": "HANDOVER",
+     "how": "person",
+     "rule": "",
+     "wants": "The user can read what the surroundings have to do for security",
+     "ask": "Which of these does the plant really do?",
+     "look": "The user document beside the plant"
+    },
+    {
+     "id": "SG-3",
+     "name": "Security hardening guidelines",
+     "topic": "HANDOVER",
+     "how": "person",
+     "rule": "",
+     "wants": "The user can read how to install and set it securely",
+     "ask": "Follow the page. What was missing?",
+     "look": "The page, tried by somebody new"
+    },
+    {
+     "id": "SG-4",
+     "name": "Secure disposal guidelines",
+     "topic": "HANDOVER",
+     "how": "person",
+     "rule": "",
+     "wants": "The user can read how to take it out of service without leaving data or access behind",
+     "ask": "What is left in the device after that?",
+     "look": "The page, tried on one device"
+    },
+    {
+     "id": "SG-5",
+     "name": "Secure operation guidelines",
+     "topic": "HANDOVER",
+     "how": "person",
+     "rule": "",
+     "wants": "The user can read what to do in operation to keep it secure",
+     "ask": "Which of these tasks has an owner?",
+     "look": "The page beside the maintenance plan"
+    },
+    {
+     "id": "SG-6",
+     "name": "Account management guidelines",
+     "topic": "HANDOVER",
+     "how": "person",
+     "rule": "",
+     "wants": "The user can read which accounts exist, and how to handle them",
+     "ask": "Which account is in the product and not on the page?",
+     "look": "The page beside the accounts"
+    },
+    {
+     "id": "SG-7",
+     "name": "Documentation review",
+     "topic": "HANDOVER",
+     "how": "person",
+     "rule": "",
+     "wants": "Mistakes and gaps in the user documents are found and corrected",
+     "ask": "Who last tried the instructions?",
+     "look": "Record of the review"
+    }
+   ]
+  },
+  {
+   "id": "2-1",
+   "name": "ISA/IEC 62443-2-1",
+   "edition": "2024",
+   "for": [
+    "owner"
+   ],
+   "about": "Security program requirements for IACS asset owners. Only the part ORG",
+   "items": [
+    {
+     "id": "ORG 1.1",
+     "name": "Information security management system (ISMS)",
+     "topic": "PLAN",
+     "how": "person",
+     "rule": "",
+     "wants": "The security of the plant is part of one management system, with rules for control systems",
+     "ask": "Which rule of the office does not work in the plant, and what counts there?",
+     "look": "The management system, and its part for the plant"
+    },
+    {
+     "id": "ORG 1.2",
+     "name": "Background checks",
+     "topic": "PEOPLE",
+     "how": "person",
+     "rule": "",
+     "wants": "People who get access were checked before, as far as the law allows it",
+     "ask": "Who has access and was never checked?",
+     "look": "List of access beside the checks"
+    },
+    {
+     "id": "ORG 1.3",
+     "name": "Security roles and responsibilities",
+     "topic": "ROLES",
+     "how": "records",
+     "rule": "role",
+     "wants": "Security roles and duties in the plant are named, and people know theirs",
+     "ask": "What are you responsible for? Who takes over tonight?",
+     "look": "List of roles, with deputies"
+    },
+    {
+     "id": "ORG 1.4",
+     "name": "Security awareness training",
+     "topic": "PEOPLE",
+     "how": "person",
+     "rule": "",
+     "wants": "All people in the plant learn regularly what to look for",
+     "ask": "What would you do if a stranger plugged in a laptop?",
+     "look": "Records of training, and answers on site"
+    },
+    {
+     "id": "ORG 1.5",
+     "name": "Security responsibilities training",
+     "topic": "PEOPLE",
+     "how": "support",
+     "rule": "skill",
+     "wants": "People with a security duty are trained for that duty",
+     "ask": "What did you learn for this duty, and when?",
+     "look": "Proof of skill for each role"
+    },
+    {
+     "id": "ORG 1.6",
+     "name": "Supply chain security",
+     "topic": "SUPPLIER",
+     "how": "person",
+     "rule": "",
+     "wants": "Security counts when buying products, systems and services",
+     "ask": "Which question did the last tender not ask?",
+     "look": "The last tender and contract"
+    },
+    {
+     "id": "ORG 2.1",
+     "name": "Security risk mitigation",
+     "topic": "EFFORT",
+     "how": "support",
+     "rule": "review",
+     "wants": "The security risks of the plant are known, and the measures come from them",
+     "ask": "Which risk has no measure and no decision?",
+     "look": "The risk assessment, with date"
+    },
+    {
+     "id": "ORG 2.2",
+     "name": "Processes for discovery of security anomalies",
+     "topic": "OPERATE",
+     "how": "person",
+     "rule": "",
+     "wants": "There is a way to notice weaknesses, changes and strange behavior",
+     "ask": "What was noticed last, and by whom?",
+     "look": "The way, and the last entries"
+    },
+    {
+     "id": "ORG 2.3",
+     "name": "Secure development and support",
+     "topic": "EVIDENCE",
+     "how": "person",
+     "rule": "",
+     "wants": "What is developed or supported in the plant follows a secure way",
+     "ask": "Who writes scripts and logic here, and who looks at them?",
+     "look": "One script or logic, and its review"
+    },
+    {
+     "id": "ORG 2.4",
+     "name": "SP reviews",
+     "topic": "IMPROVE",
+     "how": "records",
+     "rule": "self",
+     "wants": "The security program is looked at regularly, and corrected",
+     "ask": "What did the last look change?",
+     "look": "Record of the last look"
+    },
+    {
+     "id": "ORG 3.1",
+     "name": "Physical access control",
+     "topic": "PEOPLE",
+     "how": "person",
+     "rule": "",
+     "wants": "Places with control equipment are protected against people who do not belong there",
+     "ask": "Walk with me. Which door was open?",
+     "look": "A walk, and the list of keys"
+    }
+   ]
+  },
+  {
+   "id": "SSDF",
+   "name": "NIST SP 800-218",
+   "edition": "SSDF 1.1, 2022",
+   "for": [
+    "software"
+   ],
+   "about": "Secure Software Development Framework",
+   "items": [
+    {
+     "id": "PO.1",
+     "name": "Define Security Requirements for Software Development",
+     "topic": "PLAN",
+     "how": "support",
+     "rule": "lens",
+     "wants": "The requirements for security are known before the work, also the ones of law and contract",
+     "ask": "Which requirement did you learn too late?",
+     "look": "List of requirements, with source"
+    },
+    {
+     "id": "PO.2",
+     "name": "Implement Roles and Responsibilities",
+     "topic": "ROLES",
+     "how": "records",
+     "rule": "role",
+     "wants": "Each role in the work is named, trained and backed by the management",
+     "ask": "Which role is empty today?",
+     "look": "List of roles, with deputies"
+    },
+    {
+     "id": "PO.3",
+     "name": "Implement Supporting Toolchains",
+     "topic": "PEOPLE",
+     "how": "person",
+     "rule": "",
+     "wants": "The tools are chosen, protected and kept up to date, and they leave a record of what they did",
+     "ask": "Which tool could change the product without a trace?",
+     "look": "List of tools with version and owner"
+    },
+    {
+     "id": "PO.4",
+     "name": "Define and Use Criteria for Software Security Checks",
+     "topic": "GATE",
+     "how": "records",
+     "rule": "nocrit",
+     "wants": "It is set before the work which checks count, what passes, and which evidence is kept",
+     "ask": "Where does it say what passes?",
+     "look": "Criteria with their approval"
+    },
+    {
+     "id": "PO.5",
+     "name": "Implement and Maintain Secure Environments for Software Development",
+     "topic": "PEOPLE",
+     "how": "person",
+     "rule": "",
+     "wants": "Places for writing, building and testing are separated and protected",
+     "ask": "What can the test system reach?",
+     "look": "Drawing of the environments, and rights"
+    },
+    {
+     "id": "PS.1",
+     "name": "Protect All Forms of Code from Unauthorized Access and Tampering",
+     "topic": "EVIDENCE",
+     "how": "person",
+     "rule": "",
+     "wants": "Only those who need it can change code, settings and build files",
+     "ask": "Who can change it alone?",
+     "look": "Rights in the store of the code"
+    },
+    {
+     "id": "PS.2",
+     "name": "Provide a Mechanism for Verifying Software Release Integrity",
+     "topic": "EVIDENCE",
+     "how": "support",
+     "rule": "changed",
+     "wants": "Whoever gets a release can check that it was not changed",
+     "ask": "Try it. Did the check work?",
+     "look": "Signature or checksum, tried"
+    },
+    {
+     "id": "PS.3",
+     "name": "Archive and Protect Each Software Release",
+     "topic": "EVIDENCE",
+     "how": "person",
+     "rule": "",
+     "wants": "Each release is kept with everything that is needed to look at it again later",
+     "ask": "Can you build the release of last year?",
+     "look": "The archive, tried"
+    },
+    {
+     "id": "PW.1",
+     "name": "Design Software to Meet Security Requirements and Mitigate Security Risks",
+     "topic": "PLAN",
+     "how": "person",
+     "rule": "",
+     "wants": "The design comes from requirements and risks, and says how it answers them",
+     "ask": "Which risk has no answer in the design?",
+     "look": "Risk beside design"
+    },
+    {
+     "id": "PW.2",
+     "name": "Review the Software Design to Verify Compliance with Security Requirements and Risk Information",
+     "topic": "HANDOVER",
+     "how": "person",
+     "rule": "",
+     "wants": "Somebody else looks at the design before it is built",
+     "ask": "What did they find?",
+     "look": "Record of the review"
+    },
+    {
+     "id": "PW.4",
+     "name": "Reuse Existing, Well-Secured Software When Feasible Instead of Duplicating Functionality",
+     "topic": "SUPPLIER",
+     "how": "person",
+     "rule": "",
+     "wants": "Good parts are used again, after somebody checked them, instead of writing new ones",
+     "ask": "Who checked this library, and when was it last updated?",
+     "look": "List of parts, with check and version"
+    },
+    {
+     "id": "PW.5",
+     "name": "Create Source Code by Adhering to Secure Coding Practices",
+     "topic": "PLAN",
+     "how": "person",
+     "rule": "",
+     "wants": "Code follows rules that avoid known weaknesses",
+     "ask": "Which rule does nobody follow?",
+     "look": "The rules beside a piece of code"
+    },
+    {
+     "id": "PW.6",
+     "name": "Configure the Compilation, Interpreter, and Build Processes to Improve Executable Security",
+     "topic": "EVIDENCE",
+     "how": "person",
+     "rule": "",
+     "wants": "The build is set so that it warns, protects and stops on mistakes",
+     "ask": "Which warnings did you turn off?",
+     "look": "The settings of the build"
+    },
+    {
+     "id": "PW.7",
+     "name": "Review and/or Analyze Human-Readable Code to Identify Vulnerabilities and Verify Compliance with Security Requirements",
+     "topic": "EVIDENCE",
+     "how": "support",
+     "rule": "SELF",
+     "wants": "Somebody or something reads the code for weaknesses, and the points are followed",
+     "ask": "Which finding was closed without a reason?",
+     "look": "Results of the review"
+    },
+    {
+     "id": "PW.8",
+     "name": "Test Executable Code to Identify Vulnerabilities and Verify Compliance with Security Requirements",
+     "topic": "EVIDENCE",
+     "how": "records",
+     "rule": "noevidence",
+     "wants": "The running program is tested for weaknesses, and results are kept",
+     "ask": "What was never run?",
+     "look": "Tests with result and version"
+    },
+    {
+     "id": "PW.9",
+     "name": "Configure Software to Have Secure Settings by Default",
+     "topic": "HANDOVER",
+     "how": "person",
+     "rule": "",
+     "wants": "It is secure as delivered, without a step of the user",
+     "ask": "What is open right after the start?",
+     "look": "The settings of a new one"
+    },
+    {
+     "id": "RV.1",
+     "name": "Identify and Confirm Vulnerabilities on an Ongoing Basis",
+     "topic": "OPERATE",
+     "how": "person",
+     "rule": "",
+     "wants": "After the release, somebody keeps looking for weaknesses, and takes reports",
+     "ask": "When did somebody last look?",
+     "look": "Date and result of the last look"
+    },
+    {
+     "id": "RV.2",
+     "name": "Assess, Prioritize, and Remediate Vulnerabilities",
+     "topic": "GATE",
+     "how": "records",
+     "rule": "debt",
+     "wants": "Each weakness is judged, put in order and handled, with a plan",
+     "ask": "Which one is late?",
+     "look": "List with owner and date"
+    },
+    {
+     "id": "RV.3",
+     "name": "Analyze Vulnerabilities to Identify Their Root Causes",
+     "topic": "IMPROVE",
+     "how": "records",
+     "rule": "pattern",
+     "wants": "The cause is looked for, and the way of working changes, so that it does not come back",
+     "ask": "Which kind of mistake did you stop for good?",
+     "look": "Causes, and changes of the process"
+    }
+   ]
+  },
+  {
+   "id": "QAP",
+   "name": "What must never happen in a process",
+   "edition": "1.0, own list",
+   "for": [
+    "maker",
+    "integrator",
+    "owner",
+    "software"
+   ],
+   "about": "Written for this catalog",
+   "items": [
+    {
+     "id": "QAP-01",
+     "name": "Work begins, and nobody wrote down what good enough means",
+     "topic": "PLAN",
+     "how": "records",
+     "rule": "nocrit",
+     "ask": "What did you know about good enough before you began?",
+     "look": "The criteria, with the date of approval",
+     "near": [
+      "SM-1",
+      "SR-3",
+      "PO.4"
+     ]
+    },
+    {
+     "id": "QAP-02",
+     "name": "A criterion cannot be measured, or two people read it in two ways",
+     "topic": "PLAN",
+     "how": "records",
+     "rule": "vague",
+     "ask": "Ask two people what this criterion means. Do both say the same?",
+     "look": "The criterion with number, unit and way to test",
+     "near": [
+      "SR-4",
+      "PO.4"
+     ]
+    },
+    {
+     "id": "QAP-03",
+     "name": "A criterion or limit is changed after the result was seen",
+     "topic": "PLAN",
+     "how": "records",
+     "rule": "MOVED",
+     "ask": "Was a limit ever adapted to a result? What happened then?",
+     "look": "History of the criteria beside the dates of the results",
+     "near": [
+      "SM-12",
+      "PO.4"
+     ]
+    },
+    {
+     "id": "QAP-04",
+     "name": "The plan covers security, and leaves out safety or quality, or the other way around",
+     "topic": "PLAN",
+     "how": "records",
+     "rule": "lens",
+     "ask": "Which of security, safety and quality did nobody ask about?",
+     "look": "The criteria, sorted by the three",
+     "near": [
+      "SR-3",
+      "SR-5",
+      "PO.1"
+     ]
+    },
+    {
+     "id": "QAP-05",
+     "name": "Something that must never happen is known, and stands in no criterion",
+     "topic": "PLAN",
+     "how": "records",
+     "rule": "never",
+     "ask": "What must never happen here, and which criterion says so?",
+     "look": "The list of what must never happen, and the criteria",
+     "near": [
+      "SR-2",
+      "SR-3",
+      "PW.1"
+     ]
+    },
+    {
+     "id": "QAP-06",
+     "name": "The plan is copied from another project, and does not fit this plant",
+     "topic": "PLAN",
+     "how": "person",
+     "rule": "",
+     "ask": "Which lines of the plan do not fit this plant?",
+     "look": "The plan, read by somebody who works there",
+     "near": [
+      "SM-5",
+      "SM-3"
+     ]
+    },
+    {
+     "id": "QAP-07",
+     "name": "Nobody compares the plan with what the user, the owner and the law really ask for",
+     "topic": "PLAN",
+     "how": "support",
+     "rule": "origin",
+     "ask": "Who compared the plan with contract, law and users, and when?",
+     "look": "The source of each criterion",
+     "near": [
+      "SR-1",
+      "SR-5",
+      "PO.1"
+     ]
+    },
+    {
+     "id": "QAP-08",
+     "name": "A program, device or change that can hurt somebody is tested like an office tool",
+     "topic": "EFFORT",
+     "how": "records",
+     "rule": "LOWTEST",
+     "ask": "What could this do at worst, and who tested it?",
+     "look": "The consequence beside the test",
+     "near": [
+      "SM-5",
+      "SVV-1",
+      "PW.8"
+     ]
+    },
+    {
+     "id": "QAP-09",
+     "name": "The effort follows price, size or schedule, and not the worst that can happen",
+     "topic": "EFFORT",
+     "how": "person",
+     "rule": "",
+     "ask": "How was the amount of testing decided?",
+     "look": "The reason for the effort of each item",
+     "near": [
+      "SM-5",
+      "PO.4"
+     ]
+    },
+    {
+     "id": "QAP-10",
+     "name": "A small part gets little testing, and stands on the way to a protection",
+     "topic": "EFFORT",
+     "how": "support",
+     "rule": "reach",
+     "ask": "What stands on the way to a protection, and is small?",
+     "look": "The list of connections beside the effort",
+     "near": [
+      "SR-2",
+      "PW.1"
+     ]
+    },
+    {
+     "id": "QAP-11",
+     "name": "Nobody looks again at the effort when the use of a part changes",
+     "topic": "EFFORT",
+     "how": "records",
+     "rule": "review",
+     "ask": "What is used in another way since the last look?",
+     "look": "Date of the last look, and changes since then",
+     "near": [
+      "SM-13",
+      "SR-2",
+      "PO.5"
+     ]
+    },
+    {
+     "id": "QAP-12",
+     "name": "The one who made it also tests, approves or releases it",
+     "topic": "ROLES",
+     "how": "records",
+     "rule": "SELF",
+     "ask": "Who made it, who tested it, who released it?",
+     "look": "Names and dates in the records",
+     "near": [
+      "SVV-5",
+      "PO.2"
+     ]
+    },
+    {
+     "id": "QAP-13",
+     "name": "The tester reports to the one who has to deliver on time",
+     "topic": "ROLES",
+     "how": "person",
+     "rule": "",
+     "ask": "Who can tell the tester to stop, and what do they have to deliver?",
+     "look": "The organization chart, and who sets the goals",
+     "near": [
+      "SVV-5",
+      "PO.2"
+     ]
+    },
+    {
+     "id": "QAP-14",
+     "name": "Nobody knows who may approve, or the person left, and nobody took over",
+     "topic": "ROLES",
+     "how": "records",
+     "rule": "role",
+     "ask": "Who may approve this today? Who does it when they are away?",
+     "look": "List of roles with deputies and end dates",
+     "near": [
+      "SM-2",
+      "ORG 1.3",
+      "PO.2"
+     ]
+    },
+    {
+     "id": "QAP-15",
+     "name": "A script or shared account approves in the name of a person",
+     "topic": "ROLES",
+     "how": "records",
+     "rule": "account",
+     "ask": "Which approvals were given by a script or a shared account?",
+     "look": "Approvals beside the list of accounts",
+     "near": [
+      "SM-2",
+      "ORG 1.3",
+      "PS.1"
+     ]
+    },
+    {
+     "id": "QAP-16",
+     "name": "A functional safety decision is made by somebody without that role",
+     "topic": "ROLES",
+     "how": "records",
+     "rule": "fsrole",
+     "ask": "Who decided about this protection, and do they hold that role?",
+     "look": "Decisions beside the role of functional safety",
+     "near": [
+      "SM-2",
+      "SM-4",
+      "PO.2"
+     ]
+    },
+    {
+     "id": "QAP-17",
+     "name": "Two testers count as independent, and use the same tool, model or assumption",
+     "topic": "ROLES",
+     "how": "records",
+     "rule": "family",
+     "ask": "What do both testers have in common?",
+     "look": "Tools, models and assumptions of both",
+     "near": [
+      "SVV-5",
+      "PW.8"
+     ]
+    },
+    {
+     "id": "QAP-18",
+     "name": "An AI inspects, verifies or approves, and nobody measured how much it misses",
+     "topic": "AI",
+     "how": "records",
+     "rule": "UNMEASURED",
+     "ask": "How many mistakes does this AI miss?",
+     "look": "Result with planted mistakes, for this kind of work",
+     "near": [
+      "SM-4",
+      "SVV-5",
+      "PO.3"
+     ]
+    },
+    {
+     "id": "QAP-19",
+     "name": "A new model version, instruction or kind of work, and the old measurement still counts",
+     "topic": "AI",
+     "how": "records",
+     "rule": "stale",
+     "ask": "What changed in the AI since it was measured?",
+     "look": "Version of model and instructions, then and now",
+     "near": [
+      "SM-7",
+      "PO.3"
+     ]
+    },
+    {
+     "id": "QAP-20",
+     "name": "An AI that missed a critical mistake keeps its role",
+     "topic": "AI",
+     "how": "records",
+     "rule": "miss",
+     "ask": "What did the AI miss in real work, and what followed?",
+     "look": "List of misses, and its role since then",
+     "near": [
+      "SM-13",
+      "DM-6",
+      "RV.3"
+     ]
+    },
+    {
+     "id": "QAP-21",
+     "name": "An AI checks the work of an AI of the same family, and that counts as independent",
+     "topic": "AI",
+     "how": "records",
+     "rule": "family",
+     "ask": "Which AI made it, and which one checked it?",
+     "look": "Maker and model of both",
+     "near": [
+      "SVV-5",
+      "PW.7"
+     ]
+    },
+    {
+     "id": "QAP-22",
+     "name": "An AI decides alone where somebody can get hurt",
+     "topic": "AI",
+     "how": "records",
+     "rule": "aialone",
+     "ask": "Which decisions about people does an AI make alone?",
+     "look": "The records of items with high consequence",
+     "near": [
+      "SM-2",
+      "SVV-5",
+      "PO.2"
+     ]
+    },
+    {
+     "id": "QAP-23",
+     "name": "The mistakes used for measuring are known to the AI",
+     "topic": "AI",
+     "how": "person",
+     "rule": "",
+     "ask": "Could the AI have seen the planted mistakes before?",
+     "look": "Where they are kept, and who can read them",
+     "near": [
+      "SVV-5",
+      "PO.3"
+     ]
+    },
+    {
+     "id": "QAP-24",
+     "name": "Nobody can tell which work an AI did, with which model, and who looked at it",
+     "topic": "AI",
+     "how": "records",
+     "rule": "aitrace",
+     "ask": "Which part of this was made by an AI, and who looked at it?",
+     "look": "Name, model and session in the records",
+     "near": [
+      "SM-6",
+      "PS.2"
+     ]
+    },
+    {
+     "id": "QAP-25",
+     "name": "Something is called done, and the evidence is missing, or from another version",
+     "topic": "EVIDENCE",
+     "how": "records",
+     "rule": "noevidence",
+     "ask": "What did you see that made you say done?",
+     "look": "The evidence, with the version it belongs to",
+     "near": [
+      "SM-12",
+      "SVV-1",
+      "PO.4"
+     ]
+    },
+    {
+     "id": "QAP-26",
+     "name": "Evidence can be changed, and nobody would see it",
+     "topic": "EVIDENCE",
+     "how": "records",
+     "rule": "changed",
+     "ask": "Who could change this result later?",
+     "look": "Checksums, and the history of the record",
+     "near": [
+      "SM-6",
+      "SM-7",
+      "PS.1"
+     ]
+    },
+    {
+     "id": "QAP-27",
+     "name": "A result without a place, date, version and name is used",
+     "topic": "EVIDENCE",
+     "how": "records",
+     "rule": "incomplete",
+     "ask": "Where, when and on which version was this tested?",
+     "look": "Place, date, version and name of each result",
+     "near": [
+      "SVV-1",
+      "PW.8"
+     ]
+    },
+    {
+     "id": "QAP-28",
+     "name": "What was not tested is missing in the report",
+     "topic": "EVIDENCE",
+     "how": "person",
+     "rule": "",
+     "ask": "What did you not test, and where does the report say so?",
+     "look": "The part of the report about what was left out",
+     "near": [
+      "SVV-1",
+      "SM-12",
+      "PW.8"
+     ]
+    },
+    {
+     "id": "QAP-29",
+     "name": "Two systems hold the same record, and nobody knows which one counts",
+     "topic": "EVIDENCE",
+     "how": "records",
+     "rule": "source",
+     "ask": "Which system is right when two of them differ?",
+     "look": "List of sources",
+     "near": [
+      "SM-1",
+      "ORG 2.4",
+      "PO.3"
+     ]
+    },
+    {
+     "id": "QAP-30",
+     "name": "Records are thrown away before the plant is",
+     "topic": "EVIDENCE",
+     "how": "person",
+     "rule": "",
+     "ask": "How long do you keep this, and how long does the plant run?",
+     "look": "The rule for keeping, beside the life of the plant",
+     "near": [
+      "SM-1",
+      "PS.3"
+     ]
+    },
+    {
+     "id": "QAP-31",
+     "name": "A gate is passed without its evidence",
+     "topic": "GATE",
+     "how": "records",
+     "rule": "GATE",
+     "ask": "What was still open when this went on?",
+     "look": "The gate, its evidence and the open points",
+     "near": [
+      "SM-12",
+      "SM-11",
+      "PO.4"
+     ]
+    },
+    {
+     "id": "QAP-32",
+     "name": "A check is dropped because of the date, without an owner and a new date",
+     "topic": "GATE",
+     "how": "records",
+     "rule": "debt",
+     "ask": "What was left out for the date, and who has it now?",
+     "look": "List of open points with owner and date",
+     "near": [
+      "SM-11",
+      "SM-12",
+      "RV.2"
+     ]
+    },
+    {
+     "id": "QAP-33",
+     "name": "Somebody goes around a gate, and nobody hears of it",
+     "topic": "GATE",
+     "how": "records",
+     "rule": "exception",
+     "ask": "When did somebody last go around this gate, and who heard of it?",
+     "look": "List of exceptions, and the last review of it",
+     "near": [
+      "SM-12",
+      "SM-13",
+      "PO.4"
+     ]
+    },
+    {
+     "id": "QAP-34",
+     "name": "A gate has never held anything, and nobody asks why",
+     "topic": "GATE",
+     "how": "records",
+     "rule": "asleep",
+     "ask": "What did this gate ever stop?",
+     "look": "How often it held something",
+     "near": [
+      "SM-13",
+      "PO.4"
+     ]
+    },
+    {
+     "id": "QAP-35",
+     "name": "The time planned for tests is what is left over",
+     "topic": "GATE",
+     "how": "support",
+     "rule": "squeeze",
+     "ask": "How many days were planned for tests, and how many were left?",
+     "look": "Planned beside real days",
+     "near": [
+      "SM-1",
+      "PO.4"
+     ]
+    },
+    {
+     "id": "QAP-36",
+     "name": "An emergency change stays, and the missing checks are never done",
+     "topic": "GATE",
+     "how": "records",
+     "rule": "emergency",
+     "ask": "Which emergency change is still in, and what was never checked?",
+     "look": "Changes after an event, and their open points",
+     "near": [
+      "SUM-1",
+      "DM-4",
+      "RV.2"
+     ]
+    },
+    {
+     "id": "QAP-37",
+     "name": "A decision of the design is not known to the people who build, install or operate",
+     "topic": "HANDOVER",
+     "how": "person",
+     "rule": "",
+     "ask": "Which decision of the design would surprise the people on site?",
+     "look": "Decisions, and who got them",
+     "near": [
+      "SR-1",
+      "SG-2",
+      "PW.1"
+     ]
+    },
+    {
+     "id": "QAP-38",
+     "name": "A document, drawing or setting is handed over in the wrong version",
+     "topic": "HANDOVER",
+     "how": "support",
+     "rule": "version",
+     "ask": "Which version do you have in front of you, and which one is valid?",
+     "look": "Versions on both sides of the handover",
+     "near": [
+      "SM-1",
+      "SM-6",
+      "PS.2"
+     ]
+    },
+    {
+     "id": "QAP-39",
+     "name": "Security, safety, process, electrical and software people each believe that somebody else checked it",
+     "topic": "HANDOVER",
+     "how": "person",
+     "rule": "",
+     "ask": "Which check did you leave out because somebody else does it?",
+     "look": "One list of checks for all trades",
+     "near": [
+      "SM-2",
+      "SD-3",
+      "PO.2"
+     ]
+    },
+    {
+     "id": "QAP-40",
+     "name": "An interface between two suppliers belongs to nobody",
+     "topic": "HANDOVER",
+     "how": "records",
+     "rule": "interface",
+     "ask": "Who tests the line between these two suppliers?",
+     "look": "List of interfaces with owners",
+     "near": [
+      "SD-1",
+      "SM-9",
+      "PW.1"
+     ]
+    },
+    {
+     "id": "QAP-41",
+     "name": "A fix in one place is not carried to the other places, versions and sites",
+     "topic": "HANDOVER",
+     "how": "person",
+     "rule": "",
+     "ask": "Where else is the same thing, and was it corrected there?",
+     "look": "The list of places, versions and sites",
+     "near": [
+      "DM-4",
+      "SUM-1",
+      "RV.3"
+     ]
+    },
+    {
+     "id": "QAP-42",
+     "name": "The list of what is connected with what is out of date",
+     "topic": "HANDOVER",
+     "how": "records",
+     "rule": "owners:connections",
+     "ask": "When was the list of connections last compared with the plant?",
+     "look": "Owner and date of the list",
+     "near": [
+      "SD-1",
+      "ORG 2.4",
+      "PO.5"
+     ]
+    },
+    {
+     "id": "QAP-43",
+     "name": "A supplier delivers, and the contract does not name criteria, evidence and notices of weaknesses",
+     "topic": "SUPPLIER",
+     "how": "person",
+     "rule": "",
+     "ask": "What does the contract say about criteria, evidence and weaknesses?",
+     "look": "The contract",
+     "near": [
+      "SM-9",
+      "SM-10",
+      "ORG 1.6",
+      "PO.1",
+      "PW.4"
+     ]
+    },
+    {
+     "id": "QAP-44",
+     "name": "A certificate of the supplier is taken for a test of this delivery",
+     "topic": "SUPPLIER",
+     "how": "person",
+     "rule": "",
+     "ask": "What was tested on this delivery, and not on the type?",
+     "look": "The certificate beside the record of this delivery",
+     "near": [
+      "SM-9",
+      "SVV-1",
+      "PW.4"
+     ]
+    },
+    {
+     "id": "QAP-45",
+     "name": "A subcontractor works without the rules of the project",
+     "topic": "SUPPLIER",
+     "how": "person",
+     "rule": "",
+     "ask": "Which rules of the project did the subcontractor get?",
+     "look": "The rules, and the proof that they got them",
+     "near": [
+      "SM-10",
+      "ORG 1.6",
+      "PO.1"
+     ]
+    },
+    {
+     "id": "QAP-46",
+     "name": "A standard part, library or AI service comes in, and nobody approved it",
+     "topic": "SUPPLIER",
+     "how": "support",
+     "rule": "supplied",
+     "ask": "Who approved this part, library or AI service?",
+     "look": "List of approved parts",
+     "near": [
+      "SM-9",
+      "PW.4",
+      "PO.3"
+     ]
+    },
+    {
+     "id": "QAP-47",
+     "name": "Somebody does work without the skill for it",
+     "topic": "PEOPLE",
+     "how": "support",
+     "rule": "skill",
+     "ask": "What did you have to learn by yourself for this?",
+     "look": "Proof of skill for the role",
+     "near": [
+      "SM-4",
+      "ORG 1.5",
+      "PO.2"
+     ]
+    },
+    {
+     "id": "QAP-48",
+     "name": "A test tool, script or instrument is used, and nobody showed that it gives the right answer",
+     "topic": "PEOPLE",
+     "how": "person",
+     "rule": "",
+     "ask": "How do you know that this tool gives the right answer?",
+     "look": "A known case that was put through the tool",
+     "near": [
+      "SM-7",
+      "PO.3"
+     ]
+    },
+    {
+     "id": "QAP-49",
+     "name": "People know the rule, and the work cannot be done that way",
+     "topic": "PEOPLE",
+     "how": "person",
+     "rule": "",
+     "ask": "Where does the real way differ from the instruction, and why?",
+     "look": "A walk through the work with those who do it",
+     "near": [
+      "SM-1",
+      "SM-13",
+      "PO.1"
+     ]
+    },
+    {
+     "id": "QAP-50",
+     "name": "Somebody who reports a mistake has a disadvantage",
+     "topic": "PEOPLE",
+     "how": "person",
+     "rule": "",
+     "ask": "What happened to the last person who reported a mistake?",
+     "look": "Talks with several people, without their boss",
+     "near": [
+      "DM-1",
+      "SM-13",
+      "RV.1"
+     ]
+    },
+    {
+     "id": "QAP-51",
+     "name": "An instruction exists in two versions, and people use the old one",
+     "topic": "PEOPLE",
+     "how": "person",
+     "rule": "",
+     "ask": "Which instruction do you use, and which version is it?",
+     "look": "The copies in use beside the valid one",
+     "near": [
+      "SM-1",
+      "SG-7",
+      "PO.1"
+     ]
+    },
+    {
+     "id": "QAP-52",
+     "name": "The project ends, and nobody owns the checks, tasks and open points",
+     "topic": "OPERATE",
+     "how": "records",
+     "rule": "owners:none",
+     "ask": "Who takes over the checks when the project ends?",
+     "look": "List of owners after the project",
+     "near": [
+      "SM-2",
+      "ORG 2.4",
+      "PO.2"
+     ]
+    },
+    {
+     "id": "QAP-53",
+     "name": "A maintenance or review task has no owner, or its date is over",
+     "topic": "OPERATE",
+     "how": "records",
+     "rule": "overdue",
+     "ask": "Which task has nobody, or is late?",
+     "look": "List of tasks with owner and date",
+     "near": [
+      "SUM-5",
+      "ORG 2.4",
+      "RV.1"
+     ]
+    },
+    {
+     "id": "QAP-54",
+     "name": "The way it is really used is no longer the way that was tested",
+     "topic": "OPERATE",
+     "how": "person",
+     "rule": "",
+     "ask": "What do you do today that nobody tested?",
+     "look": "Real use beside the tested use",
+     "near": [
+      "SR-1",
+      "SG-5",
+      "PO.5"
+     ]
+    },
+    {
+     "id": "QAP-55",
+     "name": "A duty to report has no owner, no time and no list",
+     "topic": "OPERATE",
+     "how": "records",
+     "rule": "owners:duty",
+     "ask": "To whom do we have to report, within which time, and who does it at night?",
+     "look": "List of duties with owner and time",
+     "near": [
+      "DM-1",
+      "DM-5",
+      "ORG 2.2",
+      "RV.1"
+     ]
+    },
+    {
+     "id": "QAP-56",
+     "name": "A measure is reached, and the plant gets no better",
+     "topic": "MEASURE",
+     "how": "person",
+     "rule": "",
+     "ask": "Which measure looks good, and what does it hide?",
+     "look": "The measure beside events and complaints",
+     "near": [
+      "SM-13",
+      "DM-6",
+      "PO.4"
+     ]
+    },
+    {
+     "id": "QAP-57",
+     "name": "A goal is missed, and nothing happens",
+     "topic": "MEASURE",
+     "how": "records",
+     "rule": "goal",
+     "ask": "Which goal was missed last time, and what followed?",
+     "look": "Goals, values and actions",
+     "near": [
+      "SM-13",
+      "DM-6",
+      "PO.4"
+     ]
+    },
+    {
+     "id": "QAP-58",
+     "name": "Only good news reaches the ones who decide",
+     "topic": "MEASURE",
+     "how": "person",
+     "rule": "",
+     "ask": "What did you last tell the management that they did not want to hear?",
+     "look": "The reports beside the open points",
+     "near": [
+      "SM-2",
+      "DM-6",
+      "PO.2"
+     ]
+    },
+    {
+     "id": "QAP-59",
+     "name": "Mistakes found late are not counted by where they could have been found",
+     "topic": "MEASURE",
+     "how": "records",
+     "rule": "late",
+     "ask": "Where could this mistake have been found first?",
+     "look": "Phase of the mistake, of the finding, and the first possible one",
+     "near": [
+      "DM-6",
+      "SM-13",
+      "RV.3"
+     ]
+    },
+    {
+     "id": "QAP-60",
+     "name": "An audit asks for documents, and nobody compares them with the work",
+     "topic": "IMPROVE",
+     "how": "person",
+     "rule": "",
+     "ask": "Which rule did the last audit see at work, and not only on paper?",
+     "look": "Report of the audit, with places and people seen",
+     "near": [
+      "SM-12",
+      "ORG 2.4",
+      "PO.4"
+     ]
+    },
+    {
+     "id": "QAP-61",
+     "name": "The same finding comes back in the next audit",
+     "topic": "IMPROVE",
+     "how": "support",
+     "rule": "again",
+     "ask": "Which finding came back?",
+     "look": "The last two audits side by side",
+     "near": [
+      "SM-13",
+      "DM-6",
+      "RV.3"
+     ]
+    },
+    {
+     "id": "QAP-62",
+     "name": "The same cause stands behind three cases or more, and only the cases are corrected",
+     "topic": "IMPROVE",
+     "how": "records",
+     "rule": "pattern",
+     "ask": "What do these cases have in common?",
+     "look": "Causes over all cases, and the change of the process",
+     "near": [
+      "DM-6",
+      "SM-13",
+      "RV.3"
+     ]
+    },
+    {
+     "id": "QAP-63",
+     "name": "A pilot becomes the normal way, and nobody decided that",
+     "topic": "IMPROVE",
+     "how": "records",
+     "rule": "pilot",
+     "ask": "When did the pilot end, and who decided?",
+     "look": "The result of the pilot and the decision",
+     "near": [
+      "SM-13",
+      "SM-5",
+      "PO.3"
+     ]
+    },
+    {
+     "id": "QAP-64",
+     "name": "The quality process itself is never checked",
+     "topic": "IMPROVE",
+     "how": "records",
+     "rule": "self",
+     "ask": "When was this plan itself last checked, and by whom?",
+     "look": "Date and name of the last look at the plan",
+     "near": [
+      "SM-13",
+      "ORG 2.4",
+      "PO.1"
+     ]
+    }
+   ]
+  }
+ ]
+}

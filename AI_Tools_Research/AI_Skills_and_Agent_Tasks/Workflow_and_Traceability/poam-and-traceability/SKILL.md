@@ -222,6 +222,10 @@ Offer `quality-control` for each fix before it is released. It reads the fixes h
 
 Offer `validation` when a fix was applied, an item was reopened, a risk was accepted, or a corrective action was made. It shows whether the fix works for the users and whether the approved version really runs there. It reads this record with `collect --poam`, and writes back with `validate.py push`: a failed fix opens again, and a new problem becomes a new item. Tell the person to collect again after every change here, because each change can make an earlier validation due.
 
+## Effort and roles
+
+If the project has a quality plan, read `effort-for-all-skills.csv` from `quality-assurance` before you start. It says for each item how much testing it needs, who tests it, and what an AI may do. Before you test, review, approve or release something as an AI, ask `qa.py may` with your model, the kind of work and the item. If the answer is `NO`, prepare the work, and a person does that step. If there is no plan, say so, and ask who decides.
+
 ## Gaps
 
 Read `GAPS.md` before you start. If the task falls in one of them, such as a system this skill was never tried on, tell the person first, name the gap, and say what it means for the result. Offer the step of `test_kit/kit.py` that belongs to it.

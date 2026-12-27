@@ -47,10 +47,9 @@ What this skill does not do yet, or was never tried on.
   2. Let each person sign from their own account, such as a signed commit or a review on a pull request.
   3. To check it, read that account in `independent()` and `signoff()` in `verify.py`, and refuse a result or a signature without it.
   4. Add a test that uses one AI or person with two names.
+  5. List roles, deputies and the kind of each account in `quality-assurance` with `load roles`. It finds approvals by scripts and shared accounts.
 - **Where:** `scripts/verify.py`
 - **Closed when:** A result without a checked account is refused
-- **What to add to planned skills:**
-  - Quality assurance (`quality-assurance:process`): Who may verify what, how accounts are kept apart, and how often this is checked
 
 ## VER-GAP-03
 
@@ -166,10 +165,9 @@ What this skill does not do yet, or was never tried on.
   3. Use two models from different makers for tester and second tester, and compare how often they differ.
   4. Set the share for people from these numbers. Write model, version, role, date and result in `variants/README.md`.
   5. In running work, plant known mistakes with `qc.py plant` of the `quality-control` skill. It counts what each AI finds.
+  6. Collect the report in `quality-assurance`. It says which result each model needs, and when a role goes back to a person.
 - **Where:** `variants/README.md`, `variants/llm.md`, `variants/lmm.md`
 - **Closed when:** Each model you use has a measured result for each role it holds
-- **What to add to planned skills:**
-  - Quality assurance (`quality-assurance:process`): The lowest result a model needs for each role, when it is measured again, and when a role goes back to a person
 
 ## Closing a gap
 

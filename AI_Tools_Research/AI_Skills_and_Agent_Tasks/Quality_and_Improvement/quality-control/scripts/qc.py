@@ -581,6 +581,22 @@ def found(v):
     return out
 
 
+def planted_detail(v):
+    """The same for AIs, for each kind of work, with the critical ones that were missed and the last date. Quality assurance decides with it."""
+    out = {}
+    for s in v.all("seed").values():
+        lot = lot_of(v, s["lot"])
+        cls = next((c["class"] for c in lot["checks"] if c["id"] == s["check"]), None)
+        for x in v.results(s["lot"], s["round"], s["check"], s["unit"]):
+            if not x["settles"] and x["by"] == "agent":
+                y = out.setdefault((x["model"], lot["kind"]), {"model": x["model"], "work": lot["kind"], "planted": 0, "found": 0, "critical_missed": 0, "last": ""})
+                y["planted"] += 1
+                y["found"] += x["result"] == "fail"
+                y["critical_missed"] += x["result"] != "fail" and cls == "critical"
+                y["last"] = max(y["last"], x["at"][:10])
+    return list(out.values())
+
+
 def weak(v):
     """AIs that found too few of enough planted mistakes."""
     x = limits(v)
@@ -910,7 +926,7 @@ def report(v, out):
         fh.write(re.sub(r"\n{3,}", "\n\n", "\n".join(page) + "\n"))
     with open(os.path.join(out, "quality-report.json"), "w", encoding="utf-8") as fh:
         json.dump({"tool": "quality-control", "project": v.setting("project"), "generated": now(), "limits": x, "history_problems": bad, "lots": [dict(lot, held_by=judged[i][0], defects=judged[i][1]) for i, lot in lots.items()], "results": list(v.all("result").values()), "debts": debts, "events": ev,
-                   "maintenance": {i: dict(t, state=s, outlook=text) for i, (t, s, text) in task.items()}, "numbers": numbers, "planted": {w: {"planted": n, "found": k} for w, (n, k) in seen.items()}}, fh, indent=2, ensure_ascii=False)
+                   "maintenance": {i: dict(t, state=s, outlook=text) for i, (t, s, text) in task.items()}, "numbers": numbers, "planted": {w: {"planted": n, "found": k} for w, (n, k) in seen.items()}, "planted_detail": planted_detail(v)}, fh, indent=2, ensure_ascii=False)
     with open(os.path.join(out, "quality-findings.json"), "w", encoding="utf-8") as fh:
         json.dump({"tool": "quality-control", "results": [{"finding": finding(v, lots[l], c, u), "result": "confirmed"} for (l, c), u in defects(v).items()]}, fh, indent=2, ensure_ascii=False)
     return not held and not late and not worry and not bad and bool(lots), count, len(late), len(worry)

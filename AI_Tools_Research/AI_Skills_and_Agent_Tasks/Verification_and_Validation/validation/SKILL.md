@@ -236,6 +236,10 @@ Needs that come from `ai-agent-testing` ask whether people look before they appr
 
 Needs that come from `iot-device-testing` ask whether people notice a bypass, a test mode, a wrong panel or a lost protection, and bring a device back with the written steps only.
 
+## Effort and roles
+
+If the project has a quality plan, read `effort-for-all-skills.csv` from `quality-assurance` before you start. It says for each item how much testing it needs, who tests it, and what an AI may do. Before you test, review, approve or release something as an AI, ask `qa.py may` with your model, the kind of work and the item. If the answer is `NO`, prepare the work, and a person does that step. If there is no plan, say so, and ask who decides.
+
 ## Gaps
 
 Read `GAPS.md` before you start. If the task falls in one of them, tell the person first, name the gap, and say what it means for the result. Offer the step of `test_kit/kit.py` that belongs to it.

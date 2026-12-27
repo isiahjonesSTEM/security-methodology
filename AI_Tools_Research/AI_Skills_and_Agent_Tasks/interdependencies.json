@@ -1027,6 +1027,149 @@
    "because": "The weaknesses to design out are known before work begins"
   },
   {
+   "from": "quality-assurance:process",
+   "when": [
+    "effort"
+   ],
+   "needs": "defect-testing:python",
+   "because": "The effort, the tester and what an AI may do are set before the test begins"
+  },
+  {
+   "from": "quality-assurance:process",
+   "when": [
+    "effort"
+   ],
+   "needs": "defect-testing:c",
+   "because": "The effort, the tester and what an AI may do are set before the test begins"
+  },
+  {
+   "from": "quality-assurance:process",
+   "when": [
+    "effort"
+   ],
+   "needs": "engineering-check:plc-logic",
+   "because": "The effort, the tester and what an AI may do are set before the test begins"
+  },
+  {
+   "from": "quality-assurance:process",
+   "when": [
+    "effort"
+   ],
+   "needs": "application-testing:api",
+   "because": "The effort, the tester and what an AI may do are set before the test begins"
+  },
+  {
+   "from": "quality-assurance:process",
+   "when": [
+    "effort"
+   ],
+   "needs": "ai-testing:models",
+   "because": "The effort, the tester and what an AI may do are set before the test begins"
+  },
+  {
+   "from": "quality-assurance:process",
+   "when": [
+    "effort"
+   ],
+   "needs": "ai-testing:agents",
+   "because": "The effort, the tester and what an AI may do are set before the test begins"
+  },
+  {
+   "from": "quality-assurance:process",
+   "when": [
+    "effort"
+   ],
+   "needs": "device-testing:iot",
+   "because": "The effort, the tester and what an AI may do are set before the test begins"
+  },
+  {
+   "from": "quality-assurance:process",
+   "when": [
+    "criterion",
+    "SELF",
+    "MOVED",
+    "UNMEASURED"
+   ],
+   "needs": "verification:independent",
+   "because": "Each criterion is a claim, and work without an independent test is tested by somebody else"
+  },
+  {
+   "from": "quality-assurance:process",
+   "when": [
+    "limits",
+    "GATE",
+    "overdue"
+   ],
+   "needs": "quality-control:change",
+   "because": "Limits, gates and dates come from the plan, and what is open holds the next release"
+  },
+  {
+   "from": "quality-assurance:process",
+   "when": [
+    "high effort"
+   ],
+   "needs": "validation:intended-use",
+   "because": "People have to keep the plant safe with it, also on a bad day"
+  },
+  {
+   "from": "quality-assurance:process",
+   "when": [
+    "critical miss",
+    "missed goal",
+    "change did not hold"
+   ],
+   "needs": "corrective-action:root-cause",
+   "because": "The process let it happen, so its cause is looked for"
+  },
+  {
+   "from": "quality-assurance:process",
+   "when": [
+    "any"
+   ],
+   "needs": "orchestration:traceability",
+   "because": "Findings about the process are on the same POA&M"
+  },
+  {
+   "from": "quality-assurance:process",
+   "when": [
+    "security criterion"
+   ],
+   "needs": "requirement-testing:iec-62443",
+   "because": "Security criteria need technical tests at the target level"
+  },
+  {
+   "from": "quality-assurance:process",
+   "when": [
+    "gate"
+   ],
+   "needs": "functional-acceptance:test",
+   "because": "FAT, SAT and UAT ask for the criteria and evidence of the plan"
+  },
+  {
+   "from": "quality-assurance:process",
+   "when": [
+    "criterion over time"
+   ],
+   "needs": "operational-test:evaluation",
+   "because": "Some criteria need time, load and real use"
+  },
+  {
+   "from": "verification:independent",
+   "when": [
+    "who verified"
+   ],
+   "needs": "quality-assurance:process",
+   "because": "Testers and reviewers are compared with roles and independence of the plan"
+  },
+  {
+   "from": "orchestration:traceability",
+   "when": [
+    "who fixed, tested and closed"
+   ],
+   "needs": "quality-assurance:process",
+   "because": "Each fix is compared with the roles and gates of the plan"
+  },
+  {
    "from": "reference:controls-benchmarks",
    "when": [
     "change"
@@ -1803,6 +1946,7 @@
    {
     "what": "Shared verification and quality skills",
     "needs": [
+     "quality-assurance:process",
      "verification:independent",
      "validation:intended-use",
      "quality-control:change",
@@ -1823,6 +1967,17 @@
     "note": "Each one goes deep into its own part. Chains are followed through all of them, from the first sender to the output that moves"
    },
    {
+    "what": "Test and acceptance skills",
+    "needs": [
+     "requirement-testing:iec-62443",
+     "functional-acceptance:test",
+     "operational-test:evaluation",
+     "dynamic-testing:input-output",
+     "intrusive-testing:v-and-v"
+    ],
+    "note": "Before more languages, because the finished skills already hand work to them"
+   },
+   {
     "what": "Languages",
     "needs": [
      "defect-testing:sql",
@@ -1832,7 +1987,8 @@
      "defect-testing:nodejs",
      "defect-testing:objective-c",
      "defect-testing:r"
-    ]
+    ],
+    "note": "SQL comes first. Each language gets the same depth as C and Python: its own scanner, proof by test, supported versions, interfaces and dependencies, safety checks, fixes as pull requests, tests of the skill, all AI variants, gaps, test kit and guide"
    },
    {
     "what": "Control logic",
@@ -1843,15 +1999,6 @@
      "logic-testing:sfc",
      "logic-testing:instruction-list",
      "logic-testing:safety-logic"
-    ]
-   },
-   {
-    "what": "Test and acceptance skills",
-    "needs": [
-     "quality-assurance:process",
-     "functional-acceptance:test",
-     "operational-test:evaluation",
-     "requirement-testing:iec-62443"
     ]
    },
    {
@@ -4053,6 +4200,12 @@
     "safety": "Can the users keep the process safe on a bad day, also when this fails?",
     "quality": "Can the users do their work with it, and is what runs what was approved?",
     "together": "Users find a way around protection that is in their way. Watch for that, and bring the conflict to the owner before the decision. Every change in one is a reason to look at the other two again."
+   },
+   "quality-assurance": {
+    "security": "Who can approve, change a criterion, or go around a gate without a trace?",
+    "safety": "Does the effort follow the worst that can happen, and does the right person decide about a protection?",
+    "quality": "Can each criterion be measured, was it set before the result, and is there evidence?",
+    "together": "A plan that covers only one of the three is the reason why the other two fail later. Every item gets a criterion for each, and at least one that says what must never happen."
    },
    "quality-control": {
     "security": "Does the lot carry a secret, an open access, an unknown part or an unapproved change?",

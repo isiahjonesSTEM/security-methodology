@@ -213,7 +213,8 @@
     "Give every input and output that people rely on a row, with all parts that carry it.",
     "Name the exact cable or radio link, so other ones are left out.",
     "After an event, compare what the tool named with what was really touched.",
-    "If the map itself is wrong, correct `interdependencies.json` in a pull request."
+    "If the map itself is wrong, correct `interdependencies.json` in a pull request.",
+    "Name the owner of this list in `quality-assurance` with `load owners`, kind `connections`, and how often it is compared with the plant."
    ],
    "where": [
     "assets/interfaces-template.csv"
@@ -229,10 +230,6 @@
     {
      "skill": "requirement-testing:iec-62443",
      "add": "Zones and conduits as groups of parts, so that an event in one shows the others"
-    },
-    {
-     "skill": "quality-assurance:process",
-     "add": "Who keeps the list of connections up to date, and when"
     }
    ]
   },
@@ -247,7 +244,8 @@
    "how": [
     "Give each AI role an account of its own, and never the account of a person.",
     "Let the user or owner confirm the report from their own account, such as a signed commit or a review.",
-    "Read that account in `decide()` in `validate.py`, and refuse a decision without it."
+    "Read that account in `decide()` in `validate.py`, and refuse a decision without it.",
+    "Write in `quality-assurance` with `load roles` who may decide for which users, and who takes over."
    ],
    "where": [
     "scripts/validate.py"
@@ -255,12 +253,7 @@
    "needs": "Your login system or signed commits",
    "kit": null,
    "done_when": "A decision without a checked account is refused",
-   "roadmap": [
-    {
-     "skill": "quality-assurance:process",
-     "add": "Who may decide for which users, and who takes over when they are away"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "VAL-GAP-10",
@@ -274,7 +267,8 @@
     "Run the `own-tests` step on each system.",
     "Take one finished handover. Compare what was approved with what runs, and count the differences nobody knew.",
     "Give each model the `model` step, for every role.",
-    "Write model, version, role, date and result in `variants/README.md`."
+    "Write model, version, role, date and result in `variants/README.md`.",
+    "Load the result into `quality-assurance` with `load models`, and the pilot with `load pilots`."
    ],
    "where": [
     "SKILL.md",
@@ -283,12 +277,7 @@
    "needs": "A pilot project and your AI models",
    "kit": "pilot",
    "done_when": "The pilot ended with a decision by a real user or owner",
-   "roadmap": [
-    {
-     "skill": "quality-assurance:process",
-     "add": "The lowest result a model needs for each role, and when a role goes back to a person"
-    }
-   ]
+   "roadmap": []
   }
  ]
 }

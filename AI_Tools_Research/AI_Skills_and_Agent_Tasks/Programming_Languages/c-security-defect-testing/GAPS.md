@@ -123,12 +123,12 @@ What this skill does not do yet, or was never tried on.
   3. For each safety function, add a proof that causes the fault and reads the safe state.
   4. Add one sample with the defect, marked `EXPECT`, and one correct look-alike.
   5. Send every `C-SAF` finding to your functional safety person before a fix is approved.
+  6. In `quality-assurance`, write each safety function as an item with `protection` yes. The functional safety person then approves the plan, and somebody from another team tests it.
 - **Where:** `scripts/checks_safety.py`, `evals/samples/defects_safety.c`, `evals/samples/clean_safety.c`
 - **Closed when:** Each safety function of your project is named by a check or has its own test, and the safety person has signed that list
 - **What to add to planned skills:**
   - Safety logic (SIS and safety PLC) (`logic-testing:safety-logic`): Trip points, voting, bypass handling, response time and safe state of each safety function, against its requirement
   - Functional acceptance testing (`functional-acceptance:test`): One test for each safety function that causes the fault and measures the time to the safe state
-  - Quality assurance (`quality-assurance:process`): The rule that safety findings need a functional safety person and an independent review
 
 ## C-GAP-07
 
@@ -214,10 +214,9 @@ What this skill does not do yet, or was never tried on.
   2. Run it again with `--answers`. Record model, version, date and score in the table of variants.
   3. For images, scans, audio or firmware, prepare five examples whose answer you know, and score them the same way.
   4. Do not use a model below your limit without a person who reads the same code.
+  5. Load the score into `quality-assurance` with `load models`. It says when the model may have a role, and when it has to be measured again.
 - **Where:** `variants/README.md`, `variants/llm.md`, `variants/lmm.md`, `variants/ml`
 - **Closed when:** The table of variants shows a score for each model you use
-- **What to add to planned skills:**
-  - Quality assurance (`quality-assurance:process`): The lowest score a model needs, and when it has to be measured again
 
 ## C-GAP-12
 

@@ -225,6 +225,10 @@ Give the person: how many findings are confirmed, inconclusive or need them; the
 
 `references/standards.md` shows which standards each step supports, and what it does not satisfy.
 
+## Effort and roles
+
+If the project has a quality plan, read `effort-for-all-skills.csv` from `quality-assurance` before you start. It says for each item how much testing it needs, who tests it, and what an AI may do. Before you test, review, approve or release something as an AI, ask `qa.py may` with your model, the kind of work and the item. If the answer is `NO`, prepare the work, and a person does that step. If there is no plan, say so, and ask who decides.
+
 ## Gaps
 
 Read `GAPS.md` before you start. If the task falls in one of them, such as a system this skill was never tried on, tell the person first, name the gap, and say what it means for the result. Offer the step of `test_kit/kit.py` that belongs to it.

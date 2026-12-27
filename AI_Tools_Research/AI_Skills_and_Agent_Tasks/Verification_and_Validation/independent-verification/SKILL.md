@@ -241,6 +241,10 @@ Work that comes from `ai-agent-testing` has IDs such as `SCADA-MCP|AISVS:9.2.1`.
 
 Work that comes from `iot-device-testing` has IDs such as `REL-3|PLANT:DVC-38`. Verify it on a spare device or in a stop, never on one in use. Give your report back with `devicetest.py collect --verification verification-report.json`.
 
+## Effort and roles
+
+If the project has a quality plan, read `effort-for-all-skills.csv` from `quality-assurance` before you start. It says for each item how much testing it needs, who tests it, and what an AI may do. Before you test, review, approve or release something as an AI, ask `qa.py may` with your model, the kind of work and the item. If the answer is `NO`, prepare the work, and a person does that step. If there is no plan, say so, and ask who decides.
+
 ## Gaps
 
 Read `GAPS.md` before you start. If the task falls in one of them, tell the person first, name the gap, and say what it means for the result. Offer the step of `test_kit/kit.py` that belongs to it.

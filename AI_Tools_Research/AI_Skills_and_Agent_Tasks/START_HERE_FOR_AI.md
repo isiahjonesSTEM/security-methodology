@@ -36,6 +36,8 @@ For an API, web page, HMI, portal, gateway, app, container or server, use `api-a
 
 For an AI feature in a product, or logic, settings or a safety study that an AI wrote, use `ai-model-testing`. Ask what its answer can move and what stops a wrong one. If you could be the AI under test, or one of its family, say so, and leave the judgment to a person.
 
+Before work starts, or when somebody asks who may test, approve or release, use `quality-assurance`. If the project has a plan, read `effort-for-all-skills.csv` first: it says how much testing each part needs, and what an AI may do. Ask `qa.py may` before you take a role.
+
 For an agent, a tool server such as MCP, or a skill that can read, write or start something near a plant, use `ai-agent-testing`. A way from an agent to a safety system, bypass or force is always a finding, also with an approval. If you use the tools under test, say so and stop.
 
 For a device, such as a PLC, relay, meter, drive, HMI, switch, converter, firewall, sensor or safety device, use `iot-device-testing`. What nobody knows about a device is not fine. Look up threats and mitigations at MITRE, never from memory. Do not connect to a device.

@@ -193,6 +193,11 @@
    "from": "protocol-testing:mcp",
    "what": "Results of the checks that were passed on",
    "with": "collect --protocol"
+  },
+  {
+   "from": "quality-assurance:process",
+   "what": "How much testing each item needs, who tests it, and what an AI may do",
+   "with": "read effort-for-all-skills.csv before choosing tests"
   }
  ]
 }

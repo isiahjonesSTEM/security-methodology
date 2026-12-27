@@ -161,7 +161,7 @@ python3 scripts/capa.py --db c.db next --handoffs work/handoffs
 python3 scripts/capa.py --db c.db push --poam poam.db --report work/corrective-action/corrective-action-report.json AI
 ```
 
-What stands behind three cases or more is in the process: the same hurry, the same missing maintenance, the same kind of access. Say that clearly, and hand it to quality assurance.
+What stands behind three cases or more is in the process: the same hurry, the same missing maintenance, the same kind of access. Say that clearly, and hand it to `quality-assurance` with `qa.py collect --corrective`. It stays a finding there until the way of working changed, and somebody saw that it holds.
 
 | What | Goes to |
 |---|---|
@@ -200,6 +200,10 @@ Cases that come from `ai-model-testing` are wrong answers or changes of an AI th
 Cases that come from `ai-agent-testing` are actions that nothing outside of the agent refused, or ways to a protection. Another line in the instructions of the agent is no lasting action. Something outside of it has to refuse the next one.
 
 Cases that come from `iot-device-testing` are often true for each device of the same kind, at each site. Ask for the list of all of them before you look for the cause.
+
+## Effort and roles
+
+If the project has a quality plan, read `effort-for-all-skills.csv` from `quality-assurance` before you start. It says for each item how much testing it needs, who tests it, and what an AI may do. Before you test, review, approve or release something as an AI, ask `qa.py may` with your model, the kind of work and the item. If the answer is `NO`, prepare the work, and a person does that step. If there is no plan, say so, and ask who decides.
 
 ## Gaps
 

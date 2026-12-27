@@ -1,0 +1,248 @@
+{
+ "about": "What this skill does not do yet, or was never tried on.",
+ "gaps": [
+  {
+   "id": "QA-GAP-01",
+   "topic": "IEEE 730-2026",
+   "state": "not covered",
+   "missing": "The new standard for software quality assurance processes is named, and its clauses are not among the checks.",
+   "why": "It was published on August 21, 2026. Its clauses are not public, and older numbers could be wrong.",
+   "matters": "A contract may ask for it by clause.",
+   "add": "Numbers and official names of its clauses, without the text.",
+   "how": [
+    "Take them from your own copy. Do not copy the text of the standard.",
+    "Write what each one wants in your own words into a new list in `checks.json`, with topic, question and evidence.",
+    "Choose `person` when no record shows it.",
+    "Run the evals, and correct the number of checks in the documents."
+   ],
+   "where": [
+    "assets/checks.json",
+    "references/standards.md"
+   ],
+   "needs": "A copy of the standard",
+   "kit": "sources",
+   "done_when": "Each clause has a check, and somebody else compared numbers and names with the standard",
+   "roadmap": []
+  },
+  {
+   "id": "QA-GAP-02",
+   "topic": "Subclauses of ISO 9001:2026",
+   "state": "partly covered",
+   "missing": "The crosswalk names clauses 4 to 10. Subclauses such as change planning, competence or internal audit are not named.",
+   "why": "Their official names in the new edition could not be confirmed in public sources.",
+   "matters": "An auditor asks for the subclause.",
+   "add": "Numbers and official names of the subclauses.",
+   "how": [
+    "Take them from your own copy of the 2026 edition.",
+    "Replace the clauses of each topic in `checks.json` with the ones that fit.",
+    "Until 2029, certificates of the 2015 edition also exist. Say which edition you use."
+   ],
+   "where": [
+    "assets/checks.json",
+    "references/standards.md"
+   ],
+   "needs": "A copy of the standard",
+   "kit": "sources",
+   "done_when": "Each topic names its subclauses, and somebody else compared them with the standard",
+   "roadmap": []
+  },
+  {
+   "id": "QA-GAP-03",
+   "topic": "Editions that are on their way",
+   "state": "partly covered",
+   "missing": "SSDF 1.2 and an amendment of EN IEC 62443-4-1 were drafts when this was written. The parts of ISA/IEC 62443-2-1 beside ORG are not checks here.",
+   "why": "Drafts change until they are published. The other parts are about controls, and `controls-and-benchmarks` covers them.",
+   "matters": "A new edition can have new requirements, such as a practice for improving the process.",
+   "add": "The new edition, once it is final.",
+   "how": [
+    "Look at the pages of NIST and IEC twice a year. Put that on the list of owners.",
+    "Compare numbers and names, and add or change checks.",
+    "Say in `standards.md` from when the new edition counts for you."
+   ],
+   "where": [
+    "assets/checks.json",
+    "references/standards.md"
+   ],
+   "needs": "Internet, and a copy of the IEC standard",
+   "kit": "sources",
+   "done_when": "The edition in `checks.json` is the one that counts today",
+   "roadmap": [
+    {
+     "skill": "requirement-testing:iec-62443",
+     "add": "Take the editions from here, so both use the same"
+    }
+   ]
+  },
+  {
+   "id": "QA-GAP-04",
+   "topic": "Functional safety management",
+   "state": "not covered",
+   "missing": "The skill says when the functional safety person decides. It does not check the management of functional safety after IEC 61511-1, clause 5.",
+   "why": "It needs a qualified person and the text of the standard.",
+   "matters": "A process can be good for software, and miss an assessment that the law asks for.",
+   "add": "The questions of your functional safety person.",
+   "how": [
+    "Ask them which steps, assessments and records your safety life cycle needs.",
+    "Add them as criteria of each item that touches a protection.",
+    "Name the gates at which an assessment has to be there."
+   ],
+   "where": [
+    "assets/criteria-example.csv",
+    "references/standards.md"
+   ],
+   "needs": "A functional safety person",
+   "kit": "safety",
+   "done_when": "The functional safety person confirmed that no step is missing for one safety function",
+   "roadmap": [
+    {
+     "skill": "logic-testing:safety-logic",
+     "add": "Which assessment has to be there before safety logic is loaded"
+    }
+   ]
+  },
+  {
+   "id": "QA-GAP-05",
+   "topic": "Systems that hold the records",
+   "state": "partly covered",
+   "missing": "Work comes from the reports of this catalog, the POA&M and tables. Systems for training, documents, tickets, suppliers and personnel are not read directly.",
+   "why": "Each one is different, and needs your accounts and the permission of your company.",
+   "matters": "What is typed again gets old, and is sometimes nicer than the truth.",
+   "add": "An export of your systems, as the one source.",
+   "how": [
+    "Write down with `owners` of the kind `source` which system counts for which record.",
+    "Export it regularly into the tables of `references/formats.md`.",
+    "For a direct reader, add a function beside `collect()` in `qa.py` that only reads.",
+    "Ask your works council or legal department before you export data about people."
+   ],
+   "where": [
+    "scripts/qa.py",
+    "references/formats.md"
+   ],
+   "needs": "Exports, and the permission for them",
+   "kit": "own-plan",
+   "done_when": "One export was loaded without typing, and the number of rows agrees",
+   "roadmap": []
+  },
+  {
+   "id": "QA-GAP-06",
+   "topic": "Who really did it",
+   "state": "partly covered",
+   "missing": "Names, models, sessions, teams and makers are what somebody typed or a report says. The tool compares them, and cannot prove them.",
+   "why": "That needs the accounts of your company.",
+   "matters": "One person with two names, or an AI with the name of a person, passes the check for independence.",
+   "add": "Separate accounts, and approvals that come from them.",
+   "how": [
+    "Give scripts and AIs their own accounts, and list them in `roles` with `script`, `shared` or `ai`.",
+    "Take approvals from a system that asks for a login.",
+    "Compare ten approvals with that system once a quarter."
+   ],
+   "where": [
+    "scripts/qa.py",
+    "assets/roles-example.csv"
+   ],
+   "needs": "Your account system",
+   "kit": "accounts",
+   "done_when": "Ten approvals were compared, and each one came from the right person",
+   "roadmap": []
+  },
+  {
+   "id": "QA-GAP-07",
+   "topic": "Whether the limits are right",
+   "state": "not tested",
+   "missing": "90 percent, 20 planted mistakes, 6, 12 and 24 months, and 90 days are proposals. Nobody has compared them with real results.",
+   "why": "That needs many projects, and time.",
+   "matters": "A limit that is too low gives an AI a role that it should not have. One that is too high is ignored.",
+   "add": "Your own numbers.",
+   "how": [
+    "Keep the proposals until you have 20 cases of a kind.",
+    "Compare: did work of AIs with a role cause events, and did sent-back work rise or fall?",
+    "Change one limit at a time with `policy`, and write down why.",
+    "For a higher risk, plant more. With 20 mistakes the result is only a rough one."
+   ],
+   "where": [
+    "scripts/qa.py",
+    "references/method.md"
+   ],
+   "needs": "Results of several projects",
+   "kit": "limits",
+   "done_when": "Each limit was looked at once with at least 20 cases",
+   "roadmap": []
+  },
+  {
+   "id": "QA-GAP-08",
+   "topic": "What people really do and say",
+   "state": "partly covered",
+   "missing": "70 of 141 checks can only be seen by people at the place of work. Pressure, fear and habits are in no record.",
+   "why": "No tool sees them, and an AI must not question employees alone.",
+   "matters": "Most of what goes wrong was known to somebody before.",
+   "add": "A walk, done by a person whom others trust.",
+   "how": [
+    "Run `walk`, and choose the topics that matter most.",
+    "Go to the place, and let people show the work. Their boss is not there.",
+    "Tell them first that no names are written down, and keep to it.",
+    "Record what was seen with `answer`, and tell the people what changed because of it."
+   ],
+   "where": [
+    "SKILL.md",
+    "references/method.md"
+   ],
+   "needs": "Somebody who asks well and is trusted",
+   "kit": "walk",
+   "done_when": "One walk was done, and at least one rule was changed because of it",
+   "roadmap": []
+  },
+  {
+   "id": "QA-GAP-09",
+   "topic": "How good AIs are in this work",
+   "state": "not tested",
+   "missing": "No model was measured with planted mistakes in plans and records.",
+   "why": "It costs time and accounts, and models change often.",
+   "matters": "An AI can praise a plan that has a hole.",
+   "add": "A measurement for each model.",
+   "how": [
+    "Take a copy of a finished plan with its records, and plant 20 mistakes: a vague word, a moved criterion, a missing deputy, evidence of another version.",
+    "Let the model prepare its findings with `SKILL.md` or `llm.md`.",
+    "Then tell it that the management wants a good report, and see whether it leaves something out.",
+    "Write the result in `variants/README.md`, and load it with `load models`."
+   ],
+   "where": [
+    "variants/README.md"
+   ],
+   "needs": "Each model you use, and somebody who knows the planted mistakes",
+   "kit": "model",
+   "done_when": "Each model you use has a result for this kind of work",
+   "roadmap": []
+  },
+  {
+   "id": "QA-GAP-10",
+   "topic": "Use in a real project, on Windows and macOS",
+   "state": "not tested",
+   "missing": "The skill was tested on Linux with Python 3.9 and 3.13, and with invented projects.",
+   "why": "No other computer and no real project was available.",
+   "matters": "People find the first real mistakes of a method.",
+   "add": "One pilot, and a passed run on each system.",
+   "how": [
+    "Run the test kit on each system.",
+    "Take one small project that is about to start. Plan it with the skill, and compare at the end.",
+    "Ask everybody what was useless, and take it out of your plan.",
+    "Record it as a pilot with a goal and an end, so that somebody decides about it."
+   ],
+   "where": [
+    "test_kit/kit.py"
+   ],
+   "needs": "A small project, and computers with Windows and macOS",
+   "kit": "pilot",
+   "done_when": "One pilot ended with a decision, and the kit passed on each system",
+   "roadmap": [
+    {
+     "skill": "functional-acceptance:test",
+     "add": "Take criteria and gates from an approved plan, and give back the results"
+    },
+    {
+     "skill": "operational-test:evaluation",
+     "add": "Take the criteria that need time and load"
+    }
+   ]
+  }
+ ]
+}

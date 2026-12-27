@@ -157,7 +157,8 @@
     "Add your own names to `OUTPUT`, `SENSOR`, `FAULT` and `BYPASS` in `checks_safety.py`.",
     "For each safety function, add a proof that causes the fault and reads the safe state.",
     "Add one sample with the defect, marked `EXPECT`, and one correct look-alike.",
-    "Send every `C-SAF` finding to your functional safety person before a fix is approved."
+    "Send every `C-SAF` finding to your functional safety person before a fix is approved.",
+    "In `quality-assurance`, write each safety function as an item with `protection` yes. The functional safety person then approves the plan, and somebody from another team tests it."
    ],
    "where": [
     "scripts/checks_safety.py",
@@ -175,10 +176,6 @@
     {
      "skill": "functional-acceptance:test",
      "add": "One test for each safety function that causes the fault and measures the time to the safe state"
-    },
-    {
-     "skill": "quality-assurance:process",
-     "add": "The rule that safety findings need a functional safety person and an independent review"
     }
    ]
   },
@@ -308,7 +305,8 @@
     "Run the `model` step to get the questions, and give them to your model with the single file.",
     "Run it again with `--answers`. Record model, version, date and score in the table of variants.",
     "For images, scans, audio or firmware, prepare five examples whose answer you know, and score them the same way.",
-    "Do not use a model below your limit without a person who reads the same code."
+    "Do not use a model below your limit without a person who reads the same code.",
+    "Load the score into `quality-assurance` with `load models`. It says when the model may have a role, and when it has to be measured again."
    ],
    "where": [
     "variants/README.md",
@@ -319,12 +317,7 @@
    "needs": "Access to the model",
    "kit": "model",
    "done_when": "The table of variants shows a score for each model you use",
-   "roadmap": [
-    {
-     "skill": "quality-assurance:process",
-     "add": "The lowest score a model needs, and when it has to be measured again"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "C-GAP-12",

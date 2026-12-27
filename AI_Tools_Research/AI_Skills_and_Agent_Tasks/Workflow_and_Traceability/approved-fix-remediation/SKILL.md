@@ -140,6 +140,10 @@ Follow the final review rules of `poam-and-traceability`. Before the fix is rele
 
 Plan it with `controls.py change` of `controls-and-benchmarks` before it is made. It gives the fix one list of checks for quality control, verification, dynamic testing, safety and validation. An item with a failed check cannot close. If the fix changes control logic, an interface that can move something, or a screen, search the new version with `never_list.py prove` of `plc-logic-engineering` first, because a correction of one condition often opens another. If it changes an API, web page, login or setting of a server, look into the new version with `apptest.py look` of `api-application-testing`, and try the rights again.
 
+## Effort and roles
+
+If the project has a quality plan, read `effort-for-all-skills.csv` from `quality-assurance` before you start. It says for each item how much testing it needs, who tests it, and what an AI may do. Before you test, review, approve or release something as an AI, ask `qa.py may` with your model, the kind of work and the item. If the answer is `NO`, prepare the work, and a person does that step. If there is no plan, say so, and ask who decides.
+
 ## Gaps
 
 Read `GAPS.md` before you start. If the task falls in one of them, such as a system this skill was never tried on, tell the person first, name the gap, and say what it means for the result. Offer the step of `test_kit/kit.py` that belongs to it.

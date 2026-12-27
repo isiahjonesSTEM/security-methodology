@@ -1,0 +1,4 @@
+id,item,what,made_by,version,made_with,made_on,tested_by,tested_with,tested_on,tested_version,place,result,approved_by,approved_on,released_by,released_with,released_on,evidence,gate,gate_evidence,open_point,owner,until,closed,because,instructions,sessions
+W-1,PUMP-LOGIC,Longer delay of the dry-run stop,Pat Maker,1.4,,2026-12-10,Pat Maker,,2026-12-11,1.4,Bench,pass,Sam Ortiz,2026-12-12,Dana Lee,,2026-12-12,Time chart 1.4,G-1,Results 1.4,,,,,planned,,
+W-2,GATEWAY,New check of the setpoint,Pat Maker,2.0,,2026-12-10,Review bot,Model B 2,2026-12-11,2.0,Test network,pass,Dana Lee,2026-12-12,Dana Lee,,2026-12-14,Log 2.0,G-1,Results 2.0,,,,,planned,skill 1.0,yes
+W-3,GATEWAY,Quick repair after a line stop,Pat Maker,2.1,,2026-12-15,Kim Novak,,2026-12-15,2.0,Plant,pass,Dana Lee,2026-12-15,Dana Lee,,2026-12-15,Log 2.0,G-1,,Restart was not tested,,,,failure,,
