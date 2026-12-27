@@ -195,6 +195,8 @@ For work of an AI, such as logic, screens, settings or a safety document, ask fo
 
 For a new or changed tool, skill or tool server of an agent, ask for the result of `agenttest.py tools` against the approved list. A way to a protection holds the lot, also with an approval of the action.
 
+For a new, changed, repaired or spare device, ask for the result of `devicetest.py settings` against the released file, and for its firmware version. A relay without a test up to the breaker holds the lot.
+
 ## Gaps
 
 Read `GAPS.md` before you start. If the task falls in one of them, tell the person first, name the gap, and say what it means for the result. Offer the step of `test_kit/kit.py` that belongs to it.

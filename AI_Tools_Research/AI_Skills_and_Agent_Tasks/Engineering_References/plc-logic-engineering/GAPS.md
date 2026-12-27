@@ -127,19 +127,17 @@ What this skill does not do yet, or was never tried on.
 
 **The inside of IoT devices.** Some of it is checked.
 
-- **What is missing:** This skill looks at the border: what reaches the controller, and what the controller checks. APIs and applications have `api-application-testing`, AI models have `ai-model-testing`, and agents have `ai-agent-testing`. A device by itself is not tested yet.
+- **What is missing:** This skill looks at the border: what reaches the controller, and what the controller checks. APIs and applications have `api-application-testing`, AI models have `ai-model-testing`, agents have `ai-agent-testing`, and devices have `iot-device-testing`. Bench tests and a look into firmware are still done by people.
 - **Why it is not in the skill:** Each needs its own methods and lists, and gets its own skill.
 - **Why it matters:** A chain holds only as far as its parts were tested.
-- **What to add:** A test of each part: with `api-application-testing`, `ai-model-testing` and `ai-agent-testing`, and by a person for devices.
+- **What to add:** A test of each part, with the skill that belongs to it, and by a person on a bench.
 - **How:**
   1. List each part that reaches the controller, with `feeds` and `checks`.
   2. Run `chain`, and begin with the ways that are open and end at the worst consequence.
-  3. Use `api-application-testing` for APIs, screens and applications, `ai-model-testing` for AI, and `ai-agent-testing` for agents and tool servers. Let somebody test devices with ETSI EN 303 645 or ISA/IEC 62443-4-2.
+  3. Use `api-application-testing` for APIs, screens and applications, `ai-model-testing` for AI, `ai-agent-testing` for agents and tool servers, and `iot-device-testing` for devices, switches, converters and firewalls.
   4. Try the whole way outside production with a wrong value at its beginning.
 - **Where:** `assets/elements-template.csv`, `references/languages.md`
 - **Closed when:** Each way to a dangerous output was tried from its first sender
-- **What to add to planned skills:**
-  - IoT and embedded device testing (`device-testing:iot`): The device, its firmware, radio and cloud
 
 ## PLC-GAP-08
 

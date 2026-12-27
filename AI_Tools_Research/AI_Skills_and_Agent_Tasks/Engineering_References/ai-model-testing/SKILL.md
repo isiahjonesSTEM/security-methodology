@@ -174,7 +174,7 @@ aitest.py next --handoffs work/handoffs
 | `elements-for-plc-logic.csv`, `logic-for-plc-logic.csv` | `plc-logic-engineering`: `elements`, `chain`, `look`, `prove` | What can happen. Record it with `test` |
 | `parts-for-application-testing.csv` | `api-application-testing`: `parts` | `collect --application` with what it asks about the model |
 | `results-for-application-testing.csv` | `apptest.py collect --ai` | |
-| `work-for-device-testing.csv` | `device-testing:iot`: computers at the edge | `collect --device` |
+| `work-for-device-testing.csv` | `iot-device-testing`: `devicetest.py collect --models`. Computers at the edge | `collect --device` |
 | `needs-for-validation.csv` | `validate.py collect --needs`: do people notice wrong advice, and can they work without it? | Its report |
 | `work-for-verification.csv` | `verify.py collect --work` | `collect --verification` |
 | `questions-for-the-maker.csv` | The maker, in writing | Answers, as evidence for `confirm` |

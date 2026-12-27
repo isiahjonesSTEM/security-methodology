@@ -1,0 +1,194 @@
+{
+ "about": "What this skill passes on, what it takes back, and what holds until the other skill exists. Checks are never tested twice, and never lost between two skills",
+ "gives": [
+  {
+   "to": "application-testing:api",
+   "what": "The web page, cloud and app of each device, and the results of the checks on firmware, boot, ports and radio that it passed on",
+   "file": "parts-for-application-testing.csv, results-for-application-testing.csv",
+   "sends": [
+    "id",
+    "what",
+    "types",
+    "systems",
+    "has",
+    "consequence",
+    "built_by"
+   ],
+   "takes_back": [
+    "id",
+    "part",
+    "check",
+    "official_name",
+    "must_never_happen",
+    "how_to_try",
+    "what_was_seen_here",
+    "consequence",
+    "not_by"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "ai-testing:models",
+   "what": "The results of the checks on AI that runs on a device",
+   "file": "results-for-ai-model-testing.csv",
+   "sends": [
+    "id",
+    "result",
+    "observed",
+    "who",
+    "kind",
+    "where",
+    "evidence"
+   ],
+   "takes_back": [
+    "id",
+    "part",
+    "check",
+    "official_name",
+    "must_never_happen",
+    "how_to_try",
+    "what_was_seen_here",
+    "consequence",
+    "not_by"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "ai-testing:agents",
+   "what": "The results for agents and tool servers that run on a device",
+   "file": "results-for-ai-agent-testing.csv",
+   "sends": [
+    "id",
+    "result",
+    "observed",
+    "who",
+    "kind",
+    "where",
+    "evidence"
+   ],
+   "takes_back": [
+    "id",
+    "part",
+    "check",
+    "official_name",
+    "must_never_happen",
+    "how_to_try",
+    "what_was_seen_here",
+    "consequence",
+    "not_by"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "engineering-check:plc-logic",
+   "what": "Each device whose value or command reaches control, with what it checks",
+   "file": "elements-for-plc-logic.csv",
+   "sends": [
+    "id",
+    "what",
+    "kind",
+    "consequence",
+    "built_by",
+    "feeds",
+    "checks"
+   ],
+   "takes_back": [
+    "what can happen, recorded with test"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "verification:independent",
+   "what": "Every check that somebody else has to try",
+   "file": "work-for-verification.csv",
+   "sends": [
+    "id",
+    "work",
+    "who",
+    "result",
+    "priority",
+    "crosswalk"
+   ],
+   "takes_back": [
+    "claims"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "validation:intended-use",
+   "what": "Whether people notice a bypass, a test mode or a wrong panel, and bring a device back",
+   "file": "needs-for-validation.csv",
+   "sends": [
+    "id",
+    "kind",
+    "need",
+    "user",
+    "situation",
+    "priority"
+   ],
+   "takes_back": [],
+   "until_then": ""
+  },
+  {
+   "to": "corrective-action:root-cause",
+   "what": "What happens, as cases",
+   "file": "cases-for-corrective-action.csv",
+   "sends": [
+    "id",
+    "kind",
+    "what",
+    "when",
+    "where",
+    "lens",
+    "severity"
+   ],
+   "takes_back": [],
+   "until_then": ""
+  },
+  {
+   "to": "dynamic-testing:input-output",
+   "what": "Outputs, load and recovery that only a running device on a bench can show",
+   "file": "test-cases-for-fat-and-sat.csv",
+   "sends": [
+    "id",
+    "part",
+    "must_never_happen",
+    "how",
+    "expected",
+    "checks",
+    "consequence",
+    "not_by",
+    "where"
+   ],
+   "takes_back": [
+    "result",
+    "seen",
+    "by",
+    "evidence"
+   ],
+   "until_then": "A person with the device on a bench does it, and records it with test --where 'test: bench'"
+  }
+ ],
+ "accepts": [
+  {
+   "from": "application-testing:api",
+   "what": "Every check on firmware, boot, update, memory, radio, ports and chips",
+   "with": "collect --application, with app_part in the parts"
+  },
+  {
+   "from": "ai-testing:models",
+   "what": "Checks on AI that runs on a device",
+   "with": "collect --models, with ai_part in the parts"
+  },
+  {
+   "from": "ai-testing:agents",
+   "what": "Agents and tool servers on edge devices, HMIs and controllers",
+   "with": "collect --agents, with agent_part in the parts"
+  },
+  {
+   "from": "engineering-check:plc-logic",
+   "what": "Elements of the kinds iot, controller and hmi, with what they feed and check",
+   "with": "parts, after a person added device, has and mounted"
+  }
+ ]
+}

@@ -1,0 +1,537 @@
+{
+ "copyright": "©2026 The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation.",
+ "license": "The MITRE Corporation (MITRE) hereby grants you a non-exclusive, royalty-free license to use, copy, and create derivative works of EMB3D for internal business purposes or commercial use. Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy and provide MITRE notice of such use at EMB3D@mitre.org.",
+ "terms": "https://emb3d.mitre.org/subtabs/terms-of-use.html",
+ "note": "Numbers, names and categories of the properties are from MITRE EMB3D and stay under the terms above, not under the license of the catalog. The sorting by component, and which device to ask first, are ours. Threats and mitigations are not here: look them up at MITRE, so that the current release counts",
+ "release": "2.1, December 7, 2026",
+ "mapper": "https://emb3d.mitre.org/properties-mapper/?id=",
+ "threat": "https://emb3d.mitre.org/threats/",
+ "mitigation": "https://emb3d.mitre.org/mitigations/",
+ "data": "https://emb3d.mitre.org/subtabs/data.html",
+ "components": [
+  {
+   "id": "CPU",
+   "name": "Processor and chips",
+   "examples": "Processor, coprocessor, FPGA, chips on the board",
+   "properties": [
+    "PID-11",
+    "PID-13"
+   ]
+  },
+  {
+   "id": "MEMORY",
+   "name": "Memory and storage",
+   "examples": "Flash, RAM, SD card, removable module",
+   "properties": [
+    "PID-12",
+    "PID-121",
+    "PID-122",
+    "PID-123",
+    "PID-124",
+    "PID-1241"
+   ]
+  },
+  {
+   "id": "PORT",
+   "name": "Service and debug ports",
+   "examples": "Test pads, serial console, debug connector",
+   "properties": [
+    "PID-15",
+    "PID-22"
+   ]
+  },
+  {
+   "id": "PLUG",
+   "name": "Connectors and backplane",
+   "examples": "USB, serial, plug-in modules, I/O and communication cards",
+   "properties": [
+    "PID-14"
+   ]
+  },
+  {
+   "id": "BOOT",
+   "name": "Start and root of trust",
+   "examples": "First code that runs, and the keys that it believes",
+   "properties": [
+    "PID-21",
+    "PID-25",
+    "PID-251",
+    "PID-252"
+   ]
+  },
+  {
+   "id": "UPDATE",
+   "name": "Firmware and updates",
+   "examples": "Firmware file, update tool, versions, way back",
+   "properties": [
+    "PID-26",
+    "PID-27",
+    "PID-271",
+    "PID-272",
+    "PID-2721",
+    "PID-2722",
+    "PID-273",
+    "PID-274",
+    "PID-275"
+   ]
+  },
+  {
+   "id": "OS",
+   "name": "Operating system",
+   "examples": "RTOS, Linux, Windows, drivers, accounts, rights",
+   "properties": [
+    "PID-23",
+    "PID-231",
+    "PID-232",
+    "PID-2321",
+    "PID-2322",
+    "PID-23221",
+    "PID-23222"
+   ]
+  },
+  {
+   "id": "VIRTUAL",
+   "name": "Containers and virtual machines",
+   "examples": "Edge apps, virtual controllers",
+   "properties": [
+    "PID-24",
+    "PID-241",
+    "PID-242"
+   ]
+  },
+  {
+   "id": "APP",
+   "name": "Applications and libraries",
+   "examples": "Vendor programs, parsers, web server",
+   "properties": [
+    "PID-31",
+    "PID-311",
+    "PID-312",
+    "PID-3121",
+    "PID-3122"
+   ]
+  },
+  {
+   "id": "PROGRAM",
+   "name": "User programs and settings",
+   "examples": "Control logic, relay logic, scripts, blocks, projects",
+   "properties": [
+    "PID-32",
+    "PID-321",
+    "PID-322",
+    "PID-323",
+    "PID-3231",
+    "PID-3232",
+    "PID-324"
+   ]
+  },
+  {
+   "id": "LOGIN",
+   "name": "Screens, logins and services",
+   "examples": "Front panel, web page, service tool, passwords, certificates",
+   "properties": [
+    "PID-33",
+    "PID-331",
+    "PID-332",
+    "PID-3321",
+    "PID-3322"
+   ]
+  },
+  {
+   "id": "NETWORK",
+   "name": "Network and protocols",
+   "examples": "Ethernet, serial and radio protocols, encryption, routing",
+   "properties": [
+    "PID-41",
+    "PID-411",
+    "PID-4111",
+    "PID-4112",
+    "PID-4113",
+    "PID-42"
+   ]
+  },
+  {
+   "id": "LOG",
+   "name": "Records",
+   "examples": "Event list, fault record, audit log, load profile",
+   "properties": [
+    "PID-28",
+    "PID-34"
+   ]
+  }
+ ],
+ "properties": [
+  {
+   "id": "PID-11",
+   "name": "Device includes a microprocessor",
+   "category": "Hardware",
+   "part_of": ""
+  },
+  {
+   "id": "PID-12",
+   "name": "Device includes Memory/Storage (external to CPU)",
+   "category": "Hardware",
+   "part_of": ""
+  },
+  {
+   "id": "PID-121",
+   "name": "Device includes buses for external memory/storage",
+   "category": "Hardware",
+   "part_of": "PID-12"
+  },
+  {
+   "id": "PID-122",
+   "name": "Device includes discrete chips/devices that have access to the same physical memory",
+   "category": "Hardware",
+   "part_of": "PID-12"
+  },
+  {
+   "id": "PID-123",
+   "name": "Device includes ROM, VRAM, or removable Storage",
+   "category": "Hardware",
+   "part_of": "PID-12"
+  },
+  {
+   "id": "PID-124",
+   "name": "Device includes Random Access Memory (RAM) chips",
+   "category": "Hardware",
+   "part_of": "PID-12"
+  },
+  {
+   "id": "PID-1241",
+   "name": "Device includes DDR DRAM",
+   "category": "Hardware",
+   "part_of": "PID-124"
+  },
+  {
+   "id": "PID-13",
+   "name": "Device includes peripheral chips and integrated data buses",
+   "category": "Hardware",
+   "part_of": ""
+  },
+  {
+   "id": "PID-14",
+   "name": "Device includes external peripheral interconnects (e.g., USB, Serial)",
+   "category": "Hardware",
+   "part_of": ""
+  },
+  {
+   "id": "PID-15",
+   "name": "Device includes a hardware access port (e.g., UART, JTAG)",
+   "category": "Hardware",
+   "part_of": ""
+  },
+  {
+   "id": "PID-21",
+   "name": "Device includes a bootloader",
+   "category": "System Software",
+   "part_of": ""
+  },
+  {
+   "id": "PID-22",
+   "name": "Device includes a debugging capabilities",
+   "category": "System Software",
+   "part_of": ""
+  },
+  {
+   "id": "PID-23",
+   "name": "Device includes OS/kernel",
+   "category": "System Software",
+   "part_of": ""
+  },
+  {
+   "id": "PID-231",
+   "name": "Device includes an operating system that uses drivers/modules that can be loaded",
+   "category": "System Software",
+   "part_of": "PID-23"
+  },
+  {
+   "id": "PID-232",
+   "name": "Device includes separate users/processes with access to different OS data or functions",
+   "category": "System Software",
+   "part_of": "PID-23"
+  },
+  {
+   "id": "PID-2321",
+   "name": "Device lacks an access enforcement/privilege mechanism",
+   "category": "System Software",
+   "part_of": "PID-232"
+  },
+  {
+   "id": "PID-2322",
+   "name": "Device deploys an access enforcement/privilege mechanism",
+   "category": "System Software",
+   "part_of": "PID-232"
+  },
+  {
+   "id": "PID-23221",
+   "name": "Device includes and enforces OS user accounts",
+   "category": "System Software",
+   "part_of": "PID-2322"
+  },
+  {
+   "id": "PID-23222",
+   "name": "Device includes a memory management model, including protections of memory access (read-only/, executable, writable)",
+   "category": "System Software",
+   "part_of": "PID-2322"
+  },
+  {
+   "id": "PID-24",
+   "name": "Device includes virtualization and containers",
+   "category": "System Software",
+   "part_of": ""
+  },
+  {
+   "id": "PID-241",
+   "name": "Device includes containers",
+   "category": "System Software",
+   "part_of": "PID-24"
+  },
+  {
+   "id": "PID-242",
+   "name": "Device includes hypervisor",
+   "category": "System Software",
+   "part_of": "PID-24"
+  },
+  {
+   "id": "PID-25",
+   "name": "Device includes software/hardware root of trust",
+   "category": "System Software",
+   "part_of": ""
+  },
+  {
+   "id": "PID-251",
+   "name": "Root of Trust is physically accessible or is not immutable",
+   "category": "System Software",
+   "part_of": "PID-25"
+  },
+  {
+   "id": "PID-252",
+   "name": "Root of Trust is immutable",
+   "category": "System Software",
+   "part_of": "PID-25"
+  },
+  {
+   "id": "PID-26",
+   "name": "Device lacks firmware/software update support",
+   "category": "System Software",
+   "part_of": ""
+  },
+  {
+   "id": "PID-27",
+   "name": "Device includes support for firmware/software updates",
+   "category": "System Software",
+   "part_of": ""
+  },
+  {
+   "id": "PID-271",
+   "name": "Device has firmware or software that is not cryptographically checked for integrity validation",
+   "category": "System Software",
+   "part_of": "PID-27"
+  },
+  {
+   "id": "PID-272",
+   "name": "Device includes cryptographic firmware/software integrity protection mechanisms",
+   "category": "System Software",
+   "part_of": "PID-27"
+  },
+  {
+   "id": "PID-2721",
+   "name": "Device includes a shared key for firmware integrity validation",
+   "category": "System Software",
+   "part_of": "PID-272"
+  },
+  {
+   "id": "PID-2722",
+   "name": "Device includes digitally signed firmware (with private key)",
+   "category": "System Software",
+   "part_of": "PID-272"
+  },
+  {
+   "id": "PID-273",
+   "name": "Device has unencrypted firmware updates",
+   "category": "System Software",
+   "part_of": "PID-27"
+  },
+  {
+   "id": "PID-274",
+   "name": "Device includes user firmware/software version selection during updates",
+   "category": "System Software",
+   "part_of": "PID-27"
+  },
+  {
+   "id": "PID-275",
+   "name": "Device includes remotely-initiated firmware/software updates",
+   "category": "System Software",
+   "part_of": "PID-27"
+  },
+  {
+   "id": "PID-28",
+   "name": "Device stores logs of system events and information",
+   "category": "System Software",
+   "part_of": ""
+  },
+  {
+   "id": "PID-31",
+   "name": "Application-level software is present and running on the device",
+   "category": "Application Software",
+   "part_of": ""
+  },
+  {
+   "id": "PID-311",
+   "name": "Device includes the usage of a web/HTTP applications",
+   "category": "Application Software",
+   "part_of": "PID-31"
+  },
+  {
+   "id": "PID-312",
+   "name": "Device includes programming languages and libraries",
+   "category": "Application Software",
+   "part_of": "PID-31"
+  },
+  {
+   "id": "PID-3121",
+   "name": "Device includes support for object oriented programming languages(e.g., Java, Python, PHP, C++)",
+   "category": "Application Software",
+   "part_of": "PID-312"
+  },
+  {
+   "id": "PID-3122",
+   "name": "Device includes support for manual memory management programming languages (e.g. C, C++)",
+   "category": "Application Software",
+   "part_of": "PID-312"
+  },
+  {
+   "id": "PID-32",
+   "name": "Device includes the ability to deploy custom or external programs (e.g., ladder logic, compiled binaries)",
+   "category": "Application Software",
+   "part_of": ""
+  },
+  {
+   "id": "PID-321",
+   "name": "Device includes ability to deploy custom programs from engineering software or IDE",
+   "category": "Application Software",
+   "part_of": "PID-32"
+  },
+  {
+   "id": "PID-322",
+   "name": "Device includes a program runtime environment for custom or external programs",
+   "category": "Application Software",
+   "part_of": "PID-32"
+  },
+  {
+   "id": "PID-323",
+   "name": "Device includes support for program executable formats",
+   "category": "Application Software",
+   "part_of": "PID-32"
+  },
+  {
+   "id": "PID-3231",
+   "name": "Device includes ability to run custom/external programs as native binary without a confined/restricted environment",
+   "category": "Application Software",
+   "part_of": "PID-323"
+  },
+  {
+   "id": "PID-3232",
+   "name": "Device includes ability to run custom/external programs/processes through an execution sandboxed environment",
+   "category": "Application Software",
+   "part_of": "PID-323"
+  },
+  {
+   "id": "PID-324",
+   "name": "Device includes support for \"program uploads\" to retrieve programs from the device from an engineering workstation",
+   "category": "Application Software",
+   "part_of": "PID-32"
+  },
+  {
+   "id": "PID-33",
+   "name": "Device includes interactive applications, services, or user interfaces",
+   "category": "Application Software",
+   "part_of": ""
+  },
+  {
+   "id": "PID-331",
+   "name": "Device includes unauthenticated services",
+   "category": "Application Software",
+   "part_of": "PID-33"
+  },
+  {
+   "id": "PID-332",
+   "name": "Device includes authenticated services",
+   "category": "Application Software",
+   "part_of": "PID-33"
+  },
+  {
+   "id": "PID-3321",
+   "name": "Device includes passwords to authenticate the users",
+   "category": "Application Software",
+   "part_of": "PID-332"
+  },
+  {
+   "id": "PID-3322",
+   "name": "Device includes cryptographic mechanism to authenticate users and sessions",
+   "category": "Application Software",
+   "part_of": "PID-332"
+  },
+  {
+   "id": "PID-34",
+   "name": "Device stores logs of application events and information",
+   "category": "Application Software",
+   "part_of": ""
+  },
+  {
+   "id": "PID-41",
+   "name": "Device exposes remote network services",
+   "category": "Networking",
+   "part_of": ""
+  },
+  {
+   "id": "PID-411",
+   "name": "Device exposes remote services with the ability to send, receive, view or modify sensitive information or configurations",
+   "category": "Networking",
+   "part_of": "PID-41"
+  },
+  {
+   "id": "PID-4111",
+   "name": "Device lacks protocol support for message authentication",
+   "category": "Networking",
+   "part_of": "PID-411"
+  },
+  {
+   "id": "PID-4112",
+   "name": "Device lacks protocol support for message encryption",
+   "category": "Networking",
+   "part_of": "PID-411"
+  },
+  {
+   "id": "PID-4113",
+   "name": "Device includes cryptographic functions for sensitive data, such as encryption or authentication",
+   "category": "Networking",
+   "part_of": "PID-411"
+  },
+  {
+   "id": "PID-42",
+   "name": "Device includes procedure to forward or route network messages",
+   "category": "Networking",
+   "part_of": ""
+  }
+ ],
+ "opposites": [
+  [
+   "PID-2321",
+   "PID-2322"
+  ],
+  [
+   "PID-26",
+   "PID-27"
+  ],
+  [
+   "PID-251",
+   "PID-252"
+  ],
+  [
+   "PID-271",
+   "PID-272"
+  ]
+ ]
+}

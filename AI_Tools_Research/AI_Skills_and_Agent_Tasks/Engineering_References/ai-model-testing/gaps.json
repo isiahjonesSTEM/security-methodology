@@ -53,12 +53,12 @@
    "id": "AIM-GAP-03",
    "topic": "AI at the edge and in controllers",
    "state": "partly covered",
-   "missing": "10 checks about firmware, accelerators and stored models need the device on a bench. The time that AI takes from control is only asked about.",
+   "missing": "10 checks about firmware, accelerators and stored models need the device on a bench. `iot-device-testing` takes them and records the results, and people do the tests. The time that AI takes from control is only asked about.",
    "why": "It needs the hardware and tools of device testing.",
    "matters": "A model that anybody can replace on an edge computer makes every other test worthless.",
    "add": "The results of somebody with the device on a bench.",
    "how": [
-    "Run `share`, and give `work-for-device-testing.csv` to the tester.",
+    "Run `share`, and load `work-for-device-testing.csv` in `iot-device-testing` with `collect --models`.",
     "Measure the cycle time of control while the AI works at full load.",
     "Try to load a changed model.",
     "Run `collect --device`."
@@ -70,10 +70,6 @@
    "kit": "device",
    "done_when": "The changed model was refused, and the cycle time held",
    "roadmap": [
-    {
-     "skill": "device-testing:iot",
-     "add": "Whether a model file on the device can be read, replaced or rolled back, and whether control keeps its time under load"
-    },
     {
      "skill": "dynamic-testing:input-output",
      "add": "Frozen, shifted, missing and impossible inputs of a soft sensor or optimizer, in a simulator, with a clock"

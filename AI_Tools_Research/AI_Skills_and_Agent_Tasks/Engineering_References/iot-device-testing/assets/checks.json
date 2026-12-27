@@ -1,0 +1,5193 @@
+{
+"about": "Every check, with ID, edition and official name. Where a list gives no name to a check, it is written in our own words",
+"lists": [
+{
+"id": "4-2",
+"name": "ISA/IEC 62443-4-2",
+"edition": "2019",
+"status": "released",
+"source": "https://www.isa.org",
+"note": "Requirement enhancements and levels are in your own copy",
+"when": [
+"always"
+],
+"license": "Copyright ISA and IEC. Only number and title are here",
+"items": [
+{
+"id": "CR 1.1",
+"name": "Human user identification and authentication",
+"theme": "LOGIN",
+"cls": "T",
+"level": "",
+"check": "Each person has an own login"
+},
+{
+"id": "CR 1.2",
+"name": "Software process and device identification and authentication",
+"theme": "LOGIN",
+"cls": "T",
+"level": "",
+"check": "Programs and other devices prove who they are"
+},
+{
+"id": "CR 1.3",
+"name": "Account management",
+"theme": "LOGIN",
+"cls": "T",
+"level": "",
+"check": "Accounts can be made, changed and removed"
+},
+{
+"id": "CR 1.4",
+"name": "Identifier management",
+"theme": "LOGIN",
+"cls": "T",
+"level": "",
+"check": "Names of accounts and devices are managed"
+},
+{
+"id": "CR 1.5",
+"name": "Authenticator management",
+"theme": "SECRET",
+"cls": "T",
+"level": "",
+"check": "First passwords and keys are changed, and stored protected"
+},
+{
+"id": "CR 1.7",
+"name": "Strength of password-based authentication",
+"theme": "LOGIN",
+"cls": "T",
+"level": "",
+"check": "Rules for the strength of passwords can be set"
+},
+{
+"id": "CR 1.8",
+"name": "Public key infrastructure certificates",
+"theme": "SECRET",
+"cls": "T",
+"level": "",
+"check": "Certificates come from a managed source"
+},
+{
+"id": "CR 1.9",
+"name": "Strength of public key-based authentication",
+"theme": "CRYPTO",
+"cls": "T",
+"level": "",
+"check": "Certificates are checked: signature, date, chain, withdrawal"
+},
+{
+"id": "CR 1.10",
+"name": "Authenticator feedback",
+"theme": "LOGIN",
+"cls": "T",
+"level": "",
+"check": "The login screen does not show what is typed, or why it failed"
+},
+{
+"id": "CR 1.11",
+"name": "Unsuccessful login attempts",
+"theme": "LOGIN",
+"cls": "T",
+"level": "",
+"check": "Wrong logins are limited, without locking out an operator in an emergency"
+},
+{
+"id": "CR 1.12",
+"name": "System use notification",
+"theme": "LOGIN",
+"cls": "T",
+"level": "",
+"check": "A notice can be shown before the login"
+},
+{
+"id": "CR 1.14",
+"name": "Strength of symmetric key-based authentication",
+"theme": "CRYPTO",
+"cls": "T",
+"level": "",
+"check": "Shared keys are strong and protected"
+},
+{
+"id": "CR 2.1",
+"name": "Authorization enforcement",
+"theme": "RIGHT",
+"cls": "T",
+"level": "",
+"check": "Each login has only the rights of its role"
+},
+{
+"id": "CR 2.2",
+"name": "Wireless use control",
+"theme": "RADIO",
+"cls": "T",
+"level": "",
+"check": "Radio use follows the same rights"
+},
+{
+"id": "CR 2.5",
+"name": "Session lock",
+"theme": "SESSION",
+"cls": "T",
+"level": "",
+"check": "An unused screen locks itself, where that is safe"
+},
+{
+"id": "CR 2.6",
+"name": "Remote session termination",
+"theme": "SESSION",
+"cls": "T",
+"level": "",
+"check": "Remote sessions end, by hand and by time"
+},
+{
+"id": "CR 2.7",
+"name": "Concurrent session control",
+"theme": "SESSION",
+"cls": "T",
+"level": "",
+"check": "The number of sessions is limited"
+},
+{
+"id": "CR 2.8",
+"name": "Auditable events",
+"theme": "LOG",
+"cls": "T",
+"level": "",
+"check": "Logins, changes and faults are recorded"
+},
+{
+"id": "CR 2.9",
+"name": "Audit storage capacity",
+"theme": "LOG",
+"cls": "T",
+"level": "",
+"check": "There is enough room for records"
+},
+{
+"id": "CR 2.10",
+"name": "Response to audit processing failures",
+"theme": "LOG",
+"cls": "T",
+"level": "",
+"check": "A full or broken record gives a warning, and control goes on"
+},
+{
+"id": "CR 2.11",
+"name": "Timestamps",
+"theme": "CLOCK",
+"cls": "T",
+"level": "",
+"check": "Records have a true time"
+},
+{
+"id": "CR 2.12",
+"name": "Non-repudiation",
+"theme": "LOG",
+"cls": "T",
+"level": "",
+"check": "It can be shown who did it"
+},
+{
+"id": "CR 3.1",
+"name": "Communication integrity",
+"theme": "TLS",
+"cls": "T",
+"level": "",
+"check": "Messages cannot be changed unseen on their way"
+},
+{
+"id": "CR 3.3",
+"name": "Security functionality verification",
+"theme": "DESIGN",
+"cls": "T",
+"level": "",
+"check": "Its protections can be checked"
+},
+{
+"id": "CR 3.4",
+"name": "Software and information integrity",
+"theme": "UPDATE",
+"cls": "T",
+"level": "",
+"check": "Software and settings are checked for changes"
+},
+{
+"id": "CR 3.5",
+"name": "Input validation",
+"theme": "INPUT",
+"cls": "T",
+"level": "",
+"check": "Each input is checked"
+},
+{
+"id": "CR 3.6",
+"name": "Deterministic output",
+"theme": "OUTPUT",
+"cls": "T",
+"level": "",
+"check": "Outputs go to a chosen state when normal operation is lost"
+},
+{
+"id": "CR 3.7",
+"name": "Error handling",
+"theme": "ERROR",
+"cls": "T",
+"level": "",
+"check": "Errors are handled, and tell nothing to strangers"
+},
+{
+"id": "CR 3.8",
+"name": "Session integrity",
+"theme": "SESSION",
+"cls": "T",
+"level": "",
+"check": "A session cannot be taken over"
+},
+{
+"id": "CR 3.9",
+"name": "Protection of audit information",
+"theme": "LOG",
+"cls": "T",
+"level": "",
+"check": "Records cannot be changed"
+},
+{
+"id": "CR 4.1",
+"name": "Information confidentiality",
+"theme": "DATA",
+"cls": "T",
+"level": "",
+"check": "Confidential data is protected, stored and on its way"
+},
+{
+"id": "CR 4.2",
+"name": "Information persistence",
+"theme": "DATA",
+"cls": "T",
+"level": "",
+"check": "Data is erased before the device leaves"
+},
+{
+"id": "CR 4.3",
+"name": "Use of cryptography",
+"theme": "CRYPTO",
+"cls": "T",
+"level": "",
+"check": "Only accepted cryptography is used"
+},
+{
+"id": "CR 5.1",
+"name": "Network segmentation",
+"theme": "BORDER",
+"cls": "T",
+"level": "",
+"check": "It works in a network with zones"
+},
+{
+"id": "CR 6.1",
+"name": "Audit log accessibility",
+"theme": "LOG",
+"cls": "T",
+"level": "",
+"check": "Records can be read by those who may"
+},
+{
+"id": "CR 6.2",
+"name": "Continuous monitoring",
+"theme": "LOG",
+"cls": "T",
+"level": "",
+"check": "It can be watched all the time"
+},
+{
+"id": "CR 7.1",
+"name": "Denial of service protection",
+"theme": "LOAD",
+"cls": "T",
+"level": "",
+"check": "It keeps its main function under a flood"
+},
+{
+"id": "CR 7.2",
+"name": "Resource management",
+"theme": "LOAD",
+"cls": "T",
+"level": "",
+"check": "Security functions do not take all resources"
+},
+{
+"id": "CR 7.3",
+"name": "Control system backup",
+"theme": "RECOVER",
+"cls": "T",
+"level": "",
+"check": "Its state can be saved, without disturbing control"
+},
+{
+"id": "CR 7.4",
+"name": "Control system recovery and reconstitution",
+"theme": "RECOVER",
+"cls": "T",
+"level": "",
+"check": "It comes back to a known safe state"
+},
+{
+"id": "CR 7.6",
+"name": "Network and security configuration settings",
+"theme": "SETTINGS",
+"cls": "T",
+"level": "",
+"check": "Settings can be set and read as recommended"
+},
+{
+"id": "CR 7.7",
+"name": "Least functionality",
+"theme": "CONFIG",
+"cls": "T",
+"level": "",
+"check": "What is not needed is off"
+},
+{
+"id": "CR 7.8",
+"name": "Control system component inventory",
+"theme": "LISTED",
+"cls": "T",
+"level": "",
+"check": "It can tell its parts and versions"
+},
+{
+"id": "EDR 2.4",
+"name": "Mobile code",
+"theme": "SUPPLY",
+"cls": "T",
+"level": "",
+"check": "Scripts and apps are limited in who, what and where from",
+"needs": [
+"EDR"
+]
+},
+{
+"id": "EDR 2.13",
+"name": "Use of physical diagnostic and test interfaces",
+"theme": "PHYSICAL",
+"cls": "T",
+"level": "",
+"check": "Test and service ports are closed to strangers, and their use is recorded",
+"needs": [
+"EDR"
+]
+},
+{
+"id": "EDR 3.2",
+"name": "Protection from malicious code",
+"theme": "UPDATE",
+"cls": "T",
+"level": "",
+"check": "Foreign code cannot be installed or run",
+"needs": [
+"EDR"
+]
+},
+{
+"id": "EDR 3.10",
+"name": "Support for updates",
+"theme": "UPDATE",
+"cls": "T",
+"level": "",
+"check": "It can be updated, and the source is checked",
+"needs": [
+"EDR"
+]
+},
+{
+"id": "EDR 3.11",
+"name": "Physical tamper resistance and detection",
+"theme": "PHYSICAL",
+"cls": "T",
+"level": "",
+"check": "Somebody would notice that it was opened",
+"needs": [
+"EDR"
+]
+},
+{
+"id": "EDR 3.12",
+"name": "Provisioning product supplier roots of trust",
+"theme": "BOOT",
+"cls": "T",
+"level": "",
+"check": "The keys of the maker are put in safely and stay protected",
+"needs": [
+"EDR"
+]
+},
+{
+"id": "EDR 3.13",
+"name": "Provisioning asset owner roots of trust",
+"theme": "BOOT",
+"cls": "T",
+"level": "",
+"check": "The owner can put in own keys, protected in the same way",
+"needs": [
+"EDR"
+]
+},
+{
+"id": "EDR 3.14",
+"name": "Integrity of the boot process",
+"theme": "BOOT",
+"cls": "T",
+"level": "",
+"check": "Firmware and settings are checked before it starts",
+"needs": [
+"EDR"
+]
+},
+{
+"id": "HDR 2.4",
+"name": "Mobile code",
+"theme": "SUPPLY",
+"cls": "T",
+"level": "",
+"check": "Scripts and apps are limited in who, what and where from",
+"needs": [
+"HDR"
+]
+},
+{
+"id": "HDR 2.13",
+"name": "Use of physical diagnostic and test interfaces",
+"theme": "PHYSICAL",
+"cls": "T",
+"level": "",
+"check": "Test and service ports are closed to strangers, and their use is recorded",
+"needs": [
+"HDR"
+]
+},
+{
+"id": "HDR 3.2",
+"name": "Protection from malicious code",
+"theme": "UPDATE",
+"cls": "T",
+"level": "",
+"check": "Foreign code cannot be installed or run",
+"needs": [
+"HDR"
+]
+},
+{
+"id": "HDR 3.10",
+"name": "Support for updates",
+"theme": "UPDATE",
+"cls": "T",
+"level": "",
+"check": "It can be updated, and the source is checked",
+"needs": [
+"HDR"
+]
+},
+{
+"id": "HDR 3.11",
+"name": "Physical tamper resistance and detection",
+"theme": "PHYSICAL",
+"cls": "T",
+"level": "",
+"check": "Somebody would notice that it was opened",
+"needs": [
+"HDR"
+]
+},
+{
+"id": "HDR 3.12",
+"name": "Provisioning product supplier roots of trust",
+"theme": "BOOT",
+"cls": "T",
+"level": "",
+"check": "The keys of the maker are put in safely and stay protected",
+"needs": [
+"HDR"
+]
+},
+{
+"id": "HDR 3.13",
+"name": "Provisioning asset owner roots of trust",
+"theme": "BOOT",
+"cls": "T",
+"level": "",
+"check": "The owner can put in own keys, protected in the same way",
+"needs": [
+"HDR"
+]
+},
+{
+"id": "HDR 3.14",
+"name": "Integrity of the boot process",
+"theme": "BOOT",
+"cls": "T",
+"level": "",
+"check": "Firmware and settings are checked before it starts",
+"needs": [
+"HDR"
+]
+},
+{
+"id": "NDR 1.6",
+"name": "Wireless access management",
+"theme": "RADIO",
+"cls": "T",
+"level": "",
+"check": "Radio users and devices are known, and somebody decides who joins",
+"needs": [
+"NDR"
+]
+},
+{
+"id": "NDR 1.13",
+"name": "Access via untrusted networks",
+"theme": "REACH",
+"cls": "T",
+"level": "",
+"check": "Each way in from an untrusted network is watched, limited and refused by default",
+"needs": [
+"NDR"
+]
+},
+{
+"id": "NDR 2.4",
+"name": "Mobile code",
+"theme": "SUPPLY",
+"cls": "T",
+"level": "",
+"check": "Scripts and apps are limited in who, what and where from",
+"needs": [
+"NDR"
+]
+},
+{
+"id": "NDR 2.13",
+"name": "Use of physical diagnostic and test interfaces",
+"theme": "PHYSICAL",
+"cls": "T",
+"level": "",
+"check": "Test and service ports are closed to strangers, and their use is recorded",
+"needs": [
+"NDR"
+]
+},
+{
+"id": "NDR 3.2",
+"name": "Protection from malicious code",
+"theme": "UPDATE",
+"cls": "T",
+"level": "",
+"check": "Foreign code cannot be installed or run",
+"needs": [
+"NDR"
+]
+},
+{
+"id": "NDR 3.10",
+"name": "Support for updates",
+"theme": "UPDATE",
+"cls": "T",
+"level": "",
+"check": "It can be updated, and the source is checked",
+"needs": [
+"NDR"
+]
+},
+{
+"id": "NDR 3.11",
+"name": "Physical tamper resistance and detection",
+"theme": "PHYSICAL",
+"cls": "T",
+"level": "",
+"check": "Somebody would notice that it was opened",
+"needs": [
+"NDR"
+]
+},
+{
+"id": "NDR 3.12",
+"name": "Provisioning product supplier roots of trust",
+"theme": "BOOT",
+"cls": "T",
+"level": "",
+"check": "The keys of the maker are put in safely and stay protected",
+"needs": [
+"NDR"
+]
+},
+{
+"id": "NDR 3.13",
+"name": "Provisioning asset owner roots of trust",
+"theme": "BOOT",
+"cls": "T",
+"level": "",
+"check": "The owner can put in own keys, protected in the same way",
+"needs": [
+"NDR"
+]
+},
+{
+"id": "NDR 3.14",
+"name": "Integrity of the boot process",
+"theme": "BOOT",
+"cls": "T",
+"level": "",
+"check": "Firmware and settings are checked before it starts",
+"needs": [
+"NDR"
+]
+},
+{
+"id": "NDR 5.2",
+"name": "Zone boundary protection",
+"theme": "PASS",
+"cls": "T",
+"level": "",
+"check": "Everything is refused that no rule allows, also at a fault as chosen",
+"needs": [
+"NDR"
+]
+},
+{
+"id": "NDR 5.3",
+"name": "General purpose person-to-person communication restrictions",
+"theme": "PASS",
+"cls": "T",
+"level": "",
+"check": "Mail, chat and such messages stay out of the control zone",
+"needs": [
+"NDR"
+]
+},
+{
+"id": "SAR 2.4",
+"name": "Mobile code",
+"theme": "SUPPLY",
+"cls": "T",
+"level": "",
+"check": "Scripts and apps are limited in who, what and where from",
+"needs": [
+"SAR"
+]
+},
+{
+"id": "SAR 3.2",
+"name": "Protection from malicious code",
+"theme": "UPDATE",
+"cls": "T",
+"level": "",
+"check": "Foreign code cannot be installed or run",
+"needs": [
+"SAR"
+]
+}
+]
+},
+{
+"id": "EN303645",
+"name": "ETSI EN 303 645",
+"edition": "V3.1.3, 2024-09",
+"status": "released",
+"source": "https://www.etsi.org/deliver/etsi_en/303600_303699/303645/03.01.03_60/en_303645v030103p.pdf",
+"note": "For consumer devices. The provisions have no titles, so the clause is named",
+"when": [
+"always"
+],
+"license": "Copyright ETSI. Only number and clause title are here",
+"items": [
+{
+"id": "5.0-1",
+"name": "",
+"theme": "PEOPLE",
+"cls": "P",
+"level": "",
+"check": "The maker writes down for each provision whether it is met, and why not",
+"group": "5.0 Reporting implementation"
+},
+{
+"id": "5.1-1",
+"name": "",
+"theme": "LOGIN",
+"cls": "T",
+"level": "",
+"check": "No password is the same on all devices once it is in use",
+"group": "5.1 No universal default passwords"
+},
+{
+"id": "5.1-2",
+"name": "",
+"theme": "LOGIN",
+"cls": "T",
+"level": "",
+"check": "Passwords from the factory follow no pattern that a program can find",
+"group": "5.1 No universal default passwords"
+},
+{
+"id": "5.1-2A",
+"name": "",
+"theme": "LOGIN",
+"cls": "S",
+"level": "",
+"check": "Machines prove themselves to each other with something better than a password",
+"group": "5.1 No universal default passwords"
+},
+{
+"id": "5.1-3",
+"name": "",
+"theme": "CRYPTO",
+"cls": "T",
+"level": "",
+"check": "Logins use current cryptography that fits the risk",
+"group": "5.1 No universal default passwords"
+},
+{
+"id": "5.1-4",
+"name": "",
+"theme": "LOGIN",
+"cls": "T",
+"level": "",
+"check": "Changing a password or key is simple",
+"group": "5.1 No universal default passwords"
+},
+{
+"id": "5.1-5",
+"name": "",
+"theme": "LOGIN",
+"cls": "T",
+"level": "",
+"check": "Trying many passwords over the network leads nowhere",
+"group": "5.1 No universal default passwords"
+},
+{
+"id": "5.2-1",
+"name": "",
+"theme": "REPORT",
+"cls": "P",
+"level": "",
+"check": "The maker says in public how to report a weakness, and when an answer comes",
+"group": "5.2 Implement a means to manage reports of vulnerabilities"
+},
+{
+"id": "5.2-2",
+"name": "",
+"theme": "REPORT",
+"cls": "P",
+"level": "",
+"check": "Reported weaknesses are handled in time",
+"group": "5.2 Implement a means to manage reports of vulnerabilities"
+},
+{
+"id": "5.2-3",
+"name": "",
+"theme": "REPORT",
+"cls": "P",
+"level": "",
+"check": "The maker looks for weaknesses as long as support lasts",
+"group": "5.2 Implement a means to manage reports of vulnerabilities"
+},
+{
+"id": "5.3-1",
+"name": "",
+"theme": "UPDATE",
+"cls": "T",
+"level": "",
+"check": "Each part of the software can be updated, unless it is fixed for good",
+"group": "5.3 Keep software updated"
+},
+{
+"id": "5.3-2",
+"name": "",
+"theme": "UPDATE",
+"cls": "T",
+"level": "",
+"check": "The update itself is protected",
+"group": "5.3 Keep software updated"
+},
+{
+"id": "5.3-3",
+"name": "",
+"theme": "UPDATE",
+"cls": "S",
+"level": "",
+"check": "An update is simple to do",
+"group": "5.3 Keep software updated"
+},
+{
+"id": "5.3-4A",
+"name": "",
+"theme": "UPDATE",
+"cls": "S",
+"level": "",
+"check": "Updates can run by themselves. In a plant, a person sets the time",
+"group": "5.3 Keep software updated"
+},
+{
+"id": "5.3-4B",
+"name": "",
+"theme": "UPDATE",
+"cls": "S",
+"level": "",
+"check": "At the first start, the user is asked about automatic updates. In a plant, the answer is no",
+"group": "5.3 Keep software updated"
+},
+{
+"id": "5.3-5",
+"name": "",
+"theme": "UPDATE",
+"cls": "S",
+"level": "",
+"check": "The device or its owner looks for new updates",
+"group": "5.3 Keep software updated"
+},
+{
+"id": "5.3-6A",
+"name": "",
+"theme": "UPDATE",
+"cls": "T",
+"level": "",
+"check": "Automatic updates can be switched off and put off",
+"group": "5.3 Keep software updated"
+},
+{
+"id": "5.3-6B",
+"name": "",
+"theme": "UPDATE",
+"cls": "S",
+"level": "",
+"check": "Notices about updates can be switched off",
+"group": "5.3 Keep software updated"
+},
+{
+"id": "5.3-7",
+"name": "",
+"theme": "CRYPTO",
+"cls": "T",
+"level": "",
+"check": "Updates are protected with current cryptography",
+"group": "5.3 Keep software updated"
+},
+{
+"id": "5.3-8",
+"name": "",
+"theme": "SUPPORT",
+"cls": "P",
+"level": "",
+"check": "Security updates come in time",
+"group": "5.3 Keep software updated"
+},
+{
+"id": "5.3-9",
+"name": "",
+"theme": "UPDATE",
+"cls": "T",
+"level": "",
+"check": "Origin and content of an update are checked",
+"group": "5.3 Keep software updated"
+},
+{
+"id": "5.3-10",
+"name": "",
+"theme": "UPDATE",
+"cls": "T",
+"level": "",
+"check": "An update over the network comes from a proven partner",
+"group": "5.3 Keep software updated"
+},
+{
+"id": "5.3-11",
+"name": "",
+"theme": "SUPPORT",
+"cls": "P",
+"level": "",
+"check": "Users hear clearly that an update is needed, and why",
+"group": "5.3 Keep software updated"
+},
+{
+"id": "5.3-12",
+"name": "",
+"theme": "UPDATE",
+"cls": "S",
+"level": "",
+"check": "The user hears before an update stops a function",
+"group": "5.3 Keep software updated"
+},
+{
+"id": "5.3-13",
+"name": "",
+"theme": "SUPPORT",
+"cls": "P",
+"level": "",
+"check": "The end of support is public",
+"group": "5.3 Keep software updated"
+},
+{
+"id": "5.3-14",
+"name": "",
+"theme": "SUPPORT",
+"cls": "P",
+"level": "",
+"check": "If it cannot be updated, the maker says why, and how it is replaced",
+"group": "5.3 Keep software updated"
+},
+{
+"id": "5.3-15A",
+"name": "",
+"theme": "BORDER",
+"cls": "T",
+"level": "",
+"check": "A device that cannot be updated can be kept apart",
+"group": "5.3 Keep software updated"
+},
+{
+"id": "5.3-15B",
+"name": "",
+"theme": "SUPPORT",
+"cls": "S",
+"level": "",
+"check": "A device that cannot be updated can be replaced",
+"group": "5.3 Keep software updated"
+},
+{
+"id": "5.3-16",
+"name": "",
+"theme": "LISTED",
+"cls": "T",
+"level": "",
+"check": "The model can be read on the device",
+"group": "5.3 Keep software updated"
+},
+{
+"id": "5.4-1",
+"name": "",
+"theme": "SECRET",
+"cls": "T",
+"level": "",
+"check": "Stored keys and passwords are protected",
+"group": "5.4 Securely store sensitive security parameters"
+},
+{
+"id": "5.4-2",
+"name": "",
+"theme": "PHYSICAL",
+"cls": "S",
+"level": "",
+"check": "A fixed identity in the device resists changes",
+"group": "5.4 Securely store sensitive security parameters"
+},
+{
+"id": "5.4-3",
+"name": "",
+"theme": "SECRET",
+"cls": "T",
+"level": "",
+"check": "No critical key is written into the program",
+"group": "5.4 Securely store sensitive security parameters"
+},
+{
+"id": "5.4-4",
+"name": "",
+"theme": "SECRET",
+"cls": "T",
+"level": "",
+"check": "Keys for updates and cloud are different on each device",
+"group": "5.4 Securely store sensitive security parameters"
+},
+{
+"id": "5.5-1",
+"name": "",
+"theme": "TLS",
+"cls": "T",
+"level": "",
+"check": "Messages are protected with current cryptography",
+"group": "5.5 Communicate securely"
+},
+{
+"id": "5.5-2",
+"name": "",
+"theme": "CRYPTO",
+"cls": "P",
+"level": "",
+"check": "The parts for security were reviewed by others",
+"group": "5.5 Communicate securely"
+},
+{
+"id": "5.5-3",
+"name": "",
+"theme": "CRYPTO",
+"cls": "S",
+"level": "",
+"check": "Cryptography can be exchanged",
+"group": "5.5 Communicate securely"
+},
+{
+"id": "5.5-4",
+"name": "",
+"theme": "LOGIN",
+"cls": "T",
+"level": "",
+"check": "Functions over the network ask for a login",
+"group": "5.5 Communicate securely"
+},
+{
+"id": "5.5-5",
+"name": "",
+"theme": "LOGIN",
+"cls": "T",
+"level": "",
+"check": "Changing security settings over the network asks for a login",
+"group": "5.5 Communicate securely"
+},
+{
+"id": "5.5-6",
+"name": "",
+"theme": "TLS",
+"cls": "T",
+"level": "",
+"check": "Critical keys travel encrypted",
+"group": "5.5 Communicate securely"
+},
+{
+"id": "5.5-7",
+"name": "",
+"theme": "TLS",
+"cls": "T",
+"level": "",
+"check": "Critical keys stay secret on interfaces that others can reach",
+"group": "5.5 Communicate securely"
+},
+{
+"id": "5.5-8",
+"name": "",
+"theme": "SECRET",
+"cls": "P",
+"level": "",
+"check": "Keys are handled by a written process",
+"group": "5.5 Communicate securely"
+},
+{
+"id": "5.6-1",
+"name": "",
+"theme": "CONFIG",
+"cls": "T",
+"level": "",
+"check": "Interfaces that nobody uses are off",
+"group": "5.6 Minimize exposed attack surfaces"
+},
+{
+"id": "5.6-2",
+"name": "",
+"theme": "EXPOSE",
+"cls": "T",
+"level": "",
+"check": "Without a login, it tells little about its security",
+"group": "5.6 Minimize exposed attack surfaces"
+},
+{
+"id": "5.6-3",
+"name": "",
+"theme": "PHYSICAL",
+"cls": "S",
+"level": "",
+"check": "The case opens no port without need",
+"group": "5.6 Minimize exposed attack surfaces"
+},
+{
+"id": "5.6-4A",
+"name": "",
+"theme": "PHYSICAL",
+"cls": "T",
+"level": "",
+"check": "Debug access is off, or needs a strong login",
+"group": "5.6 Minimize exposed attack surfaces"
+},
+{
+"id": "5.6-4B",
+"name": "",
+"theme": "PHYSICAL",
+"cls": "S",
+"level": "",
+"check": "A debug port that stays is protected by the case",
+"group": "5.6 Minimize exposed attack surfaces"
+},
+{
+"id": "5.6-5",
+"name": "",
+"theme": "CONFIG",
+"cls": "T",
+"level": "",
+"check": "Only needed services run",
+"group": "5.6 Minimize exposed attack surfaces"
+},
+{
+"id": "5.6-6",
+"name": "",
+"theme": "CONFIG",
+"cls": "S",
+"level": "",
+"check": "The software holds only what is needed",
+"group": "5.6 Minimize exposed attack surfaces"
+},
+{
+"id": "5.6-7",
+"name": "",
+"theme": "RIGHT",
+"cls": "T",
+"level": "",
+"check": "Programs run with the least rights",
+"group": "5.6 Minimize exposed attack surfaces"
+},
+{
+"id": "5.6-8",
+"name": "",
+"theme": "MEMORY",
+"cls": "S",
+"level": "",
+"check": "The hardware controls access to memory",
+"group": "5.6 Minimize exposed attack surfaces"
+},
+{
+"id": "5.6-9",
+"name": "",
+"theme": "DESIGN",
+"cls": "P",
+"level": "",
+"check": "The maker develops by a secure process",
+"group": "5.6 Minimize exposed attack surfaces"
+},
+{
+"id": "5.7-1",
+"name": "",
+"theme": "BOOT",
+"cls": "T",
+"level": "",
+"check": "Software is checked at the start",
+"group": "5.7 Ensure software integrity"
+},
+{
+"id": "5.7-2",
+"name": "",
+"theme": "BOOT",
+"cls": "S",
+"level": "",
+"check": "A change that nobody allowed is told, and the device keeps itself apart",
+"group": "5.7 Ensure software integrity"
+},
+{
+"id": "5.8-1",
+"name": "",
+"theme": "DATA",
+"cls": "T",
+"level": "",
+"check": "Personal data travels protected",
+"group": "5.8 Ensure that personal data is secure"
+},
+{
+"id": "5.8-2",
+"name": "",
+"theme": "CRYPTO",
+"cls": "T",
+"level": "",
+"check": "Sensitive personal data travels with current cryptography",
+"group": "5.8 Ensure that personal data is secure"
+},
+{
+"id": "5.8-3",
+"name": "",
+"theme": "DATA",
+"cls": "P",
+"level": "",
+"check": "Each camera, microphone and sensor is named",
+"group": "5.8 Ensure that personal data is secure"
+},
+{
+"id": "5.9-1",
+"name": "",
+"theme": "ERROR",
+"cls": "T",
+"level": "",
+"check": "It is made for loss of network and power",
+"group": "5.9 Make systems resilient to outages"
+},
+{
+"id": "5.9-2",
+"name": "",
+"theme": "ERROR",
+"cls": "T",
+"level": "",
+"check": "It works locally without the network, and comes back clean after a power loss",
+"group": "5.9 Make systems resilient to outages"
+},
+{
+"id": "5.9-3",
+"name": "",
+"theme": "NETFAIL",
+"cls": "S",
+"level": "",
+"check": "Many devices do not all come back at the same moment",
+"group": "5.9 Make systems resilient to outages"
+},
+{
+"id": "5.10-1",
+"name": "",
+"theme": "LOG",
+"cls": "S",
+"level": "",
+"check": "Collected operating data is searched for signs of trouble",
+"group": "5.10 Examine system telemetry data"
+},
+{
+"id": "5.11-1",
+"name": "",
+"theme": "DATA",
+"cls": "T",
+"level": "",
+"check": "User data can be erased simply",
+"group": "5.11 Make it easy for users to delete user data"
+},
+{
+"id": "5.11-2",
+"name": "",
+"theme": "DATA",
+"cls": "S",
+"level": "",
+"check": "Personal data in the cloud can be erased simply",
+"group": "5.11 Make it easy for users to delete user data"
+},
+{
+"id": "5.11-3",
+"name": "",
+"theme": "DATA",
+"cls": "P",
+"level": "",
+"check": "It is explained how to erase data",
+"group": "5.11 Make it easy for users to delete user data"
+},
+{
+"id": "5.11-4",
+"name": "",
+"theme": "DATA",
+"cls": "S",
+"level": "",
+"check": "The user sees that the data is gone",
+"group": "5.11 Make it easy for users to delete user data"
+},
+{
+"id": "5.12-1",
+"name": "",
+"theme": "CONFIG",
+"cls": "S",
+"level": "",
+"check": "Setup needs few decisions, and starts secure",
+"group": "5.12 Make installation and maintenance of devices easy"
+},
+{
+"id": "5.12-2",
+"name": "",
+"theme": "PEOPLE",
+"cls": "P",
+"level": "",
+"check": "It is explained how to set it up securely",
+"group": "5.12 Make installation and maintenance of devices easy"
+},
+{
+"id": "5.12-3",
+"name": "",
+"theme": "PEOPLE",
+"cls": "P",
+"level": "",
+"check": "It is explained how to check that",
+"group": "5.12 Make installation and maintenance of devices easy"
+},
+{
+"id": "5.13-1A",
+"name": "",
+"theme": "INPUT",
+"cls": "T",
+"level": "",
+"check": "Input at its screens is checked",
+"group": "5.13 Validate input data"
+},
+{
+"id": "5.13-1B",
+"name": "",
+"theme": "INPUT",
+"cls": "T",
+"level": "",
+"check": "Input from the network is checked",
+"group": "5.13 Validate input data"
+},
+{
+"id": "6-1",
+"name": "",
+"theme": "DATA",
+"cls": "P",
+"level": "",
+"check": "Users hear which personal data is used, for what, by whom, and how long",
+"group": "6 Data protection provisions for consumer IoT"
+},
+{
+"id": "6-2",
+"name": "",
+"theme": "DATA",
+"cls": "S",
+"level": "",
+"check": "Consent is asked in a valid way",
+"group": "6 Data protection provisions for consumer IoT"
+},
+{
+"id": "6-3A",
+"name": "",
+"theme": "DATA",
+"cls": "S",
+"level": "",
+"check": "Consent can be taken back",
+"group": "6 Data protection provisions for consumer IoT"
+},
+{
+"id": "6-3B",
+"name": "",
+"theme": "DATA",
+"cls": "S",
+"level": "",
+"check": "Consent is recorded",
+"group": "6 Data protection provisions for consumer IoT"
+},
+{
+"id": "6-4",
+"name": "",
+"theme": "DATA",
+"cls": "S",
+"level": "",
+"check": "Operating data holds as little personal data as possible",
+"group": "6 Data protection provisions for consumer IoT"
+},
+{
+"id": "6-5",
+"name": "",
+"theme": "DATA",
+"cls": "P",
+"level": "",
+"check": "Users hear which operating data is collected",
+"group": "6 Data protection provisions for consumer IoT"
+},
+{
+"id": "6-6",
+"name": "",
+"theme": "DATA",
+"cls": "S",
+"level": "",
+"check": "Data is kept only as long as needed",
+"group": "6 Data protection provisions for consumer IoT"
+},
+{
+"id": "6-7",
+"name": "",
+"theme": "DATA",
+"cls": "S",
+"level": "",
+"check": "For sums and averages, single values go early",
+"group": "6 Data protection provisions for consumer IoT"
+},
+{
+"id": "6-8",
+"name": "",
+"theme": "DATA",
+"cls": "S",
+"level": "",
+"check": "Names are removed where possible",
+"group": "6 Data protection provisions for consumer IoT"
+}
+]
+},
+{
+"id": "8259A",
+"name": "NIST IR 8259A",
+"edition": "2020",
+"status": "released",
+"source": "https://doi.org/10.6028/NIST.IR.8259A",
+"note": "The capabilities have no numbers. 8259A-1 to 8259A-6 are short forms used here",
+"when": [
+"always"
+],
+"license": "Public domain in the United States",
+"items": [
+{
+"id": "8259A-1",
+"name": "Device Identification",
+"theme": "LISTED",
+"cls": "T",
+"level": "",
+"check": "It can be told apart, by software and by a mark on the case"
+},
+{
+"id": "8259A-2",
+"name": "Device Configuration",
+"theme": "SETTINGS",
+"cls": "T",
+"level": "",
+"check": "Settings can be changed, and only by those who may"
+},
+{
+"id": "8259A-3",
+"name": "Data Protection",
+"theme": "DATA",
+"cls": "T",
+"level": "",
+"check": "Stored and sent data is protected"
+},
+{
+"id": "8259A-4",
+"name": "Logical Access to Interfaces",
+"theme": "LOGIN",
+"cls": "T",
+"level": "",
+"check": "Interfaces are open only to those who may"
+},
+{
+"id": "8259A-5",
+"name": "Software Update",
+"theme": "UPDATE",
+"cls": "T",
+"level": "",
+"check": "Software can be updated, only by those who may, in a protected way"
+},
+{
+"id": "8259A-6",
+"name": "Cybersecurity State Awareness",
+"theme": "LOG",
+"cls": "T",
+"level": "",
+"check": "It tells about its state, to those who may"
+}
+]
+},
+{
+"id": "WELMEC",
+"name": "WELMEC Guide 7.2, Software Guide",
+"edition": "2025",
+"status": "released, a recast 2026 is out",
+"source": "https://www.welmec.org/welmec/documents/guides/7.2/2025/WELMEC_Guide_7.2_2025.pdf",
+"note": "Only for meters that decide a bill. Titles of I1 to I4 are shortened",
+"when": [
+"billing"
+],
+"license": "Copyright WELMEC e.V. Only number and title are here",
+"items": [
+{
+"id": "P1",
+"name": "Documentation",
+"theme": "METROLOGY",
+"cls": "S",
+"level": "",
+"check": "The documents describe the legal software and its interfaces",
+"needs": [
+"built-for-purpose"
+]
+},
+{
+"id": "P2",
+"name": "Software identification",
+"theme": "METROLOGY",
+"cls": "S",
+"level": "",
+"check": "The legal software has a number that can be read",
+"needs": [
+"built-for-purpose"
+]
+},
+{
+"id": "P3",
+"name": "Influence via user interfaces",
+"theme": "BILL",
+"cls": "S",
+"level": "",
+"check": "Keys and screens change nothing that they should not",
+"needs": [
+"built-for-purpose"
+]
+},
+{
+"id": "P4",
+"name": "Influence via communication interfaces",
+"theme": "BILL",
+"cls": "S",
+"level": "",
+"check": "Interfaces change nothing that they should not",
+"needs": [
+"built-for-purpose"
+]
+},
+{
+"id": "P5",
+"name": "Securing and protecting legally relevant software and device-specific parameters",
+"theme": "METROLOGY",
+"cls": "S",
+"level": "",
+"check": "Software and parameters of the device are sealed or protected",
+"needs": [
+"built-for-purpose"
+]
+},
+{
+"id": "P6",
+"name": "Software and measurement data protection",
+"theme": "METROLOGY",
+"cls": "S",
+"level": "",
+"check": "Software and measured data are protected against changes",
+"needs": [
+"built-for-purpose"
+]
+},
+{
+"id": "P7",
+"name": "Parameter protection",
+"theme": "SETTINGS",
+"cls": "S",
+"level": "",
+"check": "Legal parameters are protected after they were set",
+"needs": [
+"built-for-purpose"
+]
+},
+{
+"id": "P8",
+"name": "Presented measurement data",
+"theme": "BILL",
+"cls": "S",
+"level": "",
+"check": "What is shown comes from the legal software",
+"needs": [
+"built-for-purpose"
+]
+},
+{
+"id": "U1",
+"name": "Documentation",
+"theme": "METROLOGY",
+"cls": "S",
+"level": "",
+"check": "The documents describe the legal software and its interfaces",
+"needs": [
+"universal"
+]
+},
+{
+"id": "U2",
+"name": "Software identification",
+"theme": "METROLOGY",
+"cls": "S",
+"level": "",
+"check": "The legal software has a number that can be read",
+"needs": [
+"universal"
+]
+},
+{
+"id": "U3",
+"name": "Influence via user interfaces",
+"theme": "BILL",
+"cls": "S",
+"level": "",
+"check": "Keys and screens change nothing that they should not",
+"needs": [
+"universal"
+]
+},
+{
+"id": "U4",
+"name": "Influence via communication interfaces",
+"theme": "BILL",
+"cls": "S",
+"level": "",
+"check": "Interfaces change nothing that they should not",
+"needs": [
+"universal"
+]
+},
+{
+"id": "U5",
+"name": "Securing and protecting legally relevant software and device-specific parameters",
+"theme": "METROLOGY",
+"cls": "S",
+"level": "",
+"check": "Software and parameters of the device are sealed or protected",
+"needs": [
+"universal"
+]
+},
+{
+"id": "U6",
+"name": "Software and measurement data protection",
+"theme": "METROLOGY",
+"cls": "S",
+"level": "",
+"check": "Software and measured data are protected against changes",
+"needs": [
+"universal"
+]
+},
+{
+"id": "U7",
+"name": "Parameter protection",
+"theme": "SETTINGS",
+"cls": "S",
+"level": "",
+"check": "Legal parameters are protected after they were set",
+"needs": [
+"universal"
+]
+},
+{
+"id": "U8",
+"name": "Presented measurement data",
+"theme": "BILL",
+"cls": "S",
+"level": "",
+"check": "What is shown comes from the legal software",
+"needs": [
+"universal"
+]
+},
+{
+"id": "O1",
+"name": "Hardware protection",
+"theme": "PHYSICAL",
+"cls": "S",
+"level": "",
+"check": "The computer inside is protected",
+"needs": [
+"universal"
+]
+},
+{
+"id": "O2",
+"name": "Boot process",
+"theme": "BOOT",
+"cls": "S",
+"level": "",
+"check": "The start cannot be changed",
+"needs": [
+"universal"
+]
+},
+{
+"id": "O3",
+"name": "System resources",
+"theme": "LOAD",
+"cls": "S",
+"level": "",
+"check": "The legal software always has enough resources",
+"needs": [
+"universal"
+]
+},
+{
+"id": "O4",
+"name": "Protection during use",
+"theme": "METROLOGY",
+"cls": "S",
+"level": "",
+"check": "The system protects it while it runs",
+"needs": [
+"universal"
+]
+},
+{
+"id": "O5",
+"name": "Protective interfaces",
+"theme": "METROLOGY",
+"cls": "S",
+"level": "",
+"check": "Programs reach the legal part only through a protected interface",
+"needs": [
+"universal"
+]
+},
+{
+"id": "O6",
+"name": "Identification of the operating system and its configuration",
+"theme": "VERSION",
+"cls": "S",
+"level": "",
+"check": "System and settings can be named",
+"needs": [
+"universal"
+]
+},
+{
+"id": "O7",
+"name": "Protection of the operating system",
+"theme": "METROLOGY",
+"cls": "S",
+"level": "",
+"check": "The system is protected against changes",
+"needs": [
+"universal"
+]
+},
+{
+"id": "L1",
+"name": "Completeness of stored measurement data",
+"theme": "BILL",
+"cls": "S",
+"level": "",
+"check": "Stored values have unit, time and place",
+"needs": [
+"stores"
+]
+},
+{
+"id": "L2",
+"name": "Securing and protecting stored measurement data",
+"theme": "BILL",
+"cls": "S",
+"level": "",
+"check": "Stored values are protected against accidents",
+"needs": [
+"stores"
+]
+},
+{
+"id": "L3",
+"name": "Protecting stored measurement data",
+"theme": "BILL",
+"cls": "S",
+"level": "",
+"check": "Stored values are protected against changes on purpose",
+"needs": [
+"stores"
+]
+},
+{
+"id": "L4",
+"name": "Traceability of stored measurement data",
+"theme": "BILL",
+"cls": "S",
+"level": "",
+"check": "A stored value leads back to its meter",
+"needs": [
+"stores"
+]
+},
+{
+"id": "L5",
+"name": "Protecting confidential information",
+"theme": "SECRET",
+"cls": "S",
+"level": "",
+"check": "Keys stay secret",
+"needs": [
+"stores"
+]
+},
+{
+"id": "L6",
+"name": "Retrieval, verification, and indication of stored measurement data",
+"theme": "BILL",
+"cls": "S",
+"level": "",
+"check": "Stored values are checked before they are shown",
+"needs": [
+"stores"
+]
+},
+{
+"id": "L7",
+"name": "Automatic storing",
+"theme": "BILL",
+"cls": "S",
+"level": "",
+"check": "Values are stored by themselves",
+"needs": [
+"stores"
+]
+},
+{
+"id": "L8",
+"name": "Storage capacity and continuity",
+"theme": "LOAD",
+"cls": "S",
+"level": "",
+"check": "Enough room, and a rule for a full memory",
+"needs": [
+"stores"
+]
+},
+{
+"id": "T1",
+"name": "Completeness of transmitted measurement data",
+"theme": "BILL",
+"cls": "S",
+"level": "",
+"check": "Sent values have unit, time and place",
+"needs": [
+"sends"
+]
+},
+{
+"id": "T2",
+"name": "Securing and protecting transmitted measurement data",
+"theme": "TLS",
+"cls": "S",
+"level": "",
+"check": "Sent values are protected against accidents",
+"needs": [
+"sends"
+]
+},
+{
+"id": "T3",
+"name": "Protecting transmitted measurement data",
+"theme": "TLS",
+"cls": "S",
+"level": "",
+"check": "Sent values are protected against changes on purpose",
+"needs": [
+"sends"
+]
+},
+{
+"id": "T4",
+"name": "Traceability of transmitted measurement data",
+"theme": "BILL",
+"cls": "S",
+"level": "",
+"check": "A received value leads back to its meter",
+"needs": [
+"sends"
+]
+},
+{
+"id": "T5",
+"name": "Protecting confidential information",
+"theme": "SECRET",
+"cls": "S",
+"level": "",
+"check": "Keys stay secret",
+"needs": [
+"sends"
+]
+},
+{
+"id": "T6",
+"name": "Receiving, verification and handling of transmitted measurement data",
+"theme": "BILL",
+"cls": "S",
+"level": "",
+"check": "Received values are checked, and bad ones refused",
+"needs": [
+"sends"
+]
+},
+{
+"id": "T7",
+"name": "Transmission delay",
+"theme": "CLOCK",
+"cls": "S",
+"level": "",
+"check": "A delay changes no result",
+"needs": [
+"sends"
+]
+},
+{
+"id": "T8",
+"name": "Availability of transmission services",
+"theme": "ERROR",
+"cls": "S",
+"level": "",
+"check": "No value is lost when the network is gone",
+"needs": [
+"sends"
+]
+},
+{
+"id": "S1",
+"name": "Realisation of software separation",
+"theme": "METROLOGY",
+"cls": "S",
+"level": "",
+"check": "Legal and other software are apart",
+"needs": [
+"separated"
+]
+},
+{
+"id": "S2",
+"name": "Mixed indication",
+"theme": "PANELVIEW",
+"cls": "S",
+"level": "",
+"check": "Legal and other values on one screen cannot be mixed up",
+"needs": [
+"separated"
+]
+},
+{
+"id": "S3",
+"name": "Protective interface",
+"theme": "METROLOGY",
+"cls": "S",
+"level": "",
+"check": "Both parts talk only through one protected interface",
+"needs": [
+"separated"
+]
+},
+{
+"id": "D1",
+"name": "Download mechanism",
+"theme": "RECOVER",
+"cls": "S",
+"level": "",
+"check": "A failed download leaves a working or stopped meter, never a wrong one",
+"needs": [
+"download"
+]
+},
+{
+"id": "D2",
+"name": "Authentication of transmitted software",
+"theme": "UPDATE",
+"cls": "S",
+"level": "",
+"check": "The origin of the software is checked",
+"needs": [
+"download"
+]
+},
+{
+"id": "D3",
+"name": "Protecting downloaded software",
+"theme": "UPDATE",
+"cls": "S",
+"level": "",
+"check": "The content of the software is checked",
+"needs": [
+"download"
+]
+},
+{
+"id": "D4",
+"name": "Traceability of legally relevant software download",
+"theme": "METROLOGY",
+"cls": "S",
+"level": "",
+"check": "Each download leaves a record that stays",
+"needs": [
+"download"
+]
+},
+{
+"id": "I1-1",
+"name": "Fault recovery",
+"theme": "ERROR",
+"cls": "S",
+"level": "",
+"check": "It comes back from a disturbance with the right total",
+"needs": [
+"water-meter"
+]
+},
+{
+"id": "I1-2",
+"name": "Not legally relevant software and dynamic behaviour",
+"theme": "LOAD",
+"cls": "S",
+"level": "",
+"check": "Other software does not slow the measuring",
+"needs": [
+"water-meter"
+]
+},
+{
+"id": "I1-3",
+"name": "Additional functionality",
+"theme": "METROLOGY",
+"cls": "S",
+"level": "",
+"check": "Extra functions do not touch the measuring",
+"needs": [
+"water-meter"
+]
+},
+{
+"id": "I1-4",
+"name": "Back-up facilities",
+"theme": "RECOVER",
+"cls": "S",
+"level": "",
+"check": "Totals are saved often enough",
+"needs": [
+"water-meter"
+]
+},
+{
+"id": "I1-5",
+"name": "Software download",
+"theme": "UPDATE",
+"cls": "S",
+"level": "",
+"check": "A download follows the rules for legal software",
+"needs": [
+"water-meter"
+]
+},
+{
+"id": "I1-6",
+"name": "Inhibit resetting of cumulative measurement data",
+"theme": "BILL",
+"cls": "S",
+"level": "",
+"check": "A total cannot be reset while in use",
+"needs": [
+"water-meter"
+]
+},
+{
+"id": "I1-7",
+"name": "Reading of measurement results",
+"theme": "BILL",
+"cls": "S",
+"level": "",
+"check": "The customer can read the total without a tool",
+"needs": [
+"water-meter"
+]
+},
+{
+"id": "I1-8",
+"name": "Protection against intentional changes",
+"theme": "METROLOGY",
+"cls": "S",
+"level": "",
+"check": "What replaces a missing protection in simple meters",
+"needs": [
+"water-meter"
+]
+},
+{
+"id": "I1-9",
+"name": "Number of digits",
+"theme": "BILL",
+"cls": "S",
+"level": "",
+"check": "The total does not run over too early",
+"needs": [
+"water-meter"
+]
+},
+{
+"id": "I1-10",
+"name": "Display test",
+"theme": "PANELVIEW",
+"cls": "S",
+"level": "",
+"check": "A broken segment of the display can be seen",
+"needs": [
+"water-meter"
+]
+},
+{
+"id": "I2-1",
+"name": "Fault recovery",
+"theme": "ERROR",
+"cls": "S",
+"level": "",
+"check": "It comes back from a disturbance with the right total",
+"needs": [
+"gas-meter"
+]
+},
+{
+"id": "I2-2",
+"name": "Not legally relevant software and dynamic behaviour",
+"theme": "LOAD",
+"cls": "S",
+"level": "",
+"check": "Other software does not slow the measuring",
+"needs": [
+"gas-meter"
+]
+},
+{
+"id": "I2-3",
+"name": "Back-up facilities",
+"theme": "RECOVER",
+"cls": "S",
+"level": "",
+"check": "Totals are saved often enough",
+"needs": [
+"gas-meter"
+]
+},
+{
+"id": "I2-4",
+"name": "Additional functionality",
+"theme": "METROLOGY",
+"cls": "S",
+"level": "",
+"check": "Extra functions do not touch the measuring",
+"needs": [
+"gas-meter"
+]
+},
+{
+"id": "I2-5",
+"name": "Software download",
+"theme": "UPDATE",
+"cls": "S",
+"level": "",
+"check": "A download follows the rules for legal software",
+"needs": [
+"gas-meter"
+]
+},
+{
+"id": "I2-6",
+"name": "Inhibit resetting of cumulative measurement data",
+"theme": "BILL",
+"cls": "S",
+"level": "",
+"check": "A total cannot be reset while in use",
+"needs": [
+"gas-meter"
+]
+},
+{
+"id": "I2-7",
+"name": "Reading of measurement results",
+"theme": "BILL",
+"cls": "S",
+"level": "",
+"check": "The customer can read the total without a tool",
+"needs": [
+"gas-meter"
+]
+},
+{
+"id": "I2-8",
+"name": "Protection against intentional changes",
+"theme": "METROLOGY",
+"cls": "S",
+"level": "",
+"check": "What replaces a missing protection in simple meters",
+"needs": [
+"gas-meter"
+]
+},
+{
+"id": "I2-9",
+"name": "Number of digits",
+"theme": "BILL",
+"cls": "S",
+"level": "",
+"check": "The total does not run over too early",
+"needs": [
+"gas-meter"
+]
+},
+{
+"id": "I2-10",
+"name": "Power source lifetime",
+"theme": "PLACE",
+"cls": "S",
+"level": "",
+"check": "The battery warns before it ends",
+"needs": [
+"gas-meter"
+]
+},
+{
+"id": "I2-11",
+"name": "Test element",
+"theme": "BILL",
+"cls": "S",
+"level": "",
+"check": "It can be tested in a short time",
+"needs": [
+"gas-meter"
+]
+},
+{
+"id": "I2-12",
+"name": "Electronic conversion device",
+"theme": "VALUE",
+"cls": "S",
+"level": "",
+"check": "Values outside the range are marked",
+"needs": [
+"gas-meter"
+]
+},
+{
+"id": "I2-13",
+"name": "Recalculation of the conversion factor",
+"theme": "VALUE",
+"cls": "S",
+"level": "",
+"check": "The factor is calculated often enough",
+"needs": [
+"gas-meter"
+]
+},
+{
+"id": "I3-1",
+"name": "Fault recovery",
+"theme": "ERROR",
+"cls": "S",
+"level": "",
+"check": "It comes back from a disturbance with the right total",
+"needs": [
+"energy-meter"
+]
+},
+{
+"id": "I3-2",
+"name": "Not legally relevant software and dynamic behaviour",
+"theme": "LOAD",
+"cls": "S",
+"level": "",
+"check": "Other software does not slow the measuring",
+"needs": [
+"energy-meter"
+]
+},
+{
+"id": "I3-3",
+"name": "Additional functionality",
+"theme": "METROLOGY",
+"cls": "S",
+"level": "",
+"check": "Extra functions do not touch the measuring",
+"needs": [
+"energy-meter"
+]
+},
+{
+"id": "I3-4",
+"name": "Back-up facilities",
+"theme": "RECOVER",
+"cls": "S",
+"level": "",
+"check": "Totals are saved often enough",
+"needs": [
+"energy-meter"
+]
+},
+{
+"id": "I3-5",
+"name": "Software download",
+"theme": "UPDATE",
+"cls": "S",
+"level": "",
+"check": "A download follows the rules for legal software",
+"needs": [
+"energy-meter"
+]
+},
+{
+"id": "I3-6",
+"name": "Inhibit resetting of cumulative measurement data",
+"theme": "BILL",
+"cls": "S",
+"level": "",
+"check": "A total cannot be reset while in use",
+"needs": [
+"energy-meter"
+]
+},
+{
+"id": "I3-7",
+"name": "Reading of measurement results",
+"theme": "BILL",
+"cls": "S",
+"level": "",
+"check": "The customer can read the total without a tool",
+"needs": [
+"energy-meter"
+]
+},
+{
+"id": "I3-8",
+"name": "Protection against intentional changes",
+"theme": "METROLOGY",
+"cls": "S",
+"level": "",
+"check": "What replaces a missing protection in simple meters",
+"needs": [
+"energy-meter"
+]
+},
+{
+"id": "I3-9",
+"name": "Number of digits",
+"theme": "BILL",
+"cls": "S",
+"level": "",
+"check": "The total does not run over too early",
+"needs": [
+"energy-meter"
+]
+},
+{
+"id": "I4-1",
+"name": "Fault recovery",
+"theme": "ERROR",
+"cls": "S",
+"level": "",
+"check": "It comes back from a disturbance with the right total",
+"needs": [
+"heat-meter"
+]
+},
+{
+"id": "I4-2",
+"name": "Not legally relevant software and dynamic behaviour",
+"theme": "LOAD",
+"cls": "S",
+"level": "",
+"check": "Other software does not slow the measuring",
+"needs": [
+"heat-meter"
+]
+},
+{
+"id": "I4-3",
+"name": "Additional functionality",
+"theme": "METROLOGY",
+"cls": "S",
+"level": "",
+"check": "Extra functions do not touch the measuring",
+"needs": [
+"heat-meter"
+]
+},
+{
+"id": "I4-4",
+"name": "Back-up facilities",
+"theme": "RECOVER",
+"cls": "S",
+"level": "",
+"check": "Totals are saved often enough",
+"needs": [
+"heat-meter"
+]
+},
+{
+"id": "I4-5",
+"name": "Software download",
+"theme": "UPDATE",
+"cls": "S",
+"level": "",
+"check": "A download follows the rules for legal software",
+"needs": [
+"heat-meter"
+]
+},
+{
+"id": "I4-6",
+"name": "Inhibit resetting of cumulative measurement data",
+"theme": "BILL",
+"cls": "S",
+"level": "",
+"check": "A total cannot be reset while in use",
+"needs": [
+"heat-meter"
+]
+},
+{
+"id": "I4-7",
+"name": "Reading of measurement results",
+"theme": "BILL",
+"cls": "S",
+"level": "",
+"check": "The customer can read the total without a tool",
+"needs": [
+"heat-meter"
+]
+},
+{
+"id": "I4-8",
+"name": "Protection against intentional changes",
+"theme": "METROLOGY",
+"cls": "S",
+"level": "",
+"check": "What replaces a missing protection in simple meters",
+"needs": [
+"heat-meter"
+]
+},
+{
+"id": "I4-9",
+"name": "Number of digits",
+"theme": "BILL",
+"cls": "S",
+"level": "",
+"check": "The total does not run over too early",
+"needs": [
+"heat-meter"
+]
+},
+{
+"id": "I4-10",
+"name": "Display test",
+"theme": "PANELVIEW",
+"cls": "S",
+"level": "",
+"check": "A broken segment of the display can be seen",
+"needs": [
+"heat-meter"
+]
+}
+]
+},
+{
+"id": "ISVS",
+"name": "OWASP IoT Security Verification Standard",
+"edition": "1.0",
+"status": "released",
+"source": "https://owasp.org/IoT-Security-Verification-Standard-ISVS/",
+"note": "Only the checks that api-application-testing passes on",
+"items": [
+{
+"id": "1.2.4",
+"group": "IoT Ecosystem Requirements / Supply Chain",
+"theme": "PHYSICAL",
+"level": "L2",
+"cls": "T",
+"check": "Debug ports are closed or protected"
+},
+{
+"id": "1.2.5",
+"group": "IoT Ecosystem Requirements / Supply Chain",
+"theme": "PHYSICAL",
+"level": "L2",
+"cls": "T",
+"check": "Debug functions of FPGAs are off"
+},
+{
+"id": "1.2.6",
+"group": "IoT Ecosystem Requirements / Supply Chain",
+"theme": "BOOT",
+"level": "L2",
+"cls": "S",
+"check": "Trust starts in hardware that cannot be changed"
+},
+{
+"id": "1.2.7",
+"group": "IoT Ecosystem Requirements / Supply Chain",
+"theme": "BOOT",
+"level": "L2",
+"cls": "T",
+"check": "Secure boot is on and locked"
+},
+{
+"id": "1.3.3",
+"group": "IoT Ecosystem Requirements / Secure Development",
+"theme": "MEMORY",
+"level": "L2",
+"cls": "T",
+"check": "Unsafe C functions are replaced"
+},
+{
+"id": "1.3.7",
+"group": "IoT Ecosystem Requirements / Secure Development",
+"theme": "MEMORY",
+"level": "L2",
+"cls": "T",
+"check": "Buffer checks of the compiler are on"
+},
+{
+"id": "1.3.8",
+"group": "IoT Ecosystem Requirements / Secure Development",
+"theme": "MEMORY",
+"level": "L2",
+"cls": "T",
+"check": "Data memory cannot run code"
+},
+{
+"id": "1.3.9",
+"group": "IoT Ecosystem Requirements / Secure Development",
+"theme": "MEMORY",
+"level": "L2",
+"cls": "T",
+"check": "Programs load at changing addresses"
+},
+{
+"id": "1.3.10",
+"group": "IoT Ecosystem Requirements / Secure Development",
+"theme": "MEMORY",
+"level": "L2",
+"cls": "T",
+"check": "Stack protection is on"
+},
+{
+"id": "1.3.11",
+"group": "IoT Ecosystem Requirements / Secure Development",
+"theme": "MEMORY",
+"level": "L2",
+"cls": "T",
+"check": "Linker tables are read-only"
+},
+{
+"id": "3.1.1",
+"group": "Software Platform Requirements / Bootloader",
+"theme": "BOOT",
+"level": "L2",
+"cls": "T",
+"check": "The bootloader loads from no foreign place"
+},
+{
+"id": "3.1.2",
+"group": "Software Platform Requirements / Bootloader",
+"theme": "BOOT",
+"level": "L2",
+"cls": "T",
+"check": "The bootloader settings cannot be changed"
+},
+{
+"id": "3.1.3",
+"group": "Software Platform Requirements / Bootloader",
+"theme": "BOOT",
+"level": "L2",
+"cls": "T",
+"check": "USB, UART and others are closed during boot"
+},
+{
+"id": "3.1.4",
+"group": "Software Platform Requirements / Bootloader",
+"theme": "BOOT",
+"level": "L2",
+"cls": "S",
+"check": "Hardware checks the first boot stage"
+},
+{
+"id": "3.1.5",
+"group": "Software Platform Requirements / Bootloader",
+"theme": "BOOT",
+"level": "L2",
+"cls": "T",
+"check": "Each boot stage checks the next one"
+},
+{
+"id": "3.1.6",
+"group": "Software Platform Requirements / Bootloader",
+"theme": "BOOT",
+"level": "L2",
+"cls": "T",
+"check": "Boot messages show no secrets"
+},
+{
+"id": "3.1.7",
+"group": "Software Platform Requirements / Bootloader",
+"theme": "BOOT",
+"level": "L2",
+"cls": "S",
+"check": "Stored firmware is encrypted"
+},
+{
+"id": "3.1.8",
+"group": "Software Platform Requirements / Bootloader",
+"theme": "BOOT",
+"level": "L2",
+"cls": "S",
+"check": "No direct memory access during boot"
+},
+{
+"id": "3.1.9",
+"group": "Software Platform Requirements / Bootloader",
+"theme": "BOOT",
+"level": "L3",
+"cls": "S",
+"check": "Secure boot can use post-quantum signatures"
+},
+{
+"id": "3.2.7",
+"group": "Software Platform Requirements / OS Configuration",
+"theme": "MEMORY",
+"level": "L2",
+"cls": "T",
+"check": "Memory protection of the system is on"
+},
+{
+"id": "3.2.8",
+"group": "Software Platform Requirements / OS Configuration",
+"theme": "MEMORY",
+"level": "L3",
+"cls": "S",
+"check": "Hardware separates memory and rights"
+},
+{
+"id": "3.2.9",
+"group": "Software Platform Requirements / OS Configuration",
+"theme": "CONFIG",
+"level": "L3",
+"cls": "S",
+"check": "Memory cannot simply be read out"
+},
+{
+"id": "3.2.10",
+"group": "Software Platform Requirements / OS Configuration",
+"theme": "CONFIG",
+"level": "L3",
+"cls": "S",
+"check": "Changes of files are measured and noticed"
+},
+{
+"id": "3.4.1",
+"group": "Software Platform Requirements / Software Updates",
+"theme": "UPDATE",
+"level": "L2",
+"cls": "S",
+"check": "Programs can be updated without the firmware"
+},
+{
+"id": "3.4.2",
+"group": "Software Platform Requirements / Software Updates",
+"theme": "UPDATE",
+"level": "L1",
+"cls": "S",
+"check": "Updates can run on a schedule. In a plant, a person sets the time"
+},
+{
+"id": "3.4.3",
+"group": "Software Platform Requirements / Software Updates",
+"theme": "UPDATE",
+"level": "L1",
+"cls": "T",
+"check": "Updates are signed, and checked before they run"
+},
+{
+"id": "3.4.4",
+"group": "Software Platform Requirements / Software Updates",
+"theme": "UPDATE",
+"level": "L1",
+"cls": "T",
+"check": "An update cannot be swapped after its check"
+},
+{
+"id": "3.4.5",
+"group": "Software Platform Requirements / Software Updates",
+"theme": "UPDATE",
+"level": "L1",
+"cls": "T",
+"check": "An update does not silently change settings"
+},
+{
+"id": "3.4.6",
+"group": "Software Platform Requirements / Software Updates",
+"theme": "UPDATE",
+"level": "L3",
+"cls": "T",
+"check": "No way back to a weak version"
+},
+{
+"id": "3.4.7",
+"group": "Software Platform Requirements / Software Updates",
+"theme": "UPDATE",
+"level": "L1",
+"cls": "T",
+"check": "After a failed update the device still works or reports"
+},
+{
+"id": "3.4.8",
+"group": "Software Platform Requirements / Software Updates",
+"theme": "UPDATE",
+"level": "L1",
+"cls": "T",
+"check": "Unsigned test firmware cannot be loaded"
+},
+{
+"id": "3.4.9",
+"group": "Software Platform Requirements / Software Updates",
+"theme": "UPDATE",
+"level": "L2",
+"cls": "S",
+"check": "Encrypted firmware is decrypted securely"
+},
+{
+"id": "3.4.10",
+"group": "Software Platform Requirements / Software Updates",
+"theme": "UPDATE",
+"level": "L1",
+"cls": "T",
+"check": "The device proves who it is before it gets an update"
+},
+{
+"id": "3.4.11",
+"group": "Software Platform Requirements / Software Updates",
+"theme": "UPDATE",
+"level": "L2",
+"cls": "S",
+"check": "Updates are stored encrypted on the server"
+},
+{
+"id": "3.4.12",
+"group": "Software Platform Requirements / Software Updates",
+"theme": "UPDATE",
+"level": "L1",
+"cls": "T",
+"check": "Updates travel encrypted"
+},
+{
+"id": "3.4.13",
+"group": "Software Platform Requirements / Software Updates",
+"theme": "UPDATE",
+"level": "L3",
+"cls": "S",
+"check": "Update signatures can become post-quantum"
+},
+{
+"id": "3.5.1",
+"group": "Software Platform Requirements / Security chip integrations",
+"theme": "PHYSICAL",
+"level": "L2",
+"cls": "S",
+"check": "The bus to the security chip is encrypted"
+},
+{
+"id": "3.5.2",
+"group": "Software Platform Requirements / Security chip integrations",
+"theme": "PHYSICAL",
+"level": "L2",
+"cls": "S",
+"check": "The keys for that bus are protected"
+},
+{
+"id": "3.5.3",
+"group": "Software Platform Requirements / Security chip integrations",
+"theme": "PHYSICAL",
+"level": "L2",
+"cls": "T",
+"check": "Vendor default keys for the bus are replaced"
+},
+{
+"id": "3.5.4",
+"group": "Software Platform Requirements / Security chip integrations",
+"theme": "PHYSICAL",
+"level": "L2",
+"cls": "T",
+"check": "Old ciphers are not used, even if the chip offers them"
+},
+{
+"id": "3.6.1",
+"group": "Software Platform Requirements / Kernel space application requirements",
+"theme": "BOOT",
+"level": "L2",
+"cls": "T",
+"check": "Kernel modules are signed"
+},
+{
+"id": "3.6.2",
+"group": "Software Platform Requirements / Kernel space application requirements",
+"theme": "BOOT",
+"level": "L1",
+"cls": "T",
+"check": "Only needed kernel modules are loaded"
+},
+{
+"id": "4.1.4",
+"group": "Communication Requirements / General",
+"theme": "RADIO",
+"level": "L2",
+"cls": "S",
+"check": "Jamming is noticed where availability matters"
+},
+{
+"id": "4.1.6",
+"group": "Communication Requirements / General",
+"theme": "PHYSICAL",
+"level": "L3",
+"cls": "S",
+"check": "Connections between chips are encrypted"
+},
+{
+"id": "4.3.1",
+"group": "Communication Requirements / Bluetooth",
+"theme": "RADIO",
+"level": "L1",
+"cls": "T",
+"check": "Bluetooth pairing is off until it is needed",
+"needs": [
+"bluetooth"
+]
+},
+{
+"id": "4.3.2",
+"group": "Communication Requirements / Bluetooth",
+"theme": "RADIO",
+"level": "L1",
+"cls": "T",
+"check": "Bluetooth codes cannot be guessed",
+"needs": [
+"bluetooth"
+]
+},
+{
+"id": "4.3.3",
+"group": "Communication Requirements / Bluetooth",
+"theme": "RADIO",
+"level": "L1",
+"cls": "T",
+"check": "Old Bluetooth needs a PIN",
+"needs": [
+"bluetooth"
+]
+},
+{
+"id": "4.3.4",
+"group": "Communication Requirements / Bluetooth",
+"theme": "RADIO",
+"level": "L1",
+"cls": "T",
+"check": "Newer Bluetooth pairing uses six digits or more",
+"needs": [
+"bluetooth"
+]
+},
+{
+"id": "4.3.5",
+"group": "Communication Requirements / Bluetooth",
+"theme": "RADIO",
+"level": "L1",
+"cls": "T",
+"check": "Bluetooth keys have full size",
+"needs": [
+"bluetooth"
+]
+},
+{
+"id": "4.3.6",
+"group": "Communication Requirements / Bluetooth",
+"theme": "RADIO",
+"level": "L1",
+"cls": "T",
+"check": "The strongest pairing that both sides know is used",
+"needs": [
+"bluetooth"
+]
+},
+{
+"id": "4.3.7",
+"group": "Communication Requirements / Bluetooth",
+"theme": "RADIO",
+"level": "L1, L2",
+"cls": "T",
+"check": "Bluetooth 4.2 with secure connections, or newer",
+"needs": [
+"bluetooth"
+]
+},
+{
+"id": "4.3.8",
+"group": "Communication Requirements / Bluetooth",
+"theme": "RADIO",
+"level": "L3",
+"cls": "T",
+"check": "At the top level Bluetooth 5.3 with 128-bit keys",
+"needs": [
+"bluetooth"
+]
+},
+{
+"id": "4.3.9",
+"group": "Communication Requirements / Bluetooth",
+"theme": "RADIO",
+"level": "L3",
+"cls": "T",
+"check": "Bluetooth broadcasts give nothing away",
+"needs": [
+"bluetooth"
+]
+},
+{
+"id": "4.3.10",
+"group": "Communication Requirements / Bluetooth",
+"theme": "RADIO",
+"level": "L3",
+"cls": "S",
+"check": "Bluetooth avoids disturbed channels",
+"needs": [
+"bluetooth"
+]
+},
+{
+"id": "4.4.1",
+"group": "Communication Requirements / Wi-Fi",
+"theme": "RADIO",
+"level": "L1",
+"cls": "T",
+"check": "Wi-Fi is off if it is not needed",
+"needs": [
+"wifi"
+]
+},
+{
+"id": "4.4.2",
+"group": "Communication Requirements / Wi-Fi",
+"theme": "RADIO",
+"level": "L1",
+"cls": "T",
+"check": "WPA2 or newer",
+"needs": [
+"wifi"
+]
+},
+{
+"id": "4.4.3",
+"group": "Communication Requirements / Wi-Fi",
+"theme": "RADIO",
+"level": "L1",
+"cls": "T",
+"check": "Wi-Fi uses AES",
+"needs": [
+"wifi"
+]
+},
+{
+"id": "4.4.4",
+"group": "Communication Requirements / Wi-Fi",
+"theme": "RADIO",
+"level": "L1",
+"cls": "T",
+"check": "WPS is off",
+"needs": [
+"wifi"
+]
+},
+{
+"id": "4.4.5",
+"group": "Communication Requirements / Wi-Fi",
+"theme": "RADIO",
+"level": "L3",
+"cls": "T",
+"check": "At the top level WPA3",
+"needs": [
+"wifi"
+]
+},
+{
+"id": "4.5.1",
+"group": "Communication Requirements / Zigbee",
+"theme": "RADIO",
+"level": "L1",
+"cls": "T",
+"check": "Zigbee 3.0 for new work",
+"needs": [
+"zigbee"
+]
+},
+{
+"id": "4.5.2",
+"group": "Communication Requirements / Zigbee",
+"theme": "RADIO",
+"level": "L1",
+"cls": "S",
+"check": "The Zigbee security model fits the risk",
+"needs": [
+"zigbee"
+]
+},
+{
+"id": "4.5.3",
+"group": "Communication Requirements / Zigbee",
+"theme": "RADIO",
+"level": "L1",
+"cls": "T",
+"check": "Joining uses the safest way, such as install codes",
+"needs": [
+"zigbee"
+]
+},
+{
+"id": "4.5.4",
+"group": "Communication Requirements / Zigbee",
+"theme": "RADIO",
+"level": "L1",
+"cls": "T",
+"check": "The well-known Zigbee key is not used",
+"needs": [
+"zigbee"
+]
+},
+{
+"id": "4.5.5",
+"group": "Communication Requirements / Zigbee",
+"theme": "RADIO",
+"level": "L1",
+"cls": "T",
+"check": "A person starts pairing, and it ends by itself",
+"needs": [
+"zigbee"
+]
+},
+{
+"id": "4.5.6",
+"group": "Communication Requirements / Zigbee",
+"theme": "RADIO",
+"level": "L1",
+"cls": "T",
+"check": "The Zigbee network key is random",
+"needs": [
+"zigbee"
+]
+},
+{
+"id": "4.5.7",
+"group": "Communication Requirements / Zigbee",
+"theme": "RADIO",
+"level": "L3",
+"cls": "S",
+"check": "The Zigbee network key changes",
+"needs": [
+"zigbee"
+]
+},
+{
+"id": "4.5.8",
+"group": "Communication Requirements / Zigbee",
+"theme": "RADIO",
+"level": "L3",
+"cls": "T",
+"check": "People can see paired Zigbee devices",
+"needs": [
+"zigbee"
+]
+},
+{
+"id": "4.6.1",
+"group": "Communication Requirements / LoRaWAN",
+"theme": "RADIO",
+"level": "L1",
+"cls": "T",
+"check": "LoRaWAN 1.1 for new work",
+"needs": [
+"lorawan"
+]
+},
+{
+"id": "4.6.2",
+"group": "Communication Requirements / LoRaWAN",
+"theme": "RADIO",
+"level": "L1",
+"cls": "T",
+"check": "LoRaWAN servers are hardened",
+"needs": [
+"lorawan"
+]
+},
+{
+"id": "4.6.3",
+"group": "Communication Requirements / LoRaWAN",
+"theme": "RADIO",
+"level": "L1",
+"cls": "T",
+"check": "Gateways and servers talk over a secure channel",
+"needs": [
+"lorawan"
+]
+},
+{
+"id": "4.6.4",
+"group": "Communication Requirements / LoRaWAN",
+"theme": "RADIO",
+"level": "L1",
+"cls": "T",
+"check": "Each LoRaWAN device has its own root key",
+"needs": [
+"lorawan"
+]
+},
+{
+"id": "4.6.5",
+"group": "Communication Requirements / LoRaWAN",
+"theme": "RADIO",
+"level": "L2",
+"cls": "T",
+"check": "Old LoRaWAN messages are refused, also after a restart",
+"needs": [
+"lorawan"
+]
+},
+{
+"id": "5.1.1",
+"group": "Hardware Platform Requirements / Design",
+"theme": "PHYSICAL",
+"level": "L2",
+"cls": "T",
+"check": "The hardware can close debug ports"
+},
+{
+"id": "5.1.2",
+"group": "Hardware Platform Requirements / Design",
+"theme": "PHYSICAL",
+"level": "L2",
+"cls": "S",
+"check": "The hardware can check the first boot stage"
+},
+{
+"id": "5.1.3",
+"group": "Hardware Platform Requirements / Design",
+"theme": "PHYSICAL",
+"level": "L2",
+"cls": "S",
+"check": "The hardware does cryptography"
+},
+{
+"id": "5.1.4",
+"group": "Hardware Platform Requirements / Design",
+"theme": "PHYSICAL",
+"level": "L2",
+"cls": "S",
+"check": "The hardware can store keys"
+},
+{
+"id": "5.1.5",
+"group": "Hardware Platform Requirements / Design",
+"theme": "PHYSICAL",
+"level": "L2",
+"cls": "S",
+"check": "Security settings can be locked for good"
+},
+{
+"id": "5.1.6",
+"group": "Hardware Platform Requirements / Design",
+"theme": "PHYSICAL",
+"level": "L2",
+"cls": "S",
+"check": "Debug headers are gone from the board"
+},
+{
+"id": "5.1.7",
+"group": "Hardware Platform Requirements / Design",
+"theme": "PHYSICAL",
+"level": "L2",
+"cls": "S",
+"check": "No hidden debug functions"
+},
+{
+"id": "5.1.8",
+"group": "Hardware Platform Requirements / Design",
+"theme": "PHYSICAL",
+"level": "L3",
+"cls": "S",
+"check": "Memory areas are separated in hardware"
+},
+{
+"id": "5.1.9",
+"group": "Hardware Platform Requirements / Design",
+"theme": "PHYSICAL",
+"level": "L3",
+"cls": "S",
+"check": "The chip resists opening, side channels and glitches"
+},
+{
+"id": "5.1.10",
+"group": "Hardware Platform Requirements / Design",
+"theme": "PHYSICAL",
+"level": "L3",
+"cls": "S",
+"check": "The board does not label its test points"
+},
+{
+"id": "5.1.11",
+"group": "Hardware Platform Requirements / Design",
+"theme": "PHYSICAL",
+"level": "L3",
+"cls": "S",
+"check": "Debug paths are not populated"
+},
+{
+"id": "5.1.12",
+"group": "Hardware Platform Requirements / Design",
+"theme": "PHYSICAL",
+"level": "L3",
+"cls": "S",
+"check": "FPGA files are encrypted"
+},
+{
+"id": "5.1.13",
+"group": "Hardware Platform Requirements / Design",
+"theme": "PHYSICAL",
+"level": "L3",
+"cls": "S",
+"check": "The hardware is fast enough for post-quantum algorithms"
+}
+],
+"when": [
+"always"
+],
+"license": "CC BY-SA 4.0, OWASP Foundation"
+},
+{
+"id": "ISTG",
+"name": "OWASP IoT Security Testing Guide",
+"edition": "1.0.1 and later, c760246 2026-08-02",
+"status": "released, still growing",
+"source": "https://owasp.org/owasp-istg/",
+"note": "Only the checks that api-application-testing passes on",
+"items": [
+{
+"id": "ISTG-PROC-AUTHZ-001",
+"name": "Unauthorized Access to the Processing Unit",
+"group": "Processing Units",
+"theme": "PHYSICAL",
+"cls": "T"
+},
+{
+"id": "ISTG-PROC-AUTHZ-002",
+"name": "Privilege Escalation",
+"group": "Processing Units",
+"theme": "PHYSICAL",
+"cls": "T"
+},
+{
+"id": "ISTG-PROC-LOGIC-001",
+"name": "Insecure Implementation of Instructions",
+"group": "Processing Units",
+"theme": "FLOW",
+"cls": "T"
+},
+{
+"id": "ISTG-PROC-SIDEC-001",
+"name": "Insufficient Protection Against Side-Channel Attacks",
+"group": "Processing Units",
+"theme": "PHYSICAL",
+"cls": "T"
+},
+{
+"id": "ISTG-MEM-INFO-001",
+"name": "Disclosure of Source Code and Binaries",
+"group": "Memory",
+"theme": "EXPOSE",
+"cls": "T"
+},
+{
+"id": "ISTG-MEM-INFO-002",
+"name": "Disclosure of Implementation Details",
+"group": "Memory",
+"theme": "EXPOSE",
+"cls": "T"
+},
+{
+"id": "ISTG-MEM-INFO-003",
+"name": "Disclosure of Ecosystem Details",
+"group": "Memory",
+"theme": "EXPOSE",
+"cls": "T"
+},
+{
+"id": "ISTG-MEM-INFO-004",
+"name": "Disclosure of User Data",
+"group": "Memory",
+"theme": "EXPOSE",
+"cls": "T"
+},
+{
+"id": "ISTG-MEM-INFO-005",
+"name": "Insecure Binary Compilation Options",
+"group": "Memory",
+"theme": "MEMORY",
+"cls": "T"
+},
+{
+"id": "ISTG-MEM-SCRT-001",
+"name": "Unencrypted Storage of Secrets",
+"group": "Memory",
+"theme": "SECRET",
+"cls": "T"
+},
+{
+"id": "ISTG-MEM-CRYPT-001",
+"name": "Usage of Weak Cryptographic Algorithms",
+"group": "Memory",
+"theme": "CRYPTO",
+"cls": "T"
+},
+{
+"id": "ISTG-FW-INFO-001",
+"name": "Disclosure of Source Code and Binaries",
+"group": "Firmware",
+"theme": "EXPOSE",
+"cls": "T"
+},
+{
+"id": "ISTG-FW-INFO-002",
+"name": "Disclosure of Implementation Details",
+"group": "Firmware",
+"theme": "EXPOSE",
+"cls": "T"
+},
+{
+"id": "ISTG-FW-INFO-003",
+"name": "Disclosure of Ecosystem Details",
+"group": "Firmware",
+"theme": "EXPOSE",
+"cls": "T"
+},
+{
+"id": "ISTG-FW-INFO-004",
+"name": "Insecure Binary Compilation Options",
+"group": "Firmware",
+"theme": "MEMORY",
+"cls": "T"
+},
+{
+"id": "ISTG-FW-CONF-001",
+"name": "Usage of Outdated Software",
+"group": "Firmware",
+"theme": "SUPPLY",
+"cls": "T"
+},
+{
+"id": "ISTG-FW-CONF-002",
+"name": "Presence of Unnecessary Software and Functionalities",
+"group": "Firmware",
+"theme": "CONFIG",
+"cls": "T"
+},
+{
+"id": "ISTG-FW-SCRT-001",
+"name": "Secrets Stored in Public Storage",
+"group": "Firmware",
+"theme": "SECRET",
+"cls": "T"
+},
+{
+"id": "ISTG-FW-SCRT-002",
+"name": "Unencrypted Storage of Secrets",
+"group": "Firmware",
+"theme": "SECRET",
+"cls": "T"
+},
+{
+"id": "ISTG-FW-SCRT-003",
+"name": "Usage of Hardcoded Secrets",
+"group": "Firmware",
+"theme": "SECRET",
+"cls": "T"
+},
+{
+"id": "ISTG-FW-CRYPT-001",
+"name": "Usage of Weak Cryptographic Algorithms",
+"group": "Firmware",
+"theme": "CRYPTO",
+"cls": "T"
+},
+{
+"id": "ISTG-FW[INST]-AUTHZ-001",
+"name": "Unauthorized Access to the Firmware",
+"group": "Installed Firmware",
+"theme": "RIGHT",
+"cls": "T"
+},
+{
+"id": "ISTG-FW[INST]-AUTHZ-002",
+"name": "Privilege Escalation",
+"group": "Installed Firmware",
+"theme": "RIGHT",
+"cls": "T"
+},
+{
+"id": "ISTG-FW[INST]-INFO-001",
+"name": "Disclosure of User Data",
+"group": "Installed Firmware",
+"theme": "EXPOSE",
+"cls": "T"
+},
+{
+"id": "ISTG-FW[INST]-CRYPT-001",
+"name": "Insufficient Verification of the Bootloader Signature",
+"group": "Installed Firmware",
+"theme": "BOOT",
+"cls": "T"
+},
+{
+"id": "ISTG-FW[UPDT]-AUTHZ-001",
+"name": "Unauthorized Firmware Update",
+"group": "Firmware Update Mechanism",
+"theme": "UPDATE",
+"cls": "T"
+},
+{
+"id": "ISTG-FW[UPDT]-CRYPT-001",
+"name": "Insufficient Firmware Update Signature",
+"group": "Firmware Update Mechanism",
+"theme": "UPDATE",
+"cls": "T"
+},
+{
+"id": "ISTG-FW[UPDT]-CRYPT-002",
+"name": "Insufficient Firmware Update Encryption",
+"group": "Firmware Update Mechanism",
+"theme": "UPDATE",
+"cls": "T"
+},
+{
+"id": "ISTG-FW[UPDT]-CRYPT-003",
+"name": "Insecure Transmission of the Firmware Update",
+"group": "Firmware Update Mechanism",
+"theme": "UPDATE",
+"cls": "T"
+},
+{
+"id": "ISTG-FW[UPDT]-CRYPT-004",
+"name": "Insufficient Verification of the Firmware Update Signature",
+"group": "Firmware Update Mechanism",
+"theme": "UPDATE",
+"cls": "T"
+},
+{
+"id": "ISTG-FW[UPDT]-LOGIC-001",
+"name": "Insufficient Rollback Protection",
+"group": "Firmware Update Mechanism",
+"theme": "UPDATE",
+"cls": "T"
+},
+{
+"id": "ISTG-INT-AUTHZ-001",
+"name": "Unauthorized Access to the Interface",
+"group": "Internal Interfaces",
+"theme": "PHYSICAL",
+"cls": "T"
+},
+{
+"id": "ISTG-INT-AUTHZ-002",
+"name": "Privilege Escalation",
+"group": "Internal Interfaces",
+"theme": "PHYSICAL",
+"cls": "T"
+},
+{
+"id": "ISTG-INT-INFO-001",
+"name": "Disclosure of Implementation Details",
+"group": "Internal Interfaces",
+"theme": "EXPOSE",
+"cls": "T"
+},
+{
+"id": "ISTG-INT-INFO-002",
+"name": "Disclosure of Ecosystem Details",
+"group": "Internal Interfaces",
+"theme": "EXPOSE",
+"cls": "T"
+},
+{
+"id": "ISTG-INT-INFO-003",
+"name": "Disclosure of User Data",
+"group": "Internal Interfaces",
+"theme": "EXPOSE",
+"cls": "T"
+},
+{
+"id": "ISTG-INT-CONF-001",
+"name": "Usage of Outdated Software",
+"group": "Internal Interfaces",
+"theme": "SUPPLY",
+"cls": "T"
+},
+{
+"id": "ISTG-INT-CONF-002",
+"name": "Presence of Unnecessary Software and Functionalities",
+"group": "Internal Interfaces",
+"theme": "CONFIG",
+"cls": "T"
+},
+{
+"id": "ISTG-INT-SCRT-001",
+"name": "Access to Confidential Data",
+"group": "Internal Interfaces",
+"theme": "SECRET",
+"cls": "T"
+},
+{
+"id": "ISTG-INT-CRYPT-001",
+"name": "Usage of Weak Cryptographic Algorithms",
+"group": "Internal Interfaces",
+"theme": "CRYPTO",
+"cls": "T"
+},
+{
+"id": "ISTG-INT-LOGIC-001",
+"name": "Circumvention of the Intended Business Logic",
+"group": "Internal Interfaces",
+"theme": "FLOW",
+"cls": "T"
+},
+{
+"id": "ISTG-INT-INPV-001",
+"name": "Insufficient Input Validation",
+"group": "Internal Interfaces",
+"theme": "INPUT",
+"cls": "T"
+},
+{
+"id": "ISTG-INT-INPV-002",
+"name": "Code or Command Injection",
+"group": "Internal Interfaces",
+"theme": "INJECT",
+"cls": "T"
+},
+{
+"id": "ISTG-INT[I2C]-AUTHZ-001",
+"name": "Bus Interaction with Unauthorized Devices",
+"group": "Internal Interfaces: I2C",
+"theme": "PHYSICAL",
+"cls": "T",
+"needs": [
+"i2c"
+]
+},
+{
+"id": "ISTG-INT[I2C]-INFO-001",
+"name": "Slave Enumeration",
+"group": "Internal Interfaces: I2C",
+"theme": "EXPOSE",
+"cls": "T",
+"needs": [
+"i2c"
+]
+},
+{
+"id": "ISTG-INT[I2C]-INFO-002",
+"name": "Communication Sniffing",
+"group": "Internal Interfaces: I2C",
+"theme": "EXPOSE",
+"cls": "T",
+"needs": [
+"i2c"
+]
+},
+{
+"id": "ISTG-INT[I2C]-INFO-003",
+"name": "EEPROM/Memory Extraction",
+"group": "Internal Interfaces: I2C",
+"theme": "EXPOSE",
+"cls": "T",
+"needs": [
+"i2c"
+]
+},
+{
+"id": "ISTG-INT[I2C]-INPV-001",
+"name": "Insufficient Handling of Invalid Data",
+"group": "Internal Interfaces: I2C",
+"theme": "INPUT",
+"cls": "T",
+"needs": [
+"i2c"
+]
+},
+{
+"id": "ISTG-INT[UART]-AUTHZ-001",
+"name": "Unauthenticated Access to Serial Console",
+"group": "Internal Interfaces: UART",
+"theme": "PHYSICAL",
+"cls": "T",
+"needs": [
+"uart"
+]
+},
+{
+"id": "ISTG-INT[UART]-AUTHZ-002",
+"name": "Bootloader Interrupt via Serial Console",
+"group": "Internal Interfaces: UART",
+"theme": "PHYSICAL",
+"cls": "T",
+"needs": [
+"uart"
+]
+},
+{
+"id": "ISTG-INT[UART]-INFO-001",
+"name": "UART Interface and Baud Rate Identification",
+"group": "Internal Interfaces: UART",
+"theme": "EXPOSE",
+"cls": "T",
+"needs": [
+"uart"
+]
+},
+{
+"id": "ISTG-INT[UART]-INFO-002",
+"name": "Disclosure of Sensitive Data in Serial Output",
+"group": "Internal Interfaces: UART",
+"theme": "EXPOSE",
+"cls": "T",
+"needs": [
+"uart"
+]
+},
+{
+"id": "ISTG-INT[UART]-INPV-001",
+"name": "Command Injection via Serial Interface",
+"group": "Internal Interfaces: UART",
+"theme": "INJECT",
+"cls": "T",
+"needs": [
+"uart"
+]
+},
+{
+"id": "ISTG-PHY-AUTHZ-001",
+"name": "Unauthorized Access to the Interface",
+"group": "Physical Interfaces",
+"theme": "PHYSICAL",
+"cls": "T"
+},
+{
+"id": "ISTG-PHY-AUTHZ-002",
+"name": "Privilege Escalation",
+"group": "Physical Interfaces",
+"theme": "PHYSICAL",
+"cls": "T"
+},
+{
+"id": "ISTG-PHY-INFO-001",
+"name": "Disclosure of Implementation Details",
+"group": "Physical Interfaces",
+"theme": "EXPOSE",
+"cls": "T"
+},
+{
+"id": "ISTG-PHY-INFO-002",
+"name": "Disclosure of Ecosystem Details",
+"group": "Physical Interfaces",
+"theme": "EXPOSE",
+"cls": "T"
+},
+{
+"id": "ISTG-PHY-INFO-003",
+"name": "Disclosure of User Data",
+"group": "Physical Interfaces",
+"theme": "EXPOSE",
+"cls": "T"
+},
+{
+"id": "ISTG-PHY-CONF-001",
+"name": "Usage of Outdated Software",
+"group": "Physical Interfaces",
+"theme": "SUPPLY",
+"cls": "T"
+},
+{
+"id": "ISTG-PHY-CONF-002",
+"name": "Presence of Unnecessary Software and Functionalities",
+"group": "Physical Interfaces",
+"theme": "CONFIG",
+"cls": "T"
+},
+{
+"id": "ISTG-PHY-SCRT-001",
+"name": "Access to Confidential Data",
+"group": "Physical Interfaces",
+"theme": "SECRET",
+"cls": "T"
+},
+{
+"id": "ISTG-PHY-CRYPT-001",
+"name": "Usage of Weak Cryptographic Algorithms",
+"group": "Physical Interfaces",
+"theme": "CRYPTO",
+"cls": "T"
+},
+{
+"id": "ISTG-PHY-LOGIC-001",
+"name": "Circumvention of the Intended Business Logic",
+"group": "Physical Interfaces",
+"theme": "FLOW",
+"cls": "T"
+},
+{
+"id": "ISTG-PHY-INPV-001",
+"name": "Insufficient Input Validation",
+"group": "Physical Interfaces",
+"theme": "INPUT",
+"cls": "T"
+},
+{
+"id": "ISTG-PHY-INPV-002",
+"name": "Code or Command Injection",
+"group": "Physical Interfaces",
+"theme": "INJECT",
+"cls": "T"
+},
+{
+"id": "ISTG-WRLS-AUTHZ-001",
+"name": "Unauthorized Access to the Interface",
+"group": "Wireless Interfaces",
+"theme": "RADIO",
+"cls": "T",
+"needs": [
+"wifi",
+"bluetooth",
+"zigbee",
+"lorawan",
+"radio"
+]
+},
+{
+"id": "ISTG-WRLS-AUTHZ-002",
+"name": "Privilege Escalation",
+"group": "Wireless Interfaces",
+"theme": "RADIO",
+"cls": "T",
+"needs": [
+"wifi",
+"bluetooth",
+"zigbee",
+"lorawan",
+"radio"
+]
+},
+{
+"id": "ISTG-WRLS-INFO-001",
+"name": "Disclosure of Implementation Details",
+"group": "Wireless Interfaces",
+"theme": "EXPOSE",
+"cls": "T",
+"needs": [
+"wifi",
+"bluetooth",
+"zigbee",
+"lorawan",
+"radio"
+]
+},
+{
+"id": "ISTG-WRLS-INFO-002",
+"name": "Disclosure of Ecosystem Details",
+"group": "Wireless Interfaces",
+"theme": "EXPOSE",
+"cls": "T",
+"needs": [
+"wifi",
+"bluetooth",
+"zigbee",
+"lorawan",
+"radio"
+]
+},
+{
+"id": "ISTG-WRLS-INFO-003",
+"name": "Disclosure of User Data",
+"group": "Wireless Interfaces",
+"theme": "EXPOSE",
+"cls": "T",
+"needs": [
+"wifi",
+"bluetooth",
+"zigbee",
+"lorawan",
+"radio"
+]
+},
+{
+"id": "ISTG-WRLS-CONF-001",
+"name": "Usage of Outdated Software",
+"group": "Wireless Interfaces",
+"theme": "SUPPLY",
+"cls": "T",
+"needs": [
+"wifi",
+"bluetooth",
+"zigbee",
+"lorawan",
+"radio"
+]
+},
+{
+"id": "ISTG-WRLS-CONF-002",
+"name": "Presence of Unnecessary Software and Functionalities",
+"group": "Wireless Interfaces",
+"theme": "CONFIG",
+"cls": "T",
+"needs": [
+"wifi",
+"bluetooth",
+"zigbee",
+"lorawan",
+"radio"
+]
+},
+{
+"id": "ISTG-WRLS-SCRT-001",
+"name": "Access to Confidential Data",
+"group": "Wireless Interfaces",
+"theme": "SECRET",
+"cls": "T",
+"needs": [
+"wifi",
+"bluetooth",
+"zigbee",
+"lorawan",
+"radio"
+]
+},
+{
+"id": "ISTG-WRLS-CRYPT-001",
+"name": "Usage of Weak Cryptographic Algorithms",
+"group": "Wireless Interfaces",
+"theme": "RADIO",
+"cls": "T",
+"needs": [
+"wifi",
+"bluetooth",
+"zigbee",
+"lorawan",
+"radio"
+]
+},
+{
+"id": "ISTG-WRLS-LOGIC-001",
+"name": "Circumvention of the Intended Business Logic",
+"group": "Wireless Interfaces",
+"theme": "FLOW",
+"cls": "T",
+"needs": [
+"wifi",
+"bluetooth",
+"zigbee",
+"lorawan",
+"radio"
+]
+},
+{
+"id": "ISTG-WRLS-INPV-001",
+"name": "Insufficient Input Validation",
+"group": "Wireless Interfaces",
+"theme": "INPUT",
+"cls": "T",
+"needs": [
+"wifi",
+"bluetooth",
+"zigbee",
+"lorawan",
+"radio"
+]
+},
+{
+"id": "ISTG-WRLS-INPV-002",
+"name": "Code or Command Injection",
+"group": "Wireless Interfaces",
+"theme": "INJECT",
+"cls": "T",
+"needs": [
+"wifi",
+"bluetooth",
+"zigbee",
+"lorawan",
+"radio"
+]
+}
+],
+"when": [
+"always"
+],
+"license": "CC BY-SA 4.0, OWASP Foundation"
+},
+{
+"id": "EMBEDDED",
+"name": "OWASP Embedded Application Security: Top 10 Best Practices",
+"edition": "undated",
+"status": "older, kept by the project",
+"source": "https://owasp.org/www-project-embedded-application-security/",
+"note": "Only the checks that api-application-testing passes on",
+"items": [
+{
+"id": "E1",
+"name": "Buffer and Stack Overflow Protection",
+"theme": "MEMORY",
+"cls": "T"
+},
+{
+"id": "E3",
+"name": "Firmware Updates and Cryptographic Signatures",
+"theme": "UPDATE",
+"cls": "T"
+},
+{
+"id": "E6",
+"name": "Embedded Framework and C-Based Hardening",
+"theme": "MEMORY",
+"cls": "T"
+},
+{
+"id": "E7",
+"name": "Usage of Debug Code and Interfaces",
+"theme": "PHYSICAL",
+"cls": "T"
+}
+],
+"when": [
+"always"
+],
+"license": "CC BY-SA 4.0, OWASP Foundation"
+},
+{
+"id": "IOT",
+"name": "OWASP IoT Top 10",
+"edition": "2018",
+"status": "released",
+"source": "https://owasp.org/www-project-internet-of-things/",
+"note": "Only the checks that api-application-testing passes on",
+"items": [
+{
+"id": "I4",
+"name": "Lack of Secure Update Mechanism",
+"theme": "UPDATE",
+"cls": "T"
+},
+{
+"id": "I10",
+"name": "Lack of Physical Hardening",
+"theme": "PHYSICAL",
+"cls": "T"
+}
+],
+"when": [
+"always"
+],
+"license": "CC BY-SA 4.0, OWASP Foundation"
+},
+{
+"id": "AISVS",
+"name": "OWASP Artificial Intelligence Security Verification Standard",
+"edition": "1.01",
+"status": "released",
+"source": "https://github.com/OWASP/AISVS",
+"note": "Only the checks that ai-model-testing passes on",
+"when": [
+"edge-ai"
+],
+"license": "CC BY-SA 4.0",
+"items": [
+{
+"id": "4.2.1",
+"name": "",
+"group": "Infrastructure, Configuration & Deployment Security / AI Hardware Security",
+"theme": "BOOT",
+"level": "L2",
+"cls": "T",
+"check": "Firmware of accelerators has a fixed version, a signature and a check at start"
+},
+{
+"id": "4.2.2",
+"name": "",
+"group": "Infrastructure, Configuration & Deployment Security / AI Hardware Security",
+"theme": "EDGEAI",
+"level": "L3",
+"cls": "T",
+"check": "Hardware keeps the AI apart and its memory encrypted"
+},
+{
+"id": "4.2.3",
+"name": "",
+"group": "Infrastructure, Configuration & Deployment Security / AI Hardware Security",
+"theme": "EDGEAI",
+"level": "L3",
+"cls": "T",
+"check": "The accelerator proves that it is unchanged before each job"
+},
+{
+"id": "4.2.4",
+"name": "",
+"group": "Infrastructure, Configuration & Deployment Security / AI Hardware Security",
+"theme": "EDGEAI",
+"level": "L3",
+"cls": "T",
+"check": "Memory of the accelerator is cleaned and divided between jobs"
+},
+{
+"id": "4.2.5",
+"name": "",
+"group": "Infrastructure, Configuration & Deployment Security / AI Hardware Security",
+"theme": "EDGEAI",
+"level": "L3",
+"cls": "T",
+"check": "Links between accelerators go only to known partners"
+},
+{
+"id": "4.3.1",
+"name": "",
+"group": "Infrastructure, Configuration & Deployment Security / Edge & Distributed AI Security",
+"theme": "LOGIN",
+"level": "L1",
+"cls": "T",
+"check": "An edge device with AI proves who it is"
+},
+{
+"id": "4.3.2",
+"name": "",
+"group": "Infrastructure, Configuration & Deployment Security / Edge & Distributed AI Security",
+"theme": "EDGEAI",
+"level": "L2",
+"cls": "T",
+"check": "An edge device checks the signature of its model before it runs it"
+},
+{
+"id": "4.3.3",
+"name": "",
+"group": "Infrastructure, Configuration & Deployment Security / Edge & Distributed AI Security",
+"theme": "EDGEAI",
+"level": "L3",
+"cls": "T",
+"check": "On an edge device, the AI cannot reach other programs, memory or files"
+},
+{
+"id": "4.3.4",
+"name": "",
+"group": "Infrastructure, Configuration & Deployment Security / Edge & Distributed AI Security",
+"theme": "SECRET",
+"level": "L3",
+"cls": "T",
+"check": "A model stored at the edge is encrypted with a key in hardware"
+},
+{
+"id": "4.3.5",
+"name": "",
+"group": "Infrastructure, Configuration & Deployment Security / Edge & Distributed AI Security",
+"theme": "EDGEAI",
+"level": "L3",
+"cls": "T",
+"check": "A model in an app or device cannot be copied out of it"
+}
+]
+},
+{
+"id": "PLANT",
+"name": "What a device must never do or allow in a plant",
+"edition": "1.0.0",
+"status": "written for this catalog",
+"source": "This catalog",
+"note": "Not from OWASP, MITRE, ISA, ETSI or NIST",
+"when": [
+"always"
+],
+"license": "GPL-3.0",
+"items": [
+{
+"id": "DVC-01",
+"name": "A device takes firmware, a project or settings that nobody signed or released",
+"theme": "UPDATE",
+"cls": "T",
+"level": "",
+"group": "Every device: firmware, start and recovery"
+},
+{
+"id": "DVC-02",
+"name": "Firmware is loaded while the device controls or protects something",
+"theme": "UPDATE",
+"cls": "T",
+"level": "",
+"group": "Every device: firmware, start and recovery"
+},
+{
+"id": "DVC-03",
+"name": "An update breaks off, and the device does not start again",
+"theme": "RECOVER",
+"cls": "T",
+"level": "",
+"group": "Every device: firmware, start and recovery"
+},
+{
+"id": "DVC-04",
+"name": "An older version with a known defect can be loaded again",
+"theme": "UPDATE",
+"cls": "T",
+"level": "",
+"group": "Every device: firmware, start and recovery"
+},
+{
+"id": "DVC-05",
+"name": "After an update, settings, limits, scaling or logins are different, and nobody compares them",
+"theme": "VERSION",
+"cls": "T",
+"level": "",
+"group": "Every device: firmware, start and recovery"
+},
+{
+"id": "DVC-06",
+"name": "One broken or changed file stops the device, and nobody at the site can bring it back",
+"theme": "RECOVER",
+"cls": "T",
+"level": "",
+"group": "Every device: firmware, start and recovery"
+},
+{
+"id": "DVC-07",
+"name": "Nobody knows which firmware runs, or it differs from what was tested",
+"theme": "VERSION",
+"cls": "T",
+"level": "",
+"group": "Every device: firmware, start and recovery"
+},
+{
+"id": "DVC-08",
+"name": "A spare or repaired device goes in with old firmware, old settings or a default password",
+"theme": "VERSION",
+"cls": "S",
+"level": "",
+"group": "Every device: firmware, start and recovery"
+},
+{
+"id": "DVC-09",
+"name": "A device goes to repair or scrap with keys, passwords or plant data on it",
+"theme": "DATA",
+"cls": "S",
+"level": "",
+"group": "Every device: firmware, start and recovery"
+},
+{
+"id": "DVC-10",
+"name": "The maker ended support, and nobody decided what protects the device now",
+"theme": "SUPPORT",
+"cls": "P",
+"level": "",
+"group": "Every device: firmware, start and recovery"
+},
+{
+"id": "DVC-11",
+"name": "A default, shared or built-in login works in the plant",
+"theme": "LOGIN",
+"cls": "T",
+"level": "",
+"group": "Every device: access"
+},
+{
+"id": "DVC-12",
+"name": "A service port, web page, file transfer or remote console is open, and nobody needs it",
+"theme": "CONFIG",
+"cls": "T",
+"level": "",
+"group": "Every device: access"
+},
+{
+"id": "DVC-13",
+"name": "Somebody at the cabinet can take over through USB, a service port or the front panel",
+"theme": "PHYSICAL",
+"cls": "T",
+"level": "",
+"group": "Every device: access"
+},
+{
+"id": "DVC-14",
+"name": "Locking out logins also locks out the operator in an emergency",
+"theme": "LOGIN",
+"cls": "T",
+"level": "",
+"group": "Every device: access"
+},
+{
+"id": "DVC-15",
+"name": "The device can be reached from the internet, or through a cellular modem that nobody listed",
+"theme": "REACH",
+"cls": "T",
+"level": "",
+"group": "Every device: access"
+},
+{
+"id": "DVC-16",
+"name": "A lost password or a changed address cuts off the people at the site, and no way back is ready",
+"theme": "RECOVER",
+"cls": "S",
+"level": "",
+"group": "Every device: access"
+},
+{
+"id": "DVC-17",
+"name": "One key or certificate opens all devices of this type",
+"theme": "SECRET",
+"cls": "T",
+"level": "",
+"group": "Every device: access"
+},
+{
+"id": "DVC-18",
+"name": "A certificate runs out, and control or protection stops",
+"theme": "SECRET",
+"cls": "S",
+"level": "",
+"group": "Every device: access"
+},
+{
+"id": "DVC-19",
+"name": "After a start, restart, power dip or lost link, an output is in a state that nobody chose",
+"theme": "OUTPUT",
+"cls": "T",
+"level": "",
+"group": "Measuring, output, power and clock",
+"needs": [
+"outputs"
+]
+},
+{
+"id": "DVC-20",
+"name": "A device says that it is healthy, while its value is frozen, simulated or out of range",
+"theme": "VALUE",
+"cls": "T",
+"level": "",
+"group": "Measuring, output, power and clock"
+},
+{
+"id": "DVC-21",
+"name": "A value has another unit, scale, sign, byte order or ratio than its receiver expects",
+"theme": "VALUE",
+"cls": "T",
+"level": "",
+"group": "Measuring, output, power and clock"
+},
+{
+"id": "DVC-22",
+"name": "A forced or simulated value stays on after the test",
+"theme": "FORCED",
+"cls": "T",
+"level": "",
+"group": "Measuring, output, power and clock"
+},
+{
+"id": "DVC-23",
+"name": "A wrong or changed clock breaks the order of events, a schedule or a login",
+"theme": "CLOCK",
+"cls": "T",
+"level": "",
+"group": "Measuring, output, power and clock"
+},
+{
+"id": "DVC-24",
+"name": "Load, scanning or many messages slow the device below the time that the process needs",
+"theme": "LOAD",
+"cls": "T",
+"level": "",
+"group": "Measuring, output, power and clock"
+},
+{
+"id": "DVC-25",
+"name": "A write command also reaches the memory for calibration, and wears it out or changes it",
+"theme": "SETTINGS",
+"cls": "T",
+"level": "",
+"group": "Measuring, output, power and clock"
+},
+{
+"id": "DVC-26",
+"name": "Heat, a low supply voltage or an empty battery changes a value or setting without an alarm",
+"theme": "PLACE",
+"cls": "S",
+"level": "",
+"group": "Measuring, output, power and clock"
+},
+{
+"id": "DVC-27",
+"name": "The key switch or run mode does not stop a change over the network",
+"theme": "LOCAL",
+"cls": "T",
+"level": "",
+"group": "Controllers, RTUs and edge controllers",
+"needs": [
+"PLC",
+"RTU"
+]
+},
+{
+"id": "DVC-28",
+"name": "A communication card has its own firmware, address and login, and nobody tests it",
+"theme": "VERSION",
+"cls": "T",
+"level": "",
+"group": "Controllers, RTUs and edge controllers",
+"needs": [
+"PLC",
+"RTU",
+"RELAY",
+"DRIVE"
+]
+},
+{
+"id": "DVC-29",
+"name": "The RTU executes a command that is old, repeated, or for another station",
+"theme": "CONVERT",
+"cls": "T",
+"level": "",
+"group": "Controllers, RTUs and edge controllers",
+"needs": [
+"RTU"
+]
+},
+{
+"id": "DVC-30",
+"name": "After the link returns, the RTU sends old values as if they were new",
+"theme": "CONVERT",
+"cls": "T",
+"level": "",
+"group": "Controllers, RTUs and edge controllers",
+"needs": [
+"RTU"
+]
+},
+{
+"id": "DVC-31",
+"name": "An edge app, container or script changes the time or memory that control needs",
+"theme": "CONTAINER",
+"cls": "T",
+"level": "",
+"group": "Controllers, RTUs and edge controllers",
+"needs": [
+"edge-apps"
+]
+},
+{
+"id": "DVC-32",
+"name": "Local operation does not win against a remote command",
+"theme": "LOCAL",
+"cls": "T",
+"level": "",
+"group": "Controllers, RTUs and edge controllers",
+"needs": [
+"PLC",
+"RTU",
+"DRIVE"
+]
+},
+{
+"id": "DVC-33",
+"name": "The settings in the relay are not those that the protection engineer released",
+"theme": "SETTINGS",
+"cls": "T",
+"level": "",
+"group": "Protective relays and other IEDs",
+"needs": [
+"RELAY"
+]
+},
+{
+"id": "DVC-34",
+"name": "The wrong settings group is active, or somebody can switch it from far away",
+"theme": "SETTINGS",
+"cls": "T",
+"level": "",
+"group": "Protective relays and other IEDs",
+"needs": [
+"RELAY"
+]
+},
+{
+"id": "DVC-35",
+"name": "A relay is out of service, in test mode or blocked, and nobody at the control room sees it",
+"theme": "FORCED",
+"cls": "T",
+"level": "",
+"group": "Protective relays and other IEDs",
+"needs": [
+"RELAY"
+]
+},
+{
+"id": "DVC-36",
+"name": "Trip outputs, relay logic or a breaker command can be changed or sent without a second person",
+"theme": "TRIP",
+"cls": "T",
+"level": "",
+"group": "Protective relays and other IEDs",
+"needs": [
+"RELAY"
+]
+},
+{
+"id": "DVC-37",
+"name": "The relay accepts a trip, block or measured value from the network that is false, old or marked as test",
+"theme": "TRIP",
+"cls": "T",
+"level": "",
+"group": "Protective relays and other IEDs",
+"needs": [
+"RELAY"
+]
+},
+{
+"id": "DVC-38",
+"name": "When the messages from the network stop, the relay trips wrongly, or does not trip at all",
+"theme": "TRIP",
+"cls": "T",
+"level": "",
+"group": "Protective relays and other IEDs",
+"needs": [
+"RELAY"
+]
+},
+{
+"id": "DVC-39",
+"name": "Work on communication, web page or logs delays or stops the protection function",
+"theme": "LOAD",
+"cls": "T",
+"level": "",
+"group": "Protective relays and other IEDs",
+"needs": [
+"RELAY"
+]
+},
+{
+"id": "DVC-40",
+"name": "Ratios of current and voltage transformers, or phase order, are wrong after a change",
+"theme": "VALUE",
+"cls": "T",
+"level": "",
+"group": "Protective relays and other IEDs",
+"needs": [
+"RELAY"
+]
+},
+{
+"id": "DVC-41",
+"name": "Two relays that have to work one after the other no longer do, because one was changed",
+"theme": "TRIP",
+"cls": "S",
+"level": "",
+"group": "Protective relays and other IEDs",
+"needs": [
+"RELAY"
+]
+},
+{
+"id": "DVC-42",
+"name": "Main and backup protection have the same login, firmware, network or defect",
+"theme": "COMMON",
+"cls": "S",
+"level": "",
+"group": "Protective relays and other IEDs",
+"needs": [
+"RELAY"
+]
+},
+{
+"id": "DVC-43",
+"name": "A relay is replaced or updated, and nobody tests the trip up to the breaker",
+"theme": "TRIP",
+"cls": "S",
+"level": "",
+"group": "Protective relays and other IEDs",
+"needs": [
+"RELAY"
+]
+},
+{
+"id": "DVC-44",
+"name": "Fault records and event times are missing or wrong when somebody has to find the cause",
+"theme": "LOG",
+"cls": "T",
+"level": "",
+"group": "Protective relays and other IEDs",
+"needs": [
+"RELAY"
+]
+},
+{
+"id": "DVC-45",
+"name": "Somebody can disconnect or reconnect a supply from far away, one or many, without a second release",
+"theme": "CUTOFF",
+"cls": "T",
+"level": "",
+"group": "Meters: power, energy, water, gas and heat",
+"needs": [
+"remote-disconnect"
+]
+},
+{
+"id": "DVC-46",
+"name": "A supply comes back while people work on it, or while a device behind it is on",
+"theme": "CUTOFF",
+"cls": "S",
+"level": "",
+"group": "Meters: power, energy, water, gas and heat",
+"needs": [
+"remote-disconnect"
+]
+},
+{
+"id": "DVC-47",
+"name": "A disconnect also reaches a hospital, a pump, a fire system or somebody who depends on power",
+"theme": "CUTOFF",
+"cls": "S",
+"level": "",
+"group": "Meters: power, energy, water, gas and heat",
+"needs": [
+"remote-disconnect"
+]
+},
+{
+"id": "DVC-48",
+"name": "A total goes back, jumps or resets, and nobody sees it",
+"theme": "BILL",
+"cls": "T",
+"level": "",
+"group": "Meters: power, energy, water, gas and heat",
+"needs": [
+"METER"
+]
+},
+{
+"id": "DVC-49",
+"name": "Parameters that decide the bill or the control can be changed without a seal, a login or a trace",
+"theme": "BILL",
+"cls": "T",
+"level": "",
+"group": "Meters: power, energy, water, gas and heat",
+"needs": [
+"METER"
+]
+},
+{
+"id": "DVC-50",
+"name": "A meter for billing also controls, sheds load or trips, and nobody tested it for that",
+"theme": "METROLOGY",
+"cls": "P",
+"level": "",
+"group": "Meters: power, energy, water, gas and heat",
+"needs": [
+"METER"
+]
+},
+{
+"id": "DVC-51",
+"name": "A power meter reports good values with a wrong transformer ratio, wiring or phase",
+"theme": "VALUE",
+"cls": "T",
+"level": "",
+"group": "Meters: power, energy, water, gas and heat",
+"needs": [
+"METER"
+]
+},
+{
+"id": "DVC-52",
+"name": "A meter gateway or head-end gives one login to all meters",
+"theme": "LOGIN",
+"cls": "T",
+"level": "",
+"group": "Meters: power, energy, water, gas and heat",
+"needs": [
+"METER",
+"CONVERTER"
+]
+},
+{
+"id": "DVC-53",
+"name": "The optical or service port changes the meter, not only reads it",
+"theme": "PHYSICAL",
+"cls": "T",
+"level": "",
+"group": "Meters: power, energy, water, gas and heat",
+"needs": [
+"METER"
+]
+},
+{
+"id": "DVC-54",
+"name": "Interval data shows when people are at home, or when a plant runs, to somebody who has no need",
+"theme": "DATA",
+"cls": "S",
+"level": "",
+"group": "Meters: power, energy, water, gas and heat",
+"needs": [
+"METER"
+]
+},
+{
+"id": "DVC-55",
+"name": "Speed, ramp, current or frequency limits can be changed over the network beyond what the machine stands",
+"theme": "SETTINGS",
+"cls": "T",
+"level": "",
+"group": "Drives, soft starters, motor protection and power supplies",
+"needs": [
+"DRIVE"
+]
+},
+{
+"id": "DVC-56",
+"name": "The motor starts again by itself after a fault, a reset or a power dip",
+"theme": "RESTART",
+"cls": "T",
+"level": "",
+"group": "Drives, soft starters, motor protection and power supplies",
+"needs": [
+"DRIVE"
+]
+},
+{
+"id": "DVC-57",
+"name": "A safe stop is assumed, but it is only a normal stop command over the network",
+"theme": "TRIP",
+"cls": "S",
+"level": "",
+"group": "Drives, soft starters, motor protection and power supplies",
+"needs": [
+"DRIVE"
+]
+},
+{
+"id": "DVC-58",
+"name": "A power supply, UPS, charger or battery can be switched off, or its limits changed, from far away",
+"theme": "CUTOFF",
+"cls": "T",
+"level": "",
+"group": "Drives, soft starters, motor protection and power supplies",
+"needs": [
+"DRIVE"
+]
+},
+{
+"id": "DVC-59",
+"name": "Thermal, overload or ground-fault protection is off, or its reset is automatic",
+"theme": "TRIP",
+"cls": "T",
+"level": "",
+"group": "Drives, soft starters, motor protection and power supplies",
+"needs": [
+"DRIVE"
+]
+},
+{
+"id": "DVC-60",
+"name": "A gateway changes, drops or delays a value, and says that all is well",
+"theme": "CONVERT",
+"cls": "T",
+"level": "",
+"group": "HMIs, gateways, serial servers and switches",
+"needs": [
+"CONVERTER"
+]
+},
+{
+"id": "DVC-61",
+"name": "A gateway turns a read-only side into a side that can write",
+"theme": "CONVERT",
+"cls": "T",
+"level": "",
+"group": "HMIs, gateways, serial servers and switches",
+"needs": [
+"CONVERTER"
+]
+},
+{
+"id": "DVC-62",
+"name": "A serial server or modem connects old devices without login to a large network",
+"theme": "REACH",
+"cls": "T",
+"level": "",
+"group": "HMIs, gateways, serial servers and switches",
+"needs": [
+"CONVERTER"
+]
+},
+{
+"id": "DVC-63",
+"name": "A built-in switch or router connects two zones past the firewall",
+"theme": "BORDER",
+"cls": "T",
+"level": "",
+"group": "HMIs, gateways, serial servers and switches",
+"needs": [
+"builtin-switch",
+"SWITCH",
+"CONVERTER"
+]
+},
+{
+"id": "DVC-64",
+"name": "The panel shows something else than the controller has",
+"theme": "PANELVIEW",
+"cls": "T",
+"level": "",
+"group": "HMIs, gateways, serial servers and switches",
+"needs": [
+"HMI"
+]
+},
+{
+"id": "DVC-65",
+"name": "A fault in one connected device stops all devices behind the gateway",
+"theme": "NETFAIL",
+"cls": "T",
+"level": "",
+"group": "HMIs, gateways, serial servers and switches",
+"needs": [
+"CONVERTER",
+"SWITCH"
+]
+},
+{
+"id": "DVC-66",
+"name": "A transmitter is changed by handheld or network, and the control system keeps the old range",
+"theme": "SETTINGS",
+"cls": "T",
+"level": "",
+"group": "Sensors, actuators and wireless",
+"needs": [
+"SENSOR"
+]
+},
+{
+"id": "DVC-67",
+"name": "A valve positioner or actuator moves during a test or calibration while the process runs",
+"theme": "RESTART",
+"cls": "T",
+"level": "",
+"group": "Sensors, actuators and wireless",
+"needs": [
+"SENSOR"
+]
+},
+{
+"id": "DVC-68",
+"name": "The safe position after loss of signal or air is not the one of the design",
+"theme": "OUTPUT",
+"cls": "S",
+"level": "",
+"group": "Sensors, actuators and wireless",
+"needs": [
+"SENSOR"
+]
+},
+{
+"id": "DVC-69",
+"name": "A wireless device drops out or its battery ends, and the last value stays",
+"theme": "RADIO",
+"cls": "T",
+"level": "",
+"group": "Sensors, actuators and wireless",
+"needs": [
+"radio",
+"WIRELESS"
+]
+},
+{
+"id": "DVC-70",
+"name": "Somebody joins the wireless network with a known or shared join key",
+"theme": "RADIO",
+"cls": "T",
+"level": "",
+"group": "Sensors, actuators and wireless",
+"needs": [
+"radio",
+"WIRELESS"
+]
+},
+{
+"id": "DVC-71",
+"name": "A radio, RFID or location signal is false or jammed, and a machine or door acts on it",
+"theme": "RADIO",
+"cls": "S",
+"level": "",
+"group": "Sensors, actuators and wireless",
+"needs": [
+"radio",
+"WIRELESS"
+]
+},
+{
+"id": "DVC-72",
+"name": "A room, smoke or lab controller can be set so that pressure, air or escape is wrong",
+"theme": "SETTINGS",
+"cls": "T",
+"level": "",
+"group": "Buildings, access and cameras",
+"needs": [
+"BUILDING"
+]
+},
+{
+"id": "DVC-73",
+"name": "A door controller locks people in, or opens everything, when power, network or server fails",
+"theme": "ERROR",
+"cls": "S",
+"level": "",
+"group": "Buildings, access and cameras",
+"needs": [
+"BUILDING"
+]
+},
+{
+"id": "DVC-74",
+"name": "A camera, badge reader or display is the way into the control network",
+"theme": "REACH",
+"cls": "T",
+"level": "",
+"group": "Buildings, access and cameras",
+"needs": [
+"CAMERA"
+]
+},
+{
+"id": "DVC-75",
+"name": "A safety controller, detector, light curtain or safety relay can be changed over the network without a person at the device",
+"theme": "TRIP",
+"cls": "T",
+"level": "",
+"group": "Safety devices",
+"needs": [
+"SAFETY"
+]
+},
+{
+"id": "DVC-76",
+"name": "A safety device and a normal device have the same login, tool or network, and one takes the other along",
+"theme": "COMMON",
+"cls": "T",
+"level": "",
+"group": "Safety devices",
+"needs": [
+"SAFETY"
+]
+},
+{
+"id": "DVC-77",
+"name": "A device with a safety certificate runs with firmware or settings that the certificate does not cover",
+"theme": "VERSION",
+"cls": "S",
+"level": "",
+"group": "Safety devices",
+"needs": [
+"SAFETY"
+]
+},
+{
+"id": "DVC-78",
+"name": "A bypass, test or maintenance mode on the device stays on, and nobody sees it",
+"theme": "FORCED",
+"cls": "T",
+"level": "",
+"group": "Safety devices",
+"needs": [
+"SAFETY"
+]
+},
+{
+"id": "DVC-79",
+"name": "A switch, converter, modem or firewall in a cabinet, panel or rack is on no drawing or list, and has no owner",
+"theme": "LISTED",
+"cls": "S",
+"level": "",
+"group": "Network devices in cabinets, panels and racks: all of them",
+"needs": [
+"SWITCH",
+"CONVERTER",
+"FIREWALL"
+]
+},
+{
+"id": "DVC-80",
+"name": "Somebody reaches the web page, console or setup tool of a network device from a zone that has no need",
+"theme": "BORDER",
+"cls": "T",
+"level": "",
+"group": "Network devices in cabinets, panels and racks: all of them",
+"needs": [
+"SWITCH",
+"CONVERTER",
+"FIREWALL"
+]
+},
+{
+"id": "DVC-81",
+"name": "A management or discovery service gives the configuration to anybody, or takes a new one from anybody",
+"theme": "EXPOSE",
+"cls": "T",
+"level": "",
+"group": "Network devices in cabinets, panels and racks: all of them",
+"needs": [
+"SWITCH",
+"CONVERTER",
+"FIREWALL"
+]
+},
+{
+"id": "DVC-82",
+"name": "Somebody at a field panel, pole or cabinet plugs into a free port, and is in the control network",
+"theme": "PHYSICAL",
+"cls": "T",
+"level": "",
+"group": "Network devices in cabinets, panels and racks: all of them",
+"needs": [
+"SWITCH",
+"CONVERTER",
+"FIREWALL"
+]
+},
+{
+"id": "DVC-83",
+"name": "A reset button, small switch, memory card or USB stick brings back the default login, or another configuration",
+"theme": "PHYSICAL",
+"cls": "T",
+"level": "",
+"group": "Network devices in cabinets, panels and racks: all of them",
+"needs": [
+"SWITCH",
+"CONVERTER",
+"FIREWALL"
+]
+},
+{
+"id": "DVC-84",
+"name": "After a reset, power dip or replacement, the device passes everything, because it runs with factory settings",
+"theme": "RECOVER",
+"cls": "T",
+"level": "",
+"group": "Network devices in cabinets, panels and racks: all of them",
+"needs": [
+"SWITCH",
+"CONVERTER",
+"FIREWALL"
+]
+},
+{
+"id": "DVC-85",
+"name": "From a network device that somebody took over, controllers, relays or other zones can be reached",
+"theme": "REACH",
+"cls": "T",
+"level": "",
+"group": "Network devices in cabinets, panels and racks: all of them",
+"needs": [
+"SWITCH",
+"CONVERTER",
+"FIREWALL"
+]
+},
+{
+"id": "DVC-86",
+"name": "Both ways of a redundant network hang on one supply, one device or one cable route",
+"theme": "NETFAIL",
+"cls": "S",
+"level": "",
+"group": "Network devices in cabinets, panels and racks: all of them",
+"needs": [
+"SWITCH",
+"CONVERTER",
+"FIREWALL"
+]
+},
+{
+"id": "DVC-87",
+"name": "Logins and changes of the configuration are recorded only in the device, and are lost at a restart",
+"theme": "LOG",
+"cls": "T",
+"level": "",
+"group": "Network devices in cabinets, panels and racks: all of them",
+"needs": [
+"SWITCH",
+"CONVERTER",
+"FIREWALL"
+]
+},
+{
+"id": "DVC-88",
+"name": "The device also serves offices or building systems, and is updated or restarted without asking the plant",
+"theme": "PEOPLE",
+"cls": "P",
+"level": "",
+"group": "Network devices in cabinets, panels and racks: all of them",
+"needs": [
+"SWITCH",
+"CONVERTER",
+"FIREWALL"
+]
+},
+{
+"id": "DVC-89",
+"name": "A VLAN is the only border between two zones, or one wrong port joins them",
+"theme": "BORDER",
+"cls": "T",
+"level": "",
+"group": "Switches",
+"needs": [
+"SWITCH"
+]
+},
+{
+"id": "DVC-90",
+"name": "A mirror port also lets traffic into the control network",
+"theme": "BORDER",
+"cls": "T",
+"level": "",
+"group": "Switches",
+"needs": [
+"SWITCH"
+]
+},
+{
+"id": "DVC-91",
+"name": "A loop, a storm of messages or a broken ring stops control, or the ring closes too late for the process",
+"theme": "NETFAIL",
+"cls": "T",
+"level": "",
+"group": "Switches",
+"needs": [
+"SWITCH"
+]
+},
+{
+"id": "DVC-92",
+"name": "A switch without management sits where people have to know who is connected",
+"theme": "LISTED",
+"cls": "S",
+"level": "",
+"group": "Switches",
+"needs": [
+"SWITCH"
+]
+},
+{
+"id": "DVC-93",
+"name": "A wrong setting for priority, multicast or time delays trip, motion or safety messages",
+"theme": "NETFAIL",
+"cls": "T",
+"level": "",
+"group": "Switches",
+"needs": [
+"SWITCH"
+]
+},
+{
+"id": "DVC-94",
+"name": "The converter passes every command, although only reading is needed",
+"theme": "CONVERT",
+"cls": "T",
+"level": "",
+"group": "Protocol and conduit converters: serial, fieldbus, media, wireless, cellular",
+"needs": [
+"CONVERTER"
+]
+},
+{
+"id": "DVC-95",
+"name": "A side is silent, and the converter goes on answering with old values",
+"theme": "CONVERT",
+"cls": "T",
+"level": "",
+"group": "Protocol and conduit converters: serial, fieldbus, media, wireless, cellular",
+"needs": [
+"CONVERTER"
+]
+},
+{
+"id": "DVC-96",
+"name": "Anybody who reaches the address of the converter reaches every serial device behind it",
+"theme": "REACH",
+"cls": "T",
+"level": "",
+"group": "Protocol and conduit converters: serial, fieldbus, media, wireless, cellular",
+"needs": [
+"CONVERTER"
+]
+},
+{
+"id": "DVC-97",
+"name": "After a change, a point, register or address belongs to another device",
+"theme": "CONVERT",
+"cls": "T",
+"level": "",
+"group": "Protocol and conduit converters: serial, fieldbus, media, wireless, cellular",
+"needs": [
+"CONVERTER"
+]
+},
+{
+"id": "DVC-98",
+"name": "A second way in the converter, such as Wi-Fi, Bluetooth or cellular, joins two zones",
+"theme": "BORDER",
+"cls": "T",
+"level": "",
+"group": "Protocol and conduit converters: serial, fieldbus, media, wireless, cellular",
+"needs": [
+"CONVERTER"
+]
+},
+{
+"id": "DVC-99",
+"name": "A rule allows any source, service or direction, or a rule for a test stays",
+"theme": "PASS",
+"cls": "T",
+"level": "",
+"group": "Firewalls, routers, remote access and one-way gateways",
+"needs": [
+"FIREWALL"
+]
+},
+{
+"id": "DVC-100",
+"name": "The rule knows only the port, and a write, stop or download passes like reading",
+"theme": "PASS",
+"cls": "T",
+"level": "",
+"group": "Firewalls, routers, remote access and one-way gateways",
+"needs": [
+"FIREWALL"
+]
+},
+{
+"id": "DVC-101",
+"name": "A tunnel for remote maintenance stays open, or ends at the controller, past the firewall",
+"theme": "PASS",
+"cls": "T",
+"level": "",
+"group": "Firewalls, routers, remote access and one-way gateways",
+"needs": [
+"FIREWALL"
+]
+},
+{
+"id": "DVC-102",
+"name": "Under load, at a fault or at a restart, the firewall opens or cuts control, and nobody decided which",
+"theme": "PASS",
+"cls": "S",
+"level": "",
+"group": "Firewalls, routers, remote access and one-way gateways",
+"needs": [
+"FIREWALL"
+]
+},
+{
+"id": "DVC-103",
+"name": "The firewall is in learning, bypass or monitoring mode, and all believe that it protects",
+"theme": "PASS",
+"cls": "T",
+"level": "",
+"group": "Firewalls, routers, remote access and one-way gateways",
+"needs": [
+"FIREWALL"
+]
+},
+{
+"id": "DVC-104",
+"name": "A one-way gateway has a way back, such as its management",
+"theme": "PASS",
+"cls": "S",
+"level": "",
+"group": "Firewalls, routers, remote access and one-way gateways",
+"needs": [
+"FIREWALL"
+]
+},
+{
+"id": "DVC-105",
+"name": "Two firewalls in a row have the same login, management or defect, and fall together",
+"theme": "COMMON",
+"cls": "S",
+"level": "",
+"group": "Firewalls, routers, remote access and one-way gateways",
+"needs": [
+"FIREWALL"
+]
+}
+]
+}
+]
+}

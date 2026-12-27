@@ -359,6 +359,20 @@
         "ai-testing:agents"
       ],
       "weaknesses": []
+    },
+    {
+      "name": "iot-device-testing",
+      "version": "1.0.0",
+      "topic": "Engineering_References",
+      "path": "Engineering_References/iot-device-testing/SKILL.md",
+      "single_file": "Engineering_References/iot-device-testing/variants/llm.md",
+      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+      "user_guide": "Engineering_References/iot-device-testing/User_Guide.pdf",
+      "summary": "Reviews devices in and beside control systems: PLC, RTU, protective relays, meters, drives, HMI, switches, converters, firewalls, sensors, safety devices, cameras and wireless. Lists them by kind, place and zone with their types of ISA/IEC 62443-4-2, maps components to the properties of MITRE EMB3D and looks up threats and mitigations at MITRE, compares released with actual settings, and shows what network devices can reach. A relay, meter disconnect or zone border that is open to the network is always a finding. Holds 423 checks of public lists and 105 own conditions. Firmware analysis and bench tests are left to people.",
+      "capabilities": [
+        "device-testing:iot"
+      ],
+      "weaknesses": []
     }
   ],
   "interdependencies": "interdependencies.json",

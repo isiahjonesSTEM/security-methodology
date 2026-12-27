@@ -177,7 +177,7 @@
       "id": "KB-GAP-08",
       "topic": "Practices for applications, AI and PLC logic",
       "state": "partly covered",
-      "missing": "Lists such as OWASP, MITRE ATLAS, the PLC Security Top 20 or MISRA are not benchmarks of settings, so this skill does not test them. `plc-logic-engineering` does that for control logic, and `api-application-testing` for APIs and applications. AI and IoT devices get their own skills.",
+      "missing": "Lists such as OWASP, MITRE ATLAS, the PLC Security Top 20 or MISRA are not benchmarks of settings, so this skill does not test them. `plc-logic-engineering` does that for control logic, and `api-application-testing` for APIs and applications. AI models, AI agents and devices have `ai-model-testing`, `ai-agent-testing` and `iot-device-testing`.",
       "why": "They ask what a program does, not how it is set.",
       "matters": "Good logic and application practices are not found by looking at settings.",
       "add": "The never list of `plc-logic-engineering` and the checks of `api-application-testing`, beside your settings.",
@@ -191,12 +191,7 @@
       "needs": "The lists that you follow",
       "kit": "own-benchmark",
       "done_when": "One practice list is loaded, and each item has a test",
-      "roadmap": [
-        {
-          "skill": "device-testing:iot",
-          "add": "What a connected device must never do or allow"
-        }
-      ]
+      "roadmap": []
     },
     {
       "id": "KB-GAP-09",

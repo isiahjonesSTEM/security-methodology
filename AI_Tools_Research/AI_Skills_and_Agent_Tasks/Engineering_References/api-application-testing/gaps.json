@@ -5,12 +5,12 @@
    "id": "API-GAP-01",
    "topic": "Firmware, boot, memory, radio, ports and chips",
    "state": "not covered",
-   "missing": "168 checks of ISVS, ISTG, the embedded best practices and the IoT Top 10 need the device on a bench. This skill finds which of them apply, and passes them on.",
-   "why": "They need other tools, other people and the hardware, and most are intrusive. They get their own skill.",
+   "missing": "168 checks of ISVS, ISTG, the embedded best practices and the IoT Top 10 need the device. This skill finds which of them apply, and passes them on to `iot-device-testing`. That skill keeps them and records results, but people still do the bench tests.",
+   "why": "They need other tools, other people and the hardware.",
    "matters": "A gateway can refuse every wrong call and still start any firmware from its serial port.",
    "add": "The results of somebody with the device on a bench.",
    "how": [
-    "Run `share`, and give `work-for-device-testing.csv` to the tester.",
+    "Run `share`, and load `work-for-device-testing.csv` in `iot-device-testing` with `collect --application`.",
     "The tester writes one row for each check into `assets/results-template.csv`, with what was seen and where.",
     "Run `collect --device`. What failed comes onto the list of what happens.",
     "What the tester could not do stays `with another skill`. Say so in the report."
@@ -23,18 +23,6 @@
    "kit": "device",
    "done_when": "Every row of the work file has a result, or a person who explains why not",
    "roadmap": [
-    {
-     "skill": "device-testing:iot",
-     "add": "The 168 checks marked with `deeper` in `assets/checks.json`: 85 of ISVS, 77 of ISTG, 4 of the embedded best practices, 2 of the IoT Top 10"
-    },
-    {
-     "skill": "device-testing:iot",
-     "add": "Reads `work-for-device-testing.csv` with the columns in `references/handoffs.md`, and gives back the columns of `results-template.csv`"
-    },
-    {
-     "skill": "device-testing:iot",
-     "add": "Gives the cloud, app and local web page of a device to this skill as parts"
-    },
     {
      "skill": "defect-testing:cpp",
      "add": "Memory and lifetime defects in native parts of clients and servers"

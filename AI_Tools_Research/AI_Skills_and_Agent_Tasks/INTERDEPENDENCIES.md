@@ -36,6 +36,7 @@ Security, safety and quality are one method here, not three. A gap in one opens 
 | api-application-testing | Who may call this, what can they reach through it, and does the last part before control check by itself? | What can this call move, stop or hide, and does a protection share a login, server or network with it? | Does it refuse what is wrong, late, twice or too much, and do people see what happened? |
 | ai-model-testing | Who or what can steer the AI, what leaves the site, and which new way in came with the feature? | What can its answer move, does something that is not AI hold a wrong one, and does it touch a protection or a safety study? | Is it right for this plant, this mode and this version, and does somebody notice when it is not? |
 | ai-agent-testing | With which login and tools does the agent act, who can steer it, and which way around zones came with it? | Can it reach a protection, an alarm or a person at work, and what happens when it stops halfway or acts twice? | Was it done as it was approved, in the right place, once, and can somebody follow and undo it? |
+| iot-device-testing | Who can change firmware, settings and outputs, what can the device reach, and what opens all devices of its kind at once? | What do the outputs do at a start, a fault and a lost network, and does the protection still act? | Is it the version and setting that was tested, does it measure right, and can the site bring it back? |
 
 ## The stack
 
@@ -305,7 +306,7 @@ These apply to every part of the stack.
 | 1 | API and application testing | `application-testing:api` | Every way from outside to control and what is checked on it, the full OWASP lists for each application, rights by role, and the checks that a device test, AI test or control logic review has to take | Yes |
 | 1 | AI model testing (LLM, multimodal, machine learning) | `ai-testing:models` | Where AI is in PLC, SCADA, DCS, BMS and safety products, what its answers can move and what holds a wrong one, projects before and after an AI, records of what it did, questions with known answers, and what the scores of AI safety benchmarks do not show | Yes |
 | 1 | AI agent testing | `ai-testing:agents` | What agents and tool servers can reach and do in a plant, what refuses a wrong command outside of them, rights and approvals, records of actions, drills for a copy, and every way to a protection | Yes |
-| 1 | IoT and embedded device testing | `device-testing:iot` | What a connected device must never do or allow, from OWASP IoT, ISVS and ISTG, ETSI EN 303 645, ISA/IEC 62443-4-2 and MITRE ATT&CK for ICS. Takes the firmware, boot, radio, port and chip checks of API and application testing, and gives the results back | Coming |
+| 1 | IoT and embedded device testing | `device-testing:iot` | A review of devices, components, settings, zone borders and reach, with ISA/IEC 62443-4-2, ETSI EN 303 645, OWASP ISVS and ISTG, WELMEC 7.2 and the properties of MITRE EMB3D. Takes the firmware, boot, radio, port and chip checks of the application and AI skills, records what people tried on a bench, and gives the results back | Yes |
 | 4 | Corrective action | `corrective-action:root-cause` | Tested root causes, looked at for security, safety and quality together, and actions that a person approved, that were carried out everywhere, and that hold | Yes |
 | 5 | Remediation | `remediation:pull-request` | One reviewed change per cause | Yes |
 | 6 | Quality control | `quality-control:change` | Released changes, documents, AI work and hardware, a list of what was left out in a hurry, and tested maintenance for assets, people, data and operations | Yes |
@@ -529,6 +530,11 @@ flowchart TD
 | `device-testing:iot` | change | `reference:controls-benchmarks` | A new version, model or firmware is a change with shared checks |
 | `application-testing:api` | running | `dynamic-testing:input-output` | The running interface is tried outside production |
 | `device-testing:iot` | firmware | `defect-testing:c` | Firmware in C |
+| `device-testing:iot` | bench, outputs | `dynamic-testing:input-output` | What outputs do at a start, a lost network and a failed update |
+| `device-testing:iot` | laboratory | `intrusive-testing:v-and-v` | Ports, start and memory, in a laboratory after a written approval |
+| `device-testing:iot` | relay | `peripheral-testing:relays-meters` | Relays and meters with their wiring and transformers |
+| `device-testing:iot` | converter | `protocol-testing:serial-gateways` | What a converter passes, and what it answers when one side is silent |
+| `device-testing:iot` | network | `protocol-testing:redundancy` | How control lives through a broken ring |
 | `application-testing:api` | native | `defect-testing:c` | Memory of native code in a client, server or driver |
 | `application-testing:api` | web | `intrusive-testing:v-and-v` | Open ways are tried from the first sender to the output, on a bench |
 | `application-testing:api` | mqtt | `protocol-testing:mqtt` | The broker, its topics and its rights |
@@ -548,14 +554,14 @@ Each skill goes deep into its own part, so checks move between skills. This tabl
 | From | To | What | File | Comes back | Until it exists |
 |---|---|---|---|---|---|
 | plc-logic-engineering | `application-testing:api` | Each API, screen and application that feeds control: what the controller checks of it, and what it could move | `elements.csv` | id, what, kind, consequence, built_by, feeds, checks | It exists |
-| plc-logic-engineering | `device-testing:iot` | Each IoT device and edge controller that feeds control, and what the controller checks of it | `elements.csv` | Its own report | A person tests the device on a bench, and records it with test |
+| plc-logic-engineering | `device-testing:iot` | Each IoT device and edge controller that feeds control, and what the controller checks of it | `elements.csv` | Its own report | It exists |
 | plc-logic-engineering | `ai-testing:models` | Each model whose value, advice or code reaches control | `elements.csv` | Its own report | It exists |
 | plc-logic-engineering | `ai-testing:agents` | Each agent that can write logic, values or commands | `elements.csv` | Its own report | It exists |
 | plc-logic-engineering | `verification:independent` | Every condition that somebody else has to try | `work-for-verification.csv` | claims | It exists |
 | plc-logic-engineering | `validation:intended-use` | Whether people notice it in time and can act | `needs-for-validation.csv` | needs | It exists |
 | plc-logic-engineering | `dynamic-testing:input-output` | Conditions that only the running device can show | `requests-for-dynamic-testing.csv` | Its own report | A person tries it on a bench or at the factory, and records it with test |
 | plc-logic-engineering | `corrective-action:root-cause` | What can happen, as cases | `cases-for-corrective-action.csv` | Its own report | It exists |
-| api-application-testing | `device-testing:iot` | Every check on firmware, boot, update, memory, radio, ports and chips, and every test that needs the device on a bench. **168 checks** | `work-for-device-testing.csv` | id, result, observed, who, kind, where, evidence | A person with the device on a bench does it, and records it with test --where 'test: bench' |
+| api-application-testing | `device-testing:iot` | Every check on firmware, boot, update, memory, radio, ports and chips, and every test that needs the device on a bench. **168 checks** | `work-for-device-testing.csv` | id, result, observed, who, kind, where, evidence | It exists |
 | api-application-testing | `engineering-check:plc-logic` | Each part that reaches control, as an element of the never list, with what it feeds and checks | `elements-for-plc-logic.csv` | chain, checked, missing | It exists |
 | api-application-testing | `ai-testing:models` | Parts that use an AI model: whether its answer can become a query, a command, a page or a setpoint | `work-for-ai-testing.csv` | id, result, observed, who, kind, where, evidence | It exists |
 | api-application-testing | `ai-testing:agents` | Parts that an AI agent can use as a tool, with the rights it has there | `work-for-ai-testing.csv` | id, result, observed, who, kind, where, evidence | It exists |
@@ -565,28 +571,33 @@ Each skill goes deep into its own part, so checks move between skills. This tabl
 | ai-model-testing | `ai-testing:agents` | Every check on tools, rights, approvals, memory of agents and MCP. **179 checks** | `work-for-agent-testing.csv` | id, result, observed, who, kind, where, evidence | It exists |
 | ai-model-testing | `engineering-check:plc-logic` | Each AI whose value reaches control, and each program that an AI wrote or converted | `elements-for-plc-logic.csv, logic-for-plc-logic.csv` | what can happen, recorded with test | It exists |
 | ai-model-testing | `application-testing:api` | The interface, login, server and database around the model, and the answers to what that skill asked about it | `parts-for-application-testing.csv, results-for-application-testing.csv` | id, skill, part, must_never_happen, how_to_try, consequence | It exists |
-| ai-model-testing | `device-testing:iot` | Edge computers with a model: firmware, accelerator, and whether the model can be read or changed there. **10 checks** | `work-for-device-testing.csv` | id, result, observed, who, kind, where, evidence | A person with the device on a bench does it, and records it with collect --device |
+| ai-model-testing | `device-testing:iot` | Edge computers with a model: firmware, accelerator, and whether the model can be read or changed there. **10 checks** | `work-for-device-testing.csv` | id, result, observed, who, kind, where, evidence | It exists |
 | ai-model-testing | `verification:independent` | Every check that somebody else has to try | `work-for-verification.csv` | claims | It exists |
 | ai-model-testing | `validation:intended-use` | Whether people notice wrong advice in time, and can work without the AI | `needs-for-validation.csv` | Its own report | It exists |
 | ai-model-testing | `corrective-action:root-cause` | What happens, as cases | `cases-for-corrective-action.csv` | Its own report | It exists |
 | ai-agent-testing | `ai-testing:models` | The model behind each agent, and the results of the checks on tools, rights and MCP that it passed on | `parts-for-ai-model-testing.csv, results-for-ai-model-testing.csv` | id, part, check, official_name, must_never_happen | It exists |
 | ai-agent-testing | `engineering-check:plc-logic` | Each agent and tool server whose value reaches control | `elements-for-plc-logic.csv` | what can happen, recorded with test | It exists |
 | ai-agent-testing | `application-testing:api` | The interface, login and network of each tool server, and the answers to what that skill asked about agents | `parts-for-application-testing.csv, results-for-application-testing.csv` | id, skill, part, must_never_happen, how_to_try, consequence | It exists |
-| ai-agent-testing | `device-testing:iot` | Agents and tool servers on edge devices, HMIs and controllers: keys, files and the time that control needs | `work-for-device-testing.csv` | id, result, observed, who, kind, where, evidence | A person with the device on a bench does it, and records it with collect --device |
+| ai-agent-testing | `device-testing:iot` | Agents and tool servers on edge devices, HMIs and controllers: keys, files and the time that control needs | `work-for-device-testing.csv` | id, result, observed, who, kind, where, evidence | It exists |
 | ai-agent-testing | `protocol-testing:mcp` | Details of logins, handles and addresses in the messages of MCP. **6 checks** | `work-for-protocol-testing.csv` | id, result, observed, who, kind, where, evidence | Somebody who knows OAuth and MCP tries it on a copy, and records it with collect --protocol |
 | ai-agent-testing | `verification:independent` | Every check that somebody else has to try | `work-for-verification.csv` | claims | It exists |
 | ai-agent-testing | `validation:intended-use` | Whether people notice, approve with a look, stop it, and take over | `needs-for-validation.csv` | Its own report | It exists |
 | ai-agent-testing | `corrective-action:root-cause` | What happens, as cases | `cases-for-corrective-action.csv` | Its own report | It exists |
+| iot-device-testing | `application-testing:api` | The web page, cloud and app of each device, and the results of the checks on firmware, boot, ports and radio that it passed on | `parts-for-application-testing.csv, results-for-application-testing.csv` | id, part, check, official_name, must_never_happen, how_to_try, what_was_seen_here, consequence, not_by | It exists |
+| iot-device-testing | `ai-testing:models` | The results of the checks on AI that runs on a device | `results-for-ai-model-testing.csv` | id, part, check, official_name, must_never_happen, how_to_try, what_was_seen_here, consequence, not_by | It exists |
+| iot-device-testing | `ai-testing:agents` | The results for agents and tool servers that run on a device | `results-for-ai-agent-testing.csv` | id, part, check, official_name, must_never_happen, how_to_try, what_was_seen_here, consequence, not_by | It exists |
+| iot-device-testing | `engineering-check:plc-logic` | Each device whose value or command reaches control, with what it checks | `elements-for-plc-logic.csv` | what can happen, recorded with test | It exists |
+| iot-device-testing | `verification:independent` | Every check that somebody else has to try | `work-for-verification.csv` | claims | It exists |
+| iot-device-testing | `validation:intended-use` | Whether people notice a bypass, a test mode or a wrong panel, and bring a device back | `needs-for-validation.csv` | Its own report | It exists |
+| iot-device-testing | `corrective-action:root-cause` | What happens, as cases | `cases-for-corrective-action.csv` | Its own report | It exists |
+| iot-device-testing | `dynamic-testing:input-output` | Outputs, load and recovery that only a running device on a bench can show | `test-cases-for-fat-and-sat.csv` | result, seen, by, evidence | A person with the device on a bench does it, and records it with test --where 'test: bench' |
 
 ### What a planned skill has to take on its first day
 
 | Planned skill | Takes from | Reads | Gives back |
 |---|---|---|---|
-| IoT and embedded device testing (`device-testing:iot`) | plc-logic-engineering | `elements.csv`: id, what, kind, consequence, built_by, feeds, checks | Its own report |
-| IoT and embedded device testing (`device-testing:iot`) | api-application-testing | `work-for-device-testing.csv`: id, part, check, official_name, must_never_happen, how_to_try, what_was_seen_here, consequence, not_by | id, result, observed, who, kind, where, evidence |
-| IoT and embedded device testing (`device-testing:iot`) | ai-model-testing | `work-for-device-testing.csv`: id, part, check, official_name, must_never_happen, how_to_try, what_was_seen_here, consequence, not_by | id, result, observed, who, kind, where, evidence |
-| IoT and embedded device testing (`device-testing:iot`) | ai-agent-testing | `work-for-device-testing.csv`: id, part, check, official_name, must_never_happen, how_to_try, what_was_seen_here, consequence, not_by | id, result, observed, who, kind, where, evidence |
 | Dynamic input and output testing (`dynamic-testing:input-output`) | plc-logic-engineering | `requests-for-dynamic-testing.csv`: id, element, must_never_happen, how_to_try, test_where | Its own report |
+| Dynamic input and output testing (`dynamic-testing:input-output`) | iot-device-testing | `test-cases-for-fat-and-sat.csv`: id, part, must_never_happen, how, expected, checks, consequence, not_by, where | result, seen, by, evidence |
 | Model Context Protocol (MCP) (`protocol-testing:mcp`) | ai-agent-testing | `work-for-protocol-testing.csv`: id, part, check, official_name, must_never_happen, how_to_try, what_was_seen_here, consequence, not_by | id, result, observed, who, kind, where, evidence |
 
 ## Every part, shown in real use
@@ -620,7 +631,7 @@ Order of work. One skill at a time, each in its own pull request. The order can 
 | Step | Skills, in order | Status |
 |---|---|---|
 | Shared verification and quality skills | Verification, Validation, Quality control, Corrective action, Weakness prevention, Controls and benchmarks | 6 of 6 done |
-| What must never happen: control logic, APIs, AI and IoT on one list | PLC and control logic engineering: what must never happen, API and application testing, AI model testing, AI agent testing, IoT and embedded device testing | 4 of 5 done |
+| What must never happen: control logic, APIs, AI and IoT on one list | PLC and control logic engineering: what must never happen, API and application testing, AI model testing, AI agent testing, IoT and embedded device testing | 5 of 5 done |
 | Languages | SQL, C++, Rust, Java, JavaScript and Node.js, Objective-C, R | 0 of 7 done |
 | Control logic | Structured Text, Ladder Diagram, Function Block Diagram, Sequential Function Chart, Instruction List, Safety logic | 0 of 6 done |
 | Test and acceptance skills | Quality assurance, Functional acceptance testing, Operational test and evaluation, ISA/IEC 62443-3-3 and 4-2 technical testing | 0 of 4 done |
@@ -642,18 +653,12 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 
 | Planned skill | What to add to it | Closes part of |
 |---|---|---|
-| IoT and embedded device testing (`device-testing:iot`) | What a connected device must never do or allow | [KB-GAP-08](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-08) Practices for applications, AI and PLC logic |
-| IoT and embedded device testing (`device-testing:iot`) | The device, its firmware, radio and cloud | [PLC-GAP-07](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-07) The inside of IoT devices |
-| IoT and embedded device testing (`device-testing:iot`) | The 168 checks marked with `deeper` in `assets/checks.json`: 85 of ISVS, 77 of ISTG, 4 of the embedded best practices, 2 of the IoT Top 10 | [API-GAP-01](./Engineering_References/api-application-testing/GAPS.md#api-gap-01) Firmware, boot, memory, radio, ports and chips |
-| IoT and embedded device testing (`device-testing:iot`) | Reads `work-for-device-testing.csv` with the columns in `references/handoffs.md`, and gives back the columns of `results-template.csv` | [API-GAP-01](./Engineering_References/api-application-testing/GAPS.md#api-gap-01) Firmware, boot, memory, radio, ports and chips |
-| IoT and embedded device testing (`device-testing:iot`) | Gives the cloud, app and local web page of a device to this skill as parts | [API-GAP-01](./Engineering_References/api-application-testing/GAPS.md#api-gap-01) Firmware, boot, memory, radio, ports and chips |
-| IoT and embedded device testing (`device-testing:iot`) | Whether a model file on the device can be read, replaced or rolled back, and whether control keeps its time under load | [AIM-GAP-03](./Engineering_References/ai-model-testing/GAPS.md#aim-gap-03) AI at the edge and in controllers |
-| IoT and embedded device testing (`device-testing:iot`) | Agents and tool servers on edge devices, HMIs and controllers: keys, files, updates, and the time of control under load | [AAG-GAP-06](./Engineering_References/ai-agent-testing/GAPS.md#aag-gap-06) Agents on devices |
 | SQL (`defect-testing:sql`) | A retest command that proves a fix on a copy of the schema | [FIX-GAP-01](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-01) Languages without a skill |
 | SQL (`defect-testing:sql`) | Queries and rights in the database | [API-GAP-09](./Engineering_References/api-application-testing/GAPS.md#api-gap-09) Programs and apps as built files |
 | C++ (`defect-testing:cpp`) | C++ and COM on Windows, and the C++ runtime protections | [C-GAP-02](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-02) Windows |
 | C++ (`defect-testing:cpp`) | A retest command with the same results as the C skill | [FIX-GAP-01](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-01) Languages without a skill |
 | C++ (`defect-testing:cpp`) | Memory and lifetime defects in native parts of clients and servers | [API-GAP-01](./Engineering_References/api-application-testing/GAPS.md#api-gap-01) Firmware, boot, memory, radio, ports and chips |
+| C++ (`defect-testing:cpp`) | Defects in firmware written in C++ | [IOT-GAP-01](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-01) Firmware files |
 | Rust (`defect-testing:rust`) | Crates, compared with OSV | [WP-GAP-04](./Engineering_References/weakness-prevention/GAPS.md#wp-gap-04) Open source packages |
 | Java (`defect-testing:java`) | Packages of Maven, compared with OSV | [WP-GAP-04](./Engineering_References/weakness-prevention/GAPS.md#wp-gap-04) Open source packages |
 | Java (`defect-testing:java`) | Servers and Android apps: queries, files, objects from strangers, rights in each call | [API-GAP-09](./Engineering_References/api-application-testing/GAPS.md#api-gap-09) Programs and apps as built files |
@@ -745,12 +750,15 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | Dynamic input and output testing (`dynamic-testing:input-output`) | Frozen, shifted, missing and impossible inputs of a soft sensor or optimizer, in a simulator, with a clock | [AIM-GAP-03](./Engineering_References/ai-model-testing/GAPS.md#aim-gap-03) AI at the edge and in controllers |
 | Dynamic input and output testing (`dynamic-testing:input-output`) | Lost, late, double and out-of-order answers between an agent and its tools, in a simulator, with a clock | [AAG-GAP-04](./Engineering_References/ai-agent-testing/GAPS.md#aag-gap-04) Drills with a real clock and load |
 | Dynamic input and output testing (`dynamic-testing:input-output`) | As many requests as an agent can make, with the time of control and alarms | [AAG-GAP-04](./Engineering_References/ai-agent-testing/GAPS.md#aag-gap-04) Drills with a real clock and load |
+| Dynamic input and output testing (`dynamic-testing:input-output`) | Outputs, load, lost network and recovery of a device on a bench, with a clock and limits for safety | [IOT-GAP-02](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-02) Bench tests |
 | Intrusive test case V&V (`intrusive-testing:v-and-v`) | The approval record, the isolated environment and the stop rules for each case, before anything runs | [PY-GAP-06](./Programming_Languages/python-security-defect-testing/GAPS.md#py-gap-06) Interfaces under real traffic |
 | Intrusive test case V&V (`intrusive-testing:v-and-v`) | The approval record, the isolated environment and the stop rules for each case, before anything runs | [C-GAP-08](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-08) Interfaces under real traffic |
 | Intrusive test case V&V (`intrusive-testing:v-and-v`) | Paths through several weaknesses, tried in an isolated environment | [WP-GAP-06](./Engineering_References/weakness-prevention/GAPS.md#wp-gap-06) Several weaknesses together |
 | Intrusive test case V&V (`intrusive-testing:v-and-v`) | Tries the ways that `ways` shows as open, from the first sender to the output, on a bench | [API-GAP-02](./Engineering_References/api-application-testing/GAPS.md#api-gap-02) The running interface |
+| Intrusive test case V&V (`intrusive-testing:v-and-v`) | Ports, start and memory of a device in a laboratory, after a written approval | [IOT-GAP-02](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-02) Bench tests |
 | RS-485 (`conduit-testing:rs-485`) | Limits for route, shield, termination and signal, measured on site | [QC-GAP-02](./Quality_and_Improvement/quality-control/GAPS.md#qc-gap-02) Checks with instruments and on site |
 | Assembly (`defect-testing:assembly`) | Startup code and interrupt entry of each processor, which these compilers leave to assembly | [C-GAP-04](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-04) Commercial and small embedded compilers |
+| Assembly (`defect-testing:assembly`) | Start code and drivers without source | [IOT-GAP-01](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-01) Firmware files |
 | Vendor function blocks and libraries (`logic-testing:vendor-blocks`) | How to export and compare locked blocks of each vendor | [FIX-GAP-02](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-02) Controllers and devices |
 | Vendor function blocks and libraries (`logic-testing:vendor-blocks`) | How to export and compare blocks of each vendor, and which parts change by themselves | [VAL-GAP-01](./Verification_and_Validation/validation/GAPS.md#val-gap-01) Exports of controllers and devices |
 | Vendor function blocks and libraries (`logic-testing:vendor-blocks`) | What the blocks of each maker do | [PLC-GAP-02](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-02) Parts of the languages that are not searched |
@@ -765,10 +773,17 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | Remote I/O modules (`peripheral-testing:remote-io`) | The function test of each channel, with limits, in the form of the results list | [QC-GAP-02](./Quality_and_Improvement/quality-control/GAPS.md#qc-gap-02) Checks with instruments and on site |
 | Database connections (`protocol-testing:database`) | Accounts and rights of the application in its database | [API-GAP-04](./Engineering_References/api-application-testing/GAPS.md#api-gap-04) Protocols behind the interface |
 | Central login (`protocol-testing:directory-login`) | The login service behind an application | [API-GAP-04](./Engineering_References/api-application-testing/GAPS.md#api-gap-04) Protocols behind the interface |
+| DLMS/COSEM metering (`protocol-testing:dlms-cosem`) | Roles, keys and the disconnect of a meter | [IOT-GAP-06](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-06) Meters that decide a bill |
+| IEC 61850 GOOSE and Sampled Values (`protocol-testing:goose-sv`) | What a relay does with a false, old or missing message | [IOT-GAP-05](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-05) Relays and other IEDs |
+| IEC 61850 MMS (`protocol-testing:iec-61850-mms`) | Who may change settings and control over MMS | [IOT-GAP-05](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-05) Relays and other IEDs |
 | Model Context Protocol (`protocol-testing:mcp`) | The messages, logins and versions of MCP itself | [AIM-GAP-02](./Engineering_References/ai-model-testing/GAPS.md#aim-gap-02) Tools, rights and MCP of agents |
 | Model Context Protocol (`protocol-testing:mcp`) | The checks marked with `deeper` in `assets/checks.json`, for the edition 2026-07-28 and older ones, and what a client does when an answer breaks off | [AAG-GAP-03](./Engineering_References/ai-agent-testing/GAPS.md#aag-gap-03) Messages of MCP and A2A |
 | Model Context Protocol (`protocol-testing:mcp`) | Reads `work-for-protocol-testing.csv`, and gives back the columns of `results-template.csv` | [AAG-GAP-03](./Engineering_References/ai-agent-testing/GAPS.md#aag-gap-03) Messages of MCP and A2A |
 | MQTT and MQTT-SN (`protocol-testing:mqtt`) | Topics, wills, retained messages and rights of the broker, from the themes STREAM and FLOW | [API-GAP-04](./Engineering_References/api-application-testing/GAPS.md#api-gap-04) Protocols behind the interface |
+| Media redundancy (`protocol-testing:redundancy`) | How long a ring needs, and what control does meanwhile | [IOT-GAP-07](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-07) Network devices |
+| SEL ASCII and RTAC (`protocol-testing:sel`) | Access levels of the service port | [IOT-GAP-05](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-05) Relays and other IEDs |
+| Serial device servers and gateways (`protocol-testing:serial-gateways`) | What a converter passes, and what it answers when one side is silent | [IOT-GAP-07](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-07) Network devices |
+| SNMP (`protocol-testing:snmp`) | Who can read and change a device with SNMP | [IOT-GAP-07](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-07) Network devices |
 
 ### What every new skill does
 

@@ -234,6 +234,8 @@ Needs that come from `ai-model-testing` ask whether people notice a wrong advice
 
 Needs that come from `ai-agent-testing` ask whether people look before they approve, notice a wrong action, stop the agent, and take over. Try that in a simulator, with people who were not told which question is the wrong one.
 
+Needs that come from `iot-device-testing` ask whether people notice a bypass, a test mode, a wrong panel or a lost protection, and bring a device back with the written steps only.
+
 ## Gaps
 
 Read `GAPS.md` before you start. If the task falls in one of them, tell the person first, name the gap, and say what it means for the result. Offer the step of `test_kit/kit.py` that belongs to it.

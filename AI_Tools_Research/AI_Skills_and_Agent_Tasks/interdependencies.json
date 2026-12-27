@@ -83,7 +83,7 @@
    "capability": "device-testing:iot",
    "name": "IoT and embedded device testing",
    "order": 1,
-   "gives": "What a connected device must never do or allow, from OWASP IoT, ISVS and ISTG, ETSI EN 303 645, ISA/IEC 62443-4-2 and MITRE ATT&CK for ICS. Takes the firmware, boot, radio, port and chip checks of API and application testing, and gives the results back"
+   "gives": "A review of devices, components, settings, zone borders and reach, with ISA/IEC 62443-4-2, ETSI EN 303 645, OWASP ISVS and ISTG, WELMEC 7.2 and the properties of MITRE EMB3D. Takes the firmware, boot, radio, port and chip checks of the application and AI skills, records what people tried on a bench, and gives the results back"
   },
   {
    "capability": "corrective-action:root-cause",
@@ -1666,6 +1666,47 @@
    ],
    "needs": "defect-testing:c",
    "because": "Firmware in C"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "bench",
+    "outputs"
+   ],
+   "needs": "dynamic-testing:input-output",
+   "because": "What outputs do at a start, a lost network and a failed update"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "laboratory"
+   ],
+   "needs": "intrusive-testing:v-and-v",
+   "because": "Ports, start and memory, in a laboratory after a written approval"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "relay"
+   ],
+   "needs": "peripheral-testing:relays-meters",
+   "because": "Relays and meters with their wiring and transformers"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "converter"
+   ],
+   "needs": "protocol-testing:serial-gateways",
+   "because": "What a converter passes, and what it answers when one side is silent"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "network"
+   ],
+   "needs": "protocol-testing:redundancy",
+   "because": "How control lives through a broken ring"
   },
   {
    "from": "application-testing:api",
@@ -4060,6 +4101,12 @@
     "safety": "Can it reach a protection, an alarm or a person at work, and what happens when it stops halfway or acts twice?",
     "quality": "Was it done as it was approved, in the right place, once, and can somebody follow and undo it?",
     "together": "A lost answer, a hidden instruction and an agent that wants to finish lead to the same second dose. The part that refuses it does not ask why it came. So each way is followed once from the agent to what moves, and all three ask at each step."
+   },
+   "iot-device-testing": {
+    "security": "Who can change firmware, settings and outputs, what can the device reach, and what opens all devices of its kind at once?",
+    "safety": "What do the outputs do at a start, a fault and a lost network, and does the protection still act?",
+    "quality": "Is it the version and setting that was tested, does it measure right, and can the site bring it back?",
+    "together": "A wrong setting, a failed update and a stranger lead to the same open breaker. The device does not know why it was changed. So each device is compared once with what was released, and all three ask at each difference."
    }
   }
  }

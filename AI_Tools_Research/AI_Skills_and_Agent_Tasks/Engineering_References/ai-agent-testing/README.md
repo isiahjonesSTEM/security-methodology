@@ -50,7 +50,7 @@ It has no code to connect, to call a tool, or to talk to an agent.
 | [`api-application-testing`](../api-application-testing) | What an interface or application lets through |
 | [`ai-model-testing`](../ai-model-testing) | What an AI answers, predicts, writes and moves |
 | **This one** | What an agent may do, with which tools, rights and approvals |
-| IoT and embedded device testing, planned | Devices, firmware, radio and their hardware |
+| [`iot-device-testing`](../iot-device-testing) | Devices, their components, settings, borders and outputs |
 
 Checks move between them with [`assets/handoffs.json`](./assets/handoffs.json), so none is lost and none is done twice.
 

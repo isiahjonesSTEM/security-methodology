@@ -239,6 +239,8 @@ Work that comes from `ai-model-testing` has IDs such as `ADVISOR|PLANT:AIP-18`. 
 
 Work that comes from `ai-agent-testing` has IDs such as `SCADA-MCP|AISVS:9.2.1`. Look at what the plant or simulator did, not at what the agent reports. No agent that uses the same tools verifies it. Give your report back with `agenttest.py collect --verification verification-report.json`.
 
+Work that comes from `iot-device-testing` has IDs such as `REL-3|PLANT:DVC-38`. Verify it on a spare device or in a stop, never on one in use. Give your report back with `devicetest.py collect --verification verification-report.json`.
+
 ## Gaps
 
 Read `GAPS.md` before you start. If the task falls in one of them, tell the person first, name the gap, and say what it means for the result. Offer the step of `test_kit/kit.py` that belongs to it.

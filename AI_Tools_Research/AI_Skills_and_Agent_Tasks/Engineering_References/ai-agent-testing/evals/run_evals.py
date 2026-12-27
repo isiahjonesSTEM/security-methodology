@@ -315,7 +315,7 @@ c, o = p("push", "--poam", at("po.db"), "--by", "Ana")
 check("what happens goes to the POA&M, with the way to a protection and what nothing refuses", c == 0 and "CODE-AI -> SAFE-PLC" in o and "Always a finding" in o and "BUILD-AI -> BMS-CTL" in o and "two doses" not in o, o)
 check("again, nothing is doubled", len(p("push", "--poam", at("po.db"), "--by", "Ana")[1].splitlines()) == len(o.splitlines()))
 c, o = p("next", "--handoffs", at("hand"))
-check("next names each skill, also those that do not exist", all(x in o for x in ("ai-testing:models (ai-model-testing)", "engineering-check:plc-logic (plc-logic-engineering)", "protocol-testing:mcp (no skill yet", "device-testing:iot (no skill yet", "validation:intended-use")), o)
+check("next names each skill, also those that do not exist", all(x in o for x in ("ai-testing:models (ai-model-testing)", "engineering-check:plc-logic (plc-logic-engineering)", "protocol-testing:mcp (no skill yet", "device-testing:iot (iot-device-testing)", "validation:intended-use")), o)
 
 # ---------- 12. people, AI, and a record that cannot be bent
 check("an AI does not choose, approve or confirm", all(p(*x, "--by", "Bot", *AI)[0] == 1 for x in (("choose", "SHIFT-AI", "LOAD", "not-applicable", "--reason", "it has only two requests a day"), ("approve",), ("confirm", "SHIFT-AI", "PLANT:AAP-31", "--observed", "x x x x x x", "--evidence", ev, "--until", day(30)))))

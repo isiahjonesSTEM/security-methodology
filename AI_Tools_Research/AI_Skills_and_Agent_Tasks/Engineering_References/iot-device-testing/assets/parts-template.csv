@@ -1,0 +1,7 @@
+id,what,device,types,systems,maker,version,mounted,has,consequence,controls,safety,from_outside,feeds,checks,zones,managed_from,network_change,second_release,never_cut_list,level,support_until,built_by,owner,where,app_part,ai_part,agent_part
+PLC-10,Controller of line 2,PLC,,PLC,Maker A,4.1.2,cabinet,outputs;web,injury,yes,,,,who;range,,,,,,,,Integrator X,Mara Olsen,test: spare on the bench,,,
+REL-3,Feeder protection relay,RELAY,,SCADA,Maker B,2.5,cabinet,outputs,equipment,yes,,,,,,,settings;firmware,,,,,Integrator X,Mara Olsen,test: spare on the bench,,,
+MTR-7,Meter with a switch for hall 4,METER,,BMS,Maker C,1.9,cabinet,outputs;remote-disconnect;billing;energy-meter;sends,injury,yes,,,,,,,,no,no,,,Utility Y,Olga Berg,test: spare on the bench,,,
+SW-2,Switch in the panel of line 2,SWITCH,,PLC,Maker D,7.0,cabinet,web,downtime,,,,PLC-10;REL-3,,CONTROL;CAMERAS,CONTROL;CAMERAS,,,,,2025-06-30,Panel builder Z,Ben Costa,test: spare on the bench,,,
+GW-1,Serial converter for the meters,CONVERTER,,BMS,Maker E,3.3,field,cellular,equipment,,,,MTR-7,,CONTROL,,,,,,,Integrator X,Ben Costa,test: spare on the bench,,,
+FW-1,Firewall between office and control,FIREWALL,,SCADA,Maker F,,rack,web,equipment,,,yes,SW-2,,CONTROL;OFFICE,CONTROL,,,,,,Integrator X,Ben Costa,test: spare on the bench,,,

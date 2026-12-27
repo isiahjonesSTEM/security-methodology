@@ -46,7 +46,7 @@ It reads files. It has no code to connect, scan, send or log in.
 |---|---|
 | Cloud, app, local web page and API of a device. Broker and gateway settings. What a device may send and to whom | Firmware, boot, update, memory, radio, serial and debug ports, chips, and every intrusive test on a bench |
 
-168 of the checks are marked for it. They stay on the list as `with another skill` until the result is back, so none is lost and none is done twice. That skill is planned. Until then, a person with the device on a bench does them. See [`references/handoffs.md`](./references/handoffs.md).
+168 of the checks are marked for it. They stay on the list as `with another skill` until the result is back, so none is lost and none is done twice. `iot-device-testing` takes them and records what people saw at the device. See [`references/handoffs.md`](./references/handoffs.md).
 
 ## One of five
 
@@ -56,7 +56,7 @@ It reads files. It has no code to connect, scan, send or log in.
 | **This one** | What an interface or application lets through |
 | [`ai-model-testing`](../ai-model-testing) | What an AI answers, predicts, writes and moves |
 | [`ai-agent-testing`](../ai-agent-testing) | What an agent may do, with which tools, rights and approvals |
-| IoT and embedded device testing, planned | Devices, firmware, radio and their hardware |
+| [`iot-device-testing`](../iot-device-testing) | Devices, their components, settings, borders and outputs |
 
 ## Limits
 
