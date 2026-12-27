@@ -34,7 +34,8 @@
    "how": [
     "Record it with the tool of that skill, with `--where`, `--why` and the evidence, such as minutes or a photo.",
     "Agree in the quality plan which decisions count only in writing.",
-    "For acceptance, load `people` into `acceptance-testing`, and name tester and witness for each result, and the signer of each gate."
+    "For acceptance, load `people` into `acceptance-testing`, and name tester and witness for each result, and the signer of each gate.",
+    "For operation, name users, shift, observers and maintenance for each event in `operational-test-evaluation`, and load bypasses and failures at once."
    ],
    "where": [
     "attribution.py"
@@ -42,12 +43,7 @@
    "needs": "An agreement in the team",
    "kit": null,
    "done_when": "One decision of a meeting is in the record, with its six answers",
-   "roadmap": [
-    {
-     "skill": "operational-test:evaluation",
-     "add": "Who watched the plant, on which shift, and what they decided"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "ATT-GAP-03",

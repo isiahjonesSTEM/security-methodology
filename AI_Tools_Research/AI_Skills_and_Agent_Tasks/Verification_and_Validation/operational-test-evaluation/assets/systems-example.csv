@@ -1,0 +1,4 @@
+id,what,type,like,safety,built_by,partners,site
+COOL,Chilled water plant of hall 2,PLC,,no,Northfield Controls,BAS,Site A
+BAS,Building automation of hall 2,building automation,,no,Example Climate,COOL,Site A
+LEAK,Refrigerant leak shutdown,SIS,,yes,Northfield Controls,COOL,Site A

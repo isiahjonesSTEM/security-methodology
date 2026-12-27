@@ -103,7 +103,8 @@
     "Let them work without help, and write down where they stop, ask or work around.",
     "Agree on observation with the people and, where needed, with their representatives.",
     "Compare how many claims are `real` and how many are `paper` in each report.",
-    "Load the users of each shift into `acceptance-testing`. A UAT without them is always a finding there."
+    "Load the users of each shift into `acceptance-testing`. A UAT without them is always a finding there.",
+    "For use over weeks, plan events with each shift in `operational-test-evaluation`. A test without real users is always a finding there."
    ],
    "where": [
     "assets/needs-template.csv",
@@ -112,12 +113,7 @@
    "needs": "Users who are given the time",
    "kit": "users",
    "done_when": "One need was tried by real users in the real place",
-   "roadmap": [
-    {
-     "skill": "operational-test:evaluation",
-     "add": "Use over weeks, with all shifts, seasons and loads"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "VAL-GAP-05",
@@ -155,7 +151,8 @@
     "Agree on the limit before you look.",
     "Take it from the logs before and after the change, counted in the same way.",
     "Plan the next look with `revalidate CLAIM --on DATE`.",
-    "Let the `corrective-action` skill calculate the first date to look, from how often the problem occurred. `capa.py pass-on` writes it into the list of actions."
+    "Let the `corrective-action` skill calculate the first date to look, from how often the problem occurred. `capa.py pass-on` writes it into the list of actions.",
+    "Use `operational-test-evaluation` for time and load. `ote.py enough` says how many hours or starts are needed, and the plan says when to stop."
    ],
    "where": [
     "references/method.md"
@@ -163,12 +160,7 @@
    "needs": "Logs from before and after",
    "kit": "history",
    "done_when": "One corrective action was judged with numbers from before and after",
-   "roadmap": [
-    {
-     "skill": "operational-test:evaluation",
-     "add": "Plans over time with limits, sample sizes and the point at which to stop"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "VAL-GAP-07",

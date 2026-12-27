@@ -135,9 +135,9 @@
   },
   {
    "capability": "operational-test:evaluation",
-   "name": "Operational test and evaluation",
+   "name": "Operational test and evaluation (OT&E)",
    "order": 11,
-   "gives": "Behavior under realistic operation and load"
+   "gives": "Whether real users achieve the mission with it, in real conditions and over time: effective, suitable, survivable and safe"
   },
   {
    "capability": "orchestration:traceability",
@@ -1707,6 +1707,106 @@
    ],
    "needs": "engineering-check:plc-logic",
    "because": "Operation is tried with failures and in the worst moment"
+  },
+  {
+   "from": "operational-test:evaluation",
+   "when": [
+    "deficiency",
+    "UNSEEN",
+    "RESTART"
+   ],
+   "needs": "corrective-action:root-cause",
+   "because": "Why did it fail in real use, and where else?"
+  },
+  {
+   "from": "operational-test:evaluation",
+   "when": [
+    "measure",
+    "TOOSHORT",
+    "CLAIM"
+   ],
+   "needs": "verification:independent",
+   "because": "Somebody else calculates the important numbers again"
+  },
+  {
+   "from": "operational-test:evaluation",
+   "when": [
+    "NOTREAL",
+    "issue"
+   ],
+   "needs": "validation:intended-use",
+   "because": "Answers from real use, for the users and places that were meant"
+  },
+  {
+   "from": "operational-test:evaluation",
+   "when": [
+    "MOVED",
+    "GREW",
+    "criterion"
+   ],
+   "needs": "quality-assurance:process",
+   "because": "Criteria that need time get their result, and somebody decides which one counts"
+  },
+  {
+   "from": "operational-test:evaluation",
+   "when": [
+    "DRIFT",
+    "STALE",
+    "TUNED"
+   ],
+   "needs": "quality-control:change",
+   "because": "What runs has to be the released version, and changes end older data"
+  },
+  {
+   "from": "operational-test:evaluation",
+   "when": [
+    "DRIFT",
+    "survivable"
+   ],
+   "needs": "requirement-testing:iec-62443",
+   "because": "Drills and drift show whether the achieved level stays"
+  },
+  {
+   "from": "operational-test:evaluation",
+   "when": [
+    "EXPIRED",
+    "baseline"
+   ],
+   "needs": "functional-acceptance:test",
+   "because": "What was accepted, and does not hold in use, is tested again"
+  },
+  {
+   "from": "operational-test:evaluation",
+   "when": [
+    "load",
+    "failure"
+   ],
+   "needs": "dynamic-testing:input-output",
+   "because": "Load, failures and wrong input are planned here with place and permission, and carried out there"
+  },
+  {
+   "from": "operational-test:evaluation",
+   "when": [
+    "attack"
+   ],
+   "needs": "intrusive-testing:v-and-v",
+   "because": "Attack events are planned here with place and permission, and carried out there"
+  },
+  {
+   "from": "operational-test:evaluation",
+   "when": [
+    "any"
+   ],
+   "needs": "orchestration:traceability",
+   "because": "Findings and deficiencies are on the same POA&M, with owner and date"
+  },
+  {
+   "from": "corrective-action:root-cause",
+   "when": [
+    "fix"
+   ],
+   "needs": "operational-test:evaluation",
+   "because": "Only a test in real use closes a deficiency of operation"
   },
   {
    "from": "engineering-check:plc-logic",
@@ -4497,6 +4597,13 @@
     "quality": "Is it the right version, is the result repeatable, and does somebody else than the maker confirm it?",
     "traceability": "Who or which AI tested, saw, decided and signed what, when, where, how and why, and for which requirement of which source?",
     "together": "A function can be built exactly as designed, and still not be what was required or what the users expect. A papers-complete acceptance can hand over a bypassed protection. So each function is tried in the allowed way and in the forbidden or failure way, against every requirement that somebody has."
+   },
+   "operational-test-evaluation": {
+    "security": "Does the shift notice an intruder, keep the mission going, and get back to a clean system in time?",
+    "safety": "Do protections act in real use, and does the test itself bring nobody into danger?",
+    "quality": "Does it hold over time, for each shift, with the normal people, tools and parts?",
+    "traceability": "Who or which AI ran, saw, scored, answered and decided what, when, where, how and why, and on which data?",
+    "together": "A system can pass every acceptance test and still wear out its people, need a restart each night, or hide a failed reserve. A protection that was bypassed for a month looks very reliable. So reliability, people, threats and protections are looked at in the same events."
    },
    "quality-assurance": {
     "security": "Who can approve, change a criterion, or go around a gate without a trace?",

@@ -202,6 +202,11 @@
    "from": "functional-acceptance:test",
    "what": "Results of the cases that were run in FAT and SAT",
    "with": "load results results-for-iec-62443.csv, after a person added interface and approver"
+  },
+  {
+   "from": "operational-test:evaluation",
+   "what": "Drills and drift that show whether SL-A stays",
+   "with": "results-for-iec-62443.csv. A person reads it, and tests the requirements that it touches again"
   }
  ]
 }

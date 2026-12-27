@@ -1,0 +1,290 @@
+{
+ "about": "What this skill does not do yet, or was never tried on.",
+ "gaps": [
+  {
+   "id": "OTE-GAP-01",
+   "topic": "Your mission and limits",
+   "state": "partly covered",
+   "missing": "The skill asks for mission, tasks, questions and limits. It cannot know them, and only one invented example is in here.",
+   "why": "Each site is different, and limits often live in the heads of a few people.",
+   "matters": "With the wrong question, a perfect test answers nothing.",
+   "add": "Your tables, looked at by operators and the owner.",
+   "how": [
+    "Talk with operators of each shift, maintenance, and the people who depend on the site.",
+    "Write `missions.csv`, `tasks.csv`, `issues.csv` and `measures.csv`.",
+    "For each limit without a source, calculate it from the mission, or write `none`."
+   ],
+   "where": [
+    "assets/missions-example.csv",
+    "assets/measures-example.csv",
+    "references/formats.md"
+   ],
+   "needs": "Owner and operators",
+   "kit": "own-plan",
+   "done_when": "The owner and one operator of each shift agreed with the questions",
+   "roadmap": []
+  },
+  {
+   "id": "OTE-GAP-02",
+   "topic": "Sources that could not be read",
+   "state": "partly covered",
+   "missing": "The Cyber OT&E Guidebook, the T&E Enterprise Guidebook, the Space Test Enterprise Vision, the full text of FAA AMS 4.5, and DHS Directive 026-06 could not be opened. Others were read only in part. `references/sources.md` says which.",
+   "why": "Some sites refuse automatic readers, and one document is not public.",
+   "matters": "A step of these documents may be missing here.",
+   "add": "A comparison by a person.",
+   "how": [
+    "Open the documents in a browser.",
+    "Compare their steps with `ote.py library`.",
+    "Add what is missing as a check, in own words, with ID and title."
+   ],
+   "where": [
+    "references/sources.md",
+    "assets/library.json"
+   ],
+   "needs": "A person with a browser",
+   "kit": "sources",
+   "done_when": "Each of them was compared, or a person decided that it is not needed",
+   "roadmap": []
+  },
+  {
+   "id": "OTE-GAP-03",
+   "topic": "Test organizations with own manuals",
+   "state": "partly covered",
+   "missing": "No public OT&E manual of the intelligence community was found, and the Army source was an old copy. Your company or agency may have an own manual.",
+   "why": "Many of them are internal.",
+   "matters": "Your authority can ask for steps and words that are not in here.",
+   "add": "The rules of your organization.",
+   "how": [
+    "Ask your authority which test manual counts.",
+    "Put its words beside those of this skill.",
+    "Load its limits into `measures.csv`, with the ID as `source`."
+   ],
+   "where": [
+    "references/method.md"
+   ],
+   "needs": "Your authority or test organization",
+   "kit": "sources",
+   "done_when": "The authority accepted plan and words",
+   "roadmap": []
+  },
+  {
+   "id": "OTE-GAP-04",
+   "topic": "Real plants",
+   "state": "not tested",
+   "missing": "Everything was tried with invented plants only. No real operational test was run with this skill.",
+   "why": "It is new.",
+   "matters": "Real shifts, logs and politics are harder than examples.",
+   "add": "One pilot.",
+   "how": [
+    "Take a small system that was accepted a short time ago.",
+    "Run one watching event of a month and one drill.",
+    "Compare the report with what the shift says."
+   ],
+   "where": [
+    "scripts/ote.py"
+   ],
+   "needs": "A small system, its shift, and two months",
+   "kit": "pilot",
+   "done_when": "One plant used the report for its decision",
+   "roadmap": []
+  },
+  {
+   "id": "OTE-GAP-05",
+   "topic": "Failure model",
+   "state": "partly covered",
+   "missing": "The intervals assume a constant failure rate, and starts that do not depend on each other. Early failures, wear, growth during the test, common causes and software that fails at one input are not calculated.",
+   "why": "These need more data, or a specialist.",
+   "matters": "A good number can be wrong for exactly these systems.",
+   "add": "A specialist for reliability, and later more models.",
+   "how": [
+    "Plot failures over the hours. Do they come closer together, or farther apart?",
+    "Give the raw data to a reliability engineer.",
+    "Add a model as its own type of measure, with tests against known values."
+   ],
+   "where": [
+    "scripts/ote.py",
+    "references/method.md"
+   ],
+   "needs": "A reliability engineer",
+   "kit": "reliability",
+   "done_when": "A specialist confirmed one calculation, or replaced it",
+   "roadmap": []
+  },
+  {
+   "id": "OTE-GAP-06",
+   "topic": "Probability of failure of a protection",
+   "state": "partly covered",
+   "missing": "The skill does not calculate the probability of failure on demand, proof test intervals or the safety integrity level that was reached.",
+   "why": "That belongs to functional safety, with its own methods and responsibility.",
+   "matters": "A few good trips show very little about a protection that is needed once in years.",
+   "add": "The calculation of the functional safety person.",
+   "how": [
+    "Give trips, tests, bypass times and defects to the functional safety person.",
+    "Compare them with the assumptions of the safety calculation.",
+    "Load the result as a measure with its `source`."
+   ],
+   "where": [
+    "references/method.md"
+   ],
+   "needs": "A functional safety person",
+   "kit": "safety",
+   "done_when": "The functional safety person compared assumptions with real use",
+   "roadmap": []
+  },
+  {
+   "id": "OTE-GAP-07",
+   "topic": "Load, failure and attack events",
+   "state": "partly covered",
+   "missing": "They are planned, placed, allowed and recorded here. How they are carried out safely is not in this skill.",
+   "why": "That belongs to skills for dynamic and intrusive testing, which do not exist yet.",
+   "matters": "People without experience can damage a plant.",
+   "add": "The two skills, and until then experienced people.",
+   "how": [
+    "Take `cases-for-dynamic-testing.csv` and `cases-for-intrusive-testing.csv` from `share`.",
+    "Give them to people who do this work, with place, permission and stop word.",
+    "Record begin, end, data and the way back here."
+   ],
+   "where": [
+    "references/places.md"
+   ],
+   "needs": "Experienced testers, and a lab or window",
+   "kit": "drill",
+   "done_when": "The skills exist, and one event of each kind was run with them",
+   "roadmap": [
+    {
+     "skill": "dynamic-testing:input-output",
+     "add": "Load, wrong input and failures on a copy, bench or approved place"
+    },
+    {
+     "skill": "intrusive-testing:v-and-v",
+     "add": "Attack events on a copy, bench or approved place"
+    }
+   ]
+  },
+  {
+   "id": "OTE-GAP-08",
+   "topic": "Data from historians and maintenance systems",
+   "state": "partly covered",
+   "missing": "Hours, times and failures come as tables. The tool does not read historians, alarm systems or maintenance systems, and does not see what nobody exported.",
+   "why": "Each system has its own export.",
+   "matters": "Typed tables take time, and small stops are forgotten.",
+   "add": "Export lists for your systems.",
+   "how": [
+    "Export one month of alarms, times and work orders.",
+    "Bring the columns into the form of `references/formats.md`.",
+    "Compare the number of stops in each source. Which one is missing somewhere?"
+   ],
+   "where": [
+    "references/formats.md"
+   ],
+   "needs": "Exports of your systems",
+   "kit": "data",
+   "done_when": "One month was compared from three sources",
+   "roadmap": []
+  },
+  {
+   "id": "OTE-GAP-09",
+   "topic": "People and workload",
+   "state": "partly covered",
+   "missing": "There are questions and a simple scale for workload. Validated methods, and fatigue over weeks, are not included.",
+   "why": "They need training, and often a specialist.",
+   "matters": "People can hide an overload for weeks, and then fail.",
+   "add": "A person who knows human factors.",
+   "how": [
+    "Use the questions for users after each event.",
+    "Ask a human factors specialist whether a validated method is needed.",
+    "Load its results as `person` or `value` measures."
+   ],
+   "where": [
+    "references/method.md"
+   ],
+   "needs": "Users, and a human factors specialist",
+   "kit": "people",
+   "done_when": "A specialist looked at the questions of one test",
+   "roadmap": []
+  },
+  {
+   "id": "OTE-GAP-10",
+   "topic": "Names are stated, not proven",
+   "state": "partly covered",
+   "missing": "The tool records names and roles as they are given. It does not check a login, and gives no electronic signature.",
+   "why": "It is a file, and no identity system.",
+   "matters": "Somebody could sign for another person.",
+   "add": "Signatures of your own system.",
+   "how": [
+    "Sign plan, readiness, conclusions and decision in your own system.",
+    "Give the signed file as `--evidence`.",
+    "Compare names with the login record now and then."
+   ],
+   "where": [
+    "references/formats.md"
+   ],
+   "needs": "Your signature system",
+   "kit": "accounts",
+   "done_when": "Ten names were compared with the login record",
+   "roadmap": []
+  },
+  {
+   "id": "OTE-GAP-11",
+   "topic": "AI as observer, scorer and judge",
+   "state": "not tested",
+   "missing": "Nobody measured how well an AI finds uncounted failures, weak claims or hidden deficiencies. It may prepare, and never score or conclude.",
+   "why": "This needs planted mistakes and several models.",
+   "matters": "An AI can miss exactly the failure that matters, or believe a nice text.",
+   "add": "A measurement for each model.",
+   "how": [
+    "Plant 20 mistakes in a copy of a filled project.",
+    "Let each model prepare its findings.",
+    "Write the result into `variants/README.md`, and load it into `quality-assurance`."
+   ],
+   "where": [
+    "variants/README.md"
+   ],
+   "needs": "A filled project, and your models",
+   "kit": "model",
+   "done_when": "Two models were measured, with date and version",
+   "roadmap": []
+  },
+  {
+   "id": "OTE-GAP-12",
+   "topic": "Review from outside",
+   "state": "not tested",
+   "missing": "Checks, places and conditions were written for this catalog. No test organization, operator or authority has reviewed them.",
+   "why": "It is new.",
+   "matters": "Something that everybody in the field knows may be missing.",
+   "add": "A review.",
+   "how": [
+    "Give the library to somebody who has run operational tests.",
+    "Give it to an operator, too.",
+    "Compare it with what failed in the first year of your last three projects."
+   ],
+   "where": [
+    "assets/library.json"
+   ],
+   "needs": "Two people from outside",
+   "kit": "second-look",
+   "done_when": "Two people from outside reviewed it",
+   "roadmap": []
+  },
+  {
+   "id": "OTE-GAP-13",
+   "topic": "Windows and macOS",
+   "state": "not tested",
+   "missing": "The tests ran on Linux, with Python 3.9 and 3.13.",
+   "why": "No other computers were there.",
+   "matters": "Paths and characters can behave differently.",
+   "add": "A run on your computer.",
+   "how": [
+    "Run `test_kit/kit.py` there.",
+    "Send what failed as an issue, without private data."
+   ],
+   "where": [
+    "test_kit/kit.py"
+   ],
+   "needs": "Ten minutes on your computer",
+   "kit": "own-tests",
+   "done_when": "The own tests passed there",
+   "roadmap": []
+  }
+ ]
+}

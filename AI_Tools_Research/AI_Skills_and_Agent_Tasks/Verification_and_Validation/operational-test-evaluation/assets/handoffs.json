@@ -1,0 +1,194 @@
+{
+ "about": "What this skill passes on, what it takes back, and what holds until the other skill exists",
+ "gives": [
+  {
+   "to": "functional-acceptance:test",
+   "what": "What was accepted, and what is there now",
+   "file": "results-for-acceptance.csv",
+   "sends": [
+    "what",
+    "about",
+    "accepted",
+    "now",
+    "state",
+    "owner",
+    "until"
+   ],
+   "takes_back": [
+    "for-operation.csv, over collect --operation"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "quality-assurance:process",
+   "what": "A result over time for each criterion",
+   "file": "results-for-quality-assurance.csv",
+   "sends": [
+    "id",
+    "result",
+    "why",
+    "criterion"
+   ],
+   "takes_back": [
+    "criteria-for-verification.csv, over collect --criteria"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "validation:intended-use",
+   "what": "Answers to the critical operational issues",
+   "file": "results-for-validation.csv",
+   "sends": [
+    "id",
+    "stage",
+    "result",
+    "seen",
+    "name",
+    "date"
+   ],
+   "takes_back": [
+    "needs and scenarios of the users, as issues"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "verification:independent",
+   "what": "Calculated measures, for a second look",
+   "file": "work-for-verification.csv",
+   "sends": [
+    "id",
+    "work",
+    "who",
+    "result",
+    "priority",
+    "crosswalk"
+   ],
+   "takes_back": [
+    "verification-report.json"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "requirement-testing:iec-62443",
+   "what": "Drills, and settings that differ from the accepted ones",
+   "file": "results-for-iec-62443.csv",
+   "sends": [
+    "about",
+    "what",
+    "seen",
+    "on",
+    "evidence"
+   ],
+   "takes_back": [
+    "levels.csv: the level of each zone"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "engineering-check:plc-logic",
+   "what": "Failures of controllers and protections",
+   "file": "failures-for-quality-control.csv, with the handoffs of next",
+   "sends": [
+    "id",
+    "system",
+    "on",
+    "kind",
+    "what",
+    "counts_as",
+    "hours_to_restore"
+   ],
+   "takes_back": [
+    "whether something of the never list happened"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "corrective-action:root-cause",
+   "what": "Open deficiencies, and findings that are critical or high",
+   "file": "cases-for-corrective-action.csv",
+   "sends": [
+    "id",
+    "kind",
+    "what",
+    "when",
+    "where",
+    "parts",
+    "lens",
+    "severity",
+    "crosswalk"
+   ],
+   "takes_back": [
+    "the cause and the fix, recorded with change --fixes, and tested here in real use"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "quality-control:change",
+   "what": "Drift, changes during a test, and failures with their class",
+   "file": "failures-for-quality-control.csv, with the handoffs of next",
+   "sends": [
+    "id",
+    "system",
+    "on",
+    "kind",
+    "what",
+    "counts_as",
+    "hours_to_restore"
+   ],
+   "takes_back": [
+    "the released version, for version"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "dynamic-testing:input-output",
+   "what": "Load and failure events, with place, permission and what to watch",
+   "file": "cases-for-dynamic-testing.csv",
+   "sends": [
+    "id",
+    "parts",
+    "what",
+    "watch",
+    "place",
+    "allowed_by",
+    "never_in",
+    "crosswalk"
+   ],
+   "takes_back": [
+    "data and the end of each event"
+   ],
+   "until_then": "Experienced people carry it out in the approved place"
+  },
+  {
+   "to": "intrusive-testing:v-and-v",
+   "what": "Attack events, with place, permission and what to watch",
+   "file": "cases-for-intrusive-testing.csv",
+   "sends": [
+    "id",
+    "parts",
+    "what",
+    "watch",
+    "place",
+    "allowed_by",
+    "never_in",
+    "crosswalk"
+   ],
+   "takes_back": [
+    "data and the end of each event"
+   ],
+   "until_then": "Experienced people carry it out in the approved place"
+  }
+ ],
+ "accepts": [
+  {
+   "from": "functional-acceptance:test",
+   "what": "Baseline, limits of use, conditions, measured values and decisions",
+   "with": "collect --operation for-operation.csv"
+  },
+  {
+   "from": "quality-assurance:process",
+   "what": "Criteria that need time, load and real use",
+   "with": "collect --criteria criteria-for-verification.csv. A person says which question each one answers"
+  }
+ ]
+}

@@ -1,0 +1,6 @@
+id,kind,what,version,systems,differs,from,until,turn_back,touches
+P-RUN,running,Hall 2 in normal operation,2.1,"COOL;BAS;LEAK",,,,,yes
+P-LOAD,load,Load test of hall 2 with load banks,2.1,"COOL;BAS",,,,,
+P-BACK,backup,Chiller train 2 with its own controller,2.1,COOL,,,,,no
+P-LAB,lab,Copy of controller and operator station,2.1,"COOL;BAS",Two instead of six chillers,,,,no
+P-WIN,window,Planned stop of hall 2,2.1,"COOL;LEAK",,2027-06-12 06:00,2027-06-12 18:00,2027-06-12 14:00,

@@ -122,7 +122,8 @@
    "how": [
     "Export site, line and device names from your inventory.",
     "Name them in the plan, such as `production: Line 2`.",
-    "To check them, add a comparison between the inventory and the plan to `status` in `remediate.py`, read only."
+    "To check them, add a comparison between the inventory and the plan to `status` in `remediate.py`, read only.",
+    "After a change in the plant, watch it with an event in `operational-test-evaluation`. It names who looks, how long, and which older data does not count any more."
    ],
    "where": [
     "scripts/remediate.py",
@@ -131,12 +132,7 @@
    "needs": "Your asset inventory",
    "kit": "rollout",
    "done_when": "Every place in the inventory that has the problem is in the plan",
-   "roadmap": [
-    {
-     "skill": "operational-test:evaluation",
-     "add": "A check after the change in each environment, with what is watched, how long and by whom"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "FIX-GAP-06",

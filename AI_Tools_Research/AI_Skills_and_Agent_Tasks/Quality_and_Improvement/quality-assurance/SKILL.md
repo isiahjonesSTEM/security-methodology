@@ -199,7 +199,7 @@ Tell the person, in this order:
 | Parts of an item | The skill of that language, logic, protocol or device, with the effort |
 | Security criteria | `iec-62443-testing`: `iec.py collect --criteria criteria-for-verification.csv`. It gives a result for each one |
 | Criteria and gates for FAT, SAT and UAT | `acceptance-testing`: `accept.py collect --requirements criteria-for-verification.csv`. It gives a result for each one |
-| Use over time | `operational-test:evaluation`. Until it exists, a person does it |
+| Criteria that need time, load and real use | `operational-test-evaluation`: `ote.py collect --criteria criteria-for-verification.csv`. It gives a result for each one |
 | Findings | The POA&M, with the crosswalk |
 
 A skill that does not exist yet means a person takes it. Say that.

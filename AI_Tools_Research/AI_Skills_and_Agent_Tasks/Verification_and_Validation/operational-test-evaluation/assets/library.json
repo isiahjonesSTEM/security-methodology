@@ -1,0 +1,2451 @@
+{
+ "about": "Operational test and evaluation: 110 checks, 12 system types, 6 test places, 49 own conditions, and the public sources behind them. Written for this catalog, in our own words.",
+ "checks": [
+  {
+   "id": "MIS-01",
+   "group": "MIS",
+   "true": "The mission is written in the words of the operators",
+   "try": "What the site has to achieve, for whom, how long, and what must never happen. For example: keep the data hall below its limit through a grid loss in August",
+   "phases": {
+    "early": "x",
+    "first": "x",
+    "later": "r"
+   },
+   "level": 1
+  },
+  {
+   "id": "MIS-02",
+   "group": "MIS",
+   "true": "Mission is broken down into critical tasks",
+   "try": "Each task has a user, a start, an end and a consequence if it is not done. Marked critical or not, by the owner",
+   "phases": {
+    "early": "x",
+    "first": "x",
+    "later": "r"
+   },
+   "level": 1
+  },
+  {
+   "id": "MIS-03",
+   "group": "MIS",
+   "true": "Critical operational issues are questions",
+   "try": "Each asks if a mission or a support area works, and cannot be answered by one test. Covers effectiveness, suitability, survivability and safety",
+   "phases": {
+    "early": "x",
+    "first": "x",
+    "later": "r"
+   },
+   "level": 2
+  },
+  {
+   "id": "MIS-04",
+   "group": "MIS",
+   "true": "Each critical task has a measure",
+   "try": "With unit, limit, source of the limit (required, derived or ours), and the data that proves it. No limit known: it says so, and a person decides",
+   "phases": {
+    "early": "x",
+    "first": "x",
+    "later": "r"
+   },
+   "level": 1
+  },
+  {
+   "id": "MIS-05",
+   "group": "MIS",
+   "true": "Conditions are named, with levels",
+   "try": "Season, load, shift, staffing, product, weather, degraded parts, network, neighbors, threat. Linked to the tasks that they change",
+   "phases": {
+    "early": "x",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 1
+  },
+  {
+   "id": "MIS-06",
+   "group": "MIS",
+   "true": "What each result decides is written first",
+   "try": "Which decision waits for which question, who takes it, and what each answer would lead to",
+   "phases": {
+    "early": "x",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "PLA-01",
+   "group": "PLA",
+   "true": "Each event has a named place",
+   "try": "And the reason why it is done there. The place decides what is allowed, who approves, and what the result may claim",
+   "phases": {
+    "early": "x",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 1
+  },
+  {
+   "id": "PLA-02",
+   "group": "PLA",
+   "true": "Lab and simulator are like the real thing",
+   "try": "Compared with the plant part by part. Each difference is a limitation, and a person accepts the lab for this question",
+   "phases": {
+    "early": "x",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2,
+   "place": "lab"
+  },
+  {
+   "id": "PLA-03",
+   "group": "PLA",
+   "true": "Backup system runs at full capacity",
+   "try": "Same version, real load or load bank, for the real length. Then it takes over the mission, and gives it back",
+   "phases": {
+    "early": "r",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2,
+   "place": "backup"
+  },
+  {
+   "id": "PLA-04",
+   "group": "PLA",
+   "true": "Mission is covered while its backup is under test",
+   "try": "Nobody assumes a backup that is busy or open. Named cover, end time, and what happens if the main system fails now",
+   "phases": {
+    "early": "x",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2,
+   "place": "backup"
+  },
+  {
+   "id": "PLA-05",
+   "group": "PLA",
+   "true": "Test zone in production is really separate",
+   "try": "Border, commands, network, power, process and people. Proven just before the test, and not taken from a drawing",
+   "phases": {
+    "early": "x",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2,
+   "place": "test-zone"
+  },
+  {
+   "id": "PLA-06",
+   "group": "PLA",
+   "true": "Maintenance window has a last point to turn back",
+   "try": "Start, hold points, latest time to stop, time for the way back, and people who can do it",
+   "phases": {
+    "early": "x",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2,
+   "place": "window"
+  },
+  {
+   "id": "PLA-07",
+   "group": "PLA",
+   "true": "Load phase goes up in steps",
+   "try": "Normal, peak, agreed margin, and a long run. Limits and a hold point at each step. The point where it no longer keeps up is recorded",
+   "phases": {
+    "early": "r",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2,
+   "place": "load"
+  },
+  {
+   "id": "PLA-08",
+   "group": "PLA",
+   "true": "Production is really back afterwards",
+   "try": "Settings, versions, accounts, forces, connections and redundancy compared with the state before, by somebody else than the tester",
+   "phases": {
+    "early": "x",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 1
+  },
+  {
+   "id": "RDY-01",
+   "group": "RDY",
+   "true": "Handover from acceptance is complete",
+   "try": "Accepted baseline, open conditions with limit and date, limits of use, and values measured at SAT",
+   "phases": {
+    "first": "x",
+    "later": "r"
+   },
+   "level": 1
+  },
+  {
+   "id": "RDY-02",
+   "group": "RDY",
+   "true": "It is the version that will really run",
+   "try": "Hardware, firmware, logic, settings, networks and spare parts like production. Each difference is a written limitation",
+   "phases": {
+    "early": "x",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 1
+  },
+  {
+   "id": "RDY-03",
+   "group": "RDY",
+   "true": "Users are trained as planned, and not better",
+   "try": "The normal training, the normal papers, the normal number of people. No experts standing by",
+   "phases": {
+    "early": "r",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "RDY-04",
+   "group": "RDY",
+   "true": "Rehearsal was done",
+   "try": "Dry run of data collection, forms, clocks, calls and the stop word. Problems are fixed before results count",
+   "phases": {
+    "early": "r",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "RDY-05",
+   "group": "RDY",
+   "true": "Safety of the test itself",
+   "try": "Hazard review, abort limits, way back, notice to neighbors, permits. Safety functions stay in service",
+   "phases": {
+    "early": "x",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 1
+  },
+  {
+   "id": "RDY-06",
+   "group": "RDY",
+   "true": "Known problems are on the table",
+   "try": "Open points of all skills, with their effect on the questions. Ready, ready with limits, or not ready",
+   "phases": {
+    "early": "x",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 1
+  },
+  {
+   "id": "RDY-07",
+   "group": "RDY",
+   "true": "Version is frozen, and no serious point is open",
+   "try": "No open class A point. Class B has a way around that the users know. Later changes only with the consent of the test lead",
+   "phases": {
+    "early": "x",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "RDY-08",
+   "group": "RDY",
+   "true": "Support is there as in real life",
+   "try": "Spares, tools, papers, supplier, permits, certificates. What is better than in real life is a limitation",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "EFF-01",
+   "group": "EFF",
+   "true": "Complete mission from start to end",
+   "try": "Not function by function: people, procedures, control, protections, interfaces and support together",
+   "phases": {
+    "early": "r",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 1
+  },
+  {
+   "id": "EFF-02",
+   "group": "EFF",
+   "true": "Normal, peak, low and changing load",
+   "try": "The real spread of a week, a season and a campaign. Not one good afternoon",
+   "phases": {
+    "early": "r",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "EFF-03",
+   "group": "EFF",
+   "true": "Every shift and crew",
+   "try": "Day, night, weekend, holiday, handover, new employee, contractor",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "EFF-04",
+   "group": "EFF",
+   "true": "Degraded operation",
+   "try": "Mission goes on with one pump, sensor, link, server, supply or person missing, as designed",
+   "phases": {
+    "early": "r",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "EFF-05",
+   "group": "EFF",
+   "true": "Several bad things at once",
+   "try": "Combinations that the site has really seen, or that the hazard study names",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 3
+  },
+  {
+   "id": "EFF-06",
+   "group": "EFF",
+   "true": "Compared with before",
+   "try": "Old system or old way, same measure. Better, same or worse, for each critical task",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 3
+  },
+  {
+   "id": "EFF-07",
+   "group": "EFF",
+   "true": "Quality of the product or service",
+   "try": "Rejects, rework, complaints, comfort, energy and water, against the limit and the time before",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "EFF-08",
+   "group": "EFF",
+   "true": "Limits of use are known",
+   "try": "Where does it still work, and from where on not? A line on paper for the operators, and not only one passed point",
+   "phases": {
+    "early": "r",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "REL-01",
+   "group": "REL",
+   "true": "Failures are defined before the count begins",
+   "try": "Mission failure, essential function failure, other failure, not counted. With examples of this plant, signed by owner and tester",
+   "phases": {
+    "early": "x",
+    "first": "x",
+    "later": "r"
+   },
+   "level": 2
+  },
+  {
+   "id": "REL-02",
+   "group": "REL",
+   "true": "Mean time between mission failures",
+   "try": "Operating time divided by mission failures, with a lower confidence limit, and never the average alone",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "REL-03",
+   "group": "REL",
+   "true": "Chance to finish one mission without failure",
+   "try": "For the real length of a mission, for example 72 hours on generators, and not for the length of the test",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 3
+  },
+  {
+   "id": "REL-04",
+   "group": "REL",
+   "true": "Standby and on-demand functions",
+   "try": "Starts that worked, of all starts that were asked for: generator, transfer switch, relief, trip, standby pump. With an interval",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "REL-05",
+   "group": "REL",
+   "true": "Hardware, software, settings, people and network apart",
+   "try": "The same count for each, because each needs another cure",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "REL-06",
+   "group": "REL",
+   "true": "Is it getting better or worse?",
+   "try": "Trend over time, early failures, wear, and restarts that hide a leak",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 3
+  },
+  {
+   "id": "REL-07",
+   "group": "REL",
+   "true": "Redundancy is really there",
+   "try": "Hidden failure of the second part is found before the first one fails",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "REL-08",
+   "group": "REL",
+   "true": "Waiting parts do not age unseen",
+   "try": "Standby, stored and seldom used parts get worse while they wait. Age, checks and first start after a long wait",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 3
+  },
+  {
+   "id": "REL-09",
+   "group": "REL",
+   "true": "Growth is claimed only with fixes",
+   "try": "A better forecast needs a fix that is paid, built in and tested",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 3
+  },
+  {
+   "id": "AVA-01",
+   "group": "AVA",
+   "true": "Ready when it is needed",
+   "try": "Up time divided by up time plus down time. For the mission, and for each critical function",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "AVA-02",
+   "group": "AVA",
+   "true": "Down time is split up",
+   "try": "Finding it, waiting for a person, a part, a permit or the supplier, repairing, testing, starting again",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "AVA-03",
+   "group": "AVA",
+   "true": "Planned stops are shown apart",
+   "try": "And never used to make the number look better",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "AVA-04",
+   "group": "AVA",
+   "true": "Availability of protections and alarms",
+   "try": "Time bypassed, forced, inhibited, shelved or with a known fault, for each one",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "AVA-05",
+   "group": "AVA",
+   "true": "Shown as ready, and really ready",
+   "try": "What the screen or list calls available is tried without a warning, as agreed with the owner",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 3
+  },
+  {
+   "id": "AVA-06",
+   "group": "AVA",
+   "true": "Rules for standby and excluded time are written first",
+   "try": "What counts as up, down, standby or not counted, and long idle times shown apart",
+   "phases": {
+    "early": "x",
+    "first": "x",
+    "later": "r"
+   },
+   "level": 2
+  },
+  {
+   "id": "MNT-01",
+   "group": "MNT",
+   "true": "Faults are found with the tools and papers there",
+   "try": "Time to find, right part found the first time, repairs that had to be repeated",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "MNT-02",
+   "group": "MNT",
+   "true": "Time to restore the function",
+   "try": "From the first sign to the mission running again. Average, median and the worst one",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "MNT-03",
+   "group": "MNT",
+   "true": "False alarms of self-tests and diagnostics",
+   "try": "Reported and not there, there and not reported. Both are counted",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 3
+  },
+  {
+   "id": "MNT-04",
+   "group": "MNT",
+   "true": "Faults that cannot be found again",
+   "try": "Not found, or fine on the bench: counted, by part and version, and the few worst units are named",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 3
+  },
+  {
+   "id": "MNT-05",
+   "group": "MNT",
+   "true": "Restored means usable",
+   "try": "Data, recipes, setpoints, times and connections are right. A reboot alone is not a repair. A broken-off repair counts as open",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "MNT-06",
+   "group": "MNT",
+   "true": "Spare parts, tools, licenses, supplier",
+   "try": "On the shelf, right version, delivery time real, support answers at night, end of life known",
+   "phases": {
+    "early": "r",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "MNT-07",
+   "group": "MNT",
+   "true": "Backup is restored for real, by the normal people",
+   "try": "Newest backup, on a spare or copy, with time, and compared with what runs",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "MNT-08",
+   "group": "MNT",
+   "true": "Maintenance leaves nothing behind",
+   "try": "After each work: bypasses, forces, open ports, test accounts, changed settings",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "MNT-09",
+   "group": "MNT",
+   "true": "Inspections and proof tests are done in time",
+   "try": "Overdue, skipped, or passed without evidence",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "HUM-01",
+   "group": "HUM",
+   "true": "Users can do each critical task",
+   "try": "Time, errors, help needed, and errors that nobody noticed. Each shift",
+   "phases": {
+    "early": "r",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "HUM-02",
+   "group": "HUM",
+   "true": "Workload in the worst hour",
+   "try": "Alarms, calls, screens and decisions per person, with a recognized questionnaire and with what an observer sees",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 3
+  },
+  {
+   "id": "HUM-03",
+   "group": "HUM",
+   "true": "Alarms help",
+   "try": "Rate, floods, standing, stale, shelved, wrong priority, no action known. Over weeks",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "HUM-04",
+   "group": "HUM",
+   "true": "People trust it as much as it deserves",
+   "try": "Not ignored when right, not followed when wrong",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 3
+  },
+  {
+   "id": "HUM-05",
+   "group": "HUM",
+   "true": "Ways around are found and understood",
+   "try": "Sticky notes, shared logins, hand mode for days, a private spreadsheet. Asked without blame",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 3
+  },
+  {
+   "id": "HUM-06",
+   "group": "HUM",
+   "true": "Knowledge stays",
+   "try": "Same task again after weeks, and by somebody new",
+   "phases": {
+    "later": "x"
+   },
+   "level": 3
+  },
+  {
+   "id": "HUM-07",
+   "group": "HUM",
+   "true": "Outside help knows the site",
+   "try": "Fire service, medical, police, utility and neighbors took part in a drill where the hazard asks for it",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 3
+  },
+  {
+   "id": "SAF-01",
+   "group": "SAF",
+   "true": "Demands on each safety function are recorded",
+   "try": "What asked for it, did it act completely and in time, and was the demand rate the one assumed in the design",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 1
+  },
+  {
+   "id": "SAF-02",
+   "group": "SAF",
+   "true": "Bypasses, forces and overrides over time",
+   "try": "Number, length, reason, approval, and what protected the people meanwhile",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 1
+  },
+  {
+   "id": "SAF-03",
+   "group": "SAF",
+   "true": "Near misses and unexpected movements",
+   "try": "Collected from people, logs and trends, and compared with the never list",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "SAF-04",
+   "group": "SAF",
+   "true": "Hazard study still fits",
+   "try": "What was assumed against what happens: people present, response time, demand, new hazards",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "SAF-05",
+   "group": "SAF",
+   "true": "Emergency drill with the running organization",
+   "try": "Alarm, stop, evacuation, call, outside help, control by hand, return. Without disabling a protection",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 3
+  },
+  {
+   "id": "SAF-06",
+   "group": "SAF",
+   "true": "Known hazards, and new ones",
+   "try": "Do the hazards of the study really occur, how often, and is there one that nobody had written down?",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "SUR-01",
+   "group": "SUR",
+   "true": "Prevent: protections hold in daily use",
+   "try": "Settings, accounts, zones, updates and remote access after weeks, against the accepted state",
+   "phases": {
+    "early": "r",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "SUR-02",
+   "group": "SUR",
+   "true": "Mitigate: the mission goes on when a part is lost",
+   "try": "Loss of a zone, server, view, link, supplier access or time source, played as planned failover, on a copy, or at the table",
+   "phases": {
+    "early": "r",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "SUR-03",
+   "group": "SUR",
+   "true": "Detect: somebody notices, and how fast",
+   "try": "Time from the event to the first person who understands it. Agreed harmless marks or injected test messages, never an attack on the running plant",
+   "phases": {
+    "early": "r",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "SUR-04",
+   "group": "SUR",
+   "true": "Respond: the right people do the right thing",
+   "try": "Operators, engineers, security, supplier and management in one drill. Safety first, evidence kept, plant kept in a safe state",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "SUR-05",
+   "group": "SUR",
+   "true": "Recover: mission is back, and it is clean",
+   "try": "Time and order of restoring, from known good copies, with a check before control goes back",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "SUR-06",
+   "group": "SUR",
+   "true": "Adapt: next time it is better",
+   "try": "What each event and drill changed, and whether the change works",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "SUR-07",
+   "group": "SUR",
+   "true": "Mission without the network, by hand",
+   "try": "How long, with how many people, and at which load. Tried, and not only written",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 3
+  },
+  {
+   "id": "SUR-08",
+   "group": "SUR",
+   "true": "Effect on the mission is measured",
+   "try": "Each open weakness is judged by what the operators could no longer do, and not only by its score",
+   "phases": {
+    "early": "r",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "SUR-09",
+   "group": "SUR",
+   "true": "Supply chain and remote help",
+   "try": "Supplier, update server, cloud or remote support is gone, late or not trusted any more",
+   "phases": {
+    "early": "r",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 3
+  },
+  {
+   "id": "SUR-10",
+   "group": "SUR",
+   "true": "What was only assumed is marked",
+   "try": "An event that was played on paper or told to the team is never reported as shown",
+   "phases": {
+    "early": "x",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "INT-01",
+   "group": "INT",
+   "true": "Complete exchange, and it is useful",
+   "try": "Data arrives, is right, in time, and somebody can work with it. Each real partner system and organization",
+   "phases": {
+    "early": "r",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "INT-02",
+   "group": "INT",
+   "true": "Partners change without telling",
+   "try": "New version, certificate, address, unit or format at the other side is noticed before harm",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "INT-03",
+   "group": "INT",
+   "true": "Late, missing, doubled or wrong data in real use",
+   "try": "Counted over weeks, with what the users and the control did then",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "INT-04",
+   "group": "INT",
+   "true": "Release of an interface has an end date",
+   "try": "And ends early when the partner, version, data or use changes",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 3
+  },
+  {
+   "id": "CHG-01",
+   "group": "CHG",
+   "true": "Baseline does not drift",
+   "try": "What runs now against what was accepted: logic, firmware, settings, accounts, rules, models, prompts",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 1
+  },
+  {
+   "id": "CHG-02",
+   "group": "CHG",
+   "true": "Effort fits the risk of the change",
+   "try": "From a look at the records up to a complete new operational test. A person approves the level",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 1
+  },
+  {
+   "id": "CHG-03",
+   "group": "CHG",
+   "true": "Regression in real use",
+   "try": "After each update: critical tasks, protections and interfaces again, and the way back tried on a copy",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 1
+  },
+  {
+   "id": "CHG-04",
+   "group": "CHG",
+   "true": "Defects that got through",
+   "try": "What acceptance missed, found in use or by the help desk, goes back to the skill that should have seen it",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "CHG-05",
+   "group": "CHG",
+   "true": "Triggers for a new test are set",
+   "try": "Time, number of changes, new mission, new hazard, new threat, drift, new site",
+   "phases": {
+    "early": "x",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 1
+  },
+  {
+   "id": "CHG-06",
+   "group": "CHG",
+   "true": "Existing data may be enough, if the tester agrees",
+   "try": "Review of what is there, against each question. Money or a date is no reason. Accepted, or more test",
+   "phases": {
+    "early": "x",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 1
+  },
+  {
+   "id": "CHG-07",
+   "group": "CHG",
+   "true": "Put off is not done",
+   "try": "A deferred test keeps its question open, with owner and date. A waiver changes no result",
+   "phases": {
+    "early": "x",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 1
+  },
+  {
+   "id": "AIO-01",
+   "group": "AIO",
+   "true": "Real data still looks like the test data",
+   "try": "Inputs outside of what was tested are counted, and not only the average drift",
+   "phases": {
+    "early": "r",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2,
+   "only": "ai"
+  },
+  {
+   "id": "AIO-02",
+   "group": "AIO",
+   "true": "Quality of the answers over time",
+   "try": "Right, wrong, unsure and refused, against what really was true. For each condition and group of users",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2,
+   "only": "ai"
+  },
+  {
+   "id": "AIO-03",
+   "group": "AIO",
+   "true": "Team of human and AI",
+   "try": "Together better than each alone? Time, workload, errors taken over, errors caught",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2,
+   "only": "ai"
+  },
+  {
+   "id": "AIO-04",
+   "group": "AIO",
+   "true": "Taking over and switching off",
+   "try": "Users notice strange behavior, take over in time, and the mission goes on without it",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2,
+   "only": "ai"
+  },
+  {
+   "id": "AIO-05",
+   "group": "AIO",
+   "true": "Model, prompt, tool or supplier version changed",
+   "try": "Noticed, recorded, tested again. The older version can come back",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2,
+   "only": "ai"
+  },
+  {
+   "id": "DAT-01",
+   "group": "DAT",
+   "true": "Plan says how much is enough",
+   "try": "Hours, starts, cases, seasons and users, from the wanted confidence. Before the test",
+   "phases": {
+    "early": "x",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "DAT-02",
+   "group": "DAT",
+   "true": "Data is collected at once, and raw data stays",
+   "try": "Source, time, unit, version, condition, person or tool. Clocks compared",
+   "phases": {
+    "early": "r",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 1
+  },
+  {
+   "id": "DAT-03",
+   "group": "DAT",
+   "true": "Data is authenticated",
+   "try": "A group of owner, tester, user and maker looks at each doubtful point. Nobody takes out a failure alone",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "DAT-04",
+   "group": "DAT",
+   "true": "Measuring tools are right",
+   "try": "Calibration, resolution, sample rate, and what the tool itself changes",
+   "phases": {
+    "early": "r",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "DAT-05",
+   "group": "DAT",
+   "true": "Data from earlier stages counts only if comparable",
+   "try": "Same version, users, load and place. If not, it is information, and not proof",
+   "phases": {
+    "early": "x",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 1
+  },
+  {
+   "id": "DAT-06",
+   "group": "DAT",
+   "true": "Simulation is accredited for this use",
+   "try": "Where it was compared with reality, and where not. A person accepts it for this question",
+   "phases": {
+    "early": "x",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "DAT-07",
+   "group": "DAT",
+   "true": "Uncertainty is always shown",
+   "try": "Interval and number of samples beside each value. Surprises are investigated, and not averaged away",
+   "phases": {
+    "early": "r",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "DAT-08",
+   "group": "DAT",
+   "true": "Strange data is asked about on the same day",
+   "try": "While people still remember. Missing data makes the event incomplete, and is no pass",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "DAT-09",
+   "group": "DAT",
+   "true": "A model is not proven with the data that built it",
+   "try": "Other data, from the range where it is used. Outside of this range it proves nothing",
+   "phases": {
+    "early": "x",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 3
+  },
+  {
+   "id": "CON-01",
+   "group": "CON",
+   "true": "Each question is answered, or it says why not",
+   "try": "Satisfied, not satisfied, or not resolved. With the reasons, conditions and evidence",
+   "phases": {
+    "early": "r",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 1
+  },
+  {
+   "id": "CON-02",
+   "group": "CON",
+   "true": "Limitations are rated",
+   "try": "Minor: little effect. Major: may touch an answer. Severe: the question cannot be answered",
+   "phases": {
+    "early": "x",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "CON-03",
+   "group": "CON",
+   "true": "Overall conclusion for the mission",
+   "try": "Effective, suitable, survivable and safe, each on its own. Never one average",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "CON-04",
+   "group": "CON",
+   "true": "Good and bad is reported alike",
+   "try": "What works, what does not, for which users, and since when it was known",
+   "phases": {
+    "early": "x",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 1
+  },
+  {
+   "id": "CON-05",
+   "group": "CON",
+   "true": "Deficiencies go on as POA&M points",
+   "try": "Effect on the mission, owner, date, interim protection, retest in real use",
+   "phases": {
+    "early": "x",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 1
+  },
+  {
+   "id": "CON-06",
+   "group": "CON",
+   "true": "Follow-on test is planned",
+   "try": "What was not seen, what was fixed, next season, next version, end of conditions",
+   "phases": {
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  },
+  {
+   "id": "CON-07",
+   "group": "CON",
+   "true": "A deficiency is closed only by a test in real use",
+   "try": "Not because the fix is ordered, paid or worked in the shop. The one who found it is asked first",
+   "phases": {
+    "early": "x",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 1
+  },
+  {
+   "id": "CON-08",
+   "group": "CON",
+   "true": "Tester does not design the fix",
+   "try": "Tells what happened and what it did to the mission. Who builds the answer does not judge it",
+   "phases": {
+    "early": "x",
+    "first": "x",
+    "later": "x"
+   },
+   "level": 2
+  }
+ ],
+ "groups": {
+  "MIS": {
+   "name": "Mission, questions and measures",
+   "about": "Before anything is tested",
+   "conclusion": "all",
+   "crosswalk": {
+    "DoDI 5000.98": [
+     "Operational Test and Evaluation and Live Fire Test and Evaluation"
+    ],
+    "OPTEVFORINST 3980.2J": [
+     "Operational Test and Evaluation Manual"
+    ],
+    "VVSPT-A2-PDD-013": [
+     "Test and Evaluation Handbook"
+    ]
+   }
+  },
+  "PLA": {
+   "name": "Place of each event",
+   "about": "Lab, backup system, test zone, maintenance window, load phase or running production",
+   "conclusion": "all",
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "CM-3 Configuration Change Control"
+    ],
+    "DoDM 5000.102": [
+     "Modeling and Simulation Verification, Validation, and Accreditation for OT&E and LFT&E"
+    ],
+    "DoDI 5000.89": [
+     "Test and Evaluation"
+    ],
+    "NIST SP 800-82 Rev. 3": [
+     "Guide to Operational Technology (OT) Security"
+    ]
+   }
+  },
+  "RDY": {
+   "name": "Ready to start",
+   "about": "Nothing starts before a person says so",
+   "conclusion": "all",
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "CA-2 Control Assessments",
+     "CM-2 Baseline Configuration",
+     "AT-3 Role-based Training"
+    ],
+    "DAFMAN 63-119": [
+     "Mission-Oriented Test Readiness Certification"
+    ],
+    "VVSPT-A2-PDD-013": [
+     "Test and Evaluation Handbook"
+    ]
+   }
+  },
+  "EFF": {
+   "name": "Operational effectiveness",
+   "about": "Does the mission get done, by the real users, in real conditions?",
+   "conclusion": "effective",
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "CP-10 System Recovery and Reconstitution"
+    ],
+    "DoDI 5000.98": [
+     "Operational Test and Evaluation and Live Fire Test and Evaluation"
+    ],
+    "MCOTEA-POL-01054": [
+     "Operational Test and Evaluation Manual, 6th Edition"
+    ]
+   }
+  },
+  "REL": {
+   "name": "Reliability",
+   "about": "Suitability",
+   "conclusion": "suitable",
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "SI-13 Predictable Failure Prevention"
+    ],
+    "OPTEVFOR": [
+     "Operational Suitability Evaluation Handbook"
+    ],
+    "AFOTECP 400-1": [
+     "Operational Suitability Test and Evaluation"
+    ]
+   }
+  },
+  "AVA": {
+   "name": "Availability",
+   "about": "Suitability",
+   "conclusion": "suitable",
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "SI-13 Predictable Failure Prevention",
+     "CP-10 System Recovery and Reconstitution"
+    ],
+    "OPTEVFOR": [
+     "Operational Suitability Evaluation Handbook"
+    ],
+    "AFOTECP 400-1": [
+     "Operational Suitability Test and Evaluation"
+    ]
+   }
+  },
+  "MNT": {
+   "name": "Maintainability and support",
+   "about": "Suitability",
+   "conclusion": "suitable",
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "MA-2 Controlled Maintenance",
+     "MA-6 Timely Maintenance",
+     "CP-9 System Backup",
+     "CP-10 System Recovery and Reconstitution"
+    ],
+    "OPTEVFOR": [
+     "Operational Suitability Evaluation Handbook"
+    ],
+    "AFOTECP 400-1": [
+     "Operational Suitability Test and Evaluation"
+    ]
+   }
+  },
+  "HUM": {
+   "name": "People, workload and training",
+   "about": "Suitability",
+   "conclusion": "suitable",
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "AT-3 Role-based Training"
+    ],
+    "DoDI 5000.98": [
+     "Operational Test and Evaluation and Live Fire Test and Evaluation"
+    ],
+    "VVSPT-A2-PDD-013": [
+     "Test and Evaluation Handbook"
+    ]
+   }
+  },
+  "SAF": {
+   "name": "Safety in real use",
+   "about": "Safety, over time",
+   "conclusion": "safe",
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "SI-6 Security and Privacy Function Verification",
+     "SC-24 Fail in Known State",
+     "RA-3 Risk Assessment"
+    ],
+    "AMS 4.5": [
+     "Independent Operational Assessment"
+    ],
+    "Oversight Procedure 54": [
+     "Readiness for Service"
+    ]
+   }
+  },
+  "SUR": {
+   "name": "Operational survivability, cyber and physical",
+   "about": "Goes on, or comes back, when somebody or something works against it",
+   "conclusion": "survivable",
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "CP-10 System Recovery and Reconstitution",
+     "SI-4 System Monitoring",
+     "SC-24 Fail in Known State"
+    ],
+    "DoDM 5000.99": [
+     "Realistic Full Spectrum Survivability and Lethality Testing"
+    ],
+    "NIST SP 800-160 Vol. 2 Rev. 1": [
+     "Developing Cyber-Resilient Systems: A Systems Security Engineering Approach"
+    ]
+   }
+  },
+  "INT": {
+   "name": "Interoperability",
+   "about": "With the real partners, end to end",
+   "conclusion": "effective",
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "CA-3 Information Exchange"
+    ],
+    "JITC": [
+     "Interoperability Process Guide"
+    ]
+   }
+  },
+  "CHG": {
+   "name": "Changes during operation",
+   "about": "Software, firmware, settings, hardware, AI",
+   "conclusion": "suitable",
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "CM-3 Configuration Change Control",
+     "CM-6 Configuration Settings",
+     "CM-4 Impact Analyses",
+     "CA-7 Continuous Monitoring"
+    ],
+    "DoDM 5000.96": [
+     "Operational and Live Fire Test and Evaluation of Software"
+    ],
+    "DoDI 5000.89_DAFI 99-103": [
+     "Capabilities-Based Test and Evaluation"
+    ]
+   }
+  },
+  "AIO": {
+   "name": "AI and autonomous functions",
+   "about": "Only where they exist",
+   "conclusion": "all",
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "CA-7 Continuous Monitoring",
+     "SI-4 System Monitoring"
+    ],
+    "DoDM 5000.101": [
+     "Operational Test and Evaluation and Live Fire Test and Evaluation of Artificial Intelligence-Enabled and Autonomous Systems"
+    ]
+   }
+  },
+  "DAT": {
+   "name": "Data that can be trusted",
+   "about": "For all questions above",
+   "conclusion": "all",
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "AU-8 Time Stamps",
+     "AU-10 Non-repudiation",
+     "CA-2 Control Assessments"
+    ],
+    "DoDM 5000.102": [
+     "Modeling and Simulation Verification, Validation, and Accreditation for OT&E and LFT&E"
+    ],
+    "GAO-26-108068": [
+     "Testing and Evaluation Guide for commercial off-the-shelf systems (exposure draft, Sep 2026)"
+    ]
+   }
+  },
+  "CON": {
+   "name": "Conclusion and what follows",
+   "about": "For the decision maker",
+   "conclusion": "all",
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "CA-2 Control Assessments",
+     "CA-5 Plan of Action and Milestones",
+     "CA-7 Continuous Monitoring"
+    ],
+    "DoDI 5000.98": [
+     "Operational Test and Evaluation and Live Fire Test and Evaluation"
+    ],
+    "OPTEVFORINST 3980.2J": [
+     "Operational Test and Evaluation Manual"
+    ],
+    "Multi-service agreement": [
+     "Memorandum of Agreement on Multi-Service Operational Test and Evaluation"
+    ]
+   }
+  }
+ },
+ "systems": {
+  "PLC": {
+   "name": "PLC, PCS, DCS",
+   "aliases": [
+    "DCS",
+    "PCS",
+    "BPCS",
+    "PLC",
+    "PLC CONTROL SYSTEM",
+    "DISTRIBUTED CONTROL SYSTEM",
+    "PROCESS CONTROL SYSTEM"
+   ],
+   "safety": false,
+   "watch": [
+    "Complete campaign with start-up, grade or product change and stop",
+    "Loops in hand over time",
+    "Loss of one controller pair at real load",
+    "Restart after a planned outage by the normal shift"
+   ]
+  },
+  "SCADA": {
+   "name": "SCADA, telemetry, wide area",
+   "aliases": [
+    "TELEMETRY",
+    "RTU",
+    "WIDE AREA"
+   ],
+   "safety": false,
+   "watch": [
+    "Storm or flood day with many stations at once",
+    "Data gaps after radio or cellular loss, and what operators did",
+    "Control center moves to the backup site for a full shift"
+   ]
+  },
+  "SIS": {
+   "name": "SIS, fire and gas, machine safety",
+   "aliases": [
+    "ESD",
+    "FIRE AND GAS",
+    "FGS",
+    "MACHINE SAFETY",
+    "SAFETY INSTRUMENTED SYSTEM"
+   ],
+   "safety": true,
+   "watch": [
+    "Real demands and spurious trips over time",
+    "Bypass hours",
+    "Proof tests in time, with as-found results",
+    "Nothing is triggered on purpose for this skill without the functional safety person"
+   ]
+  },
+  "BAS": {
+   "name": "Building automation (BAS, BCS)",
+   "aliases": [
+    "BCS",
+    "BUILDING AUTOMATION",
+    "BUILDING AUTOMATION SYSTEM",
+    "BUILDING CONTROL SYSTEM",
+    "BUILDING MANAGEMENT SYSTEM",
+    "HVAC"
+   ],
+   "safety": false,
+   "watch": [
+    "Four seasons, day and night, empty and full",
+    "Comfort calls against trends",
+    "Overrides older than a week",
+    "Fans, dampers and access in a fire drill"
+   ]
+  },
+  "BURNER": {
+   "name": "Burner management system",
+   "aliases": [
+    "BURNER MANAGEMENT",
+    "BURNER MANAGEMENT SYSTEM",
+    "FLAME SAFEGUARD"
+   ],
+   "safety": true,
+   "watch": [
+    "Starts that worked of all starts",
+    "Flame failures and their cause",
+    "Fuel change",
+    "Lockouts, and who reset them"
+   ]
+  },
+  "EPMS": {
+   "name": "EPMS and power",
+   "aliases": [
+    "POWER",
+    "POWER CONTROL",
+    "PMS",
+    "GENERATOR",
+    "UPS"
+   ],
+   "safety": false,
+   "watch": [
+    "Real transfers and generator starts",
+    "Run on generator for the planned hours, with load",
+    "Meter against bill",
+    "Load shedding when it was needed"
+   ]
+  },
+  "IED": {
+   "name": "Substation, relays, IED",
+   "aliases": [
+    "RELAY",
+    "PROTECTIVE RELAY",
+    "SUBSTATION"
+   ],
+   "safety": true,
+   "watch": [
+    "Events against relay records",
+    "Wrong and missing operations",
+    "Settings as issued",
+    "Time quality through a year"
+   ]
+  },
+  "IOT": {
+   "name": "IoT, IIoT and wireless devices",
+   "aliases": [
+    "IIOT",
+    "WIRELESS",
+    "SENSOR",
+    "METER"
+   ],
+   "safety": false,
+   "watch": [
+    "Battery life in the real place",
+    "Coverage when doors, metal and seasons change",
+    "Devices that went silent, and who noticed",
+    "Updates in the field"
+   ]
+  },
+  "DCIM": {
+   "name": "Data center, cooling, DCIM",
+   "aliases": [
+    "DATA CENTER",
+    "COOLING"
+   ],
+   "safety": false,
+   "watch": [
+    "Hottest week and highest load",
+    "Loss of cooling and power while users work",
+    "Capacity forecast against reality"
+   ]
+  },
+  "API": {
+   "name": "API, cloud and business link",
+   "aliases": [
+    "CLOUD",
+    "APPLICATION",
+    "SOFTWARE",
+    "IT",
+    "BUSINESS LINK"
+   ],
+   "safety": false,
+   "watch": [
+    "Real peaks, slow partner, expired certificate",
+    "Site goes on when the cloud is gone",
+    "Cost and limits under real use"
+   ]
+  },
+  "AI": {
+   "name": "AI model or agent",
+   "aliases": [
+    "AI MODEL",
+    "AI AGENT",
+    "ML",
+    "MODEL",
+    "AGENT"
+   ],
+   "safety": false,
+   "watch": [
+    "New season, product or slang",
+    "Advice followed and not followed",
+    "Agent refused, and was right",
+    "A day without it"
+   ]
+  },
+  "NET": {
+   "name": "OT network and security tools",
+   "aliases": [
+    "OT NETWORK",
+    "NETWORK",
+    "FIREWALL",
+    "SECURITY TOOL"
+   ],
+   "safety": false,
+   "watch": [
+    "Tool notices the agreed harmless marks",
+    "False alarms per week, and who reads them",
+    "Firewall and remote access after months",
+    "Restore of one switch by the night shift"
+   ]
+  }
+ },
+ "places": {
+  "lab": {
+   "name": "Lab or test bench",
+   "good_for": "Failures, wrong input, attack, overload, new versions, training",
+   "proofs": [
+    "same",
+    "accepted"
+   ],
+   "claims": "How this configuration behaves. Never real reliability or real users alone"
+  },
+  "backup": {
+   "name": "Backup system at full capacity",
+   "good_for": "Full load, long run, takeover and return, restore, updates",
+   "proofs": [
+    "same",
+    "full-load",
+    "cover",
+    "way-back"
+   ],
+   "claims": "Nearly all, for this system. Strongest after it has carried the real mission"
+  },
+  "test-zone": {
+   "name": "Test zone in production",
+   "good_for": "Real devices, process, network and users, with failures and changes on purpose",
+   "proofs": [
+    "border",
+    "rest-goes-on",
+    "way-back"
+   ],
+   "claims": "Effective, suitable, survivable and safe for this zone. For others only if they are alike"
+  },
+  "window": {
+   "name": "Maintenance window",
+   "good_for": "Failover, restore, power and network loss, tests of the complete chain, updates",
+   "proofs": [
+    "safe-state",
+    "way-back"
+   ],
+   "claims": "Function and recovery times. Not normal workload"
+  },
+  "load": {
+   "name": "Load phase",
+   "good_for": "Normal, peak, agreed margin, long run, many users, devices or messages",
+   "proofs": [
+    "limits",
+    "informed"
+   ],
+   "claims": "Capacity, limits of use, and where it stops to keep up"
+  },
+  "running": {
+   "name": "Running production",
+   "good_for": "Real users, seasons, events, failures and support over time",
+   "proofs": [
+    "permission"
+   ],
+   "claims": "All four conclusions, for what was really seen"
+  }
+ },
+ "proofs": {
+  "same": [
+   "Version, settings and parts compared with the plant, part by part. Differences are written down",
+   90
+  ],
+  "accepted": [
+   "A person accepted this lab for this question",
+   365
+  ],
+  "full-load": [
+   "It ran with real load or a load bank, for the real length",
+   90
+  ],
+  "cover": [
+   "Somebody or something else covers the mission or protection, until when, and what happens if the main system fails now",
+   2
+  ],
+  "way-back": [
+   "The way back was tried, with time and with the people who do it",
+   90
+  ],
+  "border": [
+   "Commands, network, power, process and people cannot reach the rest. Tried, and not taken from a drawing",
+   2
+  ],
+  "rest-goes-on": [
+   "The rest of the plant goes on without this zone",
+   30
+  ],
+  "safe-state": [
+   "The process is in a safe state, and stays there",
+   2
+  ],
+  "limits": [
+   "Limit and hold point for each step, and who stops it",
+   90
+  ],
+  "informed": [
+   "Neighbors and shared services know when, and whom to call",
+   30
+  ],
+  "permission": [
+   "A person allows to watch, with what, and which data",
+   365
+  ]
+ },
+ "allowed": {
+  "watch": {
+   "lab": "yes",
+   "backup": "yes",
+   "test-zone": "yes",
+   "window": "yes",
+   "load": "yes",
+   "running": "yes"
+  },
+  "drill": {
+   "lab": "yes",
+   "backup": "yes",
+   "test-zone": "yes",
+   "window": "yes",
+   "load": "ask",
+   "running": "ask"
+  },
+  "change": {
+   "lab": "yes",
+   "backup": "ask",
+   "test-zone": "ask",
+   "window": "ask",
+   "load": "no",
+   "running": "no"
+  },
+  "load": {
+   "lab": "yes",
+   "backup": "ask",
+   "test-zone": "ask",
+   "window": "ask",
+   "load": "ask",
+   "running": "no"
+  },
+  "failure": {
+   "lab": "yes",
+   "backup": "ask",
+   "test-zone": "ask",
+   "window": "ask",
+   "load": "no",
+   "running": "no"
+  },
+  "attack": {
+   "lab": "yes",
+   "backup": "ask",
+   "test-zone": "ask",
+   "window": "ask",
+   "load": "no",
+   "running": "no"
+  },
+  "protection": {
+   "lab": "yes",
+   "backup": "safety",
+   "test-zone": "safety",
+   "window": "safety",
+   "load": "no",
+   "running": "no"
+  }
+ },
+ "own": [
+  {
+   "id": "OTE-01",
+   "group": "Planning",
+   "never": "Requirements are met, and the mission still fails",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "OTE-02",
+   "group": "Planning",
+   "never": "Only questions that will be answered with yes are asked",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "OTE-03",
+   "group": "Planning",
+   "never": "Test happens in the easy season or in a quiet week",
+   "rule": "NOTSEEN",
+   "how": "records"
+  },
+  {
+   "id": "OTE-04",
+   "group": "Planning",
+   "never": "Critical task has no measure",
+   "rule": "NOMEASURE",
+   "how": "records"
+  },
+  {
+   "id": "OTE-05",
+   "group": "Planning",
+   "never": "Money or a date sets the number of hours, and the report does not say so",
+   "rule": "TOOSHORT",
+   "how": "records"
+  },
+  {
+   "id": "OTE-06",
+   "group": "Planning",
+   "never": "Survivability and safety are planned as a paper review only",
+   "rule": "PAPER",
+   "how": "records"
+  },
+  {
+   "id": "OTE-07",
+   "group": "Planning",
+   "never": "Same people built it, test it and judge it",
+   "rule": "INDEPENDENT",
+   "how": "records"
+  },
+  {
+   "id": "OTE-08",
+   "group": "People",
+   "never": "Best crew is chosen for the test",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "OTE-09",
+   "group": "People",
+   "never": "Users practise the exact test before",
+   "rule": "PRACTICE",
+   "how": "records"
+  },
+  {
+   "id": "OTE-10",
+   "group": "People",
+   "never": "Observer helps, explains or warns",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "OTE-11",
+   "group": "People",
+   "never": "Night shift was never seen",
+   "rule": "SHIFT",
+   "how": "records"
+  },
+  {
+   "id": "OTE-12",
+   "group": "People",
+   "never": "Operators are blamed for what the design makes them do",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "OTE-13",
+   "group": "People",
+   "never": "Users say it is fine, and work around it",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "OTE-14",
+   "group": "Counting",
+   "never": "Restart fixes it, and it is not counted as a failure",
+   "rule": "RESTART",
+   "how": "records"
+  },
+  {
+   "id": "OTE-15",
+   "group": "Counting",
+   "never": "Same failure is counted once, because the cause is known",
+   "rule": "ONCE",
+   "how": "records"
+  },
+  {
+   "id": "OTE-16",
+   "group": "Counting",
+   "never": "Hours in standby are counted as operating hours",
+   "rule": "STANDBY",
+   "how": "records"
+  },
+  {
+   "id": "OTE-17",
+   "group": "Counting",
+   "never": "Zero failures are reported as perfect",
+   "rule": "ZERO",
+   "how": "records"
+  },
+  {
+   "id": "OTE-18",
+   "group": "Counting",
+   "never": "Software failure is called a user error",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "OTE-19",
+   "group": "Counting",
+   "never": "Averages hide the one long outage",
+   "rule": "LONGEST",
+   "how": "records"
+  },
+  {
+   "id": "OTE-20",
+   "group": "Counting",
+   "never": "Failure of the second pump is not counted, because the first one ran",
+   "rule": "REDUNDANT",
+   "how": "records"
+  },
+  {
+   "id": "OTE-21",
+   "group": "Counting",
+   "never": "Planned stop begins right after the failure",
+   "rule": "AFTERFAIL",
+   "how": "records"
+  },
+  {
+   "id": "OTE-22",
+   "group": "Counting",
+   "never": "Data gap is read as no failure",
+   "rule": "GAP",
+   "how": "records"
+  },
+  {
+   "id": "OTE-23",
+   "group": "In the plant",
+   "never": "System is tuned by the maker during the test",
+   "rule": "TUNED",
+   "how": "records"
+  },
+  {
+   "id": "OTE-24",
+   "group": "In the plant",
+   "never": "Settings are changed back only for the test",
+   "rule": "UNDONE",
+   "how": "records"
+  },
+  {
+   "id": "OTE-25",
+   "group": "In the plant",
+   "never": "Protection is bypassed for weeks, and operation looks reliable",
+   "rule": "BYPASS",
+   "how": "records"
+  },
+  {
+   "id": "OTE-26",
+   "group": "In the plant",
+   "never": "Alarms were off, so there were none",
+   "rule": "ALARMSOFF",
+   "how": "records"
+  },
+  {
+   "id": "OTE-27",
+   "group": "In the plant",
+   "never": "Spare part was flown in, only this time",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "OTE-28",
+   "group": "In the plant",
+   "never": "Operation by hand works on paper only",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "OTE-29",
+   "group": "In the plant",
+   "never": "Backup is there, and nobody ever brought it back",
+   "rule": "NORESTORE",
+   "how": "records"
+  },
+  {
+   "id": "OTE-30",
+   "group": "In the plant",
+   "never": "Weakness is open since acceptance, and the condition has expired",
+   "rule": "EXPIRED",
+   "how": "records"
+  },
+  {
+   "id": "OTE-31",
+   "group": "In the plant",
+   "never": "Border of the test zone is on the drawing only",
+   "rule": "BORDER",
+   "how": "records"
+  },
+  {
+   "id": "OTE-32",
+   "group": "In the plant",
+   "never": "Test runs on after the last point to turn back",
+   "rule": "LATEBACK",
+   "how": "records"
+  },
+  {
+   "id": "OTE-33",
+   "group": "In the plant",
+   "never": "Plant has no backup, because the backup is in the test",
+   "rule": "COVER",
+   "how": "records"
+  },
+  {
+   "id": "OTE-34",
+   "group": "In the plant",
+   "never": "Backup is tested without load, and called ready",
+   "rule": "NOLOAD",
+   "how": "records"
+  },
+  {
+   "id": "OTE-35",
+   "group": "In the plant",
+   "never": "Lab has newer versions than the plant",
+   "rule": "NOTREAL",
+   "how": "records"
+  },
+  {
+   "id": "OTE-36",
+   "group": "In the plant",
+   "never": "Detected by a tool, and read by nobody",
+   "rule": "UNREAD",
+   "how": "records"
+  },
+  {
+   "id": "OTE-37",
+   "group": "Conclusion",
+   "never": "Average is good, and one shift, site or season is bad",
+   "rule": "SUBGROUP",
+   "how": "records"
+  },
+  {
+   "id": "OTE-38",
+   "group": "Conclusion",
+   "never": "Not tested is written as no problem found",
+   "rule": "UNTESTED",
+   "how": "records"
+  },
+  {
+   "id": "OTE-39",
+   "group": "Conclusion",
+   "never": "Limitation is on the last page, and the decision was taken on the first one",
+   "rule": "LIMITS",
+   "how": "records"
+  },
+  {
+   "id": "OTE-40",
+   "group": "Conclusion",
+   "never": "Deficiency is known for years, and the report calls it new",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "OTE-41",
+   "group": "Conclusion",
+   "never": "System goes into use before the report is there",
+   "rule": "INUSE",
+   "how": "records"
+  },
+  {
+   "id": "OTE-42",
+   "group": "Conclusion",
+   "never": "Follow-on test is promised, and has no date or owner",
+   "rule": "NOFOLLOW",
+   "how": "records"
+  },
+  {
+   "id": "OTE-43",
+   "group": "Conclusion",
+   "never": "Deficiency is closed, because there is no money for the fix",
+   "rule": "OVERDUE",
+   "how": "records"
+  },
+  {
+   "id": "OTE-44",
+   "group": "Conclusion",
+   "never": "Fix is accepted, because it worked in the workshop",
+   "rule": "LABFIX",
+   "how": "records"
+  },
+  {
+   "id": "OTE-45",
+   "group": "Later",
+   "never": "Updates came for a year, and the result of the first test is still used",
+   "rule": "STALE",
+   "how": "records"
+  },
+  {
+   "id": "OTE-46",
+   "group": "Later",
+   "never": "Mission grew, and the limits did not",
+   "rule": "GREW",
+   "how": "records"
+  },
+  {
+   "id": "OTE-47",
+   "group": "Later",
+   "never": "Drift is seen on each screen, and is nobody's job",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "OTE-48",
+   "group": "Later",
+   "never": "AI got better on average, and worse for the rare dangerous case",
+   "rule": "SUBGROUP",
+   "how": "records"
+  },
+  {
+   "id": "OTE-49",
+   "group": "Later",
+   "never": "What operation learned never reached the designers",
+   "rule": "NOTPASSED",
+   "how": "records"
+  }
+ ],
+ "sources": [
+  {
+   "group": "Law",
+   "id": "10 U.S.C. 139",
+   "name": "Director of Operational Test and Evaluation",
+   "use": "Definition: field test, realistic conditions, typical users"
+  },
+  {
+   "group": "Law",
+   "id": "10 U.S.C. 4171",
+   "name": "Operational test and evaluation of defense acquisition programs",
+   "use": "OT&E before full production. Limits on contractors"
+  },
+  {
+   "group": "Department of Defense, DOT&E",
+   "id": "DoDI 5000.98",
+   "name": "Operational Test and Evaluation and Live Fire Test and Evaluation (Dec 9, 2024)",
+   "use": "Main frame. Read"
+  },
+  {
+   "group": "Department of Defense, DOT&E",
+   "id": "DoDM 5000.96",
+   "name": "Operational and Live Fire Test and Evaluation of Software",
+   "use": "CHG group. Read"
+  },
+  {
+   "group": "Department of Defense, DOT&E",
+   "id": "DoDM 5000.99",
+   "name": "Realistic Full Spectrum Survivability and Lethality Testing",
+   "use": "SUR group. Read, without weapon effects"
+  },
+  {
+   "group": "Department of Defense, DOT&E",
+   "id": "DoDM 5000.100",
+   "name": "Test and Evaluation Master Plans and Test and Evaluation Strategies",
+   "use": "Plan, limitations, resources. Read"
+  },
+  {
+   "group": "Department of Defense, DOT&E",
+   "id": "DoDM 5000.101",
+   "name": "Operational Test and Evaluation and Live Fire Test and Evaluation of Artificial Intelligence-Enabled and Autonomous Systems",
+   "use": "AIO group. Read. It leaves out generative AI and reinforcement learning"
+  },
+  {
+   "group": "Department of Defense, DOT&E",
+   "id": "DoDM 5000.102",
+   "name": "Modeling and Simulation Verification, Validation, and Accreditation for OT&E and LFT&E",
+   "use": "PLA-02, DAT-06, DAT-09. Read"
+  },
+  {
+   "group": "Department of Defense, DOT&E",
+   "id": "DOT&E",
+   "name": "Cyber Operational Test and Evaluation Guidebook (Feb 2025)",
+   "use": "Site refused the file. Its official briefing was read instead"
+  },
+  {
+   "group": "Department of Defense, DOT&E",
+   "id": "DOT&E, USD(R&E)",
+   "name": "Test and Evaluation Enterprise Guidebook (Aug 2022)",
+   "use": "Site refused the file. DoDI 5000.89 was read instead"
+  },
+  {
+   "group": "Operational test agencies",
+   "id": "Navy, OPTEVFORINST 3980.2J",
+   "name": "Operational Test and Evaluation Manual (Oct 2021)",
+   "use": "MIS and CON groups. Read"
+  },
+  {
+   "group": "Operational test agencies",
+   "id": "Navy, OPTEVFOR",
+   "name": "Operational Suitability Evaluation Handbook, version 2 (Jul 2022)",
+   "use": "REL, AVA, MNT groups. Read"
+  },
+  {
+   "group": "Operational test agencies",
+   "id": "Navy, OPTEVFOR",
+   "name": "Cyber Survivability handbook, version 4 (Oct 2025)",
+   "use": "SUR group, method only. Read"
+  },
+  {
+   "group": "Operational test agencies",
+   "id": "Marine Corps, MCOTEA-POL-01054",
+   "name": "Operational Test and Evaluation Manual, 6th Edition",
+   "use": "Six steps, bias. Read"
+  },
+  {
+   "group": "Operational test agencies",
+   "id": "Air Force, DoDI 5000.89_DAFI 99-103",
+   "name": "Capabilities-Based Test and Evaluation",
+   "use": "CHG-06, CHG-07, CON-07. Read"
+  },
+  {
+   "group": "Operational test agencies",
+   "id": "Air Force, DAFMAN 63-119",
+   "name": "Mission-Oriented Test Readiness Certification",
+   "use": "RDY group, 31 readiness areas. Read"
+  },
+  {
+   "group": "Operational test agencies",
+   "id": "Air Force, AFOTECP 400-1",
+   "name": "Operational Suitability Test and Evaluation",
+   "use": "Lessons still valid: REL-08, REL-09, AVA-05, MNT-04. Read"
+  },
+  {
+   "group": "Operational test agencies",
+   "id": "Army, AR 73-1",
+   "name": "Test and Evaluation Policy",
+   "use": "Only a 2006 copy found, and it opened only in part"
+  },
+  {
+   "group": "Operational test agencies",
+   "id": "Space Force, STARCOM Space Delta 12",
+   "name": "Space Test Enterprise Vision (May 2022)",
+   "use": "Integrated test, limits of use. Official summary read, the file itself not"
+  },
+  {
+   "group": "Operational test agencies",
+   "id": "DISA, JITC",
+   "name": "Interoperability Process Guide, version 3.0 (Jul 2023), with DoDI 8330.01",
+   "use": "INT group. Read"
+  },
+  {
+   "group": "Operational test agencies",
+   "id": "All agencies together",
+   "name": "Memorandum of Agreement on Multi-Service Operational Test and Evaluation (2017 supplement)",
+   "use": "Common definitions, deficiencies. Read"
+  },
+  {
+   "group": "Civil agencies",
+   "id": "FAA, VVSPT-A2-PDD-013",
+   "name": "Test and Evaluation Handbook, version 5.0 (Dec 2020)",
+   "use": "Issues, places (test facility, key site), readiness, regression. Read"
+  },
+  {
+   "group": "Civil agencies",
+   "id": "FAA, AMS 4.5",
+   "name": "Independent Operational Assessment",
+   "use": "SAF-06. Policy summary and FAA slides read, the full text not"
+  },
+  {
+   "group": "Civil agencies",
+   "id": "DHS",
+   "name": "Directive 026-06, Test and Evaluation",
+   "use": "Not found in public. TSA MD 300.21, which applies it, was read"
+  },
+  {
+   "group": "Civil agencies",
+   "id": "FTA, Oversight Procedure 54",
+   "name": "Readiness for Service (Nov 2024)",
+   "use": "Trial operation on the real line, drills with fire and police. Read"
+  },
+  {
+   "group": "Civil agencies",
+   "id": "NASA/SP-2016-6105 Rev 2",
+   "name": "NASA Systems Engineering Handbook",
+   "use": "Validation, operation, anomalies. These parts read, not all of it"
+  },
+  {
+   "group": "Intelligence community",
+   "id": "ICD 801, ICD 503",
+   "name": "Acquisition. IC Information Technology Systems Security Risk Management (ICD 503)",
+   "use": "Public frame only. No public OT&E manual was found"
+  },
+  {
+   "group": "Systems engineering",
+   "id": "NIST SP 800-160 Vol. 1 Rev. 1",
+   "name": "Engineering Trustworthy Secure Systems (Nov 2022)",
+   "use": "Transition, validation, operation, maintenance. These parts read"
+  },
+  {
+   "group": "Systems engineering",
+   "id": "NIST SP 800-160 Vol. 2 Rev. 1",
+   "name": "Developing Cyber-Resilient Systems: A Systems Security Engineering Approach (Dec 2021)",
+   "use": "Anticipate, withstand, recover, adapt"
+  },
+  {
+   "group": "Supporting, not OT&E",
+   "id": "DoDI 5000.89",
+   "name": "Test and Evaluation (Nov 2020)",
+   "use": "Still counts for DT&E. Readiness, realism, deferral. Read"
+  },
+  {
+   "group": "Supporting, not OT&E",
+   "id": "NIST SP 800-82 Rev. 3",
+   "name": "Guide to Operational Technology (OT) Security (Sep 2023)",
+   "use": "Tests on copies or in planned outages. Revision 4 is a public draft"
+  },
+  {
+   "group": "Supporting, not OT&E",
+   "id": "DOT&E memorandum",
+   "name": "Guidelines for Operational Test and Evaluation of Information and Business Systems (Sep 2010)",
+   "use": "Three levels of test by risk. Replaced by DoDM 5000.96, idea still used. Read"
+  },
+  {
+   "group": "Supporting, not OT&E",
+   "id": "DOE O 425.1F",
+   "name": "Verification of Readiness to Startup or Restart Hazard Category 1 and 2 Nuclear Facilities (Aug 2026)",
+   "use": "Findings before and after the start"
+  },
+  {
+   "group": "Supporting, not OT&E",
+   "id": "GAO-26-108068",
+   "name": "Testing and Evaluation Guide for commercial off-the-shelf systems (exposure draft, Sep 2026)",
+   "use": "Data quality, uncertainty"
+  },
+  {
+   "group": "Supporting, not OT&E",
+   "id": "SANS paper in this repository",
+   "name": "ICS OT Systems Security Engineering Is Not Dead",
+   "use": "All four parties, whole lifecycle"
+  }
+ ]
+}

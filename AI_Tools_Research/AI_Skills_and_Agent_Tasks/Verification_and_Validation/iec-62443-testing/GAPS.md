@@ -141,10 +141,9 @@ What this skill does not do yet, or was never tried on.
   2. Load the results of the factory as SL-C, and the ones on site as SL-A.
   3. Set a date for the next test of each zone, also when nothing changed.
   4. Load `test-cases-for-fat-and-sat.csv` into `acceptance-testing`. It runs the cases with roles, gates and signatures, and writes the results back as SL-C and SL-A.
+  5. After the start, run drills and look for drift with `operational-test-evaluation`. Test the requirements again that its `results-for-iec-62443.csv` touches.
 - **Where:** `references/formats.md`
 - **Closed when:** One system went from factory to site with this list
-- **What to add to planned skills:**
-  - Operational test and evaluation (`operational-test:evaluation`): How SL-A changes in use: drift of settings, overdue measures, new paths and new versions
 
 ## IEC-GAP-09
 

@@ -1,0 +1,7 @@
+id,what,place,kind,issues,phase,conditions,opens,on,hours,practised,crosswalk
+E1,A month of normal operation,P-RUN,watch,I2,first,,,,720,,
+E2,Grid loss at full load,P-LOAD,drill,I1,first,season: summer; load: full,,,,,
+E3,Lead controller stops while train 2 carries the hall,P-BACK,failure,I1,first,season: summer; load: full,Redundancy of the cooling,,,,
+E4,Strange login on the copy,P-LAB,attack,I3,first,,,,,,
+E5,Strange login is reported in an unannounced drill,P-RUN,drill,I3,first,,,,,,
+E6,Leak signal at the real sensor,P-WIN,protection,I4,first,,,,,,

@@ -1,0 +1,8 @@
+id,issue,what,type,basis,systems,counts,source,min,max,unit,confidence,share,number,critical,group_by,claimed,crosswalk
+ME1,I1,Warmest sensor in the hall,value,required,,,URS-014,,27,degrees C,,,3,yes,,,
+ME2,I1,Generator is on the bus within 15 seconds,starts,required,,,URS-015,0.80,,,0.8,,,yes,,,
+ME3,I2,Time between mission failures of the cooling,hours,derived,COOL,mission,,300,,h,0.8,,,yes,,8000 h,
+ME4,I2,Availability of the cooling,availability,required,COOL,,URS-020,0.98,,,,,,yes,,,
+ME5,I2,Can the shift do its work with it?,person,own,,,,,,,,,2,no,,,
+ME6,I3,Time from the strange login to the call,value,own,,,HOUSE-SEC-07,,15,min,,,4,yes,shift,,ISA/IEC 62443-3-3: SR 6.2 Continuous monitoring
+ME7,I4,Time from the leak to the closed supply,value,required,,,SRS-003,,10,s,,,3,yes,,,IEC 61511-1: Clause 16 SIS operation and maintenance

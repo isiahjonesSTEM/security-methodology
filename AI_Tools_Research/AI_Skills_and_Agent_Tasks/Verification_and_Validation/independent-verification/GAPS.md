@@ -97,11 +97,11 @@ What this skill does not do yet, or was never tried on.
   1. Write the steps for the person at the test bench as an `inspection` or `demonstration` check.
   2. Attach the export of the test equipment, with item, version, date and who did it.
   3. To automate it, write a command that only reads such an export and compares it with the criterion.
+  4. For requirements about capacity, speed and availability, take the measures of `operational-test-evaluation` as evidence, and calculate the important ones again.
 - **Where:** `references/plan-format.md`, `assets/plan-example.json`
 - **Closed when:** One requirement was verified with an export of your test equipment
 - **What to add to planned skills:**
   - Dynamic input and output testing (`dynamic-testing:input-output`): Results per interface in the evidence form of this skill, with the approval and environment of each run
-  - Operational test and evaluation (`operational-test:evaluation`): Results under real load and over time, for requirements about capacity, speed and availability
 
 ## VER-GAP-06
 
