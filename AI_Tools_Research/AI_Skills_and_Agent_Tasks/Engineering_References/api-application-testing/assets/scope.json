@@ -1,0 +1,418 @@
+{
+ "themes": {
+  "INVENTORY": [
+   "Know everything that answers",
+   "A service, device, API version or remote access answers, and nobody knows it",
+   "An old interface still writes to a controller after the project ended",
+   "Lists of assets, API descriptions, open ports, remote access",
+   "Compare what answers with what is on the list"
+  ],
+  "DESIGN": [
+   "Decisions written down",
+   "Nobody can say who may do what, or what happens at a limit",
+   "An operator screen and an engineering tool have different ideas of who may change a trip",
+   "Requirements, threat model, rules for rights and limits",
+   "Ask two people the same question and compare"
+  ],
+  "RIGHT": [
+   "Rights for each function",
+   "A person, program or device uses a function without the right to it",
+   "A viewer account changes a setpoint, or acknowledges alarms",
+   "Roles, API routes, tag write rights, topic rights",
+   "Call each function with each role, also without the screen"
+  ],
+  "OBJECT": [
+   "Rights for each object and field",
+   "A caller gets or changes the object or field of somebody else",
+   "A tenant of one floor changes the air handling of another",
+   "IDs in calls, answers with too many fields",
+   "Ask with the ID of another user, unit or tenant"
+  ],
+  "LOGIN": [
+   "Login",
+   "Somebody or something gets in without proof of who it is",
+   "A default password opens the engineering interface",
+   "Login pages, service accounts, vendor access, device identity",
+   "Try defaults, missing login and each other way in"
+  ],
+  "SESSION": [
+   "Sessions",
+   "A session lives on after logout, or belongs to somebody else",
+   "The control room stays logged in as engineer after the shift",
+   "Cookies, timeouts, shared stations",
+   "Use the old session after logout, change of role and timeout"
+  ],
+  "TOKEN": [
+   "Tokens and federated login",
+   "A token is accepted that is false, old, or made for another service",
+   "A token of the reporting portal works on the control API",
+   "JWT, OAuth, OpenID Connect, SAML",
+   "Change, age and swap tokens"
+  ],
+  "INPUT": [
+   "Everything from outside is checked",
+   "A value that makes no sense is used",
+   "A setpoint of -999 or a text in a number field goes to the controller",
+   "Forms, APIs, imports, tags from other systems",
+   "Values at, below and above each limit, wrong types, empty"
+  ],
+  "INJECT": [
+   "Data never becomes a command",
+   "Text from outside is run as query, command, script or template",
+   "A tag description runs as a query in the historian",
+   "Queries, commands, templates, reports, HMI scripts",
+   "Harmless marks that would show up if they were run"
+  ],
+  "FILE": [
+   "Files and projects",
+   "A file from outside runs, overwrites, or fills the disk",
+   "An imported recipe or project file replaces a program",
+   "Uploads, project and recipe imports, archives",
+   "Wrong type, wrong name, too large, nested archive"
+  ],
+  "FLOW": [
+   "Order and limits of actions",
+   "Steps are skipped, repeated or done twice at once",
+   "A start command goes twice, or without its permit",
+   "Workflows, batch steps, commands with confirmation",
+   "Leave out a step, repeat it, send two together"
+  ],
+  "LOAD": [
+   "Load and availability",
+   "A flood, a costly question or a full disk stops the service",
+   "A report freezes the server that also shows the alarms",
+   "Rates, quotas, timeouts, restart and failover",
+   "Load on a copy. Watch what control and alarms do"
+  ],
+  "ERROR": [
+   "Behavior on errors",
+   "An error lets something through, or loses the safe state",
+   "After a lost connection, the last value stays on the screen as if it were new",
+   "Error handling, quality of tags, fail-over",
+   "Break each connection and look at what is shown and allowed"
+  ],
+  "OUTCALL": [
+   "Calls to others",
+   "The server calls where a stranger points, or believes every answer",
+   "A weather service changes the heating curve without a limit",
+   "Calls to other systems, webhooks, imports from clouds",
+   "A foreign address, a false answer, a very late answer"
+  ],
+  "STREAM": [
+   "Live connections and messaging",
+   "Somebody reads or writes a live channel without the right",
+   "A foreign client publishes to the command topic",
+   "WebSocket, MQTT, AMQP, OPC UA PubSub, server events, WebRTC",
+   "Subscribe and publish with each identity"
+  ],
+  "TLS": [
+   "Protected connections",
+   "Traffic can be read or changed, or the other side is not checked",
+   "The vendor tunnel accepts any certificate",
+   "TLS, certificates, VPN, OPC UA security modes",
+   "A wrong, old and foreign certificate"
+  ],
+  "CRYPTO": [
+   "Cryptography",
+   "Weak, homemade or wrongly used cryptography protects something",
+   "Recipes are signed with a broken hash",
+   "Algorithms, key sizes, random numbers",
+   "Read code and settings against the approved list"
+  ],
+  "SECRET": [
+   "Secrets",
+   "A secret is in code, a file or an image, is shared, or never changes",
+   "All sites have the same service password",
+   "Code, images, project files, scripts, vaults",
+   "Search for secrets. Ask when each was changed"
+  ],
+  "DATA": [
+   "Data and privacy",
+   "Sensitive data is stored, sent or kept without need",
+   "Drawings and access logs lie open on a share",
+   "Storage, backups, exports, caches, phones",
+   "Look for real data where it should not be"
+  ],
+  "CONFIG": [
+   "Safe settings",
+   "Something is open, on or default without need",
+   "The test page of the web server is reachable from the plant network",
+   "Servers, HMI, switches, controllers, cloud, group policy",
+   "Compare with a benchmark and a known good copy"
+  ],
+  "EXPOSE": [
+   "Nothing shown without need",
+   "The system tells strangers how it is built",
+   "The error page shows server, version and tag database",
+   "Headers, errors, files, comments, firmware",
+   "Read what an unknown visitor can see"
+  ],
+  "BROWSER": [
+   "Browser and web HMI",
+   "A foreign page acts through the browser of an operator",
+   "A link in an e-mail sends a command through the open HMI",
+   "Web HMI, portals, dashboards, embedded web servers",
+   "Open the HMI in a foreign page and call it from there"
+  ],
+  "CLIENT": [
+   "Apps on phones and desktops",
+   "The app trusts its device, or can be changed unnoticed",
+   "A changed operator app hides alarms",
+   "Mobile, desktop and engineering tools",
+   "A changed app, a changed device, another app beside it"
+  ],
+  "SUPPLY": [
+   "Parts from others",
+   "A part is unknown, old, weak or false",
+   "A library in the gateway has a known weakness, and nobody hears of it",
+   "SBOM, packages, vendor blocks, images, firmware",
+   "Compare the list of parts with what really runs"
+  ],
+  "BUILD": [
+   "Build and delivery",
+   "A build can be changed on its way, or cannot be repeated",
+   "The delivered HMI is not the one that was tested",
+   "Pipelines, build servers, integrator laptops",
+   "Build it again and compare"
+  ],
+  "UPDATE": [
+   "Updates and integrity",
+   "A false or old update is accepted, or a failed one leaves nothing working",
+   "A controller loads firmware that nobody signed",
+   "Firmware, programs, projects, patches, rollback",
+   "Unsigned, changed, older and interrupted updates, on a bench"
+  ],
+  "BOOT": [
+   "Start of the device",
+   "A device starts something that nobody checked",
+   "A gateway starts from a USB stick",
+   "Bootloader, secure boot, kernel modules",
+   "Foreign boot medium and changed image, on a bench"
+  ],
+  "MEMORY": [
+   "Memory of native code",
+   "Wrong input breaks the memory of a program",
+   "One bad packet restarts the controller",
+   "C and C++, firmware, protocol stacks, WebAssembly",
+   "Broken and oversized input, on a bench"
+  ],
+  "PHYSICAL": [
+   "Ports and hardware",
+   "Somebody at the device gets in through a port or chip",
+   "The service port in an open cabinet gives full access",
+   "USB, serial, JTAG, chips, cabinets",
+   "Look, open and connect, on a bench"
+  ],
+  "RADIO": [
+   "Radio",
+   "Somebody nearby joins, listens or sends",
+   "A sensor network accepts any new device",
+   "Wi-Fi, Bluetooth, Zigbee, LoRaWAN",
+   "A foreign device tries to join, in a shielded or test place"
+  ],
+  "CONTAINER": [
+   "Virtualization and containers",
+   "A guest or container reaches its host, its neighbor, or takes all resources",
+   "A dashboard container takes the time that a virtual PLC needs",
+   "Hypervisor, containers, clusters, virtual PLC, snapshots",
+   "Read settings. On a copy, load one guest and time the other"
+  ],
+  "ZONE": [
+   "Zones and ways between them",
+   "A way exists that skips the border between zones",
+   "A cloud agent opens a way past the firewall to the controllers",
+   "Firewalls, conduits, dual-homed hosts, jump hosts, cloud links",
+   "Compare allowed ways with those that exist"
+  ],
+  "LOG": [
+   "Seeing and reacting",
+   "It happens, and nobody sees it, or nobody can prove it",
+   "A changed setpoint has no name and no time",
+   "Logs, alarms, clocks, storage, reaction plans",
+   "Do something that must be seen. Who noticed, and when?"
+  ],
+  "PEOPLE": [
+   "People and awareness",
+   "People do not know the risk, or trust blindly",
+   "An integrator connects a private laptop",
+   "Training, contracts, own-built apps",
+   "Ask. This is a manual action"
+  ]
+ },
+ "systems": {
+  "DCS": [
+   "Distributed control system",
+   "Operator and engineering stations, controllers, controller network, historian, batch, asset management",
+   "A command or a changed parameter reaches a running loop without the right"
+  ],
+  "SCADA": [
+   "SCADA and telemetry",
+   "Servers, HMI, web clients, RTU and IED, radio and cellular links, alarm server",
+   "A remote client commands a station, or the screen shows old values as new"
+  ],
+  "BMS": [
+   "Building management",
+   "Supervisors, web portals, BACnet and KNX, access control, fire and elevator links, tenants, cloud",
+   "A tenant, guest or vendor changes air, doors or cooling of a critical room"
+  ],
+  "SIS": [
+   "Safety instrumented system",
+   "Logic solver, engineering station, bypass and reset functions, link to the control system",
+   "Anything outside the safety team changes, bypasses, resets or delays the safety function"
+  ],
+  "PLC": [
+   "PLC, edge controller, drive, IED, meter",
+   "Embedded web server, programming port, APIs, OPC UA, MQTT, apps on the controller",
+   "An application on the same device delays or changes control"
+  ],
+  "HIST": [
+   "Historian, MES, ERP link",
+   "Data collection, web APIs, databases, reports",
+   "A written value or recipe goes back to control without a check"
+  ],
+  "ENG": [
+   "Engineering and remote access",
+   "Engineering stations, version servers, jump hosts, vendor tunnels, project files",
+   "A project is changed or loaded without a person knowing"
+  ],
+  "IOT": [
+   "IoT and gateways",
+   "Sensors, gateways, brokers, device clouds, mobile apps",
+   "A false device gives values that somebody acts on"
+  ],
+  "VIRT": [
+   "Virtualization",
+   "Hypervisor, containers, clusters, virtual PLC, thin clients, storage",
+   "One guest takes down or reaches another that controls something"
+  ],
+  "WEB": [
+   "Web, cloud and business applications",
+   "Portals, APIs, cloud functions, low-code apps, digital twins",
+   "A portal has a way to a command that nobody meant to give"
+  ]
+ },
+ "types": {
+  "SAR": [
+   "Software application",
+   "ISA/IEC 62443-4-2, SAR",
+   [
+    "INVENTORY",
+    "DESIGN",
+    "RIGHT",
+    "OBJECT",
+    "LOGIN",
+    "SESSION",
+    "TOKEN",
+    "INPUT",
+    "INJECT",
+    "FILE",
+    "FLOW",
+    "LOAD",
+    "ERROR",
+    "OUTCALL",
+    "STREAM",
+    "TLS",
+    "CRYPTO",
+    "SECRET",
+    "DATA",
+    "CONFIG",
+    "EXPOSE",
+    "BROWSER",
+    "CLIENT",
+    "SUPPLY",
+    "BUILD",
+    "UPDATE",
+    "LOG",
+    "PEOPLE"
+   ]
+  ],
+  "EDR": [
+   "Embedded device",
+   "ISA/IEC 62443-4-2, EDR",
+   [
+    "INVENTORY",
+    "DESIGN",
+    "RIGHT",
+    "LOGIN",
+    "INPUT",
+    "INJECT",
+    "FLOW",
+    "LOAD",
+    "ERROR",
+    "STREAM",
+    "TLS",
+    "CRYPTO",
+    "SECRET",
+    "DATA",
+    "CONFIG",
+    "EXPOSE",
+    "SUPPLY",
+    "BUILD",
+    "UPDATE",
+    "BOOT",
+    "MEMORY",
+    "PHYSICAL",
+    "RADIO",
+    "LOG"
+   ]
+  ],
+  "HDR": [
+   "Host device",
+   "ISA/IEC 62443-4-2, HDR",
+   [
+    "INVENTORY",
+    "DESIGN",
+    "RIGHT",
+    "LOGIN",
+    "SESSION",
+    "FILE",
+    "LOAD",
+    "ERROR",
+    "TLS",
+    "CRYPTO",
+    "SECRET",
+    "DATA",
+    "CONFIG",
+    "EXPOSE",
+    "CLIENT",
+    "SUPPLY",
+    "BUILD",
+    "UPDATE",
+    "BOOT",
+    "PHYSICAL",
+    "CONTAINER",
+    "ZONE",
+    "LOG",
+    "PEOPLE"
+   ]
+  ],
+  "NDR": [
+   "Network device",
+   "ISA/IEC 62443-4-2, NDR",
+   [
+    "INVENTORY",
+    "DESIGN",
+    "RIGHT",
+    "LOGIN",
+    "SESSION",
+    "INPUT",
+    "LOAD",
+    "ERROR",
+    "TLS",
+    "CRYPTO",
+    "SECRET",
+    "CONFIG",
+    "EXPOSE",
+    "SUPPLY",
+    "BUILD",
+    "UPDATE",
+    "BOOT",
+    "MEMORY",
+    "PHYSICAL",
+    "RADIO",
+    "ZONE",
+    "LOG"
+   ]
+  ]
+ }
+}
