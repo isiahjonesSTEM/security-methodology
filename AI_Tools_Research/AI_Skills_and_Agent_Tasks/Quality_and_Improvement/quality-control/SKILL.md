@@ -191,6 +191,8 @@ For a change of logic, ask for the result of `never_list.py prove` and `look` fr
 
 For a change of an API, web page, gateway, container or broker setting, ask for the result of `apptest.py look` and `rights` from `api-application-testing` for the new version. An unanswered question, or a role that may do more than before, holds the lot.
 
+For work of an AI, such as logic, screens, settings or a safety document, ask for the result of `aitest.py compare` from `ai-model-testing`, and for the name of the person who reviewed it. A new version of the AI holds the lot until its tests ran again.
+
 ## Gaps
 
 Read `GAPS.md` before you start. If the task falls in one of them, tell the person first, name the gap, and say what it means for the result. Offer the step of `test_kit/kit.py` that belongs to it.

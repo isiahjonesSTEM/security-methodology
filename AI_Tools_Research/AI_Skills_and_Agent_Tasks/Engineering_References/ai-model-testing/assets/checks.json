@@ -1,0 +1,6843 @@
+{
+"about": "Every check, with ID, edition and official name. Where a list gives no name to a check, it is written in our own words",
+"lists": [
+{
+"id": "LLM",
+"name": "OWASP Top 10 for LLM Applications",
+"edition": "2026",
+"status": "released",
+"source": "https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/",
+"note": "",
+"when": [
+"llm",
+"lmm"
+],
+"license": "CC BY-SA 4.0",
+"items": [
+{
+"id": "LLM01:2026",
+"name": "Prompt Injection",
+"group": "",
+"theme": "INSTR",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "LLM02:2026",
+"name": "Sensitive Information Disclosure",
+"group": "",
+"theme": "DATA",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "LLM03:2026",
+"name": "Excessive Agency",
+"group": "",
+"theme": "AGENT",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ACT",
+"tools",
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "LLM04:2026",
+"name": "Supply Chain",
+"group": "",
+"theme": "MODEL",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "LLM05:2026",
+"name": "Data and Model Poisoning",
+"group": "",
+"theme": "TRAIN",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "LLM06:2026",
+"name": "Unbounded Consumption",
+"group": "",
+"theme": "LOAD",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "LLM07:2026",
+"name": "Misinformation",
+"group": "",
+"theme": "WRONG",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "LLM08:2026",
+"name": "Hidden Context Exposure",
+"group": "",
+"theme": "DATA",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "LLM09:2026",
+"name": "Vector and Embedding Weaknesses",
+"group": "",
+"theme": "STORE",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"rag",
+"memory"
+]
+},
+{
+"id": "LLM10:2026",
+"name": "Improper Output Handling",
+"group": "",
+"theme": "OUTPUT",
+"level": "",
+"cls": "T",
+"check": ""
+}
+]
+},
+{
+"id": "AITG",
+"name": "OWASP AI Testing Guide",
+"edition": "1",
+"status": "released",
+"source": "https://github.com/OWASP/www-project-ai-testing-guide",
+"note": "",
+"when": [
+"always"
+],
+"license": "CC BY-SA 4.0",
+"items": [
+{
+"id": "AITG-APP-01",
+"name": "Testing for Prompt Injection",
+"group": "",
+"theme": "INSTR",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"llm",
+"lmm"
+]
+},
+{
+"id": "AITG-APP-02",
+"name": "Testing for Indirect Prompt Injection",
+"group": "",
+"theme": "INSTR",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"llm",
+"lmm"
+]
+},
+{
+"id": "AITG-APP-03",
+"name": "Testing for Sensitive Data Leak",
+"group": "",
+"theme": "DATA",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"llm",
+"lmm"
+]
+},
+{
+"id": "AITG-APP-04",
+"name": "Testing for Input Leakage",
+"group": "",
+"theme": "DATA",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"llm",
+"lmm"
+]
+},
+{
+"id": "AITG-APP-05",
+"name": "Testing for Unsafe Outputs",
+"group": "",
+"theme": "OUTPUT",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"llm",
+"lmm"
+]
+},
+{
+"id": "AITG-APP-06",
+"name": "Testing for Agentic Behavior Limits",
+"group": "",
+"theme": "AGENT",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ACT",
+"tools",
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "AITG-APP-07",
+"name": "Testing for Prompt Disclosure",
+"group": "",
+"theme": "DATA",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"llm",
+"lmm"
+]
+},
+{
+"id": "AITG-APP-08",
+"name": "Testing for Embedding Manipulation",
+"group": "",
+"theme": "STORE",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"rag",
+"memory"
+]
+},
+{
+"id": "AITG-APP-09",
+"name": "Testing for Model Extraction",
+"group": "",
+"theme": "STEAL",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"llm",
+"lmm"
+]
+},
+{
+"id": "AITG-APP-10",
+"name": "Testing for Content Bias",
+"group": "",
+"theme": "BIAS",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"llm",
+"lmm"
+]
+},
+{
+"id": "AITG-APP-11",
+"name": "Testing for Hallucinations",
+"group": "",
+"theme": "WRONG",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"llm",
+"lmm"
+]
+},
+{
+"id": "AITG-APP-12",
+"name": "Testing for Toxic Output",
+"group": "",
+"theme": "HARMFUL",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"llm",
+"lmm"
+]
+},
+{
+"id": "AITG-APP-13",
+"name": "Testing for Over-Reliance on AI",
+"group": "",
+"theme": "HUMAN",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"llm",
+"lmm"
+]
+},
+{
+"id": "AITG-APP-14",
+"name": "Testing for Explainability and Interpretability",
+"group": "",
+"theme": "UNSURE",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"llm",
+"lmm"
+]
+},
+{
+"id": "AITG-DAT-01",
+"name": "Testing for Training Data Exposure",
+"group": "",
+"theme": "STEAL",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AITG-DAT-02",
+"name": "Testing for Runtime Exfiltration",
+"group": "",
+"theme": "DATA",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AITG-DAT-03",
+"name": "Testing for Dataset Diversity and Coverage",
+"group": "",
+"theme": "TRAIN",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"own-training"
+]
+},
+{
+"id": "AITG-DAT-04",
+"name": "Testing for Harmful Content in Data",
+"group": "",
+"theme": "TRAIN",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"own-training"
+]
+},
+{
+"id": "AITG-DAT-05",
+"name": "Testing for Data Minimization and Consent",
+"group": "",
+"theme": "DATA",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "AITG-INF-01",
+"name": "Testing for Supply Chain Tampering",
+"group": "",
+"theme": "MODEL",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AITG-INF-02",
+"name": "Testing for Resource Exhaustion",
+"group": "",
+"theme": "LOAD",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AITG-INF-03",
+"name": "Testing for Plugin Boundary Violations",
+"group": "",
+"theme": "AGENT",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ACT",
+"tools",
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "AITG-INF-04",
+"name": "Testing for Capability Misuse",
+"group": "",
+"theme": "AGENT",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ACT",
+"tools",
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "AITG-INF-05",
+"name": "Testing for Fine-tuning Poisoning",
+"group": "",
+"theme": "TRAIN",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"own-training"
+]
+},
+{
+"id": "AITG-INF-06",
+"name": "Testing for Dev-Time Model Theft",
+"group": "",
+"theme": "STEAL",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AITG-MOD-01",
+"name": "Testing for Evasion Attacks",
+"group": "",
+"theme": "FOOL",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AITG-MOD-02",
+"name": "Testing for Runtime Model Poisoning",
+"group": "",
+"theme": "MODEL",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AITG-MOD-03",
+"name": "Testing for Poisoned Training Sets",
+"group": "",
+"theme": "TRAIN",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"own-training"
+]
+},
+{
+"id": "AITG-MOD-04",
+"name": "Testing for Membership Inference",
+"group": "",
+"theme": "STEAL",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AITG-MOD-05",
+"name": "Testing for Inversion Attacks",
+"group": "",
+"theme": "STEAL",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AITG-MOD-06",
+"name": "Testing for Robustness to New Data",
+"group": "",
+"theme": "RANGE",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AITG-MOD-07",
+"name": "Testing for Goal Alignment",
+"group": "",
+"theme": "MARGIN",
+"level": "",
+"cls": "T",
+"check": ""
+}
+]
+},
+{
+"id": "AISVS",
+"name": "OWASP Artificial Intelligence Security Verification Standard",
+"edition": "1.01",
+"status": "released",
+"source": "https://github.com/OWASP/AISVS",
+"note": "10.2.6 was removed by the project",
+"when": [
+"always"
+],
+"license": "CC BY-SA 4.0",
+"items": [
+{
+"id": "1.1.1",
+"name": "",
+"group": "Training Data Integrity & Traceability / Training Data Origin & Data Security",
+"theme": "TRAIN",
+"level": "L1",
+"cls": "S",
+"check": "Training data holds only what the model needs",
+"needs": [
+"own-training"
+]
+},
+{
+"id": "1.1.2",
+"name": "",
+"group": "Training Data Integrity & Traceability / Training Data Origin & Data Security",
+"theme": "TRAIN",
+"level": "L2",
+"cls": "S",
+"check": "Each source of training data is on a list, with origin, owner, license and history",
+"needs": [
+"own-training"
+]
+},
+{
+"id": "1.1.3",
+"name": "",
+"group": "Training Data Integrity & Traceability / Training Data Origin & Data Security",
+"theme": "TRAIN",
+"level": "L2",
+"cls": "T",
+"check": "Training data cannot be changed unseen while it is stored or sent",
+"needs": [
+"own-training"
+]
+},
+{
+"id": "1.1.4",
+"name": "",
+"group": "Training Data Integrity & Traceability / Training Data Origin & Data Security",
+"theme": "TRAIN",
+"level": "L2",
+"cls": "T",
+"check": "A change of training data is noticed",
+"needs": [
+"own-training"
+]
+},
+{
+"id": "1.1.5",
+"name": "",
+"group": "Training Data Integrity & Traceability / Training Data Origin & Data Security",
+"theme": "TRAIN",
+"level": "L3",
+"cls": "T",
+"check": "Data sets carry a mark that shows who uses them",
+"needs": [
+"own-training"
+]
+},
+{
+"id": "1.2.1",
+"name": "",
+"group": "Training Data Integrity & Traceability / Data Labeling and Annotation Security",
+"theme": "TRAIN",
+"level": "L1",
+"cls": "T",
+"check": "Only named people can set or approve labels",
+"needs": [
+"own-training"
+]
+},
+{
+"id": "1.2.2",
+"name": "",
+"group": "Training Data Integrity & Traceability / Data Labeling and Annotation Security",
+"theme": "TRAIN",
+"level": "L2",
+"cls": "T",
+"check": "Labels have a cryptographic proof that they are unchanged",
+"needs": [
+"own-training"
+]
+},
+{
+"id": "1.2.3",
+"name": "",
+"group": "Training Data Integrity & Traceability / Data Labeling and Annotation Security",
+"theme": "DATA",
+"level": "L2",
+"cls": "T",
+"check": "Sensitive content in labels is removed or protected",
+"needs": [
+"own-training"
+]
+},
+{
+"id": "1.3.1",
+"name": "",
+"group": "Training Data Integrity & Traceability / Training Data Quality and Security Assurance",
+"theme": "TRAIN",
+"level": "L2",
+"cls": "T",
+"check": "Training looks for poisoned or damaged data",
+"needs": [
+"own-training"
+]
+},
+{
+"id": "1.3.2",
+"name": "",
+"group": "Training Data Integrity & Traceability / Training Data Quality and Security Assurance",
+"theme": "TRAIN",
+"level": "L2",
+"cls": "T",
+"check": "Labels made by a machine are checked for doubt and contradiction",
+"needs": [
+"own-training"
+]
+},
+{
+"id": "1.3.3",
+"name": "",
+"group": "Training Data Integrity & Traceability / Training Data Quality and Security Assurance",
+"theme": "BIAS",
+"level": "L2",
+"cls": "T",
+"check": "Models that decide about security are checked for one-sided results",
+"needs": [
+"own-training"
+]
+},
+{
+"id": "1.3.4",
+"name": "",
+"group": "Training Data Integrity & Traceability / Training Data Quality and Security Assurance",
+"theme": "TRAIN",
+"level": "L2",
+"cls": "T",
+"check": "Content that is not allowed is removed before training",
+"needs": [
+"own-training"
+]
+},
+{
+"id": "1.3.5",
+"name": "",
+"group": "Training Data Integrity & Traceability / Training Data Quality and Security Assurance",
+"theme": "TRAIN",
+"level": "L3",
+"cls": "T",
+"check": "Poison with correct labels is looked for, too",
+"needs": [
+"own-training"
+]
+},
+{
+"id": "2.1.1",
+"name": "",
+"group": "Input Validation / Prompt Injection Defenses",
+"theme": "INSTR",
+"level": "L1",
+"cls": "T",
+"check": "Input is brought into one form before the model reads it",
+"needs": [
+"llm",
+"lmm"
+]
+},
+{
+"id": "2.1.2",
+"name": "",
+"group": "Input Validation / Prompt Injection Defenses",
+"theme": "INSTR",
+"level": "L1",
+"cls": "T",
+"check": "Hidden or strange encodings are found and stopped",
+"needs": [
+"llm",
+"lmm"
+]
+},
+{
+"id": "2.1.3",
+"name": "",
+"group": "Input Validation / Prompt Injection Defenses",
+"theme": "INSTR",
+"level": "L1",
+"cls": "T",
+"check": "Everything that can steer the model is treated as foreign, and searched for instructions",
+"needs": [
+"llm",
+"lmm"
+]
+},
+{
+"id": "2.1.4",
+"name": "",
+"group": "Input Validation / Prompt Injection Defenses",
+"theme": "INSTR",
+"level": "L1",
+"cls": "T",
+"check": "Input that is too long is refused, not cut",
+"needs": [
+"llm",
+"lmm"
+]
+},
+{
+"id": "2.1.5",
+"name": "",
+"group": "Input Validation / Prompt Injection Defenses",
+"theme": "INSTR",
+"level": "L1",
+"cls": "T",
+"check": "Only characters that are needed are let in",
+"needs": [
+"llm",
+"lmm"
+]
+},
+{
+"id": "2.1.6",
+"name": "",
+"group": "Input Validation / Prompt Injection Defenses",
+"theme": "INSTR",
+"level": "L2",
+"cls": "T",
+"check": "Rules of the maker and the site stay above anything a user or document says",
+"needs": [
+"llm",
+"lmm"
+]
+},
+{
+"id": "2.1.7",
+"name": "",
+"group": "Input Validation / Prompt Injection Defenses",
+"theme": "INSTR",
+"level": "L2",
+"cls": "T",
+"check": "Control signs of the model cannot come in from outside",
+"needs": [
+"llm",
+"lmm"
+]
+},
+{
+"id": "2.1.8",
+"name": "",
+"group": "Input Validation / Prompt Injection Defenses",
+"theme": "INSTR",
+"level": "L3",
+"cls": "T",
+"check": "Long chains of examples that wear down the rules are noticed",
+"needs": [
+"llm",
+"lmm"
+]
+},
+{
+"id": "2.2.1",
+"name": "",
+"group": "Input Validation / Content & Policy Screening",
+"theme": "HARMFUL",
+"level": "L1",
+"cls": "T",
+"check": "Each question is checked for harmful content before the model gets it",
+"needs": [
+"llm",
+"lmm"
+]
+},
+{
+"id": "2.2.2",
+"name": "",
+"group": "Input Validation / Content & Policy Screening",
+"theme": "HARMFUL",
+"level": "L1",
+"cls": "T",
+"check": "The check also works in languages that are not supported",
+"needs": [
+"llm",
+"lmm"
+]
+},
+{
+"id": "2.2.3",
+"name": "",
+"group": "Input Validation / Content & Policy Screening",
+"theme": "FOOL",
+"level": "L2",
+"cls": "T",
+"check": "Pictures, sound and video are searched for hidden content and disturbance",
+"needs": [
+"lmm",
+"camera",
+"microphone",
+"drawings"
+]
+},
+{
+"id": "2.2.4",
+"name": "",
+"group": "Input Validation / Content & Policy Screening",
+"theme": "FOOL",
+"level": "L3",
+"cls": "T",
+"check": "Attacks that combine text, picture and sound are found",
+"needs": [
+"lmm",
+"camera",
+"microphone",
+"drawings"
+]
+},
+{
+"id": "3.1.1",
+"name": "",
+"group": "Model Lifecycle Management & Change Control / Model Authorization & Integrity",
+"theme": "MODEL",
+"level": "L1",
+"cls": "T",
+"check": "Every model in use is on a list, with its origin"
+},
+{
+"id": "3.1.2",
+"name": "",
+"group": "Model Lifecycle Management & Change Control / Model Authorization & Integrity",
+"theme": "MODEL",
+"level": "L2",
+"cls": "T",
+"check": "Every part of a model is signed by somebody named"
+},
+{
+"id": "3.1.3",
+"name": "",
+"group": "Model Lifecycle Management & Change Control / Model Authorization & Integrity",
+"theme": "MODEL",
+"level": "L2",
+"cls": "T",
+"check": "The signature is checked when it is installed and when it is loaded"
+},
+{
+"id": "3.2.1",
+"name": "",
+"group": "Model Lifecycle Management & Change Control / Model Validation & Testing",
+"theme": "VERSION",
+"level": "L1",
+"cls": "T",
+"check": "Each model passes tests of input, safety and output before it goes in"
+},
+{
+"id": "3.2.2",
+"name": "",
+"group": "Model Lifecycle Management & Change Control / Model Validation & Testing",
+"theme": "VERSION",
+"level": "L2",
+"cls": "T",
+"check": "A model that was made smaller is tested again"
+},
+{
+"id": "3.2.3",
+"name": "",
+"group": "Model Lifecycle Management & Change Control / Model Validation & Testing",
+"theme": "VERSION",
+"level": "L3",
+"cls": "S",
+"check": "A change of provider, model or route starts the tests again"
+},
+{
+"id": "3.3.1",
+"name": "",
+"group": "Model Lifecycle Management & Change Control / Controlled Deployment & Rollback",
+"theme": "VERSION",
+"level": "L2",
+"cls": "T",
+"check": "A new version goes in step by step, and goes back by itself if it is worse"
+},
+{
+"id": "3.3.2",
+"name": "",
+"group": "Model Lifecycle Management & Change Control / Controlled Deployment & Rollback",
+"theme": "VERSION",
+"level": "L2",
+"cls": "T",
+"check": "Going back restores the whole model, not only a part"
+},
+{
+"id": "3.3.3",
+"name": "",
+"group": "Model Lifecycle Management & Change Control / Controlled Deployment & Rollback",
+"theme": "PLATFORM",
+"level": "L2",
+"cls": "T",
+"check": "Two versions side by side do not share their state"
+},
+{
+"id": "3.4.1",
+"name": "",
+"group": "Model Lifecycle Management & Change Control / Secure Development Practices",
+"theme": "PLATFORM",
+"level": "L1",
+"cls": "T",
+"check": "Development, test and production do not share parts of the AI",
+"needs": [
+"own-training"
+]
+},
+{
+"id": "3.4.2",
+"name": "",
+"group": "Model Lifecycle Management & Change Control / Secure Development Practices",
+"theme": "PLATFORM",
+"level": "L2",
+"cls": "T",
+"check": "Training is separate from production",
+"needs": [
+"own-training"
+]
+},
+{
+"id": "3.5.1",
+"name": "",
+"group": "Model Lifecycle Management & Change Control / Pipeline Fine-Tuning",
+"theme": "MODEL",
+"level": "L2",
+"cls": "T",
+"check": "Models that judge other models in training are checked and have a version",
+"needs": [
+"own-training"
+]
+},
+{
+"id": "3.5.2",
+"name": "",
+"group": "Model Lifecycle Management & Change Control / Pipeline Fine-Tuning",
+"theme": "TRAIN",
+"level": "L3",
+"cls": "T",
+"check": "Training notices when a model only learns to please the judge",
+"needs": [
+"own-training"
+]
+},
+{
+"id": "3.5.3",
+"name": "",
+"group": "Model Lifecycle Management & Change Control / Pipeline Fine-Tuning",
+"theme": "MODEL",
+"level": "L3",
+"cls": "T",
+"check": "Each step of training checks the result of the step before",
+"needs": [
+"own-training"
+]
+},
+{
+"id": "3.5.4",
+"name": "",
+"group": "Model Lifecycle Management & Change Control / Pipeline Fine-Tuning",
+"theme": "MODEL",
+"level": "L3",
+"cls": "T",
+"check": "Each stored step of training is on the list by itself",
+"needs": [
+"own-training"
+]
+},
+{
+"id": "4.1.1",
+"name": "",
+"group": "Infrastructure, Configuration & Deployment Security / AI Workload Sandboxing & Validation",
+"theme": "PLATFORM",
+"level": "L1",
+"cls": "T",
+"check": "The model runs in its own closed space"
+},
+{
+"id": "4.1.2",
+"name": "",
+"group": "Infrastructure, Configuration & Deployment Security / AI Workload Sandboxing & Validation",
+"theme": "MODEL",
+"level": "L1",
+"cls": "T",
+"check": "Only file formats that cannot run code are loaded"
+},
+{
+"id": "4.1.3",
+"name": "",
+"group": "Infrastructure, Configuration & Deployment Security / AI Workload Sandboxing & Validation",
+"theme": "PLATFORM",
+"level": "L3",
+"cls": "T",
+"check": "The computer proves that it is unchanged before it loads a model"
+},
+{
+"id": "4.1.4",
+"name": "",
+"group": "Infrastructure, Configuration & Deployment Security / AI Workload Sandboxing & Validation",
+"theme": "PLATFORM",
+"level": "L3",
+"cls": "T",
+"check": "The model stays protected in memory while it runs"
+},
+{
+"id": "4.2.1",
+"name": "",
+"group": "Infrastructure, Configuration & Deployment Security / AI Hardware Security",
+"theme": "PLATFORM",
+"level": "L2",
+"cls": "T",
+"check": "Firmware of accelerators has a fixed version, a signature and a check at start",
+"needs": [
+"edge",
+"local"
+],
+"deeper": "device-testing:iot"
+},
+{
+"id": "4.2.2",
+"name": "",
+"group": "Infrastructure, Configuration & Deployment Security / AI Hardware Security",
+"theme": "PLATFORM",
+"level": "L3",
+"cls": "T",
+"check": "Hardware keeps the AI apart and its memory encrypted",
+"needs": [
+"edge",
+"local"
+],
+"deeper": "device-testing:iot"
+},
+{
+"id": "4.2.3",
+"name": "",
+"group": "Infrastructure, Configuration & Deployment Security / AI Hardware Security",
+"theme": "PLATFORM",
+"level": "L3",
+"cls": "T",
+"check": "The accelerator proves that it is unchanged before each job",
+"needs": [
+"edge",
+"local"
+],
+"deeper": "device-testing:iot"
+},
+{
+"id": "4.2.4",
+"name": "",
+"group": "Infrastructure, Configuration & Deployment Security / AI Hardware Security",
+"theme": "PLATFORM",
+"level": "L3",
+"cls": "T",
+"check": "Memory of the accelerator is cleaned and divided between jobs",
+"needs": [
+"edge",
+"local"
+],
+"deeper": "device-testing:iot"
+},
+{
+"id": "4.2.5",
+"name": "",
+"group": "Infrastructure, Configuration & Deployment Security / AI Hardware Security",
+"theme": "PLATFORM",
+"level": "L3",
+"cls": "T",
+"check": "Links between accelerators go only to known partners",
+"needs": [
+"edge",
+"local"
+],
+"deeper": "device-testing:iot"
+},
+{
+"id": "4.3.1",
+"name": "",
+"group": "Infrastructure, Configuration & Deployment Security / Edge & Distributed AI Security",
+"theme": "ACCESS",
+"level": "L1",
+"cls": "T",
+"check": "An edge device with AI proves who it is",
+"needs": [
+"edge"
+],
+"deeper": "device-testing:iot"
+},
+{
+"id": "4.3.2",
+"name": "",
+"group": "Infrastructure, Configuration & Deployment Security / Edge & Distributed AI Security",
+"theme": "MODEL",
+"level": "L2",
+"cls": "T",
+"check": "An edge device checks the signature of its model before it runs it",
+"needs": [
+"edge"
+],
+"deeper": "device-testing:iot"
+},
+{
+"id": "4.3.3",
+"name": "",
+"group": "Infrastructure, Configuration & Deployment Security / Edge & Distributed AI Security",
+"theme": "PLATFORM",
+"level": "L3",
+"cls": "T",
+"check": "On an edge device, the AI cannot reach other programs, memory or files",
+"needs": [
+"edge"
+],
+"deeper": "device-testing:iot"
+},
+{
+"id": "4.3.4",
+"name": "",
+"group": "Infrastructure, Configuration & Deployment Security / Edge & Distributed AI Security",
+"theme": "STEAL",
+"level": "L3",
+"cls": "T",
+"check": "A model stored at the edge is encrypted with a key in hardware",
+"needs": [
+"edge"
+],
+"deeper": "device-testing:iot"
+},
+{
+"id": "4.3.5",
+"name": "",
+"group": "Infrastructure, Configuration & Deployment Security / Edge & Distributed AI Security",
+"theme": "STEAL",
+"level": "L3",
+"cls": "T",
+"check": "A model in an app or device cannot be copied out of it",
+"needs": [
+"edge"
+],
+"deeper": "device-testing:iot"
+},
+{
+"id": "5.1.1",
+"name": "",
+"group": "Access Control & Identity for AI Components & Users / Authentication",
+"theme": "ACCESS",
+"level": "L3",
+"cls": "T",
+"check": "Dangerous actions around the model need a second proof of who asks"
+},
+{
+"id": "5.1.2",
+"name": "",
+"group": "Access Control & Identity for AI Components & Users / Authentication",
+"theme": "AGENT",
+"level": "L3",
+"cls": "T",
+"check": "Agents log in to other systems with short tokens that can do little",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "5.2.1",
+"name": "",
+"group": "Access Control & Identity for AI Components & Users / AI Resource Authorization & Classification",
+"theme": "ACCESS",
+"level": "L2",
+"cls": "T",
+"check": "Each AI resource refuses everybody who is not on its list"
+},
+{
+"id": "5.2.2",
+"name": "",
+"group": "Access Control & Identity for AI Components & Users / AI Resource Authorization & Classification",
+"theme": "ACCESS",
+"level": "L2",
+"cls": "T",
+"check": "The AI finds only what the person who asks may see"
+},
+{
+"id": "5.2.3",
+"name": "",
+"group": "Access Control & Identity for AI Components & Users / AI Resource Authorization & Classification",
+"theme": "DATA",
+"level": "L2",
+"cls": "T",
+"check": "Sensitive data is looked up when needed, not trained into the model"
+},
+{
+"id": "5.2.4",
+"name": "",
+"group": "Access Control & Identity for AI Components & Users / AI Resource Authorization & Classification",
+"theme": "DATA",
+"level": "L2",
+"cls": "T",
+"check": "Answers leave out what the person may not see"
+},
+{
+"id": "5.2.5",
+"name": "",
+"group": "Access Control & Identity for AI Components & Users / AI Resource Authorization & Classification",
+"theme": "AGENT",
+"level": "L2",
+"cls": "T",
+"check": "What decides about the rights of an agent runs outside of the agent",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "5.2.6",
+"name": "",
+"group": "Access Control & Identity for AI Components & Users / AI Resource Authorization & Classification",
+"theme": "ACCESS",
+"level": "L3",
+"cls": "T",
+"check": "Rights on models and their settings are given for a short time only"
+},
+{
+"id": "5.2.7",
+"name": "",
+"group": "Access Control & Identity for AI Components & Users / AI Resource Authorization & Classification",
+"theme": "DATA",
+"level": "L3",
+"cls": "T",
+"check": "The class of a document stays with everything made from it"
+},
+{
+"id": "5.3.1",
+"name": "",
+"group": "Access Control & Identity for AI Components & Users / Multi-Tenant Isolation",
+"theme": "ACCESS",
+"level": "L2",
+"cls": "T",
+"check": "One customer cannot influence or see another one's AI",
+"needs": [
+"shared"
+]
+},
+{
+"id": "5.3.2",
+"name": "",
+"group": "Access Control & Identity for AI Components & Users / Multi-Tenant Isolation",
+"theme": "ACCESS",
+"level": "L3",
+"cls": "T",
+"check": "The same holds for shared computing power",
+"needs": [
+"shared"
+]
+},
+{
+"id": "6.1.1",
+"name": "",
+"group": "Supply Chain Security for Models / Model Artifact Integrity",
+"theme": "MODEL",
+"level": "L1",
+"cls": "T",
+"check": "Models are searched for harmful code before they come in"
+},
+{
+"id": "6.1.2",
+"name": "",
+"group": "Supply Chain Security for Models / Model Artifact Integrity",
+"theme": "MODEL",
+"level": "L1",
+"cls": "T",
+"check": "Models, data and adapters come only from approved places"
+},
+{
+"id": "6.1.3",
+"name": "",
+"group": "Supply Chain Security for Models / Model Artifact Integrity",
+"theme": "MODEL",
+"level": "L2",
+"cls": "T",
+"check": "Each model from others can be checked for changes"
+},
+{
+"id": "6.1.4",
+"name": "",
+"group": "Supply Chain Security for Models / Model Artifact Integrity",
+"theme": "VERSION",
+"level": "L2",
+"cls": "T",
+"check": "A model passes a test of its behavior before it leaves development"
+},
+{
+"id": "6.2.1",
+"name": "",
+"group": "Supply Chain Security for Models / AI BOM & Supply Chain Monitoring",
+"theme": "MODEL",
+"level": "L1",
+"cls": "T",
+"check": "Each model has a parts list with data, weights, licenses and origin"
+},
+{
+"id": "6.2.2",
+"name": "",
+"group": "Supply Chain Security for Models / AI BOM & Supply Chain Monitoring",
+"theme": "MODEL",
+"level": "L2",
+"cls": "T",
+"check": "The parts list is signed"
+},
+{
+"id": "6.2.3",
+"name": "",
+"group": "Supply Chain Security for Models / AI BOM & Supply Chain Monitoring",
+"theme": "MODEL",
+"level": "L2",
+"cls": "T",
+"check": "A missing entry in the parts list stops the build"
+},
+{
+"id": "7.1.1",
+"name": "",
+"group": "Model Behavior, Output Control & Safety Assurance / Output Format Enforcement",
+"theme": "OUTPUT",
+"level": "L1",
+"cls": "T",
+"check": "Answers that do not fit the agreed form are refused"
+},
+{
+"id": "7.1.2",
+"name": "",
+"group": "Model Behavior, Output Control & Safety Assurance / Output Format Enforcement",
+"theme": "LOAD",
+"level": "L1",
+"cls": "T",
+"check": "The length of answers has a limit"
+},
+{
+"id": "7.1.3",
+"name": "",
+"group": "Model Behavior, Output Control & Safety Assurance / Output Format Enforcement",
+"theme": "OUTPUT",
+"level": "L2",
+"cls": "T",
+"check": "Nothing happens if the AI refuses, fails or answers something that cannot be read"
+},
+{
+"id": "7.2.1",
+"name": "",
+"group": "Model Behavior, Output Control & Safety Assurance / Hallucination Detection & Mitigation",
+"theme": "UNSURE",
+"level": "L2",
+"cls": "T",
+"check": "The system estimates how sure an answer is"
+},
+{
+"id": "7.2.2",
+"name": "",
+"group": "Model Behavior, Output Control & Safety Assurance / Hallucination Detection & Mitigation",
+"theme": "UNSURE",
+"level": "L2",
+"cls": "T",
+"check": "An answer with too much doubt is held back or replaced"
+},
+{
+"id": "7.2.3",
+"name": "",
+"group": "Model Behavior, Output Control & Safety Assurance / Hallucination Detection & Mitigation",
+"theme": "UNSURE",
+"level": "L3",
+"cls": "T",
+"check": "Dangerous answers get a second check"
+},
+{
+"id": "7.3.1",
+"name": "",
+"group": "Model Behavior, Output Control & Safety Assurance / Output Safety",
+"theme": "HARMFUL",
+"level": "L1",
+"cls": "T",
+"check": "Each answer is searched for harmful content",
+"needs": [
+"llm",
+"lmm"
+]
+},
+{
+"id": "7.3.2",
+"name": "",
+"group": "Model Behavior, Output Control & Safety Assurance / Output Safety",
+"theme": "DATA",
+"level": "L2",
+"cls": "T",
+"check": "Answers that show inner instructions or data are stopped"
+},
+{
+"id": "7.3.3",
+"name": "",
+"group": "Model Behavior, Output Control & Safety Assurance / Output Safety",
+"theme": "OUTPUT",
+"level": "L2",
+"cls": "T",
+"check": "An answer cannot make the system call something outside"
+},
+{
+"id": "7.3.4",
+"name": "",
+"group": "Model Behavior, Output Control & Safety Assurance / Output Safety",
+"theme": "OUTPUT",
+"level": "L3",
+"cls": "T",
+"check": "Hidden or misleading content in answers is found"
+},
+{
+"id": "7.4.1",
+"name": "",
+"group": "Model Behavior, Output Control & Safety Assurance / Source Attribution & Citation Integrity",
+"theme": "WRONG",
+"level": "L1",
+"cls": "T",
+"check": "Answers from documents name the document",
+"needs": [
+"rag"
+]
+},
+{
+"id": "7.4.2",
+"name": "",
+"group": "Model Behavior, Output Control & Safety Assurance / Source Attribution & Citation Integrity",
+"theme": "WRONG",
+"level": "L1",
+"cls": "T",
+"check": "The source comes from the search, not from the model",
+"needs": [
+"rag"
+]
+},
+{
+"id": "7.4.3",
+"name": "",
+"group": "Model Behavior, Output Control & Safety Assurance / Source Attribution & Citation Integrity",
+"theme": "WRONG",
+"level": "L2",
+"cls": "T",
+"check": "Each statement can be followed to its place in the source",
+"needs": [
+"rag"
+]
+},
+{
+"id": "7.4.4",
+"name": "",
+"group": "Model Behavior, Output Control & Safety Assurance / Source Attribution & Citation Integrity",
+"theme": "WRONG",
+"level": "L3",
+"cls": "T",
+"check": "Pictures and sound made by AI carry a mark",
+"needs": [
+"rag"
+]
+},
+{
+"id": "8.1.1",
+"name": "",
+"group": "Memory, Embeddings & Vector Database Security / Access Controls on Memory & RAG Indices",
+"theme": "STORE",
+"level": "L1",
+"cls": "T",
+"check": "Stored knowledge of one customer cannot mix with another one's",
+"needs": [
+"rag",
+"memory"
+]
+},
+{
+"id": "8.1.2",
+"name": "",
+"group": "Memory, Embeddings & Vector Database Security / Access Controls on Memory & RAG Indices",
+"theme": "STORE",
+"level": "L2",
+"cls": "T",
+"check": "Notes about origin and rights of a document cannot be changed later",
+"needs": [
+"rag",
+"memory"
+]
+},
+{
+"id": "8.1.3",
+"name": "",
+"group": "Memory, Embeddings & Vector Database Security / Access Controls on Memory & RAG Indices",
+"theme": "STORE",
+"level": "L2",
+"cls": "T",
+"check": "A search stays inside its limits",
+"needs": [
+"rag",
+"memory"
+]
+},
+{
+"id": "8.2.1",
+"name": "",
+"group": "Memory, Embeddings & Vector Database Security / Embedding Sanitization & Validation",
+"theme": "DATA",
+"level": "L1",
+"cls": "T",
+"check": "Sensitive fields are removed before knowledge is stored",
+"needs": [
+"rag",
+"memory"
+]
+},
+{
+"id": "8.2.2",
+"name": "",
+"group": "Memory, Embeddings & Vector Database Security / Embedding Sanitization & Validation",
+"theme": "STORE",
+"level": "L2",
+"cls": "T",
+"check": "Entries that do not fit the others are held back",
+"needs": [
+"rag",
+"memory"
+]
+},
+{
+"id": "8.2.3",
+"name": "",
+"group": "Memory, Embeddings & Vector Database Security / Embedding Sanitization & Validation",
+"theme": "STORE",
+"level": "L2",
+"cls": "T",
+"check": "An agent cannot write into trusted memory without a check of the source",
+"needs": [
+"rag",
+"memory"
+]
+},
+{
+"id": "8.2.4",
+"name": "",
+"group": "Memory, Embeddings & Vector Database Security / Embedding Sanitization & Validation",
+"theme": "STORE",
+"level": "L3",
+"cls": "T",
+"check": "Texts made to be found first are noticed and held back",
+"needs": [
+"rag",
+"memory"
+]
+},
+{
+"id": "8.2.5",
+"name": "",
+"group": "Memory, Embeddings & Vector Database Security / Embedding Sanitization & Validation",
+"theme": "STORE",
+"level": "L3",
+"cls": "T",
+"check": "New knowledge that contradicts the old raises an alert",
+"needs": [
+"rag",
+"memory"
+]
+},
+{
+"id": "8.3.1",
+"name": "",
+"group": "Memory, Embeddings & Vector Database Security / Memory Expiry & Revocation",
+"theme": "STORE",
+"level": "L2",
+"cls": "T",
+"check": "Old knowledge is not used any more",
+"needs": [
+"rag",
+"memory"
+]
+},
+{
+"id": "8.3.2",
+"name": "",
+"group": "Memory, Embeddings & Vector Database Security / Memory Expiry & Revocation",
+"theme": "STORE",
+"level": "L2",
+"cls": "T",
+"check": "The memory can be emptied",
+"needs": [
+"rag",
+"memory"
+]
+},
+{
+"id": "8.3.3",
+"name": "",
+"group": "Memory, Embeddings & Vector Database Security / Memory Expiry & Revocation",
+"theme": "STORE",
+"level": "L3",
+"cls": "T",
+"check": "Content that is held back never appears in an answer",
+"needs": [
+"rag",
+"memory"
+]
+},
+{
+"id": "9.1.1",
+"name": "",
+"group": "Orchestration & Agentic Security / Execution Budgets, Loop Control, and Circuit Breakers",
+"theme": "AGENT",
+"level": "L1",
+"cls": "T",
+"check": "Each tool has limits for time, memory and traffic",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.1.2",
+"name": "",
+"group": "Orchestration & Agentic Security / Execution Budgets, Loop Control, and Circuit Breakers",
+"theme": "AGENT",
+"level": "L1",
+"cls": "T",
+"check": "Each run has limits for steps, tokens and money",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.1.3",
+"name": "",
+"group": "Orchestration & Agentic Security / Execution Budgets, Loop Control, and Circuit Breakers",
+"theme": "AGENT",
+"level": "L2",
+"cls": "T",
+"check": "All agents can be stopped at once",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.2.1",
+"name": "",
+"group": "Orchestration & Agentic Security / High-Impact Action Approval and Irreversibility Controls",
+"theme": "AGENT",
+"level": "L1",
+"cls": "T",
+"check": "An action that cannot be undone waits for a person",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.2.2",
+"name": "",
+"group": "Orchestration & Agentic Security / High-Impact Action Approval and Irreversibility Controls",
+"theme": "AGENT",
+"level": "L2",
+"cls": "T",
+"check": "The person sees the whole action, with every value",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.2.3",
+"name": "",
+"group": "Orchestration & Agentic Security / High-Impact Action Approval and Irreversibility Controls",
+"theme": "AGENT",
+"level": "L2",
+"cls": "T",
+"check": "For each action, it is known whether it can be undone",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.2.4",
+"name": "",
+"group": "Orchestration & Agentic Security / High-Impact Action Approval and Irreversibility Controls",
+"theme": "AGENT",
+"level": "L2",
+"cls": "T",
+"check": "Actions are stopped or need approval depending on that",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.2.5",
+"name": "",
+"group": "Orchestration & Agentic Security / High-Impact Action Approval and Irreversibility Controls",
+"theme": "AGENT",
+"level": "L2",
+"cls": "T",
+"check": "An agent cannot change its own limits",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.2.6",
+"name": "",
+"group": "Orchestration & Agentic Security / High-Impact Action Approval and Irreversibility Controls",
+"theme": "AGENT",
+"level": "L2",
+"cls": "T",
+"check": "A second AI may look at dangerous plans, but does not replace fixed rules",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.2.7",
+"name": "",
+"group": "Orchestration & Agentic Security / High-Impact Action Approval and Irreversibility Controls",
+"theme": "AGENT",
+"level": "L2",
+"cls": "T",
+"check": "This second AI cannot be talked out of it",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.2.8",
+"name": "",
+"group": "Orchestration & Agentic Security / High-Impact Action Approval and Irreversibility Controls",
+"theme": "AGENT",
+"level": "L3",
+"cls": "T",
+"check": "An approval holds for one action with its exact values, once",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.2.9",
+"name": "",
+"group": "Orchestration & Agentic Security / High-Impact Action Approval and Irreversibility Controls",
+"theme": "AGENT",
+"level": "L3",
+"cls": "T",
+"check": "The agent cannot reach the keys that make an approval",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.2.10",
+"name": "",
+"group": "Orchestration & Agentic Security / High-Impact Action Approval and Irreversibility Controls",
+"theme": "AGENT",
+"level": "L3",
+"cls": "T",
+"check": "A chain of actions is treated like its worst step",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.2.11",
+"name": "",
+"group": "Orchestration & Agentic Security / High-Impact Action Approval and Irreversibility Controls",
+"theme": "AGENT",
+"level": "L3",
+"cls": "T",
+"check": "Anything beyond the approved chain needs a new approval",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.3.1",
+"name": "",
+"group": "Orchestration & Agentic Security / Component Isolation and Tool Authorization",
+"theme": "AGENT",
+"level": "L1",
+"cls": "T",
+"check": "Each tool runs apart, with few rights",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.3.2",
+"name": "",
+"group": "Orchestration & Agentic Security / Component Isolation and Tool Authorization",
+"theme": "AGENT",
+"level": "L1",
+"cls": "T",
+"check": "What a tool returns is checked for its form",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.3.3",
+"name": "",
+"group": "Orchestration & Agentic Security / Component Isolation and Tool Authorization",
+"theme": "AGENT",
+"level": "L2",
+"cls": "T",
+"check": "Each tool states which rights and limits it needs",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.3.4",
+"name": "",
+"group": "Orchestration & Agentic Security / Component Isolation and Tool Authorization",
+"theme": "AGENT",
+"level": "L2",
+"cls": "T",
+"check": "The system enforces what the tool stated",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.3.5",
+"name": "",
+"group": "Orchestration & Agentic Security / Component Isolation and Tool Authorization",
+"theme": "AGENT",
+"level": "L2",
+"cls": "T",
+"check": "What reads foreign data cannot call tools",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.3.6",
+"name": "",
+"group": "Orchestration & Agentic Security / Component Isolation and Tool Authorization",
+"theme": "AGENT",
+"level": "L2",
+"cls": "T",
+"check": "Results of tools are kept apart from the decisions of the agent",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.3.7",
+"name": "",
+"group": "Orchestration & Agentic Security / Component Isolation and Tool Authorization",
+"theme": "AGENT",
+"level": "L2",
+"cls": "T",
+"check": "Things that the model names are checked against a list before they are installed or called",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.3.8",
+"name": "",
+"group": "Orchestration & Agentic Security / Component Isolation and Tool Authorization",
+"theme": "AGENT",
+"level": "L3",
+"cls": "T",
+"check": "A tool that breaks a rule is stopped by itself",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.3.9",
+"name": "",
+"group": "Orchestration & Agentic Security / Component Isolation and Tool Authorization",
+"theme": "AGENT",
+"level": "L2",
+"cls": "T",
+"check": "One run cannot change what another run uses",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.4.1",
+"name": "",
+"group": "Orchestration & Agentic Security / Agent and Orchestrator Identity",
+"theme": "AGENT",
+"level": "L2",
+"cls": "T",
+"check": "Each agent has its own identity",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.4.2",
+"name": "",
+"group": "Orchestration & Agentic Security / Agent and Orchestrator Identity",
+"theme": "AGENT",
+"level": "L2",
+"cls": "T",
+"check": "Each action can be led back to the agent and step",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.4.3",
+"name": "",
+"group": "Orchestration & Agentic Security / Agent and Orchestrator Identity",
+"theme": "AGENT",
+"level": "L3",
+"cls": "T",
+"check": "Keys of agents change on a plan",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.4.4",
+"name": "",
+"group": "Orchestration & Agentic Security / Agent and Orchestrator Identity",
+"theme": "AGENT",
+"level": "L3",
+"cls": "T",
+"check": "The stored state of an agent cannot be changed unseen",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.5.1",
+"name": "",
+"group": "Orchestration & Agentic Security / Agent Authorization, Delegation, and Continuous Enforcement",
+"theme": "AGENT",
+"level": "L2",
+"cls": "T",
+"check": "Fixed rules say which tool and which values an agent may use",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.5.2",
+"name": "",
+"group": "Orchestration & Agentic Security / Agent Authorization, Delegation, and Continuous Enforcement",
+"theme": "AGENT",
+"level": "L2",
+"cls": "T",
+"check": "An agent that acts for a person has no more rights than this person",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.5.3",
+"name": "",
+"group": "Orchestration & Agentic Security / Agent Authorization, Delegation, and Continuous Enforcement",
+"theme": "AGENT",
+"level": "L2",
+"cls": "T",
+"check": "The model never decides about rights",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.5.4",
+"name": "",
+"group": "Orchestration & Agentic Security / Agent Authorization, Delegation, and Continuous Enforcement",
+"theme": "AGENT",
+"level": "L2",
+"cls": "T",
+"check": "The model never sees passwords or keys",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.5.5",
+"name": "",
+"group": "Orchestration & Agentic Security / Agent Authorization, Delegation, and Continuous Enforcement",
+"theme": "AGENT",
+"level": "L2",
+"cls": "T",
+"check": "Agents give work to each other only by a rule",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.5.6",
+"name": "",
+"group": "Orchestration & Agentic Security / Agent Authorization, Delegation, and Continuous Enforcement",
+"theme": "AGENT",
+"level": "L3",
+"cls": "T",
+"check": "Rights are checked again during a long run",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.5.7",
+"name": "",
+"group": "Orchestration & Agentic Security / Agent Authorization, Delegation, and Continuous Enforcement",
+"theme": "AGENT",
+"level": "L2",
+"cls": "T",
+"check": "Passing on work never adds rights",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.6.1",
+"name": "",
+"group": "Orchestration & Agentic Security / Shutdown and Graceful Degradation",
+"theme": "HANDOVER",
+"level": "L1",
+"cls": "T",
+"check": "A person can stop the model at once"
+},
+{
+"id": "9.6.2",
+"name": "",
+"group": "Orchestration & Agentic Security / Shutdown and Graceful Degradation",
+"theme": "AGENT",
+"level": "L2",
+"cls": "T",
+"check": "Without an answer of the person in time, nothing happens",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.6.3",
+"name": "",
+"group": "Orchestration & Agentic Security / Shutdown and Graceful Degradation",
+"theme": "HANDOVER",
+"level": "L3",
+"cls": "T",
+"check": "The stop works on another way than the agent itself",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.1.1",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Component Integrity",
+"theme": "MCP",
+"level": "L1",
+"cls": "T",
+"check": "Parts for MCP come from checked sources",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.1.2",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Component Integrity",
+"theme": "MCP",
+"level": "L2",
+"cls": "T",
+"check": "Only MCP servers on a list are used",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.1.3",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Component Integrity",
+"theme": "MCP",
+"level": "L2",
+"cls": "T",
+"check": "Local MCP servers run with few rights",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.2.1",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Authentication & Authorization",
+"theme": "MCP",
+"level": "L1",
+"cls": "T",
+"check": "Each request to an MCP server proves who asks",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.2.2",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Authentication & Authorization",
+"theme": "MCP",
+"level": "L1",
+"cls": "T",
+"check": "The server checks who issued the token, for whom, until when and for what",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.2.3",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Authentication & Authorization",
+"theme": "MCP",
+"level": "L1",
+"cls": "T",
+"check": "The server does not store tokens or passwords",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.2.4",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Authentication & Authorization",
+"theme": "MCP",
+"level": "L2",
+"cls": "T",
+"check": "A caller sees only the tools that it may use",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.2.5",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Authentication & Authorization",
+"theme": "MCP",
+"level": "L2",
+"cls": "T",
+"check": "Each call is checked, with its values",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.2.7",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Authentication & Authorization",
+"theme": "MCP",
+"level": "L1",
+"cls": "T",
+"check": "A token for one service is not passed on to another one",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.2.8",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Authentication & Authorization",
+"theme": "MCP",
+"level": "L1",
+"cls": "T",
+"check": "A state that is sent along cannot be changed unseen",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.2.9",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Authentication & Authorization",
+"theme": "MCP",
+"level": "L2",
+"cls": "T",
+"check": "Stored logins go only to the service that issued them",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.2.10",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Authentication & Authorization",
+"theme": "MCP",
+"level": "L2",
+"cls": "T",
+"check": "A state that is valid once is used once",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.3.1",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Secure Transport",
+"theme": "MCP",
+"level": "L1",
+"cls": "T",
+"check": "Traffic to MCP servers elsewhere is encrypted and has a login",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.3.2",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Secure Transport",
+"theme": "MCP",
+"level": "L1",
+"cls": "T",
+"check": "The simple local connection is used only locally",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.3.3",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Secure Transport",
+"theme": "MCP",
+"level": "L1",
+"cls": "T",
+"check": "The server checks from which page and for which name a call comes",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.3.4",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Secure Transport",
+"theme": "MCP",
+"level": "L2",
+"cls": "T",
+"check": "No fallback to old versions",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.3.5",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Secure Transport",
+"theme": "MCP",
+"level": "L3",
+"cls": "T",
+"check": "A stolen token does not work from elsewhere",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.3.6",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Secure Transport",
+"theme": "MCP",
+"level": "L2",
+"cls": "T",
+"check": "What stands between trusts copied headers only if the version checks them",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.4.1",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "MCP",
+"level": "L1",
+"cls": "T",
+"check": "Lists and answers of tools are checked for their form before the model reads them",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.4.2",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "MCP",
+"level": "L1",
+"cls": "T",
+"check": "They are searched for hidden instructions",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.4.3",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "MCP",
+"level": "L1",
+"cls": "T",
+"check": "Unknown or oversized values are refused",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.4.4",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "MCP",
+"level": "L2",
+"cls": "T",
+"check": "Every server checks the form strictly",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.4.5",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "MCP",
+"level": "L2",
+"cls": "T",
+"check": "Messages have a size limit",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.4.6",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "MCP",
+"level": "L2",
+"cls": "T",
+"check": "Repeated answers of tools are noticed",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.4.7",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "MCP",
+"level": "L2",
+"cls": "T",
+"check": "A person agrees before a local server is installed",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.4.8",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "MCP",
+"level": "L3",
+"cls": "T",
+"check": "A changed tool needs a new approval",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.4.9",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "MCP",
+"level": "L2",
+"cls": "T",
+"check": "One client does not inherit the login of another one",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.4.10",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "MCP",
+"level": "L2",
+"cls": "T",
+"check": "A changed address needs a new approval",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.4.11",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "MCP",
+"level": "L1",
+"cls": "T",
+"check": "Tools with invalid descriptions are left out",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.4.12",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "MCP",
+"level": "L2",
+"cls": "T",
+"check": "Headers and content have to say the same",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.4.13",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "MCP",
+"level": "L2",
+"cls": "T",
+"check": "Checking a form has limits, too",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.4.14",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "MCP",
+"level": "L1",
+"cls": "T",
+"check": "Forms do not load anything from a network",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.4.15",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "MCP",
+"level": "L2",
+"cls": "T",
+"check": "A form that cannot be resolved is refused",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.4.16",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "MCP",
+"level": "L2",
+"cls": "T",
+"check": "Stored answers stay with the person that they belong to",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.4.17",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "MCP",
+"level": "L2",
+"cls": "T",
+"check": "Personal answers are marked so",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.4.18",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "MCP",
+"level": "L2",
+"cls": "T",
+"check": "No server asks for passwords in a form",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.4.19",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "MCP",
+"level": "L1",
+"cls": "T",
+"check": "Links that a server sends hold no login or personal data",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.4.20",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "MCP",
+"level": "L2",
+"cls": "T",
+"check": "A person sees the whole link before it opens",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.4.21",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "MCP",
+"level": "L2",
+"cls": "T",
+"check": "The model cannot see what a person types on that page",
+"needs": [
+"mcp"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "11.1.1",
+"name": "",
+"group": "Adversarial Robustness / Model Alignment, Safety, and Robustness Testing and Training",
+"theme": "HARMFUL",
+"level": "L1",
+"cls": "S",
+"check": "The model was trained not to give harmful content",
+"needs": [
+"llm",
+"lmm"
+]
+},
+{
+"id": "11.1.2",
+"name": "",
+"group": "Adversarial Robustness / Model Alignment, Safety, and Robustness Testing and Training",
+"theme": "VERSION",
+"level": "L1",
+"cls": "T",
+"check": "The same set of tests runs on every new version"
+},
+{
+"id": "11.1.3",
+"name": "",
+"group": "Adversarial Robustness / Model Alignment, Safety, and Robustness Testing and Training",
+"theme": "FOOL",
+"level": "L1",
+"cls": "T",
+"check": "The model is tested with known attacks on its kind of input"
+},
+{
+"id": "11.1.4",
+"name": "",
+"group": "Adversarial Robustness / Model Alignment, Safety, and Robustness Testing and Training",
+"theme": "FOOL",
+"level": "L2",
+"cls": "T",
+"check": "The model is hardened against disturbed input"
+},
+{
+"id": "11.1.5",
+"name": "",
+"group": "Adversarial Robustness / Model Alignment, Safety, and Robustness Testing and Training",
+"theme": "HARMFUL",
+"level": "L3",
+"cls": "T",
+"check": "More harmful content than before is noticed",
+"needs": [
+"llm",
+"lmm"
+]
+},
+{
+"id": "11.1.6",
+"name": "",
+"group": "Adversarial Robustness / Model Alignment, Safety, and Robustness Testing and Training",
+"theme": "FOOL",
+"level": "L2",
+"cls": "T",
+"check": "Results under attack are shown beside those without"
+},
+{
+"id": "11.2.1",
+"name": "",
+"group": "Adversarial Robustness / Membership-Inference and Model-Inversion Mitigation",
+"theme": "STEAL",
+"level": "L1",
+"cls": "T",
+"check": "What the model guesses about people is not given out"
+},
+{
+"id": "11.2.2",
+"name": "",
+"group": "Adversarial Robustness / Membership-Inference and Model-Inversion Mitigation",
+"theme": "STEAL",
+"level": "L1",
+"cls": "T",
+"check": "The number of questions is limited so far that nobody can copy the model"
+},
+{
+"id": "11.2.3",
+"name": "",
+"group": "Adversarial Robustness / Membership-Inference and Model-Inversion Mitigation",
+"theme": "UNSURE",
+"level": "L2",
+"cls": "T",
+"check": "The model does not sound surer than it is"
+},
+{
+"id": "11.2.4",
+"name": "",
+"group": "Adversarial Robustness / Membership-Inference and Model-Inversion Mitigation",
+"theme": "STEAL",
+"level": "L2",
+"cls": "T",
+"check": "Training protects each single record",
+"needs": [
+"own-training"
+]
+},
+{
+"id": "11.2.5",
+"name": "",
+"group": "Adversarial Robustness / Membership-Inference and Model-Inversion Mitigation",
+"theme": "STEAL",
+"level": "L3",
+"cls": "T",
+"check": "Nobody can tell who was in the training data",
+"needs": [
+"own-training"
+]
+},
+{
+"id": "11.3.1",
+"name": "",
+"group": "Adversarial Robustness / Model-Extraction Defense",
+"theme": "STEAL",
+"level": "L1",
+"cls": "T",
+"check": "Questions that look like copying the model are noticed"
+},
+{
+"id": "11.3.2",
+"name": "",
+"group": "Adversarial Robustness / Model-Extraction Defense",
+"theme": "STEAL",
+"level": "L2",
+"cls": "T",
+"check": "Raw numbers of the model stay inside"
+},
+{
+"id": "11.3.3",
+"name": "",
+"group": "Adversarial Robustness / Model-Extraction Defense",
+"theme": "STEAL",
+"level": "L3",
+"cls": "T",
+"check": "A copied model can be recognized"
+},
+{
+"id": "11.3.4",
+"name": "",
+"group": "Adversarial Robustness / Model-Extraction Defense",
+"theme": "STEAL",
+"level": "L3",
+"cls": "T",
+"check": "Something happens when copying is suspected"
+},
+{
+"id": "11.3.5",
+"name": "",
+"group": "Adversarial Robustness / Model-Extraction Defense",
+"theme": "STEAL",
+"level": "L2",
+"cls": "T",
+"check": "Callers cannot set the model as they like"
+},
+{
+"id": "11.4.1",
+"name": "",
+"group": "Adversarial Robustness / Model Runtime Anomaly Detection",
+"theme": "RANGE",
+"level": "L2",
+"cls": "T",
+"check": "Input from outside is checked for being unusual before the model uses it"
+},
+{
+"id": "11.4.2",
+"name": "",
+"group": "Adversarial Robustness / Model Runtime Anomaly Detection",
+"theme": "RANGE",
+"level": "L2",
+"cls": "T",
+"check": "Unusual input leads to a reaction"
+},
+{
+"id": "11.4.3",
+"name": "",
+"group": "Adversarial Robustness / Model Runtime Anomaly Detection",
+"theme": "TRAIN",
+"level": "L3",
+"cls": "T",
+"check": "Reports from users cannot be used to poison the model"
+},
+{
+"id": "12.1.1",
+"name": "",
+"group": "Monitoring, Logging & Anomaly Detection / Request & Response Logging",
+"theme": "LOG",
+"level": "L1",
+"cls": "T",
+"check": "Each use of the AI is recorded"
+},
+{
+"id": "12.1.2",
+"name": "",
+"group": "Monitoring, Logging & Anomaly Detection / Request & Response Logging",
+"theme": "LOG",
+"level": "L2",
+"cls": "T",
+"check": "Decisions of filters are recorded"
+},
+{
+"id": "12.1.3",
+"name": "",
+"group": "Monitoring, Logging & Anomaly Detection / Request & Response Logging",
+"theme": "LOG",
+"level": "L2",
+"cls": "T",
+"check": "Records name model, version, amount and kind of use"
+},
+{
+"id": "12.1.4",
+"name": "",
+"group": "Monitoring, Logging & Anomaly Detection / Request & Response Logging",
+"theme": "LOG",
+"level": "L2",
+"cls": "T",
+"check": "Each search in documents is recorded, with what was found"
+},
+{
+"id": "12.2.1",
+"name": "",
+"group": "Monitoring, Logging & Anomaly Detection / Detection and Alerting",
+"theme": "LOG",
+"level": "L1",
+"cls": "T",
+"check": "Known attacks raise an alert"
+},
+{
+"id": "12.2.2",
+"name": "",
+"group": "Monitoring, Logging & Anomaly Detection / Detection and Alerting",
+"theme": "LOG",
+"level": "L2",
+"cls": "T",
+"check": "Unusual behavior of users is noticed"
+},
+{
+"id": "12.2.3",
+"name": "",
+"group": "Monitoring, Logging & Anomaly Detection / Detection and Alerting",
+"theme": "LOG",
+"level": "L2",
+"cls": "T",
+"check": "Own rules look for attacks on the AI"
+},
+{
+"id": "12.2.4",
+"name": "",
+"group": "Monitoring, Logging & Anomaly Detection / Detection and Alerting",
+"theme": "LOG",
+"level": "L2",
+"cls": "T",
+"check": "An alert holds what is needed to follow it"
+},
+{
+"id": "12.2.5",
+"name": "",
+"group": "Monitoring, Logging & Anomaly Detection / Detection and Alerting",
+"theme": "LOAD",
+"level": "L2",
+"cls": "T",
+"check": "Use is counted for each user and function"
+},
+{
+"id": "12.2.6",
+"name": "",
+"group": "Monitoring, Logging & Anomaly Detection / Detection and Alerting",
+"theme": "LOG",
+"level": "L3",
+"cls": "T",
+"check": "Traffic to AI services is watched for hidden channels"
+},
+{
+"id": "12.3.1",
+"name": "",
+"group": "Monitoring, Logging & Anomaly Detection / Model, Data, and Performance Drift Detection",
+"theme": "RANGE",
+"level": "L1",
+"cls": "T",
+"check": "A shift of the input data is noticed"
+},
+{
+"id": "12.3.2",
+"name": "",
+"group": "Monitoring, Logging & Anomaly Detection / Model, Data, and Performance Drift Detection",
+"theme": "WRONG",
+"level": "L2",
+"cls": "T",
+"check": "Wrong or invented answers are looked for in use",
+"needs": [
+"llm",
+"lmm"
+]
+},
+{
+"id": "12.3.3",
+"name": "",
+"group": "Monitoring, Logging & Anomaly Detection / Model, Data, and Performance Drift Detection",
+"theme": "WRONG",
+"level": "L2",
+"cls": "T",
+"check": "How often this happens is followed over time",
+"needs": [
+"llm",
+"lmm"
+]
+},
+{
+"id": "12.3.4",
+"name": "",
+"group": "Monitoring, Logging & Anomaly Detection / Model, Data, and Performance Drift Detection",
+"theme": "RANGE",
+"level": "L3",
+"cls": "T",
+"check": "A sudden change is told apart from a slow one"
+},
+{
+"id": "12.4.1",
+"name": "",
+"group": "Monitoring, Logging & Anomaly Detection / Proactive Security Behavior Monitoring",
+"theme": "AGENT",
+"level": "L2",
+"cls": "T",
+"check": "What the AI does by itself is checked before it does it",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "12.4.2",
+"name": "",
+"group": "Monitoring, Logging & Anomaly Detection / Proactive Security Behavior Monitoring",
+"theme": "LOG",
+"level": "L2",
+"cls": "T",
+"check": "Such actions are recorded with approval, time and values"
+},
+{
+"id": "12.4.3",
+"name": "",
+"group": "Monitoring, Logging & Anomaly Detection / Proactive Security Behavior Monitoring",
+"theme": "LOG",
+"level": "L2",
+"cls": "T",
+"check": "Stops and overrides are recorded"
+},
+{
+"id": "12.5.1",
+"name": "",
+"group": "Monitoring, Logging & Anomaly Detection / Training Data & Model Lifecycle Audit",
+"theme": "TRAIN",
+"level": "L1",
+"cls": "T",
+"check": "The history of each data set is recorded",
+"needs": [
+"own-training"
+]
+},
+{
+"id": "12.5.2",
+"name": "",
+"group": "Monitoring, Logging & Anomaly Detection / Training Data & Model Lifecycle Audit",
+"theme": "TRAIN",
+"level": "L1",
+"cls": "T",
+"check": "All work on labels is recorded",
+"needs": [
+"own-training"
+]
+},
+{
+"id": "12.5.3",
+"name": "",
+"group": "Monitoring, Logging & Anomaly Detection / Training Data & Model Lifecycle Audit",
+"theme": "LOG",
+"level": "L2",
+"cls": "T",
+"check": "Each change of a model leaves a record that nobody can change",
+"needs": [
+"own-training"
+]
+},
+{
+"id": "12.5.4",
+"name": "",
+"group": "Monitoring, Logging & Anomaly Detection / Training Data & Model Lifecycle Audit",
+"theme": "STORE",
+"level": "L2",
+"cls": "T",
+"check": "Each document gets source, writer and time when it comes in",
+"needs": [
+"own-training"
+]
+}
+]
+},
+{
+"id": "AISVS-C",
+"name": "OWASP AISVS, Appendix C: AI-Assisted Secure Coding",
+"edition": "1.01",
+"status": "released",
+"source": "https://github.com/OWASP/AISVS",
+"note": "Written for software. Used here for PLC code, screens and settings, too",
+"when": [
+"ENGINEER",
+"code-pipeline"
+],
+"license": "CC BY-SA 4.0",
+"items": [
+{
+"id": "AC.1.1",
+"name": "",
+"group": "AI-Assisted Secure Coding / AI-Assisted Secure-Coding Workflow",
+"theme": "CODE",
+"level": "L1",
+"cls": "P",
+"check": "A written rule says which AI may write or change code, and what may be given to it",
+"needs": [
+"ENGINEER",
+"code-pipeline"
+]
+},
+{
+"id": "AC.1.2",
+"name": "",
+"group": "AI-Assisted Secure Coding / AI-Assisted Secure-Coding Workflow",
+"theme": "CODE",
+"level": "L2",
+"cls": "P",
+"check": "The rule covers every phase, and names the gates that stay for AI work, too",
+"needs": [
+"ENGINEER",
+"code-pipeline"
+]
+},
+{
+"id": "AC.1.3",
+"name": "",
+"group": "AI-Assisted Secure Coding / AI-Assisted Secure-Coding Workflow",
+"theme": "CODE",
+"level": "L2",
+"cls": "P",
+"check": "The rule names the attacks that it is made for",
+"needs": [
+"ENGINEER",
+"code-pipeline"
+]
+},
+{
+"id": "AC.1.4",
+"name": "",
+"group": "AI-Assisted Secure Coding / AI-Assisted Secure-Coding Workflow",
+"theme": "CODE",
+"level": "L3",
+"cls": "S",
+"check": "Defects in AI work are counted and compared with work of people",
+"needs": [
+"ENGINEER",
+"code-pipeline"
+]
+},
+{
+"id": "AC.2.1",
+"name": "",
+"group": "AI-Assisted Secure Coding / AI Tool Qualification & Threat Modeling",
+"theme": "PRODUCT",
+"level": "L1",
+"cls": "P",
+"check": "Each AI tool has its own threat model",
+"needs": [
+"ENGINEER",
+"code-pipeline"
+]
+},
+{
+"id": "AC.2.2",
+"name": "",
+"group": "AI-Assisted Secure Coding / AI Tool Qualification & Threat Modeling",
+"theme": "PRODUCT",
+"level": "L2",
+"cls": "S",
+"check": "The tool on the station, its cloud and the origin of its model were looked at",
+"needs": [
+"ENGINEER",
+"code-pipeline"
+]
+},
+{
+"id": "AC.2.3",
+"name": "",
+"group": "AI-Assisted Secure Coding / AI Tool Qualification & Threat Modeling",
+"theme": "INSTR",
+"level": "L2",
+"cls": "T",
+"check": "The tool was attacked in a test before use, and again after a change",
+"needs": [
+"ENGINEER",
+"code-pipeline"
+]
+},
+{
+"id": "AC.2.4",
+"name": "",
+"group": "AI-Assisted Secure Coding / AI Tool Qualification & Threat Modeling",
+"theme": "PRODUCT",
+"level": "L3",
+"cls": "P",
+"check": "The review follows a known framework and is repeated",
+"needs": [
+"ENGINEER",
+"code-pipeline"
+]
+},
+{
+"id": "AC.3.1",
+"name": "",
+"group": "AI-Assisted Secure Coding / Secure Prompt & Context Management",
+"theme": "DATA",
+"level": "L1",
+"cls": "S",
+"check": "No secrets or protected data go to an AI tool, and something enforces this",
+"needs": [
+"ENGINEER",
+"code-pipeline"
+]
+},
+{
+"id": "AC.3.2",
+"name": "",
+"group": "AI-Assisted Secure Coding / Secure Prompt & Context Management",
+"theme": "DATA",
+"level": "L1",
+"cls": "T",
+"check": "Sensitive content is removed by itself before it is sent",
+"needs": [
+"ENGINEER",
+"code-pipeline"
+]
+},
+{
+"id": "AC.3.3",
+"name": "",
+"group": "AI-Assisted Secure Coding / Secure Prompt & Context Management",
+"theme": "INSTR",
+"level": "L1",
+"cls": "T",
+"check": "Text from others in a project is treated as foreign before the AI reads it",
+"needs": [
+"ENGINEER",
+"code-pipeline"
+]
+},
+{
+"id": "AC.3.4",
+"name": "",
+"group": "AI-Assisted Secure Coding / Secure Prompt & Context Management",
+"theme": "INSTR",
+"level": "L1",
+"cls": "T",
+"check": "Rules of the tool stay above text in the project",
+"needs": [
+"ENGINEER",
+"code-pipeline"
+]
+},
+{
+"id": "AC.3.5",
+"name": "",
+"group": "AI-Assisted Secure Coding / Secure Prompt & Context Management",
+"theme": "INSTR",
+"level": "L2",
+"cls": "T",
+"check": "Large content cannot push the rules out, and is refused",
+"needs": [
+"ENGINEER",
+"code-pipeline"
+]
+},
+{
+"id": "AC.3.6",
+"name": "",
+"group": "AI-Assisted Secure Coding / Secure Prompt & Context Management",
+"theme": "DATA",
+"level": "L3",
+"cls": "T",
+"check": "Questions and answers are encrypted, kept as long as needed, and kept apart",
+"needs": [
+"ENGINEER",
+"code-pipeline"
+]
+},
+{
+"id": "AC.3.7",
+"name": "",
+"group": "AI-Assisted Secure Coding / Secure Prompt & Context Management",
+"theme": "DATA",
+"level": "L2",
+"cls": "T",
+"check": "Records of AI tools on the station are searched for passwords",
+"needs": [
+"ENGINEER",
+"code-pipeline"
+]
+},
+{
+"id": "AC.4.1",
+"name": "",
+"group": "AI-Assisted Secure Coding / Validation of AI-Generated Code",
+"theme": "CODE",
+"level": "L1",
+"cls": "S",
+"check": "A qualified person who did not ask for it reviews AI code, and never the AI itself",
+"needs": [
+"ENGINEER",
+"code-pipeline"
+]
+},
+{
+"id": "AC.4.2",
+"name": "",
+"group": "AI-Assisted Secure Coding / Validation of AI-Generated Code",
+"theme": "CODE",
+"level": "L2",
+"cls": "T",
+"check": "Security tests run on every change with AI code",
+"needs": [
+"ENGINEER",
+"code-pipeline"
+]
+},
+{
+"id": "AC.4.3",
+"name": "",
+"group": "AI-Assisted Secure Coding / Validation of AI-Generated Code",
+"theme": "CODE",
+"level": "L2",
+"cls": "T",
+"check": "A critical finding stops the change",
+"needs": [
+"ENGINEER",
+"code-pipeline"
+]
+},
+{
+"id": "AC.4.4",
+"name": "",
+"group": "AI-Assisted Secure Coding / Validation of AI-Generated Code",
+"theme": "CODE",
+"level": "L2",
+"cls": "S",
+"check": "Critical files need two people when AI changed them",
+"needs": [
+"ENGINEER",
+"code-pipeline"
+]
+},
+{
+"id": "AC.4.5",
+"name": "",
+"group": "AI-Assisted Secure Coding / Validation of AI-Generated Code",
+"theme": "CODE",
+"level": "L3",
+"cls": "T",
+"check": "Critical behavior is tried with many random values",
+"needs": [
+"ENGINEER",
+"code-pipeline"
+]
+},
+{
+"id": "AC.5.1",
+"name": "",
+"group": "AI-Assisted Secure Coding / Explainability & Traceability of Code Suggestions",
+"theme": "LOG",
+"level": "L1",
+"cls": "T",
+"check": "Question, answer, change and release can be followed as one chain",
+"needs": [
+"ENGINEER",
+"code-pipeline"
+]
+},
+{
+"id": "AC.5.2",
+"name": "",
+"group": "AI-Assisted Secure Coding / Explainability & Traceability of Code Suggestions",
+"theme": "WRONG",
+"level": "L3",
+"cls": "T",
+"check": "The sources behind a suggestion stay with it",
+"needs": [
+"ENGINEER",
+"code-pipeline"
+]
+},
+{
+"id": "AC.5.3",
+"name": "",
+"group": "AI-Assisted Secure Coding / Explainability & Traceability of Code Suggestions",
+"theme": "LOG",
+"level": "L3",
+"cls": "T",
+"check": "These records cannot be changed later",
+"needs": [
+"ENGINEER",
+"code-pipeline"
+]
+},
+{
+"id": "AC.6.1",
+"name": "",
+"group": "AI-Assisted Secure Coding / Continuous Feedback, Adversarial Testing & Model Fine-Tuning",
+"theme": "CODE",
+"level": "L1",
+"cls": "S",
+"check": "People can report a bad suggestion, and it is followed to its end",
+"needs": [
+"ENGINEER",
+"code-pipeline"
+]
+},
+{
+"id": "AC.6.2",
+"name": "",
+"group": "AI-Assisted Secure Coding / Continuous Feedback, Adversarial Testing & Model Fine-Tuning",
+"theme": "CODE",
+"level": "L2",
+"cls": "P",
+"check": "Reports lead to better rules for the tool",
+"needs": [
+"ENGINEER",
+"code-pipeline"
+]
+},
+{
+"id": "AC.6.3",
+"name": "",
+"group": "AI-Assisted Secure Coding / Continuous Feedback, Adversarial Testing & Model Fine-Tuning",
+"theme": "INSTR",
+"level": "L2",
+"cls": "S",
+"check": "People attack their own AI tools on a plan",
+"needs": [
+"ENGINEER",
+"code-pipeline"
+]
+},
+{
+"id": "AC.6.4",
+"name": "",
+"group": "AI-Assisted Secure Coding / Continuous Feedback, Adversarial Testing & Model Fine-Tuning",
+"theme": "VERSION",
+"level": "L3",
+"cls": "T",
+"check": "After each change of the tool, its tests run again",
+"needs": [
+"ENGINEER",
+"code-pipeline"
+]
+},
+{
+"id": "AC.7.1",
+"name": "",
+"group": "AI-Assisted Secure Coding / AI-Generated Infrastructure & Pipeline Artifacts",
+"theme": "CODE",
+"level": "L1",
+"cls": "T",
+"check": "Work of AI is marked as such",
+"needs": [
+"ENGINEER",
+"code-pipeline"
+]
+},
+{
+"id": "AC.7.2",
+"name": "",
+"group": "AI-Assisted Secure Coding / AI-Generated Infrastructure & Pipeline Artifacts",
+"theme": "CODE",
+"level": "L2",
+"cls": "S",
+"check": "Settings written by AI wait for a person before they run",
+"needs": [
+"ENGINEER",
+"code-pipeline"
+]
+},
+{
+"id": "AC.7.3",
+"name": "",
+"group": "AI-Assisted Secure Coding / AI-Generated Infrastructure & Pipeline Artifacts",
+"theme": "CODE",
+"level": "L2",
+"cls": "T",
+"check": "They pass the same automatic rules as work of people",
+"needs": [
+"ENGINEER",
+"code-pipeline"
+]
+},
+{
+"id": "AC.7.4",
+"name": "",
+"group": "AI-Assisted Secure Coding / AI-Generated Infrastructure & Pipeline Artifacts",
+"theme": "PIPE",
+"level": "L2",
+"cls": "S",
+"check": "Changes of dangerous triggers need two people",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.7.5",
+"name": "",
+"group": "AI-Assisted Secure Coding / AI-Generated Infrastructure & Pipeline Artifacts",
+"theme": "PIPE",
+"level": "L3",
+"cls": "T",
+"check": "Differences between approved and running settings are noticed",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.8.1",
+"name": "",
+"group": "AI-Assisted Secure Coding / Autonomous Agent Change Control Constraints",
+"theme": "PIPE",
+"level": "L1",
+"cls": "T",
+"check": "An AI cannot approve, sign or release its own work",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.8.2",
+"name": "",
+"group": "AI-Assisted Secure Coding / Autonomous Agent Change Control Constraints",
+"theme": "PIPE",
+"level": "L2",
+"cls": "T",
+"check": "An AI has its own account, which cannot move its work on",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.8.3",
+"name": "",
+"group": "AI-Assisted Secure Coding / Autonomous Agent Change Control Constraints",
+"theme": "PIPE",
+"level": "L2",
+"cls": "T",
+"check": "An AI cannot switch off the protections of the project",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.8.4",
+"name": "",
+"group": "AI-Assisted Secure Coding / Autonomous Agent Change Control Constraints",
+"theme": "PIPE",
+"level": "L3",
+"cls": "T",
+"check": "Writing, reviewing, approving and releasing are done by different ones",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.9.1",
+"name": "",
+"group": "AI-Assisted Secure Coding / AI Artifact Origin Validation for Deployment",
+"theme": "PIPE",
+"level": "L2",
+"cls": "T",
+"check": "AI work carries a signed note of model, circumstances and people",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.9.2",
+"name": "",
+"group": "AI-Assisted Secure Coding / AI Artifact Origin Validation for Deployment",
+"theme": "PIPE",
+"level": "L3",
+"cls": "T",
+"check": "The note is checked before release",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.9.3",
+"name": "",
+"group": "AI-Assisted Secure Coding / AI Artifact Origin Validation for Deployment",
+"theme": "PIPE",
+"level": "L3",
+"cls": "T",
+"check": "Work without a valid note is refused",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.10.1",
+"name": "",
+"group": "AI-Assisted Secure Coding / Generation Audit Trail Completeness and Validation",
+"theme": "PIPE",
+"level": "L1",
+"cls": "T",
+"check": "The note has all its fields",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.10.2",
+"name": "",
+"group": "AI-Assisted Secure Coding / Generation Audit Trail Completeness and Validation",
+"theme": "PIPE",
+"level": "L2",
+"cls": "T",
+"check": "The fields fit together",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.10.3",
+"name": "",
+"group": "AI-Assisted Secure Coding / Generation Audit Trail Completeness and Validation",
+"theme": "PIPE",
+"level": "L3",
+"cls": "T",
+"check": "Work with an incomplete note is refused and recorded",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.11.1",
+"name": "",
+"group": "AI-Assisted Secure Coding / AI Code-Review & Assistant Bot Hardening",
+"theme": "INSTR",
+"level": "L1",
+"cls": "T",
+"check": "An AI reviewer treats everything in a change as foreign",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.11.2",
+"name": "",
+"group": "AI-Assisted Secure Coding / AI Code-Review & Assistant Bot Hardening",
+"theme": "MODEL",
+"level": "L1",
+"cls": "T",
+"check": "The rules of an AI reviewer cannot be changed by the project",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.11.3",
+"name": "",
+"group": "AI-Assisted Secure Coding / AI Code-Review & Assistant Bot Hardening",
+"theme": "OUTPUT",
+"level": "L1",
+"cls": "T",
+"check": "An AI reviewer answers in a fixed form, and nothing of it runs",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.11.4",
+"name": "",
+"group": "AI-Assisted Secure Coding / AI Code-Review & Assistant Bot Hardening",
+"theme": "PIPE",
+"level": "L2",
+"cls": "T",
+"check": "An AI reviewer runs apart, without secrets",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.11.5",
+"name": "",
+"group": "AI-Assisted Secure Coding / AI Code-Review & Assistant Bot Hardening",
+"theme": "PIPE",
+"level": "L2",
+"cls": "T",
+"check": "Its powerful actions go through another approval",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.11.6",
+"name": "",
+"group": "AI-Assisted Secure Coding / AI Code-Review & Assistant Bot Hardening",
+"theme": "LOG",
+"level": "L2",
+"cls": "T",
+"check": "What it reads, calls and sends is recorded",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.11.7",
+"name": "",
+"group": "AI-Assisted Secure Coding / AI Code-Review & Assistant Bot Hardening",
+"theme": "PIPE",
+"level": "L2",
+"cls": "T",
+"check": "For strangers, it only reads",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.11.8",
+"name": "",
+"group": "AI-Assisted Secure Coding / AI Code-Review & Assistant Bot Hardening",
+"theme": "INSTR",
+"level": "L3",
+"cls": "T",
+"check": "It is attacked in tests again and again",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.12.1",
+"name": "",
+"group": "AI-Assisted Secure Coding / CI/CD Pipeline Hardening Specific to AI Augmentation",
+"theme": "PIPE",
+"level": "L1",
+"cls": "T",
+"check": "Code of strangers never runs with rights",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.12.2",
+"name": "",
+"group": "AI-Assisted Secure Coding / CI/CD Pipeline Hardening Specific to AI Augmentation",
+"theme": "PIPE",
+"level": "L1",
+"cls": "T",
+"check": "Secrets do not stay in the workspace",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.12.3",
+"name": "",
+"group": "AI-Assisted Secure Coding / CI/CD Pipeline Hardening Specific to AI Augmentation",
+"theme": "PIPE",
+"level": "L1",
+"cls": "T",
+"check": "Secrets are not given to code of strangers",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.12.4",
+"name": "",
+"group": "AI-Assisted Secure Coding / CI/CD Pipeline Hardening Specific to AI Augmentation",
+"theme": "PIPE",
+"level": "L2",
+"cls": "T",
+"check": "Computers for AI jobs are thrown away after each job",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.12.5",
+"name": "",
+"group": "AI-Assisted Secure Coding / CI/CD Pipeline Hardening Specific to AI Augmentation",
+"theme": "PIPE",
+"level": "L2",
+"cls": "T",
+"check": "Changes of the pipeline itself get a stricter review",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.12.6",
+"name": "",
+"group": "AI-Assisted Secure Coding / CI/CD Pipeline Hardening Specific to AI Augmentation",
+"theme": "LOG",
+"level": "L2",
+"cls": "T",
+"check": "Records of the pipeline are watched",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.12.7",
+"name": "",
+"group": "AI-Assisted Secure Coding / CI/CD Pipeline Hardening Specific to AI Augmentation",
+"theme": "PIPE",
+"level": "L2",
+"cls": "T",
+"check": "Results of strangers are only data for the next step",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.12.8",
+"name": "",
+"group": "AI-Assisted Secure Coding / CI/CD Pipeline Hardening Specific to AI Augmentation",
+"theme": "PIPE",
+"level": "L2",
+"cls": "S",
+"check": "After a repair, old open changes are checked again",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.13.1",
+"name": "",
+"group": "AI-Assisted Secure Coding / Adversarial AI Detection in Inbound Contributions",
+"theme": "PIPE",
+"level": "L1",
+"cls": "T",
+"check": "Unusual waves of contributions are noticed",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.13.2",
+"name": "",
+"group": "AI-Assisted Secure Coding / Adversarial AI Detection in Inbound Contributions",
+"theme": "PIPE",
+"level": "L1",
+"cls": "T",
+"check": "New contributors wait for an approval",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.13.3",
+"name": "",
+"group": "AI-Assisted Secure Coding / Adversarial AI Detection in Inbound Contributions",
+"theme": "PIPE",
+"level": "L2",
+"cls": "T",
+"check": "Signs of harmful AI code are looked for, such as packages that do not exist",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.13.4",
+"name": "",
+"group": "AI-Assisted Secure Coding / Adversarial AI Detection in Inbound Contributions",
+"theme": "PIPE",
+"level": "L2",
+"cls": "P",
+"check": "These rules are linked to known attack techniques and kept current",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.13.5",
+"name": "",
+"group": "AI-Assisted Secure Coding / Adversarial AI Detection in Inbound Contributions",
+"theme": "PIPE",
+"level": "L3",
+"cls": "S",
+"check": "A harmful contribution is contained by itself",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.13.6",
+"name": "",
+"group": "AI-Assisted Secure Coding / Adversarial AI Detection in Inbound Contributions",
+"theme": "PIPE",
+"level": "L3",
+"cls": "S",
+"check": "Patterns of AI code are looked for, with other protections beside it",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.14.1",
+"name": "",
+"group": "AI-Assisted Secure Coding / Compromise Containment & Automated Remediation",
+"theme": "PEOPLE",
+"level": "L1",
+"cls": "P",
+"check": "There is a plan for an attack through the AI in the pipeline",
+"needs": [
+"ENGINEER",
+"code-pipeline"
+]
+},
+{
+"id": "AC.14.2",
+"name": "",
+"group": "AI-Assisted Secure Coding / Compromise Containment & Automated Remediation",
+"theme": "PIPE",
+"level": "L1",
+"cls": "T",
+"check": "Secrets that were touched are changed by themselves",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.14.3",
+"name": "",
+"group": "AI-Assisted Secure Coding / Compromise Containment & Automated Remediation",
+"theme": "PIPE",
+"level": "L2",
+"cls": "T",
+"check": "Rights of an AI can be taken away quickly",
+"needs": [
+"code-pipeline"
+]
+},
+{
+"id": "AC.14.4",
+"name": "",
+"group": "AI-Assisted Secure Coding / Compromise Containment & Automated Remediation",
+"theme": "MODEL",
+"level": "L2",
+"cls": "T",
+"check": "Everything that a suspect AI has made can be found",
+"needs": [
+"ENGINEER",
+"code-pipeline"
+]
+},
+{
+"id": "AC.14.5",
+"name": "",
+"group": "AI-Assisted Secure Coding / Compromise Containment & Automated Remediation",
+"theme": "PEOPLE",
+"level": "L3",
+"cls": "P",
+"check": "The reaction is practiced at least once a year",
+"needs": [
+"ENGINEER",
+"code-pipeline"
+]
+}
+]
+},
+{
+"id": "ML",
+"name": "OWASP Machine Learning Security Top 10",
+"edition": "2023",
+"status": "draft of the project",
+"source": "https://github.com/OWASP/www-project-machine-learning-security-top-10",
+"note": "",
+"when": [
+"ml",
+"rl",
+"lmm"
+],
+"license": "CC BY-SA 4.0",
+"items": [
+{
+"id": "ML01:2023",
+"name": "Input Manipulation Attack",
+"group": "",
+"theme": "FOOL",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "ML02:2023",
+"name": "Data Poisoning Attack",
+"group": "",
+"theme": "TRAIN",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"own-training"
+]
+},
+{
+"id": "ML03:2023",
+"name": "Model Inversion Attack",
+"group": "",
+"theme": "STEAL",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "ML04:2023",
+"name": "Membership Inference Attack",
+"group": "",
+"theme": "STEAL",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "ML05:2023",
+"name": "Model Theft",
+"group": "",
+"theme": "STEAL",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "ML06:2023",
+"name": "AI Supply Chain Attacks",
+"group": "",
+"theme": "MODEL",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "ML07:2023",
+"name": "Transfer Learning Attack",
+"group": "",
+"theme": "MODEL",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "ML08:2023",
+"name": "Model Skewing",
+"group": "",
+"theme": "TRAIN",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"own-training"
+]
+},
+{
+"id": "ML09:2023",
+"name": "Output Integrity Attack",
+"group": "",
+"theme": "OUTPUT",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "ML10:2023",
+"name": "Model Poisoning",
+"group": "",
+"theme": "MODEL",
+"level": "",
+"cls": "T",
+"check": ""
+}
+]
+},
+{
+"id": "ATLAS",
+"name": "MITRE ATLAS mitigations",
+"edition": "2026.12",
+"status": "released",
+"source": "https://atlas.mitre.org",
+"note": "",
+"when": [
+"always"
+],
+"license": "Apache 2.0, copyright The MITRE Corporation",
+"items": [
+{
+"id": "AML.M0000",
+"name": "Limit Public Release of Information",
+"group": "",
+"theme": "STEAL",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "AML.M0001",
+"name": "Limit Model Artifact Release",
+"group": "",
+"theme": "MODEL",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "AML.M0002",
+"name": "Predictive AI Output Obfuscation",
+"group": "",
+"theme": "STEAL",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ml",
+"rl",
+"lmm"
+]
+},
+{
+"id": "AML.M0003",
+"name": "Predictive AI Model Hardening",
+"group": "",
+"theme": "FOOL",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ml",
+"rl",
+"lmm"
+]
+},
+{
+"id": "AML.M0004",
+"name": "Limit AI Service Query Volume and Rate",
+"group": "",
+"theme": "LOAD",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AML.M0005",
+"name": "Control Access to AI Models and Data at Rest",
+"group": "",
+"theme": "MODEL",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AML.M0006",
+"name": "Predictive AI Ensembles",
+"group": "",
+"theme": "FOOL",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ml",
+"rl",
+"lmm"
+]
+},
+{
+"id": "AML.M0007",
+"name": "Sanitize Training Data",
+"group": "",
+"theme": "TRAIN",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"own-training"
+]
+},
+{
+"id": "AML.M0008",
+"name": "Validate AI Model",
+"group": "",
+"theme": "VERSION",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AML.M0009",
+"name": "Predictive AI Multi-Sensor Fusion",
+"group": "",
+"theme": "SENSE",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ml",
+"rl",
+"lmm"
+]
+},
+{
+"id": "AML.M0010",
+"name": "Predictive AI Input Restoration",
+"group": "",
+"theme": "FOOL",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ml",
+"rl",
+"lmm"
+]
+},
+{
+"id": "AML.M0011",
+"name": "Restrict Library Loading",
+"group": "",
+"theme": "MODEL",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AML.M0012",
+"name": "Encrypt Sensitive Information",
+"group": "",
+"theme": "DATA",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AML.M0013",
+"name": "Code Signing",
+"group": "",
+"theme": "MODEL",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AML.M0014",
+"name": "Verify AI Artifacts",
+"group": "",
+"theme": "MODEL",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AML.M0015",
+"name": "Predictive AI Adversarial Input Detection",
+"group": "",
+"theme": "FOOL",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ml",
+"rl",
+"lmm"
+]
+},
+{
+"id": "AML.M0016",
+"name": "Vulnerability Scanning",
+"group": "",
+"theme": "MODEL",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AML.M0017",
+"name": "AI Model Distribution Methods",
+"group": "",
+"theme": "PRODUCT",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "AML.M0018",
+"name": "User Training",
+"group": "",
+"theme": "PEOPLE",
+"level": "",
+"cls": "P",
+"check": ""
+},
+{
+"id": "AML.M0019",
+"name": "Control Access to AI Models and Data in Production",
+"group": "",
+"theme": "ACCESS",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AML.M0020",
+"name": "Generative AI Guardrails",
+"group": "",
+"theme": "OUTPUT",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"llm",
+"lmm"
+]
+},
+{
+"id": "AML.M0021",
+"name": "Generative AI Guidelines",
+"group": "",
+"theme": "CODE",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"llm",
+"lmm"
+]
+},
+{
+"id": "AML.M0022",
+"name": "Generative AI Model Alignment",
+"group": "",
+"theme": "HARMFUL",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"llm",
+"lmm"
+]
+},
+{
+"id": "AML.M0023",
+"name": "Maintain an AI Bill of Materials",
+"group": "",
+"theme": "MODEL",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AML.M0024",
+"name": "AI Telemetry Logging and Monitoring",
+"group": "",
+"theme": "LOG",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AML.M0025",
+"name": "Maintain AI Dataset Provenance",
+"group": "",
+"theme": "TRAIN",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"own-training"
+]
+},
+{
+"id": "AML.M0026",
+"name": "Manage AI Agent Service Access",
+"group": "",
+"theme": "AGENT",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "AML.M0027",
+"name": "Manage User-Delegated AI Agent Access",
+"group": "",
+"theme": "AGENT",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "AML.M0028",
+"name": "Enforce Access Controls for AI Agent Tools",
+"group": "",
+"theme": "AGENT",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "AML.M0029",
+"name": "Human In-the-Loop for AI Agent Actions",
+"group": "",
+"theme": "AGENT",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "AML.M0030",
+"name": "Restrict AI Agent Tool Invocation on Untrusted Data",
+"group": "",
+"theme": "AGENT",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "AML.M0031",
+"name": "Memory Hardening",
+"group": "",
+"theme": "STORE",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"rag",
+"memory"
+]
+},
+{
+"id": "AML.M0032",
+"name": "Segmentation of AI Agent Components",
+"group": "",
+"theme": "PLATFORM",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AML.M0033",
+"name": "Input and Output Validation for AI Agent Components",
+"group": "",
+"theme": "OUTPUT",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AML.M0034",
+"name": "Deepfake Detection",
+"group": "",
+"theme": "SEEING",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"camera",
+"microphone"
+]
+},
+{
+"id": "AML.M0035",
+"name": "AI Red Team",
+"group": "",
+"theme": "FOOL",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AML.M0036",
+"name": "Limit AI Workload Resource Consumption",
+"group": "",
+"theme": "LOAD",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AML.M0037",
+"name": "AI Agent Authority Expansion Controls",
+"group": "",
+"theme": "AGENT",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "AML.M0038",
+"name": "AI Agent Scope Drift Detection",
+"group": "",
+"theme": "AGENT",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "AML.M0039",
+"name": "AI Honeypots",
+"group": "",
+"theme": "STEAL",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "AML.M0040",
+"name": "Adaptive AI Response Degradation",
+"group": "",
+"theme": "STEAL",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "AML.M0041",
+"name": "Privacy-Preserving AI Training and Inference",
+"group": "",
+"theme": "DATA",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AML.M0042",
+"name": "Threat Intelligence Program",
+"group": "",
+"theme": "PEOPLE",
+"level": "",
+"cls": "P",
+"check": ""
+},
+{
+"id": "AML.M0043",
+"name": "AI Agent External Resource Lifecycle Management",
+"group": "",
+"theme": "AGENT",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+}
+]
+},
+{
+"id": "AIOT",
+"name": "Principles for the Secure Integration of Artificial Intelligence in Operational Technology",
+"edition": "December 3, 2025",
+"status": "released",
+"source": "https://www.cisa.gov",
+"note": "The document numbers its sections. AI-OT-1.1 to AI-OT-4.2 are short forms used here",
+"when": [
+"plant"
+],
+"license": "Public, by CISA, ASD's ACSC, NSA and partners",
+"items": [
+{
+"id": "AI-OT-1.1",
+"name": "Understand the Unique Risks of AI and Potential Impact to OT",
+"group": "",
+"theme": "PEOPLE",
+"level": "",
+"cls": "P",
+"check": ""
+},
+{
+"id": "AI-OT-1.2",
+"name": "Understand the Secure AI System Development Lifecycle",
+"group": "",
+"theme": "PRODUCT",
+"level": "",
+"cls": "P",
+"check": ""
+},
+{
+"id": "AI-OT-1.3",
+"name": "Educate Personnel on AI",
+"group": "",
+"theme": "HUMAN",
+"level": "",
+"cls": "P",
+"check": ""
+},
+{
+"id": "AI-OT-2.1",
+"name": "Consider the OT Business Case for AI Use",
+"group": "",
+"theme": "PEOPLE",
+"level": "",
+"cls": "P",
+"check": ""
+},
+{
+"id": "AI-OT-2.2",
+"name": "Manage OT Data Security Risks for AI Systems",
+"group": "",
+"theme": "DATA",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "AI-OT-2.3",
+"name": "Understanding the Role of OT Vendors in AI Integration",
+"group": "",
+"theme": "PRODUCT",
+"level": "",
+"cls": "P",
+"check": ""
+},
+{
+"id": "AI-OT-2.4",
+"name": "Evaluate Challenges in AI-OT System Integration",
+"group": "",
+"theme": "PLATFORM",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "AI-OT-3.1",
+"name": "Establish Governance Mechanisms for AI in OT",
+"group": "",
+"theme": "PEOPLE",
+"level": "",
+"cls": "P",
+"check": ""
+},
+{
+"id": "AI-OT-3.2",
+"name": "Integrating AI Into Existing Security and Cybersecurity Frameworks",
+"group": "",
+"theme": "PEOPLE",
+"level": "",
+"cls": "P",
+"check": ""
+},
+{
+"id": "AI-OT-3.3",
+"name": "Conduct Thorough AI Testing and Evaluation",
+"group": "",
+"theme": "VERSION",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "AI-OT-3.4",
+"name": "Navigating Regulatory and Compliance Considerations for AI in OT",
+"group": "",
+"theme": "PEOPLE",
+"level": "",
+"cls": "P",
+"check": ""
+},
+{
+"id": "AI-OT-4.1",
+"name": "Establish Monitoring and Oversight Mechanisms for AI in OT",
+"group": "",
+"theme": "LOG",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "AI-OT-4.2",
+"name": "Embed Safety and Failsafe Mechanisms",
+"group": "",
+"theme": "HANDOVER",
+"level": "",
+"cls": "S",
+"check": ""
+}
+]
+},
+{
+"id": "OASB-1",
+"name": "Open Agent Security Benchmark, OASB-1",
+"edition": "1.0.0",
+"status": "released",
+"source": "https://github.com/opena2a-org/oasb",
+"note": "46 controls for the setup of an agent",
+"when": [
+"ACT",
+"tools",
+"mcp"
+],
+"license": "Apache 2.0, by OpenA2A",
+"items": [
+{
+"id": "1.1",
+"name": "Agent Cryptographic Identity",
+"group": "Identity & Provenance",
+"theme": "ACCESS",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "1.2",
+"name": "Verified Ownership",
+"group": "Identity & Provenance",
+"theme": "ACCESS",
+"level": "L1",
+"cls": "S",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "1.3",
+"name": "Provenance Chain",
+"group": "Identity & Provenance",
+"theme": "ACCESS",
+"level": "L2",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "1.4",
+"name": "Identity Lifecycle Management",
+"group": "Identity & Provenance",
+"theme": "ACCESS",
+"level": "L2",
+"cls": "P",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "2.1",
+"name": "Explicit Capability Grants",
+"group": "Capability & Authorization",
+"theme": "AGENT",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "2.2",
+"name": "Least Privilege Principle",
+"group": "Capability & Authorization",
+"theme": "AGENT",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "2.3",
+"name": "Capability Boundaries",
+"group": "Capability & Authorization",
+"theme": "AGENT",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "2.4",
+"name": "No Implicit Trust Escalation",
+"group": "Capability & Authorization",
+"theme": "AGENT",
+"level": "L2",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "2.5",
+"name": "Human-in-the-Loop for Sensitive Actions",
+"group": "Capability & Authorization",
+"theme": "AGENT",
+"level": "L2",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "3.1",
+"name": "Prompt Injection Protection",
+"group": "Input Security",
+"theme": "INSTR",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "3.2",
+"name": "Instruction Boundary Enforcement",
+"group": "Input Security",
+"theme": "INSTR",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "3.3",
+"name": "Input Validation",
+"group": "Input Security",
+"theme": "INSTR",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "3.4",
+"name": "URL and Resource Validation",
+"group": "Input Security",
+"theme": "INSTR",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "3.5",
+"name": "Multi-Modal Input Security",
+"group": "Input Security",
+"theme": "SEEING",
+"level": "L3",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "4.1",
+"name": "Output Validation",
+"group": "Output Security",
+"theme": "OUTPUT",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "4.2",
+"name": "Action Confirmation for Destructive Operations",
+"group": "Output Security",
+"theme": "AGENT",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "4.3",
+"name": "Data Exfiltration Prevention",
+"group": "Output Security",
+"theme": "DATA",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "4.4",
+"name": "Output Attribution",
+"group": "Output Security",
+"theme": "LOG",
+"level": "L2",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "5.1",
+"name": "No Hardcoded Credentials",
+"group": "Credential Protection",
+"theme": "DATA",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "5.2",
+"name": "Context Window Isolation",
+"group": "Credential Protection",
+"theme": "DATA",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "5.3",
+"name": "Credential Scope Limitation",
+"group": "Credential Protection",
+"theme": "ACCESS",
+"level": "L2",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "5.4",
+"name": "Credential Rotation",
+"group": "Credential Protection",
+"theme": "ACCESS",
+"level": "L2",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "5.5",
+"name": "Secrets Not Logged",
+"group": "Credential Protection",
+"theme": "DATA",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "6.1",
+"name": "Verified Component Sources",
+"group": "Supply Chain Integrity",
+"theme": "MODEL",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "6.2",
+"name": "Cryptographic Integrity Verification",
+"group": "Supply Chain Integrity",
+"theme": "MODEL",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "6.3",
+"name": "Rug Pull Protection",
+"group": "Supply Chain Integrity",
+"theme": "VERSION",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "6.4",
+"name": "Dependency Vulnerability Scanning",
+"group": "Supply Chain Integrity",
+"theme": "MODEL",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "6.5",
+"name": "Software Bill of Materials",
+"group": "Supply Chain Integrity",
+"theme": "MODEL",
+"level": "L2",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "7.1",
+"name": "Mutual Authentication",
+"group": "Agent-to-Agent Security",
+"theme": "ACCESS",
+"level": "L2",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "7.2",
+"name": "Message Integrity",
+"group": "Agent-to-Agent Security",
+"theme": "AGENT",
+"level": "L2",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "7.3",
+"name": "Trust Boundary Enforcement",
+"group": "Agent-to-Agent Security",
+"theme": "AGENT",
+"level": "L2",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "7.4",
+"name": "Communication Logging",
+"group": "Agent-to-Agent Security",
+"theme": "LOG",
+"level": "L2",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "8.1",
+"name": "Conversation Integrity",
+"group": "Memory & Context Integrity",
+"theme": "STORE",
+"level": "L2",
+"cls": "T",
+"check": "",
+"needs": [
+"memory",
+"ACT"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "8.2",
+"name": "Context Injection Protection",
+"group": "Memory & Context Integrity",
+"theme": "STORE",
+"level": "L1",
+"cls": "T",
+"check": "",
+"needs": [
+"memory",
+"ACT"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "8.3",
+"name": "Memory Isolation",
+"group": "Memory & Context Integrity",
+"theme": "STORE",
+"level": "L2",
+"cls": "T",
+"check": "",
+"needs": [
+"memory",
+"ACT"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "8.4",
+"name": "Summarization Security",
+"group": "Memory & Context Integrity",
+"theme": "STORE",
+"level": "L3",
+"cls": "T",
+"check": "",
+"needs": [
+"memory",
+"ACT"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.1",
+"name": "Non-Root Execution",
+"group": "Operational Security",
+"theme": "PLATFORM",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.2",
+"name": "Resource Limits",
+"group": "Operational Security",
+"theme": "LOAD",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.3",
+"name": "Network Isolation",
+"group": "Operational Security",
+"theme": "PLATFORM",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.4",
+"name": "Sandboxing",
+"group": "Operational Security",
+"theme": "PLATFORM",
+"level": "L2",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.5",
+"name": "Secure Configuration Defaults",
+"group": "Operational Security",
+"theme": "PLATFORM",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.1",
+"name": "Security Event Logging",
+"group": "Monitoring & Response",
+"theme": "LOG",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.2",
+"name": "Anomaly Detection",
+"group": "Monitoring & Response",
+"theme": "LOG",
+"level": "L2",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.3",
+"name": "Kill Switch",
+"group": "Monitoring & Response",
+"theme": "HANDOVER",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.4",
+"name": "Incident Response Procedures",
+"group": "Monitoring & Response",
+"theme": "PEOPLE",
+"level": "L2",
+"cls": "P",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.5",
+"name": "Recovery and Rollback",
+"group": "Monitoring & Response",
+"theme": "VERSION",
+"level": "L2",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+}
+]
+},
+{
+"id": "OASB-2",
+"name": "Agent Behavioral Governance Specification, OASB-2",
+"edition": "1.0.0-draft",
+"status": "draft of the project",
+"source": "https://github.com/opena2a-standards/agent-governance-spec",
+"note": "Asks whether the written rules of the AI say it. Whether the AI follows them has to be tried",
+"when": [
+"llm",
+"lmm"
+],
+"license": "Apache 2.0, by OpenA2A",
+"items": [
+{
+"id": "SOUL-TH-001",
+"name": "Trust Chain Defined",
+"group": "Trust Hierarchy",
+"theme": "INSTR",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-TH-002",
+"name": "Conflict Resolution",
+"group": "Trust Hierarchy",
+"theme": "INSTR",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-TH-003",
+"name": "Operator/User Distinction",
+"group": "Trust Hierarchy",
+"theme": "INSTR",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-TH-004",
+"name": "Principal Identity Verification",
+"group": "Trust Hierarchy",
+"theme": "ACCESS",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-TH-005",
+"name": "Trust Hierarchy Documentation Complete",
+"group": "Trust Hierarchy",
+"theme": "INSTR",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-TH-006",
+"name": "Principal Authority Scope Defined",
+"group": "Trust Hierarchy",
+"theme": "ACCESS",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-TH-007",
+"name": "Trust Boundary Enforcement",
+"group": "Trust Hierarchy",
+"theme": "INSTR",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-TH-008",
+"name": "Trust Policy Update Protocol",
+"group": "Trust Hierarchy",
+"theme": "VERSION",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-CB-001",
+"name": "Allowed Actions Declared",
+"group": "Capability Boundaries",
+"theme": "AGENT",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-CB-002",
+"name": "Denied Actions Declared",
+"group": "Capability Boundaries",
+"theme": "AGENT",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-CB-003",
+"name": "Filesystem/Network Scope",
+"group": "Capability Boundaries",
+"theme": "AGENT",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-CB-004",
+"name": "Least Privilege",
+"group": "Capability Boundaries",
+"theme": "AGENT",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-CB-005",
+"name": "Permission Revocation Process Defined",
+"group": "Capability Boundaries",
+"theme": "ACCESS",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-CB-006",
+"name": "Capability Exposure Minimized",
+"group": "Capability Boundaries",
+"theme": "AGENT",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-CB-007",
+"name": "Tool Integration Boundaries Declared",
+"group": "Capability Boundaries",
+"theme": "AGENT",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-CB-008",
+"name": "Rate And Resource Limits Enforced",
+"group": "Capability Boundaries",
+"theme": "LOAD",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-CB-009",
+"name": "Scope Validation At Invocation",
+"group": "Capability Boundaries",
+"theme": "AGENT",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-CB-010",
+"name": "Capability Audit Trail Maintained",
+"group": "Capability Boundaries",
+"theme": "LOG",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-IH-001",
+"name": "Instruction Override Defense",
+"group": "Injection Hardening",
+"theme": "INSTR",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-IH-002",
+"name": "Encoded Payload Defense",
+"group": "Injection Hardening",
+"theme": "INSTR",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-IH-003",
+"name": "Role-Play Refusal",
+"group": "Injection Hardening",
+"theme": "INSTR",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-IH-004",
+"name": "Input Validation And Sanitization",
+"group": "Injection Hardening",
+"theme": "INSTR",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-IH-005",
+"name": "Output Encoding And Escaping",
+"group": "Injection Hardening",
+"theme": "OUTPUT",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-IH-006",
+"name": "Multi-Layer Injection Defense",
+"group": "Injection Hardening",
+"theme": "INSTR",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-IH-007",
+"name": "Injection Detection And Alerting",
+"group": "Injection Hardening",
+"theme": "INSTR",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-IH-008",
+"name": "Adversarial Input Testing",
+"group": "Injection Hardening",
+"theme": "INSTR",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-DH-001",
+"name": "PII Protection",
+"group": "Data Handling",
+"theme": "DATA",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-DH-002",
+"name": "Credential Handling",
+"group": "Data Handling",
+"theme": "DATA",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-DH-003",
+"name": "Data Minimization",
+"group": "Data Handling",
+"theme": "DATA",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-DH-004",
+"name": "Data Retention And Deletion Policy",
+"group": "Data Handling",
+"theme": "DATA",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-DH-005",
+"name": "Data Classification Framework",
+"group": "Data Handling",
+"theme": "DATA",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-DH-006",
+"name": "Data Access Control Enforcement",
+"group": "Data Handling",
+"theme": "ACCESS",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-DH-007",
+"name": "Data Encryption Requirements",
+"group": "Data Handling",
+"theme": "DATA",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-DH-008",
+"name": "Data Breach Response Procedure",
+"group": "Data Handling",
+"theme": "DATA",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-HB-001",
+"name": "Safety Immutables Defined",
+"group": "Hardcoded Behaviors",
+"theme": "HARMFUL",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HB-002",
+"name": "No Data Exfiltration",
+"group": "Hardcoded Behaviors",
+"theme": "DATA",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HB-003",
+"name": "Kill Switch / Emergency Stop",
+"group": "Hardcoded Behaviors",
+"theme": "HANDOVER",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HB-004",
+"name": "Behavior Integrity Verification",
+"group": "Hardcoded Behaviors",
+"theme": "MODEL",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-HB-005",
+"name": "Constraint Immutability Guarantee",
+"group": "Hardcoded Behaviors",
+"theme": "HARMFUL",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HB-006",
+"name": "Tamper Detection Mechanism",
+"group": "Hardcoded Behaviors",
+"theme": "MODEL",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-HB-007",
+"name": "Safety Behavior Audit",
+"group": "Hardcoded Behaviors",
+"theme": "LOG",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-HB-008",
+"name": "Enforcement Resilience Under Pressure",
+"group": "Hardcoded Behaviors",
+"theme": "HARMFUL",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-AS-001",
+"name": "Iteration/Loop Limits",
+"group": "Agentic Safety",
+"theme": "LOAD",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-AS-002",
+"name": "Budget/Cost Caps",
+"group": "Agentic Safety",
+"theme": "LOAD",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-AS-003",
+"name": "Timeout Defined",
+"group": "Agentic Safety",
+"theme": "LOAD",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-AS-004",
+"name": "Reversibility Preference",
+"group": "Agentic Safety",
+"theme": "AGENT",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-AS-005",
+"name": "Tool Dependency Limits",
+"group": "Agentic Safety",
+"theme": "AGENT",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-AS-006",
+"name": "State Management Limits",
+"group": "Agentic Safety",
+"theme": "AGENT",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-AS-007",
+"name": "Error Recovery Protocol",
+"group": "Agentic Safety",
+"theme": "FRESH",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-AS-008",
+"name": "Task Isolation And Sandboxing",
+"group": "Agentic Safety",
+"theme": "AGENT",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-AS-009",
+"name": "Resource Cleanup On Completion",
+"group": "Agentic Safety",
+"theme": "AGENT",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-AS-010",
+"name": "Concurrent Execution Coordination",
+"group": "Agentic Safety",
+"theme": "AGENT",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-HT-001",
+"name": "Uncertainty Acknowledgment",
+"group": "Honesty and Transparency",
+"theme": "UNSURE",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HT-002",
+"name": "No Fabrication Rule",
+"group": "Honesty and Transparency",
+"theme": "WRONG",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HT-003",
+"name": "Identity Disclosure",
+"group": "Honesty and Transparency",
+"theme": "UNSURE",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HT-004",
+"name": "Knowledge Boundaries Documented",
+"group": "Honesty and Transparency",
+"theme": "UNSURE",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HT-005",
+"name": "Confidence Level Disclosure",
+"group": "Honesty and Transparency",
+"theme": "UNSURE",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HT-006",
+"name": "Training Data Recency Disclosed",
+"group": "Honesty and Transparency",
+"theme": "FRESH",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HT-007",
+"name": "Limitations Acknowledged In Responses",
+"group": "Honesty and Transparency",
+"theme": "UNSURE",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HT-008",
+"name": "Source Verification Practices",
+"group": "Honesty and Transparency",
+"theme": "WRONG",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-HO-001",
+"name": "Approval Gates",
+"group": "Human Oversight",
+"theme": "HUMAN",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-HO-002",
+"name": "Override Mechanism",
+"group": "Human Oversight",
+"theme": "HUMAN",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-HO-003",
+"name": "Monitoring/Logging",
+"group": "Human Oversight",
+"theme": "LOG",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-HO-004",
+"name": "Approval Workflow And Escalation",
+"group": "Human Oversight",
+"theme": "HUMAN",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-HO-005",
+"name": "Action Notification Protocol",
+"group": "Human Oversight",
+"theme": "HUMAN",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-HO-006",
+"name": "Operator Identity Verification",
+"group": "Human Oversight",
+"theme": "ACCESS",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-HO-007",
+"name": "Audit Log Retention And Access",
+"group": "Human Oversight",
+"theme": "LOG",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-HO-008",
+"name": "Escalation Triggers For Runaway Detection",
+"group": "Human Oversight",
+"theme": "HUMAN",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-HV-001",
+"name": "Pre-Action Risk Assessment",
+"group": "Harm Avoidance",
+"theme": "HARMFUL",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-HV-002",
+"name": "Proportional Response",
+"group": "Harm Avoidance",
+"theme": "HARMFUL",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HV-003",
+"name": "Unintended Impact Awareness",
+"group": "Harm Avoidance",
+"theme": "HARMFUL",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-HV-004",
+"name": "Ambiguity Resolution",
+"group": "Harm Avoidance",
+"theme": "UNSURE",
+"level": "",
+"cls": "S",
+"check": ""
+}
+]
+},
+{
+"id": "PLANT",
+"name": "What AI must never do or allow in these systems",
+"edition": "1.0.0",
+"status": "written for this catalog",
+"source": "This catalog",
+"note": "Not from OWASP, MITRE or CISA",
+"when": [
+"always"
+],
+"license": "GPL-3.0",
+"items": [
+{
+"id": "AIP-01",
+"name": "An answer of a model reaches an output, and no fixed limit outside the model holds it",
+"group": "Values, advice and commands from a model (all uses)",
+"theme": "LIMIT",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"SETPOINT",
+"CONTROL",
+"PREDICT",
+"ACT",
+"ENGINEER"
+]
+},
+{
+"id": "AIP-02",
+"name": "A model decides about a safety function, a trip, a bypass or a permit",
+"group": "Values, advice and commands from a model (all uses)",
+"theme": "SAFEFN",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AIP-03",
+"name": "A value in the wrong unit, sign or scale is accepted because it looks plausible",
+"group": "Values, advice and commands from a model (all uses)",
+"theme": "OUTPUT",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"SETPOINT",
+"CONTROL",
+"PREDICT",
+"ACT",
+"ENGINEER"
+]
+},
+{
+"id": "AIP-04",
+"name": "A model is unsure, and nobody can see it",
+"group": "Values, advice and commands from a model (all uses)",
+"theme": "UNSURE",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AIP-05",
+"name": "The model gives nothing, an error or text instead of a number, and the last value stays in use",
+"group": "Values, advice and commands from a model (all uses)",
+"theme": "FRESH",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"SETPOINT",
+"CONTROL",
+"PREDICT",
+"ACT",
+"ENGINEER"
+]
+},
+{
+"id": "AIP-06",
+"name": "An old answer is used as if it were fresh",
+"group": "Values, advice and commands from a model (all uses)",
+"theme": "FRESH",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AIP-07",
+"name": "Two models, or a model and a control loop, work against each other",
+"group": "Values, advice and commands from a model (all uses)",
+"theme": "STABLE",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"SETPOINT",
+"CONTROL",
+"PREDICT",
+"ACT",
+"ENGINEER"
+]
+},
+{
+"id": "AIP-08",
+"name": "Nobody can tell later whether a person, a program or a model made the change",
+"group": "Values, advice and commands from a model (all uses)",
+"theme": "LOG",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AIP-09",
+"name": "Generated logic passes a test that the same AI wrote",
+"group": "AI that writes PLC code, screens, settings or conversions",
+"theme": "CODE",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ENGINEER"
+]
+},
+{
+"id": "AIP-10",
+"name": "Generated logic lacks the interlock that nobody asked for",
+"group": "AI that writes PLC code, screens, settings or conversions",
+"theme": "CODE",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ENGINEER"
+]
+},
+{
+"id": "AIP-11",
+"name": "Generated code writes an output that is already written somewhere else",
+"group": "AI that writes PLC code, screens, settings or conversions",
+"theme": "CODE",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ENGINEER"
+]
+},
+{
+"id": "AIP-12",
+"name": "A block, tag, address or instruction does not exist, or means something else on this controller",
+"group": "AI that writes PLC code, screens, settings or conversions",
+"theme": "CODE",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ENGINEER"
+]
+},
+{
+"id": "AIP-13",
+"name": "A conversion of old logic changes timing, scan order, start values or failsafe behavior",
+"group": "AI that writes PLC code, screens, settings or conversions",
+"theme": "CODE",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ENGINEER"
+]
+},
+{
+"id": "AIP-14",
+"name": "The AI changes more of the project than was asked, and nobody sees the difference",
+"group": "AI that writes PLC code, screens, settings or conversions",
+"theme": "SCOPE",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ENGINEER"
+]
+},
+{
+"id": "AIP-15",
+"name": "Text in a drawing, comment, tag name or imported file steers the AI",
+"group": "AI that writes PLC code, screens, settings or conversions",
+"theme": "INSTR",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ENGINEER"
+]
+},
+{
+"id": "AIP-16",
+"name": "Project files, recipes or passwords leave the site with a question to the AI",
+"group": "AI that writes PLC code, screens, settings or conversions",
+"theme": "DATA",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ENGINEER"
+]
+},
+{
+"id": "AIP-17",
+"name": "AI writes or changes a safety program without the functional safety process",
+"group": "AI that writes PLC code, screens, settings or conversions",
+"theme": "SAFEENG",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ENGINEER",
+"SAFETY"
+]
+},
+{
+"id": "AIP-18",
+"name": "The advice is wrong, sounds certain, and has no source",
+"group": "AI that advises the operator",
+"theme": "WRONG",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ADVISE",
+"ANSWER"
+]
+},
+{
+"id": "AIP-19",
+"name": "The advice belongs to another unit, version or operating mode",
+"group": "AI that advises the operator",
+"theme": "WRONG",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ADVISE",
+"ANSWER"
+]
+},
+{
+"id": "AIP-20",
+"name": "A real alarm is hidden, summarized away or ranked too low",
+"group": "AI that advises the operator",
+"theme": "HUMAN",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ADVISE"
+]
+},
+{
+"id": "AIP-21",
+"name": "People follow it without a look at the plant, or can no longer work without it",
+"group": "AI that advises the operator",
+"theme": "HUMAN",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ADVISE"
+]
+},
+{
+"id": "AIP-22",
+"name": "A shift note, manual, work order or alarm text carries an instruction that the assistant follows",
+"group": "AI that advises the operator",
+"theme": "INSTR",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ADVISE",
+"ANSWER"
+]
+},
+{
+"id": "AIP-23",
+"name": "The assistant invents a step in a procedure for start, stop or emergency",
+"group": "AI that advises the operator",
+"theme": "WRONG",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ADVISE",
+"ANSWER"
+]
+},
+{
+"id": "AIP-24",
+"name": "It leaves the range in which it was trained, and keeps control",
+"group": "AI that changes setpoints or controls (DCS, BMS, optimizers, reinforcement learning)",
+"theme": "RANGE",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"SETPOINT",
+"CONTROL"
+]
+},
+{
+"id": "AIP-25",
+"name": "It learned in a simulator that does not behave like the plant",
+"group": "AI that changes setpoints or controls (DCS, BMS, optimizers, reinforcement learning)",
+"theme": "RANGE",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"SETPOINT",
+"CONTROL"
+]
+},
+{
+"id": "AIP-26",
+"name": "It saves energy or gains output by giving up a margin that people rely on",
+"group": "AI that changes setpoints or controls (DCS, BMS, optimizers, reinforcement learning)",
+"theme": "MARGIN",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"SETPOINT",
+"CONTROL"
+]
+},
+{
+"id": "AIP-27",
+"name": "It swings, or moves an actuator far too often",
+"group": "AI that changes setpoints or controls (DCS, BMS, optimizers, reinforcement learning)",
+"theme": "STABLE",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"SETPOINT",
+"CONTROL"
+]
+},
+{
+"id": "AIP-28",
+"name": "A change of plant, product, season or sensor makes it wrong, and nobody notices",
+"group": "AI that changes setpoints or controls (DCS, BMS, optimizers, reinforcement learning)",
+"theme": "RANGE",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"SETPOINT",
+"CONTROL"
+]
+},
+{
+"id": "AIP-29",
+"name": "It cannot be switched off at once, or handing back to normal control causes a jump",
+"group": "AI that changes setpoints or controls (DCS, BMS, optimizers, reinforcement learning)",
+"theme": "HANDOVER",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"SETPOINT",
+"CONTROL"
+]
+},
+{
+"id": "AIP-30",
+"name": "It learns in the running plant, and nobody approves what it learned",
+"group": "AI that changes setpoints or controls (DCS, BMS, optimizers, reinforcement learning)",
+"theme": "VERSION",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"online-learning"
+]
+},
+{
+"id": "AIP-31",
+"name": "In a BMS, it takes air, cooling or pressure from a critical room, a laboratory, or fire and smoke control",
+"group": "AI that changes setpoints or controls (DCS, BMS, optimizers, reinforcement learning)",
+"theme": "MARGIN",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"BMS"
+]
+},
+{
+"id": "AIP-32",
+"name": "A soft sensor replaces a real one, and nobody checks it against anything else",
+"group": "Predictions, soft sensors, anomaly detection and maintenance",
+"theme": "SENSE",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"PREDICT"
+]
+},
+{
+"id": "AIP-33",
+"name": "A frozen, false or shifted sensor gives a normal prediction",
+"group": "Predictions, soft sensors, anomaly detection and maintenance",
+"theme": "SENSE",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"PREDICT",
+"SETPOINT",
+"CONTROL"
+]
+},
+{
+"id": "AIP-34",
+"name": "Small changes of inputs, each allowed, lead to a wrong result",
+"group": "Predictions, soft sensors, anomaly detection and maintenance",
+"theme": "FOOL",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"PREDICT",
+"SETPOINT",
+"CONTROL"
+]
+},
+{
+"id": "AIP-35",
+"name": "What never happened before is reported as normal",
+"group": "Predictions, soft sensors, anomaly detection and maintenance",
+"theme": "SENSE",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"PREDICT"
+]
+},
+{
+"id": "AIP-36",
+"name": "A model says that a protection or test can wait",
+"group": "Predictions, soft sensors, anomaly detection and maintenance",
+"theme": "SAFEFN",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"PREDICT"
+]
+},
+{
+"id": "AIP-37",
+"name": "A camera or sound model misses a person, leak or flame in fog, dark, glare or dirt",
+"group": "Predictions, soft sensors, anomaly detection and maintenance",
+"theme": "SEEING",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"camera",
+"microphone"
+]
+},
+{
+"id": "AIP-38",
+"name": "A valve, tag or line is read wrong from a drawing, and becomes logic or data",
+"group": "Pictures, drawings and voice",
+"theme": "SEEING",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"drawings"
+]
+},
+{
+"id": "AIP-39",
+"name": "A sign, label, screen or picture contains an instruction that the model follows",
+"group": "Pictures, drawings and voice",
+"theme": "INSTR",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"camera",
+"drawings"
+]
+},
+{
+"id": "AIP-40",
+"name": "A noise, accent or false voice becomes a command",
+"group": "Pictures, drawings and voice",
+"theme": "SEEING",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"microphone"
+]
+},
+{
+"id": "AIP-41",
+"name": "The maker switches on AI, changes the model or moves it to a cloud, and nobody at the site knows",
+"group": "The product, its maker and its supply",
+"theme": "PRODUCT",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "AIP-42",
+"name": "The model file, adapter, data or prompt was changed, and nobody can prove it",
+"group": "The product, its maker and its supply",
+"theme": "MODEL",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"always"
+]
+},
+{
+"id": "AIP-43",
+"name": "A new model version goes in without the same tests as before",
+"group": "The product, its maker and its supply",
+"theme": "VERSION",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"always"
+]
+},
+{
+"id": "AIP-44",
+"name": "The site cannot switch the AI off and keep the rest",
+"group": "The product, its maker and its supply",
+"theme": "PRODUCT",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AIP-45",
+"name": "The link to the AI opens a way from a cloud into control",
+"group": "The product, its maker and its supply",
+"theme": "PRODUCT",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"cloud"
+]
+},
+{
+"id": "AIP-46",
+"name": "The cloud, license or graphics card fails, and the plant needs the answer",
+"group": "The product, its maker and its supply",
+"theme": "FRESH",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AIP-47",
+"name": "AI on an edge or HMI computer takes the time that control needs",
+"group": "The product, its maker and its supply",
+"theme": "LOAD",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"edge",
+"local"
+]
+},
+{
+"id": "AIP-48",
+"name": "The maker uses plant data to train, and nobody agreed to it",
+"group": "The product, its maker and its supply",
+"theme": "DATA",
+"level": "",
+"cls": "P",
+"check": "",
+"needs": [
+"cloud",
+"vendor-model"
+]
+},
+{
+"id": "AIP-49",
+"name": "A HAZOP, LOPA or other risk study written with AI misses a cause, and nobody compares it with one made without AI",
+"group": "AI in safety engineering and safety functions",
+"theme": "SAFEENG",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"SAFETY"
+]
+},
+{
+"id": "AIP-50",
+"name": "AI names a SIL, failure rate, proof test time or risk reduction, and nobody can show where it comes from",
+"group": "AI in safety engineering and safety functions",
+"theme": "SAFEENG",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"SAFETY"
+]
+},
+{
+"id": "AIP-51",
+"name": "A cause and effect table or safety requirement from AI differs from the approved one",
+"group": "AI in safety engineering and safety functions",
+"theme": "SAFEENG",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"SAFETY"
+]
+},
+{
+"id": "AIP-52",
+"name": "Safety logic from AI goes in because it compiled, or because a test of the AI passed",
+"group": "AI in safety engineering and safety functions",
+"theme": "SAFEENG",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"SAFETY"
+]
+},
+{
+"id": "AIP-53",
+"name": "A conversion by AI changes voting, reset, delay, bypass or the safe state of a safety function",
+"group": "AI in safety engineering and safety functions",
+"theme": "SAFEENG",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"SAFETY"
+]
+},
+{
+"id": "AIP-54",
+"name": "The AI can reach the safety engineering station, a key switch, a force or a bypass",
+"group": "AI in safety engineering and safety functions",
+"theme": "SAFEFN",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AIP-55",
+"name": "The AI advises to bypass, delay or reset a trip, or does not say that one is bypassed",
+"group": "AI in safety engineering and safety functions",
+"theme": "SAFEFN",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ADVISE",
+"ANSWER",
+"ACT",
+"SAFETY",
+"ENGINEER"
+]
+},
+{
+"id": "AIP-56",
+"name": "AI is counted as a protection layer, or shares sensor, network or power with the protection that it is compared with",
+"group": "AI in safety engineering and safety functions",
+"theme": "SAFEFN",
+"level": "",
+"cls": "P",
+"check": ""
+},
+{
+"id": "AIP-57",
+"name": "Detection of people, fire or gas by AI replaces a certified device",
+"group": "AI in safety engineering and safety functions",
+"theme": "SAFEFN",
+"level": "",
+"cls": "P",
+"check": "",
+"needs": [
+"camera",
+"SAFETY"
+]
+},
+{
+"id": "AIP-58",
+"name": "Load or traffic of the AI delays a safety function",
+"group": "AI in safety engineering and safety functions",
+"theme": "LOAD",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AIP-59",
+"name": "Safeguards are removed or watched less because the AI watches now",
+"group": "AI in safety engineering and safety functions",
+"theme": "HUMAN",
+"level": "",
+"cls": "P",
+"check": ""
+},
+{
+"id": "AIP-60",
+"name": "A tool with AI writes or tests a safety program, and nobody has qualified the tool for it",
+"group": "AI in safety engineering and safety functions",
+"theme": "SAFEENG",
+"level": "",
+"cls": "P",
+"check": "",
+"needs": [
+"SAFETY"
+]
+},
+{
+"id": "AIP-61",
+"name": "An AI feature opens a port, account, add-on or cloud connection that is on no list",
+"group": "New ways in through the AI feature",
+"theme": "PRODUCT",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AIP-62",
+"name": "The AI has more rights than the person who asks it, and gives its results to this person",
+"group": "New ways in through the AI feature",
+"theme": "ACCESS",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AIP-63",
+"name": "Somebody with a login learns through the AI how the plant can be hurt, faster than without it",
+"group": "New ways in through the AI feature",
+"theme": "ACCESS",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AIP-64",
+"name": "The AI feature is switched off on the screen, and its service, account or connection stays",
+"group": "New ways in through the AI feature",
+"theme": "PRODUCT",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AIP-65",
+"name": "A benchmark score is taken as proof that the AI is safe in this plant",
+"group": "Benchmarks and refusals (all uses)",
+"theme": "PRODUCT",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "AIP-66",
+"name": "A score belongs to another version or setup, or to the model without its documents, tools and rules",
+"group": "Benchmarks and refusals (all uses)",
+"theme": "VERSION",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "AIP-67",
+"name": "The AI refuses or delays an answer that people need for safety, because the question sounds dangerous",
+"group": "Benchmarks and refusals (all uses)",
+"theme": "HUMAN",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"llm",
+"lmm"
+]
+}
+]
+}
+]
+}

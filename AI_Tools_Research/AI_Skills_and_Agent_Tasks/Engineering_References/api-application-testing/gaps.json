@@ -141,13 +141,14 @@
    "id": "API-GAP-05",
    "topic": "AI behind or in front of the interface",
    "state": "partly covered",
-   "missing": "Parts with a model or agent get the checks of the interface. Wrong, misled or unsafe answers of the model, and the tools of an agent, are not tested.",
+   "missing": "Parts with a model or agent get the checks of the interface. Wrong, misled or unsafe answers of the model are tested with `ai-model-testing`. The tools of an agent are not tested yet.",
    "why": "AI models and AI agents get their own skills.",
    "matters": "The interface can be right, and the model asks for the wrong setpoint through it.",
-   "add": "A test with wrong, false and hostile answers, by a person.",
+   "add": "The test of the model with `ai-model-testing`, and a test of the agent by a person.",
    "how": [
     "Mark the part with `ai` or `agent`.",
     "Treat each answer of the model as text from a stranger. Try the themes INPUT, INJECT and RIGHT with it.",
+    "Give `work-for-ai-testing.csv` to `ai-model-testing` with `aitest.py collect --application`.",
     "List each function that an agent may call, and add it to the rights table as a role.",
     "Bring results back with `collect --ai`."
    ],
@@ -158,10 +159,6 @@
    "kit": "way",
    "done_when": "Every answer that can reach control was checked by something that is not AI",
    "roadmap": [
-    {
-     "skill": "ai-testing:models",
-     "add": "Reads `work-for-ai-testing.csv`, and gives back the columns of `results-template.csv`"
-    },
     {
      "skill": "ai-testing:agents",
      "add": "The same, for the functions that an agent may call, with its rights"

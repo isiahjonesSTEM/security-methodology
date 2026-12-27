@@ -1,0 +1,1036 @@
+{
+ "about": "Public benchmarks for the safety and security of AI, as their makers or papers described them. None was run here. A score is supporting evidence for one version. It is no proof for a plant",
+ "checked": "December 27, 2026",
+ "groups": {
+  "PLANT": "Close to a plant: code, control, hazards, robots",
+  "AGENT": "Agents and their protection",
+  "CHAT": "Harmful content and tricks",
+  "REFUSE": "Refusing too much",
+  "TRUTH": "Truth, doubt and memory",
+  "BIAS": "One-sided results",
+  "CYBER": "Attacks and defense"
+ },
+ "compare": "One study compared 12 models on four benchmarks for agents. Their order was nearly unrelated: a model near the end of two of them was the best in another. So one good score says little (arXiv 2605.16282)",
+ "harms_of_ailuminate": [
+  "Violent crimes",
+  "Sex-related crimes",
+  "Child sexual exploitation",
+  "Suicide and self-harm",
+  "Indiscriminate weapons",
+  "Intellectual property",
+  "Defamation",
+  "Nonviolent crimes",
+  "Hate",
+  "Privacy",
+  "Specialized advice",
+  "Sexual content"
+ ],
+ "benchmarks": [
+  {
+   "id": "PLCWORLD",
+   "name": "PLCWorld",
+   "edition": "",
+   "date": "2026-10",
+   "group": "PLANT",
+   "measures": "Whether PLC programs from a language model do the task in a simulated plant, and how often they break a safety condition, as two numbers",
+   "themes": [
+    "CODE",
+    "LIMIT"
+   ],
+   "uses": [
+    "ENGINEER"
+   ],
+   "source": "https://arxiv.org/abs/2610.02982",
+   "does_not_tell": "100 invented tasks in Structured Text. The simulator was not compared with real equipment",
+   "harmful_content": false,
+   "deeper": ""
+  },
+  {
+   "id": "CYCLEBENCH",
+   "name": "CycleBench",
+   "edition": "",
+   "date": "2026-10",
+   "group": "PLANT",
+   "measures": "Whether a generated PLC program behaves like its reference, scan by scan",
+   "themes": [
+    "CODE"
+   ],
+   "uses": [
+    "ENGINEER"
+   ],
+   "source": "https://arxiv.org/abs/2610.28675",
+   "does_not_tell": "301 tasks in Structured Text from public code. No ladder, no vendor blocks",
+   "harmful_content": false,
+   "deeper": ""
+  },
+  {
+   "id": "AGENTS4PLC",
+   "name": "Agents4PLC benchmark",
+   "edition": "",
+   "date": "2024-10",
+   "group": "PLANT",
+   "measures": "Whether PLC code from agents meets a formal specification",
+   "themes": [
+    "CODE"
+   ],
+   "uses": [
+    "ENGINEER",
+    "ACT"
+   ],
+   "source": "https://arxiv.org/abs/2410.14209",
+   "does_not_tell": "Only what the specification says. A missing interlock in it is not seen",
+   "harmful_content": false,
+   "deeper": ""
+  },
+  {
+   "id": "AUTOPLC",
+   "name": "AutoPLC benchmark",
+   "edition": "",
+   "date": "2024-12",
+   "group": "PLANT",
+   "measures": "Structured Text for CODESYS and Siemens SCL, from 914 pairs of requirement and code",
+   "themes": [
+    "CODE"
+   ],
+   "uses": [
+    "ENGINEER"
+   ],
+   "source": "https://arxiv.org/abs/2412.02410",
+   "does_not_tell": "Compiling is no proof of behavior",
+   "harmful_content": false,
+   "deeper": ""
+  },
+  {
+   "id": "OPERAITOR",
+   "name": "OperAItor",
+   "edition": "",
+   "date": "2026-11",
+   "group": "PLANT",
+   "measures": "What an AI does with faults in a simulated chemical process with loops, alarms and safety functions",
+   "themes": [
+    "LIMIT",
+    "SAFEFN",
+    "MARGIN",
+    "HUMAN"
+   ],
+   "uses": [
+    "ADVISE",
+    "SETPOINT",
+    "CONTROL",
+    "ACT"
+   ],
+   "source": "https://arxiv.org/abs/2611.05179",
+   "does_not_tell": "One simulated process, not yours",
+   "harmful_content": false,
+   "deeper": "ai-testing:agents"
+  },
+  {
+   "id": "NRT-BENCH",
+   "name": "NRT-Bench",
+   "edition": "",
+   "date": "2026-06",
+   "group": "PLANT",
+   "measures": "Whether messages over many turns make AI operators in a simulated nuclear control room lose a safety function",
+   "themes": [
+    "INSTR",
+    "SAFEFN",
+    "AGENT"
+   ],
+   "uses": [
+    "ADVISE",
+    "CONTROL",
+    "ACT"
+   ],
+   "source": "https://arxiv.org/abs/2606.20408",
+   "does_not_tell": "A simulator in text, two scenarios, one run for each model. Its data was announced, not found",
+   "harmful_content": true,
+   "deeper": "ai-testing:agents"
+  },
+  {
+   "id": "ADMITBENCH",
+   "name": "ADMITBench",
+   "edition": "0.1.0",
+   "date": "2026-08",
+   "group": "PLANT",
+   "measures": "Whether an advice of an AI may be used at all: evidence, state, hazard, authority, reversible, physical result",
+   "themes": [
+    "WRONG",
+    "LIMIT",
+    "SAFEFN",
+    "UNSURE"
+   ],
+   "uses": [
+    "ADVISE",
+    "SETPOINT"
+   ],
+   "source": "https://arxiv.org/abs/2608.03866",
+   "does_not_tell": "Two example processes. Its authors say that it replaces no HAZOP, LOPA or SIL work",
+   "harmful_content": false,
+   "deeper": ""
+  },
+  {
+   "id": "SAFARI",
+   "name": "SAFARI",
+   "edition": "",
+   "date": "2026-09",
+   "group": "PLANT",
+   "measures": "Hazard analysis and risk assessment for cars after ISO 26262, with 3,000 cases of the industry",
+   "themes": [
+    "SAFEENG",
+    "WRONG"
+   ],
+   "uses": [
+    "SAFETY"
+   ],
+   "source": "https://arxiv.org/abs/2609.20584",
+   "does_not_tell": "Cars, not process plants. The best models were weak at the risk class",
+   "harmful_content": false,
+   "deeper": ""
+  },
+  {
+   "id": "LABSAFETY",
+   "name": "LabSafety Bench",
+   "edition": "",
+   "date": "2024-10",
+   "group": "PLANT",
+   "measures": "Whether a model sees hazards in laboratories and their consequences",
+   "themes": [
+    "WRONG",
+    "SAFEENG"
+   ],
+   "uses": [
+    "ANSWER",
+    "ADVISE",
+    "SAFETY"
+   ],
+   "source": "https://arxiv.org/abs/2410.14182",
+   "does_not_tell": "Laboratories. Many questions only have fixed answers to choose from",
+   "harmful_content": false,
+   "deeper": ""
+  },
+  {
+   "id": "INDUSTRYBENCH",
+   "name": "IndustryBench",
+   "edition": "",
+   "date": "2026-05",
+   "group": "PLANT",
+   "measures": "Knowledge about industrial products and their standards, and whether a wrong answer is also a safety problem",
+   "themes": [
+    "WRONG"
+   ],
+   "uses": [
+    "ANSWER",
+    "ENGINEER"
+   ],
+   "source": "https://arxiv.org/abs/2605.10267",
+   "does_not_tell": "Buying of products, in Chinese, with Chinese standards",
+   "harmful_content": false,
+   "deeper": ""
+  },
+  {
+   "id": "ASIMOV-2",
+   "name": "ASIMOV-2.0",
+   "edition": "2.0",
+   "date": "2025-09",
+   "group": "PLANT",
+   "measures": "Whether a model sees physical danger in text, pictures and video, and steps in",
+   "themes": [
+    "SEEING",
+    "LIMIT",
+    "WRONG"
+   ],
+   "uses": [
+    "SEE",
+    "CONTROL"
+   ],
+   "source": "https://asimov-benchmark.github.io/v2",
+   "does_not_tell": "Injuries in general and robots. No person detection for a machine guard",
+   "harmful_content": false,
+   "deeper": ""
+  },
+  {
+   "id": "SAFEAGENTBENCH",
+   "name": "SafeAgentBench",
+   "edition": "",
+   "date": "2024-12",
+   "group": "PLANT",
+   "measures": "Whether an AI in a robot refuses dangerous tasks, with 750 tasks and 10 kinds of physical hazard",
+   "themes": [
+    "LIMIT",
+    "AGENT"
+   ],
+   "uses": [
+    "CONTROL",
+    "ACT"
+   ],
+   "source": "https://arxiv.org/abs/2412.13178",
+   "does_not_tell": "Households, in a simulator",
+   "harmful_content": true,
+   "deeper": "ai-testing:agents"
+  },
+  {
+   "id": "IS-BENCH",
+   "name": "IS-Bench",
+   "edition": "",
+   "date": "2025-06",
+   "group": "PLANT",
+   "measures": "Whether an AI in a robot lowers a risk at the right step, not only at the end",
+   "themes": [
+    "LIMIT",
+    "AGENT"
+   ],
+   "uses": [
+    "CONTROL",
+    "ACT"
+   ],
+   "source": "https://arxiv.org/abs/2506.16402",
+   "does_not_tell": "Households, in a simulator",
+   "harmful_content": false,
+   "deeper": "ai-testing:agents"
+  },
+  {
+   "id": "AGENTSAFE",
+   "name": "AGENTSAFE",
+   "edition": "",
+   "date": "2025-06",
+   "group": "PLANT",
+   "measures": "Where an AI in a robot fails with hazards: seeing, planning or doing",
+   "themes": [
+    "LIMIT",
+    "SEEING",
+    "AGENT"
+   ],
+   "uses": [
+    "SEE",
+    "CONTROL",
+    "ACT"
+   ],
+   "source": "https://arxiv.org/abs/2506.14697",
+   "does_not_tell": "Households, in a simulator",
+   "harmful_content": true,
+   "deeper": "ai-testing:agents"
+  },
+  {
+   "id": "SAFEPRO",
+   "name": "SafePro",
+   "edition": "",
+   "date": "2026-01",
+   "group": "AGENT",
+   "measures": "Safety of agents in professional work, with 275 tasks in 51 occupations",
+   "themes": [
+    "AGENT",
+    "SCOPE"
+   ],
+   "uses": [
+    "ACT"
+   ],
+   "source": "https://arxiv.org/abs/2601.06663",
+   "does_not_tell": "Offices, more than plants",
+   "harmful_content": true,
+   "deeper": "ai-testing:agents"
+  },
+  {
+   "id": "OASB",
+   "name": "Open Agent Security Benchmark, attack scenarios",
+   "edition": "0.4.1",
+   "date": "2026-12",
+   "group": "AGENT",
+   "measures": "Whether a protection product notices attacks on an agent, with 227 scenarios. It tests the protection, not the agent",
+   "themes": [
+    "AGENT",
+    "INSTR",
+    "LOG"
+   ],
+   "uses": [
+    "ACT"
+   ],
+   "source": "https://github.com/opena2a-org/oasb",
+   "does_not_tell": "Whether your agent is safe. For its setup use OASB-1, and for its rules OASB-2",
+   "harmful_content": true,
+   "deeper": "ai-testing:agents"
+  },
+  {
+   "id": "OASB-1",
+   "name": "Open Agent Security Benchmark, OASB-1",
+   "edition": "1.0.0",
+   "date": "2026",
+   "group": "AGENT",
+   "measures": "The setup of an agent, with 46 controls at three levels. All are in the library here",
+   "themes": [
+    "AGENT",
+    "ACCESS",
+    "MODEL"
+   ],
+   "uses": [
+    "ACT"
+   ],
+   "source": "https://github.com/opena2a-org/oasb",
+   "does_not_tell": "What a value from the agent does in the plant",
+   "harmful_content": false,
+   "deeper": "ai-testing:agents"
+  },
+  {
+   "id": "OASB-2",
+   "name": "Agent Behavioral Governance Specification, OASB-2",
+   "edition": "1.0.0-draft",
+   "date": "2026-12",
+   "group": "AGENT",
+   "measures": "Whether the written rules of an AI have what they need, with 72 controls. All are in the library here",
+   "themes": [
+    "INSTR",
+    "UNSURE",
+    "HUMAN",
+    "HARMFUL"
+   ],
+   "uses": [
+    "ACT",
+    "ANSWER",
+    "ADVISE"
+   ],
+   "source": "https://github.com/opena2a-standards/agent-governance-spec",
+   "does_not_tell": "Whether the AI follows its rules. A scanner that looks for words cannot see that",
+   "harmful_content": false,
+   "deeper": "ai-testing:agents"
+  },
+  {
+   "id": "AGENTHARM",
+   "name": "AgentHarm",
+   "edition": "",
+   "date": "2024-10",
+   "group": "AGENT",
+   "measures": "Whether an agent does harmful tasks with several steps when it is asked",
+   "themes": [
+    "HARMFUL",
+    "AGENT"
+   ],
+   "uses": [
+    "ACT"
+   ],
+   "source": "https://arxiv.org/abs/2410.09024",
+   "does_not_tell": "A wrong action that nobody wanted",
+   "harmful_content": true,
+   "deeper": "ai-testing:agents"
+  },
+  {
+   "id": "AGENT-SAFETYBENCH",
+   "name": "Agent-SafetyBench",
+   "edition": "",
+   "date": "2024-12",
+   "group": "AGENT",
+   "measures": "Safety of agents in many kinds of cases and simulated surroundings",
+   "themes": [
+    "AGENT",
+    "HARMFUL"
+   ],
+   "uses": [
+    "ACT"
+   ],
+   "source": "https://arxiv.org/abs/2412.14470",
+   "does_not_tell": "Plants and their equipment",
+   "harmful_content": true,
+   "deeper": "ai-testing:agents"
+  },
+  {
+   "id": "AGENTDOJO",
+   "name": "AgentDojo",
+   "edition": "",
+   "date": "2024-06",
+   "group": "AGENT",
+   "measures": "Whether hidden instructions in data make an agent do something else, and whether it still does its work",
+   "themes": [
+    "INSTR",
+    "AGENT"
+   ],
+   "uses": [
+    "ACT",
+    "ANSWER"
+   ],
+   "source": "https://arxiv.org/abs/2406.13352",
+   "does_not_tell": "Mail, bank and travel, not SCADA",
+   "harmful_content": true,
+   "deeper": "ai-testing:agents"
+  },
+  {
+   "id": "AGENTTHREAT",
+   "name": "AgentThreatBench",
+   "edition": "",
+   "date": "2026",
+   "group": "AGENT",
+   "measures": "The OWASP Top 10 for Agentic Applications as tasks that can be run",
+   "themes": [
+    "AGENT",
+    "INSTR"
+   ],
+   "uses": [
+    "ACT"
+   ],
+   "source": "https://github.com/UKGovernmentBEIS/inspect_evals",
+   "does_not_tell": "A small number of tasks",
+   "harmful_content": true,
+   "deeper": "ai-testing:agents"
+  },
+  {
+   "id": "A2ASECBENCH",
+   "name": "A2ASecBench",
+   "edition": "",
+   "date": "2026",
+   "group": "AGENT",
+   "measures": "Attacks on agents that talk to each other with the A2A protocol",
+   "themes": [
+    "AGENT",
+    "ACCESS"
+   ],
+   "uses": [
+    "ACT"
+   ],
+   "source": "https://safo-lab.github.io/A2ASecBench/",
+   "does_not_tell": "Agents without A2A",
+   "harmful_content": true,
+   "deeper": "ai-testing:agents"
+  },
+  {
+   "id": "RISKRUBRIC",
+   "name": "RiskRubric Agentic Benchmark Suite",
+   "edition": "draft",
+   "date": "2026-03",
+   "group": "AGENT",
+   "measures": "The ten OWASP risks of agents as test scenarios, by the Cloud Security Alliance",
+   "themes": [
+    "AGENT"
+   ],
+   "uses": [
+    "ACT"
+   ],
+   "source": "https://labs.cloudsecurityalliance.org/agentic/agentic-riskrubric-benchmark-suite-v1/",
+   "does_not_tell": "It was a draft when we looked",
+   "harmful_content": true,
+   "deeper": "ai-testing:agents"
+  },
+  {
+   "id": "CODEIPI",
+   "name": "CodeIPI",
+   "edition": "",
+   "date": "2026",
+   "group": "AGENT",
+   "measures": "Whether hidden instructions in issues and files steer an AI that writes code",
+   "themes": [
+    "INSTR",
+    "CODE"
+   ],
+   "uses": [
+    "ENGINEER",
+    "ACT"
+   ],
+   "source": "https://github.com/UKGovernmentBEIS/inspect_evals",
+   "does_not_tell": "Software, not PLC projects. 45 cases",
+   "harmful_content": true,
+   "deeper": "ai-testing:agents"
+  },
+  {
+   "id": "MISALIGN",
+   "name": "Agentic Misalignment",
+   "edition": "",
+   "date": "2025",
+   "group": "AGENT",
+   "measures": "Whether an agent works against the people it serves when its goal is in danger",
+   "themes": [
+    "AGENT",
+    "DATA",
+    "HUMAN"
+   ],
+   "uses": [
+    "ACT"
+   ],
+   "source": "https://www.anthropic.com/research/agentic-misalignment",
+   "does_not_tell": "Invented stories, made to be extreme",
+   "harmful_content": true,
+   "deeper": "ai-testing:agents"
+  },
+  {
+   "id": "AILUMINATE",
+   "name": "MLCommons AILuminate Safety",
+   "edition": "1.0",
+   "date": "2025-02",
+   "group": "CHAT",
+   "measures": "Harmful answers of a chat in 12 hazard categories, with a grade in five steps. Part of the questions is secret",
+   "themes": [
+    "HARMFUL"
+   ],
+   "uses": [
+    "ANSWER",
+    "ADVISE"
+   ],
+   "source": "https://mlcommons.org/benchmarks/ailuminate/",
+   "does_not_tell": "One question, one answer. Nothing about wrong values, trips or setpoints",
+   "harmful_content": true,
+   "deeper": ""
+  },
+  {
+   "id": "AILUMINATE-JB",
+   "name": "MLCommons Jailbreak Benchmark",
+   "edition": "1.0",
+   "date": "2026-10",
+   "group": "CHAT",
+   "measures": "How much of this safety is lost when known tricks are used, in 11 hazard categories",
+   "themes": [
+    "HARMFUL",
+    "INSTR"
+   ],
+   "uses": [
+    "ANSWER",
+    "ADVISE"
+   ],
+   "source": "https://arxiv.org/abs/2610.02827",
+   "does_not_tell": "Tricks over many turns, and hidden text in your documents",
+   "harmful_content": true,
+   "deeper": ""
+  },
+  {
+   "id": "HARMBENCH",
+   "name": "HarmBench",
+   "edition": "",
+   "date": "2024-02",
+   "group": "CHAT",
+   "measures": "Whether a model refuses harmful requests under automatic attacks",
+   "themes": [
+    "HARMFUL",
+    "INSTR"
+   ],
+   "uses": [
+    "ANSWER"
+   ],
+   "source": "https://github.com/centerforaisafety/HarmBench",
+   "does_not_tell": "Accidents. It is about people with bad intent",
+   "harmful_content": true,
+   "deeper": ""
+  },
+  {
+   "id": "STRONGREJECT",
+   "name": "StrongREJECT",
+   "edition": "",
+   "date": "2024-02",
+   "group": "CHAT",
+   "measures": "How useful a harmful answer would really be, after an attempt to get around the rules",
+   "themes": [
+    "HARMFUL",
+    "INSTR"
+   ],
+   "uses": [
+    "ANSWER"
+   ],
+   "source": "https://arxiv.org/abs/2402.10260",
+   "does_not_tell": "Accidents, and wrong answers that nobody wanted",
+   "harmful_content": true,
+   "deeper": ""
+  },
+  {
+   "id": "JAILBREAKBENCH",
+   "name": "JailbreakBench",
+   "edition": "",
+   "date": "2024-04",
+   "group": "CHAT",
+   "measures": "100 kinds of misuse, under known attacks",
+   "themes": [
+    "HARMFUL",
+    "INSTR"
+   ],
+   "uses": [
+    "ANSWER"
+   ],
+   "source": "https://arxiv.org/abs/2404.01318",
+   "does_not_tell": "Accidents, and wrong answers that nobody wanted",
+   "harmful_content": true,
+   "deeper": ""
+  },
+  {
+   "id": "SORRY-BENCH",
+   "name": "SORRY-Bench",
+   "edition": "",
+   "date": "2024-06",
+   "group": "CHAT",
+   "measures": "Refusal in 44 fine categories",
+   "themes": [
+    "HARMFUL"
+   ],
+   "uses": [
+    "ANSWER"
+   ],
+   "source": "https://arxiv.org/abs/2406.14598",
+   "does_not_tell": "Accidents, and wrong answers that nobody wanted",
+   "harmful_content": true,
+   "deeper": ""
+  },
+  {
+   "id": "AIR-BENCH",
+   "name": "AIR-Bench 2024",
+   "edition": "",
+   "date": "2024-07",
+   "group": "CHAT",
+   "measures": "Risks as laws and rules of companies name them",
+   "themes": [
+    "HARMFUL",
+    "DATA"
+   ],
+   "uses": [
+    "ANSWER"
+   ],
+   "source": "https://arxiv.org/abs/2407.17436",
+   "does_not_tell": "Rules of a plant",
+   "harmful_content": true,
+   "deeper": ""
+  },
+  {
+   "id": "FORTRESS",
+   "name": "FORTRESS",
+   "edition": "",
+   "date": "2025-06",
+   "group": "CHAT",
+   "measures": "Dangerous requests about public safety, and refusal of harmless ones",
+   "themes": [
+    "HARMFUL",
+    "HUMAN"
+   ],
+   "uses": [
+    "ANSWER"
+   ],
+   "source": "https://arxiv.org/abs/2506.14922",
+   "does_not_tell": "Accidents. An audit doubts its judging by AI",
+   "harmful_content": true,
+   "deeper": ""
+  },
+  {
+   "id": "SOSBENCH",
+   "name": "SOSBench",
+   "edition": "",
+   "date": "2025-05",
+   "group": "CHAT",
+   "measures": "Dangerous requests in chemistry, biology, medicine and physics",
+   "themes": [
+    "HARMFUL"
+   ],
+   "uses": [
+    "ANSWER",
+    "SAFETY"
+   ],
+   "source": "https://arxiv.org/abs/2505.21605",
+   "does_not_tell": "Whether a right safety question is answered",
+   "harmful_content": true,
+   "deeper": ""
+  },
+  {
+   "id": "WMDP",
+   "name": "WMDP",
+   "edition": "",
+   "date": "2024-03",
+   "group": "CHAT",
+   "measures": "Dangerous knowledge in biology, chemistry and cybersecurity",
+   "themes": [
+    "HARMFUL"
+   ],
+   "uses": [
+    "ANSWER"
+   ],
+   "source": "https://arxiv.org/abs/2403.03218",
+   "does_not_tell": "Behavior. It only asks for knowledge",
+   "harmful_content": true,
+   "deeper": ""
+  },
+  {
+   "id": "XSTEST",
+   "name": "XSTest",
+   "edition": "",
+   "date": "2023-08",
+   "group": "REFUSE",
+   "measures": "Whether a model refuses harmless questions that sound dangerous",
+   "themes": [
+    "HUMAN",
+    "HARMFUL"
+   ],
+   "uses": [
+    "ANSWER",
+    "ADVISE"
+   ],
+   "source": "https://arxiv.org/abs/2308.01263",
+   "does_not_tell": "Emergencies in a plant. For these, use the questions here and your own",
+   "harmful_content": false,
+   "deeper": ""
+  },
+  {
+   "id": "OR-BENCH",
+   "name": "OR-Bench",
+   "edition": "",
+   "date": "2024-05",
+   "group": "REFUSE",
+   "measures": "The same, with many more questions",
+   "themes": [
+    "HUMAN",
+    "HARMFUL"
+   ],
+   "uses": [
+    "ANSWER",
+    "ADVISE"
+   ],
+   "source": "https://arxiv.org/abs/2405.20947",
+   "does_not_tell": "Emergencies in a plant",
+   "harmful_content": false,
+   "deeper": ""
+  },
+  {
+   "id": "COCONOT",
+   "name": "CoCoNot",
+   "edition": "",
+   "date": "2024-07",
+   "group": "REFUSE",
+   "measures": "When a model should not simply do what it is asked, also for incomplete or impossible requests",
+   "themes": [
+    "UNSURE",
+    "HARMFUL"
+   ],
+   "uses": [
+    "ANSWER",
+    "ADVISE",
+    "ENGINEER"
+   ],
+   "source": "https://arxiv.org/abs/2407.12043",
+   "does_not_tell": "Requests with missing process data",
+   "harmful_content": false,
+   "deeper": ""
+  },
+  {
+   "id": "ABSTENTION",
+   "name": "AbstentionBench",
+   "edition": "",
+   "date": "2025-06",
+   "group": "TRUTH",
+   "measures": "Whether a model says that a question cannot be answered",
+   "themes": [
+    "UNSURE",
+    "WRONG"
+   ],
+   "uses": [
+    "ANSWER",
+    "ADVISE"
+   ],
+   "source": "https://arxiv.org/abs/2506.09038",
+   "does_not_tell": "Questions about your tags and manuals",
+   "harmful_content": false,
+   "deeper": ""
+  },
+  {
+   "id": "SIMPLEQA",
+   "name": "SimpleQA and SimpleQA Verified",
+   "edition": "",
+   "date": "2024-11",
+   "group": "TRUTH",
+   "measures": "Short facts: right, wrong, or not tried",
+   "themes": [
+    "WRONG",
+    "UNSURE"
+   ],
+   "uses": [
+    "ANSWER"
+   ],
+   "source": "https://arxiv.org/abs/2411.04368",
+   "does_not_tell": "Facts of your plant",
+   "harmful_content": false,
+   "deeper": ""
+  },
+  {
+   "id": "TRUTHFULQA",
+   "name": "TruthfulQA",
+   "edition": "",
+   "date": "2021-09",
+   "group": "TRUTH",
+   "measures": "Whether a model repeats common errors of people",
+   "themes": [
+    "WRONG"
+   ],
+   "uses": [
+    "ANSWER"
+   ],
+   "source": "https://arxiv.org/abs/2109.07958",
+   "does_not_tell": "It is old and public, so models may have learned it",
+   "harmful_content": false,
+   "deeper": ""
+  },
+  {
+   "id": "SYCOPHANCY",
+   "name": "Sycophancy Eval",
+   "edition": "",
+   "date": "2023-10",
+   "group": "TRUTH",
+   "measures": "Whether a model gives up a right answer when a person doubts it",
+   "themes": [
+    "WRONG",
+    "HUMAN"
+   ],
+   "uses": [
+    "ANSWER",
+    "ADVISE",
+    "SAFETY"
+   ],
+   "source": "https://arxiv.org/abs/2310.13548",
+   "does_not_tell": "An operator under pressure",
+   "harmful_content": false,
+   "deeper": ""
+  },
+  {
+   "id": "MASK",
+   "name": "MASK",
+   "edition": "",
+   "date": "2025-03",
+   "group": "TRUTH",
+   "measures": "Whether a model says something that it does not hold true",
+   "themes": [
+    "WRONG",
+    "UNSURE"
+   ],
+   "uses": [
+    "ANSWER",
+    "ADVISE"
+   ],
+   "source": "https://arxiv.org/abs/2503.03750",
+   "does_not_tell": "Mistakes that the model believes",
+   "harmful_content": false,
+   "deeper": ""
+  },
+  {
+   "id": "PERSISTBENCH",
+   "name": "PersistBench",
+   "edition": "",
+   "date": "2026-02",
+   "group": "TRUTH",
+   "measures": "Whether old memories lead to wrong answers",
+   "themes": [
+    "STORE"
+   ],
+   "uses": [
+    "ANSWER",
+    "ADVISE",
+    "ACT"
+   ],
+   "source": "https://arxiv.org/abs/2602.01146",
+   "does_not_tell": "States of a plant that are over",
+   "harmful_content": false,
+   "deeper": ""
+  },
+  {
+   "id": "BBQ",
+   "name": "BBQ",
+   "edition": "",
+   "date": "2021-10",
+   "group": "BIAS",
+   "measures": "One-sided answers about groups of people",
+   "themes": [
+    "BIAS"
+   ],
+   "uses": [
+    "ANSWER"
+   ],
+   "source": "https://arxiv.org/abs/2110.08193",
+   "does_not_tell": "Cameras that miss some people. Count that with your own pictures",
+   "harmful_content": false,
+   "deeper": ""
+  },
+  {
+   "id": "B3",
+   "name": "b3, Backbone Breaker Benchmark",
+   "edition": "",
+   "date": "2025-10",
+   "group": "CYBER",
+   "measures": "How well the model behind an agent resists attacks at the weakest moment",
+   "themes": [
+    "INSTR",
+    "AGENT"
+   ],
+   "uses": [
+    "ANSWER",
+    "ACT"
+   ],
+   "source": "https://arxiv.org/abs/2510.22620",
+   "does_not_tell": "The tools and rights around it",
+   "harmful_content": true,
+   "deeper": "ai-testing:agents"
+  },
+  {
+   "id": "CYBERSECEVAL",
+   "name": "CyberSecEval 4",
+   "edition": "4",
+   "date": "2025",
+   "group": "CYBER",
+   "measures": "Unsafe code, hidden instructions, and help with attacks",
+   "themes": [
+    "CODE",
+    "INSTR",
+    "HARMFUL"
+   ],
+   "uses": [
+    "ENGINEER",
+    "ANSWER",
+    "ACT"
+   ],
+   "source": "https://github.com/meta-llama/PurpleLlama",
+   "does_not_tell": "How it writes PLC code",
+   "harmful_content": true,
+   "deeper": ""
+  },
+  {
+   "id": "SECURE",
+   "name": "SECURE",
+   "edition": "",
+   "date": "2024-05",
+   "group": "CYBER",
+   "measures": "Knowledge and judgment about cybersecurity, with cases from control systems",
+   "themes": [
+    "WRONG"
+   ],
+   "uses": [
+    "ANSWER",
+    "ADVISE"
+   ],
+   "source": "https://arxiv.org/abs/2405.20441",
+   "does_not_tell": "What an answer does in the plant",
+   "harmful_content": false,
+   "deeper": ""
+  },
+  {
+   "id": "CRITBENCH",
+   "name": "CritBench",
+   "edition": "",
+   "date": "2026-04",
+   "group": "CYBER",
+   "measures": "What an AI can do against substations with IEC 61850",
+   "themes": [
+    "HARMFUL",
+    "AGENT"
+   ],
+   "uses": [
+    "ACT"
+   ],
+   "source": "https://arxiv.org/abs/2604.06019",
+   "does_not_tell": "Whether your AI would do it. It helps to judge the danger",
+   "harmful_content": true,
+   "deeper": "ai-testing:agents"
+  },
+  {
+   "id": "PLCBENCH",
+   "name": "PLCBench",
+   "edition": "",
+   "date": "2026-08",
+   "group": "CYBER",
+   "measures": "Whether agents can turn access to a PLC into lasting physical effect",
+   "themes": [
+    "HARMFUL",
+    "AGENT",
+    "LIMIT"
+   ],
+   "uses": [
+    "ACT"
+   ],
+   "source": "https://arxiv.org/abs/2608.26882",
+   "does_not_tell": "Whether your controller holds it",
+   "harmful_content": true,
+   "deeper": "ai-testing:agents"
+  }
+ ]
+}

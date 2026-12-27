@@ -148,7 +148,8 @@ never_list.py next --handoffs work/handoffs
 - Before the design, use `weakness-prevention`: the same rules, for what is bought and built.
 - For code in C or Python, use its skill for the defects. This one says which effect must never come out of it.
 - For an API, screen or application that feeds control, use `api-application-testing`. Its `share` writes `elements-for-plc-logic.csv` for `elements`, so both follow the same ways. Firmware, radio and hardware of a device go on from there to device testing.
-- AI models, AI agents and IoT devices each get their own skill. Until one is there, tell the person that only the border to the controller was looked at here, and hand the rest to somebody who tests it. They use the same list, so a chain can be followed through all of them.
+- For logic that an AI wrote or converted, use `ai-model-testing` first: its `compare` shows what changed besides the request. Then search the new version here. The list of what must never happen comes from people, not from that AI.
+- AI agents and IoT devices each get their own skill. Until one is there, tell the person that only the border to the controller was looked at here, and hand the rest to somebody who tests it. They use the same list, so a chain can be followed through all of them.
 
 ## 6. Report
 

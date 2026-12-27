@@ -195,6 +195,8 @@ Cases that come from `plc-logic-engineering` are conditions that must never happ
 
 Cases that come from `api-application-testing` name the way from outside to control. Ask which other interfaces trust the same sender, and why the last part before control did not check by itself.
 
+Cases that come from `ai-model-testing` are wrong answers or changes of an AI that nothing held. Ask why nothing held them, not only why the AI was wrong. A better prompt is no lasting action by itself.
+
 ## Gaps
 
 Read `GAPS.md` before you start. If the task falls in one of them, tell the person first, name the gap, and say what it means for the result. Offer the step of `test_kit/kit.py` that belongs to it.

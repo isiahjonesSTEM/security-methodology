@@ -71,13 +71,13 @@
    "capability": "ai-testing:models",
    "name": "AI model testing (LLM, multimodal, machine learning)",
    "order": 1,
-   "gives": "What a model must never answer, decide or miss, from OWASP Top 10 for LLM Applications, OWASP AI Testing Guide and MITRE ATLAS"
+   "gives": "Where AI is in PLC, SCADA, DCS, BMS and safety products, what its answers can move and what holds a wrong one, projects before and after an AI, records of what it did, questions with known answers, and what the scores of AI safety benchmarks do not show"
   },
   {
    "capability": "ai-testing:agents",
    "name": "AI agent testing",
    "order": 1,
-   "gives": "What an agent must never do with its tools, rights and memory, from OWASP Top 10 for Agentic Applications and MITRE ATLAS"
+   "gives": "What an agent may start, write and approve, from OWASP Top 10 for Agentic Applications, MCP Top 10, AISVS C9 and C10, OASB and MITRE ATLAS. Takes the checks on tools, rights and MCP of AI model testing, and gives the results back"
   },
   {
    "capability": "device-testing:iot",
@@ -1698,6 +1698,30 @@
    ],
    "needs": "protocol-testing:directory-login",
    "because": "The login service behind the application"
+  },
+  {
+   "from": "ai-testing:models",
+   "when": [
+    "mcp"
+   ],
+   "needs": "protocol-testing:mcp",
+   "because": "The messages, logins and versions behind the tools"
+  },
+  {
+   "from": "ai-testing:models",
+   "when": [
+    "safety"
+   ],
+   "needs": "logic-testing:safety-logic",
+   "because": "Safety programs that an AI wrote or converted"
+  },
+  {
+   "from": "ai-testing:models",
+   "when": [
+    "written"
+   ],
+   "needs": "quality-control:change",
+   "because": "Work of an AI is held until somebody else inspected it"
   }
  ],
  "build_plan": {
@@ -3992,6 +4016,12 @@
     "safety": "What can this call move, stop or hide, and does a protection share a login, server or network with it?",
     "quality": "Does it refuse what is wrong, late, twice or too much, and do people see what happened?",
     "together": "A viewer who can start a pump, a setpoint in the wrong unit and an alarm list that a report has cleared come through the same hole: a check that nobody wrote. So each way from outside to control is followed once, and all three ask on it."
+   },
+   "ai-model-testing": {
+    "security": "Who or what can steer the AI, what leaves the site, and which new way in came with the feature?",
+    "safety": "What can its answer move, does something that is not AI hold a wrong one, and does it touch a protection or a safety study?",
+    "quality": "Is it right for this plant, this mode and this version, and does somebody notice when it is not?",
+    "together": "A hidden instruction, a frozen sensor and a new version of the maker lead to the same wrong setpoint. The limit that holds it does not ask why it came. So each AI is followed once from its input to what it moves, and all three ask on the way."
    }
   }
  }
