@@ -121,7 +121,7 @@ apptest.py next --handoffs work/handoffs
 |---|---|---|
 | `work-for-device-testing.csv` | `device-testing:iot`: firmware, boot, update, memory, radio, ports, chips | `collect --device`, one row for each check, form in `assets/results-template.csv` |
 | `elements-for-plc-logic.csv` | `plc-logic-engineering`: `never_list.py elements`, then `chain` | What the controller itself checks |
-| `work-for-ai-testing.csv` | `ai-testing:models` and `ai-testing:agents` | `collect --ai` |
+| `work-for-ai-testing.csv` | `ai-model-testing` and `ai-agent-testing`: `collect --application` | `collect --ai` |
 | `work-for-defect-testing.csv` | `c-defect-testing`, for native code | Its defects, on the POA&M |
 | `work-for-verification.csv` | `verify.py collect --work` | `collect --verification` |
 | `cases-for-corrective-action.csv` | `capa.py open` | The cause, and where else it is |

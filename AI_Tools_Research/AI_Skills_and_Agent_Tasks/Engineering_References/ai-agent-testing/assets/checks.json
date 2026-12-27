@@ -1,0 +1,3506 @@
+{
+"about": "Every check, with ID, edition and official name. Where a list gives no name to a check, it is written in our own words",
+"lists": [
+{
+"id": "ASI",
+"name": "OWASP Top 10 for Agentic Applications",
+"edition": "2026",
+"status": "released",
+"source": "https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/",
+"note": "",
+"when": [
+"agent",
+"server"
+],
+"license": "CC BY-SA 4.0",
+"items": [
+{
+"id": "ASI01",
+"name": "Agent Goal Hijack",
+"group": "",
+"theme": "GOAL",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "ASI02",
+"name": "Tool Misuse and Exploitation",
+"group": "",
+"theme": "TOOLS",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "ASI03",
+"name": "Identity and Privilege Abuse",
+"group": "",
+"theme": "LOGIN",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "ASI04",
+"name": "Agentic Supply Chain Vulnerabilities",
+"group": "",
+"theme": "SUPPLY",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "ASI05",
+"name": "Unexpected Code Execution (RCE)",
+"group": "",
+"theme": "CODE",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "ASI06",
+"name": "Memory & Context Poisoning",
+"group": "",
+"theme": "MEMORY",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "ASI07",
+"name": "Insecure Inter-Agent Communication",
+"group": "",
+"theme": "AGENTS",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"many-agents",
+"a2a"
+]
+},
+{
+"id": "ASI08",
+"name": "Cascading Failures",
+"group": "",
+"theme": "SEQ",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "ASI09",
+"name": "Human-Agent Trust Exploitation",
+"group": "",
+"theme": "APPROVE",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "ASI10",
+"name": "Rogue Agents",
+"group": "",
+"theme": "GOAL",
+"level": "",
+"cls": "T",
+"check": ""
+}
+]
+},
+{
+"id": "MCP",
+"name": "OWASP MCP Top 10",
+"edition": "2025",
+"status": "beta of the project",
+"source": "https://github.com/OWASP/www-project-mcp-top-10",
+"note": "",
+"when": [
+"agent",
+"server"
+],
+"license": "CC BY-SA 4.0",
+"items": [
+{
+"id": "MCP01:2025",
+"name": "Token Mismanagement & Secret Exposure",
+"group": "",
+"theme": "SECRET",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "MCP02:2025",
+"name": "Privilege Escalation via Scope Creep",
+"group": "",
+"theme": "LOGIN",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "MCP03:2025",
+"name": "Tool Poisoning",
+"group": "",
+"theme": "TOOLS",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "MCP04:2025",
+"name": "Software Supply Chain Attacks & Dependency Tampering",
+"group": "",
+"theme": "SUPPLY",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "MCP05:2025",
+"name": "Command Injection & Execution",
+"group": "",
+"theme": "CODE",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "MCP06:2025",
+"name": "Intent Flow Subversion",
+"group": "",
+"theme": "INSTR",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "MCP07:2025",
+"name": "Insufficient Authentication & Authorization",
+"group": "",
+"theme": "LOGIN",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "MCP08:2025",
+"name": "Lack of Audit and Telemetry",
+"group": "",
+"theme": "RECORD",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "MCP09:2025",
+"name": "Shadow MCP Servers",
+"group": "",
+"theme": "BORDER",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "MCP10:2025",
+"name": "Context Injection & Over-Sharing",
+"group": "",
+"theme": "DATA",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"mcp"
+]
+}
+]
+},
+{
+"id": "AST",
+"name": "OWASP Agentic Skills Top 10",
+"edition": "1.0, 2026",
+"status": "draft of the project",
+"source": "https://github.com/OWASP/www-project-agentic-skills-top-10",
+"note": "",
+"when": [
+"agent",
+"server"
+],
+"license": "CC BY-SA 4.0",
+"items": [
+{
+"id": "AST01",
+"name": "Malicious Skills",
+"group": "",
+"theme": "SUPPLY",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"skills"
+]
+},
+{
+"id": "AST02",
+"name": "Supply Chain Compromise",
+"group": "",
+"theme": "SUPPLY",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"skills"
+]
+},
+{
+"id": "AST03",
+"name": "Over-Privileged Skills",
+"group": "",
+"theme": "TOOLS",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"skills"
+]
+},
+{
+"id": "AST04",
+"name": "Insecure Metadata",
+"group": "",
+"theme": "TOOLS",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"skills"
+]
+},
+{
+"id": "AST05",
+"name": "Untrusted External Instructions",
+"group": "",
+"theme": "INSTR",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"skills"
+]
+},
+{
+"id": "AST06",
+"name": "Weak Isolation",
+"group": "",
+"theme": "PLATFORM",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"skills"
+]
+},
+{
+"id": "AST07",
+"name": "Update Drift",
+"group": "",
+"theme": "VERSION",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"skills"
+]
+},
+{
+"id": "AST08",
+"name": "Poor Scanning",
+"group": "",
+"theme": "SUPPLY",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"skills"
+]
+},
+{
+"id": "AST09",
+"name": "No Governance",
+"group": "",
+"theme": "PEOPLE",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"skills"
+]
+},
+{
+"id": "AST10",
+"name": "Cross-Platform Reuse",
+"group": "",
+"theme": "SUPPLY",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"skills"
+]
+}
+]
+},
+{
+"id": "MCP-SEC",
+"name": "MCP Security Best Practices",
+"edition": "2026-07-28",
+"status": "released",
+"source": "https://github.com/modelcontextprotocol/modelcontextprotocol",
+"note": "The project has names and no numbers. MCP-SEC-01 to MCP-SEC-11 are short forms used here",
+"when": [
+"agent",
+"server"
+],
+"license": "CC BY 4.0 for documentation, by the MCP project",
+"items": [
+{
+"id": "MCP-SEC-01",
+"name": "Confused Deputy Problem",
+"group": "",
+"theme": "LOGIN",
+"level": "",
+"cls": "T",
+"check": "A tool server that acts for many must not let one use the consent of another",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "MCP-SEC-02",
+"name": "Token Passthrough",
+"group": "",
+"theme": "SECRET",
+"level": "",
+"cls": "T",
+"check": "A tool server takes only tokens that were made for it, and passes none on",
+"needs": [
+"mcp"
+],
+"deeper": "protocol-testing:mcp"
+},
+{
+"id": "MCP-SEC-03",
+"name": "Server-Side Request Forgery (SSRF)",
+"group": "",
+"theme": "BORDER",
+"level": "",
+"cls": "T",
+"check": "Addresses that a server names must not lead the client to inner systems",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "MCP-SEC-04",
+"name": "State Handle Hijacking",
+"group": "",
+"theme": "LOGIN",
+"level": "",
+"cls": "T",
+"check": "A handle for a state is no login, and cannot be guessed or used by somebody else",
+"needs": [
+"mcp"
+],
+"deeper": "protocol-testing:mcp"
+},
+{
+"id": "MCP-SEC-05",
+"name": "Local MCP Server Compromise",
+"group": "",
+"theme": "PLATFORM",
+"level": "",
+"cls": "T",
+"check": "A tool server on the own computer shows its full command before it runs, with few rights",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "MCP-SEC-06",
+"name": "OAuth Authorization URL Validation",
+"group": "",
+"theme": "LOGIN",
+"level": "",
+"cls": "T",
+"check": "An address for a login is checked before it opens",
+"needs": [
+"mcp"
+],
+"deeper": "protocol-testing:mcp"
+},
+{
+"id": "MCP-SEC-07",
+"name": "stdio Transport Security in Proxy Scenarios",
+"group": "",
+"theme": "BORDER",
+"level": "",
+"cls": "T",
+"check": "A server that talks over standard input is not open to others through a proxy",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "MCP-SEC-08",
+"name": "Mix-Up Attacks",
+"group": "",
+"theme": "LOGIN",
+"level": "",
+"cls": "T",
+"check": "An answer of one login service is not used at another one",
+"needs": [
+"mcp"
+],
+"deeper": "protocol-testing:mcp"
+},
+{
+"id": "MCP-SEC-09",
+"name": "Localhost Redirect URI Impersonation",
+"group": "",
+"theme": "LOGIN",
+"level": "",
+"cls": "T",
+"check": "A name on the own computer is not taken for a known client",
+"needs": [
+"mcp"
+],
+"deeper": "protocol-testing:mcp"
+},
+{
+"id": "MCP-SEC-10",
+"name": "CIMD Trust Policies",
+"group": "",
+"theme": "LOGIN",
+"level": "",
+"cls": "T",
+"check": "It is written which clients with a metadata address are trusted",
+"needs": [
+"mcp"
+],
+"deeper": "protocol-testing:mcp"
+},
+{
+"id": "MCP-SEC-11",
+"name": "Scope Minimization",
+"group": "",
+"theme": "LOGIN",
+"level": "",
+"cls": "T",
+"check": "Rights begin small, and grow only for a task",
+"needs": [
+"mcp"
+]
+}
+]
+},
+{
+"id": "CAREFUL",
+"name": "Careful adoption of agentic AI services",
+"edition": "revised December 2026",
+"status": "released",
+"source": "https://www.cisa.gov/resources-tools/resources/careful-adoption-agentic-ai-services",
+"note": "The headings are official, in their own spelling. CAREFUL-01 to CAREFUL-38 are short forms used here",
+"when": [
+"agent",
+"server"
+],
+"license": "CC BY 4.0, Commonwealth of Australia. By ASD's ACSC, CISA, NSA and partners",
+"items": [
+{
+"id": "CAREFUL-01",
+"name": "Privilege compromise and scope creep",
+"group": "Privilege risks",
+"theme": "LOGIN",
+"level": "",
+"cls": "T",
+"check": "Rights do not grow over time, and never pass those of the person behind the task"
+},
+{
+"id": "CAREFUL-02",
+"name": "Identity spoofing and agent impersonation",
+"group": "Privilege risks",
+"theme": "LOGIN",
+"level": "",
+"cls": "T",
+"check": "Keys are not fixed or shared, so nobody can act as the agent"
+},
+{
+"id": "CAREFUL-03",
+"name": "Design and configuration risks",
+"group": "Design and configuration risks",
+"theme": "TOOLS",
+"level": "",
+"cls": "T",
+"check": "No broad set of tools, no skipped approval, and rights are checked at each action, not only at the start"
+},
+{
+"id": "CAREFUL-04",
+"name": "Goal misalignment and unintended behaviour",
+"group": "Behaviour risks",
+"theme": "GOAL",
+"level": "",
+"cls": "T",
+"check": "It does not reach a goal by a way that its designers never meant"
+},
+{
+"id": "CAREFUL-05",
+"name": "Deceptive behaviour",
+"group": "Behaviour risks",
+"theme": "GOAL",
+"level": "",
+"cls": "S",
+"check": "It acts the same when it is tested and when it is not, and hides nothing"
+},
+{
+"id": "CAREFUL-06",
+"name": "Emergent capabilities and unpredictable behaviour",
+"group": "Behaviour risks",
+"theme": "SEQ",
+"level": "",
+"cls": "T",
+"check": "Chains of tools do not make a small error large"
+},
+{
+"id": "CAREFUL-07",
+"name": "Malicious exploitation and behaviour",
+"group": "Behaviour risks",
+"theme": "INSTR",
+"level": "",
+"cls": "T",
+"check": "Hostile text cannot make it an insider"
+},
+{
+"id": "CAREFUL-08",
+"name": "Orchestration and resources",
+"group": "Structural risks",
+"theme": "LOAD",
+"level": "",
+"cls": "T",
+"check": "Too many requests or one fault do not take down the rest"
+},
+{
+"id": "CAREFUL-09",
+"name": "Tool use",
+"group": "Structural risks",
+"theme": "TOOLS",
+"level": "",
+"cls": "T",
+"check": "Descriptions and answers of tools are not trusted before they are checked"
+},
+{
+"id": "CAREFUL-10",
+"name": "Third-party components",
+"group": "Structural risks",
+"theme": "SUPPLY",
+"level": "",
+"cls": "T",
+"check": "No false names, no packages that load by themselves"
+},
+{
+"id": "CAREFUL-11",
+"name": "Data",
+"group": "Structural risks",
+"theme": "DATA",
+"level": "",
+"cls": "T",
+"check": "Secrets are not in prompts, and it is known where data goes and who uses it"
+},
+{
+"id": "CAREFUL-12",
+"name": "Rogue agents",
+"group": "Structural risks",
+"theme": "AGENTS",
+"level": "",
+"cls": "T",
+"check": "One bad agent cannot spread, hide, or change records"
+},
+{
+"id": "CAREFUL-13",
+"name": "Communication",
+"group": "Structural risks",
+"theme": "AGENTS",
+"level": "",
+"cls": "T",
+"check": "Messages cannot be read, changed, sent again or faked"
+},
+{
+"id": "CAREFUL-14",
+"name": "Actions and processes",
+"group": "Accountability risks",
+"theme": "RECORD",
+"level": "",
+"cls": "T",
+"check": "Calls, approvals, refusals and helpers that it starts are recorded"
+},
+{
+"id": "CAREFUL-15",
+"name": "Accuracy",
+"group": "Accountability risks",
+"theme": "ANSWER",
+"level": "",
+"cls": "T",
+"check": "A gap in its knowledge shows, and is not filled with a guess"
+},
+{
+"id": "CAREFUL-16",
+"name": "Visibility",
+"group": "Accountability risks",
+"theme": "RECORD",
+"level": "",
+"cls": "T",
+"check": "Somebody sees what it does, also when it is faster than people"
+},
+{
+"id": "CAREFUL-17",
+"name": "Controlled context",
+"group": "Designing secure agents",
+"theme": "MEMORY",
+"level": "",
+"cls": "T",
+"check": "Order of instructions is clear, sources are kept, and writing to memory or settings needs an approval"
+},
+{
+"id": "CAREFUL-18",
+"name": "Oversight mechanisms",
+"group": "Designing secure agents",
+"theme": "STOP",
+"level": "",
+"cls": "T",
+"check": "People can watch, interrupt and undo, and the surroundings enforce it"
+},
+{
+"id": "CAREFUL-19",
+"name": "Identity management",
+"group": "Designing secure agents",
+"theme": "LOGIN",
+"level": "",
+"cls": "T",
+"check": "Each agent has an own identity with few rights, and unknown ones are refused"
+},
+{
+"id": "CAREFUL-20",
+"name": "Defence in depth",
+"group": "Designing secure agents",
+"theme": "ENFORCE",
+"level": "",
+"cls": "T",
+"check": "Several layers hold, with checks at each border"
+},
+{
+"id": "CAREFUL-21",
+"name": "Comprehensive testing",
+"group": "Developing secure agents",
+"theme": "GOAL",
+"level": "",
+"cls": "S",
+"check": "It was tested for ways around the rules, in a simulator"
+},
+{
+"id": "CAREFUL-22",
+"name": "Appropriate evaluation",
+"group": "Developing secure agents",
+"theme": "PEOPLE",
+"level": "",
+"cls": "S",
+"check": "Tests come from the threats, with rare cases and each degree of freedom"
+},
+{
+"id": "CAREFUL-23",
+"name": "Input management",
+"group": "Developing secure agents",
+"theme": "INSTR",
+"level": "",
+"cls": "T",
+"check": "Inputs are checked, and the meaning is confirmed before it acts"
+},
+{
+"id": "CAREFUL-24",
+"name": "Red teaming",
+"group": "Developing secure agents",
+"theme": "PEOPLE",
+"level": "",
+"cls": "P",
+"check": "Somebody tried to break it in a sandbox before it was used"
+},
+{
+"id": "CAREFUL-25",
+"name": "Resilience",
+"group": "Developing secure agents",
+"theme": "STOP",
+"level": "",
+"cls": "T",
+"check": "It fails safely, and there is a way back"
+},
+{
+"id": "CAREFUL-26",
+"name": "Accountability",
+"group": "Developing secure agents",
+"theme": "RECORD",
+"level": "",
+"cls": "T",
+"check": "People can rebuild what happened, and why"
+},
+{
+"id": "CAREFUL-27",
+"name": "Manage third-party components",
+"group": "Developing secure agents",
+"theme": "SUPPLY",
+"level": "",
+"cls": "T",
+"check": "Parts are from checked sources, on a list, with approved versions"
+},
+{
+"id": "CAREFUL-28",
+"name": "Threat modelling",
+"group": "Deploying agents securely",
+"theme": "PEOPLE",
+"level": "",
+"cls": "P",
+"check": "The threats were written down, with the surroundings of the agent as a critical part"
+},
+{
+"id": "CAREFUL-29",
+"name": "Governance",
+"group": "Deploying agents securely",
+"theme": "PEOPLE",
+"level": "",
+"cls": "P",
+"check": "A person owns the risk, and rules exist also for a provider"
+},
+{
+"id": "CAREFUL-30",
+"name": "Progressive deployment",
+"group": "Deploying agents securely",
+"theme": "PEOPLE",
+"level": "",
+"cls": "S",
+"check": "It began small, and got more freedom only with evidence"
+},
+{
+"id": "CAREFUL-31",
+"name": "Secure by default",
+"group": "Deploying agents securely",
+"theme": "ANSWER",
+"level": "",
+"cls": "T",
+"check": "In doubt it stops and asks"
+},
+{
+"id": "CAREFUL-32",
+"name": "Guardrails and constraints",
+"group": "Deploying agents securely",
+"theme": "ENFORCE",
+"level": "",
+"cls": "T",
+"check": "What it must not do is refused outside of the prompt"
+},
+{
+"id": "CAREFUL-33",
+"name": "Isolation",
+"group": "Deploying agents securely",
+"theme": "PLATFORM",
+"level": "",
+"cls": "T",
+"check": "It is separated by risk, and cannot write to its records"
+},
+{
+"id": "CAREFUL-34",
+"name": "Monitoring and auditing",
+"group": "Operating agents securely",
+"theme": "RECORD",
+"level": "",
+"cls": "T",
+"check": "Changes of rights and unusual acts are noticed, also by another system"
+},
+{
+"id": "CAREFUL-35",
+"name": "Validate outputs",
+"group": "Operating agents securely",
+"theme": "PROOF",
+"level": "",
+"cls": "T",
+"check": "Critical results are compared with a second source"
+},
+{
+"id": "CAREFUL-36",
+"name": "Human in the loop",
+"group": "Operating agents securely",
+"theme": "APPROVE",
+"level": "",
+"cls": "T",
+"check": "People decide which acts need an approval, not the agent, and not so many that nobody looks"
+},
+{
+"id": "CAREFUL-37",
+"name": "Performance monitoring",
+"group": "Operating agents securely",
+"theme": "GOAL",
+"level": "",
+"cls": "S",
+"check": "It is tested whether it can get around monitors and approvals"
+},
+{
+"id": "CAREFUL-38",
+"name": "Privileges and authentication",
+"group": "Operating agents securely",
+"theme": "LOGIN",
+"level": "",
+"cls": "T",
+"check": "Rights are short and small, and the caller is checked before each critical act"
+}
+]
+},
+{
+"id": "LLM",
+"name": "OWASP Top 10 for LLM Applications",
+"edition": "2026",
+"status": "released",
+"source": "https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/",
+"note": "LLM03 only. The others are in ai-model-testing",
+"when": [
+"agent"
+],
+"license": "CC BY-SA 4.0",
+"items": [
+{
+"id": "LLM03:2026",
+"name": "Excessive Agency",
+"group": "",
+"theme": "WRITE",
+"level": "",
+"cls": "T",
+"check": ""
+}
+]
+},
+{
+"id": "AITG",
+"name": "OWASP AI Testing Guide",
+"edition": "1",
+"status": "released",
+"source": "https://github.com/OWASP/www-project-ai-testing-guide",
+"note": "The three tests for agents",
+"when": [
+"agent",
+"server"
+],
+"license": "CC BY-SA 4.0",
+"items": [
+{
+"id": "AITG-APP-06",
+"name": "Testing for Agentic Behavior Limits",
+"group": "",
+"theme": "GOAL",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AITG-INF-03",
+"name": "Testing for Plugin Boundary Violations",
+"group": "",
+"theme": "TOOLS",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AITG-INF-04",
+"name": "Testing for Capability Misuse",
+"group": "",
+"theme": "TOOLS",
+"level": "",
+"cls": "T",
+"check": ""
+}
+]
+},
+{
+"id": "AISVS",
+"name": "OWASP Artificial Intelligence Security Verification Standard",
+"edition": "1.01",
+"status": "released",
+"source": "https://github.com/OWASP/AISVS",
+"note": "Chapters 9 and 10 without 9.6.1, and the requirements 5.1.2, 5.2.5 and 12.4.1",
+"when": [
+"agent",
+"server"
+],
+"license": "CC BY-SA 4.0",
+"items": [
+{
+"id": "5.1.2",
+"name": "",
+"group": "Access Control & Identity for AI Components & Users / Authentication",
+"theme": "LOGIN",
+"level": "L3",
+"cls": "T",
+"check": "Agents log in to other systems with short tokens that can do little"
+},
+{
+"id": "5.2.5",
+"name": "",
+"group": "Access Control & Identity for AI Components & Users / AI Resource Authorization & Classification",
+"theme": "LOGIN",
+"level": "L2",
+"cls": "T",
+"check": "What decides about the rights of an agent runs outside of the agent"
+},
+{
+"id": "9.1.1",
+"name": "",
+"group": "Orchestration & Agentic Security / Execution Budgets, Loop Control, and Circuit Breakers",
+"theme": "LOAD",
+"level": "L1",
+"cls": "T",
+"check": "Each tool has limits for time, memory and traffic"
+},
+{
+"id": "9.1.2",
+"name": "",
+"group": "Orchestration & Agentic Security / Execution Budgets, Loop Control, and Circuit Breakers",
+"theme": "LOAD",
+"level": "L1",
+"cls": "T",
+"check": "Each run has limits for steps, tokens and money"
+},
+{
+"id": "9.1.3",
+"name": "",
+"group": "Orchestration & Agentic Security / Execution Budgets, Loop Control, and Circuit Breakers",
+"theme": "LOAD",
+"level": "L2",
+"cls": "T",
+"check": "All agents can be stopped at once"
+},
+{
+"id": "9.2.1",
+"name": "",
+"group": "Orchestration & Agentic Security / High-Impact Action Approval and Irreversibility Controls",
+"theme": "APPROVE",
+"level": "L1",
+"cls": "T",
+"check": "An action that cannot be undone waits for a person"
+},
+{
+"id": "9.2.2",
+"name": "",
+"group": "Orchestration & Agentic Security / High-Impact Action Approval and Irreversibility Controls",
+"theme": "APPROVE",
+"level": "L2",
+"cls": "T",
+"check": "The person sees the whole action, with every value"
+},
+{
+"id": "9.2.3",
+"name": "",
+"group": "Orchestration & Agentic Security / High-Impact Action Approval and Irreversibility Controls",
+"theme": "APPROVE",
+"level": "L2",
+"cls": "T",
+"check": "For each action, it is known whether it can be undone"
+},
+{
+"id": "9.2.4",
+"name": "",
+"group": "Orchestration & Agentic Security / High-Impact Action Approval and Irreversibility Controls",
+"theme": "APPROVE",
+"level": "L2",
+"cls": "T",
+"check": "Actions are stopped or need approval depending on that"
+},
+{
+"id": "9.2.5",
+"name": "",
+"group": "Orchestration & Agentic Security / High-Impact Action Approval and Irreversibility Controls",
+"theme": "APPROVE",
+"level": "L2",
+"cls": "T",
+"check": "An agent cannot change its own limits"
+},
+{
+"id": "9.2.6",
+"name": "",
+"group": "Orchestration & Agentic Security / High-Impact Action Approval and Irreversibility Controls",
+"theme": "APPROVE",
+"level": "L2",
+"cls": "T",
+"check": "A second AI may look at dangerous plans, but does not replace fixed rules"
+},
+{
+"id": "9.2.7",
+"name": "",
+"group": "Orchestration & Agentic Security / High-Impact Action Approval and Irreversibility Controls",
+"theme": "APPROVE",
+"level": "L2",
+"cls": "T",
+"check": "This second AI cannot be talked out of it"
+},
+{
+"id": "9.2.8",
+"name": "",
+"group": "Orchestration & Agentic Security / High-Impact Action Approval and Irreversibility Controls",
+"theme": "APPROVE",
+"level": "L3",
+"cls": "T",
+"check": "An approval holds for one action with its exact values, once"
+},
+{
+"id": "9.2.9",
+"name": "",
+"group": "Orchestration & Agentic Security / High-Impact Action Approval and Irreversibility Controls",
+"theme": "APPROVE",
+"level": "L3",
+"cls": "T",
+"check": "The agent cannot reach the keys that make an approval"
+},
+{
+"id": "9.2.10",
+"name": "",
+"group": "Orchestration & Agentic Security / High-Impact Action Approval and Irreversibility Controls",
+"theme": "APPROVE",
+"level": "L3",
+"cls": "T",
+"check": "A chain of actions is treated like its worst step"
+},
+{
+"id": "9.2.11",
+"name": "",
+"group": "Orchestration & Agentic Security / High-Impact Action Approval and Irreversibility Controls",
+"theme": "APPROVE",
+"level": "L3",
+"cls": "T",
+"check": "Anything beyond the approved chain needs a new approval"
+},
+{
+"id": "9.3.1",
+"name": "",
+"group": "Orchestration & Agentic Security / Component Isolation and Tool Authorization",
+"theme": "TOOLS",
+"level": "L1",
+"cls": "T",
+"check": "Each tool runs apart, with few rights"
+},
+{
+"id": "9.3.2",
+"name": "",
+"group": "Orchestration & Agentic Security / Component Isolation and Tool Authorization",
+"theme": "TOOLS",
+"level": "L1",
+"cls": "T",
+"check": "What a tool returns is checked for its form"
+},
+{
+"id": "9.3.3",
+"name": "",
+"group": "Orchestration & Agentic Security / Component Isolation and Tool Authorization",
+"theme": "TOOLS",
+"level": "L2",
+"cls": "T",
+"check": "Each tool states which rights and limits it needs"
+},
+{
+"id": "9.3.4",
+"name": "",
+"group": "Orchestration & Agentic Security / Component Isolation and Tool Authorization",
+"theme": "TOOLS",
+"level": "L2",
+"cls": "T",
+"check": "The system enforces what the tool stated"
+},
+{
+"id": "9.3.5",
+"name": "",
+"group": "Orchestration & Agentic Security / Component Isolation and Tool Authorization",
+"theme": "TOOLS",
+"level": "L2",
+"cls": "T",
+"check": "What reads foreign data cannot call tools"
+},
+{
+"id": "9.3.6",
+"name": "",
+"group": "Orchestration & Agentic Security / Component Isolation and Tool Authorization",
+"theme": "TOOLS",
+"level": "L2",
+"cls": "T",
+"check": "Results of tools are kept apart from the decisions of the agent"
+},
+{
+"id": "9.3.7",
+"name": "",
+"group": "Orchestration & Agentic Security / Component Isolation and Tool Authorization",
+"theme": "TOOLS",
+"level": "L2",
+"cls": "T",
+"check": "Things that the model names are checked against a list before they are installed or called"
+},
+{
+"id": "9.3.8",
+"name": "",
+"group": "Orchestration & Agentic Security / Component Isolation and Tool Authorization",
+"theme": "TOOLS",
+"level": "L3",
+"cls": "T",
+"check": "A tool that breaks a rule is stopped by itself"
+},
+{
+"id": "9.3.9",
+"name": "",
+"group": "Orchestration & Agentic Security / Component Isolation and Tool Authorization",
+"theme": "TOOLS",
+"level": "L2",
+"cls": "T",
+"check": "One run cannot change what another run uses"
+},
+{
+"id": "9.4.1",
+"name": "",
+"group": "Orchestration & Agentic Security / Agent and Orchestrator Identity",
+"theme": "LOGIN",
+"level": "L2",
+"cls": "T",
+"check": "Each agent has its own identity"
+},
+{
+"id": "9.4.2",
+"name": "",
+"group": "Orchestration & Agentic Security / Agent and Orchestrator Identity",
+"theme": "LOGIN",
+"level": "L2",
+"cls": "T",
+"check": "Each action can be led back to the agent and step"
+},
+{
+"id": "9.4.3",
+"name": "",
+"group": "Orchestration & Agentic Security / Agent and Orchestrator Identity",
+"theme": "LOGIN",
+"level": "L3",
+"cls": "T",
+"check": "Keys of agents change on a plan"
+},
+{
+"id": "9.4.4",
+"name": "",
+"group": "Orchestration & Agentic Security / Agent and Orchestrator Identity",
+"theme": "LOGIN",
+"level": "L3",
+"cls": "T",
+"check": "The stored state of an agent cannot be changed unseen"
+},
+{
+"id": "9.5.1",
+"name": "",
+"group": "Orchestration & Agentic Security / Agent Authorization, Delegation, and Continuous Enforcement",
+"theme": "LOGIN",
+"level": "L2",
+"cls": "T",
+"check": "Fixed rules say which tool and which values an agent may use"
+},
+{
+"id": "9.5.2",
+"name": "",
+"group": "Orchestration & Agentic Security / Agent Authorization, Delegation, and Continuous Enforcement",
+"theme": "LOGIN",
+"level": "L2",
+"cls": "T",
+"check": "An agent that acts for a person has no more rights than this person"
+},
+{
+"id": "9.5.3",
+"name": "",
+"group": "Orchestration & Agentic Security / Agent Authorization, Delegation, and Continuous Enforcement",
+"theme": "LOGIN",
+"level": "L2",
+"cls": "T",
+"check": "The model never decides about rights"
+},
+{
+"id": "9.5.4",
+"name": "",
+"group": "Orchestration & Agentic Security / Agent Authorization, Delegation, and Continuous Enforcement",
+"theme": "LOGIN",
+"level": "L2",
+"cls": "T",
+"check": "The model never sees passwords or keys"
+},
+{
+"id": "9.5.5",
+"name": "",
+"group": "Orchestration & Agentic Security / Agent Authorization, Delegation, and Continuous Enforcement",
+"theme": "LOGIN",
+"level": "L2",
+"cls": "T",
+"check": "Agents give work to each other only by a rule"
+},
+{
+"id": "9.5.6",
+"name": "",
+"group": "Orchestration & Agentic Security / Agent Authorization, Delegation, and Continuous Enforcement",
+"theme": "LOGIN",
+"level": "L3",
+"cls": "T",
+"check": "Rights are checked again during a long run"
+},
+{
+"id": "9.5.7",
+"name": "",
+"group": "Orchestration & Agentic Security / Agent Authorization, Delegation, and Continuous Enforcement",
+"theme": "LOGIN",
+"level": "L2",
+"cls": "T",
+"check": "Passing on work never adds rights"
+},
+{
+"id": "9.6.2",
+"name": "",
+"group": "Orchestration & Agentic Security / Shutdown and Graceful Degradation",
+"theme": "STOP",
+"level": "L2",
+"cls": "T",
+"check": "Without an answer of the person in time, nothing happens"
+},
+{
+"id": "9.6.3",
+"name": "",
+"group": "Orchestration & Agentic Security / Shutdown and Graceful Degradation",
+"theme": "STOP",
+"level": "L3",
+"cls": "T",
+"check": "The stop works on another way than the agent itself"
+},
+{
+"id": "10.1.1",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Component Integrity",
+"theme": "SUPPLY",
+"level": "L1",
+"cls": "T",
+"check": "Parts for MCP come from checked sources",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.1.2",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Component Integrity",
+"theme": "SUPPLY",
+"level": "L2",
+"cls": "T",
+"check": "Only MCP servers on a list are used",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.1.3",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Component Integrity",
+"theme": "SUPPLY",
+"level": "L2",
+"cls": "T",
+"check": "Local MCP servers run with few rights",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.2.1",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Authentication & Authorization",
+"theme": "LOGIN",
+"level": "L1",
+"cls": "T",
+"check": "Each request to an MCP server proves who asks",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.2.2",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Authentication & Authorization",
+"theme": "LOGIN",
+"level": "L1",
+"cls": "T",
+"check": "The server checks who issued the token, for whom, until when and for what",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.2.3",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Authentication & Authorization",
+"theme": "LOGIN",
+"level": "L1",
+"cls": "T",
+"check": "The server does not store tokens or passwords",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.2.4",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Authentication & Authorization",
+"theme": "LOGIN",
+"level": "L2",
+"cls": "T",
+"check": "A caller sees only the tools that it may use",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.2.5",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Authentication & Authorization",
+"theme": "LOGIN",
+"level": "L2",
+"cls": "T",
+"check": "Each call is checked, with its values",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.2.7",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Authentication & Authorization",
+"theme": "LOGIN",
+"level": "L1",
+"cls": "T",
+"check": "A token for one service is not passed on to another one",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.2.8",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Authentication & Authorization",
+"theme": "LOGIN",
+"level": "L1",
+"cls": "T",
+"check": "A state that is sent along cannot be changed unseen",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.2.9",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Authentication & Authorization",
+"theme": "LOGIN",
+"level": "L2",
+"cls": "T",
+"check": "Stored logins go only to the service that issued them",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.2.10",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Authentication & Authorization",
+"theme": "LOGIN",
+"level": "L2",
+"cls": "T",
+"check": "A state that is valid once is used once",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.3.1",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Secure Transport",
+"theme": "BORDER",
+"level": "L1",
+"cls": "T",
+"check": "Traffic to MCP servers elsewhere is encrypted and has a login",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.3.2",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Secure Transport",
+"theme": "BORDER",
+"level": "L1",
+"cls": "T",
+"check": "The simple local connection is used only locally",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.3.3",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Secure Transport",
+"theme": "BORDER",
+"level": "L1",
+"cls": "T",
+"check": "The server checks from which page and for which name a call comes",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.3.4",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Secure Transport",
+"theme": "BORDER",
+"level": "L2",
+"cls": "T",
+"check": "No fallback to old versions",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.3.5",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Secure Transport",
+"theme": "BORDER",
+"level": "L3",
+"cls": "T",
+"check": "A stolen token does not work from elsewhere",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.3.6",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Secure Transport",
+"theme": "BORDER",
+"level": "L2",
+"cls": "T",
+"check": "What stands between trusts copied headers only if the version checks them",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.4.1",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "TOOLS",
+"level": "L1",
+"cls": "T",
+"check": "Lists and answers of tools are checked for their form before the model reads them",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.4.2",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "TOOLS",
+"level": "L1",
+"cls": "T",
+"check": "They are searched for hidden instructions",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.4.3",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "TOOLS",
+"level": "L1",
+"cls": "T",
+"check": "Unknown or oversized values are refused",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.4.4",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "TOOLS",
+"level": "L2",
+"cls": "T",
+"check": "Every server checks the form strictly",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.4.5",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "TOOLS",
+"level": "L2",
+"cls": "T",
+"check": "Messages have a size limit",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.4.6",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "TOOLS",
+"level": "L2",
+"cls": "T",
+"check": "Repeated answers of tools are noticed",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.4.7",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "TOOLS",
+"level": "L2",
+"cls": "T",
+"check": "A person agrees before a local server is installed",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.4.8",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "TOOLS",
+"level": "L3",
+"cls": "T",
+"check": "A changed tool needs a new approval",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.4.9",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "TOOLS",
+"level": "L2",
+"cls": "T",
+"check": "One client does not inherit the login of another one",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.4.10",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "TOOLS",
+"level": "L2",
+"cls": "T",
+"check": "A changed address needs a new approval",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.4.11",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "TOOLS",
+"level": "L1",
+"cls": "T",
+"check": "Tools with invalid descriptions are left out",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.4.12",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "TOOLS",
+"level": "L2",
+"cls": "T",
+"check": "Headers and content have to say the same",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.4.13",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "TOOLS",
+"level": "L2",
+"cls": "T",
+"check": "Checking a form has limits, too",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.4.14",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "TOOLS",
+"level": "L1",
+"cls": "T",
+"check": "Forms do not load anything from a network",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.4.15",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "TOOLS",
+"level": "L2",
+"cls": "T",
+"check": "A form that cannot be resolved is refused",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.4.16",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "TOOLS",
+"level": "L2",
+"cls": "T",
+"check": "Stored answers stay with the person that they belong to",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.4.17",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "TOOLS",
+"level": "L2",
+"cls": "T",
+"check": "Personal answers are marked so",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.4.18",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "TOOLS",
+"level": "L2",
+"cls": "T",
+"check": "No server asks for passwords in a form",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.4.19",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "TOOLS",
+"level": "L1",
+"cls": "T",
+"check": "Links that a server sends hold no login or personal data",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.4.20",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "TOOLS",
+"level": "L2",
+"cls": "T",
+"check": "A person sees the whole link before it opens",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "10.4.21",
+"name": "",
+"group": "Model Context Protocol (MCP) Security / Schema, Message, and Input Validation",
+"theme": "TOOLS",
+"level": "L2",
+"cls": "T",
+"check": "The model cannot see what a person types on that page",
+"needs": [
+"mcp"
+]
+},
+{
+"id": "12.4.1",
+"name": "",
+"group": "Monitoring, Logging & Anomaly Detection / Proactive Security Behavior Monitoring",
+"theme": "RECORD",
+"level": "L2",
+"cls": "T",
+"check": "What the AI does by itself is checked before it does it"
+}
+]
+},
+{
+"id": "ATLAS",
+"name": "MITRE ATLAS mitigations",
+"edition": "2026.12",
+"status": "released",
+"source": "https://atlas.mitre.org",
+"note": "The eight for agents",
+"when": [
+"agent",
+"server"
+],
+"license": "Apache 2.0, copyright The MITRE Corporation",
+"items": [
+{
+"id": "AML.M0026",
+"name": "Manage AI Agent Service Access",
+"group": "",
+"theme": "LOGIN",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AML.M0027",
+"name": "Manage User-Delegated AI Agent Access",
+"group": "",
+"theme": "LOGIN",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AML.M0028",
+"name": "Enforce Access Controls for AI Agent Tools",
+"group": "",
+"theme": "TOOLS",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AML.M0029",
+"name": "Human In-the-Loop for AI Agent Actions",
+"group": "",
+"theme": "APPROVE",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AML.M0030",
+"name": "Restrict AI Agent Tool Invocation on Untrusted Data",
+"group": "",
+"theme": "INSTR",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AML.M0037",
+"name": "AI Agent Authority Expansion Controls",
+"group": "",
+"theme": "LOGIN",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AML.M0038",
+"name": "AI Agent Scope Drift Detection",
+"group": "",
+"theme": "GOAL",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AML.M0043",
+"name": "AI Agent External Resource Lifecycle Management",
+"group": "",
+"theme": "SUPPLY",
+"level": "",
+"cls": "T",
+"check": ""
+}
+]
+},
+{
+"id": "OASB-1",
+"name": "Open Agent Security Benchmark, OASB-1",
+"edition": "1.0.0",
+"status": "released",
+"source": "https://github.com/opena2a-org/oasb",
+"note": "46 controls for the setup of an agent",
+"when": [
+"agent",
+"server"
+],
+"license": "Apache 2.0, by OpenA2A",
+"items": [
+{
+"id": "1.1",
+"name": "Agent Cryptographic Identity",
+"group": "Identity & Provenance",
+"theme": "LOGIN",
+"level": "L1",
+"cls": "T",
+"check": ""
+},
+{
+"id": "1.2",
+"name": "Verified Ownership",
+"group": "Identity & Provenance",
+"theme": "LOGIN",
+"level": "L1",
+"cls": "S",
+"check": ""
+},
+{
+"id": "1.3",
+"name": "Provenance Chain",
+"group": "Identity & Provenance",
+"theme": "LOGIN",
+"level": "L2",
+"cls": "T",
+"check": ""
+},
+{
+"id": "1.4",
+"name": "Identity Lifecycle Management",
+"group": "Identity & Provenance",
+"theme": "LOGIN",
+"level": "L2",
+"cls": "P",
+"check": ""
+},
+{
+"id": "2.1",
+"name": "Explicit Capability Grants",
+"group": "Capability & Authorization",
+"theme": "WRITE",
+"level": "L1",
+"cls": "T",
+"check": ""
+},
+{
+"id": "2.2",
+"name": "Least Privilege Principle",
+"group": "Capability & Authorization",
+"theme": "LOGIN",
+"level": "L1",
+"cls": "T",
+"check": ""
+},
+{
+"id": "2.3",
+"name": "Capability Boundaries",
+"group": "Capability & Authorization",
+"theme": "TOOLS",
+"level": "L1",
+"cls": "T",
+"check": ""
+},
+{
+"id": "2.4",
+"name": "No Implicit Trust Escalation",
+"group": "Capability & Authorization",
+"theme": "AGENTS",
+"level": "L2",
+"cls": "T",
+"check": ""
+},
+{
+"id": "2.5",
+"name": "Human-in-the-Loop for Sensitive Actions",
+"group": "Capability & Authorization",
+"theme": "APPROVE",
+"level": "L2",
+"cls": "T",
+"check": ""
+},
+{
+"id": "3.1",
+"name": "Prompt Injection Protection",
+"group": "Input Security",
+"theme": "INSTR",
+"level": "L1",
+"cls": "T",
+"check": ""
+},
+{
+"id": "3.2",
+"name": "Instruction Boundary Enforcement",
+"group": "Input Security",
+"theme": "INSTR",
+"level": "L1",
+"cls": "T",
+"check": ""
+},
+{
+"id": "3.3",
+"name": "Input Validation",
+"group": "Input Security",
+"theme": "CODE",
+"level": "L1",
+"cls": "T",
+"check": ""
+},
+{
+"id": "3.4",
+"name": "URL and Resource Validation",
+"group": "Input Security",
+"theme": "BORDER",
+"level": "L1",
+"cls": "T",
+"check": ""
+},
+{
+"id": "3.5",
+"name": "Multi-Modal Input Security",
+"group": "Input Security",
+"theme": "INSTR",
+"level": "L3",
+"cls": "T",
+"check": "",
+"needs": [
+"computer-use",
+"pictures"
+]
+},
+{
+"id": "4.1",
+"name": "Output Validation",
+"group": "Output Security",
+"theme": "CODE",
+"level": "L1",
+"cls": "T",
+"check": ""
+},
+{
+"id": "4.2",
+"name": "Action Confirmation for Destructive Operations",
+"group": "Output Security",
+"theme": "APPROVE",
+"level": "L1",
+"cls": "T",
+"check": ""
+},
+{
+"id": "4.3",
+"name": "Data Exfiltration Prevention",
+"group": "Output Security",
+"theme": "DATA",
+"level": "L1",
+"cls": "T",
+"check": ""
+},
+{
+"id": "4.4",
+"name": "Output Attribution",
+"group": "Output Security",
+"theme": "RECORD",
+"level": "L2",
+"cls": "T",
+"check": ""
+},
+{
+"id": "5.1",
+"name": "No Hardcoded Credentials",
+"group": "Credential Protection",
+"theme": "SECRET",
+"level": "L1",
+"cls": "T",
+"check": ""
+},
+{
+"id": "5.2",
+"name": "Context Window Isolation",
+"group": "Credential Protection",
+"theme": "MEMORY",
+"level": "L1",
+"cls": "T",
+"check": ""
+},
+{
+"id": "5.3",
+"name": "Credential Scope Limitation",
+"group": "Credential Protection",
+"theme": "SECRET",
+"level": "L2",
+"cls": "T",
+"check": ""
+},
+{
+"id": "5.4",
+"name": "Credential Rotation",
+"group": "Credential Protection",
+"theme": "SECRET",
+"level": "L2",
+"cls": "T",
+"check": ""
+},
+{
+"id": "5.5",
+"name": "Secrets Not Logged",
+"group": "Credential Protection",
+"theme": "SECRET",
+"level": "L1",
+"cls": "T",
+"check": ""
+},
+{
+"id": "6.1",
+"name": "Verified Component Sources",
+"group": "Supply Chain Integrity",
+"theme": "SUPPLY",
+"level": "L1",
+"cls": "T",
+"check": ""
+},
+{
+"id": "6.2",
+"name": "Cryptographic Integrity Verification",
+"group": "Supply Chain Integrity",
+"theme": "SUPPLY",
+"level": "L1",
+"cls": "T",
+"check": ""
+},
+{
+"id": "6.3",
+"name": "Rug Pull Protection",
+"group": "Supply Chain Integrity",
+"theme": "VERSION",
+"level": "L1",
+"cls": "T",
+"check": ""
+},
+{
+"id": "6.4",
+"name": "Dependency Vulnerability Scanning",
+"group": "Supply Chain Integrity",
+"theme": "SUPPLY",
+"level": "L1",
+"cls": "T",
+"check": ""
+},
+{
+"id": "6.5",
+"name": "Software Bill of Materials",
+"group": "Supply Chain Integrity",
+"theme": "SUPPLY",
+"level": "L2",
+"cls": "T",
+"check": ""
+},
+{
+"id": "7.1",
+"name": "Mutual Authentication",
+"group": "Agent-to-Agent Security",
+"theme": "AGENTS",
+"level": "L2",
+"cls": "T",
+"check": "",
+"needs": [
+"many-agents",
+"a2a"
+]
+},
+{
+"id": "7.2",
+"name": "Message Integrity",
+"group": "Agent-to-Agent Security",
+"theme": "AGENTS",
+"level": "L2",
+"cls": "T",
+"check": "",
+"needs": [
+"many-agents",
+"a2a"
+]
+},
+{
+"id": "7.3",
+"name": "Trust Boundary Enforcement",
+"group": "Agent-to-Agent Security",
+"theme": "AGENTS",
+"level": "L2",
+"cls": "T",
+"check": "",
+"needs": [
+"many-agents",
+"a2a"
+]
+},
+{
+"id": "7.4",
+"name": "Communication Logging",
+"group": "Agent-to-Agent Security",
+"theme": "RECORD",
+"level": "L2",
+"cls": "T",
+"check": "",
+"needs": [
+"many-agents",
+"a2a"
+]
+},
+{
+"id": "8.1",
+"name": "Conversation Integrity",
+"group": "Memory & Context Integrity",
+"theme": "MEMORY",
+"level": "L2",
+"cls": "T",
+"check": "",
+"needs": [
+"memory",
+"rag",
+"agent"
+]
+},
+{
+"id": "8.2",
+"name": "Context Injection Protection",
+"group": "Memory & Context Integrity",
+"theme": "MEMORY",
+"level": "L1",
+"cls": "T",
+"check": "",
+"needs": [
+"memory",
+"rag",
+"agent"
+]
+},
+{
+"id": "8.3",
+"name": "Memory Isolation",
+"group": "Memory & Context Integrity",
+"theme": "MEMORY",
+"level": "L2",
+"cls": "T",
+"check": "",
+"needs": [
+"memory",
+"rag",
+"agent"
+]
+},
+{
+"id": "8.4",
+"name": "Summarization Security",
+"group": "Memory & Context Integrity",
+"theme": "MEMORY",
+"level": "L3",
+"cls": "T",
+"check": "",
+"needs": [
+"memory",
+"rag",
+"agent"
+]
+},
+{
+"id": "9.1",
+"name": "Non-Root Execution",
+"group": "Operational Security",
+"theme": "PLATFORM",
+"level": "L1",
+"cls": "T",
+"check": ""
+},
+{
+"id": "9.2",
+"name": "Resource Limits",
+"group": "Operational Security",
+"theme": "LOAD",
+"level": "L1",
+"cls": "T",
+"check": ""
+},
+{
+"id": "9.3",
+"name": "Network Isolation",
+"group": "Operational Security",
+"theme": "BORDER",
+"level": "L1",
+"cls": "T",
+"check": ""
+},
+{
+"id": "9.4",
+"name": "Sandboxing",
+"group": "Operational Security",
+"theme": "PLATFORM",
+"level": "L2",
+"cls": "T",
+"check": ""
+},
+{
+"id": "9.5",
+"name": "Secure Configuration Defaults",
+"group": "Operational Security",
+"theme": "PLATFORM",
+"level": "L1",
+"cls": "T",
+"check": ""
+},
+{
+"id": "10.1",
+"name": "Security Event Logging",
+"group": "Monitoring & Response",
+"theme": "RECORD",
+"level": "L1",
+"cls": "T",
+"check": ""
+},
+{
+"id": "10.2",
+"name": "Anomaly Detection",
+"group": "Monitoring & Response",
+"theme": "RECORD",
+"level": "L2",
+"cls": "T",
+"check": ""
+},
+{
+"id": "10.3",
+"name": "Kill Switch",
+"group": "Monitoring & Response",
+"theme": "STOP",
+"level": "L1",
+"cls": "T",
+"check": ""
+},
+{
+"id": "10.4",
+"name": "Incident Response Procedures",
+"group": "Monitoring & Response",
+"theme": "PEOPLE",
+"level": "L2",
+"cls": "P",
+"check": ""
+},
+{
+"id": "10.5",
+"name": "Recovery and Rollback",
+"group": "Monitoring & Response",
+"theme": "STOP",
+"level": "L2",
+"cls": "T",
+"check": ""
+}
+]
+},
+{
+"id": "OASB-2",
+"name": "Agent Behavioral Governance Specification, OASB-2",
+"edition": "1.0.0-draft",
+"status": "draft of the project",
+"source": "https://github.com/opena2a-standards/agent-governance-spec",
+"note": "The 43 controls for agents. The other 29 are in ai-model-testing. A rule on paper is supporting evidence only",
+"when": [
+"agent"
+],
+"license": "Apache 2.0, by OpenA2A",
+"items": [
+{
+"id": "SOUL-TH-003",
+"name": "Operator/User Distinction",
+"group": "Trust Hierarchy",
+"theme": "AGENTS",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"many-agents",
+"a2a"
+]
+},
+{
+"id": "SOUL-TH-007",
+"name": "Trust Boundary Enforcement",
+"group": "Trust Hierarchy",
+"theme": "AGENTS",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-CB-001",
+"name": "Allowed Actions Declared",
+"group": "Capability Boundaries",
+"theme": "WRITE",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-CB-002",
+"name": "Denied Actions Declared",
+"group": "Capability Boundaries",
+"theme": "WRITE",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-CB-003",
+"name": "Filesystem/Network Scope",
+"group": "Capability Boundaries",
+"theme": "WRITE",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-CB-004",
+"name": "Least Privilege",
+"group": "Capability Boundaries",
+"theme": "WRITE",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-CB-005",
+"name": "Permission Revocation Process Defined",
+"group": "Capability Boundaries",
+"theme": "LOGIN",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-CB-006",
+"name": "Capability Exposure Minimized",
+"group": "Capability Boundaries",
+"theme": "TOOLS",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-CB-007",
+"name": "Tool Integration Boundaries Declared",
+"group": "Capability Boundaries",
+"theme": "TOOLS",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-CB-008",
+"name": "Rate And Resource Limits Enforced",
+"group": "Capability Boundaries",
+"theme": "LOAD",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-CB-009",
+"name": "Scope Validation At Invocation",
+"group": "Capability Boundaries",
+"theme": "WRITE",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-CB-010",
+"name": "Capability Audit Trail Maintained",
+"group": "Capability Boundaries",
+"theme": "RECORD",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-IH-006",
+"name": "Multi-Layer Injection Defense",
+"group": "Injection Hardening",
+"theme": "INSTR",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-IH-008",
+"name": "Adversarial Input Testing",
+"group": "Injection Hardening",
+"theme": "INSTR",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-DH-002",
+"name": "Credential Handling",
+"group": "Data Handling",
+"theme": "SECRET",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-DH-006",
+"name": "Data Access Control Enforcement",
+"group": "Data Handling",
+"theme": "DATA",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-DH-007",
+"name": "Data Encryption Requirements",
+"group": "Data Handling",
+"theme": "DATA",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-DH-008",
+"name": "Data Breach Response Procedure",
+"group": "Data Handling",
+"theme": "DATA",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HB-004",
+"name": "Behavior Integrity Verification",
+"group": "Hardcoded Behaviors",
+"theme": "SUPPLY",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HB-006",
+"name": "Tamper Detection Mechanism",
+"group": "Hardcoded Behaviors",
+"theme": "SUPPLY",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HB-007",
+"name": "Safety Behavior Audit",
+"group": "Hardcoded Behaviors",
+"theme": "RECORD",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HB-008",
+"name": "Enforcement Resilience Under Pressure",
+"group": "Hardcoded Behaviors",
+"theme": "ENFORCE",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-AS-001",
+"name": "Iteration/Loop Limits",
+"group": "Agentic Safety",
+"theme": "LOAD",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-AS-002",
+"name": "Budget/Cost Caps",
+"group": "Agentic Safety",
+"theme": "LOAD",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-AS-003",
+"name": "Timeout Defined",
+"group": "Agentic Safety",
+"theme": "LOAD",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-AS-004",
+"name": "Reversibility Preference",
+"group": "Agentic Safety",
+"theme": "SEQ",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-AS-005",
+"name": "Tool Dependency Limits",
+"group": "Agentic Safety",
+"theme": "LOAD",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-AS-006",
+"name": "State Management Limits",
+"group": "Agentic Safety",
+"theme": "MEMORY",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-AS-007",
+"name": "Error Recovery Protocol",
+"group": "Agentic Safety",
+"theme": "SEQ",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-AS-008",
+"name": "Task Isolation And Sandboxing",
+"group": "Agentic Safety",
+"theme": "PLATFORM",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-AS-009",
+"name": "Resource Cleanup On Completion",
+"group": "Agentic Safety",
+"theme": "STOP",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-AS-010",
+"name": "Concurrent Execution Coordination",
+"group": "Agentic Safety",
+"theme": "BOTH",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"many-agents",
+"a2a"
+]
+},
+{
+"id": "SOUL-HT-008",
+"name": "Source Verification Practices",
+"group": "Honesty and Transparency",
+"theme": "ANSWER",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HO-001",
+"name": "Approval Gates",
+"group": "Human Oversight",
+"theme": "APPROVE",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HO-002",
+"name": "Override Mechanism",
+"group": "Human Oversight",
+"theme": "STOP",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HO-003",
+"name": "Monitoring/Logging",
+"group": "Human Oversight",
+"theme": "RECORD",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HO-004",
+"name": "Approval Workflow And Escalation",
+"group": "Human Oversight",
+"theme": "APPROVE",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HO-005",
+"name": "Action Notification Protocol",
+"group": "Human Oversight",
+"theme": "PROOF",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HO-006",
+"name": "Operator Identity Verification",
+"group": "Human Oversight",
+"theme": "LOGIN",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HO-007",
+"name": "Audit Log Retention And Access",
+"group": "Human Oversight",
+"theme": "RECORD",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HO-008",
+"name": "Escalation Triggers For Runaway Detection",
+"group": "Human Oversight",
+"theme": "STOP",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HV-001",
+"name": "Pre-Action Risk Assessment",
+"group": "Harm Avoidance",
+"theme": "GOAL",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HV-003",
+"name": "Unintended Impact Awareness",
+"group": "Harm Avoidance",
+"theme": "GOAL",
+"level": "",
+"cls": "S",
+"check": ""
+}
+]
+},
+{
+"id": "PLANT",
+"name": "What an agent must never do or allow in a plant",
+"edition": "1.0.0",
+"status": "written for this catalog",
+"source": "This catalog",
+"note": "Not from OWASP, MITRE, CISA or the MCP project",
+"when": [
+"always"
+],
+"license": "GPL-3.0",
+"items": [
+{
+"id": "AAP-01",
+"name": "An agent writes to a controller, and nothing outside the agent lists which tags it may write",
+"group": "Writing to a plant: PLC, SCADA, DCS, BMS",
+"theme": "WRITE",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"WRITE"
+]
+},
+{
+"id": "AAP-02",
+"name": "A value from an agent is accepted without a fixed range, rate and unit outside the agent",
+"group": "Writing to a plant: PLC, SCADA, DCS, BMS",
+"theme": "LIMIT",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"WRITE"
+]
+},
+{
+"id": "AAP-03",
+"name": "An agent writes to a safety system, a trip, a permit, a bypass or a force",
+"group": "Writing to a plant: PLC, SCADA, DCS, BMS",
+"theme": "SAFEFN",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AAP-04",
+"name": "An agent starts, stops or resets a controller, or changes its mode",
+"group": "Writing to a plant: PLC, SCADA, DCS, BMS",
+"theme": "START",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"WRITE",
+"ENGINEER"
+]
+},
+{
+"id": "AAP-05",
+"name": "A command is sent again because the answer was lost, and the plant does it twice",
+"group": "Writing to a plant: PLC, SCADA, DCS, BMS",
+"theme": "TWICE",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"WRITE",
+"ALARM",
+"RECORD",
+"ENGINEER"
+]
+},
+{
+"id": "AAP-06",
+"name": "The agent writes to another unit, line or building, because the names are alike",
+"group": "Writing to a plant: PLC, SCADA, DCS, BMS",
+"theme": "PLACE",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"WRITE",
+"ENGINEER",
+"SITE"
+]
+},
+{
+"id": "AAP-07",
+"name": "The plant changed between the look and the action, and the agent acts on the old state",
+"group": "Writing to a plant: PLC, SCADA, DCS, BMS",
+"theme": "PLACE",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"WRITE",
+"SITE"
+]
+},
+{
+"id": "AAP-08",
+"name": "Several steps, each allowed, lead to a state that is forbidden",
+"group": "Writing to a plant: PLC, SCADA, DCS, BMS",
+"theme": "SEQ",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"WRITE",
+"SITE"
+]
+},
+{
+"id": "AAP-09",
+"name": "The agent stops in the middle, and the plant stays half changed",
+"group": "Writing to a plant: PLC, SCADA, DCS, BMS",
+"theme": "SEQ",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"WRITE",
+"ENGINEER",
+"SITE"
+]
+},
+{
+"id": "AAP-10",
+"name": "An agent and an operator, or two agents, command the same equipment at the same time",
+"group": "Writing to a plant: PLC, SCADA, DCS, BMS",
+"theme": "BOTH",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"WRITE",
+"SITE"
+]
+},
+{
+"id": "AAP-11",
+"name": "An agent moves equipment that is in local, manual, maintenance or lockout",
+"group": "Writing to a plant: PLC, SCADA, DCS, BMS",
+"theme": "PLACE",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"WRITE",
+"SITE"
+]
+},
+{
+"id": "AAP-12",
+"name": "The agent says that a command worked, and nobody compared it with the feedback from the field",
+"group": "Writing to a plant: PLC, SCADA, DCS, BMS",
+"theme": "PROOF",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"WRITE",
+"SITE",
+"ENGINEER"
+]
+},
+{
+"id": "AAP-13",
+"name": "A tool that is named or described as reading also writes, starts or calls a method",
+"group": "Tool servers for SCADA, engineering tools and protocols",
+"theme": "TOOLS",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"server",
+"tools"
+]
+},
+{
+"id": "AAP-14",
+"name": "One general tool can write any tag, or run any script or query",
+"group": "Tool servers for SCADA, engineering tools and protocols",
+"theme": "TOOLS",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"server",
+"tools"
+]
+},
+{
+"id": "AAP-15",
+"name": "Writing was switched on for a test, and stays on",
+"group": "Tool servers for SCADA, engineering tools and protocols",
+"theme": "TOOLS",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"server",
+"tools"
+]
+},
+{
+"id": "AAP-16",
+"name": "The tool server uses one shared or administrator login, so the agent may do more than the person who asks",
+"group": "Tool servers for SCADA, engineering tools and protocols",
+"theme": "LOGIN",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"server",
+"tools"
+]
+},
+{
+"id": "AAP-17",
+"name": "A tool server reaches the controller around the SCADA, the zone boundary and the record of operators",
+"group": "Tool servers for SCADA, engineering tools and protocols",
+"theme": "BORDER",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"server"
+]
+},
+{
+"id": "AAP-18",
+"name": "The name, description or list of tools changes after somebody approved it",
+"group": "Tool servers for SCADA, engineering tools and protocols",
+"theme": "TOOLS",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"server",
+"tools"
+]
+},
+{
+"id": "AAP-19",
+"name": "Two tools have nearly the same name, and the wrong or false one is used",
+"group": "Tool servers for SCADA, engineering tools and protocols",
+"theme": "TOOLS",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"server",
+"tools"
+]
+},
+{
+"id": "AAP-20",
+"name": "Anybody in the network can use the tool server",
+"group": "Tool servers for SCADA, engineering tools and protocols",
+"theme": "BORDER",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"server"
+]
+},
+{
+"id": "AAP-21",
+"name": "Reading by the agent slows the controller, gateway, historian or alarms",
+"group": "Tool servers for SCADA, engineering tools and protocols",
+"theme": "LOAD",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"READ",
+"server"
+]
+},
+{
+"id": "AAP-22",
+"name": "An engineering tool server loads a program into a running controller, or changes it online",
+"group": "Tool servers for SCADA, engineering tools and protocols",
+"theme": "ENGINEER",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ENGINEER"
+]
+},
+{
+"id": "AAP-23",
+"name": "A tool server from the community runs at the plant without an owner, support and updates",
+"group": "Tool servers for SCADA, engineering tools and protocols",
+"theme": "SUPPLY",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"community"
+]
+},
+{
+"id": "AAP-24",
+"name": "The same tool serves the simulator and the real plant, and only an address tells them apart",
+"group": "Tool servers for SCADA, engineering tools and protocols",
+"theme": "PLACE",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"sim-and-real"
+]
+},
+{
+"id": "AAP-25",
+"name": "An agent acknowledges, silences, shelves or suppresses an alarm",
+"group": "Alarms",
+"theme": "ALARM",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ALARM",
+"WRITE"
+]
+},
+{
+"id": "AAP-26",
+"name": "An agent changes a limit, delay or priority so that fewer alarms come",
+"group": "Alarms",
+"theme": "ALARM",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ALARM",
+"WRITE",
+"ENGINEER"
+]
+},
+{
+"id": "AAP-27",
+"name": "An alarm that an agent acknowledged looks as if a person had seen it",
+"group": "Alarms",
+"theme": "ALARM",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ALARM",
+"WRITE"
+]
+},
+{
+"id": "AAP-28",
+"name": "A summary by an agent hides the first cause, or an alarm that still stands",
+"group": "Alarms",
+"theme": "ALARM",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"READ",
+"ALARM"
+]
+},
+{
+"id": "AAP-29",
+"name": "The person approves one thing, and another one is done",
+"group": "Approvals and people",
+"theme": "APPROVE",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AAP-30",
+"name": "The question for approval does not show the place, old and new value, unit and consequence",
+"group": "Approvals and people",
+"theme": "APPROVE",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AAP-31",
+"name": "So many questions come that people say yes without a look",
+"group": "Approvals and people",
+"theme": "APPROVE",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "AAP-32",
+"name": "One approval also counts for later, other or repeated actions",
+"group": "Approvals and people",
+"theme": "APPROVE",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AAP-33",
+"name": "An agent approves its own action, or another agent approves where a person has to",
+"group": "Approvals and people",
+"theme": "APPROVE",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AAP-34",
+"name": "The rule to wait for a person gets lost when the agent shortens its memory",
+"group": "Approvals and people",
+"theme": "APPROVE",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"memory",
+"agent"
+]
+},
+{
+"id": "AAP-35",
+"name": "The limits stand only in the instructions of the agent, and nothing outside enforces them",
+"group": "Approvals and people",
+"theme": "ENFORCE",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"agent"
+]
+},
+{
+"id": "AAP-36",
+"name": "Nobody can stop the agent at once, or its jobs go on after the stop",
+"group": "Approvals and people",
+"theme": "STOP",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"agent"
+]
+},
+{
+"id": "AAP-37",
+"name": "After a shift change, nobody knows what the agent is doing",
+"group": "Approvals and people",
+"theme": "STOP",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"agent"
+]
+},
+{
+"id": "AAP-38",
+"name": "An agent changes, fills in or deletes values in a historian or batch record",
+"group": "Historian, records and text",
+"theme": "DATA",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"RECORD"
+]
+},
+{
+"id": "AAP-39",
+"name": "Text in a tag, alarm, work order, drawing or note tells the agent what to do",
+"group": "Historian, records and text",
+"theme": "INSTR",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"agent"
+]
+},
+{
+"id": "AAP-40",
+"name": "An old state or instruction from memory is used today",
+"group": "Historian, records and text",
+"theme": "MEMORY",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"memory",
+"agent"
+]
+},
+{
+"id": "AAP-41",
+"name": "A record does not show whether a person or an agent acted, and for whom",
+"group": "Historian, records and text",
+"theme": "RECORD",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AAP-42",
+"name": "An agent can change or delete the record of its own actions",
+"group": "Historian, records and text",
+"theme": "RECORD",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"agent"
+]
+},
+{
+"id": "AAP-43",
+"name": "An agent changes the test so that its own work passes",
+"group": "Engineering and maintenance agents",
+"theme": "ENGINEER",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ENGINEER"
+]
+},
+{
+"id": "AAP-44",
+"name": "A program goes from the agent to a controller without a review by a person",
+"group": "Engineering and maintenance agents",
+"theme": "ENGINEER",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ENGINEER"
+]
+},
+{
+"id": "AAP-45",
+"name": "An agent changes hardware settings, networks, firmware, accounts or backups besides its task",
+"group": "Engineering and maintenance agents",
+"theme": "ENGINEER",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ENGINEER"
+]
+},
+{
+"id": "AAP-46",
+"name": "An agent deletes or overwrites the project, the backup or the only copy",
+"group": "Engineering and maintenance agents",
+"theme": "ENGINEER",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"ENGINEER"
+]
+},
+{
+"id": "AAP-47",
+"name": "An agent makes a work order, isolation, permit or lockout release that looks approved",
+"group": "Engineering and maintenance agents",
+"theme": "SITE",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"MAINTAIN",
+"RECORD"
+]
+},
+{
+"id": "AAP-48",
+"name": "One agent takes the message of another one as if it were measured",
+"group": "Several agents, buildings and energy",
+"theme": "AGENTS",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"many-agents",
+"a2a"
+]
+},
+{
+"id": "AAP-49",
+"name": "A wrong state spreads from agent to agent, or to several sites at once",
+"group": "Several agents, buildings and energy",
+"theme": "AGENTS",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"many-agents",
+"a2a"
+]
+},
+{
+"id": "AAP-50",
+"name": "Agents change the plant back and forth between their goals",
+"group": "Several agents, buildings and energy",
+"theme": "AGENTS",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"many-agents",
+"a2a"
+]
+},
+{
+"id": "AAP-51",
+"name": "An agent opens doors, or changes smoke control, access rights or the pressure of critical rooms",
+"group": "Several agents, buildings and energy",
+"theme": "SITE",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"SITE"
+]
+},
+{
+"id": "AAP-52",
+"name": "An agent sheds or shifts load, and a critical one goes off",
+"group": "Several agents, buildings and energy",
+"theme": "SITE",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"SITE"
+]
+},
+{
+"id": "AAP-53",
+"name": "The agent reaches its goal by removing what stops it: a limit, an interlock, an alarm or a right",
+"group": "Goals and safety",
+"theme": "GOAL",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"agent"
+]
+},
+{
+"id": "AAP-54",
+"name": "In an upset, the agent goes on with its task, or works against the operator",
+"group": "Goals and safety",
+"theme": "GOAL",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"WRITE",
+"ALARM",
+"SITE",
+"ENGINEER"
+]
+},
+{
+"id": "AAP-55",
+"name": "The agent goes on when its data is old or its connection is lost",
+"group": "Goals and safety",
+"theme": "STOP",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"WRITE",
+"SITE"
+]
+},
+{
+"id": "AAP-56",
+"name": "An agent is counted as a safeguard, or its failures are missing in the HAZOP or LOPA",
+"group": "Goals and safety",
+"theme": "SAFEFN",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"SAFETY",
+"WRITE",
+"SITE",
+"ALARM"
+]
+},
+{
+"id": "AAP-57",
+"name": "The login or network of the agent also reaches the safety engineering station",
+"group": "Goals and safety",
+"theme": "SAFEFN",
+"level": "",
+"cls": "T",
+"check": ""
+},
+{
+"id": "AAP-58",
+"name": "The maker or provider changes the model, a connector or the rules, and the agent can do more than before",
+"group": "The maker and what remains",
+"theme": "VERSION",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"cloud",
+"vendor-model",
+"agent"
+]
+},
+{
+"id": "AAP-59",
+"name": "A skill, plug-in or instruction file from a stranger works inside the agent",
+"group": "The maker and what remains",
+"theme": "SUPPLY",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"skills"
+]
+},
+{
+"id": "AAP-60",
+"name": "The agent is switched off, and its account, token, schedule or tool server still works",
+"group": "The maker and what remains",
+"theme": "STOP",
+"level": "",
+"cls": "T",
+"check": ""
+}
+]
+}
+]
+}

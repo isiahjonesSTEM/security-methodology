@@ -97,20 +97,18 @@ What this skill does not do yet, or was never tried on.
 
 **AI behind or in front of the interface.** Some of it is checked.
 
-- **What is missing:** Parts with a model or agent get the checks of the interface. Wrong, misled or unsafe answers of the model are tested with `ai-model-testing`. The tools of an agent are not tested yet.
+- **What is missing:** Parts with a model or agent get the checks of the interface. Answers of the model are tested with `ai-model-testing`, and the tools and rights of an agent with `ai-agent-testing`. Both have to be done, too.
 - **Why it is not in the skill:** AI models and AI agents get their own skills.
 - **Why it matters:** The interface can be right, and the model asks for the wrong setpoint through it.
-- **What to add:** The test of the model with `ai-model-testing`, and a test of the agent by a person.
+- **What to add:** The test of the model with `ai-model-testing`, and of the agent with `ai-agent-testing`.
 - **How:**
   1. Mark the part with `ai` or `agent`.
   2. Treat each answer of the model as text from a stranger. Try the themes INPUT, INJECT and RIGHT with it.
-  3. Give `work-for-ai-testing.csv` to `ai-model-testing` with `aitest.py collect --application`.
+  3. Give `work-for-ai-testing.csv` to `aitest.py collect --application` and to `agenttest.py collect --application`.
   4. List each function that an agent may call, and add it to the rights table as a role.
   5. Bring results back with `collect --ai`.
 - **Where:** `assets/handoffs.json`
 - **Closed when:** Every answer that can reach control was checked by something that is not AI
-- **What to add to planned skills:**
-  - AI agent testing (`ai-testing:agents`): The same, for the functions that an agent may call, with its rights
 
 ## API-GAP-06
 

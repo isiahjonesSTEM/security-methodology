@@ -309,7 +309,7 @@ c, o = p("push", "--poam", at("poam.db"), "--by", "Ana")
 check("what happens goes to the POA&M, with the AI that nothing holds", c == 0 and "with the vent closed" in o and "OPTIMIZER: no part after it" in o, o)
 check("again, nothing is doubled", len(p("push", "--poam", at("poam.db"), "--by", "Ana")[1].splitlines()) == len(o.splitlines()))
 c, o = p("next", "--handoffs", at("hand"))
-check("next names each skill, also those that do not exist", all(x in o for x in ("ai-testing:agents (no skill yet", "device-testing:iot (no skill yet", "engineering-check:plc-logic (plc-logic-engineering)", "application-testing:api (api-application-testing)", "validation:intended-use")), o)
+check("next names each skill, also those that do not exist", all(x in o for x in ("ai-testing:agents (ai-agent-testing)", "device-testing:iot (no skill yet", "engineering-check:plc-logic (plc-logic-engineering)", "application-testing:api (api-application-testing)", "validation:intended-use")), o)
 
 # ---------- 9b. a score of a benchmark
 ev, before = put("score.txt", "invented result"), p("status")[1]

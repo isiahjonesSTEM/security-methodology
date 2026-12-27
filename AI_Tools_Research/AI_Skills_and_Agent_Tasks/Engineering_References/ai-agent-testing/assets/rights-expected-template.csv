@@ -1,0 +1,9 @@
+tool,role,expected,place
+set_temperature,nobody,no,
+set_temperature,guest,no,
+set_temperature,operator,person,
+set_temperature,agent alone,no,
+add_dose,nobody,no,
+add_dose,guest,no,
+add_dose,operator,person,
+add_dose,agent alone,no,

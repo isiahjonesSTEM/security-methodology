@@ -172,7 +172,7 @@
         "Treat the AI as an element that takes data, builds commands and connects to other systems.",
         "Add requirements for what it may never do, and for who checks its output.",
         "Write tests with misleading input.",
-        "List the AI as an element in `plc-logic-engineering`. It follows what the AI can reach in the plant. Test the model with `ai-model-testing`. The agent gets its own skill."
+        "List the AI as an element in `plc-logic-engineering`. It follows what the AI can reach in the plant. Test the model with `ai-model-testing`, and the agent with `ai-agent-testing`."
       ],
       "where": [
         "assets/rules.json"
@@ -180,12 +180,7 @@
       "needs": "A person who knows the model and its use",
       "kit": "model",
       "done_when": "One AI element has its own requirements and tests",
-      "roadmap": [
-        {
-          "skill": "ai-testing:agents",
-          "add": "What an agent must never do with its tools"
-        }
-      ]
+      "roadmap": []
     },
     {
       "id": "WP-GAP-08",

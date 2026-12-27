@@ -232,6 +232,8 @@ Needs that come from `plc-logic-engineering` have IDs such as `HMI-1-SEE-01`. Th
 
 Needs that come from `ai-model-testing` ask whether people notice a wrong advice in time, and can work without the AI. Try both in a simulator, with people who were not told which advice is wrong.
 
+Needs that come from `ai-agent-testing` ask whether people look before they approve, notice a wrong action, stop the agent, and take over. Try that in a simulator, with people who were not told which question is the wrong one.
+
 ## Gaps
 
 Read `GAPS.md` before you start. If the task falls in one of them, tell the person first, name the gap, and say what it means for the result. Offer the step of `test_kit/kit.py` that belongs to it.

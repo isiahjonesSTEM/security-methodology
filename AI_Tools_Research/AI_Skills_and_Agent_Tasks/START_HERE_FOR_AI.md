@@ -36,6 +36,8 @@ For an API, web page, HMI, portal, gateway, app, container or server, use `api-a
 
 For an AI feature in a product, or logic, settings or a safety study that an AI wrote, use `ai-model-testing`. Ask what its answer can move and what stops a wrong one. If you could be the AI under test, or one of its family, say so, and leave the judgment to a person.
 
+For an agent, a tool server such as MCP, or a skill that can read, write or start something near a plant, use `ai-agent-testing`. A way from an agent to a safety system, bypass or force is always a finding, also with an approval. If you use the tools under test, say so and stop.
+
 Before something is ordered, designed or changed, use `weakness-prevention` to find the rules that keep known weaknesses out. After a finding, use it to find the rule that was missing. For settings, hardening guides and controls, use `controls-and-benchmarks`. It gives each change one list of checks. Do the ones that belong to your skill, keep their IDs, and record the results on the POA&M.
 
 When something went wrong, came back, or was changed without approval, open a case with `corrective-action`.

@@ -12,7 +12,7 @@ What this skill does not do yet, or was never tried on.
 | [PLC-GAP-04](#plc-gap-04) | Functional safety | Not covered | A functional safety person, and the analysis | `safety-review` |
 | [PLC-GAP-05](#plc-gap-05) | PLC Security Top 20 version 2, and more lists | Partly covered | The published list | `review` |
 | [PLC-GAP-06](#plc-gap-06) | Outside review of the library | Not tested | Four people from different fields | `review` |
-| [PLC-GAP-07](#plc-gap-07) | The inside of AI agents and IoT devices | Partly covered | Copies of the parts outside production | `chain` |
+| [PLC-GAP-07](#plc-gap-07) | The inside of IoT devices | Partly covered | Copies of the parts outside production | `chain` |
 | [PLC-GAP-08](#plc-gap-08) | Large programs | Partly covered | Time, and somebody who knows the program | `own-logic` |
 | [PLC-GAP-09](#plc-gap-09) | Real projects, computers and AI models | Not tested | A unit, a test system, and people who know it | `model` |
 | [PLC-GAP-10](#plc-gap-10) | Exports of each platform | Partly covered | The engineering software. Several makers give it away or have a trial | `own-logic` |
@@ -125,21 +125,20 @@ What this skill does not do yet, or was never tried on.
 
 ## PLC-GAP-07
 
-**The inside of AI agents and IoT devices.** Some of it is checked.
+**The inside of IoT devices.** Some of it is checked.
 
-- **What is missing:** This skill looks at the border: what reaches the controller, and what the controller checks. APIs and applications have `api-application-testing`, and AI models have `ai-model-testing`. An agent or a device by itself is not tested yet.
+- **What is missing:** This skill looks at the border: what reaches the controller, and what the controller checks. APIs and applications have `api-application-testing`, AI models have `ai-model-testing`, and agents have `ai-agent-testing`. A device by itself is not tested yet.
 - **Why it is not in the skill:** Each needs its own methods and lists, and gets its own skill.
 - **Why it matters:** A chain holds only as far as its parts were tested.
-- **What to add:** A test of each part by somebody who knows it: with `api-application-testing` for APIs and applications, with `ai-model-testing` for AI, and by a person for the others.
+- **What to add:** A test of each part: with `api-application-testing`, `ai-model-testing` and `ai-agent-testing`, and by a person for devices.
 - **How:**
   1. List each part that reaches the controller, with `feeds` and `checks`.
   2. Run `chain`, and begin with the ways that are open and end at the worst consequence.
-  3. Use `api-application-testing` for APIs, screens and applications, and `ai-model-testing` for AI. Let somebody test agents and devices with the lists that belong to them: OWASP for agents, and ETSI EN 303 645 or ISA/IEC 62443-4-2 for devices.
+  3. Use `api-application-testing` for APIs, screens and applications, `ai-model-testing` for AI, and `ai-agent-testing` for agents and tool servers. Let somebody test devices with ETSI EN 303 645 or ISA/IEC 62443-4-2.
   4. Try the whole way outside production with a wrong value at its beginning.
 - **Where:** `assets/elements-template.csv`, `references/languages.md`
 - **Closed when:** Each way to a dangerous output was tried from its first sender
 - **What to add to planned skills:**
-  - AI agent testing (`ai-testing:agents`): Tools, rights and memory of an agent
   - IoT and embedded device testing (`device-testing:iot`): The device, its firmware, radio and cloud
 
 ## PLC-GAP-08

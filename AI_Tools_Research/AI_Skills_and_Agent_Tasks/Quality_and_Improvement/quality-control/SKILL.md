@@ -193,6 +193,8 @@ For a change of an API, web page, gateway, container or broker setting, ask for 
 
 For work of an AI, such as logic, screens, settings or a safety document, ask for the result of `aitest.py compare` from `ai-model-testing`, and for the name of the person who reviewed it. A new version of the AI holds the lot until its tests ran again.
 
+For a new or changed tool, skill or tool server of an agent, ask for the result of `agenttest.py tools` against the approved list. A way to a protection holds the lot, also with an approval of the action.
+
 ## Gaps
 
 Read `GAPS.md` before you start. If the task falls in one of them, tell the person first, name the gap, and say what it means for the result. Offer the step of `test_kit/kit.py` that belongs to it.
