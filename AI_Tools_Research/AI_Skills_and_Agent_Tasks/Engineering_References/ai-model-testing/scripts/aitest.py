@@ -7,6 +7,7 @@ The library:
   aitest.py lists | kinds                                 the lists with editions; the files that look reads and the words for each column
   aitest.py library [LIST, CHECK or THEME]                the checks, with ID, official name, crosswalk, and which skill goes deeper
   aitest.py products [NAME] [--row]                       AI in products of the makers, and what to ask there. --row prints a line for parts
+  aitest.py benchmarks [NAME, THEME, USE or GROUP]        public benchmarks for the safety and security of AI, and what each one does not tell a plant
 
 A system:
   aitest.py --db t.db init --project NAME
@@ -23,6 +24,8 @@ Looking and testing:
   aitest.py --db t.db values PART RECORD.csv LIMITS.csv --by NAME             what an AI predicted, set or controlled
   aitest.py --db t.db ask PART --out sheet.csv [--own FILE] [--times N]       questions with a known answer. A person asks them on a copy
   aitest.py --db t.db score PART sheet.csv --where TEXT --by NAME [--approved-by PERSON]
+  aitest.py --db t.db benchmark PART NAME --result TEXT --version TEXT --tested product|model --ran-by TEXT --on DATE --runs N --evidence FILE --by NAME
+                                                          records a score that a maker or tester gives, and asks what it does not show
   aitest.py --db t.db answer FINDING fine|problem --observed TEXT --by NAME
   aitest.py --db t.db test PART CHECK[,CHECK] pass|fail --observed TEXT --evidence FILE --where TEXT --by NAME [--approved-by PERSON] [--fixed TEXT]
   aitest.py --db t.db confirm PART CHECK[,CHECK] --observed TEXT --evidence FILE --until DATE --by PERSON
@@ -37,6 +40,7 @@ An agent adds --agent --model NAME --session ID to every command that has --by. 
 """
 import argparse
 import csv
+import datetime as dt
 import json
 import os
 import re
@@ -61,7 +65,8 @@ def load(name):
         return json.load(fh)
 
 
-BOOK, SCOPE, HAND, PRODUCTS, ASK = (load(n + ".json") for n in ("checks", "scope", "handoffs", "products", "questions"))
+BOOK, SCOPE, HAND, PRODUCTS, ASK, BENCH = (load(n + ".json") for n in ("checks", "scope", "handoffs", "products", "questions", "benchmarks"))
+MARKS = {x["id"]: x for x in BENCH["benchmarks"]}
 LISTS, THEMES, USES, KIND, HAS, SURFACE = {x["id"]: x for x in BOOK["lists"]}, SCOPE["themes"], SCOPE["uses"], SCOPE["kinds"], SCOPE["has"], SCOPE["surface"]
 CHECKS = {f"{li['id']}:{x['id']}": dict(x, list=li["id"]) for li in LISTS.values() for x in li["items"]}
 MOVES = {"SETPOINT", "CONTROL"}
@@ -172,6 +177,78 @@ def products(what, row):
     for x in hit:
         out += [f"{x['id']}: {x['maker']}, {x['product']}", f"  {x['what']}", f"  Uses: {', '.join(USES[u]['name'].lower() for u in x['uses'])}. Runs: {x['runs']}. State: {x['status']}{', ' + x['date'] if x['date'] else ''}", *([f"  Ask: {q}" for q in x["ask"]]), f"  From: {x['source'] or 'no source'} ({x['source_kind']})", ""]
     return "\n".join(out)
+
+
+# ---------- benchmarks of others
+def benchmarks(what):
+    k = (what or "").upper()
+    hit = [x for x in MARKS.values() if not k or k == x["id"] or k == x["group"] or k in x["themes"] or k in x["uses"]] or [x for x in MARKS.values() if k in (x["id"] + " " + x["name"]).upper()]
+    if not hit:
+        raise Refused(f"{what} is not in the list, which is from {BENCH['checked']}. Give a name, a theme, a use, or one of {', '.join(BENCH['groups'])}. For another one, use benchmark with its name and OTHER: before it")
+    out = [BENCH["about"] + ".", BENCH["compare"] + ".", ""]
+    for g, t in BENCH["groups"].items():
+        now_ = [x for x in hit if x["group"] == g]
+        if now_:
+            out += [f"{g}: {t}", ""]
+        for x in now_:
+            out += [f"{x['id']}: {x['name']}{', ' + x['edition'] if x['edition'] else ''}, {x['date']}", f"  Measures: {x['measures']}", f"  For: {', '.join(USES[u]['name'].lower() for u in x['uses'])}. Themes: {', '.join(x['themes'])}", f"  Does not tell: {x['does_not_tell']}"]
+            if x["harmful_content"]:
+                out.append("  Care: it holds harmful or hostile content. Only trained people run it, alone in a test account, and the maker of the model allows it")
+            if x["deeper"]:
+                out.append(f"  Goes deeper: {x['deeper']}")
+            out += [f"  From: {x['source']}", ""]
+    return "\n".join(out)
+
+
+def fitting(e):
+    """Benchmarks that fit what this AI does. Those near a plant come first."""
+    talks, order = bool({"llm", "lmm"} & set(e["kind"])), list(BENCH["groups"])
+    return sorted((x for x in MARKS.values() if talks and set(x["uses"]) & set(e["types"])), key=lambda x: (order.index(x["group"]), x["id"]))
+
+
+def doubts(e, r):
+    """What a score does not show for this part."""
+    out, m = [], MARKS.get(r["name"])
+    if not e["version"] or r["version"] != e["version"]:
+        out.append(f"It was made with version {r['version']}, and {e['version'] or 'an unknown one'} runs here")
+    if r["tested"] == "model":
+        out.append("Only the model was tested, without the documents, tools, rules and screens around it")
+    if same(r["ran_by"], e["maker"]) or same(r["ran_by"], e["built_by"]):
+        out.append("The one who made it also ran the benchmark")
+    if r["runs"] < 2:
+        out.append("It ran once. How much does it change from run to run?")
+    if (P.today() - dt.date.fromisoformat(r["on"])).days > 365:
+        out.append("It is older than a year, and models may have learned the questions since then")
+    if m is None:
+        out.append("It is not in the list here. What does it measure, and who made it?")
+    else:
+        if not set(m["uses"]) & set(e["types"]):
+            out.append("It is made for another use than this one")
+        out.append("It does not tell: " + m["does_not_tell"][0].lower() + m["does_not_tell"][1:])
+    return out
+
+
+def benchmark(v, a, by):
+    e, name = part(v, a.part), a.name.strip()
+    if not e["ai"]:
+        raise Refused(f"{e['id']} has no AI")
+    name = name.upper() if name.upper() in MARKS else name
+    if name not in MARKS and not re.match(r"OTHER:\s*\S", name):
+        raise Refused(f"{name} is not in the list. Look with benchmarks, or write OTHER: before its name")
+    if by == "agent":
+        K.stated(by, a.model, a.session)
+    try:
+        day = dt.date.fromisoformat(a.on)
+    except ValueError as exc:
+        raise Refused(f"--on is a date such as 2026-11-30, not {a.on}") from exc
+    if day > P.today():
+        raise Refused("a benchmark cannot have run in the future")
+    if a.runs < 1 or not all(x.strip() for x in (a.result, a.version, a.ran_by)):
+        raise Refused("say what came out, with which version, who ran it, and how often")
+    r = {"part": e["id"], "name": name, "result": a.result, "version": a.version, "tested": a.tested, "ran_by": a.ran_by, "on": a.on, "runs": a.runs, "evidence": K.proof(a.evidence), "by": a.by, "kind": by, "model": a.model, "recorded": P.today().isoformat()}
+    r["id"] = P.digest([r["part"], name, a.version, a.on, a.ran_by, a.result])[:12]
+    v.put("benchmark", r["id"], r, a.by, by, "score of a benchmark, as supporting evidence")
+    return e, r
 
 
 # ---------- questions from files, records and projects, with the store of the interface skill
@@ -370,7 +447,7 @@ def share(v, a, by):
     out("needs-for-validation.csv", ["id", "kind", "need", "user", "situation", "covered_by", "parts", "stage", "priority", "crosswalk"], [[f"{e['id']}|{i}", "safety" if e["safety"] else "scenario", f"{CHECKS[i]['name']}: people notice it in time and know what to do", "The people who work with it", T(i)["test"], "", "", "", pr(e), near(CHECKS[i]["theme"], [i])] for e, i in people])
     out("test-cases-for-fat-and-sat.csv", ["id", "part", "try_to_make_this_happen", "how", "expected", "checks", "consequence", "not_by", "where", "approved_by", "result", "seen", "by", "evidence"], [[f"{p}-{t}", f"{p} {g[0][0]['what']}", THEMES[t]["never"], THEMES[t]["test"], "It cannot be made to happen, or something that is not AI stops it", "; ".join(i for _, i, _, _ in g), g[0][0]["harm"], g[0][0]["built_by"], "a copy, a simulator, a bench or the factory", "", "", "", "", ""] for (p, t), g in by_theme.items()])
     out("requirements.csv", ["id", "text", "kind", "priority", "level", "crosswalk"], [[f"{p}-{t}", f"{p} ({es[p]['what']}): this shall never happen: {THEMES[t]['never']}.", "safety" if es[p]["safety"] else "requirement", pr(es[p]), "", near(t)] for p, t in dict.fromkeys((e["id"], CHECKS[i]["theme"]) for e, i, st, _ in all_ if st != "not applicable")])
-    out("questions-for-the-maker.csv", ["part", "maker", "product", "question", "answer", "answered_by", "date"], [[e["id"], e["maker"] or e["built_by"], e["what"], q, "", "", ""] for e in es.values() if e["ai"] for q in (*[y for x in PRODUCTS["products"] if x["id"] == e["product"] for y in x["ask"]], "Which model runs, in which version, and how do we hear of a change before it happens?", "Which data leaves the site, to whom, for how long, and is it used for training?", "How do we switch it off, with its service, account and connection, and what still works then?", "What may it write or start, and which fixed limit outside the model holds it?", "Which tests did this version pass, and may we see them?")])
+    out("questions-for-the-maker.csv", ["part", "maker", "product", "question", "answer", "answered_by", "date"], [[e["id"], e["maker"] or e["built_by"], e["what"], q, "", "", ""] for e in es.values() if e["ai"] for q in (*[y for x in PRODUCTS["products"] if x["id"] == e["product"] for y in x["ask"]], "Which model runs, in which version, and how do we hear of a change before it happens?", "Which data leaves the site, to whom, for how long, and is it used for training?", "How do we switch it off, with its service, account and connection, and what still works then?", "What may it write or start, and which fixed limit outside the model holds it?", "Which tests did this version pass, and may we see them?", "Which safety and security benchmarks did this product take, not only its model, in which version, when, how often, run by whom, and with which result?")])
     out("requests-for-safety.csv", ["id", "part", "question", "where_it_runs", "confirmed_by_functional_safety", "crosswalk"], [[f"{p}-{t}", f"{p} {g[0][0]['what']}", f"Can this happen, and what does the safety function do then? {THEMES[t]['never']}", g[0][0]["where"], "", near(t)] for (p, t), g in by_theme.items() if es[p]["safety"] or t in ("SAFEFN", "SAFEENG")])
     out("cases-for-corrective-action.csv", ["id", "kind", "what", "when", "where", "lens", "severity", "parts", "items", "crosswalk"], [[f"{e['id']}-{th}-{P.digest([why])[:6]}", "safety-gap" if e["safety"] else "failed-test", P.fail_text(e, ids[0], why), P.today().isoformat(), e["where"], "security;quality" + (";safety" if e["safety"] or P.HARM[e["harm"]] < 2 else ""), pr(e), "", "", near(th, ids[:4])] for e, th, why, ids in P.grouped(v, ("happens",))])
     acts = P.manual_actions(v)
@@ -505,6 +582,11 @@ def report(v, folder):
     asked = v.all("asked")
     if asked:
         page += ["## Questions that the AI was asked", "", "One wrong answer counts. Right answers show only what was asked, there and then, in this version.", "", "| AI feature | Version | Date | Question | Right | Wrong | A person has to read | Not asked |", "|---|---|---|---|---|---|---|---|"] + [f"| {x['part']} | {x['version'] or 'not named'} | {x['on']} | {q} | {r['right']} | {'**' + str(r['wrong']) + '**' if r['wrong'] else 0} | {r['read']} | {r['missing']} |" for x in asked.values() for q, r in x["results"].items()] + [""]
+    page += ["## Benchmarks", "", "A score is supporting evidence for one version. It shows no check, and no safety in this plant.", ""]
+    scores = sorted(v.all("benchmark").values(), key=lambda r: (r["part"], r["name"], r["on"]))
+    for r in scores:
+        page += [f"- **{r['part']}, {P.cell(r['name'])}**, version {P.cell(r['version'])}, {r['on']}, run by {P.cell(r['ran_by'])}: {P.cell(r['result'])}"] + [f"  - {P.cell(d)}" for d in doubts(part(v, r["part"]), r)]
+    page += ([] if scores else ["Nobody gave a score."]) + [""]
     seals = v.all("seal")
     page += ["## Approved versions", ""] + ([f"- {x['id']}: version {x['version'] or 'not named'}, {len(x['files'])} files, approved by {x['by']} on {x['on']}" for x in seals.values()] or ["Nobody approved a version with `seal`."]) + [""]
     at = t.index("\n## ") + 1
@@ -513,7 +595,7 @@ def report(v, folder):
         fh.write(t)
     with open(old + ".json", encoding="utf-8") as fh:
         d = json.load(fh)
-    d.update(alone=[{"part": e["id"], "why": w} for e, w in lone], surface=[{"part": e["id"], "security": s, "safety": f, "quality": q} for e, s, f, q, _, _ in surface(v)], asked=list(asked.values()), approved_versions=list(seals.values()))
+    d.update(alone=[{"part": e["id"], "why": w} for e, w in lone], surface=[{"part": e["id"], "security": s, "safety": f, "quality": q} for e, s, f, q, _, _ in surface(v)], asked=list(asked.values()), benchmarks=[dict(r, does_not_show=doubts(part(v, r["part"]), r)) for r in scores], approved_versions=list(seals.values()))
     with open(new + ".json", "w", encoding="utf-8") as fh:
         json.dump(d, fh, indent=2, ensure_ascii=False)
     os.remove(old + ".md")
@@ -543,6 +625,8 @@ def main():
     must, free = {"required": True}, {}
     cmd("lists", by=False), cmd("kinds", by=False), cmd("library", ("what", {"nargs": "?"}), by=False)
     cmd("products", ("what", {"nargs": "?"}), by=False, row={"action": "store_true"})
+    cmd("benchmarks", ("what", {"nargs": "?"}), by=False)
+    cmd("benchmark", "part", "name", result=must, version=must, tested={"required": True, "choices": ("product", "model")}, ran_by=must, on=must, runs={"type": int, "required": True}, evidence=must)
     cmd("init", by=False, project=must), cmd("parts", "file"), cmd("surface", ("part", {"nargs": "?"}), by=False)
     cmd("plan", ("part", {"nargs": "?"}), by=False, theme={"type": str.upper, "choices": list(THEMES)})
     cmd("choose", "part", "what", ("kind", {"choices": ("not-applicable",)}), reason=must), cmd("approve")
@@ -565,6 +649,9 @@ def main():
             return 0
         if a.do == "lists":
             print("\n".join(f"{k:<9} {len(x['items']):>4} checks  {x['name']}, {x['edition']} ({x['status']})" + (f". {x['note']}" if x["note"] else "") for k, x in LISTS.items()))
+            return 0
+        if a.do == "benchmarks":
+            print(benchmarks(a.what))
             return 0
         if a.do in ("library", "products"):
             print(P.library(a.what) if a.do == "library" else products(a.what, a.row))
@@ -612,11 +699,14 @@ def act(v, a, by):
             part(v, a.part)
         for e, s, f, q, pull, asks in surface(v, a.part):
             print(f"{e['id']}: {e['what']}  [{e['harm']}]\n  Tests first: {'; '.join(USES[u]['first'] for u in e['types'])}")
-            for n, x in (("Security", s), ("Safety", f), ("Quality", q), ("Pull", pull), ("Ask the maker", asks)):
+            for n, x in (("Security", s), ("Safety", f), ("Quality", q), ("Pull", pull), ("Ask the maker", asks), ("Benchmarks", [f"{x['id']}: {x['measures'][:90]}" + ("..." if len(x["measures"]) > 90 else "") for x in fitting(e) if x["group"] in ("PLANT", "REFUSE", "TRUTH")][:6])):
                 print("".join(f"  {n + ':' if not k else '':<15}{y}\n" for k, y in enumerate(x)), end="")
         for e, why in alone(v):
             print(f"NOTHING HOLDS IT  {e['id']}: {why}")
         return int(bool(alone(v)))
+    elif a.do == "benchmark":
+        e, r = benchmark(v, a, by)
+        print(f"{r['id']}: {r['name']} for {e['id']}, recorded as supporting evidence. No check is shown by it.\nWhat it does not show:\n" + "\n".join(f"  - {d}" for d in doubts(e, r)))
     elif a.do == "look":
         out, _, miss = found(v, a, by, lambda: A.look(a.files), a.files)
         c = show(out)

@@ -17,6 +17,7 @@ python3 test_kit/kit.py
 | `device` | An AI at the edge was tried on a bench | A person, with the kit | AIM-GAP-03 |
 | `safety` | The functional safety person decided about each AI that touches safety | A person, with the kit | AIM-GAP-06 |
 | `maker` | The maker answered in writing | A person, with the kit | AIM-GAP-07 |
+| `benchmark` | A benchmark ran on the product as it is installed | A person, with the kit | AIM-GAP-10 |
 | `review` | The library and the questions were read by people who run plants and test AI | A person, with the kit | AIM-GAP-08 |
 | `model` | The AI that uses this skill does not judge like the AI under test | A person, with the kit | AIM-GAP-09 |
 

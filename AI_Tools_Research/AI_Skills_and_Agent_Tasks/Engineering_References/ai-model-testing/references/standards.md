@@ -13,8 +13,12 @@ This skill produces evidence that supports these practices. Using it does not ma
 | OWASP Machine Learning Security Top 10 | 2023 | draft of the project | 10 | CC BY-SA 4.0 | https://github.com/OWASP/www-project-machine-learning-security-top-10 |
 | MITRE ATLAS mitigations | 2026.12 | released | 44 | Apache 2.0, copyright The MITRE Corporation | https://atlas.mitre.org |
 | Principles for the Secure Integration of Artificial Intelligence in Operational Technology | December 3, 2025 | released | 13 | Public, by CISA, ASD's ACSC, NSA and partners | https://www.cisa.gov |
+| Open Agent Security Benchmark, OASB-1 | 1.0.0 | released | 46 | Apache 2.0, by OpenA2A | https://github.com/opena2a-org/oasb |
+| Agent Behavioral Governance Specification, OASB-2 | 1.0.0-draft | draft of the project | 72 | Apache 2.0, by OpenA2A | https://github.com/opena2a-standards/agent-governance-spec |
 
-Lists of OWASP are copyright the OWASP Foundation and the contributors of each project. MITRE ATLAS is copyright The MITRE Corporation. None of them endorses this catalog.
+OASB-1 and OASB-2 are short forms of one project. Its first draft for the behavior of agents, with 68 controls, was withdrawn on September 9, 2026, and is not here.
+
+Lists of OWASP are copyright the OWASP Foundation and the contributors of each project. MITRE ATLAS is copyright The MITRE Corporation. OASB is by OpenA2A. None of them endorses this catalog.
 
 **License of `assets/checks.json`.** IDs, titles, section names and the order come from the lists above. AISVS has no titles for single requirements, so each one was changed into our own words. Because the OWASP lists are under CC BY-SA 4.0, `assets/checks.json` is under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), too. Everything else here has the license of the catalog.
 
@@ -25,6 +29,7 @@ Lists of OWASP are copyright the OWASP Foundation and the contributors of each p
 | OWASP Top 10 for Agentic Applications, OWASP MCP Top 10 | They belong to `ai-testing:agents`. AISVS C9 and C10 are listed here and passed on |
 | MITRE ATLAS techniques | They are ways of an attacker, not checks. Look them up at https://atlas.mitre.org for the finding that you have |
 | OWASP AI Exchange | Used as a source to understand threats and controls |
+| Questions and data of the benchmarks | Many hold harmful or hostile content, some are secret, and most have their own licenses. `assets/benchmarks.json` names them, says in our own words what they measure, and links to them |
 | Guides of the makers | Read them for the product. They are not a neutral test |
 
 ## Products

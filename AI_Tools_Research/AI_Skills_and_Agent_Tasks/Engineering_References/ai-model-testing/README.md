@@ -20,10 +20,11 @@ Tests what an AI must never do or allow in a plant: assistants, copilots, optimi
 - **Names each AI that moves something and that nothing holds.**
 - **Compares a project before and after** an AI worked on it: a lost interlock, a changed delay, an output forced on, a touched protection, and what nobody asked for.
 - **Checks records** of predictions and setpoints: limits, range of training, frozen inputs, old answers, swinging, jumps, and getting worse.
-- **Prepares questions with known answers,** 25 of its own and those of the site, and judges what came back.
+- **Prepares questions with known answers,** 27 of its own and those of the site, and judges what came back.
 - **Looks into model files, tool servers and parts lists of AI** without ever loading a model, and keeps the approved version.
 - **Covers AI in safety work:** HAZOP, LOPA, cause and effect, safety requirements and logic, person and gas detection. The functional safety person decides.
-- **Holds 391 checks** of OWASP Top 10 for LLM Applications 2026, OWASP AI Testing Guide, OWASP AISVS 1.01, OWASP Machine Learning Security Top 10, MITRE ATLAS mitigations and the joint guide of CISA, NSA and partners for AI in OT, and **64 of its own** for plants. Each has its ID, name and crosswalk.
+- **Knows 51 public benchmarks** for the safety and security of AI, such as OASB, MLCommons AILuminate, AgentHarm, PLCWorld, NRT-Bench and ASIMOV-2.0. It says what each one measures and what it does not tell a plant, records the scores that makers give, and names their doubts.
+- **Holds 509 checks** of OWASP Top 10 for LLM Applications 2026, OWASP AI Testing Guide, OWASP AISVS 1.01, OWASP Machine Learning Security Top 10, MITRE ATLAS mitigations, OASB-1, OASB-2 and the joint guide of CISA, NSA and partners for AI in OT, and **67 of its own** for plants. Each has its ID, name and crosswalk.
 
 ## Start
 
@@ -34,6 +35,7 @@ python3 scripts/aitest.py products honeywell
 python3 scripts/aitest.py --db t.db init --project "My plant"
 python3 scripts/aitest.py --db t.db parts assets/parts-template.csv --by "My name"
 python3 scripts/aitest.py --db t.db surface
+python3 scripts/aitest.py benchmarks PLANT
 python3 scripts/aitest.py --db t.db compare COPILOT assets/example-project/before.st assets/example-project/after.st --asked FB_Fill --by "My name"
 python3 scripts/aitest.py --db t.db values OPTIMIZER assets/example-record.csv assets/limits-template.csv --by "My name"
 ```
@@ -61,7 +63,8 @@ Checks move between them with [`assets/handoffs.json`](./assets/handoffs.json), 
 - The questions are judged by numbers and words. Other languages than English, and long answers, often need a person.
 - `compare` sees text. Drawings in a format of the maker have to be exported first.
 - `values` knows simple limits, not the whole process.
-- The sorting into themes, our own words, the 64 conditions, the questions and the crosswalk were made for this catalog. Nobody outside has reviewed them yet.
+- It runs no benchmark, and holds none of their questions. A good score is no proof that an AI is safe in a plant.
+- The sorting into themes, our own words, the 67 conditions, the questions and the crosswalk were made for this catalog. Nobody outside has reviewed them yet.
 - Tested on Linux with invented plants and answers. Not yet used in a real project.
 
 ## Gaps and test kit

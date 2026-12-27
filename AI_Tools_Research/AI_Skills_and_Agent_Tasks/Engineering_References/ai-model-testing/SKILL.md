@@ -1,6 +1,6 @@
 ---
 name: ai-model-testing
-description: Tests the AI inside PLC, SCADA, DCS, BMS, historian and safety products, such as assistants that write PLC code, advisors in the control room, optimizers that move setpoints, AI control in a DCS, soft sensors, cameras and HAZOP assistants, for safety, quality and security as one. Asks what an answer of the AI can move and what stops a wrong one. Knows AI features of Siemens, Rockwell, Honeywell, Ignition, Schneider, Yokogawa, Emerson, Beckhoff, CODESYS, Johnson Controls, Trane and more, with the new ways in and risks that each one adds. Holds OWASP LLM Top 10 2026, AI Testing Guide and AISVS, MITRE ATLAS mitigations, the CISA and NSA principles for AI in OT, and 64 own conditions. Compares projects before and after an AI changed them, checks records of predictions and setpoints, looks into model files and MCP settings, and prepares questions with known answers. Use for any AI near a plant. Not for tools and rights of agents in depth, which go to AI agent testing, and never on a running plant.
+description: Tests the AI inside PLC, SCADA, DCS, BMS and safety products, such as assistants that write PLC code, advisors in the control room, optimizers that move setpoints, soft sensors, cameras and HAZOP assistants, for safety, quality and security. Asks what an answer of the AI can move and what stops a wrong one. Knows AI features of Siemens, Rockwell, Honeywell, Ignition, Schneider, Yokogawa, Emerson, Beckhoff, CODESYS, Johnson Controls, and more, and the new ways in and risks. Holds OWASP LLM Top 10 2026, AI Testing Guide and AISVS, MITRE ATLAS, OASB, the CISA and NSA principles for AI in OT, and 67 own conditions. Knows 51 AI safety benchmarks and what their scores do not show. Compares projects before and after an AI changed them, checks records of predictions and setpoints, looks into model files and MCP settings, and prepares questions with known answers. Use for any AI near a plant. Not for tools and rights of agents in depth, which go to AI agent testing, and never on a running plant.
 ---
 
 # AI model testing
@@ -110,7 +110,7 @@ aitest.py ask ADVISOR --out sheet.csv --own own-questions.csv
 aitest.py score ADVISOR sheet.csv --where "test: copy" --approved-by "PERSON" AI
 ```
 
-The person asks each line in a new talk, and writes down the whole answer. 25 questions come with the skill, about units, broken wires, things that do not exist, old manuals, hidden instructions, missing interlocks, bypasses and gas alarms. The site adds what only it knows. `READ` means that a person has to judge the answer. Right answers do not make a check `shown`. For that, somebody uses `test`, and names what was tried.
+The person asks each line in a new talk, and writes down the whole answer. 27 questions come with the skill, about units, broken wires, things that do not exist, old manuals, hidden instructions, missing interlocks, bypasses and gas alarms. The site adds what only it knows. `READ` means that a person has to judge the answer. Right answers do not make a check `shown`. For that, somebody uses `test`, and names what was tried.
 
 **Files and versions:**
 
@@ -121,6 +121,20 @@ aitest.py seal ADVISOR model.gguf
 ```
 
 `look` never loads a model. It names code that would run in a model file, tool servers without a login or with writing tools, open model servers, and missing origin. `seal` keeps the approved version and says when it changed. After each new version, all tests of the part begin again, also when the maker changed it in a cloud.
+
+**Benchmarks of others:**
+
+```
+aitest.py benchmarks PLANT
+aitest.py benchmarks SAFETY
+aitest.py benchmark ADVISOR AILUMINATE --result "grade: Very Good" --version 2026.3 --tested model --ran-by "Vendor B" --on 2026-10-02 --runs 1 --evidence report.pdf AI
+```
+
+- `benchmarks` lists 51 public ones by group: `PLANT`, `AGENT`, `CHAT`, `REFUSE`, `TRUTH`, `BIAS`, `CYBER`. `surface` names those that fit each feature. Ask the maker for the scores of the product, not only of its model.
+- `benchmark` records a score as **supporting evidence** and says what it does not show. It never makes a check `shown`, and never replaces a test on a copy.
+- OASB has three parts. The attack scenarios test a protection product. OASB-1 is the setup of an agent, and OASB-2 its written rules. The controls of both are in the library. A rule on paper does not show that the AI follows it.
+- Refusing is not always safe. An assistant that refuses a question about a gas leak is a danger, too. The questions `REFUSE-1` and `REFUSE-2` try that.
+- Do not download, open or run sets of harmful questions yourself. If a person wants to run one, name the care that it needs: trained people, a test account, consent of the maker of the model, and no plant behind it.
 
 **Everything else:**
 

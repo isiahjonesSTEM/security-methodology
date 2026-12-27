@@ -41,6 +41,10 @@ The first column of the record is the time, in seconds or as `2026-12-27T08:00:0
 
 `ask` writes `question, form, time, give_this_along, ask_this`. The person fills `answer`. For lines that the tool cannot judge, a person writes `right` or `wrong` in `person_says`, and the own name in `person`.
 
+## The score of a benchmark
+
+`benchmark` needs the result in words, `--version`, `--tested` (`product` or `model`), `--ran-by`, `--on`, `--runs` and `--evidence`. For one that is not in the list, write `OTHER:` before its name.
+
 ## Results of another skill
 
 `id, result, observed, who, kind, where, evidence, fixed`, with the ID from the work file.
@@ -57,4 +61,5 @@ A check is written as `LIST:ID`, such as `LLM:LLM01:2026`, `AISVS:7.1.1`, `AISVS
 |---|---|
 | AISVS, AISVS-C | The number of the requirement. They have no titles, so the chapter and section are named, and the check is in our own words. 10.2.6 was removed by the project |
 | AIOT | The guide only numbers its sections. `AI-OT-1.1` is a short form used here |
+| OASB-1, OASB-2 | The IDs of the project, such as `OASB-1:10.3` and `OASB-2:SOUL-HT-001` |
 | PLANT | Written for this catalog, not by OWASP, MITRE or CISA |

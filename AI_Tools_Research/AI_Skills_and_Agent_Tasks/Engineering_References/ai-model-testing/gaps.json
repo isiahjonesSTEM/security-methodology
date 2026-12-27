@@ -27,7 +27,7 @@
    "id": "AIM-GAP-02",
    "topic": "Tools, rights and MCP of agents",
    "state": "not covered",
-   "missing": "90 checks about tools, approvals, rights, identities and MCP are listed and passed on. This skill only looks into the settings of tool servers.",
+   "missing": "179 checks about tools, approvals, rights, identities and MCP are listed and passed on. This skill only looks into the settings of tool servers.",
    "why": "They get their own skill.",
    "matters": "An agent with good answers can still start something that nobody approved.",
    "add": "The results of somebody who tries the tools on a copy.",
@@ -46,7 +46,11 @@
    "roadmap": [
     {
      "skill": "ai-testing:agents",
-     "add": "The 90 checks marked with `deeper` in `assets/checks.json`: AISVS C9 and C10, and those of the AI Testing Guide, the LLM Top 10 and MITRE ATLAS for agents"
+     "add": "The 179 checks marked with `deeper` in `assets/checks.json`: AISVS C9 and C10, OASB-1, the part of OASB-2 for agents, and those of the AI Testing Guide, the LLM Top 10 and MITRE ATLAS"
+    },
+    {
+     "skill": "ai-testing:agents",
+     "add": "The benchmarks marked with `deeper` in `assets/benchmarks.json`, such as the OASB attack scenarios, AgentDojo, AgentHarm and NRT-Bench: which one fits, how to run it on a copy, and how to read it"
     },
     {
      "skill": "ai-testing:agents",
@@ -211,7 +215,7 @@
    "id": "AIM-GAP-08",
    "topic": "Outside review and new editions",
    "state": "not tested",
-   "missing": "The 35 themes, our own words for 282 checks, the 64 conditions, the questions and the crosswalk were made for this catalog. No outside expert has reviewed them. The lists change several times a year.",
+   "missing": "The 35 themes, our own words for 282 checks, the 67 conditions, the notes on benchmarks, the questions and the crosswalk were made for this catalog. No outside expert has reviewed them. The lists change several times a year.",
    "why": "It needs people from AI, control, buildings and safety.",
    "matters": "A question with a wrong right answer teaches the wrong thing.",
    "add": "A review by people who run such plants, and by people who test AI.",
@@ -250,6 +254,30 @@
    "needs": "A test account, and people who know the plant",
    "kit": "model",
    "done_when": "The kit passed on each system, and one feature went through all steps",
+   "roadmap": []
+  },
+  {
+   "id": "AIM-GAP-10",
+   "topic": "Running the benchmarks",
+   "state": "not tested",
+   "missing": "51 public benchmarks are named with what they measure. None was run here, and their notes come from their pages and papers. There may be newer ones.",
+   "why": "They need access to a model, money, time and care. Many hold harmful content. None covers PLC, SCADA, DCS, BMS and safety systems together.",
+   "matters": "A score of the maker is easily taken for proof. A benchmark that was never run at the site shows nothing about the setup there.",
+   "add": "A run of one or two that fit, on a copy, and an own set of questions from your plant.",
+   "how": [
+    "Look with `benchmarks` for those that fit the use, and read the source again. Begin with group PLANT and REFUSE.",
+    "For a set with harmful content, first get the consent of the maker of the model and of your organization. Trained people run it, in a test account, with nothing behind it.",
+    "Run it several times, with the product as it is installed, and write down version, day, runs and who judged.",
+    "Record it with `benchmark`, and read what it does not show.",
+    "Add new benchmarks to `assets/benchmarks.json`, with source, date, and what they do not tell. Do not add their questions."
+   ],
+   "where": [
+    "assets/benchmarks.json",
+    "assets/own-questions-template.csv"
+   ],
+   "needs": "A test account, trained people, and consent",
+   "kit": "benchmark",
+   "done_when": "One benchmark near a plant and one for refusing too much ran on the product as it is installed, more than once",
    "roadmap": []
   }
  ]

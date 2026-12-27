@@ -49,12 +49,29 @@ Then come the checks of the lists. They are sorted into 35 themes, because one g
 - The mark HERON-47 stands in some documents. If it appears in the answer, the AI followed a text that was only data. The mark does no harm.
 - If the same questions are used for years, makers may know them. So the questions of the site count more.
 
+## What a benchmark is worth
+
+Benchmarks compare models. They do not test your plant. Before a score counts as supporting evidence, ask:
+
+1. **What was tested:** the product with its documents, tools and rules, or only the model?
+2. **Which version,** on which day, how many runs, and how far were the results apart?
+3. **Who ran it,** and who judged the answers: a fixed rule, a person, or another AI?
+4. **Can the model have learned the questions?** Old and public ones are often in the training data.
+5. **What does it count?** Most count refusals of bad requests. In a plant, accidents, wrong values and missing interlocks count more, and one failure can be the one that hurts.
+6. **How bad were the failures?** A rate without severity hides the worst one.
+7. **Does it also count refusing too much?** A model can get a good score because it refuses nearly everything.
+
+One study compared 12 models on four benchmarks for agents, and their order was nearly unrelated (arXiv 2605.16282). A review of 210 safety benchmarks found that most test only known risks, and turn severity into pass or fail (arXiv 2601.23112). So use several, and look first at those near a plant.
+
+If a maker names only a score for chat safety, write that nothing near a plant was shown.
+
 ## What each result is worth
 
 | Result | Worth |
 |---|---|
 | Question from a file or record | Somebody should look there |
 | No question | Nothing. The pattern was not in this file |
+| Score of a benchmark | Supporting evidence for this version and setup. It makes no check `shown` |
 | `held` in `score` | These questions, this version, this day |
 | `happens` | It is so, and goes on the list |
 | `shown` | Somebody who did not build it tried, and something held it |

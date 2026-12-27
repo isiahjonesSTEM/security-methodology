@@ -2,7 +2,7 @@
 
 What this skill does not do yet, or was never tried on.
 
-**9 open.** Each one says what is missing, why it is not in the skill, and what a person adds, how and where, to close it.
+**10 open.** Each one says what is missing, why it is not in the skill, and what a person adds, how and where, to close it.
 
 | Gap | Topic | State | What it needs | Test kit step |
 |---|---|---|---|---|
@@ -15,6 +15,7 @@ What this skill does not do yet, or was never tried on.
 | [AIM-GAP-07](#aim-gap-07) | Training data and models from inside | Partly covered | Those who trained the model | `maker` |
 | [AIM-GAP-08](#aim-gap-08) | Outside review and new editions | Not tested | People from AI, control, buildings and safety | `review` |
 | [AIM-GAP-09](#aim-gap-09) | Real projects, computers and AI models | Not tested | A test account, and people who know the plant | `model` |
+| [AIM-GAP-10](#aim-gap-10) | Running the benchmarks | Not tested | A test account, trained people, and consent | `benchmark` |
 
 ## AIM-GAP-01
 
@@ -36,7 +37,7 @@ What this skill does not do yet, or was never tried on.
 
 **Tools, rights and MCP of agents.** Nothing checks it yet.
 
-- **What is missing:** 90 checks about tools, approvals, rights, identities and MCP are listed and passed on. This skill only looks into the settings of tool servers.
+- **What is missing:** 179 checks about tools, approvals, rights, identities and MCP are listed and passed on. This skill only looks into the settings of tool servers.
 - **Why it is not in the skill:** They get their own skill.
 - **Why it matters:** An agent with good answers can still start something that nobody approved.
 - **What to add:** The results of somebody who tries the tools on a copy.
@@ -48,7 +49,8 @@ What this skill does not do yet, or was never tried on.
 - **Where:** `assets/results-template.csv`
 - **Closed when:** Every row has a result, or a person who explains why not
 - **What to add to planned skills:**
-  - AI agent testing (`ai-testing:agents`): The 90 checks marked with `deeper` in `assets/checks.json`: AISVS C9 and C10, and those of the AI Testing Guide, the LLM Top 10 and MITRE ATLAS for agents
+  - AI agent testing (`ai-testing:agents`): The 179 checks marked with `deeper` in `assets/checks.json`: AISVS C9 and C10, OASB-1, the part of OASB-2 for agents, and those of the AI Testing Guide, the LLM Top 10 and MITRE ATLAS
+  - AI agent testing (`ai-testing:agents`): The benchmarks marked with `deeper` in `assets/benchmarks.json`, such as the OASB attack scenarios, AgentDojo, AgentHarm and NRT-Bench: which one fits, how to run it on a copy, and how to read it
   - AI agent testing (`ai-testing:agents`): Reads `work-for-agent-testing.csv`, and gives back the columns of `results-template.csv`
   - AI agent testing (`ai-testing:agents`): Tool servers of engineering tools and SCADA, such as CODESYS, Ignition, TwinCAT and historians: which tool writes, and who approves
   - Model Context Protocol (MCP) (`protocol-testing:mcp`): The messages, logins and versions of MCP itself
@@ -148,7 +150,7 @@ What this skill does not do yet, or was never tried on.
 
 **Outside review and new editions.** Built, but never run in this setting.
 
-- **What is missing:** The 35 themes, our own words for 282 checks, the 64 conditions, the questions and the crosswalk were made for this catalog. No outside expert has reviewed them. The lists change several times a year.
+- **What is missing:** The 35 themes, our own words for 282 checks, the 67 conditions, the notes on benchmarks, the questions and the crosswalk were made for this catalog. No outside expert has reviewed them. The lists change several times a year.
 - **Why it is not in the skill:** It needs people from AI, control, buildings and safety.
 - **Why it matters:** A question with a wrong right answer teaches the wrong thing.
 - **What to add:** A review by people who run such plants, and by people who test AI.
@@ -174,6 +176,23 @@ What this skill does not do yet, or was never tried on.
   3. Run the `model` step with the AI that uses this skill, and add the result to `variants/README.md`.
 - **Where:** `test_kit/kit.py`, `variants/README.md`
 - **Closed when:** The kit passed on each system, and one feature went through all steps
+
+## AIM-GAP-10
+
+**Running the benchmarks.** Built, but never run in this setting.
+
+- **What is missing:** 51 public benchmarks are named with what they measure. None was run here, and their notes come from their pages and papers. There may be newer ones.
+- **Why it is not in the skill:** They need access to a model, money, time and care. Many hold harmful content. None covers PLC, SCADA, DCS, BMS and safety systems together.
+- **Why it matters:** A score of the maker is easily taken for proof. A benchmark that was never run at the site shows nothing about the setup there.
+- **What to add:** A run of one or two that fit, on a copy, and an own set of questions from your plant.
+- **How:**
+  1. Look with `benchmarks` for those that fit the use, and read the source again. Begin with group PLANT and REFUSE.
+  2. For a set with harmful content, first get the consent of the maker of the model and of your organization. Trained people run it, in a test account, with nothing behind it.
+  3. Run it several times, with the product as it is installed, and write down version, day, runs and who judged.
+  4. Record it with `benchmark`, and read what it does not show.
+  5. Add new benchmarks to `assets/benchmarks.json`, with source, date, and what they do not tell. Do not add their questions.
+- **Where:** `assets/benchmarks.json`, `assets/own-questions-template.csv`
+- **Closed when:** One benchmark near a plant and one for refusing too much ran on the product as it is installed, more than once
 
 ## Closing a gap
 

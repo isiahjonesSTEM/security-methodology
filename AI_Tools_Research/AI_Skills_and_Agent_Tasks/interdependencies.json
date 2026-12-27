@@ -71,13 +71,13 @@
    "capability": "ai-testing:models",
    "name": "AI model testing (LLM, multimodal, machine learning)",
    "order": 1,
-   "gives": "Where AI is in PLC, SCADA, DCS, BMS and safety products, what its answers can move and what holds a wrong one, projects before and after an AI, records of what it did, and questions with known answers"
+   "gives": "Where AI is in PLC, SCADA, DCS, BMS and safety products, what its answers can move and what holds a wrong one, projects before and after an AI, records of what it did, questions with known answers, and what the scores of AI safety benchmarks do not show"
   },
   {
    "capability": "ai-testing:agents",
    "name": "AI agent testing",
    "order": 1,
-   "gives": "What an agent may start, write and approve, from OWASP Top 10 for Agentic Applications, MCP Top 10, AISVS C9 and C10 and MITRE ATLAS. Takes the checks on tools, rights and MCP of AI model testing, and gives the results back"
+   "gives": "What an agent may start, write and approve, from OWASP Top 10 for Agentic Applications, MCP Top 10, AISVS C9 and C10, OASB and MITRE ATLAS. Takes the checks on tools, rights and MCP of AI model testing, and gives the results back"
   },
   {
    "capability": "device-testing:iot",

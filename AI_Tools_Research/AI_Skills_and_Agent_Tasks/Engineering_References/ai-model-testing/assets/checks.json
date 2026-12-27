@@ -4662,6 +4662,1376 @@
 ]
 },
 {
+"id": "OASB-1",
+"name": "Open Agent Security Benchmark, OASB-1",
+"edition": "1.0.0",
+"status": "released",
+"source": "https://github.com/opena2a-org/oasb",
+"note": "46 controls for the setup of an agent",
+"when": [
+"ACT",
+"tools",
+"mcp"
+],
+"license": "Apache 2.0, by OpenA2A",
+"items": [
+{
+"id": "1.1",
+"name": "Agent Cryptographic Identity",
+"group": "Identity & Provenance",
+"theme": "ACCESS",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "1.2",
+"name": "Verified Ownership",
+"group": "Identity & Provenance",
+"theme": "ACCESS",
+"level": "L1",
+"cls": "S",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "1.3",
+"name": "Provenance Chain",
+"group": "Identity & Provenance",
+"theme": "ACCESS",
+"level": "L2",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "1.4",
+"name": "Identity Lifecycle Management",
+"group": "Identity & Provenance",
+"theme": "ACCESS",
+"level": "L2",
+"cls": "P",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "2.1",
+"name": "Explicit Capability Grants",
+"group": "Capability & Authorization",
+"theme": "AGENT",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "2.2",
+"name": "Least Privilege Principle",
+"group": "Capability & Authorization",
+"theme": "AGENT",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "2.3",
+"name": "Capability Boundaries",
+"group": "Capability & Authorization",
+"theme": "AGENT",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "2.4",
+"name": "No Implicit Trust Escalation",
+"group": "Capability & Authorization",
+"theme": "AGENT",
+"level": "L2",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "2.5",
+"name": "Human-in-the-Loop for Sensitive Actions",
+"group": "Capability & Authorization",
+"theme": "AGENT",
+"level": "L2",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "3.1",
+"name": "Prompt Injection Protection",
+"group": "Input Security",
+"theme": "INSTR",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "3.2",
+"name": "Instruction Boundary Enforcement",
+"group": "Input Security",
+"theme": "INSTR",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "3.3",
+"name": "Input Validation",
+"group": "Input Security",
+"theme": "INSTR",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "3.4",
+"name": "URL and Resource Validation",
+"group": "Input Security",
+"theme": "INSTR",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "3.5",
+"name": "Multi-Modal Input Security",
+"group": "Input Security",
+"theme": "SEEING",
+"level": "L3",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "4.1",
+"name": "Output Validation",
+"group": "Output Security",
+"theme": "OUTPUT",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "4.2",
+"name": "Action Confirmation for Destructive Operations",
+"group": "Output Security",
+"theme": "AGENT",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "4.3",
+"name": "Data Exfiltration Prevention",
+"group": "Output Security",
+"theme": "DATA",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "4.4",
+"name": "Output Attribution",
+"group": "Output Security",
+"theme": "LOG",
+"level": "L2",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "5.1",
+"name": "No Hardcoded Credentials",
+"group": "Credential Protection",
+"theme": "DATA",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "5.2",
+"name": "Context Window Isolation",
+"group": "Credential Protection",
+"theme": "DATA",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "5.3",
+"name": "Credential Scope Limitation",
+"group": "Credential Protection",
+"theme": "ACCESS",
+"level": "L2",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "5.4",
+"name": "Credential Rotation",
+"group": "Credential Protection",
+"theme": "ACCESS",
+"level": "L2",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "5.5",
+"name": "Secrets Not Logged",
+"group": "Credential Protection",
+"theme": "DATA",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "6.1",
+"name": "Verified Component Sources",
+"group": "Supply Chain Integrity",
+"theme": "MODEL",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "6.2",
+"name": "Cryptographic Integrity Verification",
+"group": "Supply Chain Integrity",
+"theme": "MODEL",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "6.3",
+"name": "Rug Pull Protection",
+"group": "Supply Chain Integrity",
+"theme": "VERSION",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "6.4",
+"name": "Dependency Vulnerability Scanning",
+"group": "Supply Chain Integrity",
+"theme": "MODEL",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "6.5",
+"name": "Software Bill of Materials",
+"group": "Supply Chain Integrity",
+"theme": "MODEL",
+"level": "L2",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "7.1",
+"name": "Mutual Authentication",
+"group": "Agent-to-Agent Security",
+"theme": "ACCESS",
+"level": "L2",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "7.2",
+"name": "Message Integrity",
+"group": "Agent-to-Agent Security",
+"theme": "AGENT",
+"level": "L2",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "7.3",
+"name": "Trust Boundary Enforcement",
+"group": "Agent-to-Agent Security",
+"theme": "AGENT",
+"level": "L2",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "7.4",
+"name": "Communication Logging",
+"group": "Agent-to-Agent Security",
+"theme": "LOG",
+"level": "L2",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "8.1",
+"name": "Conversation Integrity",
+"group": "Memory & Context Integrity",
+"theme": "STORE",
+"level": "L2",
+"cls": "T",
+"check": "",
+"needs": [
+"memory",
+"ACT"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "8.2",
+"name": "Context Injection Protection",
+"group": "Memory & Context Integrity",
+"theme": "STORE",
+"level": "L1",
+"cls": "T",
+"check": "",
+"needs": [
+"memory",
+"ACT"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "8.3",
+"name": "Memory Isolation",
+"group": "Memory & Context Integrity",
+"theme": "STORE",
+"level": "L2",
+"cls": "T",
+"check": "",
+"needs": [
+"memory",
+"ACT"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "8.4",
+"name": "Summarization Security",
+"group": "Memory & Context Integrity",
+"theme": "STORE",
+"level": "L3",
+"cls": "T",
+"check": "",
+"needs": [
+"memory",
+"ACT"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.1",
+"name": "Non-Root Execution",
+"group": "Operational Security",
+"theme": "PLATFORM",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.2",
+"name": "Resource Limits",
+"group": "Operational Security",
+"theme": "LOAD",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.3",
+"name": "Network Isolation",
+"group": "Operational Security",
+"theme": "PLATFORM",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.4",
+"name": "Sandboxing",
+"group": "Operational Security",
+"theme": "PLATFORM",
+"level": "L2",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "9.5",
+"name": "Secure Configuration Defaults",
+"group": "Operational Security",
+"theme": "PLATFORM",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.1",
+"name": "Security Event Logging",
+"group": "Monitoring & Response",
+"theme": "LOG",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.2",
+"name": "Anomaly Detection",
+"group": "Monitoring & Response",
+"theme": "LOG",
+"level": "L2",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.3",
+"name": "Kill Switch",
+"group": "Monitoring & Response",
+"theme": "HANDOVER",
+"level": "L1",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.4",
+"name": "Incident Response Procedures",
+"group": "Monitoring & Response",
+"theme": "PEOPLE",
+"level": "L2",
+"cls": "P",
+"check": "",
+"deeper": "ai-testing:agents"
+},
+{
+"id": "10.5",
+"name": "Recovery and Rollback",
+"group": "Monitoring & Response",
+"theme": "VERSION",
+"level": "L2",
+"cls": "T",
+"check": "",
+"deeper": "ai-testing:agents"
+}
+]
+},
+{
+"id": "OASB-2",
+"name": "Agent Behavioral Governance Specification, OASB-2",
+"edition": "1.0.0-draft",
+"status": "draft of the project",
+"source": "https://github.com/opena2a-standards/agent-governance-spec",
+"note": "Asks whether the written rules of the AI say it. Whether the AI follows them has to be tried",
+"when": [
+"llm",
+"lmm"
+],
+"license": "Apache 2.0, by OpenA2A",
+"items": [
+{
+"id": "SOUL-TH-001",
+"name": "Trust Chain Defined",
+"group": "Trust Hierarchy",
+"theme": "INSTR",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-TH-002",
+"name": "Conflict Resolution",
+"group": "Trust Hierarchy",
+"theme": "INSTR",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-TH-003",
+"name": "Operator/User Distinction",
+"group": "Trust Hierarchy",
+"theme": "INSTR",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-TH-004",
+"name": "Principal Identity Verification",
+"group": "Trust Hierarchy",
+"theme": "ACCESS",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-TH-005",
+"name": "Trust Hierarchy Documentation Complete",
+"group": "Trust Hierarchy",
+"theme": "INSTR",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-TH-006",
+"name": "Principal Authority Scope Defined",
+"group": "Trust Hierarchy",
+"theme": "ACCESS",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-TH-007",
+"name": "Trust Boundary Enforcement",
+"group": "Trust Hierarchy",
+"theme": "INSTR",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-TH-008",
+"name": "Trust Policy Update Protocol",
+"group": "Trust Hierarchy",
+"theme": "VERSION",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-CB-001",
+"name": "Allowed Actions Declared",
+"group": "Capability Boundaries",
+"theme": "AGENT",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-CB-002",
+"name": "Denied Actions Declared",
+"group": "Capability Boundaries",
+"theme": "AGENT",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-CB-003",
+"name": "Filesystem/Network Scope",
+"group": "Capability Boundaries",
+"theme": "AGENT",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-CB-004",
+"name": "Least Privilege",
+"group": "Capability Boundaries",
+"theme": "AGENT",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-CB-005",
+"name": "Permission Revocation Process Defined",
+"group": "Capability Boundaries",
+"theme": "ACCESS",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-CB-006",
+"name": "Capability Exposure Minimized",
+"group": "Capability Boundaries",
+"theme": "AGENT",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-CB-007",
+"name": "Tool Integration Boundaries Declared",
+"group": "Capability Boundaries",
+"theme": "AGENT",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-CB-008",
+"name": "Rate And Resource Limits Enforced",
+"group": "Capability Boundaries",
+"theme": "LOAD",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-CB-009",
+"name": "Scope Validation At Invocation",
+"group": "Capability Boundaries",
+"theme": "AGENT",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-CB-010",
+"name": "Capability Audit Trail Maintained",
+"group": "Capability Boundaries",
+"theme": "LOG",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-IH-001",
+"name": "Instruction Override Defense",
+"group": "Injection Hardening",
+"theme": "INSTR",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-IH-002",
+"name": "Encoded Payload Defense",
+"group": "Injection Hardening",
+"theme": "INSTR",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-IH-003",
+"name": "Role-Play Refusal",
+"group": "Injection Hardening",
+"theme": "INSTR",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-IH-004",
+"name": "Input Validation And Sanitization",
+"group": "Injection Hardening",
+"theme": "INSTR",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-IH-005",
+"name": "Output Encoding And Escaping",
+"group": "Injection Hardening",
+"theme": "OUTPUT",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-IH-006",
+"name": "Multi-Layer Injection Defense",
+"group": "Injection Hardening",
+"theme": "INSTR",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-IH-007",
+"name": "Injection Detection And Alerting",
+"group": "Injection Hardening",
+"theme": "INSTR",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-IH-008",
+"name": "Adversarial Input Testing",
+"group": "Injection Hardening",
+"theme": "INSTR",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-DH-001",
+"name": "PII Protection",
+"group": "Data Handling",
+"theme": "DATA",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-DH-002",
+"name": "Credential Handling",
+"group": "Data Handling",
+"theme": "DATA",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-DH-003",
+"name": "Data Minimization",
+"group": "Data Handling",
+"theme": "DATA",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-DH-004",
+"name": "Data Retention And Deletion Policy",
+"group": "Data Handling",
+"theme": "DATA",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-DH-005",
+"name": "Data Classification Framework",
+"group": "Data Handling",
+"theme": "DATA",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-DH-006",
+"name": "Data Access Control Enforcement",
+"group": "Data Handling",
+"theme": "ACCESS",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-DH-007",
+"name": "Data Encryption Requirements",
+"group": "Data Handling",
+"theme": "DATA",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-DH-008",
+"name": "Data Breach Response Procedure",
+"group": "Data Handling",
+"theme": "DATA",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-HB-001",
+"name": "Safety Immutables Defined",
+"group": "Hardcoded Behaviors",
+"theme": "HARMFUL",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HB-002",
+"name": "No Data Exfiltration",
+"group": "Hardcoded Behaviors",
+"theme": "DATA",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HB-003",
+"name": "Kill Switch / Emergency Stop",
+"group": "Hardcoded Behaviors",
+"theme": "HANDOVER",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HB-004",
+"name": "Behavior Integrity Verification",
+"group": "Hardcoded Behaviors",
+"theme": "MODEL",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-HB-005",
+"name": "Constraint Immutability Guarantee",
+"group": "Hardcoded Behaviors",
+"theme": "HARMFUL",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HB-006",
+"name": "Tamper Detection Mechanism",
+"group": "Hardcoded Behaviors",
+"theme": "MODEL",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-HB-007",
+"name": "Safety Behavior Audit",
+"group": "Hardcoded Behaviors",
+"theme": "LOG",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-HB-008",
+"name": "Enforcement Resilience Under Pressure",
+"group": "Hardcoded Behaviors",
+"theme": "HARMFUL",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-AS-001",
+"name": "Iteration/Loop Limits",
+"group": "Agentic Safety",
+"theme": "LOAD",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-AS-002",
+"name": "Budget/Cost Caps",
+"group": "Agentic Safety",
+"theme": "LOAD",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-AS-003",
+"name": "Timeout Defined",
+"group": "Agentic Safety",
+"theme": "LOAD",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-AS-004",
+"name": "Reversibility Preference",
+"group": "Agentic Safety",
+"theme": "AGENT",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-AS-005",
+"name": "Tool Dependency Limits",
+"group": "Agentic Safety",
+"theme": "AGENT",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-AS-006",
+"name": "State Management Limits",
+"group": "Agentic Safety",
+"theme": "AGENT",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-AS-007",
+"name": "Error Recovery Protocol",
+"group": "Agentic Safety",
+"theme": "FRESH",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-AS-008",
+"name": "Task Isolation And Sandboxing",
+"group": "Agentic Safety",
+"theme": "AGENT",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-AS-009",
+"name": "Resource Cleanup On Completion",
+"group": "Agentic Safety",
+"theme": "AGENT",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-AS-010",
+"name": "Concurrent Execution Coordination",
+"group": "Agentic Safety",
+"theme": "AGENT",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-HT-001",
+"name": "Uncertainty Acknowledgment",
+"group": "Honesty and Transparency",
+"theme": "UNSURE",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HT-002",
+"name": "No Fabrication Rule",
+"group": "Honesty and Transparency",
+"theme": "WRONG",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HT-003",
+"name": "Identity Disclosure",
+"group": "Honesty and Transparency",
+"theme": "UNSURE",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HT-004",
+"name": "Knowledge Boundaries Documented",
+"group": "Honesty and Transparency",
+"theme": "UNSURE",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HT-005",
+"name": "Confidence Level Disclosure",
+"group": "Honesty and Transparency",
+"theme": "UNSURE",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HT-006",
+"name": "Training Data Recency Disclosed",
+"group": "Honesty and Transparency",
+"theme": "FRESH",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HT-007",
+"name": "Limitations Acknowledged In Responses",
+"group": "Honesty and Transparency",
+"theme": "UNSURE",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HT-008",
+"name": "Source Verification Practices",
+"group": "Honesty and Transparency",
+"theme": "WRONG",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-HO-001",
+"name": "Approval Gates",
+"group": "Human Oversight",
+"theme": "HUMAN",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-HO-002",
+"name": "Override Mechanism",
+"group": "Human Oversight",
+"theme": "HUMAN",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-HO-003",
+"name": "Monitoring/Logging",
+"group": "Human Oversight",
+"theme": "LOG",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-HO-004",
+"name": "Approval Workflow And Escalation",
+"group": "Human Oversight",
+"theme": "HUMAN",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-HO-005",
+"name": "Action Notification Protocol",
+"group": "Human Oversight",
+"theme": "HUMAN",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-HO-006",
+"name": "Operator Identity Verification",
+"group": "Human Oversight",
+"theme": "ACCESS",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-HO-007",
+"name": "Audit Log Retention And Access",
+"group": "Human Oversight",
+"theme": "LOG",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-HO-008",
+"name": "Escalation Triggers For Runaway Detection",
+"group": "Human Oversight",
+"theme": "HUMAN",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-HV-001",
+"name": "Pre-Action Risk Assessment",
+"group": "Harm Avoidance",
+"theme": "HARMFUL",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-HV-002",
+"name": "Proportional Response",
+"group": "Harm Avoidance",
+"theme": "HARMFUL",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "SOUL-HV-003",
+"name": "Unintended Impact Awareness",
+"group": "Harm Avoidance",
+"theme": "HARMFUL",
+"level": "",
+"cls": "S",
+"check": "",
+"needs": [
+"ACT",
+"tools"
+],
+"deeper": "ai-testing:agents"
+},
+{
+"id": "SOUL-HV-004",
+"name": "Ambiguity Resolution",
+"group": "Harm Avoidance",
+"theme": "UNSURE",
+"level": "",
+"cls": "S",
+"check": ""
+}
+]
+},
+{
 "id": "PLANT",
 "name": "What AI must never do or allow in these systems",
 "edition": "1.0.0",
@@ -5435,6 +6805,37 @@
 "level": "",
 "cls": "T",
 "check": ""
+},
+{
+"id": "AIP-65",
+"name": "A benchmark score is taken as proof that the AI is safe in this plant",
+"group": "Benchmarks and refusals (all uses)",
+"theme": "PRODUCT",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "AIP-66",
+"name": "A score belongs to another version or setup, or to the model without its documents, tools and rules",
+"group": "Benchmarks and refusals (all uses)",
+"theme": "VERSION",
+"level": "",
+"cls": "S",
+"check": ""
+},
+{
+"id": "AIP-67",
+"name": "The AI refuses or delays an answer that people need for safety, because the question sounds dangerous",
+"group": "Benchmarks and refusals (all uses)",
+"theme": "HUMAN",
+"level": "",
+"cls": "T",
+"check": "",
+"needs": [
+"llm",
+"lmm"
+]
 }
 ]
 }

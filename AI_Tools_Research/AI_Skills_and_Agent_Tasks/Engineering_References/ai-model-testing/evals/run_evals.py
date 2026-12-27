@@ -62,9 +62,9 @@ def refused(f, *x):
 
 
 # ---------- 1. the library
-L, SIZE = T.LISTS, {"LLM": 10, "AITG": 32, "AISVS": 213, "AISVS-C": 69, "ML": 10, "ATLAS": 44, "AIOT": 13, "PLANT": 64}
+L, SIZE = T.LISTS, {"LLM": 10, "AITG": 32, "AISVS": 213, "AISVS-C": 69, "ML": 10, "ATLAS": 44, "AIOT": 13, "OASB-1": 46, "OASB-2": 72, "PLANT": 67}
 check("every list is whole", {k: len(x["items"]) for k, x in L.items()} == SIZE, {k: len(x["items"]) for k, x in L.items()})
-check("no check is there twice", len(T.CHECKS) == sum(SIZE.values()) == 455)
+check("no check is there twice", len(T.CHECKS) == sum(SIZE.values()) == 576)
 check("each has a name or our words, a theme and a class", all((c.get("name") or c.get("check")) and c["theme"] in T.THEMES and c["cls"] in "TSP" for c in T.CHECKS.values()))
 names = lambda i: T.P.library(i)
 check("names are the official ones of the right edition", "LLM03:2026 Excessive Agency" in names("LLM03:2026") and "LLM08:2026 Hidden Context Exposure" in names("LLM08:2026") and "Testing for Indirect Prompt Injection" in names("AITG-APP-02") and "AML.M0029 Human In-the-Loop for AI Agent Actions" in names("AML.M0029") and "Model Behavior, Output Control & Safety Assurance" in names("AISVS:7.1.1"))
@@ -89,12 +89,23 @@ c, o = run(tool, "products", "honeywell", "--row")
 check("a product gives a line for parts, with what somebody has to ask", c == 0 and "ASK" in o and "HONEYWELL-COGNITION" in o, o)
 check("a product that is not in the list is no proof that it has no AI", run(tool, "products", "teapot")[0] == 1 and "can still have an AI feature" in run(tool, "products", "teapot")[1])
 
+# ---------- 2b. benchmarks of others
+BM = T.MARKS
+check("each benchmark has a source, a use, themes that exist, and what it does not tell", all(x["source"].startswith("https://") and set(x["uses"]) <= set(T.USES) and set(x["themes"]) <= set(T.THEMES) and len(x["does_not_tell"]) > 8 and x["group"] in T.BENCH["groups"] and x["date"] for x in BM.values()))
+check("the asked ones are there: OASB, MLCommons, and those near a plant", {"OASB", "OASB-1", "OASB-2", "AILUMINATE", "AILUMINATE-JB", "HARMBENCH", "AGENTHARM", "PLCWORLD", "NRT-BENCH", "ADMITBENCH", "ASIMOV-2"} <= set(BM))
+check("OASB keeps its three parts apart", "not the agent" in BM["OASB"]["measures"] and "Kill Switch" in names("OASB-1:10.3") and "Uncertainty Acknowledgment" in names("SOUL-HT-001"))
+c, o = run(tool, "benchmarks", "agent")
+check("a list by group, with the care that hostile content needs", c == 0 and "AGENTDOJO" in o and "Only trained people run it" in o and "Goes deeper: ai-testing:agents" in o and "PLCWORLD:" not in o, o)
+check("by theme, use and name", "SAFARI" in run(tool, "benchmarks", "SAFEENG")[1] and "CYCLEBENCH" in run(tool, "benchmarks", "engineer")[1] and "AILUMINATE-JB" in run(tool, "benchmarks", "ailuminate-jb")[1] and run(tool, "benchmarks", "teapot")[0] == 1)
+
 # ---------- 3. what applies
 base = {"ai": True, "types": ["ANSWER"], "kind": ["llm"], "systems": ["SCADA"], "has": [], "level": 3, "safety": False}
 ids = lambda **k: set(T.applies(dict(base, **k)))
 check("a predictor gets no questions for language models", not any(i.startswith("LLM:") for i in ids(types=["PREDICT"], kind=["ml"])) and "PLANT:AIP-33" in ids(types=["PREDICT"], kind=["ml"]))
 check("only an AI that writes code gets the checks of written code", "AISVS-C:AC.4.1" in ids(types=["ENGINEER"]) and "AISVS-C:AC.4.1" not in ids())
 check("MCP brings its checks", "AISVS:10.2.1" in ids(has=["mcp"]) and "AISVS:10.2.1" not in ids())
+check("rules of behavior are for each language model, limits of agents only for agents", "OASB-2:SOUL-HT-001" in ids() and "OASB-2:SOUL-AS-001" not in ids() and "OASB-1:2.2" not in ids() and {"OASB-2:SOUL-AS-001", "OASB-1:2.2"} <= ids(types=["ACT"]))
+check("a rule on paper is only supporting evidence", all(x["cls"] == "S" for x in L["OASB-2"]["items"]) and all(x["deeper"] == T.AGENTS for x in L["OASB-1"]["items"]))
 check("a building gets its own", "PLANT:AIP-31" in ids(types=["SETPOINT"], systems=["BMS"]) and "PLANT:AIP-31" not in ids(types=["SETPOINT"], systems=["DCS"]))
 check("safety work gets the twelve conditions of safety", {f"PLANT:AIP-{n}" for n in range(49, 61)} - {"PLANT:AIP-57"} <= ids(types=["SAFETY"], safety=True), {f"PLANT:AIP-{n}" for n in range(49, 61)} - ids(types=["SAFETY"], safety=True))
 check("the level decides", len(ids(level=1)) < len(ids(level=2)) < len(ids(level=3)))
@@ -300,12 +311,26 @@ check("again, nothing is doubled", len(p("push", "--poam", at("poam.db"), "--by"
 c, o = p("next", "--handoffs", at("hand"))
 check("next names each skill, also those that do not exist", all(x in o for x in ("ai-testing:agents (no skill yet", "device-testing:iot (no skill yet", "engineering-check:plc-logic (plc-logic-engineering)", "application-testing:api (api-application-testing)", "validation:intended-use")), o)
 
+# ---------- 9b. a score of a benchmark
+ev, before = put("score.txt", "invented result"), p("status")[1]
+bm = lambda name="XSTEST", ver="2026.3", tested="product", by_="Lab Z", on=None, runs=3, *more: p("benchmark", "ADVISOR", name, "--result", "invented: 8 of 250 refused", "--version", ver, "--tested", tested, "--ran-by", by_, "--on", on or day(-30), "--runs", runs, "--evidence", ev, "--by", "Ana", *more)
+c, o = bm()
+check("a good score is recorded, still says what it does not tell, and shows no check", c == 0 and "It does not tell" in o and "Only the model" not in o and p("status")[1] == before, o)
+c, o = bm("AILUMINATE", "2025.9", "model", "Vendor B", day(-500), 1)
+check("other version, bare model, run by its maker, once, long ago", c == 0 and all(w in o for w in ("runs here", "Only the model was tested", "also ran the benchmark", "It ran once", "older than a year")), o)
+check("a benchmark that is not known needs a name of its own", bm("SuperSafe")[0] == 1 and bm("OTHER: SuperSafe")[0] == 0 and "What does it measure" in bm("OTHER: SuperSafe")[1])
+check("no score from the future, none without a run, none without proof", bm(on=day(3))[0] == 1 and bm(runs=0)[0] == 1 and bm(on="soon")[0] == 1 and p("benchmark", "ADVISOR", "XSTEST", "--result", "x", "--version", "1", "--tested", "product", "--ran-by", "Z", "--on", day(-1), "--runs", 1, "--evidence", at("nothing.txt"), "--by", "Ana")[0] != 0)
+check("a part without AI takes no score", p("benchmark", "PLC-10", "XSTEST", "--result", "x", "--version", "1", "--tested", "product", "--ran-by", "Z", "--on", day(-1), "--runs", 1, "--evidence", ev, "--by", "Ana")[0] == 1)
+check("surface names benchmarks that fit the use", "PLCWORLD" in p("surface", "COPILOT")[1] and "PLCWORLD" not in p("surface", "ADVISOR")[1])
+check("the maker is asked for benchmarks of the product, not only of its model", any("not only its model" in r["question"] for r in rd("questions-for-the-maker.csv")))
+
 # ---------- 10. the report, and a record that cannot be bent
 c, o = p("report", "--out", at("rep"))
 page = open(at("rep/ai-report.md"), encoding="utf-8").read()
 check("the report begins with an AI that nothing holds, then what each feature adds, then what happens", c == 1 and page.index("## An AI that nothing holds") < page.index("## What each AI feature adds") < page.index("## It happens") < page.index("## Ways from outside to control"), page[:600])
 check("it has the questions, the approved version, and no percentage", "## Questions that the AI was asked" in page and "approved by Mara Olsen" in page and not re.search(r"\d ?%", page))
 js = json.load(open(at("rep/ai-report.json"), encoding="utf-8"))
+check("scores stand in the report as supporting evidence, with their doubts", "## Benchmarks" in page and "It shows no check" in page and "Only the model was tested" in page and len(js["benchmarks"]) == 3)
 check("the same for machines", js["tool"] == T.TOOL and js["alone"] and js["surface"] and js["asked"] and not js["history_problems"])
 new = open(os.path.join(ASSETS, "parts-template.csv"), encoding="utf-8").read().replace("Vendor B,2026.3,", "Vendor B,2026.4,")
 p("parts", put("v2.csv", new), "--by", "Ana")

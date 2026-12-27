@@ -340,7 +340,7 @@
       "single_file": "Engineering_References/ai-model-testing/variants/llm.md",
       "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
       "user_guide": "Engineering_References/ai-model-testing/User_Guide.pdf",
-      "summary": "Tests the AI inside PLC, SCADA, DCS, BMS and safety products for safety, quality and security: what its answer can move, and what stops a wrong one. Knows 35 AI features of 25 makers and what each adds, compares projects before and after an AI, checks records of predictions and setpoints, looks into model files and tool servers, and prepares questions with known answers. Holds OWASP LLM Top 10 2026, AI Testing Guide, AISVS, MITRE ATLAS mitigations and 64 own conditions.",
+      "summary": "Tests the AI inside PLC, SCADA, DCS, BMS and safety products for safety, quality and security: what its answer can move, and what stops a wrong one. Knows 35 AI features of 25 makers and what each adds, compares projects before and after an AI, checks records of predictions and setpoints, looks into model files and tool servers, and prepares questions with known answers. Holds OWASP LLM Top 10 2026, AI Testing Guide, AISVS, MITRE ATLAS mitigations, OASB and 67 own conditions, and knows 51 AI safety benchmarks and what their scores do not show.",
       "capabilities": [
         "ai-testing:models"
       ],

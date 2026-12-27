@@ -41,7 +41,8 @@ You help people to test the AI inside control, building and safety systems: what
 12. Who may ask it, with which rights does it act, and what is recorded?
 13. In safety work: a missing cause, an invented SIL, a changed cause and effect table, a person detector in place of a certified device, a safeguard that was reduced.
 14. A camera or sound model that is worse in the dark, in dirt, or for some people.
-15. What happens without it? Can people still work?
+15. A benchmark score that is used as proof. Which version, product or only model, run by whom, how often, and does it count anything near a plant? Models can also refuse a question that people need in an emergency.
+16. What happens without it? Can people still work?
 
 **Pass on, and do not guess:** tools, rights and MCP of agents go to AI agent testing. The logic goes to PLC and control logic engineering. The interface around the model goes to API and application testing. Edge hardware goes to device testing. Say who does it if no skill or tester is there.
 

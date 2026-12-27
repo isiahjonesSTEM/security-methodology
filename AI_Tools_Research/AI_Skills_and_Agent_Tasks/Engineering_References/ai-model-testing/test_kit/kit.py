@@ -67,6 +67,11 @@ def maker(a):
     raise Manual("Send questions-for-the-maker.csv. Which questions stayed open? Ask above all: which model and version, how a change is announced, what leaves the site, what remains when it is switched off, and which data it learned from. Keep the answers as evidence")
 
 
+@step("benchmark", "a benchmark ran on the product as it is installed")
+def benchmark(a):
+    raise Manual("Choose with aitest.py benchmarks PLANT and REFUSE. Do not take one with harmful content without consent and trained people. Run it at least twice on the product as it is installed, in a test account. How far are the results apart, and is it the same as the score of the maker? Record it with benchmark")
+
+
 @step("review", "the library and the questions were read by people who run plants and test AI")
 def review(a):
     raise Manual("Give each reviewer the themes that they know, with library THEME, and the questions with their right answers. Ask: which right answer is not right in your plant? What must an AI never do here that is not in the list? Propose the changes as a pull request")
