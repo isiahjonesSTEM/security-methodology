@@ -10,7 +10,7 @@ import logic as X
 BAD = "?"        # the value of something that is not understood
 NUMBER = re.compile(r"[-+]?\d[\d_]*(?:\.\d+)?(?:E[-+]?\d+)?$", re.I)
 NUMERIC = {*X.RANGE, "REAL", "LREAL", "TIME", "LTIME"} - {"BOOL"}
-SMALL = {"BOOL", *NUMERIC}
+SMALL = {"BOOL", "STRING", *NUMERIC}
 tag = lambda e: e.tag.rpartition("}")[2]
 kids = lambda e, *names: [x for x in e if tag(x) in names]
 under = lambda e, *names: [x for x in e.iter() if tag(x) in names]
@@ -55,7 +55,7 @@ class Unit:
             self.why.append(f"{raw} and {self.raw[n]} look the same here")
         self.raw[n] = raw
         self.vars[n] = {"type": t, "init": init, "where": where, "keep": keep, "auto": auto}
-        if t not in SMALL and t not in X.KNOWN and not t.startswith("ARRAY"):
+        if t not in SMALL and t not in X.KNOWN and not t.startswith(("ARRAY", "STRING(")):
             self.vars[n]["other"] = True
         return n
 
@@ -148,8 +148,11 @@ def function(u, name, args):
         return f"{n}({', '.join(args)})", (types[1] or types[2] if n == "SEL" else wide) or "INT"
     if n == "ABS" and len(args) == 1:
         return f"ABS({args[0]})", wide or "INT"
+    m = re.match(r"TO_(\w+)$", n)
+    if m and m[1] in SMALL and m[1] != "STRING" and len(args) == 1 and types[0] != "STRING":
+        return f"{n}({args[0]})", m[1]
     m = re.match(r"(\w+)_TO_(\w+)$", n)
-    if m and m[1] in SMALL and m[2] in SMALL and len(args) == 1:
+    if m and m[1] in SMALL and m[2] in SMALL and "STRING" not in (m[1], m[2]) and len(args) == 1:
         return f"{n}({args[0]})", m[2]
     return BAD, None
 
@@ -191,7 +194,7 @@ def add_text(u, text):
             t = "BOOL" if e[1] in ("AND", "OR", "XOR") else None
             if e[1] in COMPARE.values() or e[1] in MATH.values():
                 t = "REAL" if any(x[0] == "num" and isinstance(x[1], float) for x in e[2:4]) else "BOOL" if any(x[0] == "num" and isinstance(x[1], bool) or x[0] == "not" for x in e[2:4]) else "DINT"
-                t = next((u.vars[x[1]]["type"] for x in e[2:4] if x[0] == "var" and x[1] in u.vars), t)
+                t = next((u.vars[x[1]]["type"] for x in e[2:4] if x[0] == "var" and x[1] in u.vars), "STRING" if any(x[0] == "num" and isinstance(x[1], str) for x in e[2:4]) else t)
             see(e[2], t); see(e[3], t)
         elif k in (".", "[]", "neg"):
             for x in e[1:]:
@@ -202,7 +205,7 @@ def add_text(u, text):
                 see(x[2] if x[0] == "arg" else x, None)
 
     def kind(e):
-        return "BOOL" if e[0] == "not" or e[0] == "num" and isinstance(e[1], bool) or e[0] == "op" and e[1] in ("AND", "OR", "XOR", *COMPARE.values()) or e[0] == "." and e[2] in ("Q", "Q1") else "REAL" if e[0] == "num" and isinstance(e[1], float) else u.vars[e[1]]["type"] if e[0] == "var" and e[1] in u.vars else None
+        return "BOOL" if e[0] == "not" or e[0] == "num" and isinstance(e[1], bool) or e[0] == "op" and e[1] in ("AND", "OR", "XOR", *COMPARE.values()) or e[0] == "." and e[2] in ("Q", "Q1") else "REAL" if e[0] == "num" and isinstance(e[1], float) else "STRING" if e[0] == "num" and isinstance(e[1], str) else u.vars[e[1]]["type"] if e[0] == "var" and e[1] in u.vars else None
 
     def walk(b):
         for s in b:
@@ -271,6 +274,8 @@ class Network:
     def come(self, e, type_="BOOL"):
         """What arrives at the input of an element. Several lines at one point are an OR."""
         got = [self.leave(c.get("refLocalId"), c.get("formalParameter") or "", type_) for p in ([e] if tag(e) == "connectionPointIn" else kids(e, "connectionPointIn")) for c in kids(p, "connection")]
+        if tag(e) in ("contact", "coil") and any(self.u.type(x) in NUMERIC for x in got):      # a number where power flows: it is not clear which output is meant
+            return BAD
         return None if not got else got[0] if len(got) == 1 else both("OR", *got)
 
     def edge(self, e, x, name="E"):
@@ -318,11 +323,13 @@ class Network:
         return out
 
     def inputs(self, e):
+        blank = iter({"SEL": ("G", "IN0", "IN1"), "LIMIT": ("MN", "IN", "MX")}.get((e.get("typeName") or "").upper(), [f"IN{i}" for i in range(1, 99)]))
         for v in [v for g in kids(e, "inputVariables") for v in kids(g, "variable")]:
-            x = self.come(v, "DINT" if re.match(r"IN\d*$|K$|PV$|MN$|MX$", v.get("formalParameter", "").upper()) and not self.logic(e) else "BOOL")
+            name = v.get("formalParameter", "").upper() or next(blank)      # CODESYS leaves the names of the inputs empty
+            x = self.come(v, "DINT" if re.match(r"IN\d*$|K$|PV$|MN$|MX$", name) and not self.logic(e) else "BOOL")
             if x is not None:
                 x = self.edge(v, x)
-                yield v.get("formalParameter", "").upper(), no(x) if v.get("negated") == "true" else x
+                yield name, no(x) if v.get("negated") == "true" else x
 
     @staticmethod
     def logic(e):
@@ -379,6 +386,12 @@ class Network:
         neg = next((v.get("negated") == "true" for g in kids(e, "outputVariables") for v in kids(g, "variable") if v.get("formalParameter", "").upper() == param), False)
         x = BAD if k == "bad" else f"{x}.{param or 'Q'}" if k == "fb" else x
         return no(x) if neg else x
+
+    def enabled(self, e):
+        """A block that is not enabled writes nothing: what it is connected to keeps its value."""
+        lines = [c for p in kids(e, "connectionPointIn") for c in kids(p, "connection")]
+        got = self.done.get(lines[0].get("refLocalId")) if tag(e) != "coil" and len(lines) == 1 and (lines[0].get("formalParameter") or "").upper() != "ENO" else None
+        return got[2] if isinstance(got, tuple) and got[2] != "TRUE" else None
 
     def memory(self, id_, type_="BOOL"):
         k = id_, "memory"
@@ -437,7 +450,7 @@ class Network:
             if s in ("set", "reset"):
                 self.u.set(to, "TRUE" if s == "set" else "FALSE", x)
             else:
-                self.u.set(to, x)
+                self.u.set(to, x, self.enabled(e))
 
 
 def sfc(u, steps, transitions, actions, run_action, first_wins=True):
@@ -739,12 +752,51 @@ def il(u, text):
 
 
 # ---------- a whole project of PLCopen XML
+def enums(root):
+    """Writes the numbers of lists such as E_Step.IDLE where the project uses their names."""
+    lists, names = {}, {}
+    for t in under(root, "dataType"):
+        for e in under(t, "enum"):
+            n, got = -1, {}
+            for v in under(e, "value"):
+                x = v.get("value")
+                if x is not None and not re.match(r"-?\d+$", x):
+                    got = {}
+                    break
+                n = int(x) if x is not None else n + 1
+                got[v.get("name").upper()] = str(n)
+            if got:
+                lists[t.get("name").upper()] = got
+                for k, x in got.items():
+                    names.setdefault(k, set()).add(x)
+    if not lists:
+        return
+    taken = {v.get("name", "").upper() for v in under(root, "variable")}
+    alone = {k: next(iter(x)) for k, x in names.items() if len(x) == 1 and k not in taken}
+
+    def plain(text):
+        def one(m):
+            if m[0][0] in "'(/":
+                return m[0]
+            a, _, b = m[0].upper().partition(".")
+            return lists[a].get(b, m[0]) if a in lists and b else alone.get(a, m[0]) if not b else m[0]
+        return re.sub(r"'[^'\n]*'|\(\*.*?\*\)|//[^\n]*|(?<![\w.#])[A-Za-z_]\w*(?:\.\w+)*", one, text, flags=re.S)
+    for x in root.iter():
+        if tag(x) == "derived" and (x.get("name") or "").upper() in lists:
+            x.tag = "INT"
+        elif tag(x) == "simpleValue" and x.get("value"):
+            x.set("value", plain(x.get("value")))
+        elif tag(x) in ("ST", "expression", "xhtml", "p") and x.text:
+            x.text = plain(x.text)
+
+
 def plcopen(root, standard=True):
     """{name: Unit}, {name: why not}. Blocks first, so that programs know them.
 
     Charts run differently on platforms. By the standard, the first of several transitions wins, and an action runs once more after its
     end. OpenPLC and Beremiz (matiec) take every transition that is true, and end the action at once. So a chart is searched with both.
     """
+    enums(root)
     pous = {p.get("name").upper(): p for p in under(root, "pou")}
     shared = {v.get("name").upper(): (v, g) for g in under(root, "globalVars") for v in kids(g, "variable")}
     results = {}
@@ -782,7 +834,7 @@ def plcopen(root, standard=True):
                         t = kind_of(next(iter(kids(v, "type")), None))
                         start = next((x.get("value") for i in kids(v, "initialValue") for x in kids(i, "simpleValue")), None)
                         t = "FB:" + t if t in types and types[t] == "FB" else t
-                        u.declare(v.get("name"), t, start if t in SMALL else None, word, keep)
+                        u.declare(v.get("name"), t, start if t in SMALL or t.startswith("STRING(") else None, word, keep)
             # an address with a name is an input or output of the plant
             bodies = [b for q in kids(p, "body") for b in q if tag(b) in ("ST", "IL", "LD", "FBD", "SFC")]
             for b in bodies:
@@ -821,7 +873,9 @@ def kind_of(t):
     if tag(x) == "array":
         d, b = kids(x, "dimension"), kids(x, "baseType")
         return f"ARRAY[{d[0].get('lower')}..{d[0].get('upper')}] OF {kind_of(b[0])}" if len(d) == 1 and b and kind_of(b[0]) in SMALL else "UNKNOWN"
-    return tag(x).upper()
+    if tag(x) in ("string", "wstring") and x.get("length", "80") != "80":
+        return f"STRING({x.get('length')})"
+    return "STRING" if tag(x) == "wstring" else tag(x).upper()
 
 
 def together(good, main=None):

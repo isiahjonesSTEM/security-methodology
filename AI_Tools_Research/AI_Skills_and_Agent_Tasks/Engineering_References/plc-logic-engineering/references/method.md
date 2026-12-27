@@ -43,7 +43,8 @@ Only the last one, by somebody who did not build it, makes a condition `shown`.
 - Whole numbers wrap when they are stored. The middle of a calculation is not cut, and controllers differ there.
 - The reader was compared with the open-source compiler matiec: 300 random programs in Structured Text, and 300 random drawings or lists for each of ladder, FBD, SFC and Instruction List, more than 280,000 scans together, no difference. The comparisons are in the test kit.
 - For charts, matiec does not follow the standard when several steps use the same variable, or for R on a named action. There, only the rules of the standard were used, and no second opinion was at hand.
-- Random ladder programs were written in the formats of Rockwell, Siemens, Arduino and AutomationDirect. They act the same.
+- Random ladder programs were written in the formats of Rockwell, Siemens, Arduino, AutomationDirect Do-more and CLICK. They act the same.
+- 600 published ladder programs of a research project on hidden attacks were compared with the Structured Text that was published with them. 569 act the same. In 31, that text has another order of rungs than the drawing, and with the same order they act the same, too.
 
 ## Interdependencies
 

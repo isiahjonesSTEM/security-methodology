@@ -309,6 +309,31 @@ def mnemonic(text):
     return out
 
 
+def click_look(place, text):
+    out = []
+    for n, rung in enumerate(M.grid(text), 1):
+        for row in rung:
+            op, a, _ = M.token(row[31])
+            if op in ("out", "latch", "reset", "toggle") and a:
+                out += [("coil", f"{place} rung {n}", coil(x, {"latch": "set", "reset": "reset"}.get(op, "none"))) for x in M.spread(a[0]) or [a[0]]]
+            if op == "math" and re.search(r"/|\bMOD\b", a[0]):
+                out.append(("ask", f"{place} rung {n}", json.dumps(["VALUE-08", f"math {a[0]}: what if the divisor is zero? CLICK gives 0 and goes on"])))
+            if re.search(r"[A-Z]+\[", row[31]):
+                out.append(("ask", f"{place} rung {n}", json.dumps(["VALUE-16", f"{row[31]}: what if the pointer is outside the range?"])))
+    return out
+
+
+def click_files(path, text):
+    """The main program and its subroutines, which stand in the folder `subroutines` beside it."""
+    name, folder, out = os.path.splitext(os.path.basename(path))[0], os.path.join(os.path.dirname(path), "subroutines"), {}
+    out[name] = text
+    for f in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+        if f.lower().endswith(".csv") and os.path.isfile(os.path.join(folder, f)):
+            with open(os.path.join(folder, f), "rb") as fh:
+                out[f[:-4]] = decode(fh.read(20_000_000))
+    return out
+
+
 # ---------- which reader
 def decode(raw):
     for mark, code in ((b"\xef\xbb\xbf", "utf-8-sig"), (b"\xff\xfe", "utf-16"), (b"\xfe\xff", "utf-16")):
@@ -352,6 +377,11 @@ def read(path, raw, xml):
         out = [("st", base, scl(text))]
     elif ext == ".txt" and MNEMONIC.search(text):
         out = mnemonic(text)
+    elif ext == ".csv":
+        try:
+            out = click_look(os.path.splitext(base)[0], text)
+        except M.Cannot as exc:
+            raise Closed(f"{exc}. A CSV file is read here only as the ladder of AutomationDirect CLICK") from exc
     else:
         out = [("st", base, text)]
     return [y for x in out for y in (il(x[1], x[2]) if x[0] == "il" else [x])]
@@ -398,9 +428,13 @@ def searchable(path, raw, xml):
     if ext == ".l5k":
         good, left = M.rockwell(l5k_xml(text))
         return {"ways": [ready(good, left)], "left": left}
-    if ext == ".txt" and MNEMONIC.search(text) or ext == ".il":
+    if ext == ".txt" and MNEMONIC.search(text) or ext in (".il", ".csv"):
         try:
-            if ext == ".il":
+            if ext == ".csv":
+                if os.path.basename(os.path.dirname(os.path.abspath(path))).lower() == "subroutines":
+                    raise D.Cannot("a subroutine depends on the program that calls it. Search main.csv in the folder above")
+                good, left = M.click(name, click_files(path, text))
+            elif ext == ".il":
                 u = D.Unit(name)
                 D.il(u, text)
                 good, left = {u.name: u}, {}

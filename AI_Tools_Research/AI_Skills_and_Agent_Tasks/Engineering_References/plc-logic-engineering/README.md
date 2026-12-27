@@ -34,7 +34,9 @@ Asks what must never happen in PLC and control logic and the plant behind it, an
 | Siemens TIA Portal | Search | Search | Look | Search (SCL) | Look (STL) |
 | Rockwell Studio 5000 | Search | Search | Look | Search | Does not have it |
 | Arduino PLC IDE, Finder Opta | Search | Search | No | Search | Search |
-| AutomationDirect Do-more and DirectSOFT, Koyo | Search | Does not have it | Does not have it | Does not have it | Does not have it |
+| AutomationDirect CLICK and CLICK PLUS | Search | Does not have it | Does not have it | Does not have it | Does not have it |
+| AutomationDirect Do-more, BRX and DirectSOFT, Koyo | Search | Does not have it | Does not have it | Does not have it | Does not have it |
+| AutomationDirect Productivity Suite | No | Does not have it | Does not have it | Search | Does not have it |
 | Omron Sysmac, Phoenix Contact PLCnext, Yaskawa iCube | Look | No | No | Search | |
 | Schneider Control Expert, Siemens STEP 7, B&R, Micro800, Delta, Panasonic, Inovance, Honeywell ControlEdge, SEL RTAC | No | No | No | Search | |
 
@@ -76,11 +78,11 @@ Until they exist, this skill looks only at the border: what arrives at the contr
 
 - The list is as good as the people who were asked.
 - The search knows a part of each language. What it does not know is refused, or named as not understood. It has no wiring, no device and no other program that writes the same tags. Numbers are tried around their limits, not all of them.
-- Jumps, blocks of a maker, text and pointers are not searched.
+- Jumps, most blocks of a maker, functions for text, and pointers are not searched.
 - Controllers differ, for example in how they treat an overflow in the middle of a calculation.
 - It is not a hazard analysis such as a HAZOP or LOPA, and not a safety validation. It gives them questions and evidence.
 - The conditions and the crosswalk were written for this catalog, and nobody outside has reviewed them yet.
-- Tested on Linux with invented plants. The reader of each language was compared with the open-source compiler matiec, on random programs and drawings. Not yet used in a real project.
+- Tested on Linux with invented plants. The reader of each language was compared with the open-source compiler matiec, on random programs and drawings, and with 600 published programs. Not yet used in a real project.
 
 ## Gaps and test kit
 

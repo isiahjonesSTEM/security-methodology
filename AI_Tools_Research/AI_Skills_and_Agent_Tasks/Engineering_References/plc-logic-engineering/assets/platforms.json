@@ -42,7 +42,7 @@
     },
     "ST": {
      "check": "full search",
-     "why": "Text, dates, structures and pointers are refused",
+     "why": "Dates, structures and pointers are refused. Text can be stored and compared, not cut or formatted",
      "pull": "Export PLCopen XML with the programs, the blocks that they use, and the global variables"
     },
     "IL": {
@@ -51,7 +51,7 @@
      "pull": "Export PLCopen XML with the programs, the blocks that they use, and the global variables"
     }
    },
-   "tested": "54 projects of Beremiz and 6 of OpenPLC with all five languages. Random drawings against a compiler for IEC 61131-3",
+   "tested": "54 projects of Beremiz and 6 of OpenPLC with all five languages. 600 published ladder programs of a research project: 569 act as the Structured Text that was published with them, and in 31 that text has another order of rungs than the drawing. Random drawings against a compiler for IEC 61131-3",
    "source": "PLCopen, https://plcopen.org/node/75"
   },
   {
@@ -90,7 +90,7 @@
   },
   {
    "name": "CODESYS and platforms built on it",
-   "for": "ABB AC500, Bosch Rexroth ctrlX, Schneider Modicon M241, M251 and M262, WAGO, Eaton XC and XV, Festo, Lenze, ifm, Turck, Hitachi HX, Delta AX, Weintek, Berghof, Weidmüller, Exor, Beijer and many more. Also ABB ACS880 drives with Drive Application Builder",
+   "for": "ABB AC500, Bosch Rexroth ctrlX, Schneider Modicon M241, M251 and M262, WAGO, Eaton XC and XV, Festo, Lenze, ifm, Turck, Hitachi HX, Delta AX, Weintek, AutomationDirect ProductivityCODESYS, Berghof, Weidmüller, Exor, Beijer and many more. Also ABB ACS880 drives with Drive Application Builder",
    "project_files": [
     ".project",
     ".projectarchive",
@@ -117,7 +117,7 @@
     },
     "ST": {
      "check": "full search",
-     "why": "Methods, pointers and structures are refused",
+     "why": "Methods, pointers and structures are refused. Lists of names (enumerations) and text are read",
      "pull": "Choose Project, Export PLCopenXML. Take the programs, blocks, global variable lists and task configuration"
     },
     "IL": {
@@ -126,7 +126,7 @@
      "pull": "Choose Project, Export PLCopenXML. Take the programs, blocks, global variable lists and task configuration"
     }
    },
-   "tested": "The common format is tested. No export of CODESYS itself was at hand",
+   "tested": "Three public exports of a real CODESYS project: 33 programs and blocks were read whole, 4 in part, 13 were refused with the reason. The common format is tested too",
    "source": "the maker's help, https://content.helpme-codesys.com. The list of brands comes from third parties. The maker says that the export does not hold everything"
   },
   {
@@ -269,7 +269,7 @@
    "languages": {
     "LD": {
      "check": "full search",
-     "why": "An instruction that is not known, such as MSG, PID or your own, marks what it can write as not understood. JMP, MCR and RTO are not followed. An L5K file has no presets of timers",
+     "why": "An instruction that is not known, such as MSG, PID or your own, marks what it can write as not understood. JMP and MCR are not followed. An L5K file has no presets of timers",
      "pull": "Choose File, Save As, and .L5X. Take the whole program, not a single rung, so that tags and presets of timers are in it"
     },
     "FBD": {
@@ -330,6 +330,43 @@
    "source": "files of public projects"
   },
   {
+   "name": "AutomationDirect CLICK and CLICK PLUS",
+   "for": "CLICK C0 and CLICK PLUS C2 controllers",
+   "project_files": [
+    ".ckp"
+   ],
+   "languages": {
+    "LD": {
+     "check": "full search",
+     "why": "Contacts, edges, comparisons, coils, copy, math, timers, counters, shift registers, subroutines and loops with a fixed count. Drums, search, pack, send, receive, e-mail, motion, text and pointers mark what they write as not understood. Break, continue and loops with a variable count are refused",
+     "pull": "CLICK Programming Software has no export of the ladder as text. Open the project in it and export the ladder to CSV with the community tool ClickNick, or save the ladder CSV with ClickBench. Keep main.csv and the folder subroutines together. Both tools come from users, not from the maker: use them on a copy, on an engineering computer"
+    }
+   },
+   "tested": "The public example files of laddercodec, one of them a real machine program with its subroutines, and random ladder programs against the common form. What the instructions do follows the notes of the open source tool pyrung, not a test on a controller",
+   "source": "the description of the format, https://ssweber.github.io/laddercodec/, and https://pypi.org/project/clicknick/"
+  },
+  {
+   "name": "AutomationDirect Productivity Suite",
+   "for": "Productivity1000, Productivity2000 and Productivity3000",
+   "project_files": [
+    ".adpro"
+   ],
+   "languages": {
+    "LD": {
+     "check": "not checked",
+     "why": "No export of the ladder in a described form was found",
+     "pull": "Print the tasks to PDF, and write the rungs that matter as Structured Text. Let somebody compare both"
+    },
+    "ST": {
+     "check": "full search",
+     "why": "The maker says that it is similar to IEC 61131-3, not identical. Its own operators, @CALL and @UDI are refused. A division by zero gives 0 there, and the search reports it as a fault",
+     "pull": "From version 4.7: copy each Structured Text task into an .st file, and write the declarations of its tags from the tag database around it"
+    }
+   },
+   "tested": "Structured Text is tested. No file of this platform was at hand",
+   "source": "the maker's help, https://cdn.automationdirect.com/static/helpfiles/productivity/content/346.htm"
+  },
+  {
    "name": "AutomationDirect Do-more Designer",
    "for": "BRX, Do-more H2 and T1H",
    "project_files": [
@@ -338,12 +375,12 @@
    "languages": {
     "LD": {
      "check": "full search",
-     "why": "Contacts, comparisons, OUT, SET and RST. Timers, counters and stages are marked as not understood",
-     "pull": "Export the program as text (.txt), one block of code at a time"
+     "why": "Contacts, comparisons, NOT, OUT, SET and RST. Each program and task is searched alone. Timers, counters, stages and subroutines are marked as not understood",
+     "pull": "Use Export Project. It makes a text file with every block of code"
     }
    },
-   "tested": "Written from documentation, and random ladder programs against the common form. No real export was at hand",
-   "source": "the maker's manual for the import of program text, and a third party for the mnemonics"
+   "tested": "Written from documentation and a public sample of the text form, and random ladder programs against the common form. No export of a real project was at hand",
+   "source": "the maker's help, https://hosteng.com/DmDHelp/Content/Import_Export/Export_Project.htm, and a public sample of the text form"
   },
   {
    "name": "AutomationDirect DirectSOFT, Koyo and JTEKT",
@@ -483,7 +520,7 @@
      "pull": "Export PLCopen XML, or copy it into an .st file"
     }
    },
-   "tested": "The common format is tested. No export of this platform was at hand",
+   "tested": "A small public export of ladder. The common format is tested too",
    "source": "Schneider, which reads this export in its converter"
   },
   {

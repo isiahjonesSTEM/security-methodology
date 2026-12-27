@@ -50,15 +50,16 @@ Lists are CSV or JSON. Dates are `2026-12-31`.
 
 | File | `look` | `prove` |
 |---|---|---|
-| Structured Text (`.st`, `.txt`) | Yes | `PROGRAM`, `FUNCTION_BLOCK` and `FUNCTION` with their declarations. BOOL, whole numbers, REAL, TIME, arrays with one dimension, IF, CASE, FOR, WHILE, REPEAT, TON, TOF, TP, R_TRIG, F_TRIG, SR, RS, CTU, CTD, own blocks and functions |
-| PLCopen `.xml` | Yes | Ladder, FBD, SFC, Structured Text, Instruction List, with own blocks and global variables |
+| Structured Text (`.st`, `.txt`) | Yes | `PROGRAM`, `FUNCTION_BLOCK` and `FUNCTION` with their declarations. BOOL, whole numbers, REAL, TIME, STRING, arrays with one dimension, IF, CASE, FOR, WHILE, REPEAT, `__TRY`, TON, TONR, TOF, TP, R_TRIG, F_TRIG, SR, RS, CTU, CTD, own blocks and functions |
+| PLCopen `.xml` | Yes | Ladder, FBD, SFC, Structured Text, Instruction List, with own blocks, lists of names (enumerations) and global variables |
 | TIA Portal block as `.xml` | Yes. GRAPH: steps and ways only. STL is named as not read | Ladder, FBD and SCL. Contacts, coils, edges, flip-flops, comparisons, arithmetic, `Move`, timers |
 | Siemens `.scl` | Yes | Yes |
 | Siemens `.awl`, `.stl` | `=`, `S`, `R`, divisions, `CC` | No |
 | TwinCAT `.TcPOU` | Structured Text of body, methods, actions and properties | The body, without methods |
 | Rockwell `.L5X`, `.L5K` | Rungs, Structured Text, outputs of FBD, steps of SFC | Ladder from the main routine through each `JSR`, FBD with logic, comparisons and arithmetic, Structured Text. L5K has no presets of timers |
 | Arduino PLC IDE `.plcprj` | Yes | Ladder, FBD, Structured Text, Instruction List |
-| AutomationDirect `.txt` | `OUT`, `SET`, `RST`, `DIV` after `STR` | Contacts, comparisons, `OUT`, `SET`, `RST` |
+| AutomationDirect CLICK `.csv` | Coils, divisions, pointers | Ladder from `main.csv` through each `call`: contacts, edges, comparisons, coils, copy, fill, math, timers, counters, shift registers, loops with a fixed count |
+| AutomationDirect Do-more and DirectSOFT `.txt` | `OUT`, `SET`, `RST`, `DIV` after `STR` | Contacts, comparisons, `NOT`, `OUT`, `SET`, `RST`. Each program and task alone |
 | Instruction List `.il` | Yes | Without jumps |
 | OpenPLC Editor 4 `.ld`, `.fbd` | Coils and outputs | Export PLCopen XML |
 | IEC 61131-10 `.xml` (`<Project>`) | Structured Text, Instruction List, coils of ladder | No |
@@ -68,6 +69,8 @@ Lists are CSV or JSON. Dates are `2026-12-31`.
 **Steps of a chart** are written as `Step3.X`, for example `steps=Idle.X,Fill.X,Drain.X`. Then two steps that are active together are searched for.
 
 **What is not understood.** An instruction or block that is not known marks what it writes. Each condition that depends on it gets no answer, and the reason is named.
+
+**CLICK.** The CSV has the columns `marker` and `A` to `AF`. Subroutines stand beside it in the folder `subroutines`, and belong to the same search. Use the addresses in `signals`, such as `open_cmd=Y001; close_cmd=Y002`. A contact is read once in a rung, and a contact after a branch is read when its output is reached. A division by zero gives 0 and does not stop the controller.
 
 One file and one program is searched at a time. Export the blocks that a program uses into the same file.
 

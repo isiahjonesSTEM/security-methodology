@@ -248,7 +248,7 @@ c, o = seen("a.txt", "// rung 1\nSTR X0\nANDNOT X1\nOUT Y0\n// rung 2\nSTR X2\nO
 check("AutomationDirect mnemonics: a double coil, and latches one by one", "Y0 is written in 2 places" in o and "C0 is latched on" in o and "C1 is latched on" not in o, o)
 c, o = seen("a.il", "LD Start\nANDN Stop\nST K1\nLD Hand\nST K1\nLD X\nS K2\n")
 check("Instruction List", "K1 is written in 2 places" in o and "K2 is latched on" in o, o)
-for name in ("line.ap19", "line.ACD", "line.project", "line.dmd", "line.gx3", "m580.zef"):
+for name in ("line.ap19", "line.ACD", "line.project", "line.dmd", "line.ckp", "line.adpro", "line.gx3", "m580.zef"):
     c, o = seen(name, "x")
     check(f"{name}: a project file is refused, and the answer says what to do", c == 1 and "cannot be read here" in o and any(x in o for x in ("xport", "opy", "Save As")) and "Traceback" not in o, o)
 with open(at("binary.st"), "wb") as fh:
@@ -331,7 +331,104 @@ check("a second program that writes the same output is named, and the answer is 
 sys.path.insert(0, os.path.join(HERE, "..", "test_kit"))
 import compare_formats      # noqa: E402
 c, o = compare_formats.compare(30, 7)
-check("random ladder programs act the same in the formats of Rockwell, Siemens, Arduino and AutomationDirect", c, o)
+check("random ladder programs act the same in the formats of Rockwell, Siemens, Arduino, Do-more and CLICK", c, o)
+# AutomationDirect CLICK: the ladder grid, with its subroutines
+def grid(*rows):
+    out = [",".join(PF.M.HEAD)]
+    for *cells, last in rows:
+        cells += ["" if cells[-1] == "" else "-"] * (32 - len(cells))
+        out.append(",".join(cells + ['"' + last.replace('"', '""') + '"']))
+    return "\n".join(out) + "\n"
+
+
+def click(text, *subs):
+    os.makedirs(at("click/subroutines"), exist_ok=True)
+    for f in os.listdir(at("click/subroutines")):
+        os.remove(at("click/subroutines/" + f))
+    for n, t in subs:
+        put(f"click/subroutines/{n}.csv", t)
+    return put("click/main.csv", text)
+
+
+def machine(text, *subs):
+    f = click(text, *subs)
+    with open(f, "rb") as fh_:
+        way = PF.searchable(f, fh_.read(), None)["ways"][0]
+    return P.X.Machine(way[1]), way[2]["MAIN"]
+
+
+def scan(m_, n_=1, ms=100.0, **on):
+    for _ in range(n_):
+        m_.scan({**{x: False for x in m_.inputs}, **{k: True for k in on}}, ms)
+    return m_.mem
+
+
+d_ = at("click.db")
+run(T, "--db", d_, "init", "--project", "t"), run(T, "--db", d_, "elements", put("ck.csv", "id,what,kind,consequence,built_by,signals\nXV-1,Valve,valve,injury,Ben,open_cmd=Y001; close_cmd=Y002\n"), "--by", "Ana")
+VALVE = lambda *lock: (grid(("R", "X001", "out(Y001)"), ("R", "X002", 'call("close")'), ("R", "~X002", "reset(Y002)"), ("R", "-", "end()")), ("close", grid(("R", "X003", *lock, "latch(Y002)"), ("R", "-", "return()"))))
+main_, sub_ = VALVE()
+c, o = run(T, "--db", d_, "prove", click(main_, sub_), "--by", "Ana")
+check("CLICK: a valve that opens and closes at once is found, through a subroutine", "XV-1-PAIR-01: HAPPENS" in o, o)
+c, o = run(T, "--db", d_, "prove", at("click/subroutines/close.csv"), "--by", "Ana")
+check("CLICK: a subroutine alone is refused", c == 1 and "Search main.csv" in o, o)
+before = P.print_of(at("click/main.csv"))
+put("click/subroutines/close.csv", VALVE("~Y001")[1][1])
+check("CLICK: a changed subroutine changes the fingerprint of the logic", before != P.print_of(at("click/main.csv")))
+main_, sub_ = grid(("R", "X001", "out(Y001)"), ("R", "~X002", "reset(Y002)"), ("R", "Y001", "reset(Y002)"), ("R", "X002", 'call("close")'), ("R", "-", "end()")), VALVE("~Y001")[1]
+c, o = run(T, "--db", d_, "prove", click(main_, sub_), "--by", "Ana")
+check("CLICK: and not after the correction", "XV-1-PAIR-01: no way" in o, o)
+c, o = run(T, "--db", d_, "prove", click(main_), "--by", "Ana")
+check("CLICK: a subroutine that is missing is named, not skipped", c == 1 and "close" in o and "folder subroutines" in o, o)
+c, o = run(T, "--db", d_, "prove", click(grid(("R", "X001", "out(Y001)"), ("R", "X002", "event_drum(outputs=[Y002],events=[X003],pattern=[[1]],current_step=DS1,completion_flag=C1)"))), "--by", "Ana")
+check("CLICK: a drum is not followed, and what it writes is never safe", "PAIR-01: no way" not in o and "event_drum in main rung 2 is not followed" in o, o)
+c, o = seen("ladder.csv", grid(("R", "X001", "out(C1..C3)"), ("R", "X002", "out(C2)"), ("R", "X003", "latch(Y001)"), ("R", "X004", "math(DS1 / DS2,DS3,mode=decimal)"), ("R", "X004", "copy(1,DS[DS9])")))
+check("CLICK: double coil in a range, latch, division and pointer", all(x in o for x in ("C2 is written in 2 places", "Y001 is latched on", "math DS1 / DS2", "DS[DS9]")), o)
+check("a CSV file of something else is refused", seen("other.csv", "a,b\n1,2\n")[0] == 1)
+m, _ = machine(grid(("R", "X001", "on_delay(T1,TD1,preset=500,unit=Tms)"), ("", "X002", "-", ".reset()"), ("R", "X001", "on_delay(T2,TD2,preset=5,unit=Ts)"), ("R", "T1", "out(C1)")))
+scan(m, 4, X001=1); scan(m, 9)
+check("CLICK: a timer with a reset keeps its time, and one without does not", m.mem["T1"]["ET"] == 300 and m.mem["T2"]["ET"] == 0)
+scan(m, 3, X001=1); on = m.mem["C1"]; scan(m, 2); held = m.mem["C1"]; scan(m, X002=1)
+check("CLICK: it is done after 500 ms, stays done, and ends with the reset", (on, held, m.mem["C1"]) == (True, True, False))
+m, _ = machine(grid(("R", "X001", "count_up(CT1,CTD1,preset=2)"), ("", "X002", "-", ".down()"), ("", "X003", "-", ".reset()"), ("R", "CT1", "out(C1)")))
+for k in ("X001", "X001", "X001", "X002"):
+    scan(m, 3, **{k: 1}); scan(m)
+check("CLICK: a counter counts edges up and down", m.mem["CTD1"] == 2 and m.mem["C1"])
+scan(m, X003=1)
+check("CLICK: and its reset is a level", m.mem["CTD1"] == 0 and not m.mem["C1"])
+m, _ = machine(grid(("R", "X001", "shift(C1..C3)"), ("", "X002", "-", ".clock()"), ("", "X003", "-", ".reset()"), ("R", "X004", "toggle(C9)"), ("R", "rise(X001)", "math(DS1 + 1,DS1,mode=decimal)"), ("R", "SC2", "copy(7,DS1)"), ("R", "X005", "math(DS1 / DS2,DS3,mode=decimal)")))
+scan(m, X001=1, X002=1); scan(m); scan(m, X002=1)
+check("CLICK: a shift register moves on the edge of its clock, and the first scan is known", [m.mem[x] for x in ("C1", "C2", "C3")] == [False, True, False] and m.mem["DS1"] == 7, m.mem)
+scan(m, 3, X004=1, X005=1)
+check("CLICK: a toggle changes once, and a division by zero gives 0", m.mem["C9"] and m.mem["DS3"] == 0)
+m, _ = machine(grid(("R", "X001", "T", "latch(C1)"), ("", "", "C1", "out(C2)"), ("R", "C1", "T", "reset(C1)"), ("", "", "-", "out(C3)")))
+scan(m, X001=1)
+check("CLICK: a contact is read once in a rung, and one after a branch when it is reached", (m.mem["C2"], m.mem["C1"], m.mem["C3"]) == (True, False, True), m.mem)
+m, _ = machine(grid(("R", "X001", "for(3)"), ("R", "-", "math(DS1 + 2,DS1,mode=decimal)"), ("R", "-", "next()"), ("R", "X002", "end()"), ("R", "X001", "out(C1)"), ("R", "-", "end()")))
+scan(m, X001=1), scan(m, X002=1)
+check("CLICK: a loop runs, and a conditional end keeps what comes after it", m.mem["DS1"] == 6 and m.mem["C1"])
+DM = "PLC BX-DM1E\n#BEGIN SYS_CONFIG\nSTR X9\nOUT Y1\n#END\n$PRGRM $Main\nSTR X0\nNOT\nOUT Y0\nSTR X1\nTMR T0 5000\nSTR T0.Done\nOUT Y1\nEND\n$PGMEND $Main\n$TASK Fast\nSTR X2\nOUT Y2\nSTR X3\nOUT Y0\n$TSKEND Fast\n"
+good, _ = PF.M.mnemonics("x", DM)
+check("Do-more: each block of code is a program, NOT is known, and a timer is never taken as understood", set(good) == {"MAIN", "FAST"} and "Y0 := (NOT X0)" in "".join(good["MAIN"].body).replace("Z1_ := ", "Y0 := ") and "T0_DONE" in good["MAIN"].dirty and "X9" not in good["MAIN"].vars, good["MAIN"].body)
+c, o = proved("blocks.txt", DM.replace("Y0", "XV1_OPEN").replace("OUT Y1", "OUT XV1_CLOSE").replace("TMR T0 5000\nSTR T0.Done\n", ""), ("--program", "Main"))
+check("Do-more: another task that writes the same output is named", "also written by FAST" in o and "PAIR-01: no way" not in o, o)
+# words of the languages that real exports use
+m = P.X.Machine("PROGRAM P\nVAR_INPUT a : BOOL; n : INT; END_VAR\nVAR s : STRING(20) := 'idle'; x : INT := 5; bad : BOOL; t : TONR; ok : BOOL; END_VAR\nIF a THEN s := 'run'; END_IF;\nIF s = 'run' THEN x := 1; END_IF;\n__TRY\nx := 10 / n;\n__CATCH(exc)\nbad := TRUE;\n__ENDTRY;\nok := GE(EN := a, IN1 := x, IN2 := 3, ENO => ok);\nEND_PROGRAM")
+m.scan({"A": True, "N": 0}, 0.0)
+check("text can be stored and compared, and a fault runs the part after __CATCH", m.mem["S"] == "run" and m.mem["X"] == 1 and m.mem["BAD"])
+r = P.X.explore("PROGRAM P\nVAR_INPUT word : STRING; END_VAR\nVAR q : BOOL; END_VAR\nq := word = 'open';\nEND_PROGRAM", [P.X.Watch("q", {"q": "q"})])
+check("a text from outside is tried with the words that the logic knows", 0 in r["found"], r)
+BLOCK = lambda name, en, *ins: f'<block localId="9" typeName="{name}">{AT(100, 0)}<inputVariables>' + "".join(f'<variable formalParameter="{n}">{LINK(i)}</variable>' for n, i in ([("EN", en)] if en else []) + list(ins)) + '</inputVariables><inOutVariables/><outputVariables><variable formalParameter=""><connectionPointOut/></variable></outputVariables></block>'
+IV = lambda i, n: f'<inVariable localId="{i}">{AT(0, i)}<expression>{n}</expression></inVariable>'
+OV = f'<outVariable localId="20">{AT(300, 0)}{LINK(9)}<expression>XV1_OPEN</expression></outVariable>'
+g_, _ = PF.D.plcopen(P.F.xml(WRAP("<FBD>" + IV(1, "A") + IV(2, "B") + BLOCK("AND", None, ("", 1), ("", 2)) + OV + "</FBD>").encode()))
+m = P.X.Machine(PF.D.together(g_)[0]); m.scan({"A": True, "B": False}, 0.0); one_ = m.mem["XV1_OPEN"]; m.scan({"A": True, "B": True}, 0.0)
+check("CODESYS leaves the names of the inputs empty: each one counts", (one_, m.mem["XV1_OPEN"]) == (False, True))
+g_, _ = PF.D.plcopen(P.F.xml(WRAP("<FBD>" + IV(1, "A") + IV(2, "B") + BLOCK("NOT", 1, ("IN", 2)) + OV + "</FBD>").encode()))
+m = P.X.Machine(PF.D.together(g_)[0]); m.scan({"A": True, "B": False}, 0.0); m.scan({"A": False, "B": True}, 0.0)
+check("a block that is not enabled writes nothing", m.mem["XV1_OPEN"] is True, PF.D.together(g_)[0])
+ENUM = f'<?xml version="1.0"?><project {NS}><types><dataTypes><dataType name="E_Step"><baseType><enum><values><value name="IDLE" value="0"/><value name="OPENING" value="10"/><value name="CLOSING"/></values></enum></baseType></dataType></dataTypes><pous><pou name="V" pouType="program">{FACE.replace("</localVars>", chr(60) + "variable name=" + chr(34) + "S" + chr(34) + "><type><derived name=" + chr(34) + "E_Step" + chr(34) + "/></type></variable></localVars>")}<body><ST><xhtml xmlns="http://www.w3.org/1999/xhtml">CASE S OF E_Step.IDLE: IF A THEN S := E_Step.OPENING; END_IF; E_Step.OPENING: XV1_OPEN := TRUE; S := CLOSING; E_Step.CLOSING: XV1_CLOSE := TRUE; END_CASE;</xhtml></ST></body></pou></pous></types></project>'
+c, o = proved("enum.xml", ENUM)
+check("steps with names from a list are followed", "XV-1-PAIR-01: HAPPENS" in o and "scan 3" in o, o)
 FBX = "FUNCTION_BLOCK Add1\nVAR_IN_OUT x : INT; END_VAR\nx := x + 1;\nEND_FUNCTION_BLOCK\nPROGRAM P\nVAR n : INT; f : Add1; END_VAR\nf(x := n);\nEND_PROGRAM"
 m = P.X.Machine(FBX)
 m.scan({}, 0.0), m.scan({}, 0.0)
@@ -341,7 +438,7 @@ m.scan({}, 0.0)
 check("own functions work", m.mem["N"] == 10)
 c, o = seen("iec10.xml", """<?xml version="1.0"?><Project xmlns="www.iec.ch/public/TC65SC65BWG7TF10" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><Types><GlobalNamespace><Program name="P1"><MainBody><BodyContent xsi:type="LD"><Rung evaluationOrder="1"><LdObject xsi:type="Coil" operand="K1"/></Rung><Rung evaluationOrder="2"><LdObject xsi:type="Coil" operand="K1"/><LdObject xsi:type="Coil" operand="K2" latch="set"/></Rung></BodyContent></MainBody></Program><Program name="P2"><MainBody><BodyContent xsi:type="SFC"/></MainBody></Program></GlobalNamespace></Types></Project>""")
 check("IEC 61131-10: double coil and latch, and what is not understood is named", all(x in o for x in ("K1 is written in 2 places", "K2 is latched on", "not read: SFC in IEC 61131-10")), o)
-check("a platform that cannot be checked is not in the list, and the answer says so", all("no language of it can be checked" in run(T, "platforms", x)[1] for x in ("CLICK", "Productivity", "RSLogix 500", "HIMA", "FlexLogic")))
+check("a platform that cannot be checked is not in the list, and the answer says so", all("no language of it can be checked" in run(T, "platforms", x)[1] for x in ("RSLogix 500", "HIMA", "FlexLogic")))
 c, o = run(T, "platforms", "siemens")
 check("each language says how it is checked, why not, and what to pull", all(x in o for x in ("Ladder: FULL SEARCH", "Charts (SFC): LOOKED THROUGH. GRAPH has modes", "Pull: ", "WHAT TO PULL FOR EVERY PLATFORM", "An AI never connects")), o)
 check("each platform in the list has a language that is checked", all(any(x["check"] != "not checked" for x in p["languages"].values()) for p in PF.BOOK) and len(PF.BOOK) > 15)

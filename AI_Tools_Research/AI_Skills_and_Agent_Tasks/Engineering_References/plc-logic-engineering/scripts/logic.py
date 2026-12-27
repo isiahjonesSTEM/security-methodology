@@ -1,7 +1,7 @@
 """Reads Structured Text and tries to make a forbidden condition happen, scan by scan. Used by never_list.py.
 
-It knows BOOL, whole numbers, REAL, TIME, one-dimensional arrays, IF, CASE, FOR, WHILE, REPEAT, own function blocks, and
-TON, TOF, TP, R_TRIG, F_TRIG, SR, RS, CTU and CTD. Anything else is refused, never guessed. It runs nothing on a controller.
+It knows BOOL, whole numbers, REAL, TIME, STRING, one-dimensional arrays, IF, CASE, FOR, WHILE, REPEAT, own function blocks, and
+TON, TONR, TOF, TP, R_TRIG, F_TRIG, SR, RS, CTU and CTD. Anything else is refused, never guessed. It runs nothing on a controller.
 """
 import collections
 import itertools
@@ -65,6 +65,10 @@ def tokens(text):
     return out + [("end", "", line)]
 
 
+OPS = {"GT": ">", "GE": ">=", "EQ": "=", "LE": "<=", "LT": "<", "NE": "<>", "ADD": "+", "SUB": "-", "MUL": "*", "DIV": "/", "MOD": "MOD", "AND": "AND", "OR": "OR", "XOR": "XOR"}
+NAMED = {"SEL": ("G", "IN0", "IN1"), "LIMIT": ("MN", "IN", "MX")}
+
+
 class Reader:
     def __init__(self, text, plain=False):
         self.t, self.i, self.plain = tokens(text), 0, plain      # plain: names may hold dots, as in a tag list
@@ -99,6 +103,8 @@ class Reader:
         k, x, line = self.take()
         if k == "num":
             return ("num", x)
+        if k == "text":
+            return ("num", x[1:-1])
         if x == "(":
             e = self.expr()
             self.take(")")
@@ -111,17 +117,39 @@ class Reader:
             self.take()
             args = []
             while not self.at(")"):
-                if self.t[self.i][0] == "name" and self.t[self.i + 1][1] == ":=":
-                    n = self.take()[1]
-                    self.take()
-                    args.append(("arg", n, self.expr()))
+                if self.t[self.i][0] == "name" and self.t[self.i + 1][1] in (":=", "=>"):
+                    n, way = self.take()[1], self.take()[1]
+                    args.append(("arg", n, self.expr()) if way == ":=" else ("out", n, self.place(self.take()[1], line)))
                 else:
                     args.append(self.expr())
                 if not self.when(","):
                     break
             self.take(")")
-            return ("call", x, args, line)
+            return self.known(x, args, line)
         return self.place(x, line)
+
+    def known(self, x, args, line):
+        """Functions that are only another way to write an operator, such as GE(a, b)."""
+        plain = [a[2] if a[0] == "arg" else a for a in args if a[0] != "out" and a[:2] != ("arg", "EN")]
+        if x in OPS and len(plain) > 1 and len(plain) == len(args):
+            if x in ("GT", "GE", "EQ", "LE", "LT", "NE"):
+                got = [("op", OPS[x], a, b, line) for a, b in zip(plain, plain[1:])]
+                op = "AND"
+            else:
+                got, op = plain, OPS[x]
+            e = got[0]
+            for y in got[1:]:
+                e = ("op", op, e, y, line)
+            return e
+        if x == "NOT" and len(plain) == len(args) == 1:
+            return ("not", plain[0])
+        if x == "MOVE" and len(plain) == len(args) == 1:
+            return plain[0]
+        if x in NAMED and len(args) == 3 and {a[1] for a in args if a[0] == "arg"} == set(NAMED[x]):
+            args = [next(a[2] for a in args if a[1] == n) for n in NAMED[x]]
+        elif x in ("MIN", "MAX") and len(plain) == len(args):
+            args = plain
+        return ("call", x, args, line)
 
     def place(self, x, line):
         while self.at(".", "["):
@@ -164,6 +192,18 @@ class Reader:
                 other = self.block("END_IF")
             self.take("END_IF")
             return ("if", parts, other, line, has)
+        if x == "__TRY":                      # the second part runs only after a fault, so it is searched too
+            body = self.block("__CATCH", "__FINALLY", "__ENDTRY")
+            caught = []
+            if self.when("__CATCH"):
+                self.take("(")
+                while not self.when(")"):
+                    self.take()
+                caught = self.block("__FINALLY", "__ENDTRY")
+            last = self.block("__ENDTRY") if self.when("__FINALLY") else []
+            self.take("__ENDTRY")
+            one = ("if", [(("num", True), body)], caught, line, True, "try")
+            return ("if", [(("num", True), [one, *last])], [], line, False) if last else one
         if x == "CASE":
             e, parts, other = self.expr(), [], None
             self.take("OF")
@@ -214,7 +254,15 @@ class Reader:
             return ("fb", x, ins, outs, line)
         target = self.place(x, line)
         self.take(":=")
-        return ("set", target, self.expr(), line)
+        e = self.expr()
+        if e[0] == "call" and any(a[0] == "out" or a[:2] == ("arg", "EN") for a in e[2]):      # x := F(EN := on, IN := y, ENO => ok)
+            on = next((a[2] for a in e[2] if a[:2] == ("arg", "EN")), ("num", True))
+            if any(a[0] == "out" and a[1] != "ENO" for a in e[2]):
+                raise Unknown(f"line {line}: {e[1]} with more than one result")
+            do = [("set", a[2], on, line) for a in e[2] if a[0] == "out"]
+            rest = [a for a in e[2] if a[0] != "out" and a[:2] != ("arg", "EN")]
+            return ("if", [(("num", True), [*do, ("if", [(on, [("set", target, self.known(e[1], rest, line), line)])], [], line, False)])], [], line, False)
+        return ("set", target, e, line)
 
     def label(self):
         neg = bool(self.when("-"))
@@ -274,10 +322,22 @@ class Reader:
                 at = self.take()[1]
             self.take(":")
             t = self.take()[1]
+            while self.when("."):
+                t += "." + self.take()[1]
             if t == "ARRAY":
                 self.take("["); lo = self.label()
                 self.take("]", ","); self.take("OF")
                 size, t = lo, self.take()[1]
+            elif t in ("STRING", "WSTRING"):
+                if self.when("(", "["):
+                    n = self.expr()
+                    self.take(")", "]")
+                    if n[0] != "num":
+                        raise Unknown(f"line {self.t[self.i][2]}: the length of a text")
+                    size_ = f"({n[1]})"
+                else:
+                    size_ = ""
+                t = "STRING" + (size_ if size_ != "(80)" else "")
             init = None
             if self.when(":="):
                 if self.when("["):
@@ -288,13 +348,15 @@ class Reader:
                 else:
                     init = self.expr()
             self.take(";")
+            if t.startswith("__SYSTEM."):          # the kind of a fault in __CATCH
+                continue
             out += [{"name": n, "type": t, "where": where, "keep": keep, "at": at, "size": size, "init": init} for n in names]
         self.take("END_VAR")
         return out
 
 
 # ---------- running it
-KNOWN = {"TON": ("IN", "PT", "Q", "ET"), "TOF": ("IN", "PT", "Q", "ET"), "TP": ("IN", "PT", "Q", "ET"), "R_TRIG": ("CLK", "Q"), "F_TRIG": ("CLK", "Q"), "SR": ("S1", "R", "Q1"), "RS": ("S", "R1", "Q1"), "CTU": ("CU", "R", "PV", "Q", "CV"), "CTD": ("CD", "LD", "PV", "Q", "CV")}
+KNOWN = {"TON": ("IN", "PT", "Q", "ET"), "TOF": ("IN", "PT", "Q", "ET"), "TP": ("IN", "PT", "Q", "ET"), "TONR": ("IN", "R", "PT", "Q", "ET"), "R_TRIG": ("CLK", "Q"), "F_TRIG": ("CLK", "Q"), "SR": ("S1", "R", "Q1"), "RS": ("S", "R1", "Q1"), "CTU": ("CU", "R", "PV", "Q", "CV"), "CTD": ("CD", "LD", "PV", "Q", "CV")}
 def convert(name):
     """A conversion such as REAL_TO_INT, or None."""
     m = re.match(r"(?:([A-Z]+)_)?TO_([A-Z]+)$", name)
@@ -303,7 +365,7 @@ def convert(name):
     return bool if m[2] == "BOOL" else float if m[2] not in RANGE else lambda x: Machine.fit(None, round(x), m[2])
 
 
-CALLS = {"ABS": abs, "MIN": min, "MAX": max, "LIMIT": lambda lo, x, hi: max(lo, min(x, hi)), "SEL": lambda g, a, b: b if g else a, "SQRT": math.sqrt, "TRUNC": int, "BOOL_TO_INT": int, "INT_TO_REAL": float, "DINT_TO_REAL": float, "REAL_TO_INT": round, "REAL_TO_DINT": round, "INT_TO_DINT": int, "DINT_TO_INT": int, "TO_REAL": float, "TO_INT": round, "TO_DINT": round, "TO_BOOL": bool, "INT_TO_BOOL": bool}
+CALLS = {"CONCAT": lambda *x: "".join(x), "LEN": len, "ABS": abs, "MIN": min, "MAX": max, "LIMIT": lambda lo, x, hi: max(lo, min(x, hi)), "SEL": lambda g, a, b: b if g else a, "SQRT": math.sqrt, "TRUNC": int, "BOOL_TO_INT": int, "INT_TO_REAL": float, "DINT_TO_REAL": float, "REAL_TO_INT": round, "REAL_TO_DINT": round, "INT_TO_DINT": int, "DINT_TO_INT": int, "TO_REAL": float, "TO_INT": round, "TO_DINT": round, "TO_BOOL": bool, "INT_TO_BOOL": bool}
 
 
 class Return(Exception):
@@ -315,14 +377,14 @@ class Exit(Exception):
 
 
 def start_value(t):
-    return False if t == "BOOL" else 0.0 if t in ("REAL", "LREAL", "TIME", "LTIME") else 0
+    return "" if t.startswith("STRING") else False if t == "BOOL" else 0.0 if t in ("REAL", "LREAL", "TIME", "LTIME") else 0
 
 
 class Machine:
     """One program, with everything that it remembers in `mem`."""
 
     def __init__(self, text, program=None):
-        self.units = Reader(text).units()
+        self.units, self.eno = Reader(text).units(), bool(re.search(r"\bENO\b", text, re.I))
         progs = [u for u in self.units.values() if u["kind"] == "PROGRAM"] or [u for u in self.units.values() if u["kind"] != "FUNCTION"] or list(self.units.values())
         if program and program.upper() not in self.units or not program and len(progs) > 1:
             raise Unknown("name one program with --program: " + ", ".join(u["name"] for u in progs))
@@ -360,7 +422,7 @@ class Machine:
         self.written = set()
         self.walk(self.main["body"], lambda s: self.written.update(self.out.get(types.get(s[1]), ())) if s[0] == "fb" else None)
         self.walk(self.main["body"], lambda s: self.written.add(root(s[1])) if s[0] == "set" else [self.written.add(root(t)) for _, t in s[3]] if s[0] == "fb" else None)
-        self.inputs = [x["name"] for x in self.main["vars"] if x["name"] not in self.written and x["type"] in ("BOOL", "REAL", "LREAL", "TIME", *RANGE) and not x["keep"] and (x["where"] in ("VAR_INPUT", "VAR_EXTERNAL", "VAR_GLOBAL") or (x["at"] or "").startswith("%I") or x["init"] is None and not x["size"])]
+        self.inputs = [x["name"] for x in self.main["vars"] if x["name"] not in self.written and (x["type"] in ("BOOL", "REAL", "LREAL", "TIME", *RANGE) or x["type"].startswith("STRING")) and not x["keep"] and (x["where"] in ("VAR_INPUT", "VAR_EXTERNAL", "VAR_GLOBAL") or (x["at"] or "").startswith("%I") or x["init"] is None and not x["size"])]
 
     def walk(self, body, see):
         for s in body:
@@ -375,10 +437,10 @@ class Machine:
             if x["keep"] and n in old:
                 mem[n] = old[n]
             elif t in KNOWN:
-                mem[n] = {p: False if p not in ("PT", "ET", "PV", "CV") else 0 for p in KNOWN[t]} | {"#": t, "~": False}
+                mem[n] = {p: False if p not in ("PT", "ET", "PV", "CV") else 0 for p in KNOWN[t]} | {"#": t, "~": False} | ({"ENO": False} if self.eno else {})
             elif t in self.units:
-                mem[n] = self.fresh(self.units[t], old.get(n, {})) | {"#": t}
-            elif t not in RANGE and t not in ("REAL", "LREAL", "TIME", "LTIME"):
+                mem[n] = self.fresh(self.units[t], old.get(n, {})) | {"#": t} | ({"ENO": False} if self.eno else {})
+            elif t not in RANGE and t not in ("REAL", "LREAL", "TIME", "LTIME") and not t.startswith("STRING"):
                 raise Unknown(f"type {t} of {n}")
             elif x["size"]:
                 lo, hi = x["size"]
@@ -391,6 +453,12 @@ class Machine:
     def fit(self, v, t):
         if t == "BOOL":
             return bool(v)
+        if t.startswith("STRING"):
+            if not isinstance(v, str):
+                raise Unknown("a number is written to a text")
+            return v[:int(t[7:-1] or 80) if t[6:] else 80]
+        if isinstance(v, str):
+            raise Unknown("a text is written to a number")
         if t in RANGE:
             lo, hi = RANGE[t]
             v = int(v)
@@ -449,6 +517,10 @@ class Machine:
                 raise Fault(f"line {e[3]}: {e[1]}: {exc}") from exc
         o, a = e[1], self.value(e[2], mem)
         b = self.value(e[3], mem)       # both sides are read, as most controllers do
+        if isinstance(a, str) or isinstance(b, str):
+            if type(a) is not type(b) or o not in ("=", "<>"):
+                raise Unknown(f"line {e[4]}: {o} with a text")
+            return (a == b) == (o == "=")
         if o in ("AND", "OR", "XOR"):
             return a & b if o == "AND" else a | b if o == "OR" else a ^ b
         if o in ("/", "MOD"):
@@ -482,6 +554,11 @@ class Machine:
             k = s[0]
             if k == "set":
                 self.put(s[1], self.value(s[2], mem), mem, unit)
+            elif k == "if" and len(s) > 5:
+                try:
+                    self.run(s[1][0][1], mem, unit)
+                except Fault:
+                    self.run(s[2], mem, unit)
             elif k == "if":
                 for c, b in s[1]:
                     if self.value(c, mem):
@@ -526,7 +603,18 @@ class Machine:
         x = mem.get(s[1])
         if not isinstance(x, dict) or "#" not in x:
             raise Unknown(f"line {s[4]}: {s[1]} is not a function block here")
-        for n, e in s[2]:
+        ins, outs = s[2], s[3]
+        if "EN" not in x and (self.eno or any(n == "EN" for n, _ in ins)):      # EN and ENO belong to every block
+            on = all(self.value(e, mem) for n, e in ins if n == "EN")
+            if self.eno:
+                x["ENO"] = bool(on)
+            for n, e in outs:
+                if n == "ENO":
+                    self.put(e, bool(on), mem, unit)
+            if not on:
+                return
+            ins, outs = [y for y in ins if y[0] != "EN"], [y for y in outs if y[0] != "ENO"]
+        for n, e in ins:
             if n not in x:
                 raise Unknown(f"line {s[4]}: {s[1]} has no {n}")
             x[n] = self.value(e, mem)
@@ -547,6 +635,10 @@ class Machine:
                     x["ET"], run = 0.0, True
                 x["Q"] = run and x["ET"] < x["PT"]
             x["~"] = on
+        elif t == "TONR":                 # keeps its time while IN is off, until R
+            on = bool(x["IN"])
+            x["ET"] = 0.0 if x["R"] else min(x["ET"] + self.dt, x["PT"]) if on and was else x["ET"]
+            x["Q"], x["~"] = not x["R"] and (on or x["Q"]) and x["ET"] >= x["PT"], on
         elif t in ("R_TRIG", "F_TRIG"):
             now = bool(x["CLK"])
             x["Q"], x["~"] = (now, now) if t == "R_TRIG" and not was else (False, now) if t == "R_TRIG" else (not now and not was, not now)      # by the standard, F_TRIG gives an edge in the first scan when its input is off
@@ -581,7 +673,7 @@ class Machine:
                     self.mem[y["name"]] = x[y["name"]]
             for n in here:
                 mem[n] = self.mem[n]
-        for n, e in s[3]:
+        for n, e in outs:
             self.put(e, x[n], mem, unit)
 
     def scan(self, inputs, dt):
@@ -635,7 +727,7 @@ class Machine:
                 if k == "set" and x[1][0] == "var" and plain(x[1][1]) and x[1][1] not in size:
                     t, n = types[x[1][1]], x[1][1]
                     out.append(f"{pad}m[{n!r}] = " + (ex(x[2]) if t == "BOOL" and boolean(x[2]) else f"fit({ex(x[2])}, {t!r})"))
-                elif k == "if":
+                elif k == "if" and len(x) == 5:
                     for i, (c, y) in enumerate(x[1]):
                         out += [f"{pad}{'elif' if i else 'if'} {ex(c)}:"] + (body(y, pad + " ") or [pad + " pass"])
                     if x[2]:
@@ -776,8 +868,8 @@ class Machine:
     def waits(self, mem=None):
         """What is left on every running timer."""
         for x in (self.mem if mem is None else mem).values():
-            if isinstance(x, dict) and x.get("#") in ("TON", "TOF", "TP"):
-                if x["ET"] < x["PT"] and (x["~"] if x["#"] == "TON" else x["Q"] and (x["#"] == "TP" or not x["~"])):
+            if isinstance(x, dict) and x.get("#") in ("TON", "TOF", "TP", "TONR"):
+                if x["ET"] < x["PT"] and (x["~"] if x["#"] in ("TON", "TONR") else x["Q"] and (x["#"] == "TP" or not x["~"])):
                     yield x["PT"] - x["ET"]
             elif isinstance(x, dict) and "#" in x:
                 yield from self.waits(x)
@@ -947,11 +1039,11 @@ class Watch:
 
 def samples(m, watches, given):
     """For each number that comes from outside: the values around every limit, and the ends of its type."""
-    marks = {0}
+    marks, words = {0}, {"", "?"}
 
     def see(e):
         if e[0] == "num" and not isinstance(e[1], bool):
-            marks.add(e[1])
+            (words if isinstance(e[1], str) else marks).add(e[1])
         for x in e[1:]:
             for y in x if isinstance(x, list) else [x]:
                 if isinstance(y, tuple):
@@ -969,6 +1061,8 @@ def samples(m, watches, given):
             out[n] = [m.fit(x, t) for x in given[n]]
         elif t == "BOOL":
             out[n] = [False, True]
+        elif t.startswith("STRING"):
+            out[n] = sorted({m.fit(x, t) for x in words})
         else:
             step = 0.1 if t in ("REAL", "LREAL") else 1
             lo, hi = RANGE.get(t, (-1e9, 1e9))

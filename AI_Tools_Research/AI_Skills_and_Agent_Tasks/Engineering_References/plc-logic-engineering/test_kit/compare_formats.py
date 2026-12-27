@@ -110,8 +110,57 @@ def automation_direct(rungs):
     return M.mnemonics("P", "\n".join(out))
 
 
+def click(rungs):
+    """The grid of CLICK: contacts from the left, each OR joined in the column after its longest leg."""
+    names = {**{v: f"X00{i + 1}" for i, v in enumerate(IN)}, **{q: f"Y00{i + 1}" for i, q in enumerate(OUT)}}
+    lines = [",".join(M.HEAD)]
+
+    def size(t):
+        if t[0] == "contact":
+            return 1, 1
+        s = [size(x) for x in t[1:]]
+        return (max(h for h, _ in s), sum(w for _, w in s)) if t[0] == "and" else (sum(h for h, _ in s), max(w for _, w in s) + 2)
+
+    def draw(t, g, r, c):
+        """Draws t with its input at the left edge of (r, c). Its output is at the left edge of (r, c + width)."""
+        if t[0] == "contact":
+            g[r][c] = ("~" if t[2] else "") + names[t[1]]
+        elif t[0] == "and":
+            for x in t[1:]:
+                draw(x, g, r, c)
+                c += size(x)[1]
+        else:
+            width, at = size(t)[1], r
+            for k, x in enumerate(t[1:]):          # a column of T, the legs, a column of T
+                last, (h, w) = k == len(t) - 2, size(x)
+                g[at][c] = "-" if last else "T"
+                draw(x, g, at, c + 1)
+                for z in range(c + 1 + w, c + width - 1):
+                    g[at][z] = "-"
+                g[at][c + width - 1] = ("-" if k == 0 else "") if last else "T" if k == 0 else "|"
+                if not last:
+                    for z in range(at + 1, at + h):
+                        g[z][c] = g[z][c + width - 1] = "|"
+                at += h
+    for t, outs in rungs:
+        h, w = size(t)
+        if w > 29:
+            return None
+        g = [[""] * 32 for _ in range(max(h, len(outs)))]
+        draw(t, g, 0, 0)
+        for r, (k, q) in enumerate(outs):
+            g[r][w] = "T" if r < len(outs) - 1 else "-"
+            for z in range(w + 1, 31):
+                g[r][z] = "-"
+            g[r][31] = f"{ {'none': 'out', 'set': 'latch', 'reset': 'reset'}[k]}({names[q]})"
+        lines += [",".join(["" if i else "R", *row]) for i, row in enumerate(g)]
+    good, left = M.click("P", {"main": "\n".join(lines)})
+    return good, left, {names[v]: v for v in names}
+
+
 def compare(programs=200, seed=1, scans=60):
     from drawings import together
+    wide = 0
     for i in range(programs):
         r = random.Random(f"{seed}-{i}")
         rungs = [(tree(r), [(r.choice(["none", "none", "set", "reset"]), q) for q in r.sample(OUT, r.choice([1, 1, 2]))]) for _ in range(r.randint(2, 6))]
@@ -122,17 +171,22 @@ def compare(programs=200, seed=1, scans=60):
         for x in rows:
             want.scan(x, 10.0)
             shown.append([want.mem[q.upper()] for q in OUT])
-        for make in (rockwell, siemens, arduino, automation_direct):
-            good, left = make(rungs)
+        for make in (rockwell, siemens, arduino, automation_direct, click):
+            made = make(rungs)
+            if made is None:             # too wide for the grid of CLICK
+                wide += 1
+                continue
+            good, left, back = (*made, {})[:3]
+            put = {v.upper(): k for k, v in back.items()}
             if left or any(u.dirty for u in good.values()):
                 return False, f"{make.__name__} {i}: not read: {left or [u.why for u in good.values()]}\n{body}"
             m = L.Machine(together(good)[0])
             for k, x in enumerate(rows):
-                m.scan({n: v for n, v in x.items() if n in m.mem}, 10.0)
-                got = [m.mem.get(q.upper(), False) for q in OUT]
+                m.scan({put.get(n, n): v for n, v in x.items() if put.get(n, n) in m.mem}, 10.0)
+                got = [m.mem.get(put.get(q.upper(), q.upper()), False) for q in OUT]
                 if got != shown[k]:
                     return False, f"{make.__name__} {i}, scan {k + 1}: {got}, wanted {shown[k]}\n{body}\n{together(good)[0]}"
-    return True, f"{programs} programs in 4 formats, {programs * scans * 4} scans, no difference"
+    return True, f"{programs} programs in 5 formats, {(programs * 5 - wide) * scans} scans, no difference" + (f". {wide} were too wide for CLICK" if wide else "")
 
 
 if __name__ == "__main__":

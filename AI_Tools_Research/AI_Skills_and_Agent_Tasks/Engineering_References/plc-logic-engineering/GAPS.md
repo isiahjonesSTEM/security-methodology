@@ -37,7 +37,7 @@ What this skill does not do yet, or was never tried on.
 
 **Parts of the languages that are not searched.** Some of it is checked.
 
-- **What is missing:** Ladder, FBD, SFC, Structured Text and Instruction List are searched. Not searched are jumps, motion and PID blocks, most blocks of a maker, text, pointers and methods, STL and GRAPH of Siemens, and SFC of Rockwell.
+- **What is missing:** Ladder, FBD, SFC, Structured Text and Instruction List are searched. Not searched are jumps, motion and PID blocks, most blocks of a maker, functions that cut or format text, pointers and methods, STL and GRAPH of Siemens, and SFC of Rockwell.
 - **Why it is not in the skill:** Each has rules that belong to its maker or are settings of the controller. No independent compiler for them was at hand.
 - **Why it matters:** A condition that depends on such a part gets no answer. The person who reads the report has to look there.
 - **What to add:** A person or AI that writes the rungs that matter as Structured Text, and a second one that compares them.
@@ -179,7 +179,7 @@ What this skill does not do yet, or was never tried on.
 
 **Exports of each platform.** Some of it is checked.
 
-- **What is missing:** Real public files were searched for OpenPLC, Beremiz, Arduino PLC IDE, TIA Portal and Rockwell. No real export of CODESYS, GX Works3 or AutomationDirect was at hand. For Omron, PLCnext and Yaskawa, the reader for IEC 61131-10 was not compared with its schema. For other platforms, only Structured Text is checked. Platforms without any language that can be checked are not in the list.
+- **What is missing:** Real public files were searched for OpenPLC, Beremiz, CODESYS, Arduino PLC IDE, TIA Portal, Rockwell and AutomationDirect CLICK, and one small file for GX Works3. For Do-more only a sample of the text form was at hand, and for DirectSOFT and Productivity Suite nothing. What the instructions of CLICK do was taken from an open source tool, and not tested on a controller. For Omron, PLCnext and Yaskawa, the reader for IEC 61131-10 was not compared with its schema. For other platforms, only Structured Text is checked. Platforms without any language that can be checked are not in the list.
 - **Why it is not in the skill:** Their engineering software and real exports were not at hand, and a format that is guessed gives wrong answers.
 - **Why it matters:** A part that is not read looks the same as a part without mistakes, if nobody says so.
 - **What to add:** A real export from each platform that you use, and somebody who knows the program.

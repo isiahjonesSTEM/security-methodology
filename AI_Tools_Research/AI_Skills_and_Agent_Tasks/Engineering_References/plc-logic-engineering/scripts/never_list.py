@@ -320,6 +320,15 @@ def approve(v, a):
 
 
 # ---------- what one failure takes with it
+def print_of(path):
+    """The SHA-256 of a file. For the ladder of CLICK, its subroutines belong to it."""
+    folder = os.path.join(os.path.dirname(path), "subroutines")
+    if not path.lower().endswith(".csv") or not os.path.isdir(folder):
+        return sha(path)
+    more = [os.path.join(folder, f) for f in sorted(os.listdir(folder)) if f.lower().endswith(".csv")]
+    return digest([sha(path), *[os.path.basename(f) + sha(f) for f in more]])
+
+
 def shared(v):
     """Signals, supplies and devices that several elements need. Worst: a protection and what it guards."""
     es, use = v.all("element"), {}
@@ -566,7 +575,7 @@ def record_look(v, a, by):
         K.stated(by, a.model, a.session)
     listed = [{n for x in e["signals"].values() for y in x.split(",") for n in names_in(y)} for e in v.all("element").values()]
     known = lambda t: any({t.split(" and ")[0].upper(), t.split(" and ")[1].split(" look")[0].upper()} <= s for s in listed)
-    rows, files = [r for r in look(a.files) if " look opposite" not in r[2] or not known(r[2])], [{"file": os.path.basename(p), "path": os.path.abspath(p), "sha256": sha(p)} for p in a.files]
+    rows, files = [r for r in look(a.files) if " look opposite" not in r[2] or not known(r[2])], [{"file": os.path.basename(p), "path": os.path.abspath(p), "sha256": print_of(p)} for p in a.files]
     d = {"files": files, "who": a.by, "by": by, "on": today().isoformat(), "found": [{"condition": i, "place": p, "what": t, "fingerprint": digest([v.setting("project"), i, t])[:16]} for i, p, t in rows], "answers": (v.get("look", "last") or {}).get("answers", {})}
     v.put("look", "last", d, a.by, by, "logic looked through")
     return d
@@ -667,7 +676,7 @@ def prove(v, a, by):
                 left.append((x["id"], f"{'; '.join(others[:3])}. The search follows one program at a time"))
             else:
                 ready.append((x, e, w, bool(own) and bool(got["left"]) and any(own.vars.get(n, {}).get("where") == "VAR_EXTERNAL" for n in need)))
-    ev = {"file": os.path.basename(a.file), "path": os.path.abspath(a.file), "sha256": sha(a.file)}
+    ev = {"file": os.path.basename(a.file), "path": os.path.abspath(a.file), "sha256": print_of(a.file)}
     if not ready:
         return [], left, {}, None
     done, faults, end = [], {}, time.monotonic() + a.seconds
@@ -962,7 +971,7 @@ def evidence_problems(v):
                 continue
             if not os.path.exists(d["path"]):
                 out.append(f"{x['id']}: the evidence {d['file']} is missing")
-            elif sha(d["path"]) != d["sha256"]:
+            elif print_of(d["path"]) != d["sha256"]:
                 out.append(f"{x['id']}: the evidence {d['file']} was changed after it was recorded")
     return out
 
