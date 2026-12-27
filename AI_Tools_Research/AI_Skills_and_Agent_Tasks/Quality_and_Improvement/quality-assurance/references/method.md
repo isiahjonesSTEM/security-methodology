@@ -45,4 +45,4 @@ An open point with owner and date is allowed, and it is counted. When exceptions
 
 ## People
 
-The skill judges a process. Names are needed to see whether two roles were held by one person, so they are in the record. In reports, on the POA&M and in handoffs they become `person 1`, `person 2`. Do not use the record to rate people. Then nobody tells you anymore what really happens.
+The skill judges a process. The record, the reports, the POA&M and the handoffs show for every action and decision who, what, when, where, how and why, for people and AIs. Without that, nobody can see whether one person held two roles, or ask why. Tell people this before you start. Do not use it to rate them. Then nobody tells you anymore what really happens.

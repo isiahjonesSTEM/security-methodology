@@ -29,7 +29,7 @@ With the other skills:
   apptest.py --db a.db push --poam poam.db --by NAME
   apptest.py --db a.db todo | status | next [--handoffs FOLDER] | report --out FOLDER | audit
 
-An agent adds --agent --model NAME --session ID to every command that has --by. Everything is saved at once.
+An agent adds --agent --model NAME --session ID --why REASON to every command, or it is refused. People add --by, --why and --where. Everything is saved at once.
 """
 import argparse
 import csv
@@ -49,6 +49,7 @@ try:
 except ImportError as exc:
     sys.exit(f"Error: {exc}. This skill needs the other reference skills of the same catalog. Get the whole catalog.")
 from qc import Refused, Tracker, chain, digest, exposure, label, now, places, production, same, sha, split, table, today, yes      # noqa: E402
+import attribution      # noqa: E402    who, what, when, where, how and why
 
 Q, W, RULES, cell = K.Q, K.W, K.RULES, K.cell
 TOOL = "api-application-testing"
@@ -519,6 +520,7 @@ def manual_actions(v):
     return out
 
 
+@attribution.traced
 def share(v, a, by):
     if v.problems():
         raise Refused("the record has a problem; run audit first")
@@ -709,6 +711,7 @@ def way_text(w):
     return " -> ".join(w["path"])
 
 
+@attribution.traced
 def report(v, folder):
     exposure.keep_private(folder)
     all_, bad, es, ws, qs, acts = rows(v), v.problems() + evidence_problems(v), v.all("part"), ways(v), finds(v), manual_actions(v)
@@ -798,7 +801,7 @@ def main():
         sub.add_parser(x)
     sub.add_parser("next").add_argument("--handoffs")
     sub.add_parser("report").add_argument("--out", required=True)
-    a, v = ap.parse_args(), None
+    a, v = attribution.parse(ap), None
     try:
         if a.do == "lists":
             print("\n".join(f"{k:<10} {len(x['items']):>4} checks  {x['name']}, {x['edition']} ({x['status']})" + (f". {x['note']}" if x["note"] else "") for k, x in LISTS.items()))

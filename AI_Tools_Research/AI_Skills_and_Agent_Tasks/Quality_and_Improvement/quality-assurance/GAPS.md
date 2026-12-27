@@ -140,7 +140,7 @@ What this skill does not do yet, or was never tried on.
 - **How:**
   1. Run `walk`, and choose the topics that matter most.
   2. Go to the place, and let people show the work. Their boss is not there.
-  3. Tell them first that no names are written down, and keep to it.
+  3. Tell them first what is written down: what was seen, the role that showed it, and the name of the one who asked.
   4. Record what was seen with `answer`, and tell the people what changed because of it.
 - **Where:** `SKILL.md`, `references/method.md`
 - **Closed when:** One walk was done, and at least one rule was changed because of it

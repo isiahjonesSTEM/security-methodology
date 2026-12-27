@@ -41,6 +41,7 @@ Every public standard library module, builtin, syntax node and startup hook, wit
 | base64 | PARSE | Non-alphabet characters are dropped unless validate=True; encoding is not encryption |
 | bdb | DEV CODE | Debugger base; not reachable in production |
 | binascii | PARSE NATIVE | Strict mode off by default in a2b_base64; crc32 is not an integrity control against attack |
+| binhex | PARSE NATIVE | Only up to Python 3.10. Reads and writes the old BinHex format without limits. Which file still needs it, and what happens with a damaged one |
 | bisect | LOGIC | List must already be sorted by the same key |
 | builtins | CODE | Names can be replaced for the whole process; see the builtins table |
 | bz2 | PARSE RES NATIVE | Small input can expand without limit; set max_length and total caps |

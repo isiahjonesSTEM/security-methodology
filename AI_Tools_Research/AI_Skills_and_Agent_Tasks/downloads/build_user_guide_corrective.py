@@ -6,7 +6,7 @@ from guide_kit import build, bullets, chapter, code, gap_chapters, h2, p, steps,
 
 SKILL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Quality_and_Improvement", "corrective-action")
 C = "python3 scripts/capa.py --db c.db "
-WHO = "--by analyst-1 --agent \\\n    --model \"NAME 1.0\" --session A17"
+WHO = "--by analyst-1 --agent \\\n    --model \"NAME 1.0\" --session A17 \\\n    --why \"WHY YOU DO IT\""
 
 chapter("1. What this skill does",
         p("It finds why something went wrong, helps you change that everywhere, and shows whether it holds. It treats security, safety and quality as one, because a gap in one opens the others."),

@@ -25,7 +25,7 @@
   qc.py --db q.db report --out FOLDER                          with control charts
   qc.py --db q.db next [--handoffs FOLDER] | pass-on --out FOLDER | push --poam poam.db --report FILE --by NAME
 
-An AI adds --agent --model MODEL --session ID to every step it does.
+An AI adds --agent --model MODEL --session ID --why REASON to every step it does, or it is refused. People add --by, --why and --where.
 
 Nothing is released by itself. Whoever made it does not inspect it, and whoever inspected it does not release it, if that is an AI.
 A check that is dropped, because of the schedule or an event, stays as a debt with an owner and a date. An overdue debt, an overdue
@@ -56,6 +56,7 @@ try:
 except ImportError as exc:
     sys.exit(f"Error: {exc}. This skill needs the independent-verification skill of the same catalog. Get the whole catalog.")
 from verify import Refused, Tracker, chain, digest, exposure, label, now, places, production, same, sha, stated, words     # noqa: E402
+import attribution      # noqa: E402    who, what, when, where, how and why
 
 with open(os.path.join(V.ROOT, "interdependencies.json"), encoding="utf-8") as _fh:
     MAP = json.load(_fh)
@@ -848,6 +849,7 @@ def next_steps(v, folder):
     return lines
 
 
+@attribution.traced
 def pass_on(v, out):
     """Lists that validation reads: approved changes, and events."""
     exposure.keep_private(out)
@@ -868,6 +870,7 @@ def pass_on(v, out):
 
 
 # ---------- report
+@attribution.traced
 def report(v, out):
     exposure.keep_private(out)
     cell = lambda x: str(x if x is not None else "").replace("|", "\\|").replace("\n", " ")
@@ -992,7 +995,7 @@ def main():
     p = sub.add_parser("next"); p.add_argument("--handoffs")
     p = sub.add_parser("pass-on"); p.add_argument("--out", required=True)
     cmd("push", poam=True, report=True)
-    a = ap.parse_args()
+    a = attribution.parse(ap)
     v = None
     try:
         v = Record(a.db, a.do == "init")

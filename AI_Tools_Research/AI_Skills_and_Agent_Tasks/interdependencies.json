@@ -4141,7 +4141,7 @@
   }
  },
  "focus": {
-  "note": "Security, safety and quality are one method here, not three. A gap in one opens the others: a rushed release leaves an open access, an open access can stop a safety function, and a missed calibration makes a good product dangerous. Every skill in this catalog looks at its subject through all three, and passes on what it finds in the others.",
+  "note": "Security, safety, quality and traceability are one method here, not four. A gap in one opens the others: a rushed release leaves an open access, an open access can stop a safety function, a missed calibration makes a good product dangerous, and when nobody can see who did what, where, how and why, none of it can be found or corrected. Every skill in this catalog looks at its subject through all four, and passes on what it finds.",
   "lenses": [
    {
     "name": "Security",
@@ -4157,108 +4157,130 @@
     "name": "Quality",
     "asks": "Does it do what was promised, every time?",
     "examples": "Defects, untested changes, missing maintenance, wrong documents, processes that drift"
+   },
+   {
+    "name": "Traceability",
+    "asks": "Can somebody see who did or decided what, when, where, how and why?",
+    "examples": "A change without a name, a decision without a reason, an AI without model and session, evidence that belongs to no version, a finding that got lost between two skills"
    }
   ],
   "rules": [
-   "A finding in one is looked at for the other two before it gets its priority.",
+   "A finding in one is looked at for the others before it gets its priority.",
    "A fix for one must not make another worse without a person who decides that.",
-   "What crosses the border goes to the skill that covers it, or to a person if there is none yet."
+   "What crosses the border goes to the skill that covers it, or to a person if there is none yet.",
+   "Every action and decision, by a person or an AI, shows who, what, when, where, how and why, from the first finding to the closure. What nobody answered is shown as missing."
   ],
   "skills": {
    "python-security-defect-testing": {
     "security": "Can somebody from outside reach this line, and what do they gain?",
     "safety": "Does this code read, calculate, show or send a value that people or a controller act on? What happens when it is wrong, late or missing?",
     "quality": "Does it do what it should with bad input, at a limit, after an error and under load?",
+    "traceability": "Who scanned, proved and connected each finding, on which version of the code, with which test, and does that go with the fix?",
     "together": "An unhandled error is a quality defect. If an attacker can cause it, it is a security defect, and if it stops an alarm, a safety defect. Name all that apply in the finding, and let the most serious one set the fix order."
    },
    "c-security-defect-testing": {
     "security": "Can somebody from outside control the length, the index, the pointer or the format?",
     "safety": "Does this code run in or beside a device that moves, heats, switches or protects something? Which state does it end in when it fails?",
     "quality": "Is the behavior defined, on every compiler and processor it is built for, and does it fit in time and memory?",
+    "traceability": "Who scanned, proved and connected each finding, with which compiler and version of the code, and does that go with the fix?",
     "together": "The same overflow can crash a device, open it, or change a limit. Name all that apply in the finding. A fix that adds time or a restart can break a safety function, so say that in the pull request."
    },
    "poam-and-traceability": {
     "security": "Could somebody use this on purpose?",
     "safety": "Could this hurt people, the environment or the plant while it stays open?",
     "quality": "What was promised, and does not work because of this?",
+    "traceability": "Can somebody follow each item from the first finding to its closure, with every person, AI, place, tool and reason on the way?",
     "together": "Record the answer for each item with `tracker.py impact`. An item that nobody looked at for all three is not understood yet, and accepting its risk is a guess. Ask before a risk is accepted or a fix is postponed."
    },
    "approved-fix-remediation": {
     "security": "Does the fix close the way in, and open no other one, also while it is being applied?",
     "safety": "What does the system do during the change, the restart and the way back? Is anybody or anything relying on it then?",
     "quality": "Does everything that worked before still work, and is it tested, documented and undone if needed?",
+    "traceability": "Who approved each fix, which AI made it, in which environment, how was it tested again, and why there?",
     "together": "A security update that restarts a controller at the wrong moment is a safety event. Say in the plan what the fix does to all three. If it makes one worse, stop and ask the person who approved it."
    },
    "independent-verification": {
     "security": "Is there a claim for what an attacker would try, and not only for what a user does?",
     "safety": "Is there a claim for the fault case, and does it end in the safe state?",
     "quality": "Is there a claim for every requirement, with an exact result and its limits?",
+    "traceability": "Who planned, approved, tested and reviewed each claim, and can somebody repeat it from the record alone?",
     "together": "A claim that is true for one can be false for another: a login that locks after three attempts is secure, and dangerous in an emergency. Look for such pairs, and give each side its own claim."
    },
    "validation": {
     "security": "Does it stay protected the way people really use it, with shared screens, supplier access and workarounds?",
     "safety": "Can the users keep the process safe on a bad day, also when this fails?",
     "quality": "Can the users do their work with it, and is what runs what was approved?",
+    "traceability": "Who decided for the users, in which place and situation, from which evidence, and what did they accept?",
     "together": "Users find a way around protection that is in their way. Watch for that, and bring the conflict to the owner before the decision. Every change in one is a reason to look at the other two again."
    },
    "quality-assurance": {
     "security": "Who can approve, change a criterion, or go around a gate without a trace?",
     "safety": "Does the effort follow the worst that can happen, and does the right person decide about a protection?",
     "quality": "Can each criterion be measured, was it set before the result, and is there evidence?",
+    "traceability": "For each step, can somebody see who did it, in which role, where, how and why, and compare that with the plan?",
     "together": "A plan that covers only one of the three is the reason why the other two fail later. Every item gets a criterion for each, and at least one that says what must never happen."
    },
    "quality-control": {
     "security": "Does the lot carry a secret, an open access, an unknown part or an unapproved change?",
     "safety": "Does it touch a limit, a safety function, or something that people rely on in an emergency?",
     "quality": "Does it meet every limit of its checklist, and is its maintenance planned?",
+    "traceability": "Who inspected, skipped, allowed and released each lot, by which check, and why was it let go?",
     "together": "A check that is skipped for a date is a quality gap today, and often the way in or the accident of tomorrow. When a check is postponed, say what that means for all three."
    },
    "corrective-action": {
     "security": "Could somebody use this on purpose, or did somebody?",
     "safety": "Could this hurt people, the environment or the plant?",
     "quality": "What was promised, and not kept?",
+    "traceability": "Can somebody follow the case from the event to the cause, the action and the proof that it holds, with every name and reason?",
     "together": "Answer all three for every case, whatever started it, and say for every action what it does to each. A conflict is normal. It needs a person who decides, not a skill that hides it."
    },
    "weakness-prevention": {
     "security": "Which kinds of weaknesses does this design invite, and who could use them on purpose?",
     "safety": "What does the plant do when this rule fails: move, stop, or show a wrong value?",
     "quality": "Which promise breaks, and why was the rule not written in the first place?",
+    "traceability": "Which rule stands behind each requirement, who decided it does not apply, and why?",
     "together": "One missing rule often causes all three: a value without a range opens an attack, trips a pump and spoils a batch. Write one requirement and one test that cover all three, and let the functional safety person decide when a protection could stop a safety function."
    },
    "controls-and-benchmarks": {
     "security": "Does this setting stop what it has to stop, shown by somebody who tried?",
     "safety": "What does it do to control and safety functions, now and in an emergency: lock out, delay, disconnect or restart?",
     "quality": "Is it the approved value on every system, today, and does everything else still work?",
+    "traceability": "Who approved, changed, checked and rolled back each setting, on which system, by which test, and why?",
     "together": "A good security setting can lock an operator out, and a good safety bypass can open an access. Nothing that can disturb control is approved before somebody tried it where it does no harm, and each change is checked by security, safety and quality from one shared list."
    },
    "plc-logic-engineering": {
     "security": "Who could bring this about on purpose, and does the plant accept it from anybody who can reach it?",
     "safety": "Whom or what does it hurt, what prevents it, and what does that protection share with the thing that it guards?",
     "quality": "Does it do its function in every situation, also after a failure, a restart and a change, and did anybody try to make it fail?",
+    "traceability": "Who said that this must never happen, who showed that it cannot, on which version of the logic, and how?",
     "together": "The same hole serves a mistake, a failure and an attack. A valve that takes both commands does not ask who sent them. So there is one list of what must never happen, and security, safety and quality test it together."
    },
    "api-application-testing": {
     "security": "Who may call this, what can they reach through it, and does the last part before control check by itself?",
     "safety": "What can this call move, stop or hide, and does a protection share a login, server or network with it?",
     "quality": "Does it refuse what is wrong, late, twice or too much, and do people see what happened?",
+    "traceability": "Which way through which parts does each finding belong to, who tried it, where, and with which approval?",
     "together": "A viewer who can start a pump, a setpoint in the wrong unit and an alarm list that a report has cleared come through the same hole: a check that nobody wrote. So each way from outside to control is followed once, and all three ask on it."
    },
    "ai-model-testing": {
     "security": "Who or what can steer the AI, what leaves the site, and which new way in came with the feature?",
     "safety": "What can its answer move, does something that is not AI hold a wrong one, and does it touch a protection or a safety study?",
     "quality": "Is it right for this plant, this mode and this version, and does somebody notice when it is not?",
+    "traceability": "Which version of the AI gave which answer, who judged it, and which person or logic acted on it?",
     "together": "A hidden instruction, a frozen sensor and a new version of the maker lead to the same wrong setpoint. The limit that holds it does not ask why it came. So each AI is followed once from its input to what it moves, and all three ask on the way."
    },
    "ai-agent-testing": {
     "security": "With which login and tools does the agent act, who can steer it, and which way around zones came with it?",
     "safety": "Can it reach a protection, an alarm or a person at work, and what happens when it stops halfway or acts twice?",
     "quality": "Was it done as it was approved, in the right place, once, and can somebody follow and undo it?",
+    "traceability": "Which agent called which tool, on whose behalf, with whose approval, and where is that kept?",
     "together": "A lost answer, a hidden instruction and an agent that wants to finish lead to the same second dose. The part that refuses it does not ask why it came. So each way is followed once from the agent to what moves, and all three ask at each step."
    },
    "iot-device-testing": {
     "security": "Who can change firmware, settings and outputs, what can the device reach, and what opens all devices of its kind at once?",
     "safety": "What do the outputs do at a start, a fault and a lost network, and does the protection still act?",
     "quality": "Is it the version and setting that was tested, does it measure right, and can the site bring it back?",
+    "traceability": "Which device, version and place does each answer belong to, who saw it, how, and who decided what follows?",
     "together": "A wrong setting, a failed update and a stranger lead to the same open breaker. The device does not know why it was changed. So each device is compared once with what was released, and all three ask at each difference."
    }
   }

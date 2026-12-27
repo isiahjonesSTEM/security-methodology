@@ -26,19 +26,30 @@ This file is for agents that can run commands. Other kinds of AI use the files i
 - Never print or copy a secret. Refer to it by file and line.
 - Findings are attack instructions until they are fixed. Keep them out of public places, including pull requests, issues and shared documents.
 
-## Security, safety and quality together
+## Security, safety, quality and traceability together
 
-They are one method here. Ask all three, whatever the task started from:
+They are one method here. Ask all four, whatever the task started from:
 
 | Look at it for | Ask |
 |---|---|
 | Security | Can somebody from outside reach this line, and what do they gain? |
 | Safety | Does this code read, calculate, show or send a value that people or a controller act on? What happens when it is wrong, late or missing? |
 | Quality | Does it do what it should with bad input, at a limit, after an error and under load? |
+| Traceability | Who scanned, proved and connected each finding, on which version of the code, with which test, and does that go with the fix? |
 
 An unhandled error is a quality defect. If an attacker can cause it, it is a security defect, and if it stops an alarm, a safety defect. Name all that apply in the finding, and let the most serious one set the fix order.
 
-Pass on what belongs to another skill, and tell the person what you saw in all three.
+Pass on what belongs to another skill, and tell the person what you saw in all four.
+
+**Document, track and report every step you take: who, what, when, where, how and why.** The tools refuse an AI that does not say who it is and why it acts. Say it once for your session, or in each command with `--by`, `--agent`, `--model`, `--session`, `--why` and `--where`:
+
+```
+export ACTOR_BY="YOUR_NAME" ACTOR_MODEL="MODEL VERSION" ACTOR_SESSION="SESSION_ID" ACTOR_WHY="why you do this task"
+```
+
+- Ask people for their reason, too, and record it with `--why`. Never act or decide in the name of a person.
+- Every report, POA&M, punch list, pull request and handoff shows the six answers for people and AIs. Do not shorten or remove that part, and say what is `NOT GIVEN`.
+- Take the trail of the skill before you along, and hand yours to the next one. What was done outside the tools is recorded, too, with its place and reason.
 
 ## 0. Bring in the code
 
@@ -146,10 +157,11 @@ Fill in a copy of `assets/fix-template.json` in plain words: why it matters, the
 
 ```
 python3 scripts/fix_pr.py check --repo REPO --base main --head BRANCH --fingerprint ID[,ID...] \
+    --earlier work/results/results.json work/connections/connections.json \
     --fix work/fix.json --out work/pr --python TARGET_PYTHON
 ```
 
-This runs the same proof on the old and new code in clean copies, reruns the project's own tests, and blocks a fix that hides the defect, breaks something, adds a finding, or touches unrelated files. If it blocks, repair the fix. Never weaken the test.
+`--earlier` takes the trail of scan, test and map along, so that the pull request shows every step. The fix is blocked when nobody says who checked it and why. This runs the same proof on the old and new code in clean copies, reruns the project's own tests, and blocks a fix that hides the defect, breaks something, adds a finding, or touches unrelated files. If it blocks, repair the fix. Never weaken the test.
 
 ## 7. Ask the person
 

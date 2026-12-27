@@ -24,7 +24,7 @@ import controls as K     # noqa: E402
 done, failed = 0, []
 D = tempfile.mkdtemp()
 at = lambda n: os.path.join(D, n)
-AI = ("--agent", "--model", "Model A 1", "--session")
+AI = ("--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session")
 TODAY = dt.date.today()
 day = lambda n: (TODAY + dt.timedelta(days=n)).isoformat()
 
@@ -214,7 +214,7 @@ c, o = poam("list")
 check("a failed check is on the punch list", un in o, o)
 sis = poam("checks", "--change", "MOC-3")[1]
 check("the tracker refuses a check by the one who made the change", poam("check", "MOC-3-USE", "pass", *YES, "--by", "Ben")[0] == 1)
-check("and an AI that calls a check not needed", poam("check", "MOC-3-USE", "not-needed", "--observed", "nobody uses it at the moment", "--by", "bot", "--agent")[0] == 1)
+check("and an AI that calls a check not needed", poam("check", "MOC-3-USE", "not-needed", "--observed", "nobody uses it at the moment", "--by", "bot", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")[0] == 1)
 c, o = poam("check", "MOC-1-IO", "pass", "--observed", "all 40 points answered in 200 ms on the test gateway", "--evidence", ev, "--by", "Tess")
 check("a tester records it once, in the tracker", c == 0, o)
 c, o = k("collect", "--poam", at("poam.db"), "--by", "Ana")
@@ -369,7 +369,7 @@ c, o = mp("manual")
 check("the punch list flags them", f"{len(rows)} manual actions for people" in o and "HUMAN MANUAL ACTION" in o and "SM-4 Security expertise" in o, o)
 sm = re.search(r"(PL-\d+).*SM-4", o)[1]
 done_ = ("--observed", "read the training records of six people", "--evidence", ev, "--until", day(100))
-check("an AI cannot finish one there", mp("manual", sm, *done_, "--by", "bot", "--agent")[0] == 1)
+check("an AI cannot finish one there", mp("manual", sm, *done_, "--by", "bot", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")[0] == 1)
 check("a person needs evidence and a date", mp("manual", sm, "--observed", "read the training records of six people", "--by", "Olga")[0] == 1)
 check("then it is done", mp("manual", sm, *done_, "--by", "Olga")[0] == 0 and mp("audit")[0] == 0, mp("audit"))
 c, o = m_("collect", "--poam", at("mp.db"), "--by", "Ana")

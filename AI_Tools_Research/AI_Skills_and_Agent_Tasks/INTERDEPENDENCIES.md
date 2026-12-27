@@ -6,38 +6,40 @@ How everything in this catalog depends on everything else. Each language, logic 
 
 `interdependencies.json` is the source, and skills read it. This page is built from it.
 
-## Security, safety and quality as one method
+## Security, safety, quality and traceability as one method
 
-Security, safety and quality are one method here, not three. A gap in one opens the others: a rushed release leaves an open access, an open access can stop a safety function, and a missed calibration makes a good product dangerous. Every skill in this catalog looks at its subject through all three, and passes on what it finds in the others.
+Security, safety, quality and traceability are one method here, not four. A gap in one opens the others: a rushed release leaves an open access, an open access can stop a safety function, a missed calibration makes a good product dangerous, and when nobody can see who did what, where, how and why, none of it can be found or corrected. Every skill in this catalog looks at its subject through all four, and passes on what it finds.
 
 | Look at it for | Ask | Examples |
 |---|---|---|
 | Security | Could somebody use this on purpose? | Open access, missing updates, unknown changes, secrets in code, weak interfaces |
 | Safety | Could this hurt people, the environment or the plant? | Bypassed or untested safety functions, wrong limits, wrong or late values, actions at a dangerous moment |
 | Quality | Does it do what was promised, every time? | Defects, untested changes, missing maintenance, wrong documents, processes that drift |
+| Traceability | Can somebody see who did or decided what, when, where, how and why? | A change without a name, a decision without a reason, an AI without model and session, evidence that belongs to no version, a finding that got lost between two skills |
 
-- A finding in one is looked at for the other two before it gets its priority.
+- A finding in one is looked at for the others before it gets its priority.
 - A fix for one must not make another worse without a person who decides that.
 - What crosses the border goes to the skill that covers it, or to a person if there is none yet.
+- Every action and decision, by a person or an AI, shows who, what, when, where, how and why, from the first finding to the closure. What nobody answered is shown as missing.
 
-| Skill | Security | Safety | Quality |
-|---|---|---|---|
-| python-security-defect-testing | Can somebody from outside reach this line, and what do they gain? | Does this code read, calculate, show or send a value that people or a controller act on? What happens when it is wrong, late or missing? | Does it do what it should with bad input, at a limit, after an error and under load? |
-| c-security-defect-testing | Can somebody from outside control the length, the index, the pointer or the format? | Does this code run in or beside a device that moves, heats, switches or protects something? Which state does it end in when it fails? | Is the behavior defined, on every compiler and processor it is built for, and does it fit in time and memory? |
-| poam-and-traceability | Could somebody use this on purpose? | Could this hurt people, the environment or the plant while it stays open? | What was promised, and does not work because of this? |
-| approved-fix-remediation | Does the fix close the way in, and open no other one, also while it is being applied? | What does the system do during the change, the restart and the way back? Is anybody or anything relying on it then? | Does everything that worked before still work, and is it tested, documented and undone if needed? |
-| independent-verification | Is there a claim for what an attacker would try, and not only for what a user does? | Is there a claim for the fault case, and does it end in the safe state? | Is there a claim for every requirement, with an exact result and its limits? |
-| validation | Does it stay protected the way people really use it, with shared screens, supplier access and workarounds? | Can the users keep the process safe on a bad day, also when this fails? | Can the users do their work with it, and is what runs what was approved? |
-| quality-assurance | Who can approve, change a criterion, or go around a gate without a trace? | Does the effort follow the worst that can happen, and does the right person decide about a protection? | Can each criterion be measured, was it set before the result, and is there evidence? |
-| quality-control | Does the lot carry a secret, an open access, an unknown part or an unapproved change? | Does it touch a limit, a safety function, or something that people rely on in an emergency? | Does it meet every limit of its checklist, and is its maintenance planned? |
-| corrective-action | Could somebody use this on purpose, or did somebody? | Could this hurt people, the environment or the plant? | What was promised, and not kept? |
-| weakness-prevention | Which kinds of weaknesses does this design invite, and who could use them on purpose? | What does the plant do when this rule fails: move, stop, or show a wrong value? | Which promise breaks, and why was the rule not written in the first place? |
-| controls-and-benchmarks | Does this setting stop what it has to stop, shown by somebody who tried? | What does it do to control and safety functions, now and in an emergency: lock out, delay, disconnect or restart? | Is it the approved value on every system, today, and does everything else still work? |
-| plc-logic-engineering | Who could bring this about on purpose, and does the plant accept it from anybody who can reach it? | Whom or what does it hurt, what prevents it, and what does that protection share with the thing that it guards? | Does it do its function in every situation, also after a failure, a restart and a change, and did anybody try to make it fail? |
-| api-application-testing | Who may call this, what can they reach through it, and does the last part before control check by itself? | What can this call move, stop or hide, and does a protection share a login, server or network with it? | Does it refuse what is wrong, late, twice or too much, and do people see what happened? |
-| ai-model-testing | Who or what can steer the AI, what leaves the site, and which new way in came with the feature? | What can its answer move, does something that is not AI hold a wrong one, and does it touch a protection or a safety study? | Is it right for this plant, this mode and this version, and does somebody notice when it is not? |
-| ai-agent-testing | With which login and tools does the agent act, who can steer it, and which way around zones came with it? | Can it reach a protection, an alarm or a person at work, and what happens when it stops halfway or acts twice? | Was it done as it was approved, in the right place, once, and can somebody follow and undo it? |
-| iot-device-testing | Who can change firmware, settings and outputs, what can the device reach, and what opens all devices of its kind at once? | What do the outputs do at a start, a fault and a lost network, and does the protection still act? | Is it the version and setting that was tested, does it measure right, and can the site bring it back? |
+| Skill | Security | Safety | Quality | Traceability |
+|---|---|---|---|---|
+| python-security-defect-testing | Can somebody from outside reach this line, and what do they gain? | Does this code read, calculate, show or send a value that people or a controller act on? What happens when it is wrong, late or missing? | Does it do what it should with bad input, at a limit, after an error and under load? | Who scanned, proved and connected each finding, on which version of the code, with which test, and does that go with the fix? |
+| c-security-defect-testing | Can somebody from outside control the length, the index, the pointer or the format? | Does this code run in or beside a device that moves, heats, switches or protects something? Which state does it end in when it fails? | Is the behavior defined, on every compiler and processor it is built for, and does it fit in time and memory? | Who scanned, proved and connected each finding, with which compiler and version of the code, and does that go with the fix? |
+| poam-and-traceability | Could somebody use this on purpose? | Could this hurt people, the environment or the plant while it stays open? | What was promised, and does not work because of this? | Can somebody follow each item from the first finding to its closure, with every person, AI, place, tool and reason on the way? |
+| approved-fix-remediation | Does the fix close the way in, and open no other one, also while it is being applied? | What does the system do during the change, the restart and the way back? Is anybody or anything relying on it then? | Does everything that worked before still work, and is it tested, documented and undone if needed? | Who approved each fix, which AI made it, in which environment, how was it tested again, and why there? |
+| independent-verification | Is there a claim for what an attacker would try, and not only for what a user does? | Is there a claim for the fault case, and does it end in the safe state? | Is there a claim for every requirement, with an exact result and its limits? | Who planned, approved, tested and reviewed each claim, and can somebody repeat it from the record alone? |
+| validation | Does it stay protected the way people really use it, with shared screens, supplier access and workarounds? | Can the users keep the process safe on a bad day, also when this fails? | Can the users do their work with it, and is what runs what was approved? | Who decided for the users, in which place and situation, from which evidence, and what did they accept? |
+| quality-assurance | Who can approve, change a criterion, or go around a gate without a trace? | Does the effort follow the worst that can happen, and does the right person decide about a protection? | Can each criterion be measured, was it set before the result, and is there evidence? | For each step, can somebody see who did it, in which role, where, how and why, and compare that with the plan? |
+| quality-control | Does the lot carry a secret, an open access, an unknown part or an unapproved change? | Does it touch a limit, a safety function, or something that people rely on in an emergency? | Does it meet every limit of its checklist, and is its maintenance planned? | Who inspected, skipped, allowed and released each lot, by which check, and why was it let go? |
+| corrective-action | Could somebody use this on purpose, or did somebody? | Could this hurt people, the environment or the plant? | What was promised, and not kept? | Can somebody follow the case from the event to the cause, the action and the proof that it holds, with every name and reason? |
+| weakness-prevention | Which kinds of weaknesses does this design invite, and who could use them on purpose? | What does the plant do when this rule fails: move, stop, or show a wrong value? | Which promise breaks, and why was the rule not written in the first place? | Which rule stands behind each requirement, who decided it does not apply, and why? |
+| controls-and-benchmarks | Does this setting stop what it has to stop, shown by somebody who tried? | What does it do to control and safety functions, now and in an emergency: lock out, delay, disconnect or restart? | Is it the approved value on every system, today, and does everything else still work? | Who approved, changed, checked and rolled back each setting, on which system, by which test, and why? |
+| plc-logic-engineering | Who could bring this about on purpose, and does the plant accept it from anybody who can reach it? | Whom or what does it hurt, what prevents it, and what does that protection share with the thing that it guards? | Does it do its function in every situation, also after a failure, a restart and a change, and did anybody try to make it fail? | Who said that this must never happen, who showed that it cannot, on which version of the logic, and how? |
+| api-application-testing | Who may call this, what can they reach through it, and does the last part before control check by itself? | What can this call move, stop or hide, and does a protection share a login, server or network with it? | Does it refuse what is wrong, late, twice or too much, and do people see what happened? | Which way through which parts does each finding belong to, who tried it, where, and with which approval? |
+| ai-model-testing | Who or what can steer the AI, what leaves the site, and which new way in came with the feature? | What can its answer move, does something that is not AI hold a wrong one, and does it touch a protection or a safety study? | Is it right for this plant, this mode and this version, and does somebody notice when it is not? | Which version of the AI gave which answer, who judged it, and which person or logic acted on it? |
+| ai-agent-testing | With which login and tools does the agent act, who can steer it, and which way around zones came with it? | Can it reach a protection, an alarm or a person at work, and what happens when it stops halfway or acts twice? | Was it done as it was approved, in the right place, once, and can somebody follow and undo it? | Which agent called which tool, on whose behalf, with whose approval, and where is that kept? |
+| iot-device-testing | Who can change firmware, settings and outputs, what can the device reach, and what opens all devices of its kind at once? | What do the outputs do at a start, a fault and a lost network, and does the protection still act? | Is it the version and setting that was tested, does it measure right, and can the site bring it back? | Which device, version and place does each answer belong to, who saw it, how, and who decided what follows? |
 
 ## The stack
 
@@ -707,6 +709,7 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | Functional acceptance testing (`functional-acceptance:test`) | Take the sheet, run each check with witnesses, and return results, deviations and punch list items in the form of this skill | [VAL-GAP-05](./Verification_and_Validation/validation/GAPS.md#val-gap-05) Running FAT, SAT and UAT |
 | Functional acceptance testing (`functional-acceptance:test`) | Take criteria and gates from an approved plan, and give back the results | [QA-GAP-10](./Quality_and_Improvement/quality-assurance/GAPS.md#qa-gap-10) Use in a real project, on Windows and macOS |
 | Functional acceptance testing (`functional-acceptance:test`) | Ask for a released lot before FAT, SAT or UAT begins | [QC-GAP-01](./Quality_and_Improvement/quality-control/GAPS.md#qc-gap-01) A gate that really stops |
+| Functional acceptance testing (`functional-acceptance:test`) | Who was there at FAT, SAT and UAT, in which role, and who signed | [ATT-GAP-02](./Workflow_and_Traceability/attribution/GAPS.md#att-gap-02) Steps outside the tools |
 | Operational test and evaluation (`operational-test:evaluation`) | Timing, stack depth, memory use and restart behavior on the target over a long run, with limits agreed before the test | [C-GAP-05](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-05) Behavior on the real board |
 | Operational test and evaluation (`operational-test:evaluation`) | A check after the change in each environment, with what is watched, how long and by whom | [FIX-GAP-05](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-05) Your environments |
 | Operational test and evaluation (`operational-test:evaluation`) | Results under real load and over time, for requirements about capacity, speed and availability | [VER-GAP-05](./Verification_and_Validation/independent-verification/GAPS.md#ver-gap-05) Checks on real equipment and running interfaces |
@@ -717,6 +720,7 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | Operational test and evaluation (`operational-test:evaluation`) | Failure rates and wear under real load, with their uncertainty | [QC-GAP-04](./Quality_and_Improvement/quality-control/GAPS.md#qc-gap-04) Better forecasts |
 | Operational test and evaluation (`operational-test:evaluation`) | Drills that check whether enough facts are left to find a cause | [CA-GAP-02](./Quality_and_Improvement/corrective-action/GAPS.md#ca-gap-02) Response and forensics during an incident |
 | Operational test and evaluation (`operational-test:evaluation`) | Rates under different load and seasons, with their uncertainty | [CA-GAP-06](./Quality_and_Improvement/corrective-action/GAPS.md#ca-gap-06) Problems that do not come at random |
+| Operational test and evaluation (`operational-test:evaluation`) | Who watched the plant, on which shift, and what they decided | [ATT-GAP-02](./Workflow_and_Traceability/attribution/GAPS.md#att-gap-02) Steps outside the tools |
 | SQL (`defect-testing:sql`) | A retest command that proves a fix on a copy of the schema | [FIX-GAP-01](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-01) Languages without a skill |
 | SQL (`defect-testing:sql`) | Queries and rights in the database | [API-GAP-09](./Engineering_References/api-application-testing/GAPS.md#api-gap-09) Programs and apps as built files |
 | C++ (`defect-testing:cpp`) | C++ and COM on Windows, and the C++ runtime protections | [C-GAP-02](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-02) Windows |
@@ -807,7 +811,7 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 ### What every new skill does
 
 1. Covers old versions as well as current ones: the language or protocol itself, its tools, its libraries and the platforms it runs on.
-2. Covers security, safety and quality, and the platforms it is used on.
+2. Covers security, safety, quality and traceability, and the platforms it is used on.
 3. Checks interfaces, third-party exposure and what is already public.
 4. Starts with the rows for it in the table above.
 5. Lists its own gaps in `gaps.json`: what is missing, why, and what a person adds, how and where. An untested platform is a gap, not a footnote.
@@ -816,9 +820,10 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 8. Arrives in its own pull request.
 9. Updates its status everywhere. `build_interdependencies.py --check` names every page that still says it is coming, or does not list it.
 10. Has `assets/handoffs.json`: what it passes on, in which file and columns, what comes back, who does the work until the other skill exists, and from whom it takes work. It takes everything that finished skills already pass to it.
+11. Uses `Workflow_and_Traceability/attribution`: every step in its record and every report shows who, what, when, where, how and why, for people and AIs.
 
 ## Adding a part
 
 Add one entry to `stack`, or to `areas` and `links`, in `interdependencies.json`, then run `build_interdependencies.py`. It stops if an entry depends on something that is not listed. Existing skills pick up the change without being edited.
 
-A new skill also needs an entry in `focus.skills`: what security, safety and quality mean for it. The build puts it into its instructions, its chat variant and its guide.
+A new skill also needs an entry in `focus.skills`: what security, safety, quality and traceability mean for it. The build puts it into its instructions, its chat variant and its guide.

@@ -27,19 +27,30 @@ You are an AI doing this work so that people can handle far more of it. You can 
 
 The tool refuses most breaches. What you say about your own model and session cannot be checked, so say it truthfully.
 
-## Security, safety and quality together
+## Security, safety, quality and traceability together
 
-They are one method here. Ask all three, whatever the task started from:
+They are one method here. Ask all four, whatever the task started from:
 
 | Look at it for | Ask |
 |---|---|
 | Security | Is there a claim for what an attacker would try, and not only for what a user does? |
 | Safety | Is there a claim for the fault case, and does it end in the safe state? |
 | Quality | Is there a claim for every requirement, with an exact result and its limits? |
+| Traceability | Who planned, approved, tested and reviewed each claim, and can somebody repeat it from the record alone? |
 
 A claim that is true for one can be false for another: a login that locks after three attempts is secure, and dangerous in an emergency. Look for such pairs, and give each side its own claim.
 
-Pass on what belongs to another skill, and tell the person what you saw in all three.
+Pass on what belongs to another skill, and tell the person what you saw in all four.
+
+**Document, track and report every step you take: who, what, when, where, how and why.** The tools refuse an AI that does not say who it is and why it acts. Say it once for your session, or in each command with `--by`, `--agent`, `--model`, `--session`, `--why` and `--where`:
+
+```
+export ACTOR_BY="YOUR_NAME" ACTOR_MODEL="MODEL VERSION" ACTOR_SESSION="SESSION_ID" ACTOR_WHY="why you do this task"
+```
+
+- Ask people for their reason, too, and record it with `--why`. Never act or decide in the name of a person.
+- Every report, POA&M, punch list, pull request and handoff shows the six answers for people and AIs. Do not shorten or remove that part, and say what is `NOT GIVEN`.
+- Take the trail of the skill before you along, and hand yours to the next one. What was done outside the tools is recorded, too, with its place and reason.
 
 ## Which role are you?
 
@@ -55,7 +66,7 @@ Ask the person, or read `verify.py --db v.db todo`. Then do only the steps of th
 
 One agent can lead the run and start the others as separate agents or sessions. Give each one only the task, the record and the files of its role. Do not pass on your own opinion. If you cannot start separate sessions, do one role and tell the person which ones are left.
 
-**In every command, an AI adds** `--by YOUR_NAME --agent --model "MODEL VERSION" --session SESSION_ID`. Below this is written as `AI`. If you found, fixed, tested or decided something in this session, you cannot verify it: say so and stop.
+**In every command, an AI adds** `--by YOUR_NAME --agent --model "MODEL VERSION" --session SESSION_ID --why "REASON"`. Below this is written as `AI`. If you found, fixed, tested or decided something in this session, you cannot verify it: say so and stop.
 
 ## 1. Planner: collect what has to be true
 

@@ -22,7 +22,7 @@ TOOL = {k: os.path.join(TOP, *p.split("/")) for k, p in {"qa": "Quality_and_Impr
 sys.path.insert(0, os.path.dirname(TOOL["qa"]))
 import qa       # noqa: E402
 D = lambda days: (dt.date.today() + dt.timedelta(days=days)).isoformat()
-AI = ("--agent", "--model", "B 2", "--session", "s1")
+AI = ("--agent", "--why", "It is my part of the plan", "--model", "B 2", "--session", "s1")
 checks = []
 
 
@@ -305,7 +305,7 @@ def walk(d):
     c.do("answer", "QAP-50", "no", "--observed", "Three people said that they do not report near misses", "--by", "Ana Ruiz")
     c.run("track", "p.db", "init", "--project", "Test plant")
     out = c.do("push", "--poam", os.path.join(c.d, "p.db"), "--by", "Ana Ruiz")[1]
-    expect("a no and a finding go to the POA&M, without names", "QAP-50" in out and "W: person" in out and "Pat Maker" not in out, out)
+    expect("a no and a finding go to the POA&M, with who did it", "QAP-50" in out and "W: Pat Maker made it and tested it" in out, out)
     rows = sqlite3.connect(os.path.join(c.d, "p.db")).execute("SELECT rule, severity, crosswalk, title FROM items").fetchall()
     expect("with the crosswalk", all("NIST SP 800-53" in r[2] for r in rows) and any("SVV-5 Independence of testers" in r[2] for r in rows), rows)
     n = len(rows)
@@ -323,7 +323,7 @@ def together(d):
     out = qc("open", c.write("lots.csv", lots), "--by", "Planner")
     con = sqlite3.connect(os.path.join(c.d, "q.db"))
     lot = lambda i: json.loads(con.execute("SELECT data FROM docs WHERE kind='lot' AND id=?", (i,)).fetchone()[0])
-    bot = ("--by", "Inspector bot", "--agent", "--model", "B 2", "--session", "q1")
+    bot = ("--by", "Inspector bot", "--agent", "--why", "It is my part of the plan", "--model", "B 2", "--session", "q1")
     chk = lot("SEED")["checks"][0]
     seeds = "id,lot,unit,check,what\n" + "".join(f"S{u},SEED,{u},{chk['id']},A mistake\n" for u in range(1, 23))
     qc("plant", c.write("seeds.csv", seeds), "--by", "Dana Lee")
@@ -344,10 +344,10 @@ def together(d):
     with open(os.path.join(c.d, "ar", "assurance-report.md"), encoding="utf-8") as fh:
         text = fh.read()
     expect("the lot belongs to its item, and the others are named", "belong to no item of the plan" in text and "QC:X-9" in text.split("belong to no item")[1][:200] and "QC:QC-GW-1" not in text.split("belong to no item")[1][:200], text[:1500])
-    expect("no name of a person is in the report", not any(n in text for n in ("Pat Maker", "Dana Lee", "Sam Ortiz", "Kim Novak")) and re.search(r"person \d", text), re.findall(r"Plan approved by.*", text))
+    expect("the report names people and AIs for every decision and action", all(n in text for n in ("Pat Maker", "Dana Lee (human)", "Kim Novak", "B 2")) and "## Traceability: who, what, when, where, how and why" in text)
     with open(os.path.join(c.d, "ar", "assurance-report.json"), encoding="utf-8") as fh:
         j = json.load(fh)
-    expect("the JSON report is whole and has no names either", len(j["checks"]) == 141 and "Dana Lee" not in json.dumps(j) and j["tool"] == "quality-assurance")
+    expect("the JSON report is whole, and has every step", len(j["checks"]) == 141 and {"Dana Lee", "Sam Ortiz"} <= {x["who"] for x in j["attribution"]} and j["tool"] == "quality-assurance")
     expect("a second collection adds nothing", "Nothing new" in c.do("collect", "--quality", path, "--by", "Planner")[1] or "quality-control" not in c.do("collect", "--quality", path, "--by", "Planner")[1])
 
     sh = os.path.join(c.d, "share")
@@ -381,7 +381,7 @@ def together(d):
     hand = os.path.join(c.d, "hand")
     nx = c.do("next", "--handoffs", hand)[1]
     expect("next names the skill for each step", "verification:independent (independent-verification)" in nx and "defect-testing:python (python-security-defect-testing)" in nx and "a person takes it" in nx, nx)
-    expect("handoff files are written, without names", len(os.listdir(hand)) > 3 and not any("Dana Lee" in open(os.path.join(hand, f), encoding="utf-8").read() for f in os.listdir(hand)))
+    expect("handoff files are written, with who hands over", len(os.listdir(hand)) > 3 and all("handed_over" in open(os.path.join(hand, f), encoding="utf-8").read() for f in os.listdir(hand) if f.endswith(".json")))
     with open(os.path.join(TOP, "interdependencies.json"), encoding="utf-8") as fh:
         links = {k["needs"] for k in json.load(fh)["links"] if k["from"] == "quality-assurance:process"}
     expect("every skill it calls is on the map", set(qa.GOES.values()) | {"validation:intended-use", "functional-acceptance:test", "requirement-testing:iec-62443", "orchestration:traceability"} <= links, links)
@@ -404,7 +404,7 @@ def poam(d):
     x = tracker.Tracker(os.path.join(c.d, "p.db"))
     x.seen({"fingerprint": "f" * 16, "rule": "PY-1", "title": "A missing limit", "file": "a.py", "line": 3}, "Finder", "person", test_result="confirmed", suggested="high")
     a = [t("impact", "1", "--safety", "yes", "--reason", "It moves a pump", "--by", "Dana Lee"), t("decide", "1", "approve", "--reason", "Correct the limit now", "--by", "Dana Lee"), t("plan", "1", "--fix-by", "person", "--found-in", "test", "--fix-in", "test", "--by", "Dana Lee"),
-         t("fixed", "1", "--evidence", c.proof, "--by", "Pat Maker"), t("verify", "1", "pass", "--evidence", c.proof, "--reason", "Three values were refused", "--by", "Bot", "--agent")]
+         t("fixed", "1", "--evidence", c.proof, "--by", "Pat Maker"), t("verify", "1", "pass", "--evidence", c.proof, "--reason", "Three values were refused", "--by", "Bot", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")]
     out = c.do("collect", "--poam", os.path.join(c.d, "p.db"), "--by", "Planner")
     con = sqlite3.connect(os.path.join(c.d, "a.db"))
     w = [json.loads(r[0]) for r in con.execute("SELECT data FROM docs WHERE kind='work'")]

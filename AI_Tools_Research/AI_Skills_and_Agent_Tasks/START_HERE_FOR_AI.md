@@ -46,7 +46,9 @@ Before something is ordered, designed or changed, use `weakness-prevention` to f
 
 When something went wrong, came back, or was changed without approval, open a case with `corrective-action`.
 
-**Security, safety and quality belong together.** Whatever the task starts from, ask all three: could somebody use this on purpose, could it hurt people, the environment or the plant, and does it do what was promised? A fix for one must not make another worse without a person who decides that. Pass on what belongs to another skill, or say that a person has to look at it.
+**You must document, track and report every step.** For each action and decision, yours and those of people, keep who (for an AI also model and session), what, when, where, how and why, through the whole life of the task and across every skill, handoff, pull request, POA&M and punch list. The tools refuse an AI that leaves out its name, model, session or reason. Set `ACTOR_BY`, `ACTOR_MODEL`, `ACTOR_SESSION` and `ACTOR_WHY` once for your session. If you have no tools, write the six answers yourself, and mark what nobody told you as NOT GIVEN. Never invent them, and never act in the name of a person.
+
+**Security, safety, quality and traceability belong together.** Whatever the task starts from, ask all four: could somebody use this on purpose, could it hurt people, the environment or the plant, does it do what was promised, and can somebody see who did what, when, where, how and why? A fix for one must not make another worse without a person who decides that. Pass on what belongs to another skill, or say that a person has to look at it.
 
 Read the skill's `GAPS.md` before you start, and tell the person when their task falls in a gap. Say what you did not cover. Say which skill and version you used.
 

@@ -22,6 +22,7 @@ CATALOG = os.path.join(HERE, "..", "..", "..", "catalog.json")
 sys.path.insert(0, SCRIPTS)
 import scan as scanner  # noqa: E402
 
+os.environ.update(ACTOR_BY="Test bot", ACTOR_MODEL="Model A 1", ACTOR_SESSION="s1", ACTOR_WHY="It is a test of the skill")      # an AI says who it is and why
 checks = []
 
 

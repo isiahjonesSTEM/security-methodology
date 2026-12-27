@@ -63,7 +63,7 @@ class Case:
     def track(self, *a):
         return run(sys.executable, TRACK, "--db", os.path.join(self.d, "poam.db"), *a)
 
-    def plan(self, *claims, who=("--by", "Planner bot", "--agent", "--model", "A 1", "--session", "p"), share=0):
+    def plan(self, *claims, who=("--by", "Planner bot", "--agent", "--why", "It is my part of the plan", "--model", "A 1", "--session", "p"), share=0):
         return self.do("plan", self.write("plan.json", json.dumps({"repeat_share": share, "claims": claims})), *who)
 
     def state(self, id_):
@@ -77,7 +77,7 @@ def claim(id_="REQ-1", **more):
                  "checks": [limit, dict(limit, case="normal", steps="Ask the gateway for a length of 32.", command="python3 gate.py 32", expect="an answer", expect_exit=0, expect_text="answer", control="python3 gate.py 33")]}, **more)
 
 
-AI = ("--by", "Verifier bot", "--agent", "--model", "B 2", "--session", "s1")
+AI = ("--by", "Verifier bot", "--agent", "--why", "It is my part of the plan", "--model", "B 2", "--session", "s1")
 
 
 def planning(d):
@@ -202,7 +202,7 @@ def finding(n, rule="C-MEM-06"):
 def poam(d):
     c = Case(d)
     c.track("init", "--project", "Test")
-    c.track("import", c.write("results.json", json.dumps({"results": [{"finding": finding(1), "result": "confirmed"}, {"finding": finding(2), "result": "inconclusive"}, {"finding": finding(3), "result": "not_reproduced"}, {"finding": finding(4), "result": "confirmed"}]})), "--by", "Finder bot", "--agent")
+    c.track("import", c.write("results.json", json.dumps({"results": [{"finding": finding(1), "result": "confirmed"}, {"finding": finding(2), "result": "inconclusive"}, {"finding": finding(3), "result": "not_reproduced"}, {"finding": finding(4), "result": "confirmed"}]})), "--by", "Finder bot", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")
     proof = c.write("fix.txt", "the fix")
     c.track("plan", "1", "--fix-by", "person", "--found-in", "test", "--fix-in", "test", "--by", "Dana Lee")
     code, out = c.track("fixed", "1", "--evidence", proof, "--by", "Fixer Pat")
@@ -215,7 +215,7 @@ def poam(d):
     fix["checks"][0].update(fails_on="before", version="after", differs_from_earlier_test="Runs the whole program instead of one function")
     c.plan(fix)
     c.do("approve", "--by", "Dana Lee")
-    code, out = c.do("run", "--by", "Finder bot", "--agent", "--model", "A 1", "--session", "x", "--repo", c.repo, "--out", c.out)
+    code, out = c.do("run", "--by", "Finder bot", "--agent", "--why", "It is my part of the plan", "--model", "A 1", "--session", "x", "--repo", c.repo, "--out", c.out)
     expect("the one who found it cannot verify it", "did the earlier work" in out, out)
     code, out = c.do("run", *AI, "--repo", c.repo, "--out", c.out)
     expect("the check fails before the fix and passes after it", out.count("pass  ") == 2, out)
@@ -236,7 +236,7 @@ def poam(d):
     # another model
     c.plan(claim("PL-0002", independence="other-model", made_by_model="Alpha 1", criterion="Defect 2 can be shown with a length of 33.", checks=[dict(claim()["checks"][0], differs_from_earlier_test="Uses the program and not the function")]))
     c.do("approve", "--by", "Dana Lee")
-    code, out = c.do("run", "PL-0002", "--by", "Bot 3", "--agent", "--model", "alpha 2 pro", "--session", "z", "--repo", c.repo, "--out", c.out)
+    code, out = c.do("run", "PL-0002", "--by", "Bot 3", "--agent", "--why", "It is my part of the plan", "--model", "alpha 2 pro", "--session", "z", "--repo", c.repo, "--out", c.out)
     expect("the same family of model is not another model", "needs another model" in out, out)
     # a failed fix goes back
     c.track("plan", "4", "--fix-by", "person", "--found-in", "test", "--fix-in", "test", "--by", "Dana Lee")
@@ -286,7 +286,7 @@ def second_look(d):
 def ai_roles(d):
     """A person gives every role to AIs, and signs once."""
     c = Case(d)
-    who = lambda name, session, model="C 3": ("--by", name, "--agent", "--model", model, "--session", session)
+    who = lambda name, session, model="C 3": ("--by", name, "--agent", "--why", "It is my part of the plan", "--model", model, "--session", session)
     c.do("collect", "--requirements", os.path.join(d, "req.csv"))
     c.plan(claim(checks=[dict(claim()["checks"][0], second_command="python3 gate.py 99", second_control="python3 gate.py 1"), claim()["checks"][1]]), share=100)
     good = ("--reason", "Criteria are exact, cases cover the limit, controls can fail, steps are repeatable, runs in test only")
@@ -340,7 +340,7 @@ def ai_roles(d):
 def human_work(d):
     c = Case(d)
     c.track("init", "--project", "Test")
-    c.track("import", c.write("results.json", json.dumps({"results": [{"finding": finding(n), "result": "confirmed"} for n in (1, 2, 3)]})), "--by", "Finder bot", "--agent")
+    c.track("import", c.write("results.json", json.dumps({"results": [{"finding": finding(n), "result": "confirmed"} for n in (1, 2, 3)]})), "--by", "Finder bot", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")
     c.track("decide", "2", "accept-risk", "--by", "Rob Hill", "--reason", "one user, offline", "--until", "2099-01-01")
     c.track("plan", "1", "--fix-by", "person", "--found-in", "test", "--fix-in", "test", "--by", "Dana Lee")
     c.track("fixed", "1", "--evidence", c.write("f.txt", "x"), "--by", "Fixer Pat")
@@ -356,7 +356,7 @@ def human_work(d):
     expect("a person cannot verify their own review", "did the earlier work" in c.do("run", "--by", "lee park", "--repo", c.repo, "--out", c.out)[1])
     c.plan(claim("REV-1", criterion="A length of 33 gives error 2, as the review says.", production_allowed_reason="Sunday 02:00, stopped with the main switch", checks=[dict(claim()["checks"][0], environment="production: Line 2", differs_from_earlier_test="Runs the program instead of reading the code")]))
     c.do("roles", "--by", "Dana Lee", "--approver", "ai")
-    code, out = c.do("approve", "--by", "Approver bot", "--agent", "--model", "C 3", "--session", "s9", "--reason", "Criteria are exact, cases cover the limit, controls can fail, and steps are repeatable")
+    code, out = c.do("approve", "--by", "Approver bot", "--agent", "--why", "It is my part of the plan", "--model", "C 3", "--session", "s9", "--reason", "Criteria are exact, cases cover the limit, controls can fail, and steps are repeatable")
     expect("an AI cannot approve work in production by itself", code == 1 and "in production" in out, out)
     c.do("approve", "--by", "Dana Lee")
     expect("an AI does not run in production without permission", "runs in production" in c.do("run", *AI, "--repo", c.repo, "--out", c.out)[1])

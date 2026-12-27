@@ -24,7 +24,7 @@
   capa.py --db c.db tree CASE | todo | status | audit
   capa.py --db c.db report --out FOLDER | next [--handoffs FOLDER] | pass-on --out FOLDER | push --poam poam.db --report FILE --by NAME
 
-An AI adds --agent --model MODEL --session ID to every step it does.
+An AI adds --agent --model MODEL --session ID --why REASON to every step it does, or it is refused. People add --by, --why and --where.
 
 A cause is something that can be changed. "Human error" is where the search begins, not where it ends. Every case is looked at for
 security, safety and quality, whatever started it, and every action has to say what it does to the other two.
@@ -53,6 +53,7 @@ try:
 except ImportError as exc:
     sys.exit(f"Error: {exc}. This skill needs the quality-control skill of the same catalog. Get the whole catalog.")
 from qc import MAP, STACK, V, Refused, Tracker, chain, day, digest, exposure, label, now, part, places, production, same, sha, split, stated, table, today, words, yes      # noqa: E402
+import attribution      # noqa: E402    who, what, when, where, how and why
 
 LENS = {"security": "Could somebody use this on purpose, or did somebody?", "safety": "Could this hurt people, the environment or the plant?", "quality": "Does the product or service no longer do what was promised?"}
 DEPTH = {"correct": "correct it, and look whether it is alone", "cause": "find the root causes, and act on them", "full": "the same, with a timeline, barriers and a challenge by somebody else"}
@@ -650,6 +651,7 @@ def tree(x):
     return "\n".join(out + ["  classDef top fill:#14365d,color:#fff", "  classDef root fill:#b3541e,color:#fff", "  classDef yes fill:#e8eef6,stroke:#14365d", "  classDef no fill:#f4f4f4,color:#888,stroke-dasharray:4"])
 
 
+@attribution.traced
 def report(v, out):
     exposure.keep_private(out)
     cell = lambda t: str(t if t is not None else "").replace("|", "\\|").replace("\n", " ")
@@ -755,6 +757,7 @@ def finding(v, x):
     return {"fingerprint": digest([v.setting("project"), "case", x["id"]])[:16], "rule": f"CA-{x['kind'].upper()}", "title": f"{x['id']}: {x['what']}"[:300], "file": "corrective action", "line": 0}
 
 
+@attribution.traced
 def pass_on(v, out):
     """Lists that validation and quality control read."""
     exposure.keep_private(out)
@@ -853,7 +856,7 @@ def main():
     p = sub.add_parser("next"); p.add_argument("--handoffs")
     p = sub.add_parser("pass-on"); p.add_argument("--out", required=True)
     cmd("push", poam=True, report=True)
-    a, v = ap.parse_args(), None
+    a, v = attribution.parse(ap), None
     try:
         v = Q.Record(a.db, a.do == "init")
         by = "agent" if getattr(a, "agent", False) or getattr(a, "model", None) or getattr(a, "session", None) else "person"

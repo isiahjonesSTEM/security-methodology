@@ -167,6 +167,13 @@ def check(a):
     wrong = [k for k, n in words.items() if n < 4 or n > NARRATIVE[k]]
     gate("Explained briefly", not wrong, "every explanation is present" if not wrong else
          "missing or too long: " + ", ".join(wrong))
+    past = []
+    for path in a.earlier:
+        with open(path, encoding="utf-8") as fh:
+            past += [r for r in json.load(fh).get("attribution") or [] if r not in past]
+    who = scanner.trail("fix checked", ", ".join(ids), a.github or os.path.basename(repo), past, "evidence.json")
+    lack = scanner.attribution.missing(who[-1:]) if who else {}
+    gate("Traceable", not lack, f"{scanner.attribution.person(who[-1])} checked it" if who and not lack else "the attribution folder is missing" if not who else "not answered: " + ", ".join(k.replace(" of another step", "") for k in lack) + ". Add --by and --why, and for an AI --agent, --model and --session")
     diff = git(repo, "diff", "--no-renames", base, head)
     if any(f["rule"] in ("PY-SEC-01", "EXP-01", "EXP-02") for f in mine):
         diff = "\n".join("-<line with the secret, hidden here>" if x.startswith("-") and not x.startswith("---")
@@ -176,7 +183,7 @@ def check(a):
                 "human_decision": None, "base": base, "head": head, "finding": mine[0], "findings": mine, "fix": fix,
                 "chain": fix.get("chain"), "gates": gates,
                 "tests": [{"fingerprint": f["fingerprint"], "before": r[0], "after": r[1]} for f, r in zip(mine, runs)],
-                "regression": {"before": t0, "after": t1}, "diff": diff}
+                "regression": {"before": t0, "after": t1}, "diff": diff, "attribution": who}
     scanner.exposure.keep_private(a.out) if scanner.exposure else os.makedirs(a.out, exist_ok=True)
     with open(os.path.join(a.out, "evidence.json"), "w", encoding="utf-8") as fh:
         json.dump(evidence, fh, indent=2)
@@ -249,7 +256,7 @@ def body(e):
             "Finding ID: " + ", ".join(f"`{g['fingerprint']}`" for g in e["findings"])]
     if x.get("assisted_by"):
         out += ["", f"Assisted by {x['assisted_by']}"]
-    return "\n".join(out).lstrip("\n") + "\n"
+    return "\n".join(out).lstrip("\n") + "\n" + scanner.trail_text(e.get("attribution") or [])
 
 
 def api(method, path, token, data=None):
@@ -289,6 +296,7 @@ def open_pr(a):
         print("Blocked: a gate failed, so no pull request can be opened.", file=sys.stderr)
         return 1
     ids = sorted(f["fingerprint"] for f in e["findings"])
+    e["attribution"] = scanner.trail("pull request opened" if a.send else "pull request prepared", ", ".join(ids), a.github, e.get("attribution"), "evidence.json")
     label = "shared-cause" if len(ids) > 1 else e["finding"]["rule"].lower()
     branch = f"security-fix/{label}-{ids[0]}-{e['head'][:7]}"
     print(f"{a.github}: {branch} into {a.into}\nTitle: {title(e)}\nReviewer: {a.reviewer or 'none requested'}")
@@ -371,7 +379,8 @@ def main():
     ap.add_argument("--max-open", type=int, default=5, help="stop when this many fixes already wait for review")
     ap.add_argument("--allow-public", action="store_true", help="a person accepts that everyone can read the finding")
     ap.add_argument("--send", action="store_true")
-    a = ap.parse_args()
+    ap.add_argument("--earlier", nargs="+", default=[], help="results.json and connections.json, so that their trail stays with the fix")
+    a = scanner.parse(ap)
     need = ("base", "head", "fingerprint", "fix") if a.action == "check" else ("github",) if a.action == "open" else ()
     for k in need:
         if not getattr(a, k):

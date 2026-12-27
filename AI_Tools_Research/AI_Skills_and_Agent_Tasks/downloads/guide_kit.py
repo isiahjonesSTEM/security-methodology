@@ -106,7 +106,7 @@ def gap_chapters(folder, number):
     label = lambda t: Paragraph(fmt(t), ParagraphStyle("label", parent=S["b"], keepWithNext=1))      # never alone at the foot of a page
     for g in rows:
         parts += [h2(f"{g['id']}: {g['topic']}"), p(f"**Missing:** {g['missing']}"), p(f"**Why it is not in the skill:** {g['why']}"), p(f"**Why it matters:** {g['matters']}"), p(f"**Add:** {g['add']}"), label("**How:**"), steps(*g["how"]),
-                  p("**Where:** " + ", ".join(f"`{w}`" for w in g["where"])), p(f"**Closed when:** {g['done_when']}")]
+                  p("**Where:** " + ", ".join(f"`{w}`" for w in g["where"]) + f". **Closed when:** {g['done_when']}")]
         if g["roadmap"]:
             parts += [label("**Add to planned skills:**"), bullets(*[f"{known[r['skill']]}: {r['add']}" for r in g["roadmap"]])]
     chapter(f"{number}. Gaps, and how to close them", *parts)
@@ -131,10 +131,15 @@ def build(folder, title, cover_lines, about, version):
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "interdependencies.json"), encoding="utf-8") as fh:
         focus = json.load(fh)["focus"]
     mine = focus["skills"][os.path.basename(os.path.realpath(folder))]
-    text = [p("Security, safety and quality are one method in this catalog. A gap in one opens the others, so every skill looks at its subject through all three, whatever the task started from."),
+    text = [p("Security, safety, quality and traceability are one method in this catalog. A gap in one opens the others, so every skill looks at its subject through all four, whatever the task started from."),
             h2("What this skill asks"), table(["For", "It asks"], [[x["name"], mine[x["name"].lower()]] for x in focus["lenses"]], [1.1, 5.4]), p(mine["together"]),
-            h2("In every skill"), bullets(*focus["rules"]), h2("What belongs where"), table(["Subject", "Examples"], [[x["name"], x["examples"]] for x in focus["lenses"]], [1.1, 5.4])]
-    flat = [PageBreak(), Paragraph(fmt("2. Security, safety and quality together"), S["h1"])]
+            h2("In every skill"), bullets(*focus["rules"]), h2("What belongs where"), table(["Subject", "Examples"], [[x["name"], x["examples"]] for x in focus["lenses"]], [1.1, 5.4]),
+            h2("Six answers for every step"), p("Every action and decision, by a person or an AI, is kept in the record and shown in every report, handoff, pull request and export of the POA&M:"),
+            table(["Question", "What is kept"], [["Who", "The name, and whether it is a human or an AI. For an AI also its model and session"], ["What", "The action or decision, and what it is about"], ["When", "Date and time"], ["Where", "Plant, environment, repository, device or record"], ["How", "The tool and step, the role, and the evidence"], ["Why", "The reason"]], [1.1, 5.4]),
+            h2("How it looks in a report"), table(["When", "Who", "What", "Where", "How", "Why"], [["2026-12-27 10:17", "Dana Lee (human)", "approved: PL-0004", "Plant North, line 2", "tracker.py decide. Evidence: test.pdf", "The new limit was tried on the bench"], ["2026-12-27 10:42", "Fix bot (AI, NAME 1.0, session A17)", "fix applied: PL-0004", "test", "tracker.py fixed. Evidence: evidence.json", "Dana Lee approved it for the test environment"]], [0.85, 1.2, 1.0, 1.0, 1.3, 1.15]),
+            p("Add `--by`, `--why` and `--where` to any command. **An AI that does not give its name, model, session and reason is refused.** What a person leaves out is shown as `NOT GIVEN`, so you can ask. The record cannot be changed without `audit` noticing it."),
+            p("Reports show the names of people. Tell them before you start, and follow the law and the agreements at your site. Keep reports private.")]
+    flat = [PageBreak(), Paragraph(fmt("2. Security, safety, quality and traceability"), S["h1"])]
     for x in text:
         flat.extend(x if isinstance(x, list) else [x])
     story[INFO["second"]:INFO["second"]] = flat

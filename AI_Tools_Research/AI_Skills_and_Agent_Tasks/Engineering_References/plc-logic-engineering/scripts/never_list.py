@@ -30,7 +30,7 @@ With the other skills:
   never_list.py --db p.db push --poam poam.db --by NAME
   never_list.py --db p.db todo | status | next [--handoffs FOLDER] | report --out FOLDER | audit
 
-An agent adds --agent --model NAME --session ID to every command that has --by. Everything is saved at once.
+An agent adds --agent --model NAME --session ID --why REASON to every command, or it is refused. People add --by, --why and --where. Everything is saved at once.
 """
 import argparse
 import csv
@@ -53,6 +53,7 @@ try:
 except ImportError as exc:
     sys.exit(f"Error: {exc}. This skill needs the other reference skills of the same catalog. Get the whole catalog.")
 from qc import STACK, Refused, Tracker, chain, digest, exposure, label, now, part, places, production, same, sha, split, table, today, yes      # noqa: E402
+import attribution      # noqa: E402    who, what, when, where, how and why
 
 Q, W, F, RULES, cell = K.Q, K.W, K.F, K.RULES, K.cell
 with open(os.path.join(HERE, "..", "assets", "conditions.json"), encoding="utf-8") as _fh:
@@ -835,6 +836,7 @@ def manual_actions(v):
     return out
 
 
+@attribution.traced
 def share(v, a, by):
     if v.problems():
         raise Refused("the record has a problem; run audit first")
@@ -976,6 +978,7 @@ def evidence_problems(v):
     return out
 
 
+@attribution.traced
 def report(v, folder):
     exposure.keep_private(folder)
     rows, bad, es = order(v), v.problems() + evidence_problems(v), v.all("element")
@@ -1004,7 +1007,8 @@ def report(v, folder):
     for e in sorted(es.values(), key=lambda e: HARM[e["harm"]]):
         page += ["", f"## {e['id']}: {e['what']}", "", f"{KINDS[e['kind']]}. Worst consequence: {e['harm']}{', touches safety' if e['safety'] else ''}. Built by {e['built_by']}. Skills that go deeper: {', '.join(f'`{s}`' for s in skills(None, e)) or 'none'}.", "", "| Must never happen | State | Seen | What prevents it | Test | Practice or requirement: ID and official name |", "|---|---|---|---|---|---|"]
         for x, _, st, why in [r for r in rows if r[1]["id"] == e["id"]]:
-            page.append(f"| {x['id']}: {cell(x['never'])}{'' if x['from'] == 'library' else ' (said by ' + cell(x['from']) + ')'} | {st if st in GOOD else '**' + st + '**'} | {cell(why)[:300]} | {cell(about(x)['prevent'])} | {cell(about(x)['test'])} | {'<br>'.join(f"**{y.partition(': ')[0]}:** {cell(y.partition(': ')[2])}" for y in near(about(x)).split(' | '))} |")
+            close = "<br>".join(f"**{y.partition(': ')[0]}:** {cell(y.partition(': ')[2])}" for y in near(about(x)).split(" | "))
+            page.append(f"| {x['id']}: {cell(x['never'])}{'' if x['from'] == 'library' else ' (said by ' + cell(x['from']) + ')'} | {st if st in GOOD else '**' + st + '**'} | {cell(why)[:300]} | {cell(about(x)['prevent'])} | {cell(about(x)['test'])} | {close} |")
     used = list(dict.fromkeys(r for x, *_ in rows for r in about(x)["rules"]))
     page += ["", "## Crosswalk of the design rules", ""] + W.cross_table(used) if used else []
     page += ["", "## Limits of this report", "", "- The list is as good as the people who were asked. What nobody thought of is not on it.", "- The search reads a model of the logic: no wiring, no device, no other program that writes the same tags, and numbers only around their limits.", "- A recording shows what happened, not what can happen.", "- It supports your decision. It is not a hazard analysis, a safety validation or a certificate.", f"- History: {'complete, nothing was changed' if not bad else 'PROBLEM: ' + '; '.join(bad)}"]
@@ -1050,7 +1054,7 @@ def main():
         sub.add_parser(n)
     sub.add_parser("next").add_argument("--handoffs")
     sub.add_parser("report").add_argument("--out", required=True)
-    a, v = ap.parse_args(), None
+    a, v = attribution.parse(ap), None
     try:
         if a.do == "library":
             print(library(a.what))

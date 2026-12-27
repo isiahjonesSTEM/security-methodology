@@ -57,7 +57,7 @@ It needs the rest of the catalog, so download all of it. Every step is saved at 
 ## Limits
 
 - It sees only what is recorded. The walk through the work is for the rest.
-- It judges the process, and must not be used to rate people. Reports show "person 1" and no names.
+- It judges the process, and must not be used to rate people. Reports show the names of people and AIs, so that every step can be followed. Keep them private.
 - Limits such as 90 percent, 20 mistakes and 12 months are proposals of this catalog, not of a standard. You can change them.
 - It is no certificate for ISO 9001, CMMI, ISA/IEC 62443 or another standard. It prepares evidence.
 - IEEE 730-2026 and the names of the subclauses of ISO 9001:2026 are not in it yet.

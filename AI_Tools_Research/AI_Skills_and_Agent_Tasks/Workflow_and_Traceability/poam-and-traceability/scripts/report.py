@@ -30,7 +30,7 @@ from xml.sax.saxutils import escape
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "exposure-guard")]
 import tracker      # noqa: E402
-from tracker import Refused, Tracker, label     # noqa: E402
+from tracker import Refused, Tracker, attribution, label     # noqa: E402
 
 COLUMNS = [("ID", lambda r: label(r["id"])), ("Finding", lambda r: r["title"]), ("Weakness", lambda r: r["weakness"]),
            ("Location", lambda r: f"{r['file']}:{r['line']}" if r["line"] else r["file"]), ("Severity", lambda r: r["severity"]), ("Status", lambda r: r["status"].replace("_", " ")),
@@ -39,7 +39,8 @@ COLUMNS = [("ID", lambda r: label(r["id"])), ("Finding", lambda r: r["title"]), 
            ("Approved by", lambda r: r["approver"]), ("Tested by", lambda r: r["tester"]), ("Final review by", lambda r: r["final_review"]),
            ("Fix by", lambda r: {"ai": "AI", "person": "A person"}.get(r["fix_by"])), ("Problem is in", lambda r: r["found_in"]), ("Fix goes to", lambda r: r["fix_in"]), ("Fix is in place in", lambda r: r["applied_in"]), ("Evidence", lambda r: r["evidence"]),
            ("Pull request", lambda r: r["pull_request"]), ("Deeper testing", lambda r: r["next_skills"]), ("Found", lambda r: (r["found_on"] or "")[:10]),
-           ("Closed", lambda r: (r["closed_on"] or "")[:10]), ("Times reopened", lambda r: r["reopened"]), ("Security, safety, quality", lambda r: ", ".join(f"{k}: {r[k] or 'not looked at'}" for k in tracker.LENS)), ("Change checks", lambda r: r["change_checks"]), ("Needs a person", lambda r: f"Human manual action ({r['manual']} requirement)" if r["manual"] else ""), ("Crosswalk: requirement IDs and official names", lambda r: r["crosswalk"]), ("Finding ID", lambda r: r["fingerprint"])]
+           ("Closed", lambda r: (r["closed_on"] or "")[:10]), ("Times reopened", lambda r: r["reopened"]), ("Security, safety, quality", lambda r: ", ".join(f"{k}: {r[k] or 'not looked at'}" for k in tracker.LENS)), ("Change checks", lambda r: r["change_checks"]), ("Needs a person", lambda r: f"Human manual action ({r['manual']} requirement)" if r["manual"] else ""), ("Crosswalk: requirement IDs and official names", lambda r: r["crosswalk"]), ("Finding ID", lambda r: r["fingerprint"]),
+           ("Traceability: who, what, when, where, how and why", lambda r: r["trail"])]
 MATCH = {"ID": ("id", "poam id", "poa&m id", "item", "item id", "item #", "#"), "Finding": ("finding", "weakness name", "title", "issue", "description", "weakness", "weakness description"),
          "Location": ("location", "file", "asset", "asset identifier", "where"), "Severity": ("severity", "risk", "priority", "risk rating", "original risk rating", "criticality"),
          "Status": ("status", "state"), "Owner": ("owner", "responsible", "assigned to", "assignee", "point of contact", "poc", "responsible party"),
@@ -50,7 +51,9 @@ MATCH = {"ID": ("id", "poam id", "poa&m id", "item", "item id", "item #", "#"), 
 
 
 def rows_of(t):
-    out = []
+    out, steps = [], {}
+    for x in attribution.poam(t):
+        steps.setdefault(x["about"], []).append(x)
     for it in t.items():
         r = dict(it)
         d = t.db.execute("SELECT * FROM history WHERE item=? AND (kind='person' OR action='closed' OR action LIKE 'final review:%') AND (action LIKE 'approved%' OR action LIKE 'fix rejected%' OR action IN ('deferred','risk accepted','closed') OR action LIKE 'final review%') "
@@ -61,6 +64,7 @@ def rows_of(t):
                                   t.db.execute("SELECT DISTINCT evidence, evidence_sha256 FROM history WHERE item=? AND evidence IS NOT NULL", (it["id"],)))
         mine = t.checks("h.item=?", (it["id"],))
         r["change_checks"] = f"{sum(c['state'] in ('pass', 'not-needed') for c in mine)} of {len(mine)} done" + "".join(f"; {c['id']} {'FAILED' if c['state'] == 'fail' else 'open'}" for c in mine if c["state"] in ("fail", "open")) if mine else ""
+        r["trail"] = "\n".join(f"{x['when'][:16].replace('T', ' ')} {attribution.person(x)}: {x['what']}. Where: {x['where']}. How: {x['how'] or 'not given'}. Why: {x['why'].lower() if x['why'] == 'NOT GIVEN' else x['why']}" for x in steps.get(label(it["id"]), []))
         out.append(r)
     return out
 
@@ -106,7 +110,7 @@ def write_csv(path, rows, _):
 
 def write_json(path, rows, t):
     with open(path, "w", encoding="utf-8") as fh:
-        json.dump({"metrics": t.metrics(), "items": rows, "change_checks": [dict(c) for c in t.checks()], "history": [dict(h) for h in t.db.execute("SELECT * FROM history ORDER BY n")]}, fh, indent=2)
+        json.dump({"metrics": t.metrics(), "items": rows, "change_checks": [dict(c) for c in t.checks()], "history": [dict(h) for h in t.db.execute("SELECT * FROM history ORDER BY n")], "attribution": attribution.poam(t), "not_answered": attribution.missing(attribution.poam(t))}, fh, indent=2)
 
 
 def write_xlsx(path, rows, t):
@@ -125,13 +129,13 @@ def write_xlsx(path, rows, t):
         pane = '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' if head else ""
         return ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
                 f'{pane}<cols>{cols}</cols><sheetData>{body}</sheetData>' + (f'<autoFilter ref="A1:{last}{len(data)}"/>' if head else "") + "</worksheet>")
-    hist = [["When", "ID", "Who", "Person or agent", "Source", "Action", "Reason", "Evidence", "Evidence SHA-256"]] + [
-        [h["at"], label(h["item"]) if h["item"] else "", h["who"], h["kind"], h["source"], h["action"], h["reason"] or "", h["evidence"] or "", h["evidence_sha256"] or ""]
-        for h in t.db.execute("SELECT * FROM history ORDER BY n")]
+    hist = [["When", "ID", "Who", "Human or AI", "Model", "Session", "What", "Where", "How", "Why", "Evidence", "Evidence SHA-256", "Decision"]] + [
+        [x["when"], x["about"], x["who"], x["human_or_ai"], x["model"], x["session"], x["what"], x["where"], x["how"], x["why"], x["evidence"], h["evidence_sha256"] or "", "yes" if x["decision"] else ""]
+        for x, h in zip(attribution.poam(t), t.db.execute("SELECT * FROM history ORDER BY n"))]
     flat = [["Measure", "Value"]] + [[k.replace("_", " ").capitalize(), "not enough data" if v is None else v] for k, v in m.items() if not isinstance(v, (dict, list))] + \
         [[f"Open, {k}", v] for k, v in m["open_by_severity"].items()] + [[f"Open, touches {k}", v] for k, v in m["open_by_subject"].items()] + [[f"Status, {k.replace('_', ' ')}", v] for k, v in m["by_status"].items()]
-    sheets = [("POA&M", sheet([[c for c, _ in COLUMNS]] + table(rows), [10, 44, 11, 32, 10, 17, 18, 12, 9, 34, 44, 44, 18, 18, 18, 10, 24, 24, 24, 30, 34, 34, 11, 11, 9, 34, 40, 24, 70, 20])),
-              ("Metrics", sheet(flat, [34, 26])), ("History", sheet(hist, [26, 10, 22, 15, 14, 30, 50, 22, 66])), ("Change checks", sheet([list(CHECKS)] + checks_table(t), [22, 16, 40, 24, 60, 28, 12, 44, 22, 24, 24, 66, 10, 70]))]
+    sheets = [("POA&M", sheet([[c for c, _ in COLUMNS]] + table(rows), [10, 44, 11, 32, 10, 17, 18, 12, 9, 34, 44, 44, 18, 18, 18, 10, 24, 24, 24, 30, 34, 34, 11, 11, 9, 34, 40, 24, 70, 20, 90])),
+              ("Metrics", sheet(flat, [34, 26])), ("Traceability", sheet(hist, [26, 10, 22, 12, 18, 16, 30, 26, 26, 50, 22, 66, 10])), ("Change checks", sheet([list(CHECKS)] + checks_table(t), [22, 16, 40, 24, 60, 28, 12, 44, 22, 24, 24, 66, 10, 70]))]
     ns = "http://schemas.openxmlformats.org"
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", f'<?xml version="1.0" encoding="UTF-8"?><Types xmlns="{ns}/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
@@ -280,9 +284,9 @@ PAGE = open(os.path.join(HERE, "..", "assets", "dashboard.html"), encoding="utf-
 
 def state(t):
     keep = ("id", "title", "weakness", "file", "line", "severity", "severity_basis", "status", "owner", "due", "until", "fix_order", "shared_cause", "exact_fix", "decision", "approver", "fixer", "tester", "final_review", "fix_by", "found_in", "fix_in", "applied_in", "production_ok",
-            "evidence", "pull_request", "next_skills", "change_checks", "crosswalk", "manual", "found_on", "closed_on", "reopened", "seen", *tracker.LENS)
+            "evidence", "pull_request", "next_skills", "change_checks", "crosswalk", "manual", "trail", "found_on", "closed_on", "reopened", "seen", *tracker.LENS)
     rows = [dict({k: r[k] for k in keep}, label=label(r["id"])) for r in rows_of(t)]
-    hist = [dict(h, label=label(h["item"]) if h["item"] else "") for h in t.db.execute("SELECT item, at, who, kind, source, action, reason, evidence FROM history ORDER BY n DESC LIMIT 500")]
+    hist = [dict(h, label=label(h["item"]) if h["item"] else "", **{k: x[k] for k in ("model", "session", "where", "how", "why", "human_or_ai")}) for h, x in zip(t.db.execute("SELECT item, at, who, kind, source, action, reason, evidence FROM history ORDER BY n"), attribution.poam(t))][-500:][::-1]
     return {"metrics": t.metrics(), "items": rows, "checks": [dict(c, item=label(c["item"]) if c["item"] else "") for c in t.checks()], "history": hist, "status": tracker.STATUS, "history_ok": not t.audit()}
 
 
@@ -469,7 +473,7 @@ def main():
     p = sub.add_parser("connect"); p.add_argument("name"); p.add_argument("kind", choices=("csv", "metrics", "github-issues", "feed")); p.add_argument("place"); p.add_argument("--by", required=True); p.add_argument("--agent", action="store_true")
     p = sub.add_parser("update"); p.add_argument("--send", action="store_true", help="also write to online services")
     p = sub.add_parser("changes"); p.add_argument("name"); p.add_argument("--done", action="store_true", help="the changes were applied")
-    a = ap.parse_args()
+    a = attribution.parse(ap)
     try:
         t = Tracker(a.db)
         t.expire()

@@ -23,7 +23,7 @@ import aitest as T     # noqa: E402
 
 done, failed, D = 0, [], tempfile.mkdtemp()
 at = lambda n: os.path.join(D, n)
-AI = ("--agent", "--model", "Model A 1", "--session", "s1")
+AI = ("--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")
 day = lambda n: (dt.date.today() + dt.timedelta(days=n)).isoformat()
 
 

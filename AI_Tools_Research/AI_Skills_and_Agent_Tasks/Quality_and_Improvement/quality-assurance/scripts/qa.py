@@ -25,10 +25,10 @@
   qa.py --db q.db share --out FOLDER                           what the other skills need from the plan
   qa.py --db q.db todo | status | audit | report --out FOLDER | next [--handoffs FOLDER] | push --poam poam.db --by NAME
 
-An AI adds --agent --model MODEL --session ID to every step it does.
+An AI adds --agent --model MODEL --session ID --why REASON to every step it does, or it is refused. People add --by, --why and --where.
 
 Quality control asks whether one thing is good enough. This asks whether the way of working makes it good, was agreed before, and is
-followed. It judges the process and never a person: names stay in the record, and reports show "person 1".
+followed. Every report shows who did and decided what, when, where, how and why, for people and AIs. It judges the process, and rates nobody.
 
 Four things are always a finding. Only the named role can decide otherwise, in writing and with an end date:
   SELF        whoever made it also tested, approved or released it. Never allowed where somebody can get hurt
@@ -58,6 +58,7 @@ try:
 except ImportError as exc:
     sys.exit(f"Error: {exc}. This skill needs the quality-control skill of the same catalog. Get the whole catalog.")
 from qc import Refused, Tracker, V, chain, day, digest, exposure, label, now, same, sha, split, table, words, yes      # noqa: E402
+import attribution      # noqa: E402    who, what, when, where, how and why
 
 TOOL = "quality-assurance"
 with open(os.path.join(SKILL, "assets", "checks.json"), encoding="utf-8") as _fh:
@@ -1179,7 +1180,7 @@ def walk(v, a):
     st = every(v)
     todo = [i for i in st if st[i][0] in ("open", "prepared") and (not a.topic or CHECK[i]["topic"] == a.topic.upper())]
     exposure.keep_private(os.path.dirname(os.path.abspath(a.out)))
-    page = ["# Questions for the people who do the work", "", "Ask at the place where the work is done, and let them show it. Ask the ones who do it, not the ones who wrote the rule. What makes the rule hard to follow? Nobody has a disadvantage from an honest answer. No names go into the report.", ""]
+    page = ["# Questions for the people who do the work", "", "Ask at the place where the work is done, and let them show it. Ask the ones who do it, not the ones who wrote the rule. What makes the rule hard to follow? Nobody has a disadvantage from an honest answer. Write down the role that showed it, and your own name.", ""]
     for t, x in LIB["topics"].items():
         ids = [i for i in todo if CHECK[i]["topic"] == t]
         if ids:
@@ -1192,6 +1193,7 @@ def walk(v, a):
     return len(todo)
 
 
+@attribution.traced
 def share(v, out):
     if not approved(v):
         raise Refused("a person has to approve the plan first" if not v.setting("approvals") else "the plan was changed after it was approved; have it approved again")
@@ -1220,7 +1222,7 @@ def share(v, out):
 
 
 def finding(v, x):
-    return {"fingerprint": digest([v.setting("project"), "qa", x["rule"], x["about"]])[:16], "rule": f"QA-{x['rule'].upper().replace(':', '-')}", "title": hide(v)(f"{x['about']}: {x['text']}" + (". Always a finding" if x["always"] else ""))[:300], "file": x["about"], "line": 0}
+    return {"fingerprint": digest([v.setting("project"), "qa", x["rule"], x["about"]])[:16], "rule": f"QA-{x['rule'].upper().replace(':', '-')}", "title": (f"{x['about']}: {x['text']}" + (". Always a finding" if x["always"] else ""))[:300], "file": x["about"], "line": 0}
 
 
 def push(v, a, by):
@@ -1231,7 +1233,7 @@ def push(v, a, by):
         if not x["decision"]:
             groups.setdefault((x["rule"], x["about"]), dict(x, texts=[]))["texts"].append(x["text"])
     todo = [(finding(v, dict(x, text="; ".join(x["texts"]))), x["level"], x["always"], near(x["rule"])) for x in groups.values()]
-    todo += [({"fingerprint": digest([v.setting("project"), "qa-check", i])[:16], "rule": "QA-CHECK", "title": hide(v)(f"{i} {CHECK[i]['name']}: {r['observed']}")[:300], "file": "process", "line": 0}, "medium", False, [i]) for i, r in v.all("answer").items() if r["answer"] == "no"]
+    todo += [({"fingerprint": digest([v.setting("project"), "qa-check", i])[:16], "rule": "QA-CHECK", "title": f"{i} {CHECK[i]['name']}: {r['observed']}"[:300], "file": "process", "line": 0}, "medium", False, [i]) for i, r in v.all("answer").items() if r["answer"] == "no"]
     for f, lv, always, ids in todo:
         got = {}
         for x in crosswalk(ids):
@@ -1261,23 +1263,11 @@ def crosswalk(ids):
     return list({json.dumps(x, sort_keys=True): x for x in out}.values())
 
 
-def hide(v):
-    """Replaces each name of a person with 'person 1'. AIs stay. The process is judged, not people."""
-    ai = {m["model"].casefold() for m in v.all("model").values()}
-    names = [s["who"] for w in v.all("work").values() for s in w["steps"] if not s["model"]] + [n for r in v.all("role").values() if r["account"] == "person" for n in (r["who"], r["deputy"]) if n] + [w["owner"] for w in v.all("work").values() if w["owner"]]
-    names += [x.get(k) or "" for x in list(v.all("answer").values()) + list(v.all("decision").values()) + list(v.all("pattern").values()) for k in ("by", "confirmed_by")]
-    order = [n for n in dict.fromkeys(" ".join(x.split()).casefold() for x in names if x) if n not in ai]
-    where = {n: f"person {k}" for k, n in enumerate(order, 1)}
-    if not where:
-        return lambda t: str(t)
-    look = re.compile(r"(?<!\w)(" + "|".join(re.escape(n).replace(r"\ ", r"\s+") for n in sorted(where, key=len, reverse=True)) + r")(?!\w)", re.I)
-    return lambda t: look.sub(lambda m: where[" ".join(m[0].split()).casefold()], str(t))
-
-
+@attribution.traced
 def report(v, out):
     exposure.keep_private(out)
-    h, fs, st, bad = hide(v), compare(v), every(v), v.problems()
-    cell = lambda x: h(x if x is not None else "").replace("|", "\\|").replace("\n", " ")
+    fs, st, bad = compare(v), every(v), v.problems()
+    cell = lambda x: str(x if x is not None else "").replace("|", "\\|").replace("\n", " ")
     count = {}
     for s, _ in st.values():
         count[s] = count.get(s, 0) + 1
@@ -1293,6 +1283,11 @@ def report(v, out):
     free = [w["id"] for w in v.all("work").values() if not w["item"]]
     if free:
         page += ["", f"{len(free)} pieces of work belong to no item of the plan: {', '.join(free[:30])}{', ...' if len(free) > 30 else ''}. Their effort comes from the other skill. Name them under `works` of an item."]
+    ws = v.all("work").values()
+    if ws:
+        said = lambda w, k: "; ".join(f"{x['who']} ({'AI, ' + x['model'] if x['model'] else 'human'}{', ' + x['on'] if x['on'] else ''})" for x in by_step(w, k)) or "NOT GIVEN"
+        page += ["", "## Who did what in the work", "", "| Work | What | Where | Why | Made by | Tested by | Approved by | Released by | From |", "|---|---|---|---|---|---|---|---|---|"]
+        page += [f"| {cell(w['id'])} | {cell(w['what'])} | {cell(w['place'] or 'NOT GIVEN')} | {w['because']} | " + " | ".join(cell(said(w, k)) for k in STEPS) + f" | {w['source']} |" for w in ws]
     ms = v.all("model")
     if ms:
         page += ["", "## AI in a role", "", "| Model | Kind of work | Planted | Found | Critical missed | On | Today |", "|---|---|---|---|---|---|---|"]
@@ -1312,12 +1307,12 @@ def report(v, out):
     ok = json.loads(v.setting("approvals") or "{}")
     signed = cell(", ".join(f"{k} ({x['by']}, {x['on']})" for k, x in ok.items() if k != "state"))
     page += ["", "## Limits of this report", "", f"- Plan approved by: {signed if approved(v) else 'nobody, or it was changed since'}", f"- History: {'complete, nothing was changed' if not bad else 'PROBLEM: ' + '; '.join(map(cell, bad))}",
-             "- It compares records with a plan. What nobody recorded, it does not see. The walk through the work is for that.", "- It judges the process, and no person. Do not use it to rate anybody.", "- It is no certificate for ISO 9001, CMMI, ISA/IEC 62443 or any other standard. It prepares evidence."]
-    for name, d in (("assurance-report.md", "\n".join(page) + "\n"), ("assurance-report.json", h(json.dumps({"tool": TOOL, "project": v.setting("project"), "generated": now(), "plan_approved": approved(v), "limits": limits(v), "history_problems": bad, "effort": {i: level(e) for i, e in v.all("item").items()}, "findings": [{k: x[k] for k in ("rule", "about", "text", "always", "level")} | {"decided_until": x["decision"]["until"] if x["decision"] else None} for x in fs],
-                    "checks": [{"id": i, "official_name": CHECK[i]["name"], "source": CHECK[i]["source"], "edition": CHECK[i]["edition"], "state": s, "seen": t, "crosswalk": crosswalk([i])} for i, (s, t) in st.items()], "measures": ln}, indent=2, ensure_ascii=False)))):
+             "- It compares records with a plan. What nobody recorded, it does not see. The walk through the work is for that.", "- It shows who did and decided what, so that each step can be followed. It judges the process. Do not use it to rate anybody.", "- It is no certificate for ISO 9001, CMMI, ISA/IEC 62443 or any other standard. It prepares evidence."]
+    for name, d in (("assurance-report.md", "\n".join(page) + "\n"), ("assurance-report.json", json.dumps({"tool": TOOL, "project": v.setting("project"), "generated": now(), "plan_approved": approved(v), "limits": limits(v), "history_problems": bad, "effort": {i: level(e) for i, e in v.all("item").items()}, "findings": [{k: x[k] for k in ("rule", "about", "text", "always", "level")} | {"decided_until": x["decision"]["until"] if x["decision"] else None} for x in fs],
+                    "checks": [{"id": i, "official_name": CHECK[i]["name"], "source": CHECK[i]["source"], "edition": CHECK[i]["edition"], "state": s, "seen": t, "crosswalk": crosswalk([i])} for i, (s, t) in st.items()], "work": [{k: w[k] for k in ("id", "item", "what", "place", "because", "result", "evidence", "gate", "open_point", "owner", "until", "steps", "source")} for w in v.all("work").values()], "measures": ln}, indent=2, ensure_ascii=False))):
         with open(os.path.join(out, name), "w", encoding="utf-8") as fh:
             fh.write(d)
-    write(os.path.join(out, "assurance-checks.csv"), ["ID", "Source", "Official name", "State", "What was seen", "Crosswalk"], [[i, f"{CHECK[i]['source']} {CHECK[i]['edition']}", CHECK[i]["name"], s, h(t), "; ".join(f"{c['standard']}: {c['requirement']}" for c in crosswalk([i]))] for i, (s, t) in st.items()])
+    write(os.path.join(out, "assurance-checks.csv"), ["ID", "Source", "Official name", "State", "What was seen", "Crosswalk"], [[i, f"{CHECK[i]['source']} {CHECK[i]['edition']}", CHECK[i]["name"], s, t, "; ".join(f"{c['standard']}: {c['requirement']}" for c in crosswalk([i]))] for i, (s, t) in st.items()])
     return good, len(live), count
 
 
@@ -1330,7 +1325,7 @@ SAY = {"verification:independent": "Somebody who did not make it tests it", "qua
 def next_steps(v, folder):
     with open(os.path.join(V.ROOT, "catalog.json"), encoding="utf-8") as fh:
         have = {c: s["name"] for s in json.load(fh)["skills"] for c in s["capabilities"]}
-    out, seen_, h = [], set(), hide(v)
+    out, seen_ = [], set()
 
     def give(about, skill, why):
         if (about, skill) in seen_:
@@ -1341,7 +1336,7 @@ def next_steps(v, folder):
             exposure.keep_private(folder)
             path = os.path.join(folder, ".evidence.json")
             with open(path, "w", encoding="utf-8") as fh:
-                json.dump({"tool": TOOL, "finding": {"fingerprint": digest([v.setting("project"), "next", about, skill])[:16], "rule": "QA", "title": h(f"{about}: {why}")[:300], "file": about, "line": 0}}, fh)
+                json.dump({"tool": TOOL, "finding": {"fingerprint": digest([v.setting("project"), "next", about, skill])[:16], "rule": "QA", "title": f"{about}: {why}"[:300], "file": about, "line": 0}}, fh)
             keep, sys.stdout = sys.stdout, open(os.devnull, "w", encoding="utf-8")
             try:
                 chain.handoff(argparse.Namespace(evidence=path, needs=skill, reason=why, out=folder, no_wait=True))
@@ -1413,7 +1408,7 @@ def main():
     p = sub.add_parser("report"); p.add_argument("--out", required=True)
     p = sub.add_parser("next"); p.add_argument("--handoffs")
     p = sub.add_parser("push", parents=[who]); p.add_argument("--poam", required=True)
-    a = ap.parse_args()
+    a = attribution.parse(ap)
     if a.do != "checks" and not a.db:
         ap.error("--db is needed")
     try:

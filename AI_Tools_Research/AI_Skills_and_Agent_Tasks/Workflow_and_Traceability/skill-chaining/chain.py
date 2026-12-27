@@ -23,6 +23,9 @@ import re
 import sys
 import urllib.request
 
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "attribution"))
+import attribution      # noqa: E402    who, what, when, where, how and why
+
 MAX_LINKS = 6
 CAPABILITY = re.compile(r"^[a-z0-9-]+:[a-z0-9-]+$")
 REQUIRED = ("version", "chain", "from_skill", "needs", "reason", "finding", "waits_for_parent")
@@ -49,7 +52,7 @@ def handoff(a):
     if not a.no_wait and not pr:
         raise ValueError("this handoff waits for a pull request, but the evidence has none. Open it first or use --no-wait")
     data = {"version": "1.0", "chain": chain, "from_skill": e["tool"], "needs": a.needs, "reason": a.reason,
-            "waits_for_parent": not a.no_wait,
+            "waits_for_parent": not a.no_wait, "handed_over": attribution.stamp(f"handed over to {a.needs}", f["fingerprint"], f.get("file") or "", a.reason, e.get("attribution")),
             "finding": {k: f.get(k) for k in ("fingerprint", "rule", "cwe", "title", "file", "line", "scope")}
             | {"commit": e.get("head") or e.get("base")}}
     os.makedirs(a.out, exist_ok=True)
@@ -136,7 +139,7 @@ def main():
     p.add_argument("--folder", required=True)
     p.add_argument("--catalog", default=os.path.join(here, "..", "..", "catalog.json"))
     p.add_argument("--json", action="store_true")
-    a = ap.parse_args()
+    a = attribution.parse(ap)
     try:
         handoff(a) if a.action == "handoff" else route(a)
     except (OSError, ValueError, KeyError) as exc:

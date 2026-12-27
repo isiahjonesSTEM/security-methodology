@@ -20,7 +20,7 @@
   verify.py --db v.db report --out FOLDER
   verify.py --db v.db push --poam poam.db --report FILE --by NAME     put the results on the POA&M
 
-An AI adds --agent --model MODEL --session ID to every step.
+An AI adds --agent --model MODEL --session ID --why REASON to every step, or it is refused. People add --by, --why and --where.
 
 A claim is one statement that is true or false, such as "the fix for PL-0004 removes the defect". A check is one way to
 find out. The roles are planner, approver, tester, second tester and reviewer. AIs can hold all of them, so that large
@@ -47,8 +47,9 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
-sys.path[:0] = [os.path.join(ROOT, "Workflow_and_Traceability", x) for x in ("poam-and-traceability/scripts", "exposure-guard", "gap-closure", "skill-chaining")]
+sys.path[:0] = [os.path.join(ROOT, "Workflow_and_Traceability", x) for x in ("poam-and-traceability/scripts", "exposure-guard", "gap-closure", "skill-chaining", "attribution")]
 try:
+    import attribution  # noqa: E402    who, what, when, where, how and why
     import chain        # noqa: E402
     import exposure     # noqa: E402
     import gaps         # noqa: E402
@@ -90,6 +91,8 @@ class Record:
         self.db = sqlite3.connect(path, timeout=20, isolation_level=None)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
+        if "run" not in {r["name"] for r in self.db.execute("PRAGMA table_info(history)")}:
+            self.db.execute("ALTER TABLE history ADD COLUMN run TEXT")
         self.folder = os.path.dirname(os.path.abspath(path))
         if new and os.name == "posix":
             os.chmod(path, 0o600)
@@ -106,12 +109,13 @@ class Record:
             raise Refused("a name is needed: who did this?")
         last = self.db.execute("SELECT hash FROM history ORDER BY n DESC LIMIT 1").fetchone()
         row = [now(), who.strip(), kind, action, about, detail if isinstance(detail, str) else json.dumps(detail, sort_keys=True), last["hash"] if last else "start"]
-        self.db.execute("INSERT INTO history(at,who,kind,action,about,detail,previous,hash) VALUES(?,?,?,?,?,?,?,?)", row + [digest(row)])
+        run = attribution.note(who, kind)
+        self.db.execute("INSERT INTO history(at,who,kind,action,about,detail,previous,run,hash) VALUES(?,?,?,?,?,?,?,?,?)", row + [run, digest(row + ([run] if run else []))])
 
     def audit(self):
         previous, bad = "start", []
         for r in self.db.execute("SELECT * FROM history ORDER BY n"):
-            row = [r[k] for k in ("at", "who", "kind", "action", "about", "detail", "previous")]
+            row = [r[k] for k in ("at", "who", "kind", "action", "about", "detail", "previous")] + ([r["run"]] if r["run"] else [])
             if r["previous"] != previous or r["hash"] != digest(row):
                 return [f"history entry {r['n']} was changed, or one before it is missing"]
             previous = r["hash"]
@@ -870,6 +874,7 @@ def next_steps(v, folder):
 
 
 # ---------- report
+@attribution.traced
 def report(v, out):
     exposure.keep_private(out)
     rows, bad = standing(v), v.audit()
@@ -981,7 +986,7 @@ def main():
     p = sub.add_parser("next"); p.add_argument("--handoffs")
     p = sub.add_parser("report"); p.add_argument("--out", required=True)
     p = sub.add_parser("push", parents=[who]); p.add_argument("--poam", required=True); p.add_argument("--report", required=True)
-    a = ap.parse_args()
+    a = attribution.parse(ap)
     try:
         v = Record(a.db, a.do == "init")
         kind = "agent" if getattr(a, "agent", False) or getattr(a, "model", None) or getattr(a, "session", None) else "person"

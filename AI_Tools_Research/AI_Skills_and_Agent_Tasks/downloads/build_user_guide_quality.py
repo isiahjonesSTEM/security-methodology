@@ -6,7 +6,7 @@ from guide_kit import build, bullets, chapter, code, gap_chapters, h2, p, steps,
 
 SKILL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Quality_and_Improvement", "quality-control")
 Q = "python3 scripts/qc.py --db q.db "
-WHO = "--by inspector-1 --agent \\\n    --model \"NAME 1.0\" --session A17"
+WHO = "--by inspector-1 --agent \\\n    --model \"NAME 1.0\" --session A17 \\\n    --why \"WHY YOU DO IT\""
 
 chapter("1. What this skill does",
         p("It keeps changes, documents, AI work and hardware on hold until they were inspected and released. It keeps track of what a hurry or a security event left out. And it makes sure that the maintenance is done that keeps things good."),

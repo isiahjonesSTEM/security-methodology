@@ -392,6 +392,10 @@
   "interdependencies": "interdependencies.json",
   "shared_tools": [
     {
+      "name": "attribution",
+      "path": "Workflow_and_Traceability/attribution/attribution.py"
+    },
+    {
       "name": "skill-chaining",
       "path": "Workflow_and_Traceability/skill-chaining/chain.py"
     },

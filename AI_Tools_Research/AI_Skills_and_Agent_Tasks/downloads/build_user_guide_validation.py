@@ -6,7 +6,7 @@ from guide_kit import build, bullets, chapter, code, gap_chapters, h2, p, steps,
 
 SKILL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Verification_and_Validation", "validation")
 V = "python3 scripts/validate.py --db u.db "
-WHO = "--by planner-1 --agent \\\n    --model \"NAME 1.0\" --session A17"
+WHO = "--by planner-1 --agent \\\n    --model \"NAME 1.0\" --session A17 \\\n    --why \"WHY YOU DO IT\""
 
 chapter("1. What this skill does",
         p("Verification shows that a product meets its requirements. This skill shows that it does what its users need in real use, that what is handed over and running is what was approved, and that corrective actions last."),

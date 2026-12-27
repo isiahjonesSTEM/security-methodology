@@ -68,7 +68,7 @@ def limits(a):
 
 @step("walk", "somebody walked through the work with the people who do it")
 def walk(a):
-    raise Manual("Run qa.py walk, choose one topic, and go to the place. Let people show the work, without their boss. Write no names. Which rule could not be followed, and what did you change?")
+    raise Manual("Run qa.py walk, choose one topic, and go to the place. Let people show the work, without their boss. Write the role of those who only answered. Which rule could not be followed, and what did you change?")
 
 
 @step("model", "your AIs find mistakes in a plan")

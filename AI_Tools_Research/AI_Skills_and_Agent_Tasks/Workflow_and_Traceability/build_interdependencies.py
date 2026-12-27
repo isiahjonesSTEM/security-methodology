@@ -74,7 +74,8 @@ def contracts():
 passed, unfit = contracts()
 if unfit:
     sys.exit("\n".join(unfit))
-HEAD = "Security, safety and quality together"
+HEAD = "Security, safety, quality and traceability together"
+OLD = r"Security, safety(?: and quality|, quality and traceability) together"
 
 
 def theme(name):
@@ -82,9 +83,14 @@ def theme(name):
     x = data["focus"]["skills"].get(name)
     if not x:
         return None, None
-    rows = [f"| {k.capitalize()} | {x[k]} |" for k in ("security", "safety", "quality")]
-    return ("\n".join([f"## {HEAD}", "", "They are one method here. Ask all three, whatever the task started from:", "", "| Look at it for | Ask |", "|---|---|", *rows, "", x["together"], "", "Pass on what belongs to another skill, and tell the person what you saw in all three.", "", ""]),
-            f"**{HEAD}.** Whatever the task started from, ask all three. Security: {x['security']} Safety: {x['safety']} Quality: {x['quality']} {x['together']} Tell the person what you saw in all three.\n\n")
+    rows = [f"| {k.capitalize()} | {x[k]} |" for k in ("security", "safety", "quality", "traceability")]
+    return ("\n".join([f"## {HEAD}", "", "They are one method here. Ask all four, whatever the task started from:", "", "| Look at it for | Ask |", "|---|---|", *rows, "", x["together"], "", "Pass on what belongs to another skill, and tell the person what you saw in all four.", "",
+                       "**Document, track and report every step you take: who, what, when, where, how and why.** The tools refuse an AI that does not say who it is and why it acts. Say it once for your session, or in each command with `--by`, `--agent`, `--model`, `--session`, `--why` and `--where`:", "",
+                       "```", "export ACTOR_BY=\"YOUR_NAME\" ACTOR_MODEL=\"MODEL VERSION\" ACTOR_SESSION=\"SESSION_ID\" ACTOR_WHY=\"why you do this task\"", "```", "",
+                       "- Ask people for their reason, too, and record it with `--why`. Never act or decide in the name of a person.",
+                       "- Every report, POA&M, punch list, pull request and handoff shows the six answers for people and AIs. Do not shorten or remove that part, and say what is `NOT GIVEN`.",
+                       "- Take the trail of the skill before you along, and hand yours to the next one. What was done outside the tools is recorded, too, with its place and reason.", "", ""]),
+            f"**{HEAD}.** Whatever the task started from, ask all four. Security: {x['security']} Safety: {x['safety']} Quality: {x['quality']} Traceability: {x['traceability']} {x['together']} Tell the person what you saw in all four. For every finding, action and decision, yours and those of people, write who (for an AI also model and session), what, when, where, how and why. Ask for what is missing, and mark it as NOT GIVEN. Never invent it.\n\n")
 
 
 def themed(path, piece, chat):
@@ -92,10 +98,10 @@ def themed(path, piece, chat):
     with open(path, encoding="utf-8") as fh:
         text = fh.read()
     if chat:
-        text = re.sub(rf"\*\*{HEAD}\.\*\*[^\n]*\n\n", "", text)
+        text = re.sub(rf"\*\*{OLD}\.\*\*[^\n]*\n\n", "", text)
         at = re.search(r"^\*\*", text[text.index("\n---\n"):], re.M).start() + text.index("\n---\n")
     else:
-        text = re.sub(rf"## {HEAD}\n.*?(?=^## )", "", text, flags=re.S | re.M)
+        text = re.sub(rf"## {OLD}\n.*?(?=^## )", "", text, flags=re.S | re.M)
         at = [m.start() for m in re.finditer(r"^## ", text, re.M)][1]       # after the rules or limits
     return text[:at] + piece + text[at:]
 
@@ -107,7 +113,7 @@ def themes(write):
         folder = os.path.join(ROOT, os.path.dirname(s["path"]))
         for path, piece, chat in zip((os.path.join(folder, "SKILL.md"), os.path.join(folder, "variants", "llm.md")), theme(s["name"]), (False, True)):
             if not piece:
-                bad.append(f"{s['name']}: interdependencies.json does not say what security, safety and quality mean for it")
+                bad.append(f"{s['name']}: interdependencies.json does not say what security, safety, quality and traceability mean for it")
                 break
             new = themed(path, piece, chat)
             if new != open(path, encoding="utf-8").read():
@@ -146,8 +152,8 @@ state = lambda k: "Yes" if k in have else "Coming"
 out = ["# Interdependencies", "", "How everything in this catalog depends on everything else. Each language, logic language, protocol, conduit and "
        "peripheral has or will have its own skill. This page shows what is available, what is coming, and how a weakness in one can come from or "
        "spread to another.", "", f"**{len(stack)} parts of the stack, {sum(k in have for k in stack)} available now.** " + data["stack_note"], "",
-       "`interdependencies.json` is the source, and skills read it. This page is built from it.", "", "## Security, safety and quality as one method", "", data["focus"]["note"], "", "| Look at it for | Ask | Examples |", "|---|---|---|",
-       *[f"| {x['name']} | {x['asks']} | {x['examples']} |" for x in data["focus"]["lenses"]], "", *[f"- {x}" for x in data["focus"]["rules"]], "", "| Skill | Security | Safety | Quality |", "|---|---|---|---|", *[f"| {k} | {x['security']} | {x['safety']} | {x['quality']} |" for k, x in data["focus"]["skills"].items()], "", "## The stack", "", "```mermaid", "flowchart BT",
+       "`interdependencies.json` is the source, and skills read it. This page is built from it.", "", "## Security, safety, quality and traceability as one method", "", data["focus"]["note"], "", "| Look at it for | Ask | Examples |", "|---|---|---|",
+       *[f"| {x['name']} | {x['asks']} | {x['examples']} |" for x in data["focus"]["lenses"]], "", *[f"- {x}" for x in data["focus"]["rules"]], "", "| Skill | Security | Safety | Quality | Traceability |", "|---|---|---|---|---|", *[f"| {k} | {x['security']} | {x['safety']} | {x['quality']} | {x['traceability']} |" for k, x in data["focus"]["skills"].items()], "", "## The stack", "", "```mermaid", "flowchart BT",
        "  HW[Conduits: wired and radio] --> PR[ICS, OT, IoT and CPS protocols]", "  LANG[Languages: assembly, C, C++, Rust, Java, Python and more] --> PR",
        "  LANG --> LOGIC[Control logic: IEC 61131-3 and related]", "  LANG --> HW", "  PR --> PER[Peripherals: sensors, drives, relays, HMI, gateways]",
        "  LOGIC --> PER", "  HW --> PER", "  PR <--> LOGIC", "  PER --> PROC[Physical process]", "  LOGIC --> PROC", "```", "",
@@ -229,13 +235,14 @@ for c in sorted(asked, key=lambda c: (rank.get(c, 99), c)):
         folder = os.path.relpath(gaps.folders()[skill], ROOT).replace(os.sep, "/")
         out.append(f"| {names[c]} (`{c}`) | {add} | [{gap}](./{folder}/GAPS.md#{gap.lower()}) {topic} |")
 out += ["", "### What every new skill does", "", "1. Covers old versions as well as current ones: the language or protocol itself, its tools, its libraries and the platforms it runs on.",
-        "2. Covers security, safety and quality, and the platforms it is used on.", "3. Checks interfaces, third-party exposure and what is already public.",
+        "2. Covers security, safety, quality and traceability, and the platforms it is used on.", "3. Checks interfaces, third-party exposure and what is already public.",
         "4. Starts with the rows for it in the table above.", "5. Lists its own gaps in `gaps.json`: what is missing, why, and what a person adds, how and where. An untested platform is a gap, not a footnote.",
         "6. Has a test kit that a person can run where the skill was not tried, with a chapter for both in its guide.", "7. Has a guide, tests of its own, and versions for each kind of AI.", "8. Arrives in its own pull request.",
         "9. Updates its status everywhere. `build_interdependencies.py --check` names every page that still says it is coming, or does not list it.",
-        "10. Has `assets/handoffs.json`: what it passes on, in which file and columns, what comes back, who does the work until the other skill exists, and from whom it takes work. It takes everything that finished skills already pass to it."]
+        "10. Has `assets/handoffs.json`: what it passes on, in which file and columns, what comes back, who does the work until the other skill exists, and from whom it takes work. It takes everything that finished skills already pass to it.",
+        "11. Uses `Workflow_and_Traceability/attribution`: every step in its record and every report shows who, what, when, where, how and why, for people and AIs."]
 out += ["", "## Adding a part", "", "Add one entry to `stack`, or to `areas` and `links`, in `interdependencies.json`, then run `build_interdependencies.py`. "
-        "It stops if an entry depends on something that is not listed. Existing skills pick up the change without being edited.", "", "A new skill also needs an entry in `focus.skills`: what security, safety and quality mean for it. The build puts it into its instructions, its chat variant and its guide."]
+        "It stops if an entry depends on something that is not listed. Existing skills pick up the change without being edited.", "", "A new skill also needs an entry in `focus.skills`: what security, safety, quality and traceability mean for it. The build puts it into its instructions, its chat variant and its guide."]
 page = "\n".join(out) + "\n"
 
 
@@ -261,6 +268,11 @@ def check():
         if not any(c in links or c not in stack for c in s["capabilities"]):
             bad.append(f"{n}: has no handoffs in interdependencies.json")
         bad += [f"{n}: {c} is not on the map" for c in s["capabilities"] if c not in known]
+    for s in catalog["skills"]:
+        folder = os.path.join(ROOT, os.path.dirname(s["path"]), "scripts")
+        code = "".join(open(os.path.join(folder, f), encoding="utf-8").read() for f in sorted(os.listdir(folder)) if f.endswith(".py"))
+        if "attribution" not in code or "attribution.traced" not in code and "attribution.section" not in code and "attribution.poam" not in code:
+            bad.append(f"{s['name']}: its reports do not show who, what, when, where, how and why; see Workflow_and_Traceability/attribution")
     waiting = re.compile(r"(?i)until (that|this) skill exists|does not exist yet|not built yet|\bcoming\b|not available yet")
     for folder, dirs, files in os.walk(ROOT):
         dirs[:] = [d for d in dirs if d != "__pycache__"]

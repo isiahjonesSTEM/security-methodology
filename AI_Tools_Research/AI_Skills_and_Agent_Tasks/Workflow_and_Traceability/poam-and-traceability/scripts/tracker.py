@@ -47,6 +47,9 @@ import sqlite3
 import sys
 import urllib.request
 
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "attribution"))
+import attribution      # noqa: E402    who, what, when, where, how and why
+
 LEVELS = ("critical", "high", "medium", "low", "info")
 TIER = {1: "critical", 2: "critical", 3: "high", 4: "medium", 5: "medium", 6: "low", 7: "info"}
 STATUS = {"open": "Needs a fix or a decision", "awaiting_decision": "A fix is proposed; a person must decide",
@@ -170,6 +173,8 @@ class Tracker:
                 self.db.execute(f"ALTER TABLE items ADD COLUMN {column} TEXT")
         if "crosswalk" not in {r["name"] for r in self.db.execute("PRAGMA table_info(changes)")}:
             self.db.execute("ALTER TABLE changes ADD COLUMN crosswalk TEXT")
+        if "run" not in {r["name"] for r in self.db.execute("PRAGMA table_info(history)")}:
+            self.db.execute("ALTER TABLE history ADD COLUMN run TEXT")
         if new and os.name == "posix":
             os.chmod(path, 0o600)
 
@@ -199,8 +204,9 @@ class Tracker:
         row = {"item": item, "at": at or now(), "who": who.strip(), "kind": kind, "source": source, "action": action, "before": before, "after": after,
                "reason": reason, "evidence": os.path.basename(evidence) if evidence else None,
                "evidence_sha256": sha(evidence) if evidence else None, "previous": last["hash"] if last else "start"}
-        row["hash"] = hashlib.sha256(json.dumps([row[k] for k in FIELDS]).encode()).hexdigest()
-        self.db.execute(f"INSERT INTO history({','.join(FIELDS)},hash) VALUES({','.join('?' * 13)})", [row[k] for k in FIELDS] + [row["hash"]])
+        run = attribution.note(who, kind) if source != "GitHub" else None
+        row["hash"] = hashlib.sha256(json.dumps([row[k] for k in FIELDS] + ([run] if run else [])).encode()).hexdigest()
+        self.db.execute(f"INSERT INTO history({','.join(FIELDS)},run,hash) VALUES({','.join('?' * 14)})", [row[k] for k in FIELDS] + [run, row["hash"]])
 
     def change(self, it, who, kind, source, action, reason=None, evidence=None, at=None, **new):
         """One item change and its history entry, saved together or not at all."""
@@ -646,7 +652,7 @@ class Tracker:
     def audit(self):
         problems, previous, state, shared = [], "start", {}, {}
         for r in self.db.execute("SELECT * FROM history ORDER BY n"):
-            if r["previous"] != previous or r["hash"] != hashlib.sha256(json.dumps([r[k] for k in FIELDS]).encode()).hexdigest():
+            if r["previous"] != previous or r["hash"] != hashlib.sha256(json.dumps([r[k] for k in FIELDS] + ([r["run"]] if r["run"] else [])).encode()).hexdigest():
                 problems.append(f"history entry {r['n']} was changed or an entry before it is missing")
                 break
             previous = r["hash"]
@@ -764,7 +770,7 @@ def main():
     p = sub.add_parser("history"); p.add_argument("id", nargs="?")
     sub.add_parser("audit")
     p = sub.add_parser("policy", parents=[who, auto]); p.add_argument("days", nargs="+", help="severity=days")
-    a = ap.parse_args()
+    a = attribution.parse(ap)
     try:
         t = Tracker(a.db, a.do == "init")
         kind = "agent" if getattr(a, "agent", False) else "person"
@@ -869,8 +875,8 @@ def main():
                 own = {f"check {c['id']}:" for c in t.checks("h.item=?", (n,))}
                 rows = [r for r in rows if r["item"] == n or r["action"].startswith("check ") and r["action"].split(":")[0] + ":" in own]
             for r in rows:
-                print(f"{r['at']}  {label(r['item']) if r['item'] else '-':<8} {r['who']} ({r['kind']}, {r['source']}): {r['action']}" +
-                      (f". {r['reason']}" if r["reason"] else "") + (f" [{r['evidence']} sha256 {r['evidence_sha256'][:12]}]" if r["evidence"] else ""))
+                x = attribution.poam(t, {r["item"]}, r["n"])[0]
+                print(f"{r['at']}  {label(r['item']) if r['item'] else '-':<8} {attribution.person(x)} ({r['source']}): {r['action']}. Where: {x['where']}. How: {x['how'] or 'not given'}. Why: {r['reason'] or x['why']}" + (f" [{r['evidence']} sha256 {r['evidence_sha256'][:12]}]" if r["evidence"] else ""))
         elif a.do == "audit":
             bad = t.audit()
             print("\n".join(bad) or "History is complete and matches every item")
