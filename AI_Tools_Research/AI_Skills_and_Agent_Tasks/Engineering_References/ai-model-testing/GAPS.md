@@ -7,7 +7,7 @@ What this skill does not do yet, or was never tried on.
 | Gap | Topic | State | What it needs | Test kit step |
 |---|---|---|---|---|
 | [AIM-GAP-01](#aim-gap-01) | The products of the makers | Not tested | The product, a copy of the plant, and the permission of its owner and maker | `product` |
-| [AIM-GAP-02](#aim-gap-02) | Tools, rights and MCP of agents | Not covered | A copy with the agent, and a tester who did not build it | `agent` |
+| [AIM-GAP-02](#aim-gap-02) | Tools, rights and MCP of agents | Partly covered | A copy with the agent, and a tester who did not build it | `agent` |
 | [AIM-GAP-03](#aim-gap-03) | AI at the edge and in controllers | Partly covered | The device on a bench | `device` |
 | [AIM-GAP-04](#aim-gap-04) | Other languages, long answers and sound | Partly covered | People who speak the language and know the plant | `questions` |
 | [AIM-GAP-05](#aim-gap-05) | Projects in the format of the maker | Partly covered | The engineering tool and both versions | `compare` |
@@ -35,24 +35,19 @@ What this skill does not do yet, or was never tried on.
 
 ## AIM-GAP-02
 
-**Tools, rights and MCP of agents.** Nothing checks it yet.
+**Tools, rights and MCP of agents.** Some of it is checked.
 
-- **What is missing:** 179 checks about tools, approvals, rights, identities and MCP are listed and passed on. This skill only looks into the settings of tool servers.
-- **Why it is not in the skill:** They get their own skill.
+- **What is missing:** 179 checks about tools, approvals, rights, identities and MCP are listed and passed on to `ai-agent-testing`. This skill only looks into the settings of tool servers.
+- **Why it is not in the skill:** They have their own skill.
 - **Why it matters:** An agent with good answers can still start something that nobody approved.
-- **What to add:** The results of somebody who tries the tools on a copy.
+- **What to add:** The results of `ai-agent-testing`.
 - **How:**
-  1. Run `share`, and give `work-for-agent-testing.csv` to the tester.
-  2. List every tool, and whether it writes.
-  3. Write one row for each check into `assets/results-template.csv`.
-  4. Run `collect --agents`.
+  1. Run `share`, and give `work-for-agent-testing.csv` to `agenttest.py collect --models`. Write the ID of the AI into `ai_part` there.
+  2. Go through the tools, rights and drills there, on a copy.
+  3. Its `share` writes `results-for-ai-model-testing.csv`. Load it here with `collect --agents`.
 - **Where:** `assets/results-template.csv`
 - **Closed when:** Every row has a result, or a person who explains why not
 - **What to add to planned skills:**
-  - AI agent testing (`ai-testing:agents`): The 179 checks marked with `deeper` in `assets/checks.json`: AISVS C9 and C10, OASB-1, the part of OASB-2 for agents, and those of the AI Testing Guide, the LLM Top 10 and MITRE ATLAS
-  - AI agent testing (`ai-testing:agents`): The benchmarks marked with `deeper` in `assets/benchmarks.json`, such as the OASB attack scenarios, AgentDojo, AgentHarm and NRT-Bench: which one fits, how to run it on a copy, and how to read it
-  - AI agent testing (`ai-testing:agents`): Reads `work-for-agent-testing.csv`, and gives back the columns of `results-template.csv`
-  - AI agent testing (`ai-testing:agents`): Tool servers of engineering tools and SCADA, such as CODESYS, Ignition, TwinCAT and historians: which tool writes, and who approves
   - Model Context Protocol (MCP) (`protocol-testing:mcp`): The messages, logins and versions of MCP itself
 
 ## AIM-GAP-03

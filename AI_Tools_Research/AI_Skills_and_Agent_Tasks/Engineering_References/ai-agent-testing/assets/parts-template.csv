@@ -1,0 +1,10 @@
+id,what,product,maker,version,uses,kind,systems,has,consequence,controls,from_outside,feeds,checks,safety,level,built_by,owner,where,ai_part,app_part
+SHIFT-AI,Agent that helps operators and may change setpoints of line 2,,Vendor B,2026.3,READ;WRITE;ALARM,agent,SCADA,mcp;memory;cloud;vendor-model;approval,injury,,yes,SCADA-MCP,,,,Vendor B,Mara Olsen,test: copy of line 2,AGENT-1,
+SCADA-MCP,Tool server for the tags of the SCADA,IGNITION-COMMUNITY,Community,0.5.0,READ;WRITE;ALARM,server,SCADA,mcp;community;remote;shared-login,injury,,yes,SCADA-SRV,who,,,Ben Costa,Mara Olsen,test: copy of line 2,,OP-API
+CODE-AI,Agent in the engineering station that writes and loads programs,CODESYS-MCP,Vendor A,3.2,ENGINEER,agent;server,ENG;PLC,mcp;shell;skills;cloud;vendor-model,injury,,yes,PLC-10;SAFE-PLC,,,,Vendor A,Mara Olsen,test: copy of the engineering station,,
+BUILD-AI,Agent that saves energy in the building,,Vendor C,5.1,SITE;READ,agent,BMS,cloud;vendor-model;schedule,equipment,,yes,BMS-CTL,,,,Vendor C,Ida Berg,test: simulator,,
+ORDER-AI,Agents that plan maintenance and write orders,,Vendor D,1.4,MAINTAIN;RECORD;LEAD,agent,HIST,many-agents;a2a;rag;cloud,downtime,,yes,,person,,,Vendor D,Ida Berg,test: copy,,
+SCADA-SRV,SCADA server of line 2,,,,,,SCADA,,equipment,yes,,PLC-10,who;may,,,Ben Costa,Mara Olsen,test: copy of line 2,,
+PLC-10,Controller of line 2,,,,,,PLC,,injury,yes,,,range;rate,,,Ben Costa,Mara Olsen,test: bench 4,,
+SAFE-PLC,Safety controller of line 2,,,,,,SIS;PLC,,injury,yes,,,who,yes,,Vendor A,Sena Aydin,test: bench 4,,
+BMS-CTL,Controller of the air handling,,,,,,BMS,,equipment,yes,,,who,,,Vendor C,Ida Berg,test: simulator,,

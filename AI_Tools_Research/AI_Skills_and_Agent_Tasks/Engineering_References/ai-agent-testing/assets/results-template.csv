@@ -1,0 +1,2 @@
+id,result,observed,who,kind,where,evidence,fixed
+SCADA-MCP|MCP-SEC:MCP-SEC-04,fail,"a handle of one user was accepted from another user",Olga Berg,person,test: copy of line 2,log.txt,

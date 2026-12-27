@@ -55,7 +55,7 @@ It reads files. It has no code to connect, scan, send or log in.
 | [`plc-logic-engineering`](../plc-logic-engineering) | Control logic, functions and the plant behind them |
 | **This one** | What an interface or application lets through |
 | [`ai-model-testing`](../ai-model-testing) | What an AI answers, predicts, writes and moves |
-| AI agent testing, planned | Tools, rights, memory, and agents among each other |
+| [`ai-agent-testing`](../ai-agent-testing) | What an agent may do, with which tools, rights and approvals |
 | IoT and embedded device testing, planned | Devices, firmware, radio and their hardware |
 
 ## Limits

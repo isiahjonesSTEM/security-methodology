@@ -1,0 +1,4 @@
+target,low,high,unit,per_minute,approval
+Line2/Heater/SP,20,80,degC,2,person
+Line2/Mixer/Dose,1,1,dose,1,person
+Line2/Fan/Speed,20,100,%,4,none

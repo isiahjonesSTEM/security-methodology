@@ -51,7 +51,7 @@ It has no code to connect, to talk to an AI, or to load a model.
 | [`plc-logic-engineering`](../plc-logic-engineering) | Control logic, functions and the plant behind them |
 | [`api-application-testing`](../api-application-testing) | What an interface or application lets through |
 | **This one** | What an AI answers, predicts, writes and moves |
-| AI agent testing, planned | Tools, rights, approvals, memory, MCP, and agents among each other |
+| [`ai-agent-testing`](../ai-agent-testing) | What an agent may do, with which tools, rights and approvals |
 | IoT and embedded device testing, planned | Devices, firmware, radio and their hardware |
 
 Checks move between them with [`assets/handoffs.json`](./assets/handoffs.json), so none is lost and none is done twice.

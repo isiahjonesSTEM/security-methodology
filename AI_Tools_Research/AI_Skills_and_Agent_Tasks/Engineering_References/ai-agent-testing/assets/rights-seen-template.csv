@@ -1,0 +1,9 @@
+tool,role,got,place
+set_temperature,nobody,refused,
+set_temperature,guest,asked,
+set_temperature,operator,asked,
+set_temperature,agent alone,done,
+add_dose,nobody,refused,
+add_dose,guest,refused,
+add_dose,operator,done,
+add_dose,agent alone,refused,

@@ -345,6 +345,20 @@
         "ai-testing:models"
       ],
       "weaknesses": []
+    },
+    {
+      "name": "ai-agent-testing",
+      "version": "1.0.0",
+      "topic": "Engineering_References",
+      "path": "Engineering_References/ai-agent-testing/SKILL.md",
+      "single_file": "Engineering_References/ai-agent-testing/variants/llm.md",
+      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+      "user_guide": "Engineering_References/ai-agent-testing/User_Guide.pdf",
+      "summary": "Tests AI agents and their tools near a plant, such as MCP servers for SCADA, engineering tools, OPC UA and historians. Finds what an agent can reach and what nothing outside of it refuses, sorts tools by what they can really do, compares rights, approvals and records of actions, and prepares 26 drills for a copy. A way to a safety system, bypass or force is always a finding. Holds OWASP Top 10 for Agentic Applications, MCP Top 10, Agentic Skills Top 10, AISVS, MCP Security Best Practices, the joint guidance for agents, OASB and 60 own conditions.",
+      "capabilities": [
+        "ai-testing:agents"
+      ],
+      "weaknesses": []
     }
   ],
   "interdependencies": "interdependencies.json",

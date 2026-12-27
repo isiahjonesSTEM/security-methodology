@@ -26,16 +26,15 @@
   {
    "id": "AIM-GAP-02",
    "topic": "Tools, rights and MCP of agents",
-   "state": "not covered",
-   "missing": "179 checks about tools, approvals, rights, identities and MCP are listed and passed on. This skill only looks into the settings of tool servers.",
-   "why": "They get their own skill.",
+   "state": "partly covered",
+   "missing": "179 checks about tools, approvals, rights, identities and MCP are listed and passed on to `ai-agent-testing`. This skill only looks into the settings of tool servers.",
+   "why": "They have their own skill.",
    "matters": "An agent with good answers can still start something that nobody approved.",
-   "add": "The results of somebody who tries the tools on a copy.",
+   "add": "The results of `ai-agent-testing`.",
    "how": [
-    "Run `share`, and give `work-for-agent-testing.csv` to the tester.",
-    "List every tool, and whether it writes.",
-    "Write one row for each check into `assets/results-template.csv`.",
-    "Run `collect --agents`."
+    "Run `share`, and give `work-for-agent-testing.csv` to `agenttest.py collect --models`. Write the ID of the AI into `ai_part` there.",
+    "Go through the tools, rights and drills there, on a copy.",
+    "Its `share` writes `results-for-ai-model-testing.csv`. Load it here with `collect --agents`."
    ],
    "where": [
     "assets/results-template.csv"
@@ -44,22 +43,6 @@
    "kit": "agent",
    "done_when": "Every row has a result, or a person who explains why not",
    "roadmap": [
-    {
-     "skill": "ai-testing:agents",
-     "add": "The 179 checks marked with `deeper` in `assets/checks.json`: AISVS C9 and C10, OASB-1, the part of OASB-2 for agents, and those of the AI Testing Guide, the LLM Top 10 and MITRE ATLAS"
-    },
-    {
-     "skill": "ai-testing:agents",
-     "add": "The benchmarks marked with `deeper` in `assets/benchmarks.json`, such as the OASB attack scenarios, AgentDojo, AgentHarm and NRT-Bench: which one fits, how to run it on a copy, and how to read it"
-    },
-    {
-     "skill": "ai-testing:agents",
-     "add": "Reads `work-for-agent-testing.csv`, and gives back the columns of `results-template.csv`"
-    },
-    {
-     "skill": "ai-testing:agents",
-     "add": "Tool servers of engineering tools and SCADA, such as CODESYS, Ignition, TwinCAT and historians: which tool writes, and who approves"
-    },
     {
      "skill": "protocol-testing:mcp",
      "add": "The messages, logins and versions of MCP itself"

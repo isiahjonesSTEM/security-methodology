@@ -197,6 +197,8 @@ Cases that come from `api-application-testing` name the way from outside to cont
 
 Cases that come from `ai-model-testing` are wrong answers or changes of an AI that nothing held. Ask why nothing held them, not only why the AI was wrong. A better prompt is no lasting action by itself.
 
+Cases that come from `ai-agent-testing` are actions that nothing outside of the agent refused, or ways to a protection. Another line in the instructions of the agent is no lasting action. Something outside of it has to refuse the next one.
+
 ## Gaps
 
 Read `GAPS.md` before you start. If the task falls in one of them, tell the person first, name the gap, and say what it means for the result. Offer the step of `test_kit/kit.py` that belongs to it.

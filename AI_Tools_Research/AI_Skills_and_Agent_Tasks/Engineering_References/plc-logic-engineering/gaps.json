@@ -174,16 +174,16 @@
     },
     {
       "id": "PLC-GAP-07",
-      "topic": "The inside of AI agents and IoT devices",
+      "topic": "The inside of IoT devices",
       "state": "partly covered",
-      "missing": "This skill looks at the border: what reaches the controller, and what the controller checks. APIs and applications have `api-application-testing`, and AI models have `ai-model-testing`. An agent or a device by itself is not tested yet.",
+      "missing": "This skill looks at the border: what reaches the controller, and what the controller checks. APIs and applications have `api-application-testing`, AI models have `ai-model-testing`, and agents have `ai-agent-testing`. A device by itself is not tested yet.",
       "why": "Each needs its own methods and lists, and gets its own skill.",
       "matters": "A chain holds only as far as its parts were tested.",
-      "add": "A test of each part by somebody who knows it: with `api-application-testing` for APIs and applications, with `ai-model-testing` for AI, and by a person for the others.",
+      "add": "A test of each part: with `api-application-testing`, `ai-model-testing` and `ai-agent-testing`, and by a person for devices.",
       "how": [
         "List each part that reaches the controller, with `feeds` and `checks`.",
         "Run `chain`, and begin with the ways that are open and end at the worst consequence.",
-        "Use `api-application-testing` for APIs, screens and applications, and `ai-model-testing` for AI. Let somebody test agents and devices with the lists that belong to them: OWASP for agents, and ETSI EN 303 645 or ISA/IEC 62443-4-2 for devices.",
+        "Use `api-application-testing` for APIs, screens and applications, `ai-model-testing` for AI, and `ai-agent-testing` for agents and tool servers. Let somebody test devices with ETSI EN 303 645 or ISA/IEC 62443-4-2.",
         "Try the whole way outside production with a wrong value at its beginning."
       ],
       "where": [
@@ -194,10 +194,6 @@
       "kit": "chain",
       "done_when": "Each way to a dangerous output was tried from its first sender",
       "roadmap": [
-        {
-          "skill": "ai-testing:agents",
-          "add": "Tools, rights and memory of an agent"
-        },
         {
           "skill": "device-testing:iot",
           "add": "The device, its firmware, radio and cloud"

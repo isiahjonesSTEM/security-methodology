@@ -158,8 +158,8 @@
   },
   {
    "from": "ai-testing:agents",
-   "what": "Results of the checks that were passed on",
-   "with": "collect --agents"
+   "what": "Results of the checks that were passed on, and the model behind each agent",
+   "with": "collect --agents, and parts"
   },
   {
    "from": "device-testing:iot",

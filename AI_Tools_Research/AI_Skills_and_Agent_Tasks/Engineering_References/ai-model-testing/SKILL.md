@@ -170,7 +170,7 @@ aitest.py next --handoffs work/handoffs
 
 | File from `share` | Goes to | What comes back |
 |---|---|---|
-| `work-for-agent-testing.csv` | `ai-testing:agents`: tools, rights, approvals, MCP | `collect --agents` |
+| `work-for-agent-testing.csv` | `ai-agent-testing`: `agenttest.py collect --models`. Tools, rights, approvals, MCP | `collect --agents` |
 | `elements-for-plc-logic.csv`, `logic-for-plc-logic.csv` | `plc-logic-engineering`: `elements`, `chain`, `look`, `prove` | What can happen. Record it with `test` |
 | `parts-for-application-testing.csv` | `api-application-testing`: `parts` | `collect --application` with what it asks about the model |
 | `results-for-application-testing.csv` | `apptest.py collect --ai` | |

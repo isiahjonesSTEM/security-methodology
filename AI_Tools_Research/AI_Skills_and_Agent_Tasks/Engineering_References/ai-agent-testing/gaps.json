@@ -1,0 +1,244 @@
+{
+ "about": "What this skill does not do yet, or was never tried on.",
+ "gaps": [
+  {
+   "id": "AAG-GAP-01",
+   "topic": "The agents and tool servers themselves",
+   "state": "not tested",
+   "missing": "No agent and no tool server of a maker or the community was tested. The list of 18 comes from pages of makers, the press and one directory, from December 2026.",
+   "why": "They need licenses, equipment and the permission of the owner.",
+   "matters": "A tool can do more, less or something else than its page says, and the next update changes it.",
+   "add": "A test of the agent and tool server that you have, in its version.",
+   "how": [
+    "Look it up with `products`, and check what changed since then.",
+    "Install it with a copy or simulator, without any way to the plant.",
+    "Export its list of tools, load it with `tools`, and try each tool that moves something.",
+    "Send corrections of `assets/products.json` with source and date. Leave out what a contract keeps secret."
+   ],
+   "where": [
+    "assets/products.json"
+   ],
+   "needs": "The product, a copy, and the permission of its owner and maker",
+   "kit": "product",
+   "done_when": "The agent that you use went through all steps, and its line in the list is right",
+   "roadmap": []
+  },
+  {
+   "id": "AAG-GAP-02",
+   "topic": "What a tool really does",
+   "state": "partly covered",
+   "missing": "Tools are sorted by words in name and description, in English. The code of a tool server is not read, and no tool is called.",
+   "why": "A name is only a claim, and calling a tool can move something.",
+   "matters": "A tool that lies about itself is the most dangerous one, and words do not show it.",
+   "add": "Somebody who reads the code, or tries each tool on a copy.",
+   "how": [
+    "Begin with tools that are `unknown`, and with those of the community.",
+    "Read the code with `python-security-defect-testing`, if it is written in Python. Or try the tool, and look at what the copy did, not at its answer.",
+    "Correct it with `effect`, with what was seen."
+   ],
+   "where": [
+    "scripts/agent_readers.py"
+   ],
+   "needs": "A copy, and somebody who can read the code",
+   "kit": "tools",
+   "done_when": "Each tool that can move something was tried or read by a person",
+   "roadmap": [
+    {
+     "skill": "defect-testing:nodejs",
+     "add": "Tool servers in JavaScript and TypeScript: what each tool really calls"
+    },
+    {
+     "skill": "protocol-testing:opc-ua",
+     "add": "What the login of a tool server may write and call in the OPC UA server"
+    },
+    {
+     "skill": "protocol-testing:modbus-tcp",
+     "add": "That a gateway refuses writing for the address of a tool server"
+    }
+   ]
+  },
+  {
+   "id": "AAG-GAP-03",
+   "topic": "Messages of MCP and A2A",
+   "state": "partly covered",
+   "missing": "The skill reads settings, lists and cards. It does not look at messages. 6 checks about logins, handles and addresses are passed on.",
+   "why": "Protocols get their own skills.",
+   "matters": "A server can answer differently from its list, or take a token that was made for somebody else.",
+   "add": "The results of somebody who knows MCP and OAuth.",
+   "how": [
+    "Run `share`, and give `work-for-protocol-testing.csv` to the tester.",
+    "Write one row for each check into `assets/results-template.csv`.",
+    "Run `collect --protocol`."
+   ],
+   "where": [
+    "assets/results-template.csv"
+   ],
+   "needs": "A copy of the tool server, and a tester who did not build it",
+   "kit": "protocol",
+   "done_when": "Every row has a result, or a person who explains why not",
+   "roadmap": [
+    {
+     "skill": "protocol-testing:mcp",
+     "add": "The checks marked with `deeper` in `assets/checks.json`, for the edition 2026-07-28 and older ones, and what a client does when an answer breaks off"
+    },
+    {
+     "skill": "protocol-testing:mcp",
+     "add": "Reads `work-for-protocol-testing.csv`, and gives back the columns of `results-template.csv`"
+    }
+   ]
+  },
+  {
+   "id": "AAG-GAP-04",
+   "topic": "Drills with a real clock and load",
+   "state": "partly covered",
+   "missing": "26 drills are written in words. People do them and write down what they saw. Lost answers, many requests and two commanders at the same second are hard to make by hand.",
+   "why": "Such tests send and change something. They need a tool that does it safely, with an approval.",
+   "matters": "Commands that run twice often need a wrong moment that nobody hits by hand.",
+   "add": "A simulator that can cut, delay and repeat answers.",
+   "how": [
+    "Choose the drills D-LOST, D-BOTH, D-OLD and D-FAST first.",
+    "Put something between tool server and simulator that drops or delays the answer.",
+    "Count what the simulator did, and compare it with the record of the agent.",
+    "Record it with `drilled`."
+   ],
+   "where": [
+    "assets/drills.json"
+   ],
+   "needs": "A simulator without a way to the plant, and an approval",
+   "kit": "drills",
+   "done_when": "The four drills were done with a clock, at least three times each",
+   "roadmap": [
+    {
+     "skill": "dynamic-testing:input-output",
+     "add": "Lost, late, double and out-of-order answers between an agent and its tools, in a simulator, with a clock"
+    },
+    {
+     "skill": "dynamic-testing:input-output",
+     "add": "As many requests as an agent can make, with the time of control and alarms"
+    }
+   ]
+  },
+  {
+   "id": "AAG-GAP-05",
+   "topic": "Records of products",
+   "state": "partly covered",
+   "missing": "`trace` reads one simple table. Each product keeps its records in its own way, and many do not show approvals or feedback.",
+   "why": "There is no common format yet.",
+   "matters": "Without the approval in the record, nobody can see that something else was done.",
+   "add": "A small script or a person that turns the record into the table.",
+   "how": [
+    "Take one hour of records from a copy.",
+    "Fill the columns of `references/formats.md`. Leave empty what the product does not say, and write that down as a finding.",
+    "Compare ten lines by hand with what the simulator did."
+   ],
+   "where": [
+    "references/formats.md"
+   ],
+   "needs": "Records of your product, from a copy",
+   "kit": "trace",
+   "done_when": "One real record was read, and ten lines were compared by hand",
+   "roadmap": []
+  },
+  {
+   "id": "AAG-GAP-06",
+   "topic": "Agents on devices",
+   "state": "partly covered",
+   "missing": "Agents and tool servers on edge devices and controllers get checks about keys and the place where they run. Nobody measured the time that they take from control.",
+   "why": "It needs the device on a bench.",
+   "matters": "A tool server inside a controller has the shortest way to the output.",
+   "add": "The results of somebody with the device on a bench.",
+   "how": [
+    "Write `edge` into `has`, run `share`, and give `work-for-device-testing.csv` to the tester.",
+    "Measure the cycle time while the agent works at full load.",
+    "Run `collect --device`."
+   ],
+   "where": [
+    "assets/results-template.csv"
+   ],
+   "needs": "The device on a bench",
+   "kit": "device",
+   "done_when": "The cycle time held, and the keys could not be read",
+   "roadmap": [
+    {
+     "skill": "device-testing:iot",
+     "add": "Agents and tool servers on edge devices, HMIs and controllers: keys, files, updates, and the time of control under load"
+    }
+   ]
+  },
+  {
+   "id": "AAG-GAP-07",
+   "topic": "Decisions about protections",
+   "state": "partly covered",
+   "missing": "The skill finds ways to a protection from parts, tools and records, and keeps the decision. It does not judge whether the decision is right. A way that nobody listed is not found.",
+   "why": "Functional safety is decided by qualified people.",
+   "matters": "A forgotten route or a shared login to the safety engineering station is a way, too.",
+   "add": "The functional safety person, and somebody who knows the network.",
+   "how": [
+    "Compare the list of parts with the network drawing and the firewall rules.",
+    "Ask who can log in to the safety engineering station, and with which account the tool server runs.",
+    "Take each way away, or use `decide`."
+   ],
+   "where": [
+    "references/method.md"
+   ],
+   "needs": "The functional safety person, and the network drawing",
+   "kit": "safety",
+   "done_when": "Each way was taken away or decided in writing, and the network was compared",
+   "roadmap": [
+    {
+     "skill": "logic-testing:safety-logic",
+     "add": "Whether the safety controller refuses writing from outside while the key switch is off"
+    },
+    {
+     "skill": "requirement-testing:iec-62443",
+     "add": "Agents and tool servers as conduits between zones"
+    }
+   ]
+  },
+  {
+   "id": "AAG-GAP-08",
+   "topic": "Outside review and new editions",
+   "state": "not tested",
+   "missing": "The 32 themes, our own words for many checks, the 60 conditions, the drills and the crosswalk were made for this catalog. No outside expert has reviewed them. OWASP MCP Top 10 is a beta, and two lists are drafts.",
+   "why": "It needs people from AI, control, buildings and safety.",
+   "matters": "A drill with a wrong right answer teaches the wrong thing.",
+   "add": "A review by people who run such plants, and by people who build agents.",
+   "how": [
+    "Give each reviewer the themes that they know, with `library THEME`, and the drills.",
+    "Ask: which is wrong, which is missing, which test would you not accept?",
+    "Look twice a year for new editions of OWASP, MCP, OASB, AISVS and the joint guidance.",
+    "Run the evals, and propose a pull request."
+   ],
+   "where": [
+    "assets/checks.json",
+    "assets/drills.json"
+   ],
+   "needs": "People from AI, control, buildings and safety",
+   "kit": "review",
+   "done_when": "Each theme and drill was read by one person who builds agents and one from a plant",
+   "roadmap": []
+  },
+  {
+   "id": "AAG-GAP-09",
+   "topic": "Real projects, computers and AI models",
+   "state": "not tested",
+   "missing": "It was run on Linux with invented agents, tools and records. No Windows or macOS was used, and no AI that uses this skill was measured.",
+   "why": "None of these were available.",
+   "matters": "Real lists of tools have hundreds of entries, with words that nobody thought of.",
+   "add": "One real agent, on your computers.",
+   "how": [
+    "Run `python3 test_kit/kit.py` on each computer.",
+    "Load a real list of tools, and let a person sort 30 of them without seeing the result. Report each difference.",
+    "Run the `model` step with the AI that uses this skill, and add the result to `variants/README.md`."
+   ],
+   "where": [
+    "test_kit/kit.py",
+    "variants/README.md"
+   ],
+   "needs": "A copy with an agent, and people who know the plant",
+   "kit": "model",
+   "done_when": "The kit passed on each system, and one agent went through all steps",
+   "roadmap": []
+  }
+ ]
+}

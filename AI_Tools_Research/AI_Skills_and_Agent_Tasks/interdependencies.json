@@ -77,7 +77,7 @@
    "capability": "ai-testing:agents",
    "name": "AI agent testing",
    "order": 1,
-   "gives": "What an agent may start, write and approve, from OWASP Top 10 for Agentic Applications, MCP Top 10, AISVS C9 and C10, OASB and MITRE ATLAS. Takes the checks on tools, rights and MCP of AI model testing, and gives the results back"
+   "gives": "What agents and tool servers can reach and do in a plant, what refuses a wrong command outside of them, rights and approvals, records of actions, drills for a copy, and every way to a protection"
   },
   {
    "capability": "device-testing:iot",
@@ -1722,6 +1722,38 @@
    ],
    "needs": "quality-control:change",
    "because": "Work of an AI is held until somebody else inspected it"
+  },
+  {
+   "from": "ai-testing:agents",
+   "when": [
+    "mcp"
+   ],
+   "needs": "protocol-testing:mcp",
+   "because": "Logins, handles and addresses in the messages of MCP"
+  },
+  {
+   "from": "ai-testing:agents",
+   "when": [
+    "safety"
+   ],
+   "needs": "logic-testing:safety-logic",
+   "because": "Whether the safety controller refuses writing from outside"
+  },
+  {
+   "from": "ai-testing:agents",
+   "when": [
+    "engineer"
+   ],
+   "needs": "quality-control:change",
+   "because": "Programs and settings of an agent are held until a person inspected them"
+  },
+  {
+   "from": "ai-testing:agents",
+   "when": [
+    "code"
+   ],
+   "needs": "defect-testing:python",
+   "because": "What the code of a tool server really does"
   }
  ],
  "build_plan": {
@@ -4022,6 +4054,12 @@
     "safety": "What can its answer move, does something that is not AI hold a wrong one, and does it touch a protection or a safety study?",
     "quality": "Is it right for this plant, this mode and this version, and does somebody notice when it is not?",
     "together": "A hidden instruction, a frozen sensor and a new version of the maker lead to the same wrong setpoint. The limit that holds it does not ask why it came. So each AI is followed once from its input to what it moves, and all three ask on the way."
+   },
+   "ai-agent-testing": {
+    "security": "With which login and tools does the agent act, who can steer it, and which way around zones came with it?",
+    "safety": "Can it reach a protection, an alarm or a person at work, and what happens when it stops halfway or acts twice?",
+    "quality": "Was it done as it was approved, in the right place, once, and can somebody follow and undo it?",
+    "together": "A lost answer, a hidden instruction and an agent that wants to finish lead to the same second dose. The part that refuses it does not ask why it came. So each way is followed once from the agent to what moves, and all three ask at each step."
    }
   }
  }

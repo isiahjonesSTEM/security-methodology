@@ -1,0 +1,472 @@
+{
+ "about": "Agents and tool servers near control systems, as their makers, the press or a directory described them in December 2026. Nothing here was tested. What is installed at the site counts",
+ "checked": "December 27, 2026",
+ "products": [
+  {
+   "id": "IGNITION-CATALYST",
+   "maker": "Inductive Automation",
+   "product": "Ignition 2027 Catalyst Agent",
+   "kind": [
+    "agent",
+    "server"
+   ],
+   "what": "Help in the Designer, status summaries, own agents, MCP server and client. Optional modules, off until switched on. The site chooses the model",
+   "uses": [
+    "READ",
+    "WRITE",
+    "ENGINEER"
+   ],
+   "has": [
+    "mcp",
+    "tools",
+    "local"
+   ],
+   "status": "planned for February 2027",
+   "date": "2026-10",
+   "source": "https://forum.inductiveautomation.com/t/ignition-software-and-artificial-intelligence-ai/117601",
+   "ask": [
+    "Which tools exist when it is switched on, and which of them write?",
+    "Do the rights of the person who asks count, or those of the module?",
+    "Does the audit log of the gateway name the agent and the person?"
+   ]
+  },
+  {
+   "id": "IGNITION-COMMUNITY",
+   "maker": "Community",
+   "product": "ignition-mcp-server and ignition-mcp for Ignition",
+   "kind": [
+    "server"
+   ],
+   "what": "Reads tags, alarms, views and history. Writes tags when somebody switches it on",
+   "uses": [
+    "READ",
+    "WRITE"
+   ],
+   "has": [
+    "mcp",
+    "tools",
+    "community"
+   ],
+   "status": "available",
+   "date": "2026-08",
+   "source": "https://github.com/Nodeblue-AI/ignition-mcp-server",
+   "ask": [
+    "Was writing switched on for a test, and is it still on?",
+    "Which login does it use on the gateway?",
+    "Who keeps it up to date?"
+   ]
+  },
+  {
+   "id": "CODESYS-MCP",
+   "maker": "CODESYS",
+   "product": "Development System MCP Server",
+   "kind": [
+    "server"
+   ],
+   "what": "Lets an outside AI read projects, write program blocks and change code",
+   "uses": [
+    "ENGINEER",
+    "READ"
+   ],
+   "has": [
+    "mcp",
+    "tools",
+    "local"
+   ],
+   "status": "on sale",
+   "date": "2026-04",
+   "source": "https://www.codesys.com/products/engineering/ai-supported-engineering/",
+   "ask": [
+    "Can it log in to a controller, load or change online?",
+    "Which changes does it show before it makes them?",
+    "Can it change safety objects?"
+   ]
+  },
+  {
+   "id": "BECKHOFF-COAGENT",
+   "maker": "Beckhoff",
+   "product": "TwinCAT CoAgent for Engineering and for Operations",
+   "kind": [
+    "agent",
+    "server"
+   ],
+   "what": "Writes PLC, I/O and HMI parts in the engineering tool. Helps service and maintenance at the running machine",
+   "uses": [
+    "ENGINEER",
+    "READ",
+    "WRITE"
+   ],
+   "has": [
+    "mcp",
+    "tools",
+    "many-agents"
+   ],
+   "status": "on sale",
+   "date": "2026-06",
+   "source": "https://www.beckhoff.com/en-us/company/press/open-model-independent-ai-assistance-for-automation-programming-and-controls-engineering-2026-06.html",
+   "ask": [
+    "What can the part for operations write at the running machine?",
+    "Can both parts use the same login?",
+    "Which model runs, and where?"
+   ]
+  },
+  {
+   "id": "TWINCAT-MCP",
+   "maker": "Community",
+   "product": "twincat-mcp",
+   "kind": [
+    "server"
+   ],
+   "what": "Reads and works on TwinCAT projects",
+   "uses": [
+    "ENGINEER",
+    "WRITE"
+   ],
+   "has": [
+    "mcp",
+    "tools",
+    "community"
+   ],
+   "status": "available, from the community",
+   "date": "2026-12",
+   "source": "https://otaihub.com/",
+   "ask": [
+    "Can it activate a configuration or restart the runtime?",
+    "Who owns it at the site?"
+   ]
+  },
+  {
+   "id": "CODESYS-TOOLKIT",
+   "maker": "Community",
+   "product": "CODESYS MCP Toolkit",
+   "kind": [
+    "server"
+   ],
+   "what": "Reads, writes, compiles and simulates Structured Text in a project",
+   "uses": [
+    "ENGINEER"
+   ],
+   "has": [
+    "mcp",
+    "tools",
+    "community"
+   ],
+   "status": "available, from the community",
+   "date": "2026-12",
+   "source": "https://otaihub.com/",
+   "ask": [
+    "Is it on a computer that can reach a controller?"
+   ]
+  },
+  {
+   "id": "TIA-MCP",
+   "maker": "Small makers",
+   "product": "TIA MCP, T-IA Connect",
+   "kind": [
+    "server"
+   ],
+   "what": "Works on TIA Portal projects. A directory says that writing has no gate",
+   "uses": [
+    "ENGINEER",
+    "WRITE"
+   ],
+   "has": [
+    "mcp",
+    "tools"
+   ],
+   "status": "available",
+   "date": "2026-12",
+   "source": "https://otaihub.com/",
+   "ask": [
+    "Can it change safety blocks, or download?",
+    "Who releases what it changed?"
+   ]
+  },
+  {
+   "id": "OPCUA-FOUNDATION",
+   "maker": "OPC Foundation",
+   "product": "OPC UA MCP server",
+   "kind": [
+    "server"
+   ],
+   "what": "Services of OPC UA as tools. A directory says that writing has no gate",
+   "uses": [
+    "READ",
+    "WRITE"
+   ],
+   "has": [
+    "mcp",
+    "tools"
+   ],
+   "status": "available",
+   "date": "2026-10",
+   "source": "https://otaihub.com/",
+   "ask": [
+    "Which user of the OPC UA server does it use, and what may this user write?",
+    "Are method calls possible?"
+   ]
+  },
+  {
+   "id": "PROTOCOL-COMMUNITY",
+   "maker": "Community",
+   "product": "Servers for Modbus, S7, EtherNet/IP, DNP3, BACnet, OPC UA and MQTT",
+   "kind": [
+    "server"
+   ],
+   "what": "Read and write by protocol. Some have a gate for writing, some have none. One source names tools that stop a PLC",
+   "uses": [
+    "READ",
+    "WRITE"
+   ],
+   "has": [
+    "mcp",
+    "tools",
+    "community"
+   ],
+   "status": "available, from the community",
+   "date": "2026-12",
+   "source": "https://simsolutions.be/insights/mcp-industrial-automation/",
+   "ask": [
+    "Which network can it reach, around which screens and firewalls?",
+    "Is there a tool to stop, reset or load a controller?",
+    "Is it really needed at the plant?"
+   ]
+  },
+  {
+   "id": "SIEMENS-EIGEN",
+   "maker": "Siemens",
+   "product": "Eigen Engineering Agent for TIA Portal, before that Engineering Copilot TIA",
+   "kind": [
+    "agent"
+   ],
+   "what": "Writes PLC code in SCL and ladder, HMI screens and device settings, reads electrical drawings, tests its own code",
+   "uses": [
+    "ENGINEER"
+   ],
+   "has": [
+    "tools",
+    "vendor-model"
+   ],
+   "status": "on sale",
+   "date": "2026-06",
+   "source": "https://www.siemens.com/en-us/products/tia-portal/engineering-copilot-tia-standard/",
+   "ask": [
+    "Can it load a controller, or only change the project?",
+    "Can it change safety programs?",
+    "What does it do when its own test fails?"
+   ]
+  },
+  {
+   "id": "ROCKWELL-CONDUCTOR",
+   "maker": "Rockwell Automation",
+   "product": "FactoryTalk Conductor",
+   "kind": [
+    "agent"
+   ],
+   "what": "Agents that work with Studio 5000, emulation and HMI tools. Shown offline at the edge with a model of its own",
+   "uses": [
+    "ENGINEER",
+    "LEAD",
+    "MAINTAIN"
+   ],
+   "has": [
+    "tools",
+    "many-agents",
+    "vendor-model"
+   ],
+   "status": "shown, ask for the state",
+   "date": "2026-12",
+   "source": "https://www.rockwellautomation.com/en-us/company/news/press-releases.html",
+   "ask": [
+    "Which agent may load a program, and who releases it?",
+    "How do its agents know each other?"
+   ]
+  },
+  {
+   "id": "HONEYWELL-COGNITION",
+   "maker": "Honeywell",
+   "product": "Experion Cognition",
+   "kind": [
+    "agent"
+   ],
+   "what": "Agents that act for the operator and make automated decisions",
+   "uses": [
+    "READ",
+    "WRITE",
+    "ALARM",
+    "LEAD"
+   ],
+   "has": [
+    "tools",
+    "many-agents",
+    "vendor-model"
+   ],
+   "status": "first projects",
+   "date": "2026-06",
+   "source": "https://www.honeywell.com/us/en/news/press-releases/2026/06/honeywell-introduces-experion-cognition-to-deliver-autonomous-control-room-operations-for-borouge-international",
+   "ask": [
+    "Which outputs may it move, and which limits stand in the controller?",
+    "What may it do with alarms?",
+    "How does an operator take over at once?"
+   ]
+  },
+  {
+   "id": "BOSCH-IXI",
+   "maker": "Bosch Rexroth",
+   "product": "Agent iXi for ctrlX AUTOMATION",
+   "kind": [
+    "agent",
+    "server"
+   ],
+   "what": "An agent in the operating system of the controller that plans steps, writes IEC 61131-3 code and sets up I/O through MCP",
+   "uses": [
+    "ENGINEER",
+    "WRITE"
+   ],
+   "has": [
+    "mcp",
+    "tools",
+    "edge"
+   ],
+   "status": "test with customers, sale planned for early 2027",
+   "date": "2026-10",
+   "source": "https://apps.boschrexroth.com/microsites/ctrlx-automation/en/news-stories",
+   "ask": [
+    "Can it act while the machine runs?",
+    "Does it take time from control?"
+   ]
+  },
+  {
+   "id": "PHOENIX-MCP",
+   "maker": "Phoenix Contact",
+   "product": "PLCnext Engineer AI Assistant and MCP for PLCnext Control",
+   "kind": [
+    "agent",
+    "server"
+   ],
+   "what": "AI in the engineering tool, and MCP between engineering, control and diagnosis. The company chooses the model",
+   "uses": [
+    "ENGINEER",
+    "READ"
+   ],
+   "has": [
+    "mcp",
+    "tools",
+    "edge"
+   ],
+   "status": "on sale, the server for the controller is announced",
+   "date": "2026",
+   "source": "https://www.mynewsdesk.com/uk/phoenix-contact-uk/pressreleases/phoenix-contact-integrates-generative-ai-into-the-plcnext-engineer-engineering-environment-3470137",
+   "ask": [
+    "What can the server on the controller write?",
+    "How is it switched off in the controller?"
+   ]
+  },
+  {
+   "id": "EMERSON-AGENTS",
+   "maker": "Emerson",
+   "product": "Ovation AI Agents and AVA",
+   "kind": [
+    "agent"
+   ],
+   "what": "Advice, diagnosis and guidance for operators of power plants. Agents that support decisions from data above the control system",
+   "uses": [
+    "READ",
+    "LEAD"
+   ],
+   "has": [
+    "tools",
+    "many-agents",
+    "vendor-model"
+   ],
+   "status": "on sale",
+   "date": "2026",
+   "source": "https://www.emerson.com/en/automation-systems/ovation/ovation-ai/what-is-ai-assisted-operation-in-power-plants",
+   "ask": [
+    "Is there any way for them to write to control?",
+    "Who sees what they decided?"
+   ]
+  },
+  {
+   "id": "DATA-PLATFORMS",
+   "maker": "HighByte, Litmus, Cognite, AVEVA and others",
+   "product": "Data platforms and historians with MCP",
+   "kind": [
+    "server"
+   ],
+   "what": "Models, tags and history as tools. Some also write",
+   "uses": [
+    "READ",
+    "RECORD"
+   ],
+   "has": [
+    "mcp",
+    "tools",
+    "remote"
+   ],
+   "status": "mostly available",
+   "date": "2026-12",
+   "source": "https://simsolutions.be/insights/mcp-industrial-automation/",
+   "ask": [
+    "Which tools write, and to which system behind it?",
+    "Do the rights of the person who asks count?",
+    "Can it change history?"
+   ]
+  },
+  {
+   "id": "BUILDING-AGENTS",
+   "maker": "Siemens, Honeywell, Tridium, Carrier",
+   "product": "Building X, Forge, Niagara 5 and Abound",
+   "kind": [
+    "agent"
+   ],
+   "what": "Named AI agents for buildings, and a plan toward autonomy. Agent for HVAC data in a cloud",
+   "uses": [
+    "READ",
+    "ALARM",
+    "SITE"
+   ],
+   "has": [
+    "tools",
+    "cloud",
+    "vendor-model"
+   ],
+   "status": "partly on sale, Niagara 5 announced",
+   "date": "2026-12",
+   "source": "https://memoori.com/ai-strategies-smart-building-incumbents/",
+   "ask": [
+    "What may it change in rooms, doors, smoke control and alarms?",
+    "What happens when its cloud is gone?"
+   ]
+  },
+  {
+   "id": "ANY-AGENT",
+   "maker": "Any",
+   "product": "A chat or coding agent with tools, beside the engineering station",
+   "kind": [
+    "agent"
+   ],
+   "what": "Whatever somebody connects to it",
+   "uses": [
+    "READ",
+    "ENGINEER",
+    "OFFICE"
+   ],
+   "has": [
+    "mcp",
+    "tools",
+    "cloud",
+    "vendor-model",
+    "skills",
+    "shell"
+   ],
+   "status": "in use almost everywhere",
+   "date": "2026-12",
+   "source": "",
+   "ask": [
+    "Ask people without blame: which tools and servers did you connect to it?",
+    "Which folders, mail and networks can it reach?"
+   ]
+  }
+ ]
+}
