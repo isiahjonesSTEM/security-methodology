@@ -174,16 +174,16 @@
     },
     {
       "id": "PLC-GAP-07",
-      "topic": "The inside of APIs, applications, AI and IoT devices",
+      "topic": "The inside of AI and IoT devices",
       "state": "partly covered",
-      "missing": "This skill looks at the border: what reaches the controller, and what the controller checks. It does not test an API, an application, a model, an agent or a device by itself.",
+      "missing": "This skill looks at the border: what reaches the controller, and what the controller checks. APIs and applications have their own skill, `api-application-testing`. A model, an agent or a device by itself is not tested yet.",
       "why": "Each needs its own methods and lists, and gets its own skill.",
       "matters": "A chain holds only as far as its parts were tested.",
-      "add": "A test of each part by somebody who knows it, until its skill exists.",
+      "add": "A test of each part by somebody who knows it: with `api-application-testing` for APIs and applications, and by a person for the others.",
       "how": [
         "List each part that reaches the controller, with `feeds` and `checks`.",
         "Run `chain`, and begin with the ways that are open and end at the worst consequence.",
-        "Let somebody test the part itself with the lists that belong to it: OWASP for APIs, applications, models and agents, MITRE ATLAS for AI, and ETSI EN 303 645 or ISA/IEC 62443-4-2 for devices.",
+        "Use `api-application-testing` for APIs, screens and applications. Let somebody test the other parts with the lists that belong to them: OWASP for models and agents, MITRE ATLAS for AI, and ETSI EN 303 645 or ISA/IEC 62443-4-2 for devices.",
         "Try the whole way outside production with a wrong value at its beginning."
       ],
       "where": [
@@ -194,10 +194,6 @@
       "kit": "chain",
       "done_when": "Each way to a dangerous output was tried from its first sender",
       "roadmap": [
-        {
-          "skill": "application-testing:api",
-          "add": "What an interface or application lets through"
-        },
         {
           "skill": "ai-testing:models",
           "add": "Wrong, unsure, changed and misled answers of a model"

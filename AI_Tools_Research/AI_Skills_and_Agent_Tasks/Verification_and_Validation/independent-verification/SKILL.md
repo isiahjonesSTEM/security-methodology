@@ -233,6 +233,8 @@ Work that comes from `controls-and-benchmarks` has IDs such as `MOC-7-EFFECT`. T
 
 Work that comes from `plc-logic-engineering` has IDs such as `XV-1-PAIR-01`, and says what must never happen. Try to make it happen; do not only show that the good case works. A search of the logic is a hint for you, not your result. Give your report back with `never_list.py collect --verification verification-report.json`.
 
+Work that comes from `api-application-testing` has IDs such as `OP-WEB|ASVS:8.2.1`. Call the interface directly, not through the screen, and on a copy. Checks that wait for device testing are not in it. Give your report back with `apptest.py collect --verification verification-report.json`.
+
 ## Gaps
 
 Read `GAPS.md` before you start. If the task falls in one of them, tell the person first, name the gap, and say what it means for the result. Offer the step of `test_kit/kit.py` that belongs to it.

@@ -189,6 +189,8 @@ Lots that come from `controls-and-benchmarks` have IDs such as `MOC-7-APPROVED`.
 
 For a change of logic, ask for the result of `never_list.py prove` and `look` from `plc-logic-engineering` for the new version. A way that was found, or an unanswered question, holds the lot.
 
+For a change of an API, web page, gateway, container or broker setting, ask for the result of `apptest.py look` and `rights` from `api-application-testing` for the new version. An unanswered question, or a role that may do more than before, holds the lot.
+
 ## Gaps
 
 Read `GAPS.md` before you start. If the task falls in one of them, tell the person first, name the gap, and say what it means for the result. Offer the step of `test_kit/kit.py` that belongs to it.

@@ -32,6 +32,48 @@ if problems:
     sys.exit("\n".join(problems))
 
 
+def contracts():
+    """What each finished skill passes on and takes back, from its assets/handoffs.json, and everything that does not fit together."""
+    found, bad = {}, []
+    for s in catalog["skills"]:
+        folder = os.path.join(ROOT, os.path.dirname(s["path"]), "assets")
+        if os.path.exists(os.path.join(folder, "handoffs.json")):
+            with open(os.path.join(folder, "handoffs.json"), encoding="utf-8") as fh:
+                h = json.load(fh)
+            wait, checks = {}, os.path.join(folder, "checks.json")
+            if os.path.exists(checks):
+                with open(checks, encoding="utf-8") as fh:
+                    for c in (c for x in json.load(fh)["lists"] for c in x["items"] if c.get("deeper")):
+                        wait[c["deeper"]] = wait.get(c["deeper"], 0) + 1
+            found[s["name"]] = {"capability": s["capabilities"][0], "wait": wait, **h}
+    by, linked = {x["capability"]: (n, x) for n, x in found.items()}, {(k["from"], k["needs"]) for k in data["links"]}
+    for n, x in found.items():
+        me, gives = x["capability"], {g["to"] for g in x["gives"]}
+        for g in x["gives"]:
+            to = g["to"]
+            if to not in known:
+                bad.append(f"{n}: passes work to unknown {to}")
+                continue
+            if (me, to) not in linked:
+                bad.append(f"{n}: passes work to {to}, and links does not have it")
+            if not g["file"] or not g["sends"]:
+                bad.append(f"{n}: does not say which file and columns go to {to}")
+            if to not in have and not g["until_then"]:
+                bad.append(f"{n}: {to} is not built, and nobody is named who does the work until then")
+            if to in by and me not in {a["from"] for a in by[to][1]["accepts"]}:
+                bad.append(f"{by[to][0]}: does not say how it takes the work of {me}")
+        for a in x["accepts"]:
+            if a["from"] not in known:
+                bad.append(f"{n}: takes work from unknown {a['from']}")
+            elif a["from"] in by and me not in {g["to"] for g in by[a["from"]][1]["gives"]}:
+                bad.append(f"{by[a['from']][0]}: passes nothing to {me}, which waits for it")
+        bad += [f"{n}: {k} checks go deeper in {c}, and its handoffs do not pass them on" for c, k in x["wait"].items() if c not in gives]
+    return found, bad
+
+
+passed, unfit = contracts()
+if unfit:
+    sys.exit("\n".join(unfit))
 HEAD = "Security, safety and quality together"
 
 
@@ -148,6 +190,21 @@ out += ["", "Areas with the same order can run side by side. When a skill is not
         "  VAL --> OTE[Operational test and evaluation]", "  VER -- fails --> CA", "  VAL -- fails, or it came back --> CA", "  QC -- event, moved process or failed maintenance --> CA", "  MT[Maintenance: assets, people, data, operations] -- overdue or about to fail --> QC", "  TRIG[Incident, change, release, corrective action or date] -- look again --> VAL", "  FAT -- fails --> CA", "  INT -- new defect --> DT", "  OTE -- new defect --> DT",
         "  ORC[Orchestrator] -. tracks .- H", "```", "", "## Handoffs in use", "", "| From | When | To | Because |", "|---|---|---|---|"]
 out += [f"| `{k['from']}` | {', '.join(k['when'])} | `{k['needs']}` | {k['because']} |" for k in data["links"]]
+out += ["", "## Work that skills pass on", "", "Each skill goes deep into its own part, so checks move between skills. This table is built from `assets/handoffs.json` of each skill. The build stops if one side passes on something that the other side does not take, or if nobody is named who does the work until a planned skill exists.", "",
+        "| From | To | What | File | Comes back | Until it exists |", "|---|---|---|---|---|---|"]
+for n, x in passed.items():
+    for g in x["gives"]:
+        k = x["wait"].get(g["to"])
+        out.append(f"| {n} | `{g['to']}` | {g['what']}{f'. **{k} checks**' if k else ''} | `{g['file']}` | {', '.join(g['takes_back']) or 'Its own report'} | {'It exists' if g['to'] in have else g['until_then']} |")
+due = {}
+for n, x in passed.items():
+    for g in x["gives"]:
+        if g["to"] not in have:
+            due.setdefault(g["to"], []).append((n, g))
+if due:
+    out += ["", "### What a planned skill has to take on its first day", "", "| Planned skill | Takes from | Reads | Gives back |", "|---|---|---|---|"]
+    names_ = {a["capability"]: a["name"] for a in data["areas"] + data["stack"]}
+    out += [f"| {names_[c]} (`{c}`) | {n} | `{g['file']}`: {', '.join(g['sends'])} | {', '.join(g['takes_back']) or 'Its own report'} |" for c, rows in due.items() for n, g in rows]
 show = data["validation"]
 out += ["", "## Every part, shown in real use", "", show["note"], "", "| Layer | Parts | What validation shows for each |", "|---|---|---|"]
 out += [f"| {lay} | {sum(x['layer'] == lay for x in data['stack'])} | {say.format(name='the part')[0].upper() + say.format(name='the part')[1:]} |" for lay, say in show["by_layer"].items()]
@@ -175,7 +232,8 @@ out += ["", "### What every new skill does", "", "1. Covers old versions as well
         "2. Covers security, safety and quality, and the platforms it is used on.", "3. Checks interfaces, third-party exposure and what is already public.",
         "4. Starts with the rows for it in the table above.", "5. Lists its own gaps in `gaps.json`: what is missing, why, and what a person adds, how and where. An untested platform is a gap, not a footnote.",
         "6. Has a test kit that a person can run where the skill was not tried, with a chapter for both in its guide.", "7. Has a guide, tests of its own, and versions for each kind of AI.", "8. Arrives in its own pull request.",
-        "9. Updates its status everywhere. `build_interdependencies.py --check` names every page that still says it is coming, or does not list it."]
+        "9. Updates its status everywhere. `build_interdependencies.py --check` names every page that still says it is coming, or does not list it.",
+        "10. Has `assets/handoffs.json`: what it passes on, in which file and columns, what comes back, who does the work until the other skill exists, and from whom it takes work. It takes everything that finished skills already pass to it."]
 out += ["", "## Adding a part", "", "Add one entry to `stack`, or to `areas` and `links`, in `interdependencies.json`, then run `build_interdependencies.py`. "
         "It stops if an entry depends on something that is not listed. Existing skills pick up the change without being edited.", "", "A new skill also needs an entry in `focus.skills`: what security, safety and quality mean for it. The build puts it into its instructions, its chat variant and its guide."]
 page = "\n".join(out) + "\n"

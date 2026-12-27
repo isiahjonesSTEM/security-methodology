@@ -32,6 +32,8 @@ Follow the skill's steps in order. Record every finding with `poam-and-traceabil
 
 For anything that moves, controls or decides something, begin with `plc-logic-engineering`: what must never happen here, and can it? Do not begin with vulnerabilities, patches or networks, and do not skip the basics. If AI, an API, an IoT device or an edge program reaches the plant, follow the whole chain with `chain`, not only the part that you were asked about.
 
+For an API, web page, HMI, portal, gateway, app, container or server, use `api-application-testing`. Begin with the ways from outside to control, not with a scan. When work belongs to another skill, pass it on with its file, and take the result back. If that skill is not there, name the person who does it. Never let a check disappear between two skills.
+
 Before something is ordered, designed or changed, use `weakness-prevention` to find the rules that keep known weaknesses out. After a finding, use it to find the rule that was missing. For settings, hardening guides and controls, use `controls-and-benchmarks`. It gives each change one list of checks. Do the ones that belong to your skill, keep their IDs, and record the results on the POA&M.
 
 When something went wrong, came back, or was changed without approval, open a case with `corrective-action`.

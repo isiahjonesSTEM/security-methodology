@@ -1,0 +1,2 @@
+id,result,observed,who,kind,where,evidence,fixed
+PLC-10|ISVS:3.4.3,fail,"loaded a firmware image without signature, and it ran after the restart",Ana Ruiz,person,test: bench 4,photo-12.jpg,

@@ -1,0 +1,13 @@
+function,role,expected,object
+Read tags,nobody,no,
+Read tags,viewer,yes,
+Read tags,operator,yes,
+Change setpoint of unit U01,nobody,no,
+Change setpoint of unit U01,viewer,no,
+Change setpoint of unit U01,operator,yes,
+Change setpoint of a unit of another area,nobody,no,yes
+Change setpoint of a unit of another area,viewer,no,yes
+Change setpoint of a unit of another area,operator,no,yes
+Start pump,nobody,no,
+Start pump,viewer,no,
+Start pump,operator,yes,

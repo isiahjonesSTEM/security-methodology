@@ -1,0 +1,42 @@
+# Invented. An API of a small SCADA server, with mistakes on purpose
+openapi: 3.0.3
+info: {title: Line 2 tag API, version: "1.4"}
+servers:
+  - url: http://scada.example/api
+components:
+  securitySchemes:
+    key: {type: apiKey, in: query, name: api_key}
+  schemas:
+    Setpoint:
+      type: object
+      properties:
+        value: {type: number}
+        unit: {type: string}
+        role: {type: string}
+security:
+  - key: []
+paths:
+  /tags:
+    get:
+      parameters:
+        - {name: limit, in: query, schema: {type: integer}}
+      responses: {"200": {description: Tags}}
+  /units/{unitId}/setpoint:
+    put:
+      parameters:
+        - {name: unitId, in: path, required: true, schema: {type: string}}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Setpoint"}
+      responses: {"200": {description: Done}}
+  /pumps/start:
+    get:
+      security: []
+      responses: {"200": {description: Started}}
+  /recipes:
+    post:
+      requestBody:
+        content:
+          multipart/form-data: {}
+      responses: {"201": {description: Loaded}, "401": {description: Who are you}, "403": {description: Not yours}}

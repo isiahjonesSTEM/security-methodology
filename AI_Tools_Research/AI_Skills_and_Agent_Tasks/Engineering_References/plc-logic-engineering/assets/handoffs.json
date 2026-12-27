@@ -1,0 +1,19 @@
+{
+ "about": "What this skill passes on, what it takes back, and what holds until the other skill exists. Where nothing is under takes_back, a person reads the report of the other skill and records it with never_list.py test",
+ "gives": [
+  {"to": "application-testing:api", "what": "Each API, screen and application that feeds control: what the controller checks of it, and what it could move", "file": "elements.csv", "sends": ["id", "what", "kind", "consequence", "built_by", "feeds", "checks"], "takes_back": ["id", "what", "kind", "consequence", "built_by", "feeds", "checks"], "until_then": "A person tests the interface with the OWASP lists"},
+  {"to": "device-testing:iot", "what": "Each IoT device and edge controller that feeds control, and what the controller checks of it", "file": "elements.csv", "sends": ["id", "what", "kind", "consequence", "built_by", "feeds", "checks"], "takes_back": [], "until_then": "A person tests the device on a bench, and records it with test"},
+  {"to": "ai-testing:models", "what": "Each model whose value, advice or code reaches control", "file": "elements.csv", "sends": ["id", "what", "kind", "consequence", "built_by", "feeds", "checks"], "takes_back": [], "until_then": "A person tries wrong, old and missing answers of the model against the controller"},
+  {"to": "ai-testing:agents", "what": "Each agent that can write logic, values or commands", "file": "elements.csv", "sends": ["id", "what", "kind", "consequence", "built_by", "feeds", "checks"], "takes_back": [], "until_then": "A person lists what the agent may do, and tries what it may not"},
+  {"to": "verification:independent", "what": "Every condition that somebody else has to try", "file": "work-for-verification.csv", "sends": ["id", "work", "who", "result", "priority", "crosswalk"], "takes_back": ["claims"], "until_then": ""},
+  {"to": "validation:intended-use", "what": "Whether people notice it in time and can act", "file": "needs-for-validation.csv", "sends": ["id", "kind", "need", "user", "situation", "priority"], "takes_back": ["needs"], "until_then": ""},
+  {"to": "dynamic-testing:input-output", "what": "Conditions that only the running device can show", "file": "requests-for-dynamic-testing.csv", "sends": ["id", "element", "must_never_happen", "how_to_try", "test_where"], "takes_back": [], "until_then": "A person tries it on a bench or at the factory, and records it with test"},
+  {"to": "corrective-action:root-cause", "what": "What can happen, as cases", "file": "cases-for-corrective-action.csv", "sends": ["id", "kind", "what", "when", "where", "lens", "severity"], "takes_back": [], "until_then": ""}
+ ],
+ "accepts": [
+  {"from": "application-testing:api", "what": "Every part on a way to control, with what it feeds and checks", "with": "elements, then chain"},
+  {"from": "device-testing:iot", "what": "Devices that feed control, and what they may send", "with": "elements, then chain"},
+  {"from": "ai-testing:models", "what": "Models whose answers reach control", "with": "elements, then chain"},
+  {"from": "ai-testing:agents", "what": "Agents that write logic, values or commands", "with": "elements, then chain"}
+ ]
+}
