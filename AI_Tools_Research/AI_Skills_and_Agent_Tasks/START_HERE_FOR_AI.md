@@ -46,6 +46,8 @@ For ISA/IEC 62443, a security level, zones and conduits, or a certificate of a p
 
 For FAT, SAT, UAT, SIT, commissioning, qualification with IQ, OQ and PQ, a punch list, a gate or a handover, use `acceptance-testing`. Ask first which laws, standards, contracts, customers and **own internal rules for security, quality and safety** count. All of them go through the same steps, and none is the default. A person tests, opens gates and accepts.
 
+For operational test and evaluation (OT&E), a trial or endurance run, reliability, availability, pilot use, a cyber or outage drill, or readiness for full use, use `operational-test-evaluation`. Ask first what the site has to achieve and what must never happen. Each event has an approved place. A person allows events, scores failures, concludes and decides.
+
 Before something is ordered, designed or changed, use `weakness-prevention` to find the rules that keep known weaknesses out. After a finding, use it to find the rule that was missing. For settings, hardening guides and controls, use `controls-and-benchmarks`. It gives each change one list of checks. Do the ones that belong to your skill, keep their IDs, and record the results on the POA&M.
 
 When something went wrong, came back, or was changed without approval, open a case with `corrective-action`.

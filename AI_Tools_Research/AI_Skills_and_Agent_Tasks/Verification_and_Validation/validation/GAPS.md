@@ -87,10 +87,9 @@ What this skill does not do yet, or was never tried on.
   3. Agree on observation with the people and, where needed, with their representatives.
   4. Compare how many claims are `real` and how many are `paper` in each report.
   5. Load the users of each shift into `acceptance-testing`. A UAT without them is always a finding there.
+  6. For use over weeks, plan events with each shift in `operational-test-evaluation`. A test without real users is always a finding there.
 - **Where:** `assets/needs-template.csv`, `references/method.md`
 - **Closed when:** One need was tried by real users in the real place
-- **What to add to planned skills:**
-  - Operational test and evaluation (`operational-test:evaluation`): Use over weeks, with all shifts, seasons and loads
 
 ## VAL-GAP-05
 
@@ -123,10 +122,9 @@ What this skill does not do yet, or was never tried on.
   3. Take it from the logs before and after the change, counted in the same way.
   4. Plan the next look with `revalidate CLAIM --on DATE`.
   5. Let the `corrective-action` skill calculate the first date to look, from how often the problem occurred. `capa.py pass-on` writes it into the list of actions.
+  6. Use `operational-test-evaluation` for time and load. `ote.py enough` says how many hours or starts are needed, and the plan says when to stop.
 - **Where:** `references/method.md`
 - **Closed when:** One corrective action was judged with numbers from before and after
-- **What to add to planned skills:**
-  - Operational test and evaluation (`operational-test:evaluation`): Plans over time with limits, sample sizes and the point at which to stop
 
 ## VAL-GAP-07
 

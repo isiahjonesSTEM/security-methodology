@@ -1,0 +1,9 @@
+who,role,company,shifts,until
+Ana Ruiz,owner,Example Halls,,
+Dana Lee,ote-lead,Example Assurance,,
+Kim Novak,user,Example Halls,day,
+Lea Stern,user,Example Halls,night,
+Sam Ortiz,functional-safety,Example Halls,,
+Omar Haddad,observer,Example Assurance,,
+Mia Brandt,maintenance,Example Halls,,
+Rae Kim,builder,Northfield Controls,,

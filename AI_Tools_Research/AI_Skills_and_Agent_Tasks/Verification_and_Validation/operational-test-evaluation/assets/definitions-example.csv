@@ -1,0 +1,5 @@
+class,text,example
+mission,The hall goes above 27 degrees or a critical task cannot be done,Both chillers stop and the hall reaches 29 degrees
+essential,A needed function is lost and the reserve takes over,Chiller 1 trips and chiller 2 takes over
+other,Something is broken and nobody has to change the way of working,A display lamp is dark
+not-counted,It did not happen in the tested system or was a part of the test,The load bank itself trips

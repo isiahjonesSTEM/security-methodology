@@ -294,9 +294,9 @@
     "level"
    ],
    "takes_back": [
-    "results over time"
+    "results-for-quality-assurance.csv: a result over time for each criterion"
    ],
-   "until_then": "A person watches the plant after the start"
+   "until_then": ""
   }
  ],
  "accepts": [
@@ -333,6 +333,11 @@
   {
    "from": "functional-acceptance:test",
    "what": "A result for each criterion, and limits that differ between requirement sets",
+   "with": "results-for-quality-assurance.csv, as the evidence of the criterion"
+  },
+  {
+   "from": "operational-test:evaluation",
+   "what": "A result over time for each criterion, and limits that moved",
    "with": "results-for-quality-assurance.csv, as the evidence of the criterion"
   }
  ]

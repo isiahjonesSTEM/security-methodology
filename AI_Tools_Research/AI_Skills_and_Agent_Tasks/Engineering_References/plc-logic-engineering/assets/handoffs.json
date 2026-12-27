@@ -209,6 +209,11 @@
    "from": "functional-acceptance:test",
    "what": "A system whose never list is missing in the acceptance",
    "with": "next --handoffs; answer with test-cases-for-fat-and-sat.csv"
+  },
+  {
+   "from": "operational-test:evaluation",
+   "what": "Failures in operation: did something of the never list happen?",
+   "with": "next --handoffs, with failures-for-quality-control.csv"
   }
  ]
 }

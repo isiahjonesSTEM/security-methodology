@@ -174,10 +174,9 @@ What this skill does not do yet, or was never tried on.
   3. Ask everybody what was useless, and take it out of your plan.
   4. Record it as a pilot with a goal and an end, so that somebody decides about it.
   5. Take criteria and gates of an approved plan into `acceptance-testing`, and compare its results with the plan.
+  6. Give criteria that need time and load to `operational-test-evaluation` with `collect --criteria`.
 - **Where:** `test_kit/kit.py`
 - **Closed when:** One pilot ended with a decision, and the kit passed on each system
-- **What to add to planned skills:**
-  - Operational test and evaluation (`operational-test:evaluation`): Take the criteria that need time and load
 
 ## Closing a gap
 

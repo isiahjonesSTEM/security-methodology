@@ -95,10 +95,9 @@ What this skill does not do yet, or was never tried with.
   1. Export site, line and device names from your inventory.
   2. Name them in the plan, such as `production: Line 2`.
   3. To check them, add a comparison between the inventory and the plan to `status` in `remediate.py`, read only.
+  4. After a change in the plant, watch it with an event in `operational-test-evaluation`. It names who looks, how long, and which older data does not count any more.
 - **Where:** `scripts/remediate.py`, `references/plan-and-outputs.md`
 - **Closed when:** Every place in the inventory that has the problem is in the plan
-- **What to add to planned skills:**
-  - Operational test and evaluation (`operational-test:evaluation`): A check after the change in each environment, with what is watched, how long and by whom
 
 ## FIX-GAP-06
 

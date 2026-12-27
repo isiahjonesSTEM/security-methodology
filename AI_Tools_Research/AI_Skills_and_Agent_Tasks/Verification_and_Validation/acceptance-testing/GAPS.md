@@ -140,10 +140,9 @@ What this skill does not do yet, or was never tried on.
   1. Hand over the file in a meeting with operation and maintenance.
   2. Put each condition and its date into their system.
   3. Look after 30 and 90 days.
+  4. Load `for-operation.csv` into `operational-test-evaluation`. It asks for each line whether it is still like that, over weeks, with all shifts, seasons and loads.
 - **Where:** `references/method.md`
 - **Closed when:** Each condition was closed or renewed on its date
-- **What to add to planned skills:**
-  - Operational test and evaluation (`operational-test:evaluation`): Take baseline, conditions and measured values, and see over weeks with all shifts, seasons and loads whether they stay
 
 ## ACC-GAP-09
 

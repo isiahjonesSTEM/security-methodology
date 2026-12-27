@@ -128,7 +128,8 @@
     "Add a runner beside `prove.py` that builds with your cross compiler, runs on a simulator or test board, and reads the result over the debug port.",
     "Keep the same three parts and results, so `connect.py` and `fix_pr.py` work without a change.",
     "Require a person's name for each run on hardware, and refuse anything marked production.",
-    "Show the finished device in the setting it is meant for with the `validation` skill."
+    "Show the finished device in the setting it is meant for with the `validation` skill.",
+    "For a long run on the target, write timing, stack depth, memory use and restarts as measures into `operational-test-evaluation`, with limits agreed before the test."
    ],
    "where": [
     "scripts/prove.py",
@@ -137,12 +138,7 @@
    "needs": "A test board that controls nothing, or a simulator",
    "kit": "hardware",
    "done_when": "One confirmed finding gives the same result on the board and here",
-   "roadmap": [
-    {
-     "skill": "operational-test:evaluation",
-     "add": "Timing, stack depth, memory use and restart behavior on the target over a long run, with limits agreed before the test"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "C-GAP-06",

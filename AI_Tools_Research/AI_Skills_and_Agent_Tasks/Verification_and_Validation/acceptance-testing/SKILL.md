@@ -205,7 +205,7 @@ What comes from another skill becomes a requirement set, and goes through the sa
 | Failed checks and their cause | `corrective-action`, then `approved-fix-remediation` |
 | Versions and changes | `quality-control` |
 | Load, wrong input and attack cases | `dynamic-testing:input-output`. Until it exists, a person arranges `cases-for-dynamic-testing.csv` on a bench |
-| Baseline, limits of use, measured values | `operational-test:evaluation`. Until it exists, the owner gives `for-operation.csv` to operation and maintenance |
+| Baseline, limits of use, measured values | `operational-test-evaluation`: `ote.py collect --operation for-operation.csv`. The owner also gives it to operation and maintenance |
 
 ## 9. Report
 

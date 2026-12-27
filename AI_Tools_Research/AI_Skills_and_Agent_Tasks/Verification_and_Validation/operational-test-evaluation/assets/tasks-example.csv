@@ -1,0 +1,5 @@
+id,mission,what,user,start,end,critical,consequence,safety
+T1,M1,Ride through a grid loss,Shift operator,Grid fails,All chillers run on the grid again,yes,The hall gets too hot within 12 minutes,
+T2,M1,Run a normal month with the normal people,Shift operator,Start of the month,End of the month,yes,Repairs eat the reserve,
+T3,M1,Notice an intruder and keep cooling,Shift operator,First strange login,The account is locked and cooling runs,yes,Somebody switches the cooling off,
+T4,M1,Stop at a refrigerant leak and get people out,Shift operator,The sensor sees the leak,Room is empty and supply is closed,yes,Somebody can suffocate,yes

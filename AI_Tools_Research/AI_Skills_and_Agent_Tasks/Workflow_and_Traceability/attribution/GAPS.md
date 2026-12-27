@@ -38,10 +38,9 @@ What this shared tool cannot show.
   1. Record it with the tool of that skill, with `--where`, `--why` and the evidence, such as minutes or a photo.
   2. Agree in the quality plan which decisions count only in writing.
   3. For acceptance, load `people` into `acceptance-testing`, and name tester and witness for each result, and the signer of each gate.
+  4. For operation, name users, shift, observers and maintenance for each event in `operational-test-evaluation`, and load bypasses and failures at once.
 - **Where:** `attribution.py`
 - **Closed when:** One decision of a meeting is in the record, with its six answers
-- **What to add to planned skills:**
-  - Operational test and evaluation (`operational-test:evaluation`): Who watched the plant, on which shift, and what they decided
 
 ## ATT-GAP-03
 

@@ -71,7 +71,8 @@
     "Map its fields to the columns of the maintenance list.",
     "Export results with their date and evidence, and enter them with `done` or `measure`.",
     "Compare the number of critical tasks each month.",
-    "Name the owner of each plan in `quality-assurance` with `load owners`, kind `maintenance`. Its `share` writes the dates for this skill."
+    "Name the owner of each plan in `quality-assurance` with `load owners`, kind `maintenance`. Its `share` writes the dates for this skill.",
+    "Take `failures-for-quality-control.csv` from `operational-test-evaluation` as input for the tasks: which system failed, how, and how long the repair took."
    ],
    "where": [
     "assets/maintenance-template.csv",
@@ -80,12 +81,7 @@
    "needs": "An export of your maintenance system",
    "kit": "own-plan",
    "done_when": "The number of critical tasks agrees in both",
-   "roadmap": [
-    {
-     "skill": "operational-test:evaluation",
-     "add": "Values from operation as input for predictive tasks"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "QC-GAP-04",
@@ -99,7 +95,8 @@
     "Set the limit well before the failure, and measure more often near it.",
     "Collect dates and values of real failures and replacements.",
     "Compare forecasts with what happened. If it was too late once, use another method.",
-    "Add the method beside `outlook()` in `qc.py`, with a test on past data."
+    "Add the method beside `outlook()` in `qc.py`, with a test on past data.",
+    "Compare the forecast with the failures and intervals of `operational-test-evaluation` under real load."
    ],
    "where": [
     "scripts/qc.py",
@@ -108,12 +105,7 @@
    "needs": "Values from before past failures",
    "kit": "forecast",
    "done_when": "A past failure was forecast in time",
-   "roadmap": [
-    {
-     "skill": "operational-test:evaluation",
-     "add": "Failure rates and wear under real load, with their uncertainty"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "QC-GAP-05",

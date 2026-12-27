@@ -149,9 +149,9 @@
     "until"
    ],
    "takes_back": [
-    "what did not hold in use"
+    "results-for-acceptance.csv: what was accepted, and what is there now"
    ],
-   "until_then": "The owner gives it to operation and maintenance"
+   "until_then": ""
   }
  ],
  "accepts": [
@@ -189,6 +189,11 @@
    "from": "ai-testing:agents",
    "what": "What an agent must never do",
    "with": "collect --cases test-cases-for-fat-and-sat.csv"
+  },
+  {
+   "from": "operational-test:evaluation",
+   "what": "What was accepted, and does not hold in use",
+   "with": "results-for-acceptance.csv. A person records it with change, or opens the point again"
   }
  ]
 }

@@ -41,7 +41,8 @@
     "In the plan, name who copies logs, settings and memory before a restart, and where to.",
     "Note times, and the difference between clocks.",
     "Start the timeline from these copies, and leave the originals untouched.",
-    "Open the case as soon as people and plant are safe."
+    "Open the case as soon as people and plant are safe.",
+    "Plan a drill in `operational-test-evaluation`, and look afterwards whether enough facts were left to find the cause."
    ],
    "where": [
     "SKILL.md",
@@ -50,12 +51,7 @@
    "needs": "An emergency plan and trained people",
    "kit": "duties",
    "done_when": "A drill ended with a usable timeline",
-   "roadmap": [
-    {
-     "skill": "operational-test:evaluation",
-     "add": "Drills that check whether enough facts are left to find a cause"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "CA-GAP-03",
@@ -148,7 +144,8 @@
     "Compare the same season, load and shifts before and after.",
     "Count warnings and near misses, too. They come more often, and tell you earlier.",
     "For wear, count running hours instead of days.",
-    "If events come in groups, count the groups."
+    "If events come in groups, count the groups.",
+    "Count events for each load, season and shift with `operational-test-evaluation`. Its groups and intervals show where the rate differs."
    ],
    "where": [
     "references/method.md",
@@ -157,12 +154,7 @@
    "needs": "Counts from before and after",
    "kit": "count",
    "done_when": "One case was judged with your own numbers, and people on site agree",
-   "roadmap": [
-    {
-     "skill": "operational-test:evaluation",
-     "add": "Rates under different load and seasons, with their uncertainty"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "CA-GAP-07",

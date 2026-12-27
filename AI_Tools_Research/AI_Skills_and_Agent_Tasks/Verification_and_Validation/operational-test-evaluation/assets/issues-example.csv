@@ -1,0 +1,5 @@
+id,conclusion,question,tasks,conditions
+I1,effective,Does the hall stay inside of its limit through a grid loss?,T1,season: summer; shift: day; load: full
+I2,suitable,Does the cooling run for a month with the normal people?,T2,"shift: day, night"
+I3,survivable,Does the shift notice an intruder and keep the cooling running?,T3,"shift: day, night"
+I4,safe,Does the plant stop in time at a refrigerant leak?,T4,shift: day

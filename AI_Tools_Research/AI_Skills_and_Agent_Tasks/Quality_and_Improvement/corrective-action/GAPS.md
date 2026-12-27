@@ -45,10 +45,9 @@ What this skill does not do yet, or was never tried on.
   2. Note times, and the difference between clocks.
   3. Start the timeline from these copies, and leave the originals untouched.
   4. Open the case as soon as people and plant are safe.
+  5. Plan a drill in `operational-test-evaluation`, and look afterwards whether enough facts were left to find the cause.
 - **Where:** `SKILL.md`, `assets/timeline-template.csv`
 - **Closed when:** A drill ended with a usable timeline
-- **What to add to planned skills:**
-  - Operational test and evaluation (`operational-test:evaluation`): Drills that check whether enough facts are left to find a cause
 
 ## CA-GAP-03
 
@@ -116,10 +115,9 @@ What this skill does not do yet, or was never tried on.
   2. Count warnings and near misses, too. They come more often, and tell you earlier.
   3. For wear, count running hours instead of days.
   4. If events come in groups, count the groups.
+  5. Count events for each load, season and shift with `operational-test-evaluation`. Its groups and intervals show where the rate differs.
 - **Where:** `references/method.md`, `scripts/capa.py`
 - **Closed when:** One case was judged with your own numbers, and people on site agree
-- **What to add to planned skills:**
-  - Operational test and evaluation (`operational-test:evaluation`): Rates under different load and seasons, with their uncertainty
 
 ## CA-GAP-07
 

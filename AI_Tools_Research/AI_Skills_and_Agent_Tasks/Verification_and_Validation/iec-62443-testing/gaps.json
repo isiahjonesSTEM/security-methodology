@@ -171,7 +171,8 @@
     "Put `test-cases-for-fat-and-sat.csv` into your procedure.",
     "Load the results of the factory as SL-C, and the ones on site as SL-A.",
     "Set a date for the next test of each zone, also when nothing changed.",
-    "Load `test-cases-for-fat-and-sat.csv` into `acceptance-testing`. It runs the cases with roles, gates and signatures, and writes the results back as SL-C and SL-A."
+    "Load `test-cases-for-fat-and-sat.csv` into `acceptance-testing`. It runs the cases with roles, gates and signatures, and writes the results back as SL-C and SL-A.",
+    "After the start, run drills and look for drift with `operational-test-evaluation`. Test the requirements again that its `results-for-iec-62443.csv` touches."
    ],
    "where": [
     "references/formats.md"
@@ -179,12 +180,7 @@
    "needs": "An acceptance test",
    "kit": "own-plan",
    "done_when": "One system went from factory to site with this list",
-   "roadmap": [
-    {
-     "skill": "operational-test:evaluation",
-     "add": "How SL-A changes in use: drift of settings, overdue measures, new paths and new versions"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "IEC-GAP-09",

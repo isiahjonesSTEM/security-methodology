@@ -66,10 +66,9 @@ What this skill does not do yet, or was never tried on.
   3. Export results with their date and evidence, and enter them with `done` or `measure`.
   4. Compare the number of critical tasks each month.
   5. Name the owner of each plan in `quality-assurance` with `load owners`, kind `maintenance`. Its `share` writes the dates for this skill.
+  6. Take `failures-for-quality-control.csv` from `operational-test-evaluation` as input for the tasks: which system failed, how, and how long the repair took.
 - **Where:** `assets/maintenance-template.csv`, `references/formats.md`
 - **Closed when:** The number of critical tasks agrees in both
-- **What to add to planned skills:**
-  - Operational test and evaluation (`operational-test:evaluation`): Values from operation as input for predictive tasks
 
 ## QC-GAP-04
 
@@ -84,10 +83,9 @@ What this skill does not do yet, or was never tried on.
   2. Collect dates and values of real failures and replacements.
   3. Compare forecasts with what happened. If it was too late once, use another method.
   4. Add the method beside `outlook()` in `qc.py`, with a test on past data.
+  5. Compare the forecast with the failures and intervals of `operational-test-evaluation` under real load.
 - **Where:** `scripts/qc.py`, `variants/ml.md`
 - **Closed when:** A past failure was forecast in time
-- **What to add to planned skills:**
-  - Operational test and evaluation (`operational-test:evaluation`): Failure rates and wear under real load, with their uncertainty
 
 ## QC-GAP-05
 

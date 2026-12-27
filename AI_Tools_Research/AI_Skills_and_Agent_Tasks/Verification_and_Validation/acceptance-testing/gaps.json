@@ -176,7 +176,8 @@
    "how": [
     "Hand over the file in a meeting with operation and maintenance.",
     "Put each condition and its date into their system.",
-    "Look after 30 and 90 days."
+    "Look after 30 and 90 days.",
+    "Load `for-operation.csv` into `operational-test-evaluation`. It asks for each line whether it is still like that, over weeks, with all shifts, seasons and loads."
    ],
    "where": [
     "references/method.md"
@@ -184,12 +185,7 @@
    "needs": "Operation and maintenance",
    "kit": "own-plan",
    "done_when": "Each condition was closed or renewed on its date",
-   "roadmap": [
-    {
-     "skill": "operational-test:evaluation",
-     "add": "Take baseline, conditions and measured values, and see over weeks with all shifts, seasons and loads whether they stay"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "ACC-GAP-09",

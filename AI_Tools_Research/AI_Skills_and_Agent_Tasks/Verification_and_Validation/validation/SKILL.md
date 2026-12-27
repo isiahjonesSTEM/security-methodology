@@ -221,7 +221,7 @@ python3 scripts/validate.py --db u.db push --poam poam.db --report work/validati
 | An event, a problem that came back, or several failures of one kind | Corrective action |
 | A change of any kind | Verification and quality control first, then back here |
 | Acceptance criteria | `acceptance-testing` |
-| What worked once | Operational test and evaluation, over time and under load |
+| What worked once | `operational-test-evaluation`, over time and under load. Its `results-for-validation.csv` comes back |
 
 `references/interdependencies.md` has the whole picture. A skill that does not exist yet means a person takes it. Say that, and do not do its work under the name of this skill. On the POA&M, a failed fix opens again, a failed claim becomes a new item, and the pull request for its fix follows the usual approval.
 

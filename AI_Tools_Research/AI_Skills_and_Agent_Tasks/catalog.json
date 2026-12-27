@@ -277,6 +277,20 @@
       "weaknesses": []
     },
     {
+      "name": "operational-test-evaluation",
+      "version": "1.0.0",
+      "topic": "Verification_and_Validation",
+      "path": "Verification_and_Validation/operational-test-evaluation/SKILL.md",
+      "single_file": "Verification_and_Validation/operational-test-evaluation/variants/llm.md",
+      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+      "user_guide": "Verification_and_Validation/operational-test-evaluation/User_Guide.pdf",
+      "summary": "Operational test and evaluation (OT&E): can real users do the real mission with the accepted system, in real conditions and over time? Four separate conclusions: effective, suitable, survivable and safe. Reliability, availability and starts with confidence intervals, failure scoring by two roles, deficiencies, limitations and follow-on tests. Knows six places for events (lab, backup system at full capacity, separated test zone, maintenance window, load test phase, running production), and what has to be shown before each one. 110 checks, 12 system types, 49 own conditions, and nine things that are always a finding. Built on public OT&E documents of US test organizations.",
+      "capabilities": [
+        "operational-test:evaluation"
+      ],
+      "weaknesses": []
+    },
+    {
       "name": "quality-assurance",
       "version": "1.0.0",
       "topic": "Quality_and_Improvement",
