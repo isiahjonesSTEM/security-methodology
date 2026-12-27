@@ -137,7 +137,7 @@ apptest.py next --handoffs work/handoffs
 | `checks.csv` | `iec-62443-testing`: `iec.py collect --checks` | The security level of the part, its system and zone |
 | `work-for-verification.csv` | `verify.py collect --work` | `collect --verification` |
 | `cases-for-corrective-action.csv` | `capa.py open` | The cause, and where else it is |
-| `test-cases-for-fat-and-sat.csv`, `requirements.csv`, `requests-for-safety.csv`, `manual-actions-for-people.csv` | The test plan, the specification, the functional safety person, people | Results, with `test` and `confirm` |
+| `test-cases-for-fat-and-sat.csv`, `requirements.csv`, `requests-for-safety.csv`, `manual-actions-for-people.csv` | `acceptance-testing` with `accept.py collect --cases`, the specification, the functional safety person, people | Results, with `test` and `confirm` |
 
 - A check that was passed on stays on the list as `with another skill` until its result is back. It is never counted as shown, and never tested twice.
 - `assets/handoffs.json` says for each skill what it gets, what it gives back, and who does the work until that skill exists. Tell the person when a person has to do it.

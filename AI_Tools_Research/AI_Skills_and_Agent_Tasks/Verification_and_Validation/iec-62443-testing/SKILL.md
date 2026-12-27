@@ -187,7 +187,7 @@ What failed in another skill counts here until somebody tests it again. What pas
 | Zones and conduits, and what people need there | `validation` |
 | Harm, and what comes back | `corrective-action` |
 | Criteria with their results | `quality-assurance` |
-| Open cases for the factory and the site | `functional-acceptance:test`. Until it exists, a person runs `test-cases-for-fat-and-sat.csv` |
+| Open cases for the factory and the site | `acceptance-testing`: `accept.py collect --cases test-cases-for-fat-and-sat.csv` |
 | Load, wrong input and lost partners | `dynamic-testing:input-output`. Until it exists, a person arranges `cases-for-dynamic-testing.csv` on a bench |
 
 `approvals --poam poam.db --people roles.csv` shows approvals on the POA&M that came from somebody without that role.

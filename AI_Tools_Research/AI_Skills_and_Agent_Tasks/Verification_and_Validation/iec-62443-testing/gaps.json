@@ -170,7 +170,8 @@
    "how": [
     "Put `test-cases-for-fat-and-sat.csv` into your procedure.",
     "Load the results of the factory as SL-C, and the ones on site as SL-A.",
-    "Set a date for the next test of each zone, also when nothing changed."
+    "Set a date for the next test of each zone, also when nothing changed.",
+    "Load `test-cases-for-fat-and-sat.csv` into `acceptance-testing`. It runs the cases with roles, gates and signatures, and writes the results back as SL-C and SL-A."
    ],
    "where": [
     "references/formats.md"
@@ -179,10 +180,6 @@
    "kit": "own-plan",
    "done_when": "One system went from factory to site with this list",
    "roadmap": [
-    {
-     "skill": "functional-acceptance:test",
-     "add": "The open cases for each component and system type, as steps with roles, stop points and signatures"
-    },
     {
      "skill": "operational-test:evaluation",
      "add": "How SL-A changes in use: drift of settings, overdue measures, new paths and new versions"

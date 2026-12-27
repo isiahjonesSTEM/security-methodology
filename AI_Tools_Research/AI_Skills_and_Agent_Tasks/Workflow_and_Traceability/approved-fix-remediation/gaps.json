@@ -75,7 +75,8 @@
    "how": [
     "Run the `safety-review` step.",
     "Extend the words in `LOOK` in `remediate.py` with the names of your safety functions.",
-    "When POAM-GAP-04 is closed, refuse a plan for a safety item without that approval, and add a test for it."
+    "When POAM-GAP-04 is closed, refuse a plan for a safety item without that approval, and add a test for it.",
+    "After a fix, record it in `acceptance-testing` with `change`. It names every check that has to be run again, also over `depends`."
    ],
    "where": [
     "scripts/remediate.py"
@@ -87,10 +88,6 @@
     {
      "skill": "logic-testing:safety-logic",
      "add": "The safety tests that have to be repeated after a fix, for each function"
-    },
-    {
-     "skill": "functional-acceptance:test",
-     "add": "The list of safety functions to test again after each change"
     }
    ]
   },

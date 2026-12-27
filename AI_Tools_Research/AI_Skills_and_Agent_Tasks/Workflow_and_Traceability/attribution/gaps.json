@@ -33,7 +33,8 @@
    "add": "A record of it, by the person who was there.",
    "how": [
     "Record it with the tool of that skill, with `--where`, `--why` and the evidence, such as minutes or a photo.",
-    "Agree in the quality plan which decisions count only in writing."
+    "Agree in the quality plan which decisions count only in writing.",
+    "For acceptance, load `people` into `acceptance-testing`, and name tester and witness for each result, and the signer of each gate."
    ],
    "where": [
     "attribution.py"
@@ -42,10 +43,6 @@
    "kit": null,
    "done_when": "One decision of a meeting is in the record, with its six answers",
    "roadmap": [
-    {
-     "skill": "functional-acceptance:test",
-     "add": "Who was there at FAT, SAT and UAT, in which role, and who signed"
-    },
     {
      "skill": "operational-test:evaluation",
      "add": "Who watched the plant, on which shift, and what they decided"

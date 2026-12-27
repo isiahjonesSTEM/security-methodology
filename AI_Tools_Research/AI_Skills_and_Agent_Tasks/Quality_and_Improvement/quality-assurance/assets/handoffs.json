@@ -278,9 +278,9 @@
     "level"
    ],
    "takes_back": [
-    "results against each criterion"
+    "results-for-quality-assurance.csv: a result for each criterion"
    ],
-   "until_then": "A person writes and runs the acceptance test"
+   "until_then": ""
   },
   {
    "to": "operational-test:evaluation",
@@ -328,6 +328,11 @@
   {
    "from": "requirement-testing:iec-62443",
    "what": "A result for each security criterion",
+   "with": "results-for-quality-assurance.csv, as the evidence of the criterion"
+  },
+  {
+   "from": "functional-acceptance:test",
+   "what": "A result for each criterion, and limits that differ between requirement sets",
    "with": "results-for-quality-assurance.csv, as the evidence of the criterion"
   }
  ]

@@ -1,0 +1,194 @@
+{
+ "about": "What this skill passes on, what it takes back, and what holds until the other skill exists",
+ "gives": [
+  {
+   "to": "requirement-testing:iec-62443",
+   "what": "Results of 62443 cases, FAT as SL-C and SAT as SL-A",
+   "file": "results-for-iec-62443.csv",
+   "sends": [
+    "subject",
+    "item",
+    "as",
+    "result",
+    "observed",
+    "how",
+    "place",
+    "where",
+    "version",
+    "evidence",
+    "tested_by",
+    "on"
+   ],
+   "takes_back": [
+    "levels.csv: the level of each zone"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "engineering-check:plc-logic",
+   "what": "A system whose never list is missing here",
+   "file": "the handoffs of next",
+   "sends": [
+    "system",
+    "why"
+   ],
+   "takes_back": [
+    "test-cases-for-fat-and-sat.csv, over collect --cases"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "quality-assurance:process",
+   "what": "A result for each criterion",
+   "file": "results-for-quality-assurance.csv",
+   "sends": [
+    "id",
+    "result",
+    "why",
+    "criterion"
+   ],
+   "takes_back": [
+    "criteria-for-verification.csv, over collect --requirements"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "quality-control:change",
+   "what": "Changes that are not in the released source, and versions that differ",
+   "file": "the handoffs of next",
+   "sends": [
+    "change",
+    "why"
+   ],
+   "takes_back": [
+    "the released version, for freeze"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "verification:independent",
+   "what": "Passed checks, for a second look",
+   "file": "work-for-verification.csv",
+   "sends": [
+    "id",
+    "work",
+    "who",
+    "result",
+    "priority",
+    "crosswalk"
+   ],
+   "takes_back": [
+    "verification-report.json"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "validation:intended-use",
+   "what": "Results of the FAT, SAT and UAT sheets",
+   "file": "results-for-validation.csv",
+   "sends": [
+    "id",
+    "stage",
+    "result",
+    "seen",
+    "name",
+    "date",
+    "evidence"
+   ],
+   "takes_back": [
+    "the sheets of validate.py sheets, over collect --sheets"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "corrective-action:root-cause",
+   "what": "Failed checks, and findings that are critical or high",
+   "file": "cases-for-corrective-action.csv",
+   "sends": [
+    "id",
+    "kind",
+    "what",
+    "when",
+    "where",
+    "parts",
+    "lens",
+    "severity",
+    "crosswalk"
+   ],
+   "takes_back": [
+    "the cause and the change, recorded with change, and tested again"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "dynamic-testing:input-output",
+   "what": "Load and wrong input for a bench",
+   "file": "cases-for-dynamic-testing.csv",
+   "sends": [
+    "id",
+    "part",
+    "what",
+    "watch",
+    "never_in",
+    "crosswalk"
+   ],
+   "takes_back": [
+    "results for the FAT sheet"
+   ],
+   "until_then": "A person with the part on a bench does it"
+  },
+  {
+   "to": "operational-test:evaluation",
+   "what": "Baseline, limits of use, conditions, measured values and decisions",
+   "file": "for-operation.csv",
+   "sends": [
+    "what",
+    "about",
+    "text",
+    "owner",
+    "until"
+   ],
+   "takes_back": [
+    "what did not hold in use"
+   ],
+   "until_then": "The owner gives it to operation and maintenance"
+  }
+ ],
+ "accepts": [
+  {
+   "from": "requirement-testing:iec-62443",
+   "what": "Open requirements for each component and system",
+   "with": "collect --cases test-cases-for-fat-and-sat.csv"
+  },
+  {
+   "from": "engineering-check:plc-logic",
+   "what": "What must never happen",
+   "with": "collect --cases test-cases-for-fat-and-sat.csv"
+  },
+  {
+   "from": "quality-assurance:process",
+   "what": "Criteria, effort, roles and gates",
+   "with": "collect --requirements criteria-for-verification.csv. Effort says how many witnesses are needed"
+  },
+  {
+   "from": "application-testing:api",
+   "what": "What must never happen in a program or interface",
+   "with": "collect --cases test-cases-for-fat-and-sat.csv"
+  },
+  {
+   "from": "device-testing:iot",
+   "what": "What must never happen in a device",
+   "with": "collect --cases test-cases-for-fat-and-sat.csv"
+  },
+  {
+   "from": "ai-testing:models",
+   "what": "What an AI feature must never do",
+   "with": "collect --cases test-cases-for-fat-and-sat.csv"
+  },
+  {
+   "from": "ai-testing:agents",
+   "what": "What an agent must never do",
+   "with": "collect --cases test-cases-for-fat-and-sat.csv"
+  }
+ ]
+}

@@ -1,0 +1,4 @@
+id,what,system,required,expected,designed,never,differs,safety,depends
+F-01,Stop of the feed pump at low level,LINE-3,URS:031;CONTRACT:B-12,The operator sees why it stopped,"Low level closes XV-101 first, then stops P-101",The pump starts while the maintenance switch is on,,no,
+F-02,Recipe limits,LINE-3,HOUSE:QUA-02,,Limits stand in the controller,A setpoint above the limit reaches the pump,"The narrative allows 90 percent, and the recipe 80",no,
+F-03,Overfill trip,TRIP-3,IEC61511:13;IEC61511:15,,LSHH-301 closes XV-301 within 1 second,The bypass switches off more than one trip,,yes,F-01

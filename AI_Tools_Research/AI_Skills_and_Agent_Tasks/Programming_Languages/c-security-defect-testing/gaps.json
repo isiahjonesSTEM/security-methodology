@@ -158,7 +158,8 @@
     "For each safety function, add a proof that causes the fault and reads the safe state.",
     "Add one sample with the defect, marked `EXPECT`, and one correct look-alike.",
     "Send every `C-SAF` finding to your functional safety person before a fix is approved.",
-    "In `quality-assurance`, write each safety function as an item with `protection` yes. The functional safety person then approves the plan, and somebody from another team tests it."
+    "In `quality-assurance`, write each safety function as an item with `protection` yes. The functional safety person then approves the plan, and somebody from another team tests it.",
+    "Write the safety function as a case with `chain` yes into `acceptance-testing`. It asks for the fault, the measured time and the real final element."
    ],
    "where": [
     "scripts/checks_safety.py",
@@ -172,10 +173,6 @@
     {
      "skill": "logic-testing:safety-logic",
      "add": "Trip points, voting, bypass handling, response time and safe state of each safety function, against its requirement"
-    },
-    {
-     "skill": "functional-acceptance:test",
-     "add": "One test for each safety function that causes the fault and measures the time to the safe state"
     }
    ]
   },

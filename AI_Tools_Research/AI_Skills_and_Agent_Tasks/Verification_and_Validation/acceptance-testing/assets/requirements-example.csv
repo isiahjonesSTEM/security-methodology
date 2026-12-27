@@ -1,0 +1,10 @@
+id,set,name,kinds,class,stages,checks,systems,criterion,same_as,measure,min,max,unit,safety
+031,URS,The feed stops at low level before the pump runs dry,quality;safety,tested,FAT;SAT,,,Stop within 5 s,,time to stop,,5,s,
+044,URS,The next shift can change the product without help,quality,tested,UAT,USE-01,LINE-3,,,,,,,
+B-12,CONTRACT,Feed pump stops at low level,quality,tested,FAT;SAT,,,Stop within 2 s,URS:031,time to stop,,2,s,
+SEC-07,HOUSE,Nobody works with a shared or factory login,security,tested,FAT;SAT,SEC-02;SEC-03,,Each person has an own login,,,,,,
+QUA-02,HOUSE,A setpoint outside of the released recipe is refused and recorded,quality;security,tested,FAT,,,Refused in the controller,,,,,,
+SAF-05,HOUSE,The shift knows each bypass,safety,supporting,UAT,SIF-04,TRIP-3,Shown at the panel and in the shift book,,,,,,
+SAF-09,HOUSE,The rescue plan was practiced with the fire service,safety,by-hand,UAT,,,Record of the exercise,,,,,,yes
+13,IEC61511,Factory acceptance test (FAT),safety,supporting,FAT,SIF-01;SIF-03,TRIP-3,,,,,,,yes
+15,IEC61511,SIS safety validation,safety,supporting,VALIDATION,SIF-01;SIF-02,TRIP-3,,,,,,,yes

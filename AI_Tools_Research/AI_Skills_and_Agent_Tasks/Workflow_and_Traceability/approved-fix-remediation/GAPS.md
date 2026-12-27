@@ -63,11 +63,11 @@ What this skill does not do yet, or was never tried with.
   1. Run the `safety-review` step.
   2. Extend the words in `LOOK` in `remediate.py` with the names of your safety functions.
   3. When POAM-GAP-04 is closed, refuse a plan for a safety item without that approval, and add a test for it.
+  4. After a fix, record it in `acceptance-testing` with `change`. It names every check that has to be run again, also over `depends`.
 - **Where:** `scripts/remediate.py`
 - **Closed when:** A safety item without the safety approval cannot be planned for the AI
 - **What to add to planned skills:**
   - Safety logic (SIS and safety PLC) (`logic-testing:safety-logic`): The safety tests that have to be repeated after a fix, for each function
-  - Functional acceptance testing (`functional-acceptance:test`): The list of safety functions to test again after each change
 
 ## FIX-GAP-04
 

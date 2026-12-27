@@ -221,7 +221,8 @@
     "Run the test kit on each system.",
     "Take one small project that is about to start. Plan it with the skill, and compare at the end.",
     "Ask everybody what was useless, and take it out of your plan.",
-    "Record it as a pilot with a goal and an end, so that somebody decides about it."
+    "Record it as a pilot with a goal and an end, so that somebody decides about it.",
+    "Take criteria and gates of an approved plan into `acceptance-testing`, and compare its results with the plan."
    ],
    "where": [
     "test_kit/kit.py"
@@ -230,10 +231,6 @@
    "kit": "pilot",
    "done_when": "One pilot ended with a decision, and the kit passed on each system",
    "roadmap": [
-    {
-     "skill": "functional-acceptance:test",
-     "add": "Take criteria and gates from an approved plan, and give back the results"
-    },
     {
      "skill": "operational-test:evaluation",
      "add": "Take the criteria that need time and load"

@@ -124,11 +124,11 @@ What this skill does not do yet, or was never tried on.
   4. Add one sample with the defect, marked `EXPECT`, and one correct look-alike.
   5. Send every `C-SAF` finding to your functional safety person before a fix is approved.
   6. In `quality-assurance`, write each safety function as an item with `protection` yes. The functional safety person then approves the plan, and somebody from another team tests it.
+  7. Write the safety function as a case with `chain` yes into `acceptance-testing`. It asks for the fault, the measured time and the real final element.
 - **Where:** `scripts/checks_safety.py`, `evals/samples/defects_safety.c`, `evals/samples/clean_safety.c`
 - **Closed when:** Each safety function of your project is named by a check or has its own test, and the safety person has signed that list
 - **What to add to planned skills:**
   - Safety logic (SIS and safety PLC) (`logic-testing:safety-logic`): Trip points, voting, bypass handling, response time and safe state of each safety function, against its requirement
-  - Functional acceptance testing (`functional-acceptance:test`): One test for each safety function that causes the fault and measures the time to the safe state
 
 ## C-GAP-07
 

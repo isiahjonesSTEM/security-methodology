@@ -140,10 +140,10 @@ What this skill does not do yet, or was never tried on.
   1. Put `test-cases-for-fat-and-sat.csv` into your procedure.
   2. Load the results of the factory as SL-C, and the ones on site as SL-A.
   3. Set a date for the next test of each zone, also when nothing changed.
+  4. Load `test-cases-for-fat-and-sat.csv` into `acceptance-testing`. It runs the cases with roles, gates and signatures, and writes the results back as SL-C and SL-A.
 - **Where:** `references/formats.md`
 - **Closed when:** One system went from factory to site with this list
 - **What to add to planned skills:**
-  - Functional acceptance testing (`functional-acceptance:test`): The open cases for each component and system type, as steps with roles, stop points and signatures
   - Operational test and evaluation (`operational-test:evaluation`): How SL-A changes in use: drift of settings, overdue measures, new paths and new versions
 
 ## IEC-GAP-09

@@ -1,0 +1,3012 @@
+{
+ "about": "Acceptance testing: 70 function checks, 15 lifecycle maps, 12 system types, 46 own conditions and two ready requirement sets. Written for this catalog. Of licensed standards only IDs and official names.",
+ "checks": [
+  {
+   "id": "DOC-01",
+   "group": "DOC",
+   "works": "Every requirement has a test, every function a source",
+   "try": "All requirement sets that count here, forward to a test and back again. None without a test, none without a source",
+   "stages": {
+    "FAT": "x",
+    "SAT": "r",
+    "UAT": "r"
+   },
+   "both": false,
+   "person": false
+  },
+  {
+   "id": "DOC-02",
+   "group": "DOC",
+   "works": "The delivered parts are the ordered parts",
+   "try": "Maker, model, version, options and serial number against parts list, drawings and software list",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x"
+   },
+   "both": false,
+   "person": false
+  },
+  {
+   "id": "DOC-03",
+   "group": "DOC",
+   "works": "The tested version is frozen",
+   "try": "Programs, settings, firmware and drawings get a fingerprint before the first test, and it is compared after the last one",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x",
+    "UAT": "x"
+   },
+   "both": false,
+   "person": false
+  },
+  {
+   "id": "DOC-04",
+   "group": "DOC",
+   "works": "The test place is like the plant",
+   "try": "Test and development environment with at least one of each kind of part, network and version. Each difference is written down, and tested on site",
+   "stages": {
+    "FAT": "x",
+    "SAT": "r"
+   },
+   "both": false,
+   "person": false
+  },
+  {
+   "id": "DOC-05",
+   "group": "DOC",
+   "works": "Drawings show what is there",
+   "try": "P&ID, wiring, panel, network and data flow against the real thing, line by line",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x"
+   },
+   "both": false,
+   "person": true
+  },
+  {
+   "id": "DOC-06",
+   "group": "DOC",
+   "works": "Everything to run it is handed over",
+   "try": "Manuals, sources, licenses, passwords in sealed form, backups, calibration and training records",
+   "stages": {
+    "SAT": "x",
+    "UAT": "x"
+   },
+   "both": false,
+   "person": false
+  },
+  {
+   "id": "PNL-01",
+   "group": "PNL",
+   "works": "Panel is built as drawn",
+   "try": "Terminals, labels, fuses, wire sizes, separation, grounding, heat and door contacts",
+   "stages": {
+    "FAT": "x",
+    "SAT": "r"
+   },
+   "both": false,
+   "person": false
+  },
+  {
+   "id": "PNL-02",
+   "group": "PNL",
+   "works": "Power fails and comes back",
+   "try": "Each supply, UPS, battery and redundant feed is switched off alone. Outputs go where they were designed to go, and nothing starts by itself",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "PNL-03",
+   "group": "PNL",
+   "works": "Nothing got damaged on the way",
+   "try": "Inspection after transport and installation, screws, connectors, cables, seals",
+   "stages": {
+    "SAT": "x"
+   },
+   "both": false,
+   "person": false
+  },
+  {
+   "id": "IOL-01",
+   "group": "IOL",
+   "works": "Each signal arrives where it belongs",
+   "try": "Every point, from terminal to screen, alarm and record, with range, unit and direction. At the factory with a simulator, on site from the real device",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "IOL-02",
+   "group": "IOL",
+   "works": "Out of range, broken wire, short circuit",
+   "try": "Each kind of input shows bad quality, raises an alarm and leads to the designed value",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "IOL-03",
+   "group": "IOL",
+   "works": "Final element really moves",
+   "try": "Valve, breaker, drive, damper: command, movement, feedback and time are compared at the device, and not on the screen",
+   "stages": {
+    "SAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "IOL-04",
+   "group": "IOL",
+   "works": "Fail position is right",
+   "try": "Air, power and signal are taken away. The element goes to the position in the design",
+   "stages": {
+    "SAT": "x"
+   },
+   "both": false,
+   "person": false
+  },
+  {
+   "id": "SEQ-01",
+   "group": "SEQ",
+   "works": "It does what the narrative says",
+   "try": "Each step, condition, time and end, in the normal way and in each allowed other way",
+   "stages": {
+    "FAT": "x",
+    "SAT": "r",
+    "UAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "SEQ-02",
+   "group": "SEQ",
+   "works": "Hand, automatic, local, remote, maintenance",
+   "try": "Each change of mode, with no bump. Only one place has control, and each place shows which one",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x",
+    "UAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "SEQ-03",
+   "group": "SEQ",
+   "works": "Stop, hold, abort and continue in each step",
+   "try": "Ends in a known state, and continues only when somebody wants it",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x",
+    "UAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "SEQ-04",
+   "group": "SEQ",
+   "works": "Limits hold",
+   "try": "Setpoints and recipes above, below, at the limit, empty and wrong type. Refused in the controller, and not only on the screen",
+   "stages": {
+    "FAT": "x",
+    "SAT": "r"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "SEQ-05",
+   "group": "SEQ",
+   "works": "What must never happen",
+   "try": "Opposite commands together, start while in maintenance, dry running, overfilling, two masters: people try to make it happen, and cannot",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "SEQ-06",
+   "group": "SEQ",
+   "works": "Loops are stable",
+   "try": "Step, disturbance and changeover inside the agreed limits, with the real process",
+   "stages": {
+    "SAT": "x",
+    "UAT": "x"
+   },
+   "both": false,
+   "person": false
+  },
+  {
+   "id": "SIF-01",
+   "group": "SIF",
+   "works": "Each protection acts",
+   "try": "Cause and effect, line by line: each initiator, each vote, each action, and nothing else moves",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "SIF-02",
+   "group": "SIF",
+   "works": "From the sensor to the final element",
+   "try": "Complete chain with the real parts, and the time measured against the safety requirement",
+   "stages": {
+    "SAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "SIF-03",
+   "group": "SIF",
+   "works": "One part fails",
+   "try": "Sensor, channel, processor, power, network: the designed safe reaction, with an alarm",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "SIF-04",
+   "group": "SIF",
+   "works": "Bypass, reset, force and maintenance switch",
+   "try": "Needs the right person, is seen, ends in time, and does not switch off more than it says",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x",
+    "UAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "SIF-05",
+   "group": "SIF",
+   "works": "It works alone",
+   "try": "With control system, network, server and login service switched off",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "SIF-06",
+   "group": "SIF",
+   "works": "Emergency stop and hand trip",
+   "try": "Each button, from each place, and restart only on purpose",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x",
+    "UAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "SIF-07",
+   "group": "SIF",
+   "works": "Fire, gas, burner management, doors and evacuation",
+   "try": "Interfaces between them, tested together with the responsible people",
+   "stages": {
+    "SAT": "x",
+    "UAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "ALM-01",
+   "group": "ALM",
+   "works": "Screens show the truth",
+   "try": "Value, unit, state, quality and time, against the device. A frozen value is seen as frozen",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x",
+    "UAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "ALM-02",
+   "group": "ALM",
+   "works": "Each alarm comes, and helps",
+   "try": "Limit, delay, priority, text, sound, place, acknowledgement and what to do",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x",
+    "UAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "ALM-03",
+   "group": "ALM",
+   "works": "Many alarms at once",
+   "try": "A plant trip is played. The operator still finds the first cause",
+   "stages": {
+    "FAT": "x",
+    "UAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "ALM-04",
+   "group": "ALM",
+   "works": "Records fit together",
+   "try": "One time everywhere, values, alarms, changes and logins complete, also after a break of the connection",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x",
+    "UAT": "r"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "ALM-05",
+   "group": "ALM",
+   "works": "Reports are right",
+   "try": "Sums, mean values, batches, energy and billing against a calculation by hand",
+   "stages": {
+    "FAT": "x",
+    "SAT": "r",
+    "UAT": "x"
+   },
+   "both": false,
+   "person": false
+  },
+  {
+   "id": "COM-01",
+   "group": "COM",
+   "works": "Each interface carries what was agreed",
+   "try": "List of points, direction, unit, rate and owner. Both sides test together",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "COM-02",
+   "group": "COM",
+   "works": "The partner is slow, silent, wrong or restarted",
+   "try": "Each side goes to its designed state, and comes back without old commands",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "COM-03",
+   "group": "COM",
+   "works": "Only agreed writes are possible",
+   "try": "Everything else is refused, at the receiver",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "COM-04",
+   "group": "COM",
+   "works": "Packages of suppliers",
+   "try": "Skids, drives, meters, UPS, chillers, generators: control, alarms and stop from both sides",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x",
+    "UAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "COM-05",
+   "group": "COM",
+   "works": "Cloud, remote service and AI features",
+   "try": "Plant runs without them. What they may write is limited and recorded",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x",
+    "UAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "SEC-01",
+   "group": "SEC",
+   "works": "Each security requirement of the user",
+   "try": "From whichever set counts: controls of RMF, UFC and UFGS, 62443, data integrity of GMP, company rules, contract. For 62443, SL-C at the factory and SL-A on site",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x",
+    "UAT": "r"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "SEC-02",
+   "group": "SEC",
+   "works": "Roles work, in both directions",
+   "try": "Each role can do its work, and is refused the rest, on each screen, port and interface",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x",
+    "UAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "SEC-03",
+   "group": "SEC",
+   "works": "Only what is needed is on",
+   "try": "Accounts, passwords, keys, services, ports, programs, drivers and test pages. Compared with the agreed list at the end of FAT, and again at the end of SAT",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "SEC-04",
+   "group": "SEC",
+   "works": "Zones and conduits",
+   "try": "Allowed connections work, all others are blocked and recorded, tried from both sides",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "SEC-05",
+   "group": "SEC",
+   "works": "A security function fails",
+   "try": "Login server gone, certificate over, disk of records full, firewall restarted: the process and the operators go on",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "SEC-06",
+   "group": "SEC",
+   "works": "Emergency access",
+   "try": "Works at night without the network, leaves a record, and is closed again",
+   "stages": {
+    "SAT": "x",
+    "UAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "SEC-07",
+   "group": "SEC",
+   "works": "Changes are noticed",
+   "try": "A changed program, setting, account or device raises a message that somebody reads",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x",
+    "UAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "SEC-08",
+   "group": "SEC",
+   "works": "Robustness and attack cases",
+   "try": "Only on a copy or bench, planned with the dynamic and intrusive skills. Results come back here",
+   "stages": {
+    "FAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "CAP-01",
+   "group": "CAP",
+   "works": "Fast enough",
+   "try": "Cycle time, screen change, command to feedback and alarm to screen, at full load",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x",
+    "UAT": "x"
+   },
+   "both": false,
+   "person": false
+  },
+  {
+   "id": "CAP-02",
+   "group": "CAP",
+   "works": "Full load and more",
+   "try": "All points changing, all clients open, records on, backup and scan running. Reserve as ordered",
+   "stages": {
+    "FAT": "x",
+    "SAT": "r"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "CAP-03",
+   "group": "CAP",
+   "works": "Redundancy changes over",
+   "try": "Controller, server, network, power, with work going on. No lost command or alarm, and the way back too",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "CAP-04",
+   "group": "CAP",
+   "works": "Security functions do not slow control",
+   "try": "Times and load measured with and without records, malware protection, monitoring and scan",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x"
+   },
+   "both": false,
+   "person": false
+  },
+  {
+   "id": "CAP-05",
+   "group": "CAP",
+   "works": "Normal is known",
+   "try": "Traffic, heartbeats, load and alarms are recorded at the factory, compared on site, and handed over as the baseline",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x",
+    "UAT": "r"
+   },
+   "both": false,
+   "person": false
+  },
+  {
+   "id": "CAP-06",
+   "group": "CAP",
+   "works": "Long run",
+   "try": "Agreed hours without a stop, with memory, disk and time compared at start and end",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x",
+    "UAT": "x"
+   },
+   "both": false,
+   "person": false
+  },
+  {
+   "id": "REC-01",
+   "group": "REC",
+   "works": "Restart from zero",
+   "try": "Whole system off and on, in the right order, by the people who will do it one day",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x",
+    "UAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "REC-02",
+   "group": "REC",
+   "works": "Restore really works",
+   "try": "One of each kind is rebuilt from backup on empty hardware, with time and fingerprint",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "REC-03",
+   "group": "REC",
+   "works": "Replace a part",
+   "try": "Spare goes in by the procedure, gets the released version and settings, and is tested",
+   "stages": {
+    "FAT": "x",
+    "UAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "REC-04",
+   "group": "REC",
+   "works": "Update and way back",
+   "try": "One update and its reversal, by the procedure",
+   "stages": {
+    "FAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "USE-01",
+   "group": "USE",
+   "works": "Users do their real tasks alone",
+   "try": "Normal day, shift change, disturbance, emergency, night. Nobody helps, and somebody writes down where they stop",
+   "stages": {
+    "UAT": "x"
+   },
+   "both": true,
+   "person": true
+  },
+  {
+   "id": "USE-02",
+   "group": "USE",
+   "works": "Mistakes are caught",
+   "try": "Wrong number, wrong unit, wrong pump, double click, wrong screen: asked back, refused or undone",
+   "stages": {
+    "FAT": "x",
+    "UAT": "x"
+   },
+   "both": true,
+   "person": true
+  },
+  {
+   "id": "USE-03",
+   "group": "USE",
+   "works": "Procedures fit the plant",
+   "try": "Operating, emergency, lockout, cleaning, calibration and maintenance steps, tried at the real place",
+   "stages": {
+    "SAT": "x",
+    "UAT": "x"
+   },
+   "both": true,
+   "person": true
+  },
+  {
+   "id": "USE-04",
+   "group": "USE",
+   "works": "Can be read and reached there",
+   "try": "Light, noise, gloves, distance, language, color vision, alarms from far away",
+   "stages": {
+    "SAT": "x",
+    "UAT": "x"
+   },
+   "both": false,
+   "person": true
+  },
+  {
+   "id": "USE-05",
+   "group": "USE",
+   "works": "What everybody expects and nobody wrote down",
+   "try": "Users are asked before the test: what would surprise you if it were missing? The answers become requirements or decisions",
+   "stages": {
+    "FAT": "x",
+    "SAT": "r",
+    "UAT": "x"
+   },
+   "both": false,
+   "person": true
+  },
+  {
+   "id": "USE-06",
+   "group": "USE",
+   "works": "Training is enough",
+   "try": "The next shift does it without the project team",
+   "stages": {
+    "UAT": "x"
+   },
+   "both": false,
+   "person": true
+  },
+  {
+   "id": "LIF-01",
+   "group": "LIF",
+   "works": "Protocol approved before the test",
+   "try": "Steps, limits and signatures were released first, by the roles that the lifecycle names",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x",
+    "UAT": "x"
+   },
+   "both": false,
+   "person": false
+  },
+  {
+   "id": "LIF-02",
+   "group": "LIF",
+   "works": "Results can be trusted",
+   "try": "Original record, person, time, no overwriting, each correction visible. Electronic signatures as the lifecycle wants them",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x",
+    "UAT": "x"
+   },
+   "both": false,
+   "person": false
+  },
+  {
+   "id": "LIF-03",
+   "group": "LIF",
+   "works": "Test equipment is right",
+   "try": "Calibrated, suitable, with number and date. Test programs and simulators are checked, too",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x",
+    "UAT": "x"
+   },
+   "both": false,
+   "person": false
+  },
+  {
+   "id": "LIF-04",
+   "group": "LIF",
+   "works": "Deviations are handled",
+   "try": "Number, cause, effect on earlier results, decision, repeat. Nothing is only explained away",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x",
+    "UAT": "x"
+   },
+   "both": false,
+   "person": false
+  },
+  {
+   "id": "LIF-05",
+   "group": "LIF",
+   "works": "Earlier results may be reused",
+   "try": "Shown for each one: same version, nothing changed by transport or installation, allowed by the lifecycle",
+   "stages": {
+    "SAT": "x",
+    "UAT": "x"
+   },
+   "both": false,
+   "person": false
+  },
+  {
+   "id": "LIF-06",
+   "group": "LIF",
+   "works": "The papers it wants are complete",
+   "try": "Protocols, summary, certificates, trace matrix, authorization package, turnover file: by its names, for its reader",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x",
+    "UAT": "x"
+   },
+   "both": false,
+   "person": false
+  },
+  {
+   "id": "OUT-01",
+   "group": "OUT",
+   "works": "Nothing of the test stays",
+   "try": "Forces, bypasses, simulations, jumpers, test accounts, open ports, laptops, modems, debug settings: list from the start, compared at the end",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x",
+    "UAT": "x"
+   },
+   "both": true,
+   "person": false
+  },
+  {
+   "id": "OUT-02",
+   "group": "OUT",
+   "works": "What runs is what was tested",
+   "try": "Fingerprints of the running system against the accepted ones",
+   "stages": {
+    "SAT": "x",
+    "UAT": "x"
+   },
+   "both": false,
+   "person": false
+  },
+  {
+   "id": "OUT-03",
+   "group": "OUT",
+   "works": "Open points have an owner and a date",
+   "try": "Punch list by class, with what may not be used until it is closed",
+   "stages": {
+    "FAT": "x",
+    "SAT": "x",
+    "UAT": "x"
+   },
+   "both": false,
+   "person": false
+  },
+  {
+   "id": "OUT-04",
+   "group": "OUT",
+   "works": "Temporary measures are known to the shift",
+   "try": "Written, visible, with end date",
+   "stages": {
+    "SAT": "x",
+    "UAT": "x"
+   },
+   "both": false,
+   "person": true
+  }
+ ],
+ "groups": {
+  "DOC": {
+   "name": "What was ordered, built and delivered",
+   "lens": [
+    "quality",
+    "traceability"
+   ],
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "SA-11 Developer Testing and Evaluation",
+     "SA-4 Acquisition Process",
+     "SA-5 System Documentation",
+     "SR-10 Inspection of Systems or Components",
+     "SR-11 Component Authenticity",
+     "CM-8 System Component Inventory",
+     "CM-2 Baseline Configuration"
+    ],
+    "ISA/IEC 62443-3-3": [
+     "SR 7.8 Control system component inventory"
+    ],
+    "ISO/IEC 25010:2023": [
+     "Functional suitability"
+    ]
+   }
+  },
+  "PNL": {
+   "name": "Panels, power and wiring",
+   "lens": [
+    "quality",
+    "safety"
+   ],
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "SA-11 Developer Testing and Evaluation",
+     "PE-11 Emergency Power",
+     "SC-24 Fail in Known State",
+     "SI-17 Fail-safe Procedures"
+    ],
+    "ISA/IEC 62443-3-3": [
+     "SR 7.5 Emergency power"
+    ],
+    "IEC 61511-1:2016": [
+     "Clause 14 SIS installation and commissioning"
+    ],
+    "ISO/IEC 25010:2023": [
+     "Reliability"
+    ]
+   }
+  },
+  "IOL": {
+   "name": "Inputs, outputs and loops",
+   "lens": [
+    "quality",
+    "safety"
+   ],
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "SA-11 Developer Testing and Evaluation",
+     "SI-10 Information Input Validation",
+     "SI-17 Fail-safe Procedures",
+     "SC-24 Fail in Known State"
+    ],
+    "ISA/IEC 62443-3-3": [
+     "SR 3.5 Input validation",
+     "SR 3.6 Deterministic output"
+    ],
+    "IEC 61511-1:2016": [
+     "Clause 13 Factory acceptance test (FAT)",
+     "Clause 14 SIS installation and commissioning"
+    ],
+    "ISO/IEC 25010:2023": [
+     "Functional suitability"
+    ]
+   }
+  },
+  "SEQ": {
+   "name": "Control, sequences and modes",
+   "lens": [
+    "quality",
+    "safety"
+   ],
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "SI-10 Information Input Validation",
+     "SC-24 Fail in Known State",
+     "SA-11 Developer Testing and Evaluation"
+    ],
+    "ISA/IEC 62443-3-3": [
+     "SR 3.5 Input validation",
+     "SR 3.6 Deterministic output",
+     "SR 2.1 Authorization enforcement"
+    ],
+    "IEC 61511-1:2016": [
+     "Clause 13 Factory acceptance test (FAT)"
+    ],
+    "ISO/IEC 25010:2023": [
+     "Functional suitability"
+    ]
+   }
+  },
+  "SIF": {
+   "name": "Protections and safety functions",
+   "lens": [
+    "safety"
+   ],
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "SA-11 Developer Testing and Evaluation",
+     "SI-17 Fail-safe Procedures",
+     "SC-24 Fail in Known State",
+     "SI-13 Predictable Failure Prevention"
+    ],
+    "ISA/IEC 62443-3-3": [
+     "SR 3.6 Deterministic output"
+    ],
+    "IEC 61511-1:2016": [
+     "Clause 13 Factory acceptance test (FAT)",
+     "Clause 14 SIS installation and commissioning",
+     "Clause 15 SIS safety validation"
+    ],
+    "ISO/IEC 25010:2023": [
+     "Safety"
+    ]
+   }
+  },
+  "ALM": {
+   "name": "Screens, alarms and records",
+   "lens": [
+    "quality",
+    "safety",
+    "security"
+   ],
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "SA-11 Developer Testing and Evaluation",
+     "AU-3 Content of Audit Records",
+     "AU-8 Time Stamps",
+     "AU-12 Audit Record Generation",
+     "SI-4 System Monitoring"
+    ],
+    "ISA/IEC 62443-3-3": [
+     "SR 2.8 Auditable events",
+     "SR 2.11 Timestamps",
+     "SR 6.1 Audit log accessibility"
+    ],
+    "IEC 61511-1:2016": [
+     "Clause 13 Factory acceptance test (FAT)"
+    ],
+    "ISO/IEC 25010:2023": [
+     "Interaction capability"
+    ]
+   }
+  },
+  "COM": {
+   "name": "Interfaces between systems",
+   "lens": [
+    "quality",
+    "safety",
+    "security"
+   ],
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "SA-11 Developer Testing and Evaluation",
+     "CA-3 Information Exchange",
+     "SC-7 Boundary Protection",
+     "SA-9 External System Services"
+    ],
+    "ISA/IEC 62443-3-3": [
+     "SR 3.1 Communication integrity",
+     "SR 3.5 Input validation",
+     "SR 3.6 Deterministic output"
+    ],
+    "IEC 61511-1:2016": [
+     "Clause 13 Factory acceptance test (FAT)"
+    ],
+    "ISO/IEC 25010:2023": [
+     "Compatibility"
+    ]
+   }
+  },
+  "SEC": {
+   "name": "Security functions",
+   "lens": [
+    "security"
+   ],
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "SA-11 Developer Testing and Evaluation",
+     "SI-6 Security and Privacy Function Verification",
+     "AC-2 Account Management",
+     "AC-3 Access Enforcement",
+     "AC-6 Least Privilege",
+     "CM-7 Least Functionality",
+     "SC-7 Boundary Protection"
+    ],
+    "ISA/IEC 62443-3-3": [
+     "SR 3.3 Security functionality verification",
+     "SR 2.1 Authorization enforcement",
+     "SR 5.1 Network segmentation",
+     "SR 5.2 Zone boundary protection",
+     "SR 7.7 Least functionality"
+    ],
+    "ISO/IEC 25010:2023": [
+     "Security"
+    ]
+   }
+  },
+  "CAP": {
+   "name": "Speed, load and availability",
+   "lens": [
+    "quality",
+    "safety"
+   ],
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "SA-11 Developer Testing and Evaluation",
+     "SC-5 Denial-of-service Protection",
+     "CP-10 System Recovery and Reconstitution",
+     "CP-2 Contingency Plan"
+    ],
+    "ISA/IEC 62443-3-3": [
+     "SR 7.1 Denial of service protection",
+     "SR 7.2 Resource management"
+    ],
+    "ISO/IEC 25010:2023": [
+     "Performance efficiency"
+    ]
+   }
+  },
+  "REC": {
+   "name": "Backup, restart and repair",
+   "lens": [
+    "quality",
+    "safety",
+    "security"
+   ],
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "SA-11 Developer Testing and Evaluation",
+     "CP-9 System Backup",
+     "CP-10 System Recovery and Reconstitution",
+     "CM-3 Configuration Change Control"
+    ],
+    "ISA/IEC 62443-3-3": [
+     "SR 7.3 Control system backup",
+     "SR 7.4 Control system recovery and reconstitution"
+    ],
+    "ISO/IEC 25010:2023": [
+     "Maintainability"
+    ]
+   }
+  },
+  "USE": {
+   "name": "People and their work",
+   "lens": [
+    "quality",
+    "safety"
+   ],
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "SA-11 Developer Testing and Evaluation",
+     "AT-3 Role-based Training",
+     "SA-5 System Documentation"
+    ],
+    "IEC 61511-1:2016": [
+     "Clause 15 SIS safety validation"
+    ],
+    "ISO/IEC 25010:2023": [
+     "Interaction capability"
+    ]
+   }
+  },
+  "LIF": {
+   "name": "What the lifecycle asks for on top",
+   "lens": [
+    "quality",
+    "traceability"
+   ],
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "AU-10 Non-repudiation",
+     "CA-2 Control Assessments",
+     "SA-11 Developer Testing and Evaluation",
+     "CM-4 Impact Analyses"
+    ],
+    "IEC 61511-1:2016": [
+     "Clause 15 SIS safety validation"
+    ],
+    "ISO/IEC 25010:2023": [
+     "Functional suitability"
+    ]
+   }
+  },
+  "OUT": {
+   "name": "Handover",
+   "lens": [
+    "quality",
+    "safety",
+    "security",
+    "traceability"
+   ],
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "SA-11 Developer Testing and Evaluation",
+     "CM-2 Baseline Configuration",
+     "CM-6 Configuration Settings",
+     "CA-6 Authorization",
+     "CA-7 Continuous Monitoring"
+    ],
+    "ISA/IEC 62443-3-3": [
+     "SR 7.6 Network and security configuration settings",
+     "SR 7.8 Control system component inventory"
+    ],
+    "IEC 61511-1:2016": [
+     "Clause 15 SIS safety validation"
+    ],
+    "ISO/IEC 25010:2023": [
+     "Reliability"
+    ]
+   }
+  }
+ },
+ "systems": {
+  "SCADA": {
+   "name": "SCADA",
+   "aliases": [
+    "TELEMETRY"
+   ],
+   "safety": false,
+   "events": [
+    "Lost link to a station, and all links at once",
+    "Two control rooms: who has command",
+    "Old values and buffered records after the link is back",
+    "Command to a wrong station is not possible"
+   ]
+  },
+  "DCS": {
+   "name": "DCS",
+   "aliases": [],
+   "safety": false,
+   "events": [
+    "Loop, cascade and changeover to hand without a bump",
+    "Controller change while loops run",
+    "Batch: hold and restart in each phase",
+    "Operator station fails in the middle of a disturbance"
+   ]
+  },
+  "PCS": {
+   "name": "PCS / BPCS",
+   "aliases": [
+    "BPCS",
+    "PROCESS CONTROL"
+   ],
+   "safety": false,
+   "events": [
+    "Limits stop before the protection has to act",
+    "Packaged unit and plant agree about who starts",
+    "Recipe change during a run",
+    "Clean-in-place cannot meet product"
+   ]
+  },
+  "PLC": {
+   "name": "PLC control system",
+   "aliases": [
+    "PLC CONTROL",
+    "MACHINE"
+   ],
+   "safety": false,
+   "events": [
+    "Power back in the middle of a cycle",
+    "Mode switch in each position",
+    "Guard, two-hand and light curtain with the machine",
+    "Drive and controller lose each other at full speed"
+   ]
+  },
+  "SIS": {
+   "name": "SIS",
+   "aliases": [
+    "ESD",
+    "SAFETY INSTRUMENTED"
+   ],
+   "safety": true,
+   "events": [
+    "Each safety function complete, with time",
+    "Each vote with one channel in test",
+    "Bypass during a real demand on another channel",
+    "Independent of the control system"
+   ]
+  },
+  "BURNER": {
+   "name": "Burner management system",
+   "aliases": [
+    "BURNER MANAGEMENT",
+    "BURNER MANAGEMENT SYSTEM",
+    "BOILER PROTECTION",
+    "FLAME SAFEGUARD"
+   ],
+   "safety": true,
+   "events": [
+    "Purge, pilot, main flame and trip times",
+    "Flame lost in each phase, and no restart by itself",
+    "Both fuel valves close and are shown tight",
+    "Fuel, air and pressure limits, each alone"
+   ]
+  },
+  "FGS": {
+   "name": "Fire and gas",
+   "aliases": [
+    "FIRE ALARM",
+    "FIRE AND GAS",
+    "FIRE & GAS",
+    "F&G"
+   ],
+   "safety": true,
+   "events": [
+    "Each detector to each action",
+    "Fault of a loop, and one detector removed",
+    "Fans, dampers, doors and gas valves together",
+    "Alarm is heard and seen in the loudest place"
+   ]
+  },
+  "BAS": {
+   "name": "Building automation (BAS)",
+   "aliases": [
+    "BCS",
+    "BUILDING AUTOMATION",
+    "BUILDING CONTROL",
+    "BUILDING MANAGEMENT",
+    "BUILDING AUTOMATION SYSTEM",
+    "BUILDING CONTROL SYSTEM",
+    "BUILDING MANAGEMENT SYSTEM"
+   ],
+   "safety": false,
+   "events": [
+    "Season change, day and night, empty building",
+    "Cooling goes on without the supervisor",
+    "Fire mode of fans and dampers wins over everything",
+    "Pressure between rooms, with doors open"
+   ]
+  },
+  "EPMS": {
+   "name": "EPMS / power control",
+   "aliases": [
+    "PMS",
+    "POWER MONITORING"
+   ],
+   "safety": false,
+   "events": [
+    "Loss of the grid, generator start, transfer and return",
+    "Load shedding in the right order",
+    "Meters against a reference, with ratio and direction",
+    "Breaker command only with the agreed release"
+   ]
+  },
+  "DCIM": {
+   "name": "DCIM",
+   "aliases": [],
+   "safety": false,
+   "events": [
+    "Values equal to BAS and EPMS",
+    "Loss of one power path to a rack",
+    "Outlet switching cannot reach a wrong rack",
+    "Capacity alarm before the limit"
+   ]
+  },
+  "PACS": {
+   "name": "Access control and video",
+   "aliases": [
+    "ACCESS CONTROL",
+    "CCTV",
+    "VIDEO"
+   ],
+   "safety": false,
+   "events": [
+    "People get out without power and network",
+    "Forced and held door",
+    "Lost card is blocked at each door, also offline",
+    "Pictures and times fit the events"
+   ]
+  },
+  "NET": {
+   "name": "OT network",
+   "aliases": [
+    "OT NETWORK",
+    "INFRASTRUCTURE"
+   ],
+   "safety": false,
+   "events": [
+    "Each cable, switch and ring cut once",
+    "Time and name service gone",
+    "Backup and scan at full load do not disturb control",
+    "Unknown device is noticed"
+   ]
+  }
+ },
+ "lifecycles": {
+  "process-automation": {
+   "name": "Process automation",
+   "stages": "FAT, FIT, SAT, SIT",
+   "against": "FAT and FIT at the factory. SAT and SIT on site",
+   "on_top": "Checklists, supplier shows its own tests first",
+   "source": "IEC 62381:2024",
+   "map": {
+    "FAT": "FAT",
+    "FIT": "FAT",
+    "SAT": "SAT",
+    "SIT": "SIT"
+   },
+   "accepts": ""
+  },
+  "gmp": {
+   "name": "GMP: food, medicines, life sciences",
+   "stages": "Quality risk management, URS, DQ, FAT, SAT, IQ, OQ, PQ, process validation, re-qualification",
+   "against": "IQ: installed as drawn and specified. OQ: limits and worst case, procedures, training. PQ: real product, last stage before production, can include SAT and start-up. UAT goes with OQ and PQ",
+   "on_top": "Approved protocol, deviations, data integrity, release by quality, justified reuse of FAT results",
+   "source": "The paper on ICS OT security in the GMP quality lifecycle in this repository. EudraLex Volume 4 with Annex 15 and 11, both in revision. 21 CFR 210, 211, 11. GAMP 5",
+   "map": {
+    "URS": "FAT",
+    "DQ": "FAT",
+    "FAT": "FAT",
+    "SAT": "SAT",
+    "IQ": "SAT",
+    "OQ": "SAT",
+    "PQ": "UAT",
+    "PV": "UAT"
+   },
+   "accepts": "quality unit"
+  },
+  "medical-device-software": {
+   "name": "Medical devices, production software",
+   "stages": "Risk, assurance activity, record. Often IQ, OQ, PQ",
+   "against": "By risk: scripted tests where a failure can hurt, free tests elsewhere",
+   "on_top": "Intended use, risk, record that fits the risk",
+   "source": "FDA guidance Computer Software Assurance of February 2026, 21 CFR 820 with ISO 13485",
+   "map": {
+    "IQ": "SAT",
+    "OQ": "SAT",
+    "PQ": "UAT"
+   },
+   "accepts": "process owner of the device maker"
+  },
+  "frcs": {
+   "name": "US defense facilities (FRCS)",
+   "stages": "Test and development environment, FAT at 50 to 75 percent of construction, SAT at 95 to 100 percent. In the UFGS: factory test, PVT phase I and II",
+   "against": "FAT and SAT as named. PVT I = SAT, PVT II = long run before acceptance",
+   "on_top": "13 areas with 50 measures, each with a FAT and SAT submittal. Control list with CCI, POA&M",
+   "source": "FRCS FAT and SAT checklist of 2016 in this repository. UFC 4-010-06 of July 2, 2026. UFGS 25 05 11, 25 08 10. Navy: 25 08 11.00 20",
+   "map": {
+    "TDE": "FAT",
+    "FACTORY TEST": "FAT",
+    "FAT": "FAT",
+    "PVT I": "SAT",
+    "SAT": "SAT",
+    "PVT II": "UAT"
+   },
+   "accepts": "government representative"
+  },
+  "rmf": {
+   "name": "US federal and defense authorization",
+   "stages": "RMF: prepare, categorize, select, implement, assess, authorize, monitor",
+   "against": "Assess uses FAT and SAT evidence. Authorize stands before production",
+   "on_top": "Methods examine, interview, test. Assessor, package, POA&M",
+   "source": "NIST SP 800-37 Rev. 2, 800-53A Rev. 5, DoDI 8510.01. Defense is changing from RMF to CSRMC: ask which one counts",
+   "map": {
+    "IMPLEMENT": "FAT",
+    "ASSESS": "SAT",
+    "AUTHORIZE": "UAT"
+   },
+   "accepts": "assessor and authorizing official"
+  },
+  "iec-62443": {
+   "name": "Security of automation",
+   "stages": "Verification and validation, from zone to component",
+   "against": "SL-C at FAT, SL-A at SAT",
+   "on_top": "Target level for each zone and foundational requirement",
+   "source": "ISA/IEC 62443-3-3, 4-2, 2-4, 3-2",
+   "map": {
+    "SL-C": "FAT",
+    "SL-A": "SAT"
+   },
+   "accepts": ""
+  },
+  "functional-safety": {
+   "name": "Functional safety, process",
+   "stages": "FAT, installation and commissioning, safety validation",
+   "against": "FAT, then SAT with the complete chain. Validation before hazards are present",
+   "on_top": "Independent assessment, proof test values",
+   "source": "IEC 61511-1, clauses 13 to 15. IEC 61508. ISA-TR84.00.09-2024",
+   "map": {
+    "FAT": "FAT",
+    "INSTALLATION": "SAT",
+    "COMMISSIONING": "SAT",
+    "VALIDATION": "SAT"
+   },
+   "accepts": "functional safety person"
+  },
+  "machinery": {
+   "name": "Machinery",
+   "stages": "Verification and validation of safety functions",
+   "against": "At the maker, then again installed",
+   "on_top": "Fault list, measured stop times, papers of the maker",
+   "source": "ISO 12100, ISO 13849-1 and -2, IEC 62061. Regulation (EU) 2023/1230 from January 20, 2027",
+   "map": {
+    "MAKER": "FAT",
+    "INSTALLED": "SAT"
+   },
+   "accepts": "maker of the machine"
+  },
+  "building-commissioning": {
+   "name": "Building commissioning",
+   "stages": "Checklists, start-up, functional performance test, seasonal test",
+   "against": "Functional performance test = SAT. Owner and operators = UAT",
+   "on_top": "Owner requirements first, commissioning authority, tests in other seasons",
+   "source": "ASHRAE Standard 202-2024, Guideline 0-2019",
+   "map": {
+    "PRE-FUNCTIONAL": "SAT",
+    "START-UP": "SAT",
+    "FPT": "SAT",
+    "SEASONAL": "UAT",
+    "IST": "SIT"
+   },
+   "accepts": "commissioning authority"
+  },
+  "fire-life-safety": {
+   "name": "Fire and life safety",
+   "stages": "Each system alone, then integrated test",
+   "against": "After SAT of each system. End to end",
+   "on_top": "Test plan approved by the authority, retest after changes",
+   "source": "NFPA 4-2027, or the edition that the local code names. NFPA 3",
+   "map": {
+    "SYSTEM": "SAT",
+    "INTEGRATED": "SIT"
+   },
+   "accepts": "fire authority"
+  },
+  "data-center": {
+   "name": "Data centers",
+   "stages": "L1 factory, L2 delivery, L3 start-up, L4 functional, L5 integrated",
+   "against": "L1 = FAT. L2 to L4 = SAT. L5 = SIT as a stage of its own",
+   "on_top": "Heat load, loss of power and cooling together",
+   "source": "Common practice, numbered differently by some owners: ask for the list",
+   "map": {
+    "L1": "FAT",
+    "L2": "SAT",
+    "L3": "SAT",
+    "L4": "SAT",
+    "L5": "SIT"
+   },
+   "accepts": "owner"
+  },
+  "power-automation": {
+   "name": "Power system automation",
+   "stages": "Type test, FAT, SAT, trial run",
+   "against": "As named",
+   "on_top": "Protection settings, interlocking, change test before production",
+   "source": "IEC 61850-4 and -10. NERC CIP-010 where it counts",
+   "map": {
+    "TYPE TEST": "FAT",
+    "FAT": "FAT",
+    "SAT": "SAT",
+    "TRIAL RUN": "UAT"
+   },
+   "accepts": ""
+  },
+  "software": {
+   "name": "Software and IT",
+   "stages": "System test, integration test, UAT, release",
+   "against": "UAT = UAT. Release gate = handover",
+   "on_top": "Test design, regression, way back",
+   "source": "ISO/IEC/IEEE 29119, IEEE 1012",
+   "map": {
+    "SYSTEM TEST": "FAT",
+    "INTEGRATION TEST": "SAT",
+    "UAT": "UAT",
+    "RELEASE": "UAT"
+   },
+   "accepts": "product owner"
+  },
+  "quality-system": {
+   "name": "Quality system",
+   "stages": "Inspection and test plan, release",
+   "against": "Hold and witness points in all stages",
+   "on_top": "Who released it, and on which evidence",
+   "source": "ISO 9001, clause 8.6. Contract, purchase order",
+   "map": {
+    "RECEIVING": "SAT",
+    "IN-PROCESS": "FAT",
+    "FINAL": "UAT"
+   },
+   "accepts": ""
+  },
+  "own": {
+   "name": "Your own rules: security, quality, safety",
+   "stages": "Whatever you call them",
+   "against": "You say what stands where",
+   "on_top": "Your forms, classes, signatures",
+   "source": "Company standard, insurer, customer, site rules",
+   "map": {},
+   "accepts": ""
+  }
+ },
+ "own": [
+  {
+   "id": "ACT-01",
+   "group": "Before the test",
+   "never": "The date of the FAT is fixed, and the system is not ready",
+   "rule": "EARLY",
+   "how": "records"
+  },
+  {
+   "id": "ACT-02",
+   "group": "Before the test",
+   "never": "Test steps are written after the test, or from the program and not from the requirement",
+   "rule": "LATEPLAN",
+   "how": "records"
+  },
+  {
+   "id": "ACT-03",
+   "group": "Before the test",
+   "never": "Expected result is missing, or says \"works\" or \"OK\"",
+   "rule": "VAGUE",
+   "how": "records"
+  },
+  {
+   "id": "ACT-04",
+   "group": "Before the test",
+   "never": "Supplier and owner mean different things with one word of the contract",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "ACT-05",
+   "group": "Before the test",
+   "never": "Requirement changed, and the test sheet did not",
+   "rule": "STALE",
+   "how": "records"
+  },
+  {
+   "id": "ACT-06",
+   "group": "Before the test",
+   "never": "Two requirement sets ask for different limits, and the easier one is used",
+   "rule": "DIFFER",
+   "how": "records"
+  },
+  {
+   "id": "ACT-07",
+   "group": "Before the test",
+   "never": "A checklist of one lifecycle passed, and it counts for all others",
+   "rule": "SCOPE",
+   "how": "records"
+  },
+  {
+   "id": "ACT-08",
+   "group": "Before the test",
+   "never": "The edition in the plan is not the one in the contract",
+   "rule": "EDITION",
+   "how": "records"
+  },
+  {
+   "id": "ACT-09",
+   "group": "Before the test",
+   "never": "A test needs a part that comes later, and nobody planned it",
+   "rule": "NOTEST",
+   "how": "records"
+  },
+  {
+   "id": "ACT-10",
+   "group": "Before the test",
+   "never": "Nobody said who can stop the test",
+   "rule": "NOSTOP",
+   "how": "records"
+  },
+  {
+   "id": "ACT-11",
+   "group": "Before the test",
+   "never": "Insurance, permits, lockout and medical help are not settled for the day",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "ACT-12",
+   "group": "Before the test",
+   "never": "The functional safety person, user or security person was not invited",
+   "rule": "ABSENT",
+   "how": "records"
+  },
+  {
+   "id": "ACT-13",
+   "group": "During the test",
+   "never": "Only the good way is tried",
+   "rule": "ONEWAY",
+   "how": "records"
+  },
+  {
+   "id": "ACT-14",
+   "group": "During the test",
+   "never": "Demonstration by the supplier counts as a test",
+   "rule": "SELF",
+   "how": "records"
+  },
+  {
+   "id": "ACT-15",
+   "group": "During the test",
+   "never": "A simulator answers better than the real thing, and nobody wrote down the difference",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "ACT-16",
+   "group": "During the test",
+   "never": "The program is corrected during the test, and testing goes on",
+   "rule": "CHANGED",
+   "how": "records"
+  },
+  {
+   "id": "ACT-17",
+   "group": "During the test",
+   "never": "Failed steps are repeated until they pass, and only the last one is kept",
+   "rule": "REPEAT",
+   "how": "records"
+  },
+  {
+   "id": "ACT-18",
+   "group": "During the test",
+   "never": "A witness signs what he did not see",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "ACT-19",
+   "group": "During the test",
+   "never": "Many steps are signed with one time and one name",
+   "rule": "SAMETIME",
+   "how": "records"
+  },
+  {
+   "id": "ACT-20",
+   "group": "During the test",
+   "never": "The test itself switches off an alarm, protection or neighbor system",
+   "rule": "SIDE",
+   "how": "records"
+  },
+  {
+   "id": "ACT-21",
+   "group": "During the test",
+   "never": "Tiredness or hurry on the last day: steps are skipped",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "ACT-22",
+   "group": "During the test",
+   "never": "Two teams test at once, and disturb each other",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "ACT-23",
+   "group": "During the test",
+   "never": "A result depends on a person who will not be there later",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "ACT-24",
+   "group": "Between factory, site and users",
+   "never": "Passed at the factory, and nobody asks what was different there",
+   "rule": "PLACE",
+   "how": "records"
+  },
+  {
+   "id": "ACT-25",
+   "group": "Between factory, site and users",
+   "never": "Site changes a setting to make it run, and the factory version comes back with the next update",
+   "rule": "BACKPORT",
+   "how": "records"
+  },
+  {
+   "id": "ACT-26",
+   "group": "Between factory, site and users",
+   "never": "Interface was tested on each side alone",
+   "rule": "PARTNER",
+   "how": "records"
+  },
+  {
+   "id": "ACT-27",
+   "group": "Between factory, site and users",
+   "never": "Everything is accepted alone, and never together",
+   "rule": "TOGETHER",
+   "how": "records"
+  },
+  {
+   "id": "ACT-28",
+   "group": "Between factory, site and users",
+   "never": "Integration was planned as a last stage, and dropped because of the date",
+   "rule": "DROPPED",
+   "how": "records"
+  },
+  {
+   "id": "ACT-29",
+   "group": "Between factory, site and users",
+   "never": "Safety, control, building, power and security are tested by five teams, and nobody tests the event that hits all of them",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "ACT-30",
+   "group": "Between factory, site and users",
+   "never": "Temporary network, internet or remote access for the project stays",
+   "rule": "LEFT",
+   "how": "records"
+  },
+  {
+   "id": "ACT-31",
+   "group": "Between factory, site and users",
+   "never": "Existing plant beside it changes, and nobody tests that again",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "ACT-32",
+   "group": "Between factory, site and users",
+   "never": "Spare parts have another version than the tested parts",
+   "rule": "SPARE",
+   "how": "records"
+  },
+  {
+   "id": "ACT-33",
+   "group": "Punch list and signature",
+   "never": "A serious point is called a wish",
+   "rule": "CLASS",
+   "how": "records"
+  },
+  {
+   "id": "ACT-34",
+   "group": "Punch list and signature",
+   "never": "Point is closed because it was explained, and nobody tested again",
+   "rule": "EXPLAINED",
+   "how": "records"
+  },
+  {
+   "id": "ACT-35",
+   "group": "Punch list and signature",
+   "never": "Point is on a list of the supplier, and not on ours",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "ACT-36",
+   "group": "Punch list and signature",
+   "never": "Accepted with conditions, and nobody follows them",
+   "rule": "CONDITION",
+   "how": "records"
+  },
+  {
+   "id": "ACT-37",
+   "group": "Punch list and signature",
+   "never": "Payment, holiday or a ship decides about the signature",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "ACT-38",
+   "group": "Punch list and signature",
+   "never": "The start is the acceptance: it is in use, so it is accepted",
+   "rule": "INUSE",
+   "how": "records"
+  },
+  {
+   "id": "ACT-39",
+   "group": "Punch list and signature",
+   "never": "Warranty ends before the open points do",
+   "rule": "WARRANTY",
+   "how": "records"
+  },
+  {
+   "id": "ACT-40",
+   "group": "Punch list and signature",
+   "never": "Nobody knows which limits count until a point is closed",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "ACT-41",
+   "group": "After the handover",
+   "never": "The papers are complete, and the function does not work",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "ACT-42",
+   "group": "After the handover",
+   "never": "Test records cannot be found when something happens",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "ACT-43",
+   "group": "After the handover",
+   "never": "First change after the start is not tested like this",
+   "rule": "AFTER",
+   "how": "records"
+  },
+  {
+   "id": "ACT-44",
+   "group": "After the handover",
+   "never": "Users found a way around, and nobody asks why",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "ACT-45",
+   "group": "After the handover",
+   "never": "Values for proof tests and maintenance were never taken from the acceptance",
+   "rule": "",
+   "how": "person"
+  },
+  {
+   "id": "ACT-46",
+   "group": "After the handover",
+   "never": "Baseline of normal traffic, load and alarms was not kept",
+   "rule": "BASELINE",
+   "how": "records"
+  }
+ ],
+ "sets": {
+  "frcs-2016": {
+   "name": "Control Systems FAT and SAT Checklist (FRCS), 2016",
+   "edition": "December 7, 2016",
+   "lifecycle": "frcs",
+   "kind": "customer",
+   "about": "50 measures by number and name. Based on the DHS Cybersecurity Procurement Language for Control Systems, UFC 4-010-06 of 2016 and DoD guidance. The text of each measure is in Testing_Assessment_Checklists_Templates of this repository. UFC 4-010-06 was published again on July 2, 2026: ask which edition the contract names.",
+   "requirements": [
+    {
+     "id": "1.1",
+     "name": "Create the Test and Development Environment",
+     "checks": [
+      "DOC-04",
+      "SEC-08"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "1.2",
+     "name": "Penetration Testing",
+     "checks": [
+      "DOC-04",
+      "SEC-08"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "2.1",
+     "name": "Removal of Unnecessary Services and Programs",
+     "checks": [
+      "CAP-04",
+      "CAP-05",
+      "SEC-03"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "2.2",
+     "name": "Host Intrusion Detection System",
+     "checks": [
+      "CAP-04",
+      "CAP-05",
+      "SEC-03"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "2.3",
+     "name": "Changes to File System and Operating System Permissions",
+     "checks": [
+      "CAP-04",
+      "CAP-05",
+      "SEC-03"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "2.4",
+     "name": "Hardware Configuration",
+     "checks": [
+      "CAP-04",
+      "CAP-05",
+      "SEC-03"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "2.5",
+     "name": "Heartbeat Signals",
+     "checks": [
+      "CAP-04",
+      "CAP-05",
+      "SEC-03"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "2.6",
+     "name": "Installing Operating Systems, Applications, and Third-Party Software Updates",
+     "checks": [
+      "CAP-04",
+      "CAP-05",
+      "SEC-03"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "3.1",
+     "name": "Firewalls",
+     "checks": [
+      "SEC-04",
+      "SEC-07"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "3.2",
+     "name": "Network Intrusion Detection System",
+     "checks": [
+      "SEC-04",
+      "SEC-07"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "3.3",
+     "name": "Canaries",
+     "checks": [
+      "SEC-04",
+      "SEC-07"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "4.1",
+     "name": "Disabling, Removing, or Modifying Well-Known or Guest Accounts",
+     "checks": [
+      "CAP-04",
+      "SEC-02",
+      "SEC-03"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "4.2",
+     "name": "Session Management",
+     "checks": [
+      "CAP-04",
+      "SEC-02",
+      "SEC-03"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "4.3",
+     "name": "Password/Authentication Policy and Management",
+     "checks": [
+      "CAP-04",
+      "SEC-02",
+      "SEC-03"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "4.4",
+     "name": "Account Auditing and Logging",
+     "checks": [
+      "CAP-04",
+      "SEC-02",
+      "SEC-03"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "4.5",
+     "name": "Role-Based Access Control for Control System Applications",
+     "checks": [
+      "CAP-04",
+      "SEC-02",
+      "SEC-03"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "4.6",
+     "name": "Single Sign-On",
+     "checks": [
+      "CAP-04",
+      "SEC-02",
+      "SEC-03"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "4.7",
+     "name": "Separation Agreement",
+     "checks": [
+      "CAP-04",
+      "SEC-02",
+      "SEC-03"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "supporting",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "5.1",
+     "name": "Coding for Security",
+     "checks": [
+      "SEQ-04"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "supporting",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "6.1",
+     "name": "Notification and Documentation from Vendor",
+     "checks": [
+      "OUT-03"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "supporting",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "6.2",
+     "name": "Problem Reporting",
+     "checks": [
+      "OUT-03"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "supporting",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "7.1",
+     "name": "Malware Detection and Protection",
+     "checks": [
+      "CAP-04",
+      "SEC-07"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "8.1",
+     "name": "Network Addressing and Name Resolution",
+     "checks": [
+      "COM-02",
+      "SEC-05"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "9.1",
+     "name": "Intelligent Electronic Devices",
+     "checks": [
+      "IOL-02",
+      "SEC-01",
+      "SEC-03"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "9.2",
+     "name": "Remote Terminal Units",
+     "checks": [
+      "IOL-02",
+      "SEC-01",
+      "SEC-03"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "9.3",
+     "name": "Programmable Logic Controllers",
+     "checks": [
+      "IOL-02",
+      "SEC-01",
+      "SEC-03"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "9.4",
+     "name": "Sensors, Actuators, and Meters",
+     "checks": [
+      "IOL-02",
+      "SEC-01",
+      "SEC-03"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "10.1",
+     "name": "Dial-Up Modems",
+     "checks": [
+      "COM-05",
+      "OUT-01",
+      "SEC-04",
+      "SEC-06"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "10.2",
+     "name": "Dedicated Line Modems",
+     "checks": [
+      "COM-05",
+      "OUT-01",
+      "SEC-04",
+      "SEC-06"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "10.3",
+     "name": "TCP/IP",
+     "checks": [
+      "COM-05",
+      "OUT-01",
+      "SEC-04",
+      "SEC-06"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "10.4",
+     "name": "Web-based Interfaces",
+     "checks": [
+      "COM-05",
+      "OUT-01",
+      "SEC-04",
+      "SEC-06"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "10.5",
+     "name": "Virtual Private Networks",
+     "checks": [
+      "COM-05",
+      "OUT-01",
+      "SEC-04",
+      "SEC-06"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "10.6",
+     "name": "Serial Communications Security",
+     "checks": [
+      "COM-05",
+      "OUT-01",
+      "SEC-04",
+      "SEC-06"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "11.1",
+     "name": "Physical Access of Cyber Components",
+     "checks": [
+      "PNL-01",
+      "SEC-07",
+      "SEQ-02"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "11.2",
+     "name": "Physical Perimeter Access",
+     "checks": [
+      "PNL-01",
+      "SEC-07",
+      "SEQ-02"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "11.3",
+     "name": "Manual Override Control",
+     "checks": [
+      "PNL-01",
+      "SEC-07",
+      "SEQ-02"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "11.4",
+     "name": "Intraperimeter Communications",
+     "checks": [
+      "PNL-01",
+      "SEC-07",
+      "SEQ-02"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "12.1",
+     "name": "Network Devices",
+     "checks": [
+      "SEC-04"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "12.2",
+     "name": "Network Architecture",
+     "checks": [
+      "SEC-04"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "13.1",
+     "name": "Bluetooth Technology",
+     "checks": [
+      "SEC-04"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "13.2",
+     "name": "Wireless Closed-Circuit TV Technology",
+     "checks": [
+      "SEC-04"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "13.3",
+     "name": "Radio Frequency Identification Technology",
+     "checks": [
+      "SEC-04"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "13.4",
+     "name": "802.11 Technology",
+     "checks": [
+      "SEC-04"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "13.5",
+     "name": "ZigBee Technology",
+     "checks": [
+      "SEC-04"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "13.6",
+     "name": "WirelessHART Technology",
+     "checks": [
+      "SEC-04"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "13.7",
+     "name": "Mobile Radios",
+     "checks": [
+      "SEC-04"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "13.8",
+     "name": "Wireless Mesh Network Technology",
+     "checks": [
+      "SEC-04"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "13.9",
+     "name": "Cellular Technology",
+     "checks": [
+      "SEC-04"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "13.10",
+     "name": "WiMAX Technology",
+     "checks": [
+      "SEC-04"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "13.11",
+     "name": "Microwave and Satellite Technology",
+     "checks": [
+      "SEC-04"
+     ],
+     "stages": [
+      "FAT",
+      "SAT"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    }
+   ]
+  },
+  "gmp-security": {
+   "name": "ICS OT security and safety in the GMP quality lifecycle",
+   "edition": "Paper in this repository",
+   "lifecycle": "gmp",
+   "kind": "internal",
+   "about": "18 points in our own words from the paper Integrating ICS OT Security into GMP Quality Lifecycle. It adds security and safety to the qualification, and does not replace EudraLex, 21 CFR or your own validation plan.",
+   "requirements": [
+    {
+     "id": "URS-S1",
+     "name": "Security and safety functions stand in the user requirements",
+     "stages": [
+      "URS"
+     ],
+     "checks": [
+      "DOC-01"
+     ],
+     "class": "supporting",
+     "kinds": [
+      "quality",
+      "security",
+      "safety"
+     ]
+    },
+    {
+     "id": "DQ-S1",
+     "name": "The design was looked at for missing and weak security functions, and corrected",
+     "stages": [
+      "DQ"
+     ],
+     "checks": [
+      "DOC-01",
+      "DOC-05"
+     ],
+     "class": "supporting",
+     "kinds": [
+      "security",
+      "quality"
+     ]
+    },
+    {
+     "id": "QRM-S1",
+     "name": "Hazard and quality risk studies name what an attack or a wrong command can do",
+     "stages": [
+      "DQ"
+     ],
+     "checks": [
+      "SEQ-05"
+     ],
+     "class": "by-hand",
+     "kinds": [
+      "safety",
+      "quality",
+      "security"
+     ]
+    },
+    {
+     "id": "IQ-S1",
+     "name": "Installed parts agree with approved drawings and specifications, seen in a walk-down",
+     "stages": [
+      "IQ"
+     ],
+     "checks": [
+      "DOC-02",
+      "DOC-05",
+      "PNL-01"
+     ],
+     "class": "tested",
+     "kinds": [
+      "quality",
+      "security"
+     ]
+    },
+    {
+     "id": "IQ-S2",
+     "name": "Instruments are calibrated, and the calibration tools were not manipulated",
+     "stages": [
+      "IQ"
+     ],
+     "checks": [
+      "LIF-03"
+     ],
+     "class": "supporting",
+     "kinds": [
+      "quality",
+      "security"
+     ]
+    },
+    {
+     "id": "IQ-S3",
+     "name": "Security functions of each part are installed and set as specified",
+     "stages": [
+      "IQ"
+     ],
+     "checks": [
+      "SEC-01",
+      "SEC-03"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security"
+     ]
+    },
+    {
+     "id": "OQ-S1",
+     "name": "Upper and lower limits and the worst case are tested",
+     "stages": [
+      "OQ"
+     ],
+     "checks": [
+      "SEQ-04",
+      "IOL-02"
+     ],
+     "class": "tested",
+     "kinds": [
+      "quality",
+      "safety"
+     ]
+    },
+    {
+     "id": "OQ-S2",
+     "name": "Logic accepts and gives only defined and tested inputs, outputs and parameters",
+     "stages": [
+      "OQ"
+     ],
+     "checks": [
+      "SEQ-04",
+      "SEQ-05"
+     ],
+     "class": "tested",
+     "kinds": [
+      "quality",
+      "safety",
+      "security"
+     ]
+    },
+    {
+     "id": "OQ-S3",
+     "name": "Use control, sessions, records and non-repudiation work",
+     "stages": [
+      "OQ"
+     ],
+     "checks": [
+      "SEC-02",
+      "ALM-04",
+      "LIF-02"
+     ],
+     "class": "tested",
+     "kinds": [
+      "security",
+      "quality"
+     ]
+    },
+    {
+     "id": "OQ-S4",
+     "name": "Procedures and maintenance plans name security duties",
+     "stages": [
+      "OQ"
+     ],
+     "checks": [
+      "USE-03"
+     ],
+     "class": "supporting",
+     "kinds": [
+      "quality",
+      "security"
+     ]
+    },
+    {
+     "id": "OQ-S5",
+     "name": "People are trained for operation and for their security duties",
+     "stages": [
+      "OQ"
+     ],
+     "checks": [
+      "USE-03",
+      "USE-06"
+     ],
+     "class": "supporting",
+     "kinds": [
+      "quality",
+      "security"
+     ]
+    },
+    {
+     "id": "OQ-S6",
+     "name": "Change and configuration control works, with the tools for it",
+     "stages": [
+      "OQ"
+     ],
+     "checks": [
+      "SEC-07"
+     ],
+     "class": "tested",
+     "kinds": [
+      "quality",
+      "security"
+     ]
+    },
+    {
+     "id": "PQ-S1",
+     "name": "It works with real product, data, people and procedures as the last stage before production",
+     "stages": [
+      "PQ"
+     ],
+     "checks": [
+      "USE-01",
+      "CAP-06"
+     ],
+     "class": "tested",
+     "kinds": [
+      "quality",
+      "safety"
+     ]
+    },
+    {
+     "id": "PQ-S2",
+     "name": "Recovery, backup and spare parts were used once",
+     "stages": [
+      "PQ"
+     ],
+     "checks": [
+      "REC-02",
+      "REC-03"
+     ],
+     "class": "tested",
+     "kinds": [
+      "quality",
+      "security"
+     ]
+    },
+    {
+     "id": "PQ-S3",
+     "name": "The inventory of everything that goes into production is complete",
+     "stages": [
+      "PQ"
+     ],
+     "checks": [
+      "DOC-02",
+      "OUT-02"
+     ],
+     "class": "tested",
+     "kinds": [
+      "quality",
+      "security"
+     ]
+    },
+    {
+     "id": "PQ-S4",
+     "name": "User control, record integrity and audit trail work in use",
+     "stages": [
+      "PQ"
+     ],
+     "checks": [
+      "SEC-02",
+      "ALM-04"
+     ],
+     "class": "tested",
+     "kinds": [
+      "quality",
+      "security"
+     ]
+    },
+    {
+     "id": "PQ-S5",
+     "name": "Accepted risks stand in the risk register, with owner",
+     "stages": [
+      "PQ"
+     ],
+     "checks": [
+      "OUT-03"
+     ],
+     "class": "by-hand",
+     "kinds": [
+      "quality",
+      "safety",
+      "security"
+     ]
+    },
+    {
+     "id": "RQ-S1",
+     "name": "Date, scope and triggers of the next qualification are set",
+     "stages": [
+      "PQ"
+     ],
+     "checks": [
+      "OUT-03"
+     ],
+     "class": "by-hand",
+     "kinds": [
+      "quality"
+     ]
+    }
+   ]
+  }
+ }
+}

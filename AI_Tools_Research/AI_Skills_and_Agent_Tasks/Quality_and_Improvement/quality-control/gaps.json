@@ -14,7 +14,8 @@
     "Compare the checksum of what is shipped with the one in the evidence of the lot.",
     "Make the step required, so that only a named person can go around it, and record that as a debt.",
     "For hardware, lock the shelf or the order in your store system until the release.",
-    "Load what went around the gate into `quality-assurance`. It finds a gate without evidence or owner, and asks somebody to look at all exceptions every 90 days."
+    "Load what went around the gate into `quality-assurance`. It finds a gate without evidence or owner, and asks somebody to look at all exceptions every 90 days.",
+    "For deliveries, use the gates of `acceptance-testing`. They open only with a frozen version, and compare what runs with what was accepted."
    ],
    "where": [
     "scripts/qc.py",
@@ -23,12 +24,7 @@
    "needs": "Access to your pipeline or change process",
    "kit": "gate",
    "done_when": "An unreleased test change was stopped",
-   "roadmap": [
-    {
-     "skill": "functional-acceptance:test",
-     "add": "Ask for a released lot before FAT, SAT or UAT begins"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "QC-GAP-02",

@@ -1,0 +1,5 @@
+id,name,kind,edition,contract_edition,lifecycle,named_by,accept_role
+URS,User requirements of filling line 3,user,Revision 4,,own,,
+CONTRACT,Purchase order 4711 with its technical annex,contract,"Annex B, revision 2",,own,Purchase order,
+HOUSE,"Our own rules for security, quality and safety",internal,2026-03,,own,,plant manager
+IEC61511,IEC 61511-1 Functional safety. Safety instrumented systems for the process industry sector,standard,2016 with amendment 1:2017,,functional-safety,"Contract, annex B",functional safety person

@@ -117,9 +117,9 @@
   },
   {
    "capability": "functional-acceptance:test",
-   "name": "Functional acceptance testing",
+   "name": "Acceptance testing: FAT, SAT and UAT",
    "order": 8,
-   "gives": "Proof that users still get every agreed function"
+   "gives": "Proof that every quality, safety and security function works as required, expected and designed, for each requirement source of the user"
   },
   {
    "capability": "intrusive-testing:v-and-v",
@@ -1561,6 +1561,144 @@
    ],
    "needs": "engineering-check:plc-logic",
    "because": "Acceptance also tries what must never happen"
+  },
+  {
+   "from": "functional-acceptance:test",
+   "when": [
+    "OPENGATE",
+    "REPEAT",
+    "punch list"
+   ],
+   "needs": "corrective-action:root-cause",
+   "because": "Why did it fail, and why did work go on?"
+  },
+  {
+   "from": "functional-acceptance:test",
+   "when": [
+    "passed check",
+    "SELF"
+   ],
+   "needs": "verification:independent",
+   "because": "Somebody else repeats a part of the passed checks"
+  },
+  {
+   "from": "functional-acceptance:test",
+   "when": [
+    "CHAIN",
+    "UAT",
+    "sheet"
+   ],
+   "needs": "validation:intended-use",
+   "because": "Results of the sheets, and whether the protection works alone in real use"
+  },
+  {
+   "from": "functional-acceptance:test",
+   "when": [
+    "criterion",
+    "SCOPE",
+    "DIFFER"
+   ],
+   "needs": "quality-assurance:process",
+   "because": "Each criterion gets its result, and somebody decides which one counts"
+  },
+  {
+   "from": "functional-acceptance:test",
+   "when": [
+    "BACKPORT",
+    "CHANGED",
+    "version"
+   ],
+   "needs": "quality-control:change",
+   "because": "What runs has to be the released version"
+  },
+  {
+   "from": "functional-acceptance:test",
+   "when": [
+    "62443"
+   ],
+   "needs": "requirement-testing:iec-62443",
+   "because": "A result of FAT is SL-C, and one of SAT is SL-A"
+  },
+  {
+   "from": "functional-acceptance:test",
+   "when": [
+    "CAP-02",
+    "COM-02"
+   ],
+   "needs": "dynamic-testing:input-output",
+   "because": "Load and wrong input need a bench"
+  },
+  {
+   "from": "functional-acceptance:test",
+   "when": [
+    "SEC-08"
+   ],
+   "needs": "intrusive-testing:v-and-v",
+   "because": "Attack cases are planned with the skill for them, and never on a part that is shipped without a retest"
+  },
+  {
+   "from": "functional-acceptance:test",
+   "when": [
+    "handover"
+   ],
+   "needs": "operational-test:evaluation",
+   "because": "Baseline, limits of use and conditions have to hold over time"
+  },
+  {
+   "from": "functional-acceptance:test",
+   "when": [
+    "any"
+   ],
+   "needs": "orchestration:traceability",
+   "because": "The punch list, its owners and dates are on the same POA&M"
+  },
+  {
+   "from": "application-testing:api",
+   "when": [
+    "test case"
+   ],
+   "needs": "functional-acceptance:test",
+   "because": "The cases are run at the factory and on site, with witness and punch list"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "test case"
+   ],
+   "needs": "functional-acceptance:test",
+   "because": "The cases are run at the factory and on site, with witness and punch list"
+  },
+  {
+   "from": "ai-testing:models",
+   "when": [
+    "test case"
+   ],
+   "needs": "functional-acceptance:test",
+   "because": "The cases are run at the factory and on site, with witness and punch list"
+  },
+  {
+   "from": "ai-testing:agents",
+   "when": [
+    "test case"
+   ],
+   "needs": "functional-acceptance:test",
+   "because": "The cases are run at the factory and on site, with witness and punch list"
+  },
+  {
+   "from": "engineering-check:plc-logic",
+   "when": [
+    "test case"
+   ],
+   "needs": "functional-acceptance:test",
+   "because": "What must never happen is tried at the device"
+  },
+  {
+   "from": "corrective-action:root-cause",
+   "when": [
+    "fix"
+   ],
+   "needs": "functional-acceptance:test",
+   "because": "The failed check is run again at its stage"
   },
   {
    "from": "operational-test:evaluation",
@@ -4352,6 +4490,13 @@
     "quality": "Is the result from the right version and setting, can it be repeated, and is there evidence?",
     "traceability": "Who or which AI tested what, when, where, how and why, and which requirement, zone, finding, fix and retest belong together?",
     "together": "A lockout that stops an attacker can also stop the operator, and a passed test of last year says nothing about the version of today. Each requirement is tested for what it refuses, for what it must not disturb, and for what shows it."
+   },
+   "acceptance-testing": {
+    "security": "Does it refuse, record and report, and does the plant go on when a security function fails?",
+    "safety": "Does each protection act completely, in time and alone, and does nothing of the test stay behind?",
+    "quality": "Is it the right version, is the result repeatable, and does somebody else than the maker confirm it?",
+    "traceability": "Who or which AI tested, saw, decided and signed what, when, where, how and why, and for which requirement of which source?",
+    "together": "A function can be built exactly as designed, and still not be what was required or what the users expect. A papers-complete acceptance can hand over a bypassed protection. So each function is tried in the allowed way and in the forbidden or failure way, against every requirement that somebody has."
    },
    "quality-assurance": {
     "security": "Who can approve, change a criterion, or go around a gate without a trace?",
