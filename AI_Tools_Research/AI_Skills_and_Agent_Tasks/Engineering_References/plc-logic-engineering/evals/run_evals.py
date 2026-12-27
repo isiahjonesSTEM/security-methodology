@@ -232,6 +232,57 @@ L5X = """<?xml version="1.0"?><RSLogix5000Content><Controller><Programs><Program
 </RLLContent></Routine></Routines></Program></Programs></Controller></RSLogix5000Content>"""
 c, o = run(T, "--db", at("p.db"), "look", put("a.L5X", L5X), "--by", "Ana")
 check("a Rockwell export: double coil, latch, division, bypass, call, and a pair that is not on the list", all(x in o for x in ("XV2_OPEN is written in 2 places", "PUMP_RUN is latched on", "DIV by Speed", "Seq is only called sometimes", "look opposite")), o)
+def seen(name, text):
+    return run(T, "--db", at("p.db"), "look", put(name, text), "--by", "Ana")
+
+
+c, o = run(T, "--db", at("p.db"), "look", os.path.join(HERE, "tia-sample.xml"), "--by", "Ana")
+check("TIA Portal: double coil, latch, division, conditional call and SCL", all(x in o for x in ("XV101_OPEN is written in 2 places", "XV101_CLOSE is latched on", "DIV by Count", "Dose is only called sometimes", "division by Hours")), o)
+c, o = seen("a.awl", "FUNCTION FC 1 : VOID\nBEGIN\nNETWORK\nTITLE =one\n      U     E 1.0;\n      =     A 4.0;\n      =     L 0.0;\nNETWORK\n      U     E 1.1;\n      =     A 4.0;\n      S     \"Pump\";\n      CC    FC 7;\nEND_FUNCTION\n")
+check("STL: double output, latch and conditional call, and local data is no output", "A 4.0 is written in 2 places" in o and "PUMP is latched on" in o and "FC 7 is only called sometimes" in o and "L 0.0" not in o, o)
+c, o = seen("a.L5K", "PROGRAM Main\n ROUTINE Out\n  RC: \"comment\";\n  N: XIC(A)OTE(Valve_Open);\n  N: XIC(B)OTE(Valve_Open);\n END_ROUTINE\n FBD_ROUTINE Loop\n END_FBD_ROUTINE\nEND_PROGRAM\n")
+check("Rockwell L5K: a double coil, and FBD is named as not read", "VALVE_OPEN is written in 2 places" in o and "not read: FBD" in o, o)
+c, o = seen("a.ld", 'PROGRAM main\nVAR\n  K1 : BOOL;\nEND_VAR\n\n' + json.dumps({"name": "main", "rungs": [{"id": 1, "nodes": [{"type": "coil", "data": {"variable": {"name": "K1"}, "variant": "default"}}]}, {"id": 2, "nodes": [{"type": "coil", "data": {"variable": {"name": "K1"}, "variant": "default"}}, {"type": "coil", "data": {"variable": {"name": "K2"}, "variant": "set"}}]}]}, indent=2) + "\nEND_PROGRAM")
+check("OpenPLC Editor 4 ladder", "K1 is written in 2 places" in o and "K2 is latched on" in o, o)
+c, o = seen("a.txt", "// rung 1\nSTR X0\nANDNOT X1\nOUT Y0\n// rung 2\nSTR X2\nOUT Y0\nSET C0 C2\nSTR X3\nRST C1\n")
+check("AutomationDirect mnemonics: a double coil, and latches one by one", "Y0 is written in 2 places" in o and "C0 is latched on" in o and "C1 is latched on" not in o, o)
+c, o = seen("a.il", "LD Start\nANDN Stop\nST K1\nLD Hand\nST K1\nLD X\nS K2\n")
+check("Instruction List", "K1 is written in 2 places" in o and "K2 is latched on" in o, o)
+for name in ("line.ap19", "line.ACD", "line.project", "line.ckp", "line.adpro", "opta.plcprj", "relay.rdb", "m580.zef"):
+    c, o = seen(name, "x")
+    check(f"{name}: a project file is refused, and the answer says what to do", c == 1 and ("xport" in o or "Structured Text" in o or "Save as" in o) and "Traceback" not in o, o)
+with open(at("binary.st"), "wb") as fh:
+    fh.write(b"\0\1\2" * 50)
+c, o = run(T, "--db", at("p.db"), "look", at("binary.st"), "--by", "Ana")
+check("a binary file is not read as text", c == 1 and "not text" in o, o)
+check("XML of something else is refused", seen("b.xml", "<svg/>")[0] == 1)
+check("a constant that the reader does not know is refused, not a crash", "Traceback" not in seen("d.st", "PROGRAM P\nVAR d : DATE := DATE#2000-01-01; END_VAR\nEND_PROGRAM")[1])
+# the same program in other clothes gives the same answers
+with open(os.path.join(HERE, "..", "assets", "example-tank.st"), encoding="utf-8") as fh:
+    TANK = fh.read()
+sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
+import platforms as PF     # noqa: E402
+decl, body = re.match(r"(.*END_VAR)(.*)END_PROGRAM", TANK, re.S).groups()
+tc = f'<?xml version="1.0"?><TcPlcObject><POU Name="Tank"><Declaration><![CDATA[{decl}]]></Declaration><Implementation><ST><![CDATA[{body}]]></ST></Implementation></POU></TcPlcObject>'
+answers = {}
+for name, text in (("tank.st", TANK), ("Tank.TcPOU", tc), ("tank.scl", re.sub(r"\bXV101_(\w+)", r'"XV101_\1"', body.join([re.sub("PROGRAM", "ORGANIZATION_BLOCK", decl, count=1) + "\nBEGIN\n", "END_ORGANIZATION_BLOCK\n"])))):
+    d = at(name + ".db")
+    run(T, "--db", d, "init", "--project", "t"), run(T, "--db", d, "elements", os.path.join(HERE, "..", "assets", "elements-template.csv"), "--by", "Ana")
+    c, o = run(T, "--db", d, "prove", put(name, text), "--by", "Ana")
+    answers[name] = sorted(re.findall(r"^([\w-]+): (HAPPENS|no way|not seen)", o, re.M))
+check("a TwinCAT file and an SCL source give the same answers as the plain program", len(answers["tank.st"]) > 10 and answers["tank.st"] == answers["Tank.TcPOU"] == answers["tank.scl"], {k: len(v) for k, v in answers.items()})
+PX = """<?xml version="1.0"?><project xmlns="http://www.plcopen.org/xml/tc6_0201"><types><pous><pou name="V" pouType="program"><interface><localVars><variable name="A"><type><BOOL/></type></variable><variable name="B"><type><BOOL/></type></variable><variable name="XV1_OPEN"><type><BOOL/></type></variable><variable name="XV1_CLOSE"><type><BOOL/></type></variable><variable name="T1"><type><derived name="TON"/></type></variable></localVars></interface><body><ST><xhtml xmlns="http://www.w3.org/1999/xhtml">XV1_OPEN := A; XV1_CLOSE := B;</xhtml></ST></body></pou><pou name="L" pouType="program"><body><LD/></body></pou></pous></types></project>"""
+d = at("px.db")
+run(T, "--db", d, "init", "--project", "t"), run(T, "--db", d, "elements", put("px.csv", "id,what,kind,consequence,built_by,signals\nXV-1,Valve,valve,injury,Ben,open_cmd=XV1_OPEN; close_cmd=XV1_CLOSE\n"), "--by", "Ana")
+c, o = run(T, "--db", d, "prove", put("px.xml", PX), "--by", "Ana")
+check("a PLCopen export is searched with its declarations, and a valve that opens and closes at once is found", "XV-1-PAIR-01: HAPPENS" in o and "L (LD)" in o, o)
+c, o = seen("iec10.xml", """<?xml version="1.0"?><Project xmlns="www.iec.ch/public/TC65SC65BWG7TF10" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><Types><GlobalNamespace><Program name="P1"><MainBody><BodyContent xsi:type="LD"><Rung evaluationOrder="1"><LdObject xsi:type="Coil" operand="K1"/></Rung><Rung evaluationOrder="2"><LdObject xsi:type="Coil" operand="K1"/><LdObject xsi:type="Coil" operand="K2" latch="set"/></Rung></BodyContent></MainBody></Program><Program name="P2"><MainBody><BodyContent xsi:type="SFC"/></MainBody></Program></GlobalNamespace></Types></Project>""")
+check("IEC 61131-10: double coil and latch, and what is not understood is named", all(x in o for x in ("K1 is written in 2 places", "K2 is latched on", "not read: SFC in IEC 61131-10")), o)
+check("makers from all over the world are found by name", all(run(T, "platforms", x)[1].count("Export:") for x in ("Inovance", "Keyence", "Hollysys", "LS Electric", "Delta", "Fatek", "Altus", "Unitronics", "HIMA", "Triconex", "VACON", "SCADAPack", "ControlEdge", "NR Electric", "B&R", "Panasonic")))
+c, o = run(T, "platforms")
+check("the platforms are listed, with what was tested", all(x in o for x in ("CODESYS", "TwinCAT", "TIA Portal", "Studio 5000", "Arduino", "Do-more", "CLICK", "OpenPLC", "Protection relays", "Drives, meters")) and "Not tested" in o)
+check("each platform says what to export, what is read and how it was tested", all(p["export"] and p["read"] and p["tested"] for p in PF.BOOK) and len(PF.CLOSED) == sum(len(p["project_files"]) for p in PF.BOOK))
+
 OPEN = """<?xml version="1.0"?><project xmlns="http://www.plcopen.org/xml/tc6_0201"><types><pous><pou name="Seq" pouType="program"><body><SFC>
 <step localId="1" name="Fill" initialStep="true"/><transition localId="2"><connectionPointIn><connection refLocalId="1"/></connectionPointIn></transition><step localId="3" name="Heat"/></SFC></body></pou>
 <pou name="Lad" pouType="program"><body><LD><coil localId="5"><variable>K1</variable></coil><coil localId="6"><variable>K1</variable></coil><coil localId="7" storage="set"><variable>K2</variable></coil></LD></body></pou></pous></types></project>"""

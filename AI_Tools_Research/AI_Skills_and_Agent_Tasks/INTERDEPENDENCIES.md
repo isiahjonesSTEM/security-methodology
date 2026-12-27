@@ -609,6 +609,7 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | Safety logic (`logic-testing:safety-logic`) | Which safety function stands at the end of each path | [WP-GAP-06](./Engineering_References/weakness-prevention/GAPS.md#wp-gap-06) Several weaknesses together |
 | Safety logic (`logic-testing:safety-logic`) | Which safety functions share something with the changed system, and their measured times | [KB-GAP-04](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-04) Safety functions near a change |
 | Safety logic (`logic-testing:safety-logic`) | The test of the safety program | [PLC-GAP-04](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-04) Functional safety |
+| Safety logic (`logic-testing:safety-logic`) | Exports of safety controllers | [PLC-GAP-10](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-10) Exports of each platform |
 | Quality assurance (`quality-assurance:process`) | Which programs need which level of testing | [PY-GAP-08](./Programming_Languages/python-security-defect-testing/GAPS.md#py-gap-08) Test coverage |
 | Quality assurance (`quality-assurance:process`) | The lowest score a model needs, and when it has to be measured again | [PY-GAP-09](./Programming_Languages/python-security-defect-testing/GAPS.md#py-gap-09) Other AI models |
 | Quality assurance (`quality-assurance:process`) | The rule that safety findings need a functional safety person and an independent review | [C-GAP-06](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-06) Functional safety |
@@ -672,9 +673,12 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | Vendor function blocks and libraries (`logic-testing:vendor-blocks`) | How to export and compare locked blocks of each vendor | [FIX-GAP-02](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-02) Controllers and devices |
 | Vendor function blocks and libraries (`logic-testing:vendor-blocks`) | How to export and compare blocks of each vendor, and which parts change by themselves | [VAL-GAP-01](./Verification_and_Validation/validation/GAPS.md#val-gap-01) Exports of controllers and devices |
 | Vendor function blocks and libraries (`logic-testing:vendor-blocks`) | What the blocks of each maker do | [PLC-GAP-02](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-02) Searching ladder, FBD and SFC |
+| Vendor function blocks and libraries (`logic-testing:vendor-blocks`) | The blocks and export formats of each maker | [PLC-GAP-10](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-10) Exports of each platform |
 | Valves, actuators and positioners (`peripheral-testing:actuators`) | Valves, positioners and their feedback | [PLC-GAP-03](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-03) The real controller and wiring |
 | Drives and motor starters (`peripheral-testing:drives`) | Drives, contactors and their feedback | [PLC-GAP-03](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-03) The real controller and wiring |
+| Drives and motor starters (`peripheral-testing:drives`) | Logic in the parameters of drives | [PLC-GAP-10](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-10) Exports of each platform |
 | Gateways and protocol converters (`peripheral-testing:gateways`) | What a gateway or converter keeps that its export does not show | [VAL-GAP-02](./Verification_and_Validation/validation/GAPS.md#val-gap-02) What an export leaves out |
+| Protective relays and meters (`peripheral-testing:relays-meters`) | Settings and logic equations of relays, IEDs and meters | [PLC-GAP-10](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-10) Exports of each platform |
 | Remote I/O modules (`peripheral-testing:remote-io`) | The function test of each channel, with limits, in the form of the results list | [QC-GAP-02](./Quality_and_Improvement/quality-control/GAPS.md#qc-gap-02) Checks with instruments and on site |
 
 ### What every new skill does

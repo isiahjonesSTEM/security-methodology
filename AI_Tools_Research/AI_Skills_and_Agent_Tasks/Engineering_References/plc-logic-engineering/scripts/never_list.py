@@ -5,6 +5,7 @@ It begins with what the plant does and who gets hurt, not with a list of vulnera
 
 The library:
   never_list.py library [KIND or ID]                                  118 conditions that must never happen, and basics that are often left out
+  never_list.py platforms [NAME]                                      what each PLC platform exports, what is read of it, and how far that was tested
 
 A plant or program:
   never_list.py --db p.db init --project NAME
@@ -17,7 +18,7 @@ A plant or program:
   never_list.py --db p.db shared                                      what one failure takes with it, also protection
 
 Looking for it:
-  never_list.py --db p.db look LOGIC... --by NAME                     Structured Text, L5X or PLCopen XML: double writes, latches, test code, and more
+  never_list.py --db p.db look LOGIC... --by NAME                     Structured Text, PLCopen XML, TwinCAT, TIA Portal, Rockwell, OpenPLC and more: double writes, latches, test code, and more
   never_list.py --db p.db prove LOGIC.st --by NAME                    tries every input, scan by scan, to make it happen in the logic
   never_list.py --db p.db watch RECORD.csv --where TEXT --by NAME     looks for it in a recording of a test, a simulation or the plant
   never_list.py --db p.db test ID pass|fail --observed TEXT --evidence FILE --where TEXT --by NAME
@@ -46,6 +47,7 @@ import xml.etree.ElementTree as ET
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "controls-and-benchmarks", "scripts")]
 import logic as X      # noqa: E402
+import platforms as PF      # noqa: E402
 try:
     import controls as K    # the record, evidence, crosswalk and rules of the other reference skills
 except ImportError as exc:
@@ -395,32 +397,13 @@ WORDS = re.compile(r"(?i)(?:^|[_.])(test|tst|sim|simulat\w*|bypass\w*|byp|force\
 
 
 def texts(path):
-    """[(kind, place, code)] of a file: st, rung of Rockwell, or tables from PLCopen XML."""
+    """[(kind, place, code)] of a file of any platform that platforms.py knows."""
     with open(path, "rb") as fh:
         raw = fh.read(F.LIMIT)
-    low = path.lower()
-    if low.endswith((".l5x", ".xml")):
-        root = F.xml(raw)
-        tag = lambda e: e.tag.rpartition("}")[2]
-        if tag(root) == "RSLogix5000Content":
-            out = []
-            for r in root.iter("Routine"):
-                for n, rung in enumerate(r.iter("Rung")):
-                    out.append(("rung", f"{r.get('Name')} rung {rung.get('Number', n)}", (rung.findtext("Text") or "").strip()))
-                st = "\n".join((x.text or "") for x in r.iter("Line"))
-                if st.strip():
-                    out.append(("st", r.get("Name"), st))
-            return out
-        out = []
-        for p in (e for e in root.iter() if tag(e) == "pou"):
-            for e in p.iter():
-                if tag(e) in ("coil", "outVariable", "step", "transition", "selectionDivergence", "simultaneousDivergence", "simultaneousConvergence", "jumpStep", "action"):
-                    name = next(((x.text or "").strip() for x in e.iter() if tag(x) in ("variable", "expression") and x.text), "") or e.get("name") or e.get("targetName") or ""
-                    out.append((tag(e), p.get("name"), json.dumps({"name": name, "storage": e.get("storage", "none"), "id": e.get("localId"), "from": [x.get("refLocalId") for x in e.iter() if tag(x) == "connection"]})))
-                if tag(e) == "ST":
-                    out.append(("st", p.get("name"), "".join(e.itertext())))
-        return out
-    return [("st", os.path.basename(path), raw.decode("utf-8-sig", errors="replace"))]
+    try:
+        return PF.read(path, raw, F.xml)
+    except PF.Closed as exc:
+        raise Refused(f"{os.path.basename(path)}: {exc}") from exc
 
 
 def look(paths):
@@ -438,7 +421,11 @@ def look(paths):
                 if s["id"] not in used:
                     hit("STEP-04", path, f"step {s['name']} has no way out")
         for kind, place, code in got:
-            if kind == "rung":
+            if kind == "ask":
+                hit(json.loads(code)[0], place, json.loads(code)[1])
+            elif kind == "unread":
+                hit("LIFE-02", place, f"not read: {code}. Read it yourself")
+            elif kind == "rung":
                 for op, arg in re.findall(r"\b([A-Z]{2,5})\(([^()]*(?:\([^()]*\)[^()]*)*)\)", code):
                     t = arg.split(",")[0].strip()
                     names.add(t)
@@ -626,8 +613,13 @@ def way_text(way):
 def prove(v, a, by):
     if by == "agent":
         K.stated(by, a.model, a.session)
-    with open(a.file, encoding="utf-8-sig") as fh:
-        text = fh.read()
+    with open(a.file, "rb") as fh:
+        try:
+            text, skipped = PF.searchable(a.file, fh.read(F.LIMIT), F.xml)
+        except PF.Closed as exc:
+            raise Refused(f"{os.path.basename(a.file)}: {exc}") from exc
+    if skipped:
+        print(f"Not searched, because it is not Structured Text or belongs to a method: {', '.join(skipped)}")
     given = {k.upper(): [json.loads(y.lower()) for y in x.split(",")] for k, x in pairs(a.values).items()}
     m, ready, left = X.Machine(text, a.program), [], []
     for x, e, st, _ in order(v, a.element):
@@ -985,6 +977,7 @@ def main():
     who.add_argument("--session", help="an ID for this AI session")
     who.add_argument("--role", choices=("functional-safety",), help="a role this person holds")
     sub.add_parser("library").add_argument("what", nargs="?")
+    sub.add_parser("platforms").add_argument("what", nargs="?")
     sub.add_parser("init").add_argument("--project", required=True)
     for n in ("elements", "add"):
         sub.add_parser(n, parents=[who]).add_argument("file")
@@ -1010,6 +1003,9 @@ def main():
     try:
         if a.do == "library":
             print(library(a.what))
+            return 0
+        if a.do == "platforms":
+            print(PF.listing(a.what))
             return 0
         if not a.db:
             raise Refused("give --db with the record of your project")

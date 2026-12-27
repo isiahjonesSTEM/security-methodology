@@ -18,11 +18,29 @@ Asks what must never happen in PLC and control logic and the plant behind it, an
 - **Brings 118 conditions** for valves, drives, pumps, heaters, tanks, electrical sources, protections, modes, sequences, sensors, setpoints, control loops, controllers, logic, signals, screens, alarms, the unit from idea to operation, and the points where AI, APIs, IoT devices and edge computers reach the controller. Each says what it does, how it comes by mistake or on purpose, what prevents it, and how to try it.
 - **Asks people for theirs.** The list cannot be approved before that.
 - **Searches Structured Text** for a way to each one: every input in every state, scan by scan, with timers and power loss. It prints the way.
-- **Looks through** Structured Text, Rockwell L5X and PLCopen XML with ladder, FBD and SFC for double writes, latches without a way off, steps without an end, test switches, and pairs that nobody put on the list.
+- **Looks through** Structured Text, ladder, FBD, SFC, Instruction List and STL for double writes, latches without a way off, steps without an end, test switches, and pairs that nobody put on the list.
 - **Follows chains.** An IoT value goes into an AI, its advice through an API into a tag, and the tag moves a valve. It shows each such way, what is checked on it, and what is not.
 - **Reads recordings** of simulations, tests and historians.
 - **Shares** requirements, FAT and SAT cases, work and needs with verification, validation, dynamic testing, functional safety, corrective action and the POA&M, and collects their results.
 - **Shows the crosswalk** of each condition, always with ID and official name: PLC Security Top 20 V1.0, PLCopen Coding Guidelines, MITRE ATT&CK for ICS, NIST SP 800-53, ISA/IEC 62443, CWE and the safety standards.
+
+## Platforms
+
+`never_list.py platforms` lists each one, what to export, and how far it was tested.
+
+| Platform | `look`, patterns | `prove`, full search |
+|---|---|---|
+| CODESYS and platforms built on it, OpenPLC, others with PLCopen XML | Yes | Structured Text |
+| Omron, Phoenix Contact, Yaskawa and others with IEC 61131-10 XML | Structured Text, Instruction List, coils of ladder | Copy it into an `.st` file |
+| Beckhoff TwinCAT 3 | Structured Text | Structured Text, without methods |
+| Siemens TIA Portal and STEP 7 | SCL, STL, and ladder and FBD as XML | SCL without timers of STEP 7 |
+| Rockwell Studio 5000 | L5X, L5K | Copy it into an `.st` file |
+| AutomationDirect Do-more and DirectSOFT | Program exported as text | Write it as Structured Text |
+| Arduino PLC IDE, CLICK, Productivity, Control Expert, Micro800, RSLogix | Copy or write it as Structured Text | The same |
+| Other controllers from Japan, Korea, Taiwan, China, India, Europe and the Americas, safety controllers, DCS | Copy or write it as Structured Text | The same |
+| RTUs, relays, IEDs, drives, meters | Write the logic as Structured Text | The same |
+
+Project files of the makers are closed or not documented, so they are refused, with the export to use.
 
 ## Start
 

@@ -27,7 +27,7 @@
       "id": "PLC-GAP-02",
       "topic": "Searching ladder, FBD and SFC",
       "state": "partly covered",
-      "missing": "These languages are looked through for patterns. Only Structured Text is searched for a way to a condition. Instruction List, motion blocks and most blocks of a maker are not read at all.",
+      "missing": "These languages are looked through for patterns. Only Structured Text is searched for a way to a condition. Motion blocks and most blocks of a maker are not read at all.",
       "why": "Each has its own file format and its own rules for the order of work.",
       "matters": "Most plants run on ladder. A way that no pattern shows stays unseen.",
       "add": "A person or AI that writes the rungs that matter as Structured Text, and a second one that compares them.",
@@ -237,7 +237,7 @@
       "id": "PLC-GAP-09",
       "topic": "Real projects, computers and AI models",
       "state": "not tested",
-      "missing": "It was run on Linux with invented plants. No real plant, no Windows or macOS, no real export of a maker, and no measured AI models.",
+      "missing": "It was run on Linux with invented plants. No real plant, no Windows or macOS, few real exports of a maker (PLC-GAP-10), and no measured AI models.",
       "why": "None of these were available.",
       "matters": "Exports differ, and a model may fall back to vulnerabilities and compliance.",
       "add": "One real unit, on your computers, with your model.",
@@ -254,6 +254,47 @@
       "kit": "model",
       "done_when": "The kit passed on each system, and one unit went through all steps",
       "roadmap": []
+    },
+    {
+      "id": "PLC-GAP-10",
+      "topic": "Exports of each platform",
+      "state": "partly covered",
+      "missing": "Real public files were looked through for TwinCAT, OpenPLC and STEP 7. None of them went through the search, because they use ladder, statement lists, pointers or methods. The reader for TIA Portal was checked against the schema of Siemens, and Rockwell with samples only. AutomationDirect was written from documentation. IEC 61131-10 was not compared with its schema. Arduino PLC IDE, Control Expert, Micro800, RSLogix, CLICK, Productivity, many makers in Asia, safety controllers, DCS, relays, IEDs, drives and meters are not read: their logic has to be copied or written as Structured Text.",
+      "why": "Their engineering software and real exports were not at hand, and a format that is guessed gives wrong answers.",
+      "matters": "A part that is not read looks the same as a part without mistakes, if nobody says so.",
+      "add": "A real export from each platform that you use, and somebody who knows the program.",
+      "how": [
+        "Run `never_list.py platforms NAME`, and make the export that it names.",
+        "Export a small program with a double coil, a latch without reset and a conditional call.",
+        "Run `look`. Compare what it finds with what is in the program.",
+        "If something is missing, add it to `scripts/platforms.py`, with the file as a sample in the evals.",
+        "Change `tested` in `assets/platforms.json`."
+      ],
+      "where": [
+        "scripts/platforms.py",
+        "assets/platforms.json"
+      ],
+      "needs": "The engineering software. Several makers give it away or have a trial",
+      "kit": "own-logic",
+      "done_when": "Each platform that you use has a real export in the evals",
+      "roadmap": [
+        {
+          "skill": "logic-testing:vendor-blocks",
+          "add": "The blocks and export formats of each maker"
+        },
+        {
+          "skill": "peripheral-testing:drives",
+          "add": "Logic in the parameters of drives"
+        },
+        {
+          "skill": "peripheral-testing:relays-meters",
+          "add": "Settings and logic equations of relays, IEDs and meters"
+        },
+        {
+          "skill": "logic-testing:safety-logic",
+          "add": "Exports of safety controllers"
+        }
+      ]
     }
   ]
 }

@@ -2,7 +2,7 @@
 
 What this skill does not do yet, or was never tried on.
 
-**9 open.** Each one says what is missing, why it is not in the skill, and what a person adds, how and where, to close it.
+**10 open.** Each one says what is missing, why it is not in the skill, and what a person adds, how and where, to close it.
 
 | Gap | Topic | State | What it needs | Test kit step |
 |---|---|---|---|---|
@@ -15,6 +15,7 @@ What this skill does not do yet, or was never tried on.
 | [PLC-GAP-07](#plc-gap-07) | The inside of APIs, applications, AI and IoT devices | Partly covered | Copies of the parts outside production | `chain` |
 | [PLC-GAP-08](#plc-gap-08) | Large programs | Partly covered | Time, and somebody who knows the program | `own-logic` |
 | [PLC-GAP-09](#plc-gap-09) | Real projects, computers and AI models | Not tested | A unit, a test system, and people who know it | `model` |
+| [PLC-GAP-10](#plc-gap-10) | Exports of each platform | Partly covered | The engineering software. Several makers give it away or have a trial | `own-logic` |
 
 ## PLC-GAP-01
 
@@ -36,7 +37,7 @@ What this skill does not do yet, or was never tried on.
 
 **Searching ladder, FBD and SFC.** Some of it is checked.
 
-- **What is missing:** These languages are looked through for patterns. Only Structured Text is searched for a way to a condition. Instruction List, motion blocks and most blocks of a maker are not read at all.
+- **What is missing:** These languages are looked through for patterns. Only Structured Text is searched for a way to a condition. Motion blocks and most blocks of a maker are not read at all.
 - **Why it is not in the skill:** Each has its own file format and its own rules for the order of work.
 - **Why it matters:** Most plants run on ladder. A way that no pattern shows stays unseen.
 - **What to add:** A person or AI that writes the rungs that matter as Structured Text, and a second one that compares them.
@@ -163,7 +164,7 @@ What this skill does not do yet, or was never tried on.
 
 **Real projects, computers and AI models.** Built, but never run in this setting.
 
-- **What is missing:** It was run on Linux with invented plants. No real plant, no Windows or macOS, no real export of a maker, and no measured AI models.
+- **What is missing:** It was run on Linux with invented plants. No real plant, no Windows or macOS, few real exports of a maker (PLC-GAP-10), and no measured AI models.
 - **Why it is not in the skill:** None of these were available.
 - **Why it matters:** Exports differ, and a model may fall back to vulnerabilities and compliance.
 - **What to add:** One real unit, on your computers, with your model.
@@ -173,6 +174,28 @@ What this skill does not do yet, or was never tried on.
   3. Run the `model` step, and add the result to `variants/README.md`.
 - **Where:** `test_kit/kit.py`, `variants/README.md`
 - **Closed when:** The kit passed on each system, and one unit went through all steps
+
+## PLC-GAP-10
+
+**Exports of each platform.** Some of it is checked.
+
+- **What is missing:** Real public files were looked through for TwinCAT, OpenPLC and STEP 7. None of them went through the search, because they use ladder, statement lists, pointers or methods. The reader for TIA Portal was checked against the schema of Siemens, and Rockwell with samples only. AutomationDirect was written from documentation. IEC 61131-10 was not compared with its schema. Arduino PLC IDE, Control Expert, Micro800, RSLogix, CLICK, Productivity, many makers in Asia, safety controllers, DCS, relays, IEDs, drives and meters are not read: their logic has to be copied or written as Structured Text.
+- **Why it is not in the skill:** Their engineering software and real exports were not at hand, and a format that is guessed gives wrong answers.
+- **Why it matters:** A part that is not read looks the same as a part without mistakes, if nobody says so.
+- **What to add:** A real export from each platform that you use, and somebody who knows the program.
+- **How:**
+  1. Run `never_list.py platforms NAME`, and make the export that it names.
+  2. Export a small program with a double coil, a latch without reset and a conditional call.
+  3. Run `look`. Compare what it finds with what is in the program.
+  4. If something is missing, add it to `scripts/platforms.py`, with the file as a sample in the evals.
+  5. Change `tested` in `assets/platforms.json`.
+- **Where:** `scripts/platforms.py`, `assets/platforms.json`
+- **Closed when:** Each platform that you use has a real export in the evals
+- **What to add to planned skills:**
+  - Vendor function blocks and libraries (`logic-testing:vendor-blocks`): The blocks and export formats of each maker
+  - Drives and motor starters (`peripheral-testing:drives`): Logic in the parameters of drives
+  - Protective relays and meters (`peripheral-testing:relays-meters`): Settings and logic equations of relays, IEDs and meters
+  - Safety logic (SIS and safety PLC) (`logic-testing:safety-logic`): Exports of safety controllers
 
 ## Closing a gap
 

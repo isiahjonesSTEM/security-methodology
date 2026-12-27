@@ -1,0 +1,407 @@
+{
+ "what": "What each platform exports, how much of it is read here, and how far that was tested. Names belong to their owners",
+ "platforms": [
+  {
+   "name": "Structured Text",
+   "for": "any platform that shows or exports it as text: .st, .txt",
+   "project_files": [],
+   "export": "Copy the program with its declarations into an .st file",
+   "read": "Structured Text is searched. All patterns",
+   "tested": "Real compiler on random programs, and example programs",
+   "search": "yes",
+   "source": "IEC 61131-3"
+  },
+  {
+   "name": "PLCopen XML",
+   "for": "any platform that exports it",
+   "project_files": [],
+   "export": "Export PLCopen XML. The format is a common part of the platforms, so look at what the export left out",
+   "read": "Structured Text is searched. Ladder, FBD, SFC and Instruction List: coils, outputs, steps and jumps",
+   "tested": "Three public OpenPLC projects, and samples",
+   "search": "part",
+   "source": "PLCopen, https://plcopen.org/node/75"
+  },
+  {
+   "name": "IEC 61131-10 XML",
+   "for": "the standard since 2019. It is not compatible with the older PLCopen XML",
+   "project_files": [],
+   "export": "Choose the export for IEC 61131-10. If the platform has both, PLCopen XML is read better here",
+   "read": "Structured Text, Instruction List and coils of ladder. Everything else is named as not read",
+   "tested": "Samples only. It was not compared with the official schema",
+   "search": "no",
+   "source": "PLCopen, https://www.plcopen.org/sites/default/files/downloads/plcopen_xml_exchange.pdf"
+  },
+  {
+   "name": "OpenPLC Editor",
+   "for": "OpenPLC Runtime on Linux, Raspberry Pi, ESP32, Arduino boards, CONTROLLINO and others",
+   "project_files": [],
+   "export": "Version 4 keeps each program as .st, .ld, .fbd or .il in the folder pous: use these files. Older projects: plc.xml. Both can export PLCopen XML",
+   "read": "Structured Text is searched. Coils and outputs of ladder and FBD",
+   "tested": "plc.xml of three public projects, all in ladder. Version 4 against the source code of the editor",
+   "search": "part",
+   "source": "the source code of the editor, and https://edge.autonomylogic.com/docs/openplc-editor/building-deploying/xml-export"
+  },
+  {
+   "name": "CODESYS and platforms built on it",
+   "for": "ABB AC500, Bosch Rexroth ctrlX, Schneider Modicon M241, M251 and M262, WAGO, Eaton XC and XV, Festo, Lenze, ifm, Turck, Hitachi HX, Delta AX, Weintek, Berghof, Weidmüller, Exor, Beijer and hundreds more, with drives, panels and edge controllers",
+   "project_files": [
+    ".project",
+    ".projectarchive",
+    ".library",
+    ".export",
+    ".pro",
+    ".ecp"
+   ],
+   "export": "Choose Project, Export PLCopenXML. The own format of CODESYS (.export) is not read",
+   "read": "As PLCopen XML",
+   "tested": "As PLCopen XML. No export of CODESYS itself was at hand",
+   "search": "part",
+   "source": "the maker's help, https://content.helpme-codesys.com. The list of brands comes from third parties"
+  },
+  {
+   "name": "Beckhoff TwinCAT 3",
+   "for": "Beckhoff controllers and drives",
+   "project_files": [
+    ".tnzip",
+    ".tpzip"
+   ],
+   "export": "None needed: use the .TcPOU files of the project. For ladder, FBD and SFC, export PLCopen XML",
+   "read": "Structured Text is searched. Methods, actions and properties are looked through",
+   "tested": "Patterns: 79 files of a public project (TcUnit). That project uses pointers and methods, so the search refused all of them. The search was tried with a sample",
+   "search": "part",
+   "source": "its files in a public project"
+  },
+  {
+   "name": "Siemens TIA Portal",
+   "for": "S7-1200, S7-1500, S7-300, S7-400",
+   "project_files": [
+    ".ap13",
+    ".ap14",
+    ".ap15",
+    ".ap15_1",
+    ".ap16",
+    ".ap17",
+    ".ap18",
+    ".ap19",
+    ".ap20",
+    ".ap21",
+    ".zap13",
+    ".zap14",
+    ".zap15",
+    ".zap15_1",
+    ".zap16",
+    ".zap17",
+    ".zap18",
+    ".zap19",
+    ".zap20",
+    ".zap21",
+    ".s7dcl",
+    ".s7res"
+   ],
+   "export": "SCL: generate a source from the block (.scl). STL: the same (.awl or .stl). Ladder and FBD: export the block as XML with TIA Openness or the version control interface. SIMATIC SD (.s7dcl) is not read",
+   "read": "SCL is searched if it has no timers of STEP 7. Ladder and FBD in XML: coils, set and reset, divisions, calls. GRAPH is only named",
+   "tested": "Samples that are valid against the schema of Siemens for V21. No real export was at hand",
+   "search": "part",
+   "source": "the schema files of the maker, and its support forum"
+  },
+  {
+   "name": "Siemens STEP 7 Classic",
+   "for": "S7-300, S7-400",
+   "project_files": [
+    ".s7p",
+    ".s5d"
+   ],
+   "export": "Generate a source: .awl or .scl",
+   "read": "STL: assignments, set and reset, divisions, conditional calls. SCL as above",
+   "tested": "Five public listings with STL. SCL with a sample",
+   "search": "part",
+   "source": "public files"
+  },
+  {
+   "name": "Rockwell Studio 5000 Logix Designer",
+   "for": "ControlLogix, CompactLogix, GuardLogix",
+   "project_files": [
+    ".acd"
+   ],
+   "export": "Save as .L5X or .L5K",
+   "read": "Rungs and Structured Text: patterns. FBD and SFC are only named",
+   "tested": "Samples only",
+   "search": "no",
+   "source": "general knowledge, not looked up. Ask the maker"
+  },
+  {
+   "name": "Rockwell Connected Components Workbench",
+   "for": "Micro800",
+   "project_files": [
+    ".ccwsln",
+    ".ccwarc"
+   ],
+   "export": "Copy Structured Text into .st files. Write the rungs that matter as Structured Text",
+   "read": "As Structured Text",
+   "tested": "Not tested",
+   "search": "text",
+   "source": "general knowledge, not looked up. Ask the maker"
+  },
+  {
+   "name": "Rockwell RSLogix 500 and 5",
+   "for": "SLC 500, MicroLogix, PLC-5",
+   "project_files": [
+    ".rss",
+    ".rsp"
+   ],
+   "export": "Write the rungs that matter as Structured Text",
+   "read": "As Structured Text",
+   "tested": "Not tested",
+   "search": "text",
+   "source": "general knowledge, not looked up. Ask the maker"
+  },
+  {
+   "name": "Arduino PLC IDE and other LogicLab platforms",
+   "for": "Arduino Opta and Portenta Machine Control, Finder Opta",
+   "project_files": [
+    ".plcprj",
+    ".ppjs",
+    ".plclib",
+    ".pll"
+   ],
+   "export": "Copy Structured Text and Instruction List into .st and .il files. Look at sketches in C++ too: they share variables with the program",
+   "read": "As Structured Text and Instruction List. The project file is not read",
+   "tested": "Not tested. No project file was at hand",
+   "search": "text",
+   "source": "general knowledge, not looked up. Ask the maker"
+  },
+  {
+   "name": "AutomationDirect Do-more Designer",
+   "for": "BRX, Do-more H2 and T1H",
+   "project_files": [
+    ".dmd"
+   ],
+   "export": "Export the program as text (.txt)",
+   "read": "OUT, SET, RST and divisions of the mnemonics",
+   "tested": "Written from documentation. No real export was at hand",
+   "search": "no",
+   "source": "the maker's manual for the import of program text, and a third party for the mnemonics"
+  },
+  {
+   "name": "AutomationDirect DirectSOFT, Koyo and JTEKT",
+   "for": "DirectLOGIC 05, 06, 205, 305, 405",
+   "project_files": [
+    ".prj"
+   ],
+   "export": "Choose File, Export, Program, and save it as .txt",
+   "read": "The same mnemonics. OROUT combines outputs on purpose, so it is not reported",
+   "tested": "Written from documentation. No real export was at hand",
+   "search": "no",
+   "source": "JTEKT, which shows the steps: https://www.electronics.jtekt.co.jp/en/knowledge-base/plc-14"
+  },
+  {
+   "name": "AutomationDirect CLICK and Productivity Suite",
+   "for": "CLICK, CLICK PLUS, Productivity1000, 2000, 3000",
+   "project_files": [
+    ".ckp",
+    ".adpro"
+   ],
+   "export": "There is no known export of the logic. Write the rungs that matter as Structured Text, or give the printed program to a multimodal model with variants/lmm.md",
+   "read": "As Structured Text",
+   "tested": "Not tested",
+   "search": "text",
+   "source": "the maker's forum. For Productivity, the answer is from 2015"
+  },
+  {
+   "name": "Schneider EcoStruxure Control Expert (Unity Pro)",
+   "for": "Modicon M340, M580, Quantum, Premium",
+   "project_files": [
+    ".stu",
+    ".sta",
+    ".zef",
+    ".xef",
+    ".xst",
+    ".xld",
+    ".xbd",
+    ".xsf",
+    ".xil",
+    ".xdb"
+   ],
+   "export": "Copy Structured Text sections into .st files. The exported sections (.XST, .XLD and others) are not read yet",
+   "read": "As Structured Text",
+   "tested": "Not tested",
+   "search": "text",
+   "source": "the maker, https://www.se.com/us/en/faqs/FA198016"
+  },
+  {
+   "name": "Mitsubishi GX Works3",
+   "for": "MELSEC iQ-R, iQ-F. For GX Works2 and older FX: write the rungs that matter as Structured Text",
+   "project_files": [
+    ".gx3",
+    ".gxw"
+   ],
+   "export": "Export PLCopen XML",
+   "read": "As PLCopen XML",
+   "tested": "No export was at hand",
+   "search": "part",
+   "source": "Schneider, which reads this export in its converter"
+  },
+  {
+   "name": "Omron Sysmac Studio",
+   "for": "NJ, NX, NY",
+   "project_files": [
+    ".smc2",
+    ".csm2"
+   ],
+   "export": "Export IEC 61131-10 XML. Version 1.30 or later",
+   "read": "As IEC 61131-10",
+   "tested": "No export was at hand",
+   "search": "part",
+   "source": "MathWorks, for version 1.30 and later"
+  },
+  {
+   "name": "SEL RTAC",
+   "for": "SEL-3530, 3555 and others, with IEC 61131-3 programs",
+   "project_files": [
+    ".rtac"
+   ],
+   "export": "Copy the programs and their declarations into .st files",
+   "read": "As Structured Text",
+   "tested": "Not tested",
+   "search": "text",
+   "source": "general knowledge, not looked up. Ask the maker"
+  },
+  {
+   "name": "Protection relays and IEDs",
+   "for": "SELogic of SEL, FlexLogic of GE, CFC of Siemens DIGSI, PCM600 of ABB and Hitachi Energy, PSL of MiCOM, and NR Electric, Toshiba, Arcteq, Woodward and others",
+   "project_files": [
+    ".rdb",
+    ".urs",
+    ".dex5",
+    ".pcmp",
+    ".scd",
+    ".cid",
+    ".icd"
+   ],
+   "export": "Write each trip, close and block equation as a line of Structured Text. Compare it with the settings of the device, not of the office",
+   "read": "As Structured Text. Settings files are not read",
+   "tested": "Not tested",
+   "search": "text",
+   "source": "general knowledge, not looked up. Ask the maker"
+  },
+  {
+   "name": "RTUs and flow computers",
+   "for": "Schneider SCADAPack (x70 with Control Expert, older ones with ISaGRAF), Emerson ControlWave and ROC, Honeywell ControlEdge, Red Lion, Yokogawa STARDOM, Brodersen, Motorola and others",
+   "project_files": [
+    ".isasln",
+    ".mwt"
+   ],
+   "export": "Export PLCopen XML if your version has it. If not, copy Structured Text into .st files",
+   "read": "As PLCopen XML or Structured Text",
+   "tested": "Not tested",
+   "search": "text",
+   "source": "the pages of Schneider and Honeywell say that they use IEC 61131-3. The export of each one was not looked up"
+  },
+  {
+   "name": "Drives, meters and smart relays",
+   "for": "ABB ACS880 with Drive Application Builder, Danfoss VACON, and Siemens SINAMICS, Yaskawa, WEG, Delta, Rockwell PowerFlex, Lenze, Fuji and others. Also power meters, motor relays and soft starters",
+   "project_files": [],
+   "export": "ABB drives with Drive Application Builder are programmed in Automation Builder: export PLCopen XML there. Many others have parameters or small blocks and no program file. Write what starts, stops and resets as Structured Text, with the parameter numbers as comments",
+   "read": "As Structured Text",
+   "tested": "Not tested",
+   "search": "text",
+   "source": "the pages of ABB and Danfoss say that they use IEC 61131-3. The others were not looked up"
+  },
+  {
+   "name": "Phoenix Contact PLCnext Engineer",
+   "for": "PLCnext controllers",
+   "project_files": [
+    ".pcwex",
+    ".pcwef"
+   ],
+   "export": "Choose File, Export, Export To IEC 61131-10",
+   "read": "As IEC 61131-10",
+   "tested": "No export was at hand",
+   "search": "no",
+   "source": "the maker's help, https://engineer.plcnext.help"
+  },
+  {
+   "name": "Yaskawa iCube Engineer",
+   "for": "Yaskawa iC9200 and others",
+   "project_files": [],
+   "export": "Export IEC 61131-10 if your version has it",
+   "read": "As IEC 61131-10",
+   "tested": "No export was at hand",
+   "search": "no",
+   "source": "Control Engineering, https://www.controleng.com/?p=135571. It shows the import"
+  },
+  {
+   "name": "MULTIPROG and platforms built on it",
+   "for": "older controllers of Phoenix Contact, Yaskawa, Fuji, Honeywell, Emerson and others",
+   "project_files": [],
+   "export": "Export PLCopen XML if your version has it",
+   "read": "As PLCopen XML",
+   "tested": "No export was at hand",
+   "search": "part",
+   "source": "MathWorks for MULTIPROG 5. The list of brands was not looked up"
+  },
+  {
+   "name": "B&R Automation Studio",
+   "for": "X20, X90, APC",
+   "project_files": [],
+   "export": "Use the .st files in the project folder, together with their declarations",
+   "read": "As Structured Text. Declarations in .var files have to be copied in",
+   "tested": "No project was at hand",
+   "search": "text",
+   "source": "general knowledge, not looked up. Ask the maker"
+  },
+  {
+   "name": "Controllers from Japan",
+   "for": "Keyence KV Studio, Panasonic FPWIN, Fuji Electric MICREX, JTEKT TOYOPUC, IDEC, Toshiba, Hitachi, Yokogawa FA-M3, Omron CX-Programmer",
+   "project_files": [
+    ".cxp",
+    ".kvn"
+   ],
+   "export": "Copy Structured Text into .st files. Mnemonic lists are not read yet. Write the rungs that matter as Structured Text",
+   "read": "As Structured Text",
+   "tested": "Not tested",
+   "search": "text",
+   "source": "general knowledge, not looked up. Ask the maker"
+  },
+  {
+   "name": "Controllers from Korea and Taiwan",
+   "for": "LS Electric XG5000, Delta ISPSoft, WPLSoft and DIADesigner, Fatek, Vigor, RS Automation, CIMON",
+   "project_files": [],
+   "export": "Copy Structured Text into .st files, or write the rungs that matter as Structured Text. Delta AX is built on CODESYS",
+   "read": "As Structured Text",
+   "tested": "Not tested",
+   "search": "text",
+   "source": "general knowledge, not looked up. Ask the maker"
+  },
+  {
+   "name": "Controllers from China",
+   "for": "Inovance InoProShop and AutoShop, Hollysys, SUPCON, Xinje, INVT, Haiwell, Megmeet, Kinco, Wecon",
+   "project_files": [],
+   "export": "Ask for PLCopen XML, or for IEC 61131-10, which is GB/T 15969.10 in China. If there is none, copy Structured Text into .st files",
+   "read": "As PLCopen XML, IEC 61131-10 or Structured Text",
+   "tested": "Not tested",
+   "search": "text",
+   "source": "the pages of Inovance say that the AM300 follows IEC 61131-3 and PLCopen. The export of each one was not looked up"
+  },
+  {
+   "name": "Controllers from India, Turkey, Israel, Brazil and others",
+   "for": "Messung, Selec, Unitronics, Altus, WEG, Horner, Opto 22, Red Lion, Saia, Crouzet and others",
+   "project_files": [],
+   "export": "Ask for PLCopen XML or Structured Text. Some are built on CODESYS",
+   "read": "As PLCopen XML or Structured Text",
+   "tested": "Not tested",
+   "search": "text",
+   "source": "general knowledge, not looked up. Ask the maker"
+  },
+  {
+   "name": "Safety controllers and DCS",
+   "for": "HIMA SILworX, Triconex TriStation, Pilz PAS4000, ABB 800xA and Control Builder, Emerson DeltaV, Honeywell Experion, Yokogawa CENTUM, Siemens PCS 7 and PCS neo, Valmet DNA",
+   "project_files": [],
+   "export": "Use the printed logic or the function plans of the maker, and write each trip as Structured Text. Never open the safety project on a system in use for this",
+   "read": "As Structured Text. It does not replace the validation of the safety function",
+   "tested": "Not tested",
+   "search": "text",
+   "source": "general knowledge, not looked up. Ask the maker"
+  }
+ ]
+}

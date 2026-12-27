@@ -50,9 +50,20 @@ Lists are CSV or JSON. Dates are `2026-12-31`.
 
 | File | `look` | `prove` |
 |---|---|---|
-| Structured Text (`.st`, `.scl`, `.txt`) | Yes | `PROGRAM` and `FUNCTION_BLOCK` with their declarations. BOOL, whole numbers, REAL, TIME, arrays with one dimension, IF, CASE, FOR, WHILE, REPEAT, TON, TOF, TP, R_TRIG, F_TRIG, SR, RS, CTU, CTD, own blocks |
-| Rockwell `.L5X` | Rungs and Structured Text | Copy a routine of Structured Text into a program with its declarations |
-| PLCopen `.xml` | Coils, outputs, steps, transitions, Structured Text | The same |
+| Structured Text (`.st`, `.txt`) | Yes | `PROGRAM` and `FUNCTION_BLOCK` with their declarations. BOOL, whole numbers, REAL, TIME, arrays with one dimension, IF, CASE, FOR, WHILE, REPEAT, TON, TOF, TP, R_TRIG, F_TRIG, SR, RS, CTU, CTD, own blocks |
+| Siemens `.scl` | Yes | The same. Timers of STEP 7 (`TON_TIME`, `.TON(`) are refused |
+| Siemens `.awl`, `.stl` | `=`, `S`, `R`, divisions, `CC`. Local data and addresses from registers are left out | No |
+| TIA Portal block as `.xml` | Ladder and FBD: `Coil`, `SCoil`, `RCoil`, `Sr`, `Rs`, `Div`, conditional calls. SCL. Statement lists and GRAPH are named as not read | No |
+| TwinCAT `.TcPOU` | Structured Text of body, methods, actions and properties | The body, without methods |
+| PLCopen `.xml` | Coils, outputs, steps, transitions, Structured Text, Instruction List | Programs in Structured Text, with their declarations and global variables |
+| IEC 61131-10 `.xml` (`<Project>`) | Structured Text, Instruction List, coils of ladder. The rest is named as not read | No |
+| Rockwell `.L5X`, `.L5K` | Rungs and Structured Text. FBD and SFC are named as not read | Copy a routine of Structured Text into a program with its declarations |
+| OpenPLC Editor 4 `.ld`, `.fbd`, `.il` | Coils and outputs | Its `.st` files |
+| AutomationDirect `.txt` | `OUT`, `SET`, `RST`, `DIV` after `STR` | No |
+
+One file is searched at a time. If a program uses own blocks from other files, put them together in one `.st` file. PLCopen exports of several programs are searched as they are.
+
+`platforms` lists what to export from each platform. To add one, add it to `assets/platforms.json` and a reader to `scripts/platforms.py`, with a real file that shows it works.
 
 `--values "Level=0,50,101; Mode=0,1,2,9"` chooses the numbers to try. `--grid` sets the time step in milliseconds. `--seconds` limits the search.
 

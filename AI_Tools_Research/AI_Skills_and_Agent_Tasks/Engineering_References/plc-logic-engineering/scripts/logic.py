@@ -20,7 +20,7 @@ class Fault(Exception):
 
 
 RANGE = {"BOOL": (0, 1), "SINT": (-128, 127), "INT": (-32768, 32767), "DINT": (-2**31, 2**31 - 1), "LINT": (-2**63, 2**63 - 1), "USINT": (0, 255), "UINT": (0, 65535), "UDINT": (0, 2**32 - 1), "BYTE": (0, 255), "WORD": (0, 65535), "DWORD": (0, 2**32 - 1)}
-TOKEN = re.compile(r"""(?P<skip>\s+|//[^\n]*|\(\*.*?\*\)|\{[^}]*\})|(?P<time>(?:T|TIME)\#[-\w.]+)|(?P<typed>[A-Z]+\#[-\w.]+)|(?P<real>\d[\d_]*\.\d+(?:E[-+]?\d+)?)|(?P<based>(?:2|8|16)\#[0-9A-F_]+)|(?P<int>\d[\d_]*)
+TOKEN = re.compile(r"""(?P<skip>\s+|//[^\n]*|\(\*.*?\*\)|\{[^}]*\})|(?P<time>(?:T|TIME)\#[-\w.]+)|(?P<typed>[A-Z_]+\#(?:(?:2|8|16)\#[0-9A-F_]+|[-\w.]+))|(?P<real>\d[\d_]*\.\d+(?:E[-+]?\d+)?)|(?P<based>(?:2|8|16)\#[0-9A-F_]+)|(?P<int>\d[\d_]*)
 |(?P<name>%[A-Z]*[\d.]+|[A-Z_]\w*)|(?P<op>:=|=>|<>|<=|>=|\*\*|\.\.|[-+*/=<>()\[\],;:.&])|(?P<text>'[^']*'|"[^"]*")""", re.I | re.X | re.S)
 FIRST = "FIRST()"
 
@@ -47,8 +47,18 @@ def tokens(text):
         elif k == "time":
             out.append(("num", time_ms(x), line))
         elif k == "typed":
-            t, n = x.upper().split("#")
-            out.append(("num", {"TRUE": True, "FALSE": False}.get(n) if n in ("TRUE", "FALSE") else bool(int(n)) if t == "BOOL" else float(n) if t in ("REAL", "LREAL") else int(n), line))
+            t, n = x.upper().split("#", 1)
+            try:
+                if t not in RANGE and t not in ("REAL", "LREAL"):
+                    raise ValueError
+                y = {"TRUE": True, "FALSE": False}.get(n)
+                if y is None:
+                    base, _, digits = n.rpartition("#")
+                    y = float(n) if t in ("REAL", "LREAL") else int(digits.replace("_", ""), int(base or 10))
+                    y = bool(y) if t == "BOOL" else y
+            except ValueError:
+                raise Unknown(f"line {line}: the constant {x}") from None
+            out.append(("num", y, line))
         elif k in ("name", "op", "text"):
             out.append((k, x.upper() if k != "text" else x, line))
         at, line = m.end(), line + x.count("\n")

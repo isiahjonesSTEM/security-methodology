@@ -1,6 +1,6 @@
 ---
 name: plc-logic-engineering
-description: Finds what must never happen in PLC and control logic and the plant behind it, such as a valve told to open and close at once, a trip that does nothing or a start after a power loss, and shows whether it can. Begins with functions and consequences for safety, quality and security, not with vulnerabilities or patches. Has 118 conditions for valves, drives, protections, sequences, sensors, controllers, signals, screens and alarms, linked to the PLC Security Top 20 V1.0, PLCopen, MITRE ATT&CK for ICS, IEC 61511 and ISA/IEC 62443. Searches Structured Text, reads ladder, SFC and Rockwell exports and recordings, and follows every chain from AI, APIs, IoT devices and edge programs to the output that moves. Use for PLC logic review, interlocks, cause and effect, FAT and SAT planning, AI-written PLC code, and PLCs connected to IoT, APIs or AI. Not for vulnerability lists, and not for testing an API, model or device by itself.
+description: Finds what must never happen in PLC and control logic and the plant behind it, such as a valve told to open and close at once, a trip that does nothing or a start after a power loss, and shows whether it can. Begins with functions and consequences for safety, quality and security, not with vulnerabilities or patches. Has 118 conditions for valves, drives, protections, sequences, sensors, controllers, signals, screens and alarms, linked to the PLC Security Top 20 V1.0, PLCopen, MITRE ATT&CK for ICS, IEC 61511 and ISA/IEC 62443. Searches Structured Text, reads exports of CODESYS, TwinCAT, TIA Portal, Rockwell, OpenPLC and AutomationDirect, and follows every chain from AI, APIs, IoT devices and edge programs to the output that moves. Use for PLC logic review, interlocks, cause and effect, FAT and SAT planning, AI-written PLC code, and PLCs connected to IoT, APIs or AI. Not for vulnerability lists, and not for testing an API, model or device by itself.
 ---
 
 # PLC and control logic engineering
@@ -84,10 +84,13 @@ A person decides what has no place here with `choose`, and approves the list wit
 ## 3. Look into the logic
 
 ```
-never_list.py look logic/*.st export.L5X project.xml AI
+never_list.py platforms siemens
+never_list.py look logic/*.st export.L5X project.xml Pump.TcPOU AI
 never_list.py answer 3f2a91c0 problem --observed "both rungs are active in manual, the second one wins" AI
 never_list.py prove logic/tank.st AI
 ```
+
+Ask which platform the logic comes from, and run `platforms NAME` first. It says what to export, what is read of it, and how far that was tested. A project file that cannot be read is refused, with the export to ask for. If a platform is not listed, ask for PLCopen XML or Structured Text. Never read a file yourself that the tool refused as if it were complete, and tell the person which parts say `not read`.
 
 `look` finds patterns: an output written in several places, a latch without a way off, a step without an end, a block that is only called sometimes, a division, an exact comparison, test and bypass switches, and pairs that look opposite and are not on the list. Each one is a question. Read the place, then answer `fine` or `problem`, with what you saw.
 

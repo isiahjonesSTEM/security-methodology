@@ -11,7 +11,7 @@ python3 test_kit/kit.py
 |---|---|---|---|
 | `own-tests` | The skill's own tests pass here | The kit | None |
 | `compiler` | The reader of logic does the same as a real compiler, on random programs | The kit | None |
-| `own-logic` | Your logic is read, and a way that was found is real | A person, with the kit | PLC-GAP-02, PLC-GAP-08 |
+| `own-logic` | Your logic is read, and a way that was found is real | A person, with the kit | PLC-GAP-02, PLC-GAP-08, PLC-GAP-10 |
 | `own-unit` | The people of one unit said what must never happen | A person, with the kit | PLC-GAP-01 |
 | `bench` | The worst conditions were tried on the real controller, outside production | A person, with the kit | PLC-GAP-03 |
 | `safety-review` | The never list was compared with the hazard analysis | A person, with the kit | PLC-GAP-04 |
