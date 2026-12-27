@@ -1,4 +1,4 @@
-"""Reads Structured Text and tries to make a forbidden condition happen, scan by scan. Used by practices.py.
+"""Reads Structured Text and tries to make a forbidden condition happen, scan by scan. Used by never_list.py.
 
 It knows BOOL, whole numbers, REAL, TIME, one-dimensional arrays, IF, CASE, FOR, WHILE, REPEAT, own function blocks, and
 TON, TOF, TP, R_TRIG, F_TRIG, SR, RS, CTU and CTD. Anything else is refused, never guessed. It runs nothing on a controller.

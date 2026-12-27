@@ -1,6 +1,6 @@
-# Engineering practices
+# PLC and control logic engineering
 
-Asks what must never happen in a plant or program, and tries to make it happen before the plant does. For safety, quality and security as one method.
+Asks what must never happen in PLC and control logic and the plant behind it, and tries to make it happen before the plant does. For safety, quality and security as one method.
 
 ## What makes it different
 
@@ -15,24 +15,25 @@ Asks what must never happen in a plant or program, and tries to make it happen b
 
 ## What it does
 
-- **Brings 123 conditions** for 28 kinds of elements: valves, drives, pumps, heaters, tanks, electrical sources, protections, modes, sequences, sensors, setpoints, control loops, controllers, logic, interfaces, APIs, applications, screens, alarms, AI, and the unit from idea to operation. Each says what it does, how it comes by mistake or on purpose, what prevents it, and how to try it.
+- **Brings 118 conditions** for valves, drives, pumps, heaters, tanks, electrical sources, protections, modes, sequences, sensors, setpoints, control loops, controllers, logic, signals, screens, alarms, the unit from idea to operation, and the points where AI, APIs, IoT devices and edge computers reach the controller. Each says what it does, how it comes by mistake or on purpose, what prevents it, and how to try it.
 - **Asks people for theirs.** The list cannot be approved before that.
 - **Searches Structured Text** for a way to each one: every input in every state, scan by scan, with timers and power loss. It prints the way.
 - **Looks through** Structured Text, Rockwell L5X and PLCopen XML with ladder, FBD and SFC for double writes, latches without a way off, steps without an end, test switches, and pairs that nobody put on the list.
+- **Follows chains.** An IoT value goes into an AI, its advice through an API into a tag, and the tag moves a valve. It shows each such way, what is checked on it, and what is not.
 - **Reads recordings** of simulations, tests and historians.
 - **Shares** requirements, FAT and SAT cases, work and needs with verification, validation, dynamic testing, functional safety, corrective action and the POA&M, and collects their results.
-- **Shows the crosswalk** of each condition, always with ID and official name: PLC Security Top 20 V1.0, PLCopen Coding Guidelines, MITRE ATT&CK for ICS and ATLAS, OWASP Top 10, API, LLM and Agentic lists, NIST SP 800-53, ISA/IEC 62443, CWE and the safety standards.
+- **Shows the crosswalk** of each condition, always with ID and official name: PLC Security Top 20 V1.0, PLCopen Coding Guidelines, MITRE ATT&CK for ICS, NIST SP 800-53, ISA/IEC 62443, CWE and the safety standards.
 
 ## Start
 
 Read the [`User_Guide.pdf`](./User_Guide.pdf). Agents read [`SKILL.md`](./SKILL.md). Other AI types use [`variants`](./variants).
 
 ```
-python3 scripts/practices.py library valve
-python3 scripts/practices.py --db p.db init --project "My unit"
-python3 scripts/practices.py --db p.db elements assets/elements-template.csv --by "My name"
-python3 scripts/practices.py --db p.db add assets/own-conditions-template.csv --by "My name"
-python3 scripts/practices.py --db p.db prove assets/example-tank.st --by "My name"
+python3 scripts/never_list.py library valve
+python3 scripts/never_list.py --db p.db init --project "My unit"
+python3 scripts/never_list.py --db p.db elements assets/elements-template.csv --by "My name"
+python3 scripts/never_list.py --db p.db add assets/own-conditions-template.csv --by "My name"
+python3 scripts/never_list.py --db p.db prove assets/example-tank.st --by "My name"
 ```
 
 It needs the rest of the catalog, so download all of it. Every step is saved at once in one file. **Keep it private: it says how to hurt your plant.**
@@ -40,6 +41,20 @@ It needs the rest of the catalog, so download all of it. Every step is saved at 
 ## PLC Security Top 20
 
 All 20 practices of version 1.0 are linked to conditions, with their official titles. Version 2 is not published yet and is not used here. It will be added when the project has approved it. Many conditions go beyond the list. *Top 20 Secure PLC Coding Practices*, copyright (c) admeritia GmbH, is used under its [license](./references/standards.md#license-of-the-top-20).
+
+## One of five
+
+PLCs, IoT devices, APIs and AI grow together, so five skills test them, each one in depth, on one shared list:
+
+| Skill | Tests |
+|---|---|
+| **This one** | Control logic, functions and the plant behind them |
+| API and application testing, planned | What an interface or application lets through. OWASP API Security Top 10 and OWASP Top 10 |
+| AI model testing, planned | Language, multimodal and machine learning models. OWASP Top 10 for LLM Applications, OWASP AI Testing Guide, MITRE ATLAS |
+| AI agent testing, planned | Tools, rights, memory, and agents among each other. OWASP Top 10 for Agentic Applications, MITRE ATLAS |
+| IoT and embedded device testing, planned | Devices, firmware, radio and their cloud. OWASP IoT, ETSI EN 303 645, ISA/IEC 62443-4-2 |
+
+Until they exist, this skill looks only at the border: what arrives at the controller, and what the controller checks.
 
 ## Limits
 

@@ -228,7 +228,7 @@ python3 scripts/validate.py --db u.db push --poam poam.db --report work/validati
 
 Needs that come from `controls-and-benchmarks` have IDs such as `MOC-7-USE`. They are the same on the POA&M and in every other skill, so keep them. Give your report back with `controls.py collect --validation validation-report.json`, or record the result with `tracker.py check`.
 
-Needs that come from `engineering-practices` have IDs such as `HMI-1-SEE-01`. They ask whether people notice in time what must never happen, and can act. Give your report back with `practices.py collect --validation validation-report.json`.
+Needs that come from `plc-logic-engineering` have IDs such as `HMI-1-SEE-01`. They ask whether people notice in time what must never happen, and can act. Give your report back with `never_list.py collect --validation validation-report.json`.
 
 ## Gaps
 

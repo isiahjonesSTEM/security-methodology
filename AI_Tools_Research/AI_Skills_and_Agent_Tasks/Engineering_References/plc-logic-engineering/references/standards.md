@@ -22,8 +22,6 @@ The conditions are written in our own words. IDs and official names lead to the 
 | MITRE ATT&CK for ICS | Version 20.2. Copyright The MITRE Corporation. https://attack.mitre.org |
 | MITRE ATLAS | Version 5.6.0. Copyright The MITRE Corporation. https://atlas.mitre.org |
 | PLCopen Coding Guidelines | Version 1.0, April 2016. https://plcopen.org |
-| OWASP Top 10 | 2025. CC BY-SA 4.0. https://owasp.org |
-| OWASP API Security Top 10 | 2023. CC BY-SA 4.0. https://owasp.org |
 | OWASP Top 10 for LLM Applications | 2026, August 4, 2026. CC BY-SA 4.0. https://genai.owasp.org |
 | OWASP Top 10 for Agentic Applications | 2026, December 9, 2025. CC BY-SA 4.0. https://genai.owasp.org |
 | Other standards | Licensed. The number and title are named here. Read the wording in your own copy |

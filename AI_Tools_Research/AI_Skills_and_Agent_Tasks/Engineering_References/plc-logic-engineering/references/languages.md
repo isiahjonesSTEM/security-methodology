@@ -1,6 +1,6 @@
 # What looks right and is wrong
 
-The same few conditions hide in every language and interface, each in another dress. Use this when you read logic, code or an interface by hand. The IDs lead to the test: `practices.py library PAIR-01`.
+The same few conditions hide in every language and interface, each in another dress. Use this when you read logic, code or an interface by hand. The IDs lead to the test: `never_list.py library PAIR-01`.
 
 ## Ladder Diagram (LD)
 
@@ -81,19 +81,23 @@ It was removed from IEC 61131-3 in 2025, and many plants still run it.
 | A second master for a test | Both write | LINK-07, PAIR-06 |
 | "Hold last value" as default | A lost line looks like a quiet plant | TRIP-07, LINK-06 |
 
-## APIs, services and databases
+## Where PLC, IoT, API and AI meet
 
 | Looks like | What happens | See |
 |---|---|---|
-| Status 200 | The error is in the body | LINK-05 |
-| A retry after a timeout | The order is placed twice | LINK-03 |
-| A missing field with a default | Zero is taken as a value | LINK-09 |
-| An unknown state goes to the last branch | It is shown as running, or as good | LINK-09 |
-| The machine number in the address | Anybody can write another one | LINK-10 |
+| A smart sensor instead of a wired one | It sleeps, updates itself, and speaks through a cloud | MEET-04, MEET-06, MEET-08 |
+| A PLC with an API of its own | Every program that reaches it can write every tag | MEET-02, LINK-08 |
+| A container beside the control program | It takes the time of the scan | MEET-03 |
+| Low-code flow between broker, database and controller | Nobody checks range or age, because every box is simple | MEET-01, LINK-01 |
+| Advice from a model, and "accept all" | After a week, nobody reads it | AI-02, MEET-01 |
+| A model that learns from the values it changed | It proves itself right | MEET-05 |
+| PLC code from an assistant | It compiles, and has no answer for a broken wire. It may name a block that does not exist | AI-04 |
+| A service account for everything | The log cannot say if it was a person, a script or an AI | MEET-07 |
+| Status 200 from a gateway | It has the message. The device may not | LINK-05 |
 | A queue that never loses anything | It delivers the stop command tomorrow | LINK-04 |
-| Local time in a message | One hour comes twice a year | TIME-05 |
-| `except: pass` | The recipe was not saved, and the screen says done | APP-01 |
-| Two updates without one transaction | Half of it is true | APP-02 |
+| Each part has a certificate | Nobody tried them together | MEET-09 |
+
+What an API, application, model, agent or device does wrong by itself belongs to its own skill.
 
 ## Screens, scripts and alarms
 
@@ -104,16 +108,5 @@ It was removed from IEC 61131-3 in 2025, and many plants still run it.
 | A script that waits before it sends stop | The screen was closed, and the stop never comes | SEE-08 |
 | An alarm with a long delay | It was the only way to stop the flood | SEE-04, VALUE-11 |
 | A copied picture | One button still belongs to the other pump | SEE-03 |
-
-## AI models and agents
-
-| Looks like | What happens | See |
-|---|---|---|
-| Good advice for months | The process changed, the model did not | AI-06 |
-| "Never write to production" in the prompt | The model still has the right to | AI-02 |
-| Generated logic that compiles | It has no answer for a broken wire | AI-05 |
-| A summary of a log | The log held an instruction | AI-04 |
-| A number without a unit, stated with confidence | People take it | AI-07, VALUE-05 |
-| A second model as a check | It learned from the same data | TRIP-05 |
 
 Conditions from code in C or Python, such as memory errors, belong to the skills of these languages. The rules of MISRA C and SEI CERT C that come closest are in [`coding-standards.md`](../../../Programming_Languages/c-security-defect-testing/references/coding-standards.md).

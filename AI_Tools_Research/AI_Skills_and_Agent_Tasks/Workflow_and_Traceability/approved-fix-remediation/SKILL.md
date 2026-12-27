@@ -138,7 +138,7 @@ Follow the final review rules of `poam-and-traceability`. Before the fix is rele
 
 ## A fix that changes a setting
 
-Plan it with `controls.py change` of `controls-and-benchmarks` before it is made. It gives the fix one list of checks for quality control, verification, dynamic testing, safety and validation. An item with a failed check cannot close. If the fix changes control logic, an interface that can move something, or a screen, search the new version with `practices.py prove` of `engineering-practices` first, because a correction of one condition often opens another.
+Plan it with `controls.py change` of `controls-and-benchmarks` before it is made. It gives the fix one list of checks for quality control, verification, dynamic testing, safety and validation. An item with a failed check cannot close. If the fix changes control logic, an interface that can move something, or a screen, search the new version with `never_list.py prove` of `plc-logic-engineering` first, because a correction of one condition often opens another.
 
 ## Gaps
 

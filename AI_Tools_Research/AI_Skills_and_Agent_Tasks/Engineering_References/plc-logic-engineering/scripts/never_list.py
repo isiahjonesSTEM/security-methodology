@@ -4,29 +4,30 @@
 It begins with what the plant does and who gets hurt, not with a list of vulnerabilities. It reads files. It never connects to a controller.
 
 The library:
-  practices.py library [KIND or ID]                                  123 conditions that must never happen, and basics that are often left out
+  never_list.py library [KIND or ID]                                  118 conditions that must never happen, and basics that are often left out
 
 A plant or program:
-  practices.py --db p.db init --project NAME
-  practices.py --db p.db elements FILE --by NAME                     valves, motors, protections, sequences, sensors, interfaces, screens, AI
-  practices.py --db p.db add FILE --by NAME                          what people say must never happen here
-  practices.py --db p.db list [ELEMENT]                              the never list, worst consequence first
-  practices.py --db p.db choose ID not-applicable --reason TEXT --by PERSON
-  practices.py --db p.db approve --by PERSON                         the list is complete, as far as these people know
-  practices.py --db p.db shared                                      what one failure takes with it, also protection
+  never_list.py --db p.db init --project NAME
+  never_list.py --db p.db elements FILE --by NAME                     valves, motors, protections, sequences, sensors, interfaces, screens, AI
+  never_list.py --db p.db add FILE --by NAME                          what people say must never happen here
+  never_list.py --db p.db list [ELEMENT]                              the never list, worst consequence first
+  never_list.py --db p.db choose ID not-applicable --reason TEXT --by PERSON
+  never_list.py --db p.db approve --by PERSON                         the list is complete, as far as these people know
+  never_list.py --db p.db chain                                       how AI, APIs, IoT and edge programs reach each valve and drive, and what stops them
+  never_list.py --db p.db shared                                      what one failure takes with it, also protection
 
 Looking for it:
-  practices.py --db p.db look LOGIC... --by NAME                     Structured Text, L5X or PLCopen XML: double writes, latches, test code, and more
-  practices.py --db p.db prove LOGIC.st --by NAME                    tries every input, scan by scan, to make it happen in the logic
-  practices.py --db p.db watch RECORD.csv --where TEXT --by NAME     looks for it in a recording of a test, a simulation or the plant
-  practices.py --db p.db test ID pass|fail --observed TEXT --evidence FILE --where TEXT --by NAME
-  practices.py --db p.db confirm ID --observed TEXT --evidence FILE --until DATE --by PERSON        what no test can show
+  never_list.py --db p.db look LOGIC... --by NAME                     Structured Text, L5X or PLCopen XML: double writes, latches, test code, and more
+  never_list.py --db p.db prove LOGIC.st --by NAME                    tries every input, scan by scan, to make it happen in the logic
+  never_list.py --db p.db watch RECORD.csv --where TEXT --by NAME     looks for it in a recording of a test, a simulation or the plant
+  never_list.py --db p.db test ID pass|fail --observed TEXT --evidence FILE --where TEXT --by NAME
+  never_list.py --db p.db confirm ID --observed TEXT --evidence FILE --until DATE --by PERSON        what no test can show
 
 With the other skills:
-  practices.py --db p.db share --out FOLDER [--poam poam.db] --by NAME
-  practices.py --db p.db collect [--poam FILE] [--verification FILE] [--validation FILE] --by NAME
-  practices.py --db p.db push --poam poam.db --by NAME
-  practices.py --db p.db todo | status | next [--handoffs FOLDER] | report --out FOLDER | audit
+  never_list.py --db p.db share --out FOLDER [--poam poam.db] --by NAME
+  never_list.py --db p.db collect [--poam FILE] [--verification FILE] [--validation FILE] --by NAME
+  never_list.py --db p.db push --poam poam.db --by NAME
+  never_list.py --db p.db todo | status | next [--handoffs FOLDER] | report --out FOLDER | audit
 
 An agent adds --agent --model NAME --session ID to every command that has --by. Everything is saved at once.
 """
@@ -58,7 +59,7 @@ LIB = {c["id"]: c for c in BOOK["conditions"]}
 KINDS = {"valve": "Valve, damper or gate", "motor": "Motor, fan or conveyor", "pump": "Pump or compressor", "reversing": "Drive with two directions", "heater": "Heater, burner or furnace", "tank": "Tank, vessel or silo",
          "pair": "Two outputs that exclude each other", "source": "Two electrical sources on one bus", "redundant": "Redundant controllers, servers or masters", "group": "Duty and standby units", "mode": "Operating modes", "command": "Start and stop",
          "protection": "Trip, interlock or safety function", "sensor": "Measured value", "setpoint": "Setpoint or limit", "timer": "Timer or counter preset", "counter": "Counter or total", "pid": "Control loop", "sequence": "Sequence, batch or recipe",
-         "controller": "PLC, RTU, IED or edge controller", "program": "Logic or program", "interface": "Protocol or signal between devices", "api": "API", "app": "Application or service", "hmi": "Screen or panel", "alarm": "Alarm", "ai": "AI model or agent", "system": "The whole unit, from idea to operation"}
+         "controller": "PLC, RTU, IED or edge controller", "program": "Logic or program", "interface": "Protocol or signal between devices", "api": "API or service that reaches the controller", "iot": "IoT, wireless or smart device", "runtime": "Soft, virtual or edge controller on a shared computer", "hmi": "Screen or panel", "alarm": "Alarm", "ai": "AI model or agent", "system": "The whole unit, from idea to operation"}
 HARM = {"injury": 0, "environment": 1, "equipment": 2, "product": 3, "downtime": 4, "data": 5, "small": 6}
 LEVEL = {"injury": "critical", "environment": "critical", "equipment": "high", "product": "high", "downtime": "medium", "data": "medium", "small": "low"}
 ALIAS = {"valve": {"cmd": "open_cmd", "fb": "open_fb"}, "motor": {"cmd": "run_cmd", "fb": "run_fb"}, "pump": {"cmd": "run_cmd", "fb": "run_fb"}, "heater": {"cmd": "on"}, "reversing": {"cmd": "fwd_cmd OR rev_cmd", "fb": "run_fb"}, "command": {"cmd": "run_cmd"}, "program": {}, "mode": {}}
@@ -66,8 +67,10 @@ STATES = {"happens": "It was made to happen, in the logic, in a record or in a t
           "not seen": "A search or a record did not show it. That is no proof", "supporting evidence": "Partly testable. The test passed, and a person has to show the rest", "open": "Nobody tried yet", "manual action": "No test can show it. A person has to do it",
           "confirmed": "A person did what no test can show, with evidence and an end date", "not applicable": "A person said why it has no place here"}
 GOOD = ("shown", "confirmed", "not applicable")
-DEEPER = {"valve": "peripheral-testing:actuators", "motor": "peripheral-testing:drives", "pump": "peripheral-testing:drives", "reversing": "peripheral-testing:drives", "sensor": "peripheral-testing:sensors", "hmi": "peripheral-testing:hmi", "interface": "dynamic-testing:input-output", "api": "dynamic-testing:input-output",
-          "protection": "logic-testing:safety-logic", "system": "operational-test:evaluation", "ai": "validation:intended-use", "app": "quality-assurance:process"}
+DEEPER = {"valve": "peripheral-testing:actuators", "motor": "peripheral-testing:drives", "pump": "peripheral-testing:drives", "reversing": "peripheral-testing:drives", "sensor": "peripheral-testing:sensors", "hmi": "peripheral-testing:hmi", "interface": "dynamic-testing:input-output", "api": "application-testing:api", "iot": "device-testing:iot", "runtime": "protocol-testing:containers",
+          "protection": "logic-testing:safety-logic", "system": "operational-test:evaluation", "ai": "ai-testing:models"}
+ENTRY = ("ai", "api", "iot", "runtime")        # where something from outside the control program comes in
+CHECKS = {"who": "who sent it", "range": "is the value possible", "rate": "how much and how fast it may change", "age": "is it still fresh", "person": "a person releases it"}
 LANGS = {"st": "logic-testing:structured-text", "structured text": "logic-testing:structured-text", "ld": "logic-testing:ladder", "ladder": "logic-testing:ladder", "fbd": "logic-testing:fbd", "sfc": "logic-testing:sfc", "il": "logic-testing:instruction-list", "instruction list": "logic-testing:instruction-list",
          "python": "defect-testing:python", "c": "defect-testing:c", "sql": "defect-testing:sql", "java": "defect-testing:java", "nodejs": "defect-testing:nodejs", "c++": "defect-testing:cpp", "rust": "defect-testing:rust", "r": "defect-testing:r"}
 ID = re.compile(r"[A-Za-z0-9][\w.-]{0,40}$")
@@ -135,7 +138,9 @@ def elements(v, a, by):
             raise Refused(f"{r['id']}: consequence is the worst that can really happen: {', '.join(HARM)}")
         old = v.get("element", r["id"]) or {}
         e = {"id": r["id"], "what": r["what"], "kind": kind, "harm": harm, "safety": yes(r.get("safety", "")) or kind == "protection" and r.get("safety", "").lower() not in ("no", "n"), "built_by": r["built_by"], "owner": r.get("owner", ""), "where": r.get("where", ""), "signals": pairs(r.get("signals")), "limits": pairs(r.get("limits")),
-             "depends": split(r.get("depends")), "guards": split(r.get("guards")), "language": r.get("language", "").lower(), "parts": [part(p) for p in split(r.get("parts"))]}
+             "depends": split(r.get("depends")), "guards": split(r.get("guards")), "feeds": split(r.get("feeds")), "checks": [c.lower() for c in split(r.get("checks"))], "language": r.get("language", "").lower(), "parts": [part(p) for p in split(r.get("parts"))]}
+        if set(e["checks"]) - set(CHECKS):
+            raise Refused(f"{e['id']}: checks are {', '.join(CHECKS)}")
         if e["where"]:
             places(e["where"])
         for k, x in {**e["signals"], **e["limits"]}.items():
@@ -153,9 +158,10 @@ def elements(v, a, by):
         done.append((e, n))
     known = v.all("element")
     for e, _ in done:
-        lost = [x for x in e["guards"] if x not in known]
-        if lost:
-            raise Refused(f"{e['id']}: guards {', '.join(lost)}, which is not in the list")
+        for k in ("guards", "feeds"):
+            lost = [x for x in e[k] if x not in known]
+            if lost:
+                raise Refused(f"{e['id']}: {k} {', '.join(lost)}, which is not in the list")
     if done and v.setting("approved"):
         v.setting("approved", "")
         v.log(a.by, by, "list changed", "", "the approval of the never list ended")
@@ -325,6 +331,52 @@ def shared(v):
         if len(ids) > 1 and (both or what != "signal"):
             out.append({"what": what, "name": n, "elements": ids, "guarded": both, "harm": min((es[i]["harm"] for i in ids), key=HARM.get)})
     return sorted(out, key=lambda x: (not x["guarded"], HARM[x["harm"]], -len(x["elements"])))
+
+
+def chains(v):
+    """Every way from AI, an API, an IoT device or an edge program to the last element, with what each one on the way checks."""
+    es, out = v.all("element"), []
+
+    def go(path):
+        nxt = es[path[-1]].get("feeds", [])
+        if path[-1] in path[:-1]:
+            out.append((path, True))
+        elif nxt:
+            for n in nxt:
+                go(path + [n])
+        elif len(path) > 1:
+            out.append((path, False))
+    for e in es.values():
+        if e["kind"] in ENTRY and not any(e["id"] in x.get("feeds", []) and x["kind"] in ENTRY for x in es.values()) or e["kind"] in ENTRY and e["id"] in reach(es, e["id"]):
+            go([e["id"]])
+    rows = []
+    for path, loop in out[:2000]:
+        after = path[1:]        # what the sender checks about itself does not count
+        got = {c: [i for i in after if c in es[i].get("checks", [])] for c in CHECKS}
+        lack = [c for c in CHECKS if not got[c] and c != "person"]
+        rows.append({"path": path, "loop": loop, "checks": {c: x for c, x in got.items() if x}, "missing": lack, "open": not any(got.values()), "harm": min((es[i]["harm"] for i in path), key=HARM.get), "kinds": list(dict.fromkeys(es[i]["kind"] for i in path)),
+                     "tested": all(state(x, es[i])[0] in GOOD for i in path for x in v.all("never").values() if x["element"] == i and x["condition"] and x["condition"].startswith(("MEET", "LINK")))})
+    seen, uniq = set(), []
+    for r in sorted(rows, key=lambda r: (not r["open"], HARM[r["harm"]], -len(r["missing"]), len(r["path"]))):
+        k = frozenset(r["path"]) if r["loop"] else tuple(r["path"])
+        if k not in seen:
+            seen.add(k)
+            uniq.append(r)
+    return uniq
+
+
+def reach(es, start):
+    out, todo = set(), list(es[start].get("feeds", []))
+    while todo:
+        n = todo.pop()
+        if n not in out:
+            out.add(n)
+            todo += es[n].get("feeds", [])
+    return out
+
+
+def chain_text(r):
+    return " -> ".join(r["path"]) + (" (a loop)" if r["loop"] else "")
 
 
 def names_in(text):
@@ -766,7 +818,7 @@ def share(v, a, by):
     acts = manual_actions(v)
     out("manual-actions-for-people.csv", ["id", "class", "what_must_never_happen", "what_a_person_does", "supporting_evidence", "owner", "crosswalk", "done_by", "done_on", "evidence"], [[x["id"], x["class"], x["title"].split(": ", 1)[1], x["what"], x["supporting_evidence"], x["owner"], x["crosswalk"], "", "", ""] for x in acts])
     with open(os.path.join(a.out, "change-checks.json"), "w", encoding="utf-8") as fh:
-        json.dump({"tool": "engineering-practices", "changes": [], "checks": [], "manual_actions": acts}, fh, indent=2, ensure_ascii=False)
+        json.dump({"tool": "plc-logic-engineering", "changes": [], "checks": [], "manual_actions": acts}, fh, indent=2, ensure_ascii=False)
     if a.poam:
         got = Tracker(a.poam).load(os.path.join(a.out, "change-checks.json"), a.by, by)
         n[f"POA&M {os.path.basename(a.poam)}"] = ", ".join(f"{k} {y}" for y, k in got.items()) or "nothing new"
@@ -820,6 +872,9 @@ def problems(v):
     for q, ans in questions(v):
         if ans and ans["result"] == "problem":
             yield {"fp": ["look", q["fingerprint"]], "id": q["condition"], "title": f"{q['place']}: {q['what']} {ans['observed']}", "rule": q["condition"], "file": q["place"], "level": "high", "safety": False, "where": "", "crosswalk": near(LIB[q["condition"]]), "fix": LIB[q["condition"]]["prevent"]}
+    for r in chains(v):
+        if r["open"] or r["loop"] and {"rate"} & set(r["missing"]):
+            yield {"fp": ["chain", *r["path"]], "id": "MEET-05" if r["loop"] else "MEET-01", "title": f"{chain_text(r)}: " + ("nothing on the way checks what comes" if r["open"] else "a loop, and nothing limits how much and how fast it changes"), "rule": "MEET-05" if r["loop"] else "MEET-01", "file": r["path"][-1], "level": LEVEL[r["harm"]], "safety": r["harm"] in ("injury", "environment"), "where": es[r["path"][-1]]["where"], "crosswalk": near(LIB["MEET-05" if r["loop"] else "MEET-01"]), "fix": LIB["MEET-05" if r["loop"] else "MEET-01"]["prevent"]}
     for s in shared(v):
         for p, g in s["guarded"]:
             yield {"fp": ["shared", s["name"], p, g], "id": "TRIP-05", "title": f"{p} protects {g}, and both need the {s['what']} {s['name']}. One failure takes both", "rule": "TRIP-05", "file": p, "level": LEVEL[es[g]["harm"]], "safety": True, "where": es[p]["where"], "crosswalk": near(LIB["TRIP-05"]), "fix": LIB["TRIP-05"]["prevent"]}
@@ -830,7 +885,7 @@ def push(v, a, by):
         raise Refused("the record has a problem; run audit first")
     t, out = Tracker(a.poam), []
     for p in problems(v):
-        f = {"fingerprint": digest([v.setting("project"), *p["fp"]])[:16], "rule": f"EP-{p['rule']}", "title": p["title"][:300], "file": p["file"], "line": 0, "crosswalk": p["crosswalk"]}
+        f = {"fingerprint": digest([v.setting("project"), *p["fp"]])[:16], "rule": f"PLC-{p['rule']}", "title": p["title"][:300], "file": p["file"], "line": 0, "crosswalk": p["crosswalk"]}
         r = t.seen(f, a.by, by, test_result="confirmed", suggested=p["level"], found_in=p["where"] or None, exact_fix=p["fix"][:1500])
         i = t.item(f["fingerprint"])
         if p["safety"] and i["safety"] != "yes":
@@ -854,7 +909,7 @@ def next_steps(v, folder):
                 exposure.keep_private(folder)
                 path = os.path.join(folder, ".evidence.json")
                 with open(path, "w", encoding="utf-8") as fh:
-                    json.dump({"tool": "engineering-practices", "finding": {"fingerprint": digest([v.setting("project"), "never-item", x["id"]])[:16], "rule": f"EP-{x['condition'] or 'OWN'}", "title": f"{x['id']}: {x['never']}"[:300], "file": e["where"] or e["id"], "line": 0}}, fh)
+                    json.dump({"tool": "plc-logic-engineering", "finding": {"fingerprint": digest([v.setting("project"), "never-item", x["id"]])[:16], "rule": f"PLC-{x['condition'] or 'OWN'}", "title": f"{x['id']}: {x['never']}"[:300], "file": e["where"] or e["id"], "line": 0}}, fh)
                 sys.stdout, keep = io.StringIO(), sys.stdout
                 try:
                     chain.handoff(argparse.Namespace(evidence=path, needs=s, reason=x["never"], out=folder, no_wait=True))
@@ -882,7 +937,7 @@ def report(v, folder):
     exposure.keep_private(folder)
     rows, bad, es = order(v), v.problems() + evidence_problems(v), v.all("element")
     n = {k: sum(r[2] == k for r in rows) for k in STATES}
-    sh, qs, people = shared(v), questions(v), manual_actions(v)
+    sh, qs, people, ch = shared(v), questions(v), manual_actions(v), chains(v)
     page = [f"# What must never happen: {v.setting('project')}", "", f"{now()}. **Made to happen: {n['happens']}. Shown that it cannot: {n['shown']}. No way in the logic, device not tested: {n['no way in logic']}. Not seen, which is no proof: {n['not seen']}. Nobody tried: {n['open']}. Waiting for a person: {len(people)}.**", "",
             f"The list was {'approved by ' + v.setting('approved') if v.setting('approved') else '**not approved** by a person'}. {sum(x['from'] != 'library' for x, *_ in rows)} lines come from people who know the plant.", "", "No percentage is given on purpose. The order is the worst that can really happen, not a score of a vulnerability.", "", "| State | Conditions | Meaning |", "|---|---|---|"] + [f"| {k.capitalize()} | {y} | {STATES[k]} |" for k, y in n.items() if y]
     hot = [r for r in rows if r[2] == "happens"]
@@ -895,6 +950,8 @@ def report(v, folder):
     for f in v.all("fault").values():
         if f["faults"]:
             page += ["", f"## The logic in {f['file']['file']} stops or destroys a value", ""] + [y for t, way in f["faults"].items() for y in [f"- **{t}**"] + [f"    {z}" for z in way]]
+    if ch:
+        page += ["", "## How AI, APIs, IoT and edge programs reach the plant", "", "A check that is named here was stated by somebody. It is not tested until its conditions are shown.", "", "| Way | Worst consequence | What is checked, and where | Not checked | Tested |", "|---|---|---|---|---|"] + [f"| {cell(chain_text(r))} | {r['harm']} | {'; '.join(c + ': ' + ', '.join(x) for c, x in r['checks'].items()) or '**nothing**'} | {', '.join(CHECKS[c] for c in r['missing']) or 'none'} | {'yes' if r['tested'] else '**no**'} |" for r in ch]
     if sh:
         page += ["", "## What one failure takes with it", "", "| Shared | Name | Elements | Protection and what it guards |", "|---|---|---|---|"] + [f"| {s['what']} | {cell(s['name'])} | {', '.join(s['elements'])} | {'**' + '; '.join(f'{p} and {g}' for p, g in s['guarded']) + '**' if s['guarded'] else ''} |" for s in sh]
     if qs:
@@ -908,10 +965,10 @@ def report(v, folder):
     used = list(dict.fromkeys(r for x, *_ in rows for r in about(x)["rules"]))
     page += ["", "## Crosswalk of the design rules", ""] + W.cross_table(used) if used else []
     page += ["", "## Limits of this report", "", "- The list is as good as the people who were asked. What nobody thought of is not on it.", "- The search reads a model of the logic: no wiring, no device, no other program that writes the same tags, and numbers only around their limits.", "- A recording shows what happened, not what can happen.", "- It supports your decision. It is not a hazard analysis, a safety validation or a certificate.", f"- History: {'complete, nothing was changed' if not bad else 'PROBLEM: ' + '; '.join(bad)}"]
-    with open(os.path.join(folder, "practices-report.md"), "w", encoding="utf-8") as fh:
+    with open(os.path.join(folder, "never-list-report.md"), "w", encoding="utf-8") as fh:
         fh.write(re.sub(r"\n{3,}", "\n\n", "\n".join(page) + "\n"))
-    with open(os.path.join(folder, "practices-report.json"), "w", encoding="utf-8") as fh:
-        json.dump({"tool": "engineering-practices", "project": v.setting("project"), "made": now(), "approved": v.setting("approved") or None, "history_problems": bad, "count": n, "elements": list(es.values()), "shared": sh, "faults": v.all("fault"), "questions": [dict(q, answer=ans) for q, ans in qs], "manual_actions": people, "conditions": [dict(x, state=st, why=why, crosswalk=crosswalk(about(x)), consequence=e["harm"], test=about(x)["test"], skills=skills(x, e)) for x, e, st, why in rows]}, fh, indent=2, ensure_ascii=False)
+    with open(os.path.join(folder, "never-list-report.json"), "w", encoding="utf-8") as fh:
+        json.dump({"tool": "plc-logic-engineering", "project": v.setting("project"), "made": now(), "approved": v.setting("approved") or None, "history_problems": bad, "count": n, "elements": list(es.values()), "shared": sh, "chains": ch, "faults": v.all("fault"), "questions": [dict(q, answer=ans) for q, ans in qs], "manual_actions": people, "conditions": [dict(x, state=st, why=why, crosswalk=crosswalk(about(x)), consequence=e["harm"], test=about(x)["test"], skills=skills(x, e)) for x, e, st, why in rows]}, fh, indent=2, ensure_ascii=False)
     good = bool(rows) and all(r[2] in GOOD for r in rows) and not bad and bool(v.setting("approved")) and all(ans for _, ans in qs) and not list(problems(v))
     return good, n
 
@@ -945,7 +1002,7 @@ def main():
     for n in ("poam", "verification", "validation"):
         p.add_argument("--" + n)
     sub.add_parser("push", parents=[who]).add_argument("--poam", required=True)
-    for n in ("shared", "todo", "status", "audit"):
+    for n in ("shared", "chain", "todo", "status", "audit"):
         sub.add_parser(n)
     sub.add_parser("next").add_argument("--handoffs")
     sub.add_parser("report").add_argument("--out", required=True)
@@ -1005,6 +1062,12 @@ def act(v, a, by):
     elif a.do == "approve":
         approve(v, a)
         print("The never list is approved. A new element or condition ends the approval")
+    elif a.do == "chain":
+        rows = chains(v)
+        for r in rows:
+            print(f"{'OPEN  ' if r['open'] else 'LOOP  ' if r['loop'] else '      '}{chain_text(r)}  [{r['harm']}]\n        checked: " + ("; ".join(f"{c} by {', '.join(x)}" for c, x in r["checks"].items()) or "nothing") + (f". Not checked: {', '.join(CHECKS[c] for c in r['missing'])}" if r["missing"] else "") + ("" if r["tested"] else ". Not tested yet"))
+        print("" if rows else "No way from AI, an API, an IoT device or an edge program was found. Fill in feeds for each element")
+        return int(any(r["open"] or r["missing"] for r in rows))
     elif a.do == "shared":
         rows = shared(v)
         for s in rows:
@@ -1069,7 +1132,7 @@ def act(v, a, by):
         return int(bool(bad))
     elif a.do == "report":
         good, n = report(v, a.out)
-        print(f"{a.out}/practices-report.md and .json: " + ", ".join(f"{k} {y}" for k, y in n.items() if y))
+        print(f"{a.out}/never-list-report.md and .json: " + ", ".join(f"{k} {y}" for k, y in n.items() if y))
         return 0 if good else 1
     elif a.do == "next":
         print("\n".join(next_steps(v, a.handoffs)) or "nothing to hand over")

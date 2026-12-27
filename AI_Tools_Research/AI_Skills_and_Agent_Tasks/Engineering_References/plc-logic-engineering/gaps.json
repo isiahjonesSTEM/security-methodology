@@ -2,7 +2,7 @@
   "about": "What this skill does not do yet, or was never tried on.",
   "gaps": [
     {
-      "id": "EP-GAP-01",
+      "id": "PLC-GAP-01",
       "topic": "What must never happen in your plant",
       "state": "partly covered",
       "missing": "The library knows what is common. What is special in your process, product and plant is not in it.",
@@ -24,7 +24,7 @@
       "roadmap": []
     },
     {
-      "id": "EP-GAP-02",
+      "id": "PLC-GAP-02",
       "topic": "Searching ladder, FBD and SFC",
       "state": "partly covered",
       "missing": "These languages are looked through for patterns. Only Structured Text is searched for a way to a condition. Instruction List, motion blocks and most blocks of a maker are not read at all.",
@@ -68,7 +68,7 @@
       ]
     },
     {
-      "id": "EP-GAP-03",
+      "id": "PLC-GAP-03",
       "topic": "The real controller and wiring",
       "state": "not covered",
       "missing": "A search and a recording say nothing about the device: update order of inputs and outputs, tasks, overflow, wiring, contacts, hydraulics, drives.",
@@ -103,7 +103,7 @@
       ]
     },
     {
-      "id": "EP-GAP-04",
+      "id": "PLC-GAP-04",
       "topic": "Functional safety",
       "state": "not covered",
       "missing": "The skill gives states, ways and questions. It does not judge risk, integrity level, proof test or independence of a safety function.",
@@ -129,7 +129,7 @@
       ]
     },
     {
-      "id": "EP-GAP-05",
+      "id": "PLC-GAP-05",
       "topic": "PLC Security Top 20 version 2, and more lists",
       "state": "partly covered",
       "missing": "Version 1.0 is linked. Version 2 is in review by its project and is not used. The rules of MISRA C, SEI CERT C and the maker's own guidelines are not in the library.",
@@ -151,10 +151,10 @@
       "roadmap": []
     },
     {
-      "id": "EP-GAP-06",
+      "id": "PLC-GAP-06",
       "topic": "Outside review of the library",
       "state": "not tested",
-      "missing": "The 123 conditions, their classes, tests and links were written for this catalog. No outside expert has reviewed them.",
+      "missing": "The 118 conditions, their classes, tests and links were written for this catalog. No outside expert has reviewed them.",
       "why": "It needs people from operation, safety, control and security.",
       "matters": "A wrong test shows something that is not true.",
       "add": "A review by people who build and run plants.",
@@ -172,34 +172,47 @@
       "roadmap": []
     },
     {
-      "id": "EP-GAP-07",
-      "topic": "Interfaces, APIs, applications and AI",
+      "id": "PLC-GAP-07",
+      "topic": "The inside of APIs, applications, AI and IoT devices",
       "state": "partly covered",
-      "missing": "For these, the skill has conditions and tests, but no tool that tries them. It does not call an API, send a message or ask a model.",
-      "why": "That is dynamic testing, with its own rules and approvals.",
-      "matters": "An interface that looks right on paper repeats a command.",
-      "add": "A tester with a copy of the interface outside production.",
+      "missing": "This skill looks at the border: what reaches the controller, and what the controller checks. It does not test an API, an application, a model, an agent or a device by itself.",
+      "why": "Each needs its own methods and lists, and gets its own skill.",
+      "matters": "A chain holds only as far as its parts were tested.",
+      "add": "A test of each part by somebody who knows it, until its skill exists.",
       "how": [
-        "Load each interface, API, screen and AI as an element.",
-        "Take their cases from `requests-for-dynamic-testing.csv`.",
-        "Try them on a copy, with invented data.",
-        "Record each with `test`."
+        "List each part that reaches the controller, with `feeds` and `checks`.",
+        "Run `chain`, and begin with the ways that are open and end at the worst consequence.",
+        "Let somebody test the part itself with the lists that belong to it: OWASP for APIs, applications, models and agents, MITRE ATLAS for AI, and ETSI EN 303 645 or ISA/IEC 62443-4-2 for devices.",
+        "Try the whole way outside production with a wrong value at its beginning."
       ],
       "where": [
+        "assets/elements-template.csv",
         "references/languages.md"
       ],
-      "needs": "A test system for each interface",
-      "kit": "interface",
-      "done_when": "Each interface that can move something was tried outside production",
+      "needs": "Copies of the parts outside production",
+      "kit": "chain",
+      "done_when": "Each way to a dangerous output was tried from its first sender",
       "roadmap": [
         {
-          "skill": "dynamic-testing:input-output",
-          "add": "Tries wrong, late, missing, repeated and too many messages"
+          "skill": "application-testing:api",
+          "add": "What an interface or application lets through"
+        },
+        {
+          "skill": "ai-testing:models",
+          "add": "Wrong, unsure, changed and misled answers of a model"
+        },
+        {
+          "skill": "ai-testing:agents",
+          "add": "Tools, rights and memory of an agent"
+        },
+        {
+          "skill": "device-testing:iot",
+          "add": "The device, its firmware, radio and cloud"
         }
       ]
     },
     {
-      "id": "EP-GAP-08",
+      "id": "PLC-GAP-08",
       "topic": "Large programs",
       "state": "partly covered",
       "missing": "A search can end before every state was tried. Then it says so. Several programs that write the same tags are not searched together.",
@@ -221,7 +234,7 @@
       "roadmap": []
     },
     {
-      "id": "EP-GAP-09",
+      "id": "PLC-GAP-09",
       "topic": "Real projects, computers and AI models",
       "state": "not tested",
       "missing": "It was run on Linux with invented plants. No real plant, no Windows or macOS, no real export of a maker, and no measured AI models.",

@@ -56,10 +56,34 @@
    "gives": "Tested controls and settings, and one list of checks for each change that every skill shares"
   },
   {
-   "capability": "reference:practices",
-   "name": "Engineering practices: what must never happen",
+   "capability": "engineering-check:plc-logic",
+   "name": "PLC and control logic engineering: what must never happen",
    "order": 1,
-   "gives": "Conditions that must never happen in functions, logic, interfaces, screens and AI, a search of the logic for a way to each, tests for FAT and SAT, and what one failure takes with it"
+   "gives": "Conditions that must never happen in control logic and the plant, a search for a way to each, FAT and SAT tests, and every chain from AI, APIs, IoT and edge programs to an output"
+  },
+  {
+   "capability": "application-testing:api",
+   "name": "API and application testing",
+   "order": 1,
+   "gives": "What an interface or application must never let through, from OWASP API Security Top 10 and OWASP Top 10"
+  },
+  {
+   "capability": "ai-testing:models",
+   "name": "AI model testing (LLM, multimodal, machine learning)",
+   "order": 1,
+   "gives": "What a model must never answer, decide or miss, from OWASP Top 10 for LLM Applications, OWASP AI Testing Guide and MITRE ATLAS"
+  },
+  {
+   "capability": "ai-testing:agents",
+   "name": "AI agent testing",
+   "order": 1,
+   "gives": "What an agent must never do with its tools, rights and memory, from OWASP Top 10 for Agentic Applications and MITRE ATLAS"
+  },
+  {
+   "capability": "device-testing:iot",
+   "name": "IoT and embedded device testing",
+   "order": 1,
+   "gives": "What a connected device must never do or allow, from OWASP IoT, ETSI EN 303 645, ISA/IEC 62443-4-2 and MITRE ATT&CK for ICS"
   },
   {
    "capability": "corrective-action:root-cause",
@@ -965,7 +989,7 @@
     "ai",
     "practice"
    ],
-   "needs": "reference:practices",
+   "needs": "engineering-check:plc-logic",
    "because": "Rules for AI, applications and PLC logic that go further"
   },
   {
@@ -1101,7 +1125,7 @@
    "because": "The settings that carry out a requirement are read and tested"
   },
   {
-   "from": "reference:practices",
+   "from": "engineering-check:plc-logic",
    "when": [
     "condition",
     "logic"
@@ -1110,7 +1134,7 @@
    "because": "Somebody who did not build it tries to make each forbidden condition happen"
   },
   {
-   "from": "reference:practices",
+   "from": "engineering-check:plc-logic",
    "when": [
     "people",
     "screen",
@@ -1121,7 +1145,7 @@
    "because": "People notice it in time, and can act"
   },
   {
-   "from": "reference:practices",
+   "from": "engineering-check:plc-logic",
    "when": [
     "happens"
    ],
@@ -1129,7 +1153,7 @@
    "because": "Why the logic, design or habit allowed it, and where else it does"
   },
   {
-   "from": "reference:practices",
+   "from": "engineering-check:plc-logic",
    "when": [
     "correction"
    ],
@@ -1137,7 +1161,7 @@
    "because": "The corrected logic is inspected before it is released"
   },
   {
-   "from": "reference:practices",
+   "from": "engineering-check:plc-logic",
    "when": [
     "correction",
     "setting"
@@ -1146,7 +1170,7 @@
    "because": "A correction is a change, with one list of shared checks"
   },
   {
-   "from": "reference:practices",
+   "from": "engineering-check:plc-logic",
    "when": [
     "design",
     "order"
@@ -1155,7 +1179,7 @@
    "because": "The design rule behind each condition, for what is bought and built next"
   },
   {
-   "from": "reference:practices",
+   "from": "engineering-check:plc-logic",
    "when": [
     "any"
    ],
@@ -1163,7 +1187,7 @@
    "because": "What can happen, shared protections and manual actions are on the POA&M"
   },
   {
-   "from": "reference:practices",
+   "from": "engineering-check:plc-logic",
    "when": [
     "safety"
    ],
@@ -1171,7 +1195,7 @@
    "because": "Protections are tested with their safety program"
   },
   {
-   "from": "reference:practices",
+   "from": "engineering-check:plc-logic",
    "when": [
     "interface",
     "device"
@@ -1180,7 +1204,7 @@
    "because": "Each condition is tried on the running device, outside production"
   },
   {
-   "from": "reference:practices",
+   "from": "engineering-check:plc-logic",
    "when": [
     "requirement"
    ],
@@ -1192,7 +1216,7 @@
    "when": [
     "any"
    ],
-   "needs": "reference:practices",
+   "needs": "engineering-check:plc-logic",
    "because": "What this logic must never do"
   },
   {
@@ -1200,7 +1224,7 @@
    "when": [
     "any"
    ],
-   "needs": "reference:practices",
+   "needs": "engineering-check:plc-logic",
    "because": "What this logic must never do"
   },
   {
@@ -1208,7 +1232,7 @@
    "when": [
     "any"
    ],
-   "needs": "reference:practices",
+   "needs": "engineering-check:plc-logic",
    "because": "What this logic must never do"
   },
   {
@@ -1216,7 +1240,7 @@
    "when": [
     "any"
    ],
-   "needs": "reference:practices",
+   "needs": "engineering-check:plc-logic",
    "because": "What this logic must never do"
   },
   {
@@ -1225,7 +1249,7 @@
     "control",
     "interface"
    ],
-   "needs": "reference:practices",
+   "needs": "engineering-check:plc-logic",
    "because": "Which effect on a plant must never come out of the defect"
   },
   {
@@ -1234,7 +1258,7 @@
     "control",
     "interface"
    ],
-   "needs": "reference:practices",
+   "needs": "engineering-check:plc-logic",
    "because": "Which effect on a plant must never come out of the defect"
   },
   {
@@ -1242,7 +1266,7 @@
    "when": [
     "event"
    ],
-   "needs": "reference:practices",
+   "needs": "engineering-check:plc-logic",
    "because": "Which condition that must never happen was missing on the list"
   },
   {
@@ -1251,7 +1275,7 @@
     "turnover",
     "change"
    ],
-   "needs": "reference:practices",
+   "needs": "engineering-check:plc-logic",
    "because": "What must never happen in real use"
   },
   {
@@ -1259,7 +1283,7 @@
    "when": [
     "any"
    ],
-   "needs": "reference:practices",
+   "needs": "engineering-check:plc-logic",
    "because": "Acceptance also tries what must never happen"
   },
   {
@@ -1267,8 +1291,381 @@
    "when": [
     "any"
    ],
-   "needs": "reference:practices",
+   "needs": "engineering-check:plc-logic",
    "because": "Operation is tried with failures and in the worst moment"
+  },
+  {
+   "from": "engineering-check:plc-logic",
+   "when": [
+    "api",
+    "chain"
+   ],
+   "needs": "application-testing:api",
+   "because": "What the interface lets through before it reaches the controller"
+  },
+  {
+   "from": "engineering-check:plc-logic",
+   "when": [
+    "ai",
+    "chain"
+   ],
+   "needs": "ai-testing:models",
+   "because": "What the model answers before it becomes a setpoint, advice or code"
+  },
+  {
+   "from": "engineering-check:plc-logic",
+   "when": [
+    "ai",
+    "chain"
+   ],
+   "needs": "ai-testing:agents",
+   "because": "What the agent can start, write or download"
+  },
+  {
+   "from": "engineering-check:plc-logic",
+   "when": [
+    "device",
+    "chain"
+   ],
+   "needs": "device-testing:iot",
+   "because": "Whether the device behind a value can be trusted"
+  },
+  {
+   "from": "application-testing:api",
+   "when": [
+    "control"
+   ],
+   "needs": "engineering-check:plc-logic",
+   "because": "What the call moves in the end, and what the controller checks"
+  },
+  {
+   "from": "application-testing:api",
+   "when": [
+    "ai"
+   ],
+   "needs": "ai-testing:models",
+   "because": "A model that answers through the interface"
+  },
+  {
+   "from": "application-testing:api",
+   "when": [
+    "agent"
+   ],
+   "needs": "ai-testing:agents",
+   "because": "Agents that call the interface as a tool"
+  },
+  {
+   "from": "application-testing:api",
+   "when": [
+    "device"
+   ],
+   "needs": "device-testing:iot",
+   "because": "Devices that send to it or are controlled by it"
+  },
+  {
+   "from": "ai-testing:models",
+   "when": [
+    "tools"
+   ],
+   "needs": "ai-testing:agents",
+   "because": "The model gets tools, rights and memory"
+  },
+  {
+   "from": "ai-testing:models",
+   "when": [
+    "interface"
+   ],
+   "needs": "application-testing:api",
+   "because": "Its answer goes into another program"
+  },
+  {
+   "from": "ai-testing:models",
+   "when": [
+    "control"
+   ],
+   "needs": "engineering-check:plc-logic",
+   "because": "Its answer becomes a setpoint, advice or logic"
+  },
+  {
+   "from": "ai-testing:models",
+   "when": [
+    "device"
+   ],
+   "needs": "device-testing:iot",
+   "because": "It runs on a device, or learns from its data"
+  },
+  {
+   "from": "ai-testing:agents",
+   "when": [
+    "any"
+   ],
+   "needs": "ai-testing:models",
+   "because": "The model that decides in the agent"
+  },
+  {
+   "from": "ai-testing:agents",
+   "when": [
+    "tool"
+   ],
+   "needs": "application-testing:api",
+   "because": "The tools are interfaces, with rights of their own"
+  },
+  {
+   "from": "ai-testing:agents",
+   "when": [
+    "control"
+   ],
+   "needs": "engineering-check:plc-logic",
+   "because": "It writes logic, setpoints or commands"
+  },
+  {
+   "from": "ai-testing:agents",
+   "when": [
+    "device"
+   ],
+   "needs": "device-testing:iot",
+   "because": "It controls or updates devices"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "control"
+   ],
+   "needs": "engineering-check:plc-logic",
+   "because": "Its value or command reaches control logic"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "cloud",
+    "app"
+   ],
+   "needs": "application-testing:api",
+   "because": "Its cloud, app and local interface"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "ai"
+   ],
+   "needs": "ai-testing:models",
+   "because": "A model runs on the device"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "agent"
+   ],
+   "needs": "ai-testing:agents",
+   "because": "An agent reads its data and names as text, or acts on its alarms"
+  },
+  {
+   "from": "application-testing:api",
+   "when": [
+    "any"
+   ],
+   "needs": "orchestration:traceability",
+   "because": "Findings and chains are on one POA&M"
+  },
+  {
+   "from": "ai-testing:models",
+   "when": [
+    "any"
+   ],
+   "needs": "orchestration:traceability",
+   "because": "Findings and chains are on one POA&M"
+  },
+  {
+   "from": "ai-testing:agents",
+   "when": [
+    "any"
+   ],
+   "needs": "orchestration:traceability",
+   "because": "Findings and chains are on one POA&M"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "any"
+   ],
+   "needs": "orchestration:traceability",
+   "because": "Findings and chains are on one POA&M"
+  },
+  {
+   "from": "application-testing:api",
+   "when": [
+    "condition"
+   ],
+   "needs": "verification:independent",
+   "because": "Somebody else tries to make it happen"
+  },
+  {
+   "from": "ai-testing:models",
+   "when": [
+    "condition"
+   ],
+   "needs": "verification:independent",
+   "because": "Somebody else tries to make it happen"
+  },
+  {
+   "from": "ai-testing:agents",
+   "when": [
+    "condition"
+   ],
+   "needs": "verification:independent",
+   "because": "Somebody else tries to make it happen"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "condition"
+   ],
+   "needs": "verification:independent",
+   "because": "Somebody else tries to make it happen"
+  },
+  {
+   "from": "application-testing:api",
+   "when": [
+    "design"
+   ],
+   "needs": "reference:cwe-cpe-cci",
+   "because": "The design rule behind each condition"
+  },
+  {
+   "from": "ai-testing:models",
+   "when": [
+    "design"
+   ],
+   "needs": "reference:cwe-cpe-cci",
+   "because": "The design rule behind each condition"
+  },
+  {
+   "from": "ai-testing:agents",
+   "when": [
+    "design"
+   ],
+   "needs": "reference:cwe-cpe-cci",
+   "because": "The design rule behind each condition"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "design"
+   ],
+   "needs": "reference:cwe-cpe-cci",
+   "because": "The design rule behind each condition"
+  },
+  {
+   "from": "application-testing:api",
+   "when": [
+    "use"
+   ],
+   "needs": "validation:intended-use",
+   "because": "People notice it and can act"
+  },
+  {
+   "from": "ai-testing:models",
+   "when": [
+    "use"
+   ],
+   "needs": "validation:intended-use",
+   "because": "People notice it and can act"
+  },
+  {
+   "from": "ai-testing:agents",
+   "when": [
+    "use"
+   ],
+   "needs": "validation:intended-use",
+   "because": "People notice it and can act"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "use"
+   ],
+   "needs": "validation:intended-use",
+   "because": "People notice it and can act"
+  },
+  {
+   "from": "application-testing:api",
+   "when": [
+    "happens"
+   ],
+   "needs": "corrective-action:root-cause",
+   "because": "Why it was possible, and where else"
+  },
+  {
+   "from": "ai-testing:models",
+   "when": [
+    "happens"
+   ],
+   "needs": "corrective-action:root-cause",
+   "because": "Why it was possible, and where else"
+  },
+  {
+   "from": "ai-testing:agents",
+   "when": [
+    "happens"
+   ],
+   "needs": "corrective-action:root-cause",
+   "because": "Why it was possible, and where else"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "happens"
+   ],
+   "needs": "corrective-action:root-cause",
+   "because": "Why it was possible, and where else"
+  },
+  {
+   "from": "application-testing:api",
+   "when": [
+    "change"
+   ],
+   "needs": "reference:controls-benchmarks",
+   "because": "A new version, model or firmware is a change with shared checks"
+  },
+  {
+   "from": "ai-testing:models",
+   "when": [
+    "change"
+   ],
+   "needs": "reference:controls-benchmarks",
+   "because": "A new version, model or firmware is a change with shared checks"
+  },
+  {
+   "from": "ai-testing:agents",
+   "when": [
+    "change"
+   ],
+   "needs": "reference:controls-benchmarks",
+   "because": "A new version, model or firmware is a change with shared checks"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "change"
+   ],
+   "needs": "reference:controls-benchmarks",
+   "because": "A new version, model or firmware is a change with shared checks"
+  },
+  {
+   "from": "application-testing:api",
+   "when": [
+    "running"
+   ],
+   "needs": "dynamic-testing:input-output",
+   "because": "The running interface is tried outside production"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "firmware"
+   ],
+   "needs": "defect-testing:c",
+   "because": "Firmware in C"
   }
  ],
  "build_plan": {
@@ -1282,9 +1679,19 @@
      "quality-control:change",
      "corrective-action:root-cause",
      "reference:cwe-cpe-cci",
-     "reference:controls-benchmarks",
-     "reference:practices"
+     "reference:controls-benchmarks"
     ]
+   },
+   {
+    "what": "What must never happen: control logic, APIs, AI and IoT on one list",
+    "needs": [
+     "engineering-check:plc-logic",
+     "application-testing:api",
+     "ai-testing:models",
+     "ai-testing:agents",
+     "device-testing:iot"
+    ],
+    "note": "Each one goes deep into its own part. Chains are followed through all of them, from the first sender to the output that moves"
    },
    {
     "what": "Languages",
@@ -3542,7 +3949,7 @@
     "quality": "Is it the approved value on every system, today, and does everything else still work?",
     "together": "A good security setting can lock an operator out, and a good safety bypass can open an access. Nothing that can disturb control is approved before somebody tried it where it does no harm, and each change is checked by security, safety and quality from one shared list."
    },
-   "engineering-practices": {
+   "plc-logic-engineering": {
     "security": "Who could bring this about on purpose, and does the plant accept it from anybody who can reach it?",
     "safety": "Whom or what does it hurt, what prevents it, and what does that protection share with the thing that it guards?",
     "quality": "Does it do its function in every situation, also after a failure, a restart and a change, and did anybody try to make it fail?",

@@ -191,7 +191,7 @@ A skill that does not exist yet means a person takes it. Say that.
 
 Cases that come from `controls-and-benchmarks` are changes that nobody approved, or that failed a check. Keep their IDs. When the case is closed, give your report back with `controls.py collect --corrective corrective-action-report.json`, so the change can be finished everywhere.
 
-Cases that come from `engineering-practices` are conditions that must never happen, and can. Ask why nobody had written them down, and which other elements have the same. Add what an event teaches to the never list with `practices.py add`.
+Cases that come from `plc-logic-engineering` are conditions that must never happen, and can. Ask why nobody had written them down, and which other elements have the same. Add what an event teaches to the never list with `never_list.py add`.
 
 ## Gaps
 

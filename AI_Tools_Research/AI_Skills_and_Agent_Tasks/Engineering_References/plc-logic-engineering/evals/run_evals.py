@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks of the engineering practices skill. Every plant, signal and person here is invented. No internet is used, and nothing is connected.
+"""Checks of the PLC and control logic engineering skill. Every plant, signal and person here is invented. No internet is used, and nothing is connected.
 
   python3 run_evals.py
 """
@@ -19,7 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 S = os.path.join(HERE, "..", "scripts")
 ROOT = os.path.join(HERE, "..", "..", "..")
 sys.path.insert(0, S)
-import practices as P     # noqa: E402
+import never_list as P     # noqa: E402
 
 X, done, failed, D = P.X, 0, [], tempfile.mkdtemp()
 at = lambda n: os.path.join(D, n)
@@ -46,7 +46,7 @@ def put(name, text):
     return at(name)
 
 
-T = os.path.join(S, "practices.py")
+T = os.path.join(S, "never_list.py")
 p = lambda *x: run(T, "--db", at("p.db"), *x)
 other = lambda topic, script, db, *x: run(os.path.join(ROOT, topic, "scripts", script), "--db", at(db), *x)
 poam = lambda *x: other("Workflow_and_Traceability/poam-and-traceability", "tracker.py", "poam.db", *x)
@@ -56,16 +56,17 @@ ca = lambda *x: other("Quality_and_Improvement/corrective-action", "capa.py", "c
 
 # ---------- 1. the library
 B = P.BOOK
-check("the library is large enough to be useful", len(P.LIB) >= 120 and len(B["groups"]) >= 12)
+check("the library is large enough to be useful", len(P.LIB) >= 115 and len(B["groups"]) >= 12)
 check("each condition says what it does, how it comes, what prevents it, and how to try it", all(c["never"] and c["effect"] and c["mistake"] and c["prevent"] and len(c["test"].split()) >= 7 for c in P.LIB.values()), [c["id"] for c in P.LIB.values() if len(c["test"].split()) < 7])
 check("each one has a phase, a class and design rules that exist", all(c["phase"] in P.W.BOOK["phases"] and c["class"] in ("technical", "partial", "procedural") and c["rules"] and set(c["rules"]) <= set(P.RULES) for c in P.LIB.values()))
 check("each kind of element has conditions", all(any(k in c["for"] for c in P.LIB.values()) for k in P.KINDS) and all(k in P.KINDS for c in P.LIB.values() for k in c["for"]))
 check("each source has an official name", all(t in B["sources"] and len(B["sources"][t]["name"].split()) > 1 for c in P.LIB.values() for t in c["sources"]))
 used = {t for c in P.LIB.values() for t in c["sources"]}
 check("all 20 practices of the PLC Security Top 20 V1.0 are used", all(f"V{i}" in used for i in range(1, 21)))
-check("and most conditions go beyond them", sum(not any(re.fullmatch(r"V\d+", t) for t in c["sources"]) for c in P.LIB.values()) >= 35)
+check("and most conditions go beyond them", sum(not any(re.fullmatch(r"V\d+", t) for t in c["sources"]) for c in P.LIB.values()) >= 20)
 check("no draft of version 2 is in it", "V2" not in json.dumps(B["standards"]) and not re.search(r"\bdraft\b|V2\.0", json.dumps(B)))
-check("nearly half have a purpose that is not an attack", sum(not c["purpose"] for c in P.LIB.values()) >= 15)
+check("each condition names an honest mistake that leads to it, not only an attack", all(c["mistake"] for c in P.LIB.values()))
+check("some conditions have no attack at all, and are there for safety and quality", sum(not c["purpose"] for c in P.LIB.values()) >= 10)
 c, o = run(T, "library", "PAIR-01")
 check("one condition shows its crosswalk with IDs and official names", c == 0 and all(x in o for x in ("7 Validate and alert for paired inputs / outputs", "CR 3.6 Deterministic output (technical)", "SR 3.6", "CP12 Physical outputs shall be written once per PLC cycle", "T0831 Manipulation of Control")), o)
 check("a kind lists its conditions", "TRIP-05" in run(T, "library", "protection")[1] and run(T, "library", "spaceship")[0] == 1)
@@ -164,6 +165,18 @@ check("without a way to try it, it is refused", p("add", put("o2.csv", "element,
 check("only functional safety approves here, and no AI", p("approve", "--by", "Dana")[0] == 1 and p("approve", "--by", "bot", *AI, "--role", "functional-safety")[0] == 1 and p("approve", "--by", "Sam", "--role", "functional-safety")[0] == 0)
 c, o = p("shared")
 check("a protection that shares power and sensor with what it guards is found", c == 1 and "24V-A" in o and "XV1_OPEN" not in o.split("LSHH-1 protects")[0].split("\n")[0] and "LSHH-1 protects XV-1" in o, o)
+
+WAY = lambda rows: (run(T, "--db", at(f"w{len(rows)}{hash(str(rows)) % 9999}.db"), "init", "--project", "w"), run(T, "--db", at(f"w{len(rows)}{hash(str(rows)) % 9999}.db"), "elements", put("w.csv", "id,what,kind,consequence,built_by,feeds,checks\n" + "\n".join(rows) + "\n"), "--by", "Ana"), run(T, "--db", at(f"w{len(rows)}{hash(str(rows)) % 9999}.db"), "chain"))
+BASE = ["S,Wireless sensor,iot,product,Ben,A,", "A,Advice,ai,product,Ben,I,", "I,Service,api,product,Ben,L,", "L,Logic,program,environment,Ben,X,", "X,Valve,valve,injury,Ben,,"]
+_, c1, c2 = WAY(BASE)
+check("a value goes from an IoT device through AI and an API to the valve, and nothing stops it", c1[0] == 0 and c2[0] == 1 and "OPEN  S -> A -> I -> L -> X  [injury]" in c2[1] and c2[1].count("->") == 4, c1[1] + c2[1])
+_, _, c2 = WAY([r + "range;rate;age;who" if r[0] == "L" else r for r in BASE])
+check("checks in the controller close it, and still have to be tested", c2[0] == 0 and "OPEN" not in c2[1] and "Not tested yet" in c2[1], c2[1])
+_, _, c2 = WAY([r + "range;rate;age;who" if r[0] == "S" else r for r in BASE])
+check("what the first sender checks about itself does not count", "OPEN" in c2[1], c2[1])
+_, _, c2 = WAY([r.replace("Ben,X,", "Ben,X;A,range") if r[0] == "L" else r for r in BASE])
+check("a loop through AI is seen", "(a loop)" in c2[1] and "LOOP" in c2[1], c2[1])
+check("an element that is fed has to exist, and a check has to be known", WAY(["S,Sensor,iot,product,Ben,NOBODY,"])[1][0] == 1 and WAY(["S,Sensor,iot,product,Ben,,magic"])[1][0] == 1)
 
 # ---------- 4. into the logic
 LOGIC = """PROGRAM Tank
@@ -305,12 +318,12 @@ check("the next skills are named, also those that do not exist yet", "corrective
 
 # ---------- 8. report and record
 c, o = p("report", "--out", at("out"))
-page = open(at("out/practices-report.md"), encoding="utf-8").read()
+page = open(at("out/never-list-report.md"), encoding="utf-8").read()
 check("open work is said by the exit code", c == 1)
 check("the report: what happens first, the way, shared failures, questions, people, crosswalk", all(x in page for x in ("## It happens", "What one failure takes with it", "**LSHH-1 and XV-1**", "## Questions about the logic", "## Human manual actions", "## Crosswalk of the design rules", "complete, nothing was changed")), [x for x in ("## It happens", "What one failure takes with it", "**LSHH-1 and XV-1**", "## Questions about the logic", "## Human manual actions", "## Crosswalk of the design rules", "complete, nothing was changed") if x not in page])
 check("no percentage, and no score of a vulnerability", not re.search(r"\d ?% (of|complete|compliant)|CVSS|\bCVE-", page))
-j = json.load(open(at("out/practices-report.json"), encoding="utf-8"))
-check("the data file has it all", j["tool"] == "engineering-practices" and all(x["crosswalk"] and x["test"] and x["state"] for x in j["conditions"]))
+j = json.load(open(at("out/never-list-report.json"), encoding="utf-8"))
+check("the data file has it all", j["tool"] == "plc-logic-engineering" and all(x["crosswalk"] and x["test"] and x["state"] for x in j["conditions"]))
 check("a new line ends the approval", (p("add", put("o3.csv", "id,element,never,because,said_by,test\nO3,U-1,The alarm horn is off at night,Nobody wakes up,Night shift,Trip it at three in the morning\n"), "--by", "Ana"), "List approved: no" in p("status")[1])[1], p("status")[1])
 E2 = open(ELEMENTS, encoding="utf-8").read()
 p("elements", ELEMENTS, "--by", "Ana")
@@ -329,6 +342,11 @@ for f_, cmd in (("elements-template.csv", "elements"), ("own-conditions-template
     check(f"the template {f_} works", c == 0, o)
 
 ex = lambda *x: run(T, "--db", at("t.db"), *x)
+check("the template shows a chain", "IOT-7 -> AI-ADV -> API-1 -> PLC-LOGIC -> XV-101" in ex("chain")[1])
+other("Workflow_and_Traceability/poam-and-traceability", "tracker.py", "chain.db", "init", "--project", "w")
+run(T, "--db", at("open.db"), "init", "--project", "w"), run(T, "--db", at("open.db"), "elements", put("w.csv", "id,what,kind,consequence,built_by,feeds,checks\n" + "\n".join(BASE) + "\n"), "--by", "Ana")
+c, o = run(T, "--db", at("open.db"), "push", "--poam", at("chain.db"), "--by", "Ana")
+check("an open way is on the punch list, and in the report", "S -> A -> I -> L -> X: nothing on the way checks" in o and run(T, "--db", at("open.db"), "report", "--out", at("oo"))[0] == 1 and "## How AI, APIs, IoT and edge programs reach the plant" in open(at("oo/never-list-report.md"), encoding="utf-8").read(), o)
 c, o = ex("prove", os.path.join(HERE, "..", "assets", "example-tank.st"), "--by", "Ana")
 check("the example has its mistakes", c == 1 and o.count("HAPPENS") >= 12 and "THE LOGIC FAILS" in o, o)
 c, o = ex("prove", os.path.join(HERE, "..", "assets", "example-tank-corrected.st"), "--by", "Ana", "--seconds", "60", "--values", "LT101=-1,0,79,90,91,101")

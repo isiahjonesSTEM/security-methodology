@@ -49,6 +49,14 @@ A condition rarely stays where it is. `shared` compares the signals and the `dep
 
 `next` names the skills that go deeper: the logic language, the peripheral, the protocol, verification, validation, corrective action. Several of them do not exist yet. Then a person takes it.
 
+## Chains
+
+`shared` shows what fails together. `chain` shows what acts on each other. PLC programs, IoT devices, APIs and AI are no longer separate: an assistant writes the logic, a device sends its value through a cloud, a model changes a setpoint. Each part can be right, and the chain wrong.
+
+The tool follows `feeds` from each AI, API, IoT device and edge program to the last element. For each way it lists the stated checks: who sent it, is it possible, how much and how fast, is it fresh, does a person release it. Two answers go on the punch list: a way on which nothing is checked, and a loop without a limit for the rate.
+
+The other four skills of this family will add the inside of their parts to the same list. Their conditions then stand on the same way, and one test follows it from the first sender to the last device.
+
 ## After a correction
 
 Search and test again. So does everything that shares a signal, a block or a supply with it. A correction of one condition often opens another: the valve that never gets both commands now gets none.

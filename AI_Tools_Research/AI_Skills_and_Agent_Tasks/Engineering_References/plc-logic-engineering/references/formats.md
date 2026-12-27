@@ -7,13 +7,15 @@ Lists are CSV or JSON. Dates are `2026-12-31`.
 | Column | Contents |
 |---|---|
 | `id`, `what`, `kind`, `consequence`, `built_by` | Required |
-| `kind` | `valve`, `motor`, `pump`, `reversing`, `heater`, `tank`, `pair`, `source`, `redundant`, `group`, `mode`, `command`, `protection`, `sensor`, `setpoint`, `timer`, `counter`, `pid`, `sequence`, `controller`, `program`, `interface`, `api`, `app`, `hmi`, `alarm`, `ai`, `system` |
+| `kind` | `valve`, `motor`, `pump`, `reversing`, `heater`, `tank`, `pair`, `source`, `redundant`, `group`, `mode`, `command`, `protection`, `sensor`, `setpoint`, `timer`, `counter`, `pid`, `sequence`, `controller`, `program`, `interface`, `hmi`, `alarm`, `system`, and for what comes from outside the logic `ai`, `api`, `iot`, `runtime` |
 | `consequence` | `injury`, `environment`, `equipment`, `product`, `downtime`, `data`, `small`. It gives the order and the severity |
 | `signals` | `name=SIGNAL; name=SIGNAL`. The names on the left are in the conditions. On the right: a tag, or tags with `NOT`, `AND`, `OR` and comparisons, such as `demand=Level > 95` |
 | `limits` | `low=0; high=100; max_step=20; seconds=12`. `seconds` replaces the time of conditions that have one |
 | `safety` | `yes` or `no`. A protection counts as `yes` unless you say `no` |
 | `depends` | Supplies, networks, devices and blocks that it needs, separated by `;` |
 | `guards` | For a protection: the elements that it protects |
+| `feeds` | The elements that get values, commands or code from it. `chain` follows them |
+| `checks` | What it checks of what it receives: `who`, `range`, `rate`, `age`, `person` |
 | `language`, `parts`, `where`, `owner` | As in the other skills |
 
 `library ID` shows the names that a condition needs, such as `open_cmd AND close_cmd`. A name with `?` may be missing.

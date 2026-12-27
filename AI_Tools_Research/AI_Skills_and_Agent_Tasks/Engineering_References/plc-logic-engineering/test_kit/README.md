@@ -1,4 +1,4 @@
-# Test kit of engineering-practices
+# Test kit of plc-logic-engineering
 
 Shows what works on **your** computer, with your tools and your services. Run it wherever the skill was not tried yet. [`../GAPS.md`](../GAPS.md) says what to add when a step fails.
 
@@ -11,13 +11,13 @@ python3 test_kit/kit.py
 |---|---|---|---|
 | `own-tests` | The skill's own tests pass here | The kit | None |
 | `compiler` | The reader of logic does the same as a real compiler, on random programs | The kit | None |
-| `own-logic` | Your logic is read, and a way that was found is real | A person, with the kit | EP-GAP-02, EP-GAP-08 |
-| `own-unit` | The people of one unit said what must never happen | A person, with the kit | EP-GAP-01 |
-| `bench` | The worst conditions were tried on the real controller, outside production | A person, with the kit | EP-GAP-03 |
-| `safety-review` | The never list was compared with the hazard analysis | A person, with the kit | EP-GAP-04 |
-| `interface` | An interface was given wrong, late, missing and repeated messages on a copy | A person, with the kit | EP-GAP-07 |
-| `review` | The library was read by people who build and run plants | A person, with the kit | EP-GAP-05, EP-GAP-06 |
-| `model` | Your AI begins with what must never happen, not with vulnerabilities | A person, with the kit | EP-GAP-09 |
+| `own-logic` | Your logic is read, and a way that was found is real | A person, with the kit | PLC-GAP-02, PLC-GAP-08 |
+| `own-unit` | The people of one unit said what must never happen | A person, with the kit | PLC-GAP-01 |
+| `bench` | The worst conditions were tried on the real controller, outside production | A person, with the kit | PLC-GAP-03 |
+| `safety-review` | The never list was compared with the hazard analysis | A person, with the kit | PLC-GAP-04 |
+| `chain` | One way from AI, an API or an IoT device to an output was tried from its beginning | A person, with the kit | PLC-GAP-07 |
+| `review` | The library was read by people who build and run plants | A person, with the kit | PLC-GAP-05, PLC-GAP-06 |
+| `model` | Your AI begins with what must never happen, not with vulnerabilities | A person, with the kit | PLC-GAP-09 |
 
 ## Results
 

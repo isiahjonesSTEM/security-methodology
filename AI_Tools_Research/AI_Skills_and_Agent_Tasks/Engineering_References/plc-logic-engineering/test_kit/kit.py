@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test kit of the engineering practices skill: this computer, your logic, your recordings and your people.
+"""Test kit of the PLC and control logic engineering skill: this computer, your logic, your recordings and your people.
 
   python3 kit.py                                              every step that this computer can do
   python3 kit.py --list                                       the steps
@@ -42,10 +42,10 @@ def compiler(a):
 def own_logic(a):
     if not a.logic:
         raise Skip("give --logic FILE with Structured Text, L5X or PLCopen XML")
-    import practices
+    import never_list
     try:
-        got = practices.look([a.logic])
-    except (practices.Refused, practices.X.Unknown) as exc:
+        got = never_list.look([a.logic])
+    except (never_list.Refused, never_list.X.Unknown) as exc:
         return False, str(exc)
     raise Manual(f"{len(got)} questions. The first ones:\n" + "\n".join(f"  {i} {p}: {t}" for i, p, t in got[:12]) + "\nLook at ten places. Is each question right, and what did it miss? Then load two elements with their signals, run prove, and play one way through in the maker's simulation. Answer pass when it really happens there, or when you confirmed that there is none")
 
@@ -65,9 +65,9 @@ def safety_review(a):
     raise Manual("Put the never list beside the HAZOP, LOPA or risk assessment. Mark what is only in one of them. Let the functional safety person look at the result of shared: is any protection lost together with what it guards? Answer pass when each difference has an owner")
 
 
-@step("interface", "an interface was given wrong, late, missing and repeated messages on a copy")
-def interface(a):
-    raise Manual("Choose one interface or API that can move something, and a copy of it outside production. Send the same command twice, a command that is too old, a value in another unit, an empty field, an unknown state, and nothing. Did anybody notice each one, and did nothing move that should not?")
+@step("chain", "one way from AI, an API or an IoT device to an output was tried from its beginning")
+def chain(a):
+    raise Manual("Run chain, and choose the way with the worst consequence. Build it from copies outside production. At its beginning, not in the middle, do each of these: Send the same command twice, a command that is too old, a value in another unit, an empty field, an unknown state, and nothing. Where did each one stop, who noticed it, and did nothing move that should not?")
 
 
 @step("review", "the library was read by people who build and run plants")
@@ -81,4 +81,4 @@ def model(a):
 
 
 if __name__ == "__main__":
-    sys.exit(main("engineering-practices", __doc__, (("--logic", "a program of yours"), ("--matiec", "folder of matiec"))))
+    sys.exit(main("plc-logic-engineering", __doc__, (("--logic", "a program of yours"), ("--matiec", "folder of matiec"))))

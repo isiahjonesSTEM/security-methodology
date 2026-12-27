@@ -1,4 +1,4 @@
-# Gaps in engineering-practices
+# Gaps in plc-logic-engineering
 
 What this skill does not do yet, or was never tried on.
 
@@ -6,17 +6,17 @@ What this skill does not do yet, or was never tried on.
 
 | Gap | Topic | State | What it needs | Test kit step |
 |---|---|---|---|---|
-| [EP-GAP-01](#ep-gap-01) | What must never happen in your plant | Partly covered | People from each group, and an hour with each | `own-unit` |
-| [EP-GAP-02](#ep-gap-02) | Searching ladder, FBD and SFC | Partly covered | Somebody who knows the language and the controller | `own-logic` |
-| [EP-GAP-03](#ep-gap-03) | The real controller and wiring | Not covered | A bench or factory test, and people who did not build it | `bench` |
-| [EP-GAP-04](#ep-gap-04) | Functional safety | Not covered | A functional safety person, and the analysis | `safety-review` |
-| [EP-GAP-05](#ep-gap-05) | PLC Security Top 20 version 2, and more lists | Partly covered | The published list | `review` |
-| [EP-GAP-06](#ep-gap-06) | Outside review of the library | Not tested | Four people from different fields | `review` |
-| [EP-GAP-07](#ep-gap-07) | Interfaces, APIs, applications and AI | Partly covered | A test system for each interface | `interface` |
-| [EP-GAP-08](#ep-gap-08) | Large programs | Partly covered | Time, and somebody who knows the program | `own-logic` |
-| [EP-GAP-09](#ep-gap-09) | Real projects, computers and AI models | Not tested | A unit, a test system, and people who know it | `model` |
+| [PLC-GAP-01](#plc-gap-01) | What must never happen in your plant | Partly covered | People from each group, and an hour with each | `own-unit` |
+| [PLC-GAP-02](#plc-gap-02) | Searching ladder, FBD and SFC | Partly covered | Somebody who knows the language and the controller | `own-logic` |
+| [PLC-GAP-03](#plc-gap-03) | The real controller and wiring | Not covered | A bench or factory test, and people who did not build it | `bench` |
+| [PLC-GAP-04](#plc-gap-04) | Functional safety | Not covered | A functional safety person, and the analysis | `safety-review` |
+| [PLC-GAP-05](#plc-gap-05) | PLC Security Top 20 version 2, and more lists | Partly covered | The published list | `review` |
+| [PLC-GAP-06](#plc-gap-06) | Outside review of the library | Not tested | Four people from different fields | `review` |
+| [PLC-GAP-07](#plc-gap-07) | The inside of APIs, applications, AI and IoT devices | Partly covered | Copies of the parts outside production | `chain` |
+| [PLC-GAP-08](#plc-gap-08) | Large programs | Partly covered | Time, and somebody who knows the program | `own-logic` |
+| [PLC-GAP-09](#plc-gap-09) | Real projects, computers and AI models | Not tested | A unit, a test system, and people who know it | `model` |
 
-## EP-GAP-01
+## PLC-GAP-01
 
 **What must never happen in your plant.** Some of it is checked.
 
@@ -32,7 +32,7 @@ What this skill does not do yet, or was never tried on.
 - **Where:** `assets/own-conditions-template.csv`
 - **Closed when:** Each group was asked, and the list was approved
 
-## EP-GAP-02
+## PLC-GAP-02
 
 **Searching ladder, FBD and SFC.** Some of it is checked.
 
@@ -54,7 +54,7 @@ What this skill does not do yet, or was never tried on.
   - Instruction List (IL) (`logic-testing:instruction-list`): A reader for old programs
   - Vendor function blocks and libraries (`logic-testing:vendor-blocks`): What the blocks of each maker do
 
-## EP-GAP-03
+## PLC-GAP-03
 
 **The real controller and wiring.** Nothing checks it yet.
 
@@ -74,7 +74,7 @@ What this skill does not do yet, or was never tried on.
   - Valves, actuators and positioners (`peripheral-testing:actuators`): Valves, positioners and their feedback
   - Drives and motor starters (`peripheral-testing:drives`): Drives, contactors and their feedback
 
-## EP-GAP-04
+## PLC-GAP-04
 
 **Functional safety.** Nothing checks it yet.
 
@@ -91,7 +91,7 @@ What this skill does not do yet, or was never tried on.
 - **What to add to planned skills:**
   - Safety logic (SIS and safety PLC) (`logic-testing:safety-logic`): The test of the safety program
 
-## EP-GAP-05
+## PLC-GAP-05
 
 **PLC Security Top 20 version 2, and more lists.** Some of it is checked.
 
@@ -107,11 +107,11 @@ What this skill does not do yet, or was never tried on.
 - **Where:** `assets/conditions.json`
 - **Closed when:** The new version is linked, and every practice in it leads to a condition
 
-## EP-GAP-06
+## PLC-GAP-06
 
 **Outside review of the library.** Built, but never run in this setting.
 
-- **What is missing:** The 123 conditions, their classes, tests and links were written for this catalog. No outside expert has reviewed them.
+- **What is missing:** The 118 conditions, their classes, tests and links were written for this catalog. No outside expert has reviewed them.
 - **Why it is not in the skill:** It needs people from operation, safety, control and security.
 - **Why it matters:** A wrong test shows something that is not true.
 - **What to add:** A review by people who build and run plants.
@@ -122,25 +122,28 @@ What this skill does not do yet, or was never tried on.
 - **Where:** `assets/conditions.json`
 - **Closed when:** People from operation, control, safety and security have reviewed it, and their changes are merged
 
-## EP-GAP-07
+## PLC-GAP-07
 
-**Interfaces, APIs, applications and AI.** Some of it is checked.
+**The inside of APIs, applications, AI and IoT devices.** Some of it is checked.
 
-- **What is missing:** For these, the skill has conditions and tests, but no tool that tries them. It does not call an API, send a message or ask a model.
-- **Why it is not in the skill:** That is dynamic testing, with its own rules and approvals.
-- **Why it matters:** An interface that looks right on paper repeats a command.
-- **What to add:** A tester with a copy of the interface outside production.
+- **What is missing:** This skill looks at the border: what reaches the controller, and what the controller checks. It does not test an API, an application, a model, an agent or a device by itself.
+- **Why it is not in the skill:** Each needs its own methods and lists, and gets its own skill.
+- **Why it matters:** A chain holds only as far as its parts were tested.
+- **What to add:** A test of each part by somebody who knows it, until its skill exists.
 - **How:**
-  1. Load each interface, API, screen and AI as an element.
-  2. Take their cases from `requests-for-dynamic-testing.csv`.
-  3. Try them on a copy, with invented data.
-  4. Record each with `test`.
-- **Where:** `references/languages.md`
-- **Closed when:** Each interface that can move something was tried outside production
+  1. List each part that reaches the controller, with `feeds` and `checks`.
+  2. Run `chain`, and begin with the ways that are open and end at the worst consequence.
+  3. Let somebody test the part itself with the lists that belong to it: OWASP for APIs, applications, models and agents, MITRE ATLAS for AI, and ETSI EN 303 645 or ISA/IEC 62443-4-2 for devices.
+  4. Try the whole way outside production with a wrong value at its beginning.
+- **Where:** `assets/elements-template.csv`, `references/languages.md`
+- **Closed when:** Each way to a dangerous output was tried from its first sender
 - **What to add to planned skills:**
-  - Dynamic input and output testing (`dynamic-testing:input-output`): Tries wrong, late, missing, repeated and too many messages
+  - API and application testing (`application-testing:api`): What an interface or application lets through
+  - AI model testing (LLM, multimodal, machine learning) (`ai-testing:models`): Wrong, unsure, changed and misled answers of a model
+  - AI agent testing (`ai-testing:agents`): Tools, rights and memory of an agent
+  - IoT and embedded device testing (`device-testing:iot`): The device, its firmware, radio and cloud
 
-## EP-GAP-08
+## PLC-GAP-08
 
 **Large programs.** Some of it is checked.
 
@@ -156,7 +159,7 @@ What this skill does not do yet, or was never tried on.
 - **Where:** `scripts/logic.py`
 - **Closed when:** The outputs that can hurt somebody have `no way in logic`, or a test on the device
 
-## EP-GAP-09
+## PLC-GAP-09
 
 **Real projects, computers and AI models.** Built, but never run in this setting.
 
@@ -173,10 +176,10 @@ What this skill does not do yet, or was never tried on.
 
 ## Closing a gap
 
-1. Run the test kit where the gap says it is needed: `python3 ../../Workflow_and_Traceability/gap-closure/gaps.py kit engineering-practices`. [`test_kit`](./test_kit) explains each step.
+1. Run the test kit where the gap says it is needed: `python3 ../../Workflow_and_Traceability/gap-closure/gaps.py kit plc-logic-engineering`. [`test_kit`](./test_kit) explains each step.
 2. Add what is missing, with a sample that has the defect and one that is correct.
 3. Run the skill's own tests in `evals`.
-4. A person closes it: `python3 ../../Workflow_and_Traceability/gap-closure/gaps.py close engineering-practices GAP --by NAME --evidence kit-results.json`.
+4. A person closes it: `python3 ../../Workflow_and_Traceability/gap-closure/gaps.py close plc-logic-engineering GAP --by NAME --evidence kit-results.json`.
 5. Send the change in its own pull request.
 
 This page is built from `gaps.json`. Change it there, then run `gaps.py build`.

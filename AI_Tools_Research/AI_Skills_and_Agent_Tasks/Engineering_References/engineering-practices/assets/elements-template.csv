@@ -1,7 +1,0 @@
-id,what,kind,signals,limits,consequence,safety,built_by,owner,where,depends,guards,language,parts
-XV-101,Inlet valve of tank 1,valve,open_cmd=XV101_Open; close_cmd=XV101_Close; open_fb=XV101_IsOpen; close_fb=XV101_IsClosed; fault=XV101_Fault,seconds=12,environment,no,Name of the integrator,Name,production: Line 1,24V-A;PLC-1,,Structured Text,Structured Text;Actuators
-M-101,Mixer with two directions,reversing,fwd_cmd=M101_Fwd; rev_cmd=M101_Rev; run_fb=M101_Runs; fault=M101_Fault,seconds=3,injury,no,Name of the integrator,Name,production: Line 1,24V-A;PLC-1,,Ladder,Ladder
-LT-101,Level of tank 1,sensor,value=LT101; used=Fill; good=LT101_Good; fault=LT101_Fault,low=0; high=100; max_step=20,environment,no,Name of the integrator,Name,production: Line 1,24V-A,,Structured Text,
-LSHH-101,High level trip of tank 1,protection,demand=LSHH101; output=Fill; reset=Reset; start=Start; bypass=LSHH101_Bypass; bypass_alarm=BypassLamp,seconds=1,environment,yes,Name of the integrator,Name,production: Line 1,24V-B,XV-101,Structured Text,
-HMI-1,Screen in the control room,hmi,shown=HMI_XV101; fb=XV101_IsOpen,,injury,no,Name of the integrator,Name,production: Line 1,NET-1,,,
-UNIT-1,Tank 1 as a whole,system,,,environment,no,Name of the integrator,Name,production: Line 1,,,,

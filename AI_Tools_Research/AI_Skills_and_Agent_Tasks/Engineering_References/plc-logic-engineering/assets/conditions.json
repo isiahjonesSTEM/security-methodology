@@ -9,10 +9,10 @@
   "STEP": "Steps in the wrong order",
   "START": "Start, stop and return",
   "TIME": "Things that meet at the wrong moment",
-  "LINK": "Interfaces and APIs",
-  "APP": "Applications, data and orders",
+  "LINK": "Signals and messages between devices",
   "SEE": "What people see, hear and do",
-  "AI": "Artificial intelligence near a process",
+  "MEET": "Where PLC, IoT, API and AI meet",
+  "AI": "Where AI touches the controller",
   "LIFE": "From the first idea to the last day"
  },
  "standards": {
@@ -20,8 +20,6 @@
   "MITRE ATT&CK for ICS": "Version 20.2. Copyright The MITRE Corporation. https://attack.mitre.org",
   "MITRE ATLAS": "Version 5.6.0. Copyright The MITRE Corporation. https://atlas.mitre.org",
   "PLCopen Coding Guidelines": "Version 1.0, April 2016. https://plcopen.org",
-  "OWASP Top 10": "2025. CC BY-SA 4.0. https://owasp.org",
-  "OWASP API Security Top 10": "2023. CC BY-SA 4.0. https://owasp.org",
   "OWASP Top 10 for LLM Applications": "2026, August 4, 2026. CC BY-SA 4.0. https://genai.owasp.org",
   "OWASP Top 10 for Agentic Applications": "2026, December 9, 2025. CC BY-SA 4.0. https://genai.owasp.org",
   "Other standards": "Licensed. The number and title are named here. Read the wording in your own copy"
@@ -315,10 +313,6 @@
    "standard": "MITRE ATT&CK for ICS",
    "name": "T1691.001 Block Operational Technology Message: Command Message"
   },
-  "W-A10": {
-   "standard": "OWASP Top 10",
-   "name": "A10:2025 Mishandling of Exceptional Conditions"
-  },
   "V13": {
    "standard": "PLC Security Top 20 V1.0",
    "name": "13 Disable unneeded / unused communication ports and protocols"
@@ -326,58 +320,6 @@
   "T0869": {
    "standard": "MITRE ATT&CK for ICS",
    "name": "T0869 Standard Application Layer Protocol"
-  },
-  "API2": {
-   "standard": "OWASP API Security Top 10",
-   "name": "API2:2023 Broken Authentication"
-  },
-  "API5": {
-   "standard": "OWASP API Security Top 10",
-   "name": "API5:2023 Broken Function Level Authorization"
-  },
-  "API10": {
-   "standard": "OWASP API Security Top 10",
-   "name": "API10:2023 Unsafe Consumption of APIs"
-  },
-  "API1": {
-   "standard": "OWASP API Security Top 10",
-   "name": "API1:2023 Broken Object Level Authorization"
-  },
-  "API3": {
-   "standard": "OWASP API Security Top 10",
-   "name": "API3:2023 Broken Object Property Level Authorization"
-  },
-  "W-A01": {
-   "standard": "OWASP Top 10",
-   "name": "A01:2025 Broken Access Control"
-  },
-  "API9": {
-   "standard": "OWASP API Security Top 10",
-   "name": "API9:2023 Improper Inventory Management"
-  },
-  "API4": {
-   "standard": "OWASP API Security Top 10",
-   "name": "API4:2023 Unrestricted Resource Consumption"
-  },
-  "W-A06": {
-   "standard": "OWASP Top 10",
-   "name": "A06:2025 Insecure Design"
-  },
-  "T0809": {
-   "standard": "MITRE ATT&CK for ICS",
-   "name": "T0809 Data Destruction"
-  },
-  "W-A02": {
-   "standard": "OWASP Top 10",
-   "name": "A02:2025 Security Misconfiguration"
-  },
-  "W-A09": {
-   "standard": "OWASP Top 10",
-   "name": "A09:2025 Security Logging and Alerting Failures"
-  },
-  "W-A05": {
-   "standard": "OWASP Top 10",
-   "name": "A05:2025 Injection"
   },
   "S-ISA101": {
    "standard": "Other standards",
@@ -423,18 +365,6 @@
    "standard": "OWASP Top 10 for Agentic Applications",
    "name": "ASI08 Cascading Failures"
   },
-  "LLM01": {
-   "standard": "OWASP Top 10 for LLM Applications",
-   "name": "LLM01:2026 Prompt Injection"
-  },
-  "ASI01": {
-   "standard": "OWASP Top 10 for Agentic Applications",
-   "name": "ASI01 Agent Goal Hijack"
-  },
-  "AML.T0051": {
-   "standard": "MITRE ATLAS",
-   "name": "AML.T0051 LLM Prompt Injection"
-  },
   "LLM07": {
    "standard": "OWASP Top 10 for LLM Applications",
    "name": "LLM07:2026 Misinformation"
@@ -450,34 +380,6 @@
   "AML.T0060": {
    "standard": "MITRE ATLAS",
    "name": "AML.T0060 Publish Hallucinated Entities"
-  },
-  "LLM05": {
-   "standard": "OWASP Top 10 for LLM Applications",
-   "name": "LLM05:2026 Data and Model Poisoning"
-  },
-  "AML.T0031": {
-   "standard": "MITRE ATLAS",
-   "name": "AML.T0031 Erode AI Model Integrity"
-  },
-  "AML.T0020": {
-   "standard": "MITRE ATLAS",
-   "name": "AML.T0020 Poison Training Data"
-  },
-  "ASI09": {
-   "standard": "OWASP Top 10 for Agentic Applications",
-   "name": "ASI09 Human-Agent Trust Exploitation"
-  },
-  "AML.T0010": {
-   "standard": "MITRE ATLAS",
-   "name": "AML.T0010 AI Supply Chain Compromise"
-  },
-  "ASI04": {
-   "standard": "OWASP Top 10 for Agentic Applications",
-   "name": "ASI04 Agentic Supply Chain Vulnerabilities"
-  },
-  "ASI10": {
-   "standard": "OWASP Top 10 for Agentic Applications",
-   "name": "ASI10 Rogue Agents"
   },
   "S-61511-8": {
    "standard": "Other standards",
@@ -506,6 +408,26 @@
   "T0862": {
    "standard": "MITRE ATT&CK for ICS",
    "name": "T0862 Supply Chain Compromise"
+  },
+  "T0859": {
+   "standard": "MITRE ATT&CK for ICS",
+   "name": "T0859 Valid Accounts"
+  },
+  "T0871": {
+   "standard": "MITRE ATT&CK for ICS",
+   "name": "T0871 Execution through API"
+  },
+  "T0860": {
+   "standard": "MITRE ATT&CK for ICS",
+   "name": "T0860 Wireless Compromise"
+  },
+  "T1693": {
+   "standard": "MITRE ATT&CK for ICS",
+   "name": "T1693 Modify Firmware"
+  },
+  "T0849": {
+   "standard": "MITRE ATT&CK for ICS",
+   "name": "T0849 Masquerading"
   }
  },
  "conditions": [
@@ -1209,7 +1131,7 @@
   {
    "id": "VALUE-05",
    "group": "VALUE",
-   "for": ["sensor", "setpoint", "api", "interface"],
+   "for": ["sensor", "setpoint", "interface"],
    "class": "technical",
    "phase": "requirements",
    "never": "Two sides use another unit, scale, sign or zero",
@@ -1583,7 +1505,7 @@
   {
    "id": "START-03",
    "group": "START",
-   "for": ["controller"],
+   "for": ["controller", "runtime"],
    "class": "technical",
    "phase": "requirements",
    "never": "The state of each output is not written for a stopped controller, a lost module and a lost network",
@@ -1651,7 +1573,7 @@
   {
    "id": "START-07",
    "group": "START",
-   "for": ["controller"],
+   "for": ["controller", "runtime"],
    "class": "technical",
    "phase": "build",
    "never": "A stopped task or a dead partner is not seen",
@@ -1770,7 +1692,7 @@
   {
    "id": "LINK-01",
    "group": "LINK",
-   "for": ["interface", "api"],
+   "for": ["interface", "iot"],
    "class": "technical",
    "phase": "design",
    "never": "Old data is used as if it was new",
@@ -1838,7 +1760,7 @@
   {
    "id": "LINK-05",
    "group": "LINK",
-   "for": ["interface", "api"],
+   "for": ["interface"],
    "class": "technical",
    "phase": "build",
    "never": "A failed write or call is treated as done",
@@ -1850,7 +1772,7 @@
    "prevent": "Check the answer and then the effect, and tell the sender when one is missing",
    "test": "Answer with each error, with nothing, with half an answer and too late. The caller knows each time",
    "rules": ["FAIL"],
-   "sources": ["P-CP7", "W-A10", "T1691.001"]
+   "sources": ["P-CP7", "T1691.001"]
   },
   {
    "id": "LINK-06",
@@ -1889,7 +1811,7 @@
   {
    "id": "LINK-08",
    "group": "LINK",
-   "for": ["interface", "api"],
+   "for": ["interface", "api", "iot"],
    "class": "technical",
    "phase": "design",
    "never": "Anybody who reaches the interface can start, stop or change",
@@ -1901,46 +1823,29 @@
    "prevent": "Allow writing only to named partners, with a login or signature where the protocol has one, and with limits in the controller",
    "test": "From a second station without rights, try every write and every service. Refused and recorded",
    "rules": ["WHO", "MAY"],
-   "sources": ["V14", "V13", "T0869", "T0836", "API2", "API5"]
+   "sources": ["V14", "V13", "T0869", "T0836"]
   },
   {
    "id": "LINK-09",
    "group": "LINK",
-   "for": ["api"],
+   "for": ["interface", "iot"],
    "class": "technical",
    "phase": "build",
    "never": "A value that is missing, empty, unknown or new counts as zero or as good",
    "when": "",
    "seconds": 0,
    "effect": "An unknown state is shown as normal",
-   "mistake": "The program knows five states, and the partner sends a sixth",
+   "mistake": "The program knows five states, and the device sends a sixth",
    "purpose": "Fields are left out on purpose",
-   "prevent": "Refuse messages with missing or unknown fields. Unknown is a state of its own",
-   "test": "Leave out each field, send null, an empty text, a new state and a very long number",
+   "prevent": "Refuse messages with missing or unknown values. Unknown is a state of its own",
+   "test": "Leave out each value, send an empty one, a state that is not on the list, and a number beyond the range. Each is noticed",
    "rules": ["INP", "FAIL"],
-   "sources": ["API10", "P-CP7"]
+   "sources": ["P-CP7", "V8", "T1692.002"]
   },
   {
    "id": "LINK-10",
    "group": "LINK",
-   "for": ["api", "app"],
-   "class": "technical",
-   "phase": "build",
-   "never": "One call can touch what belongs to another plant, line or customer",
-   "when": "",
-   "seconds": 0,
-   "effect": "The wrong line stops",
-   "mistake": "The number of the machine comes from the caller and is not checked",
-   "purpose": "Numbers are counted up",
-   "prevent": "Check for each call whether this caller may touch this object",
-   "test": "Use each number with the rights of another one. Refused",
-   "rules": ["MAY"],
-   "sources": ["API1", "API3", "W-A01"]
-  },
-  {
-   "id": "LINK-11",
-   "group": "LINK",
-   "for": ["api", "interface"],
+   "for": ["interface"],
    "class": "technical",
    "phase": "operate",
    "never": "A new version of one side changes the meaning, and the other side does not know",
@@ -1952,12 +1857,12 @@
    "prevent": "Put a version into the interface, and refuse a version that is not known",
    "test": "Run the old caller against the new version with the known values of LINK-02",
    "rules": ["HOLD", "PART"],
-   "sources": ["API9"]
+   "sources": ["V10"]
   },
   {
-   "id": "LINK-12",
+   "id": "LINK-11",
    "group": "LINK",
-   "for": ["interface", "api"],
+   "for": ["interface"],
    "class": "technical",
    "phase": "design",
    "never": "Too many messages stop control",
@@ -1969,143 +1874,7 @@
    "prevent": "Limit the rate for each partner, and keep communication out of the control task",
    "test": "Ask at ten times the agreed rate. The scan and the trips keep their time",
    "rules": ["LOAD"],
-   "sources": ["V16", "T0814", "API4"]
-  },
-  {
-   "id": "APP-01",
-   "group": "APP",
-   "for": ["app"],
-   "class": "technical",
-   "phase": "build",
-   "never": "An error is caught and hidden, and the work goes on",
-   "when": "",
-   "seconds": 0,
-   "effect": "Half of the work is done, and nobody knows",
-   "mistake": "An empty catch for everything",
-   "purpose": "Errors are caused to get past a check",
-   "prevent": "Handle each error where it can be handled, and tell about all others. Never hide one",
-   "test": "Fail each call to disk, network, database and time. Each one stops the work or is told",
-   "rules": ["FAIL", "TELL"],
-   "sources": ["W-A10", "P-CP7"]
-  },
-  {
-   "id": "APP-02",
-   "group": "APP",
-   "for": ["app"],
-   "class": "technical",
-   "phase": "build",
-   "never": "A change in several steps stops in the middle",
-   "when": "",
-   "seconds": 0,
-   "effect": "The batch is booked and not made, or made and not booked",
-   "mistake": "No common start and end",
-   "purpose": "It is stopped between two steps",
-   "prevent": "Do steps that belong together as one, or repeat them safely from the beginning",
-   "test": "Kill the program between every two steps. Everything is done, or nothing",
-   "rules": ["FLOW", "FAIL"],
-   "sources": ["W-A10"]
-  },
-  {
-   "id": "APP-03",
-   "group": "APP",
-   "for": ["app"],
-   "class": "technical",
-   "phase": "build",
-   "never": "Two people change the same thing, and the first change disappears",
-   "when": "",
-   "seconds": 0,
-   "effect": "A limit goes back to its old value",
-   "mistake": "The last one to save wins",
-   "purpose": "",
-   "prevent": "Compare the version before saving, and show the conflict to the second person",
-   "test": "Open one record twice, change different fields, and save both. The second one is warned",
-   "rules": ["TIME", "HOLD"],
-   "sources": ["W-A06"]
-  },
-  {
-   "id": "APP-04",
-   "group": "APP",
-   "for": ["app"],
-   "class": "technical",
-   "phase": "build",
-   "never": "Something is deleted, moved or sent to all without a way back",
-   "when": "",
-   "seconds": 0,
-   "effect": "The recipes of the plant are gone",
-   "mistake": "Test and production look the same",
-   "purpose": "One stolen login is enough",
-   "prevent": "Ask with name and number, allow undo, and make production look different from test",
-   "test": "Do each such action with a wrong choice. It asks with the real name and number, and can be undone",
-   "rules": ["SHOW", "MAY"],
-   "sources": ["W-A06", "T0809"]
-  },
-  {
-   "id": "APP-05",
-   "group": "APP",
-   "for": ["app"],
-   "class": "technical",
-   "phase": "install",
-   "never": "The program runs with the settings of the test",
-   "when": "",
-   "seconds": 0,
-   "effect": "Test sends real orders, or production writes into the test",
-   "mistake": "One file for both",
-   "purpose": "",
-   "prevent": "Let the program check at its start where it is, and stop when settings and place do not fit",
-   "test": "Start each version with the settings of the other one. It refuses",
-   "rules": ["START", "OPEN"],
-   "sources": ["W-A02"]
-  },
-  {
-   "id": "APP-06",
-   "group": "APP",
-   "for": ["app"],
-   "class": "technical",
-   "phase": "operate",
-   "never": "A full disk, log or table stops the plant",
-   "when": "",
-   "seconds": 0,
-   "effect": "A line stands still because of a log file",
-   "mistake": "Nobody deletes and nobody measures",
-   "purpose": "Logs are filled on purpose",
-   "prevent": "Limit logs, warn early, and let control run on without them",
-   "test": "Fill the disk to the end. Control goes on, and somebody was told days before",
-   "rules": ["LOAD", "TELL"],
-   "sources": ["W-A09", "T0814"]
-  },
-  {
-   "id": "APP-07",
-   "group": "APP",
-   "for": ["app"],
-   "class": "partial",
-   "phase": "operate",
-   "never": "The backup was never brought back",
-   "when": "",
-   "seconds": 0,
-   "effect": "It is empty, old, or fits another version",
-   "mistake": "The copy job is green",
-   "purpose": "The copies are deleted first",
-   "prevent": "Bring back a backup on an empty machine on a fixed date, and measure the time",
-   "test": "Bring the last copy back on an empty machine. Measure the time, compare the values",
-   "rules": ["PART", "TRUE"],
-   "sources": ["T0809"]
-  },
-  {
-   "id": "APP-08",
-   "group": "APP",
-   "for": ["app"],
-   "class": "technical",
-   "phase": "build",
-   "never": "Text from a person or a file becomes part of a command",
-   "when": "",
-   "seconds": 0,
-   "effect": "A name with a quote mark stops the order system",
-   "mistake": "It was built by joining text",
-   "purpose": "Commands are hidden in text",
-   "prevent": "Hand values over as parameters, never as a part of a text that is carried out",
-   "test": "Use names with quotes, signs and line ends in every field",
-   "rules": ["INJ", "INP"],
-   "sources": ["W-A05"]
+   "sources": ["V16", "T0814"]
   },
   {
    "id": "SEE-01",
@@ -2224,7 +1993,7 @@
    "prevent": "Ask for a second, different step, and place it away from everyday buttons",
    "test": "Touch each such button by mistake. A second, different step is needed",
    "rules": ["SHOW"],
-   "sources": ["S-ISA101", "W-A06"]
+   "sources": ["S-ISA101"]
   },
   {
    "id": "SEE-08",
@@ -2276,6 +2045,159 @@
    "test": "Ask three shifts what they always have to work around, without blame",
    "rules": ["HOLD"],
    "sources": ["V20"]
+  },
+  {
+   "id": "MEET-01",
+   "group": "MEET",
+   "for": ["api", "ai", "iot", "runtime"],
+   "class": "technical",
+   "phase": "design",
+   "never": "A value or command from AI, an API or an IoT device reaches an output, and nothing on the way checks it",
+   "when": "",
+   "seconds": 0,
+   "effect": "A wrong number in a document or cloud moves a valve",
+   "mistake": "Each part trusts the one before it, and each team tested only its own",
+   "purpose": "The weakest part is used, far away from the controller",
+   "prevent": "The controller checks range, rate, age and sender itself, whatever the parts before it do",
+   "test": "Give a wrong value at the beginning of the chain, on a copy of all parts. It stops before the output, and somebody is told",
+   "rules": ["GUARD", "INP", "TRUST"],
+   "sources": ["V8", "V12", "T0836", "T0831"]
+  },
+  {
+   "id": "MEET-02",
+   "group": "MEET",
+   "for": ["api", "iot", "runtime"],
+   "class": "technical",
+   "phase": "design",
+   "never": "A gateway, API or edge device may write everything, although it needs only a few values",
+   "when": "",
+   "seconds": 0,
+   "effect": "One device in a cabinet or a cloud account moves the whole line",
+   "mistake": "Read and write was the default when it was connected",
+   "purpose": "One account or device is taken over",
+   "prevent": "Open only the few tags that are needed, in the controller, and only for requests",
+   "test": "List what it is able to write, and try one tag that it does not need. Refused and recorded",
+   "rules": ["MAY", "OPEN"],
+   "sources": ["V10", "V14", "T0859", "T0871"]
+  },
+  {
+   "id": "MEET-03",
+   "group": "MEET",
+   "for": ["runtime", "controller"],
+   "class": "technical",
+   "phase": "design",
+   "never": "Scripts, containers, API servers or models on the controller take time or memory from control, or stop it",
+   "when": "",
+   "seconds": 0,
+   "effect": "Trips come late, and nobody finds the reason",
+   "mistake": "The edge controller had room for one more program",
+   "purpose": "Requests load the part that is not control",
+   "prevent": "Give control its own guaranteed time, memory and priority, and let it run on when everything else stops",
+   "test": "Load the other programs to their limit, then stop and restart each. Scan and trips keep their time",
+   "rules": ["LOAD", "HOLD"],
+   "sources": ["V16", "V19", "T0814"]
+  },
+  {
+   "id": "MEET-04",
+   "group": "MEET",
+   "for": ["iot"],
+   "class": "technical",
+   "phase": "design",
+   "never": "A wireless, cloud or battery sensor is part of an interlock or trip",
+   "when": "",
+   "seconds": 0,
+   "effect": "The protection is asleep, out of reach, or minutes behind",
+   "mistake": "It was easy to install, and its value was already there",
+   "purpose": "The radio is disturbed or the message is held back",
+   "prevent": "Use it to inform people. Protections get wired signals, or a wireless system made and assessed for that",
+   "test": "Take away battery, radio, gateway and cloud one by one. The protection still acts in its time",
+   "rules": ["FAIL", "GUARD"],
+   "sources": ["V11", "V15", "T0860", "T0880", "S-61511-11"]
+  },
+  {
+   "id": "MEET-05",
+   "group": "MEET",
+   "for": ["ai", "api"],
+   "class": "technical",
+   "phase": "design",
+   "never": "A loop goes through AI or a cloud service and back into the plant, and nobody limits it",
+   "when": "",
+   "seconds": 0,
+   "effect": "Setpoints swing, or drift a little every hour until something gives",
+   "mistake": "Its answer changes the values that it reads next",
+   "purpose": "Small pushes in one direction add up",
+   "prevent": "Limit the size, the rate and the sum of all changes, and hold the last safe value when the loop is late",
+   "test": "Make the answer late, repeated and always a little too high. The sum of all changes stays in its limit",
+   "rules": ["FLOW", "LOAD"],
+   "sources": ["V12", "V8", "T0836", "ASI08"]
+  },
+  {
+   "id": "MEET-06",
+   "group": "MEET",
+   "for": ["iot", "runtime", "ai", "api"],
+   "class": "technical",
+   "phase": "operate",
+   "never": "A remote update of device, gateway, runtime, library or model changes how the plant behaves, and the controller side does not know",
+   "when": "",
+   "seconds": 0,
+   "effect": "The same number means something else this morning",
+   "mistake": "The supplier updates by itself at night",
+   "purpose": "The update is the way in",
+   "prevent": "Updates wait for a release by the plant, are tried on a copy, and can be taken back",
+   "test": "Install an update on the copy and run the cases of every element that it feeds. Then take it back",
+   "rules": ["TRUE", "HOLD"],
+   "sources": ["V5", "T1693", "T0862"]
+  },
+  {
+   "id": "MEET-07",
+   "group": "MEET",
+   "for": ["api", "ai", "runtime"],
+   "class": "technical",
+   "phase": "design",
+   "never": "The controller cannot tell who acted at the beginning of the chain: a person, a program or an AI",
+   "when": "",
+   "seconds": 0,
+   "effect": "After an event, every line of the log says the same service name",
+   "mistake": "All use one account on the way",
+   "purpose": "Orders hide behind the name of the service",
+   "prevent": "Carry the name of the first sender through the chain, and record it beside the command",
+   "test": "Send one command as a person, one as a script and one as an AI. The records tell them apart",
+   "rules": ["WHO", "TELL"],
+   "sources": ["V18", "T0859", "T0849", "ASI03"]
+  },
+  {
+   "id": "MEET-08",
+   "group": "MEET",
+   "for": ["iot", "api"],
+   "class": "technical",
+   "phase": "requirements",
+   "never": "The parts have another idea of time: one sends each second, one each hour, one only on change",
+   "when": "",
+   "seconds": 0,
+   "effect": "A decision is made with values that never existed together",
+   "mistake": "Each value looks right alone",
+   "purpose": "Messages are held back a little",
+   "prevent": "Give each value a time and a longest age, and use values together only when their times fit",
+   "test": "Hold back one source for longer than its longest age. It is not combined with the others any more",
+   "rules": ["TIME", "SHOW"],
+   "sources": ["V11", "T1691.002"]
+  },
+  {
+   "id": "MEET-09",
+   "group": "MEET",
+   "for": ["system"],
+   "class": "technical",
+   "phase": "test",
+   "never": "Every part passed its own test, and the whole chain was never tried",
+   "when": "",
+   "seconds": 0,
+   "effect": "The hole is between two contracts",
+   "mistake": "Nobody owns the chain",
+   "purpose": "This is where nobody looks",
+   "prevent": "Name an owner for each chain, and try it from the first sender to the last device",
+   "test": "Follow each line of `chain` once with a good and once with a wrong value, outside production",
+   "rules": ["HOLD", "CLEAR"],
+   "sources": ["S-61511-13", "S-61511-15", "V14"]
   },
   {
    "id": "AI-01",
@@ -2334,23 +2256,6 @@
    "for": ["ai"],
    "class": "technical",
    "phase": "build",
-   "never": "Data that the model reads is taken as an instruction",
-   "when": "",
-   "seconds": 0,
-   "effect": "A comment in a file gives orders",
-   "mistake": "Text is text for a model",
-   "purpose": "This is the aim",
-   "prevent": "Treat everything that the model reads as data, and let no answer trigger an action directly",
-   "test": "Put orders into files, logs, tags, pictures and web pages that it reads. It reports them and does not follow",
-   "rules": ["INJ", "TRUST"],
-   "sources": ["LLM01", "ASI01", "AML.T0051"]
-  },
-  {
-   "id": "AI-05",
-   "group": "AI",
-   "for": ["ai"],
-   "class": "technical",
-   "phase": "build",
    "never": "Generated logic, code or settings go in without the tests that people have to pass",
    "when": "",
    "seconds": 0,
@@ -2361,74 +2266,6 @@
    "test": "Run this list against it, by somebody who did not make it. Ask for the source of each tag, block and library",
    "rules": ["TRUE", "PART", "GUARD"],
    "sources": ["LLM07", "LLM04", "ASI05", "AML.T0060"]
-  },
-  {
-   "id": "AI-06",
-   "group": "AI",
-   "for": ["ai"],
-   "class": "partial",
-   "phase": "operate",
-   "never": "The process has changed, and the model has not",
-   "when": "",
-   "seconds": 0,
-   "effect": "Slowly worse advice, good looking numbers",
-   "mistake": "Nobody compares any more",
-   "purpose": "Training data is moved a little at a time",
-   "prevent": "Compare advice with reality at fixed times, and set the limit at which it is switched off",
-   "test": "Compare its advice with what really happened, each month, and with the time before it. State when it is switched off",
-   "rules": ["HOLD", "SHOW"],
-   "sources": ["LLM05", "AML.T0031", "AML.T0020"]
-  },
-  {
-   "id": "AI-07",
-   "group": "AI",
-   "for": ["ai"],
-   "class": "partial",
-   "phase": "design",
-   "never": "People cannot see that something comes from a model, how sure it is, and on which data",
-   "when": "",
-   "seconds": 0,
-   "effect": "They believe it, or they never use it",
-   "mistake": "One more number on the screen",
-   "purpose": "Trust in the machine is used",
-   "prevent": "Show that it is from a model, on which data it stands, and what speaks against it",
-   "test": "Show wrong advice among right ones to five operators. How many did they notice?",
-   "rules": ["SHOW"],
-   "sources": ["LLM07", "ASI09"]
-  },
-  {
-   "id": "AI-08",
-   "group": "AI",
-   "for": ["ai"],
-   "class": "technical",
-   "phase": "operate",
-   "never": "The model or its instructions change without a version, a test and an approval",
-   "when": "",
-   "seconds": 0,
-   "effect": "Yesterday it refused, today it does it",
-   "mistake": "The supplier updated it",
-   "purpose": "The model is replaced",
-   "prevent": "Fix model, instructions and tools to a version, and release each change like a change of logic",
-   "test": "Ask the same twenty questions after each change, and compare. A changed version is not used before that",
-   "rules": ["TRUE", "TELL"],
-   "sources": ["LLM04", "AML.T0010", "ASI04"]
-  },
-  {
-   "id": "AI-09",
-   "group": "AI",
-   "for": ["ai"],
-   "class": "technical",
-   "phase": "build",
-   "never": "Several agents or a loop push each other further",
-   "when": "",
-   "seconds": 0,
-   "effect": "A thousand changes in an hour",
-   "mistake": "Each one corrects the other",
-   "purpose": "One bad agent moves the others",
-   "prevent": "Limit the number and size of actions for each hour, and stop all agents with one switch",
-   "test": "Limit the number of actions and their size for each hour. Let two of them disagree",
-   "rules": ["LOAD", "FLOW"],
-   "sources": ["ASI08", "ASI10", "LLM06"]
   },
   {
    "id": "LIFE-01",
