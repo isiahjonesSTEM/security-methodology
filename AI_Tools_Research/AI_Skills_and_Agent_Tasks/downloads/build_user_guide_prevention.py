@@ -36,7 +36,7 @@ chapter("5. Make a rule hold", p("A rule holds when three things are shown:"),
         p("For an element that touches safety, both need the functional safety person, with `--role functional-safety`. A later change of requirement, design or build opens the test again, and ends the approval."))
 rules = BOOK["families"]
 row = lambda f: [f"**{f['id']}**", f["rule"], f["phase"], f["safety"]]
-chapter("6. The 29 rules", p("All 957 active weaknesses of CWE 5.1 belong to one of them. `prevent.py rules ID` shows the test, the check, the question to ask, and requirements of ISA/IEC 62443-4-2."),
+chapter("6. The 29 rules", p("All 957 active weaknesses of CWE 5.1 belong to one of them. `prevent.py rules ID` shows the test, the check, the question to ask, and the crosswalk: ID, official name and class of each requirement in NIST SP 800-53, ISA/IEC 62443-4-2, 62443-3-3, 62443-4-1 and 62443-2-1, and CWE. The report, the supplier questions and the POA&M show it too."),
         table(["ID", "Rule", "First phase", "What it means for safety"], [row(f) for f in rules], [0.78, 2.87, 1.0, 1.85]))
 chapter("7. Buy and use parts", h2("Before the order"), code(F + "names \"acme gateway\"\n" + R + "supplier \\\n    --vendor acme --product gateway --out order"),
         p("It shows which kinds of weaknesses came back over the years, and writes requirements and acceptance tests for the order. The number of records is not a grade: a maker who looks and reports has more. Ask what changed in the design and in the tests."),

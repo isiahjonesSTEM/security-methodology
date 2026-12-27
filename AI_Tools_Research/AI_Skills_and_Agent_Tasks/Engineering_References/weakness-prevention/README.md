@@ -56,6 +56,10 @@ It needs the rest of the catalog, so download all of it. Every step is saved at 
 - Names, models and sessions are stated, not proven.
 - Tested on Linux with invented projects and with real downloads of December 2026. Not yet used in a real project.
 
+## Crosswalk
+
+Each rule shows the requirements that it helps to carry out, always with ID, official name and class (technical, partial or procedural): NIST SP 800-53 Rev. 5, ISA/IEC 62443-4-2, 62443-3-3, 62443-4-1 and 62443-2-1:2024, and CWE. The same crosswalk is in the report, in the lists for suppliers and verification, and on the POA&M. The other reference skills use it too. It names IDs and official names only. Descriptions are in our own words, so read ISA/IEC 62443 in your own copy.
+
 ## Gaps and test kit
 
 [`GAPS.md`](./GAPS.md) lists what is missing or was never tried, why, and what a person adds, how and where, to close it. [`test_kit`](./test_kit) shows what works on your computer and with your parts.

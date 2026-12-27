@@ -61,8 +61,102 @@ BECAUSE = {     # the reasons of the VEX formats, in plain words
     "in-range": "The version is in the range, and the weak part is used", "shown": "A test showed it", "maker-says": "The maker says so for this version",
     "new-version": "A version without it is installed", "removed": "The part or function was removed"}
 FITS = {"affected": ("in-range", "shown", "maker-says"), "not-affected": ("part-not-there", "code-not-there", "not-reached", "not-controlled", "protected", "maker-says", "shown"), "fixed": ("new-version", "removed")}
+with open(os.path.join(HERE, "..", "assets", "crosswalk.json"), encoding="utf-8") as _fh:
+    CROSS = json.load(_fh)
+BELOW = {n: r for r, ns in CROSS["cwe"].items() if r in RULES for n in ns}       # for tools without a local copy
+NIST, COMPONENT, SYSTEM, LIFECYCLE, PROGRAM = "NIST SP 800-53 Rev. 5", "ISA/IEC 62443-4-2", "ISA/IEC 62443-3-3", "ISA/IEC 62443-4-1", "ISA/IEC 62443-2-1"
 cell = lambda t: str(t if t is not None else "").replace("|", "\\|").replace("\n", " ")
 cwe_link = lambda n: f"https://cwe.mitre.org/data/definitions/{n}.html"
+
+
+# ---------- the crosswalk: every requirement with its ID and official name
+def official(id_, standard=None):
+    """AC-7 -> AC-7 Unsuccessful Logon Attempts. Enhancements get the name of their control when their own is not here."""
+    x = str(id_).strip()
+    for s, d in CROSS["names"].items():
+        if standard in (None, s) and x in d:
+            return f"{x} {d[x]}"
+    b = re.sub(r"[ (].*$", "", x) if re.match(r"[A-Z]{2}-\d+", x) else re.sub(r"\s*RE.*$", "", x)
+    return f"{x} (part of {CROSS['names'][standard][b]})" if standard and b != x and b in CROSS["names"].get(standard, {}) else x
+
+
+def class_of(id_, standard):
+    """technical, partial or procedural: what can a test show?"""
+    if standard in (COMPONENT, SYSTEM):
+        return "technical"
+    if standard == PROGRAM:
+        return "partial" if id_ in CROSS["classes"][PROGRAM]["partial"] else "procedural"
+    c, x = CROSS["classes"].get(standard, {}), re.sub(r"\s", "", id_)
+    b = re.match(r"[A-Z]+-\d+(\(\d+\))?", x)
+    for i in dict.fromkeys(filter(None, (b and b[0], b and b[0].split("(")[0]))):
+        for k in ("technical", "partial"):
+            if i in c.get(k, []):
+                return k
+        if i in CROSS["names"].get(standard, {}):
+            break
+    return "procedural"
+
+
+def classed(id_, standard):
+    return f"{official(id_, standard)} ({class_of(id_, standard)})"
+
+
+def closest(id_, standard):
+    """[(standard, ID with official name)]: the closest requirements in the other standards, one by one."""
+    near, std = CROSS["closest"], next((s for s in CROSS["names"] if s == standard), None)
+    x = re.sub(r"\s*(RE|\().*$", "", id_) if std in (COMPONENT, SYSTEM) else id_
+    if std in (COMPONENT, SYSTEM):
+        n = x.split()[-1]
+        controls = near["numbers"].get(n, [])
+        out = [(NIST, i) for i in controls] + [(s, i) for s in (COMPONENT, SYSTEM) if s != std for i in CROSS["names"][s] if i.split()[1] == n]
+        out += [(PROGRAM, i) for i, ids in near[PROGRAM].items() if set(ids) & set(controls)]
+    elif std == PROGRAM:
+        ns = [n for n, ids in near["numbers"].items() if set(ids) & set(near[PROGRAM].get(x, []))]
+        out = [(NIST, i) for i in near[PROGRAM].get(x, [])] + [(s, i) for s in (COMPONENT, SYSTEM) for i in CROSS["names"][s] if i.split()[1] in ns]
+    elif std == LIFECYCLE:
+        out = [(NIST, i) for i in near[LIFECYCLE].get(x, [])]
+    elif std == NIST:
+        hit = lambda ids: x in ids or "(" in x and x.split("(")[0] in ids or x in [i.split("(")[0] for i in ids]
+        ns = [n for n, ids in near["numbers"].items() if hit(ids)]
+        out = [(s, i) for s in (COMPONENT, SYSTEM) for i in CROSS["names"][s] if i.split()[1] in ns] + [(s, i) for s in (LIFECYCLE, PROGRAM) for i, ids in near[s].items() if hit(ids)]
+    else:
+        out = []
+    return [(s, classed(i, s)) for s, i in out]
+
+
+def joined(pairs):
+    """[(standard, text)] in one cell."""
+    got = {}
+    for s, x in pairs:
+        got.setdefault(s, []).append(x)
+    return " | ".join(f"{s}: {'; '.join(dict.fromkeys(x))}" for s, x in got.items())
+
+
+def crosswalk(rule):
+    """[(standard, ID with official name)] for a design rule, in one order everywhere."""
+    f, out = RULES[rule], [(NIST, classed(n, NIST)) for n in CROSS["rules"][rule]]
+    part = [i for i in f["iec"] if i in CROSS["names"][COMPONENT]]
+    out += [(COMPONENT, classed(i, COMPONENT)) for i in part]
+    out += [(SYSTEM, classed(x, SYSTEM)) for x in dict.fromkeys("SR " + i.split()[1] for i in part) if x in CROSS["names"][SYSTEM]]
+    out += [(LIFECYCLE, classed(i, LIFECYCLE)) for i in dict.fromkeys([i for i in f["iec"] if i not in part] + [i for ids in CROSS["every_rule"][LIFECYCLE].values() for i in ids])]
+    out += [(PROGRAM, classed(i, PROGRAM)) for i, ids in CROSS["closest"][PROGRAM].items() if {n.split("(")[0] for n in ids} & set(CROSS["rules"][rule])]
+    return out + [("CWE", official(f"CWE-{c}", "CWE")) for c in f["cwe"][:6]]
+
+
+def cross_text(rules):
+    """The crosswalk in one cell, for lists and for the POA&M."""
+    return joined([x for r in rules for x in crosswalk(r)])
+
+
+def cross_table(rules, more=None):
+    """`more` gives further rows for a rule, such as its CCI."""
+    out = ["| Design rule | Standard | Requirement: ID and official name |", "|---|---|---|"]
+    for r in rules:
+        got = {}
+        for s, x in crosswalk(r) + (more(r) if more else []):
+            got.setdefault(s, []).append(x)
+        out += [f"| {r + ' ' + RULES[r]['name'] if n == 0 else ''} | {s} | {cell('; '.join(x))} |" for n, (s, x) in enumerate(got.items())]
+    return out + ["", "Technical requirements are tested. For a partial one, a test is supporting evidence, and a person shows the rest. A procedural one is a manual action for a person. Requirements in the same rule help to carry it out. That does not make them equal. For ISA/IEC 62443, read the wording in your own licensed copy. CWE is copyright MITRE."]
 
 
 # ---------- from a weakness to its rule
@@ -70,7 +164,7 @@ def rule_of(refs, n):
     """The rule for a CWE number: its own, or the one of the nearest weakness above it."""
     if n in HOME:
         return HOME[n]
-    return next((HOME[k] for k in refs.chain(n) if k in HOME), None) if refs else None
+    return next((HOME[k] for k in refs.chain(n) if k in HOME), None) if refs else BELOW.get(n)
 
 
 def rules_of(refs, numbers):
@@ -115,7 +209,7 @@ def show_rule(r, short=False):
     p = BOOK["phases"][f["phase"]]
     out = [f"### Rule {r}: {f['name']}", "", f"**The rule:** {f['rule']}", "", "| When | Who | What they do |", "|---|---|---|"]
     out += [f"| **{f['phase']}** (first chance) | {p['who']} | {p['does']}. Ask: {f['ask']} |", f"| test | {BOOK['phases']['test']['who']} | {f['test']} |", f"| install, operate | {BOOK['phases']['install']['who']} | Check: {f['check']} |"]
-    out += ["", f"- **Security:** {', '.join('CWE-' + str(c) for c in f['cwe'][:6])} and what belongs to them. ISA/IEC 62443: {', '.join(f['iec']) or 'no requirement of its own'}", f"- **Safety:** {f['safety']}", f"- **Quality:** {f['quality']}"]
+    out += ["", *cross_table([r]), "", f"- **Safety:** {f['safety']}", f"- **Quality:** {f['quality']}"]
     have = built()
     return out + ["- **Skills:** " + ", ".join(f"`{s}`" + (f" ({have[s]})" if s in have else " (planned, a person until then)") for s in f["skills"])]
 
@@ -499,6 +593,7 @@ def supplier_page(refs, vendor, product, out=None):
             "", "The number of records is not a grade. A maker who looks and reports has more. What counts is the kind that comes back.", "", "| Rule | Records | Years | Ask the maker | Test at acceptance |", "|---|---|---|---|---|"]
     page += [f"| {r} {RULES[r]['name']} | {len(cs)} | {', '.join(sorted({c['published'][:4] for c in cs}))} | {RULES[r]['ask']} | {RULES[r]['test']} |" for r, cs in fam]
     back = [r for r, cs in fam if len({c["published"][:4] for c in cs}) > 1]
+    page += ["", "## Crosswalk", ""] + cross_table([r for r, _ in fam])
     page += ["", f"**Came back in more than one year:** {', '.join(back) or 'none'}. For these, ask for the change in the design and in the tests of the maker, not only for the next version."]
     page += [f"**No corrected version for some of the products, says the maker:** {', '.join(nofix[:12])}{' and more' if len(nofix) > 12 else ''}. The design around the product has to hold these rules."] if nofix else []
     page += ["", f"Data: {refs.dates()}."]
@@ -506,8 +601,8 @@ def supplier_page(refs, vendor, product, out=None):
         exposure.keep_private(out)
         with open(os.path.join(out, "supplier-requirements.csv"), "w", encoding="utf-8", newline="") as fh:
             w = csv.writer(fh)
-            w.writerow(["id", "text", "kind", "priority", "level", "acceptance_test", "because"])
-            w.writerows([[f"SUP-{r}", RULES[r]["rule"], "security", "high" if r in back else "medium", "", RULES[r]["test"], ", ".join(c["id"] for c in cs[:8])] for r, cs in fam])
+            w.writerow(["id", "text", "kind", "priority", "level", "acceptance_test", "because", "crosswalk"])
+            w.writerows([[f"SUP-{r}", RULES[r]["rule"], "security", "high" if r in back else "medium", "", RULES[r]["test"], ", ".join(c["id"] for c in cs[:8]), cross_text([r])] for r, cs in fam])
     return "\n".join(page)
 
 
@@ -537,11 +632,11 @@ def report(v, refs, out):
         s = {k: [r for r, x in e["rules"].items() if state(x)[0] == k] for k in ("held", "broken", "open")}
         page.append(f"| {i} | {cell(e['what'])} | {'yes' if e['safety'] else 'no'} | {len(s['held'])} | {', '.join(s['broken']) or '0'} | {', '.join(s['open']) or '0'} | {e['approved']['who'] + ', ' + e['approved']['on'] if e['approved'] else '**no**'} |")
     for i, e in els.items():
-        page += ["", f"### {i}: {e['what']}", "", "| Rule | State | Requirement | Design | Test | Security, safety, quality |", "|---|---|---|---|---|---|"]
+        page += ["", f"### {i}: {e['what']}", "", "| Rule | State | Requirement | Design | Test | Safety and quality |", "|---|---|---|---|---|---|"]
         for r, x in e["rules"].items():
             s, lack = state(x)
             g = lambda p: f"{cell(x['shown'][p]['observed'])} ({x['shown'][p]['who']})" if p in x["shown"] else ""
-            page.append(f"| {r} {RULES[r]['name']} | {'**' + s + '**' if s in ('open', 'broken') else s}{': ' + '; '.join(lack) if s == 'broken' else ''} | {g('requirements') or ('left out: ' + cell(x['left']['reason']) + ' (' + x['left']['who'] + ')' if x['left'] else '')} | {g('design')} | {(x['shown']['test']['result'] + ': ' if 'test' in x['shown'] else '') + g('test')} | {'62443 ' + ', '.join(RULES[r]['iec']) + '. ' if RULES[r]['iec'] else ''}{RULES[r]['safety']} {RULES[r]['quality']} |")
+            page.append(f"| {r} {RULES[r]['name']} | {'**' + s + '**' if s in ('open', 'broken') else s}{': ' + '; '.join(lack) if s == 'broken' else ''} | {g('requirements') or ('left out: ' + cell(x['left']['reason']) + ' (' + x['left']['who'] + ')' if x['left'] else '')} | {g('design')} | {(x['shown']['test']['result'] + ': ' if 'test' in x['shown'] else '') + g('test')} | {RULES[r]['safety']} {RULES[r]['quality']} |")
     if ls:
         page += ["", "## What the findings teach", "", "| Rule | Findings | First chance | Found later by | Places |", "|---|---|---|---|---|"] + [f"| {x['rule']} {RULES[x['rule']]['name']} | {len(x['findings'])}: {', '.join(x['findings'][:8])} | {x['first']} | {x['late']:.1f} phases | {cell(', '.join(x['places'][:6]))} |" for x in ls]
         early = sum(any(PHASES.index(f["found_in"]) > PHASES.index(RULES[r]["phase"]) for r in f["rules"]) for f in v.all("finding").values())
@@ -557,12 +652,15 @@ def report(v, refs, out):
             g = rule_gaps(v, {"part": m["part"]["id"], "rules": m["rules"]})
             page.append(f"| {m['part']['id']} | {m['cve']} | {m['fits']}{': ' + cell(m['why']) if m['why'] else ''} | {', '.join(m['rules']) or 'not named'} | {'; '.join(m['signals']) or 'none'}{'; no corrected version for some products' if m['no_fix'] else ''} | {m['decision']['says'] + ', ' + BECAUSE[m['decision']['because']].lower() + ' (' + m['decision']['who'] + ')' if m['decision'] else '**open**'} | {'**no:** ' + ', '.join(f'{r} on {e}' for e, r in g) if g else 'yes' if m['rules'] and m['part']['elements'] else 'not known'} |")
         page += ["", f"{len(shown) - 200} more are in the JSON file."] if len(shown) > 200 else []
+    used = [r for r in RULES if any(r in e["rules"] for e in els.values()) or any(r in f["rules"] for f in v.all("finding").values())]
+    if used:
+        page += ["", "## Crosswalk", ""] + cross_table(used)
     page += ["", "## Limits of this report", "", "- The rules cover known kinds of weaknesses. A new idea of a designer can fail in a new way.", "- A record that is missing here is not proof that a part is good. Names differ, versions are entered late, and some makers do not report.", "- Rules and phases were written for this catalog. The CWE list and the standards have the last word.",
              f"- Data: {refs.dates() if refs else 'no local copy was used, so no records were compared'}.", f"- History: {'complete, nothing was changed' if not bad else 'PROBLEM: ' + '; '.join(bad)}"]
     with open(os.path.join(out, "weakness-prevention-report.md"), "w", encoding="utf-8") as fh:
         fh.write(re.sub(r"\n{3,}", "\n\n", "\n".join(page) + "\n"))
     with open(os.path.join(out, "weakness-prevention-report.json"), "w", encoding="utf-8") as fh:
-        json.dump({"tool": "weakness-prevention", "project": v.setting("project"), "generated": now(), "history_problems": bad, "data": refs.sources() if refs else [], "count": n, "elements": [dict(e, states={r: state(x)[0] for r, x in e["rules"].items()}) for e in els.values()], "lessons": ls,
+        json.dump({"tool": "weakness-prevention", "project": v.setting("project"), "generated": now(), "history_problems": bad, "data": refs.sources() if refs else [], "count": n, "crosswalk": {r: [{"standard": s, "requirement": x} for s, x in crosswalk(r)] for r in used}, "elements": [dict(e, states={r: state(x)[0] for r, x in e["rules"].items()}) for e in els.values()], "lessons": ls,
                    "findings": list(v.all("finding").values()), "parts": [dict(v.get("part", i), open_questions=x) for i, x in ps.items()], "records": [dict(m, part=m["part"]["id"]) for m in ms]}, fh, indent=2, ensure_ascii=False)
     open_ = [m for m in ms if not m["decision"]]
     return not (n["open"] or n["broken"] or waiting or open_ or bad) and bool(els), n, len(open_)
@@ -617,8 +715,8 @@ def next_steps(v, folder):
     return lines
 
 
-def finding(v, where, rule, text, cwe=None):
-    return {"fingerprint": digest([v.setting("project"), "prevention", where, rule])[:16], "rule": f"WP-{rule}", "title": f"{where}: {text}"[:300], "file": where, "line": 0, "cwe": cwe}
+def finding(v, where, rule, text, cwe=None, rules=None):
+    return {"fingerprint": digest([v.setting("project"), "prevention", where, rule])[:16], "rule": f"WP-{rule}", "title": f"{where}: {text}"[:300], "file": where, "line": 0, "cwe": cwe, "crosswalk": cross_text([x for x in (rules or [rule]) if x in RULES]) or None}
 
 
 def pass_on(v, refs, out):
@@ -635,7 +733,7 @@ def pass_on(v, refs, out):
     els = v.all("element")
     pr = lambda e: "critical" if e["safety"] else "high"
     live = [(e, r, x) for e in els.values() for r, x in e["rules"].items() if not x["left"]]
-    write("requirements-for-verification.csv", ["id", "text", "kind", "priority", "level"], [[f"WP-{e['id']}-{r}", x["shown"]["requirements"]["observed"], "safety" if e["safety"] else "security", pr(e), ""] for e, r, x in live if "requirements" in x["shown"]])
+    write("requirements-for-verification.csv", ["id", "text", "kind", "priority", "level", "crosswalk"], [[f"WP-{e['id']}-{r}", x["shown"]["requirements"]["observed"], "safety" if e["safety"] else "security", pr(e), "", cross_text([r])] for e, r, x in live if "requirements" in x["shown"]])
     write("needs-for-validation.csv", ["id", "kind", "need", "user", "situation", "covered_by", "parts", "stage", "priority"],
           [[f"WP-{e['id']}-{r}", "safety" if e["safety"] else "risk", f"{e['what']}: this does not happen in real use: {RULES[r]['safety'][0].lower() + RULES[r]['safety'][1:]}", "The people who work with it", RULES[r]["ask"], f"WP-{e['id']}-{r}" if "requirements" in x["shown"] else "", ";".join(STACK[p]["name"].split(" (")[0] for p in e["parts"]), e["stage"], pr(e)] for e, r, x in live if r in ("FAIL", "SHOW", "WHO", "FLOW", "GUARD")])
     write("checks-for-quality-control.csv", ["checklist", "id", "check", "class", "limit", "how", "evidence", "auto", "when"], [["change", f"WP-{r}", f"{RULES[r]['name']}: the rule still holds after the change", "critical" if any(e["safety"] for e, k, _ in live if k == r) else "major", RULES[r]["check"], RULES[r]["test"], "What was seen", "", ""] for r in dict.fromkeys(r for _, r, _ in live)])
@@ -669,7 +767,7 @@ def push(v, refs, a, by):
         if d["live"] and d["says"] == "affected":
             p = v.get("part", d["part"])
             safe = any(element(v, e)["safety"] for e in p["elements"])
-            add(finding(v, d["part"], d["cve"], f"{d['cve']} affects it. Protect it now, and make the rule hold: {', '.join(d['rules']) or 'not named'}"), safe, "the part is used in something that touches safety", "critical" if safe else "high")
+            add(finding(v, d["part"], d["cve"], f"{d['cve']} affects it. Protect it now, and make the rule hold: {', '.join(d['rules']) or 'not named'}", rules=d["rules"]), safe, "the part is used in something that touches safety", "critical" if safe else "high")
     return out
 
 

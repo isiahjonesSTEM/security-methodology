@@ -3,6 +3,7 @@
 | File | Use |
 |---|---|
 | `rules.json` | The 29 design rules. `cwe` says where a family starts in the CWE tree |
+| `crosswalk.json` | IDs, official names and classes of requirements, their links to the rules, the closest requirement in each other standard, and the rule for every CWE. All reference skills use it |
 | `elements-template.csv` | The elements of a design. Names are invented |
 | `parts-template.csv` | Bought and reused parts. Names are invented |
 | `findings-template.csv` | What was found, for `learn` |

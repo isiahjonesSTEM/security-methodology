@@ -2,18 +2,18 @@
 
 This skill produces evidence that supports these practices. Using it does not make a product, project or organization compliant or certified.
 
-| Step | NIST SP 800-160 Vol. 1 Rev. 1 | NIST SP 800-53 Rev. 5 | CMMI practice area |
+| Step | NIST SP 800-160 Vol. 1 Rev. 1 | NIST SP 800-53 Rev. 5: ID and official name | CMMI practice area: ID and name |
 |---|---|---|---|
-| Needs and situations | Stakeholder needs and requirements definition; Validation, prepare | SA-8 engineering principles | Requirements Development and Management |
-| Plan with real users | Validation, prepare | CA-2 control assessments | Verification and Validation |
-| Checks in real use | Validation, perform | CA-2 | Verification and Validation |
-| Turnover | Transition | CM-2 baseline configuration, CM-8 component inventory | Configuration Management |
-| Changes in production | Configuration management | CM-3 change control, CM-4 impact analyses, CM-6 settings | Configuration Management |
-| Same version, other content | Configuration management | SI-7 integrity | Configuration Management |
-| Events and corrective actions | Quality assurance; Maintenance | CA-5 plan of action and milestones | Causal Analysis and Resolution |
-| Decision by user or owner | Validation, manage results; Decision management | CA-6 authorization, as input | Managing Performance and Measurement |
+| Needs and situations | Stakeholder needs and requirements definition; Validation, prepare | SA-8 Security and Privacy Engineering Principles | RDM Requirements Development and Management |
+| Plan with real users | Validation, prepare | CA-2 Control Assessments | VV Verification and Validation |
+| Checks in real use | Validation, perform | CA-2 Control Assessments | VV Verification and Validation |
+| Turnover | Transition | CM-2 Baseline Configuration; CM-8 System Component Inventory | CM Configuration Management |
+| Changes in production | Configuration management | CM-3 Configuration Change Control; CM-4 Impact Analyses; CM-6 Configuration Settings | CM Configuration Management |
+| Same version, other content | Configuration management | SI-7 Software, Firmware, and Information Integrity | CM Configuration Management |
+| Events and corrective actions | Quality assurance; Maintenance | CA-5 Plan of Action and Milestones | CAR Causal Analysis and Resolution |
+| Decision by user or owner | Validation, manage results; Decision management | CA-6 Authorization, as input | MPM Managing Performance and Measurement |
 
-For products that follow ISA/IEC 62443-4-1, results feed the practices for security verification and validation testing (SVV), management of security-related issues (DM) and security updates (SUM). For systems, ISA/IEC 62443-2-4 and 62443-3-3 have their own requirements for commissioning, configuration and handover. Compare your list with your own copy.
+For products that follow ISA/IEC 62443-4-1, results feed SVV-1 Security requirements testing, DM-4 Addressing security-related issues, SUM-1 Security update qualification. For systems, ISA/IEC 62443-2-4 has SP.06.02 BR Devices, inventory register, and SP.06.03 BR Devices, verification of control and instrumentation. ISA/IEC 62443-2-1 has CM 1.1 Asset inventory baseline and CM 1.4 Change control. Compare your list with your own copy.
 
 ## What it does not satisfy
 
@@ -22,4 +22,4 @@ For products that follow ISA/IEC 62443-4-1, results feed the practices for secur
 - **Validation of regulated products,** such as medicines or medical devices. These have their own rules for protocols, signatures and records.
 - **Certification** of any kind.
 
-Practice names are given for lookup. The standards themselves are the authority.
+IDs and official names are given so that you can find each requirement in your own copy. The descriptions are in our own words. The standards themselves are the authority.

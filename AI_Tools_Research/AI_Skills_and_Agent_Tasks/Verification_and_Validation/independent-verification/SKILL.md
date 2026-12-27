@@ -227,6 +227,10 @@ A skill that does not exist yet means a person takes it. On the POA&M, a pass le
 
 `references/method.md` has the reasons behind these steps, and `references/standards.md` shows which practices they support.
 
+## Checks shared for a change
+
+Work that comes from `controls-and-benchmarks` has IDs such as `MOC-7-EFFECT`. They are the same on the POA&M and in every other skill, so keep them. After the review, give your report back with `controls.py collect --verification verification-report.json`, or record the result with `tracker.py check`.
+
 ## Gaps
 
 Read `GAPS.md` before you start. If the task falls in one of them, tell the person first, name the gap, and say what it means for the result. Offer the step of `test_kit/kit.py` that belongs to it.

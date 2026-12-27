@@ -1,0 +1,83 @@
+{
+ "about": "The checks that each change gets, and words that often mean a disturbance. The crosswalk between requirements is in ../../weakness-prevention/assets/crosswalk.json.",
+ "catch_all": {
+  "CCI-000366": "Used in STIGs for any setting without a number of its own. Read the item, and give it the rule that it really carries out."
+ },
+ "may_disrupt": [
+  ["(?i)lock(ed)? ?out|(unsuccessful|failed|invalid) (login|logon)|lock (the )?account", "An operator can be locked out in an emergency"],
+  [
+   "(?i)time-?out|idle|inactiv|session (lock|terminat)|terminat\\w* .{0,30}(session|connection)|screen ?saver",
+   "A screen or connection that people watch can end"
+  ],
+  ["(?i)\\breboot|restart|reload|shut ?down", "The device can stop while it controls something"],
+  ["(?i)\\bdisabl|\\bremove|\\buninstall|\\bblock|\\bdeny|must not|\\bprohibit|\\bclose", "Something that control, maintenance or an older device needs can stop"],
+  [
+   "(?i)password (age|expir|histor|chang)|expir\\w* .{0,20}password",
+   "An account of a service or device can stop working on a date"
+  ],
+  [
+   "(?i)rate[- ]?limit|throttl|storm|\\bqos\\b|\\bpolic(er|ing)\\b|bandwidth",
+   "Control traffic can be delayed or dropped"
+  ],
+  ["(?i)scan|antivirus|malware|inspect", "A scan can take the time that control needs"],
+  ["(?i)updat|upgrad|patch|firmware", "The device can restart, or behave in another way"],
+  ["(?i)encrypt|cipher|\\btls\\b|\\bfips|certificate|\\bhmac|smbv?1|ntlm|kerberos|sign(ing|ed)", "An older device can lose its connection, and a certificate can end"],
+  ["(?i)\\bntp|time (server|source|sync|stamp|zone)|clock", "Times of records and of control can jump"]
+ ],
+ "checks": [
+  {
+   "key": "APPROVED",
+   "skill": "quality-control:change",
+   "when": "always",
+   "ask": "Did a person approve exactly this, before it was made, and was nothing else changed?"
+  },
+  {
+   "key": "VALUE",
+   "skill": "reference:controls-benchmarks",
+   "when": "always",
+   "ask": "Is the approved value there, read from the system after the change?"
+  },
+  {
+   "key": "EFFECT",
+   "skill": "verification:independent",
+   "when": "always",
+   "ask": "Does the protection work now? {test}"
+  },
+  {
+   "key": "IO",
+   "skill": "dynamic-testing:input-output",
+   "when": "interface",
+   "ask": "Do all inputs and outputs that this setting touches still answer with the right value, in time, also when the other side is late, wrong or gone? Outside production first."
+  },
+  {
+   "key": "SAFE",
+   "skill": "logic-testing:safety-logic",
+   "when": "safety",
+   "ask": "Does every safety function near it still act in its time, and does the functional safety person agree?"
+  },
+  {
+   "key": "USE",
+   "skill": "validation:intended-use",
+   "when": "always",
+   "ask": "Can the people still do their work with it: operate, maintain, get in during an emergency, and recover?"
+  },
+  {
+   "key": "BACK",
+   "skill": "verification:independent",
+   "when": "always",
+   "ask": "Does it stay after a restart, and was the way back to the earlier value tried? How long does each take?"
+  },
+  {
+   "key": "ALIKE",
+   "skill": "reference:controls-benchmarks",
+   "when": "alike",
+   "ask": "What about the other systems with this setting: {alike}?"
+  },
+  {
+   "key": "CAUSE",
+   "skill": "corrective-action:root-cause",
+   "when": "unapproved",
+   "ask": "Why could this be changed without an approval, and what else was changed in the same way?"
+  }
+ ]
+}

@@ -1,0 +1,8 @@
+id,title,setting,op,expected,class,nist,cci,iec,rule,test,interface,may_disrupt,kind
+H-01,Root cannot log in from the network,PermitRootLogin,equals,no,high,AC-6,,CR 2.1,,Try to log in as root from another computer. It is refused,no,no,
+H-02,An account locks for a short time after failed logins,MaxAuthTries,at-most,4,medium,AC-7,CCI-000044,CR 1.11,,,no,yes,
+H-03,The page without encryption is off,ip http server,absent,,high,CM-7,CCI-000382,CR 7.7,,Open the page without encryption. Nothing answers,yes,yes,
+H-04,Records go to the central server,Syslog/Server,present,,medium,AU-12,,CR 2.8,,Change a setting and find it on the server,yes,no,
+H-05,The cabinet is locked,,,,medium,PE-3,,EDR 3.11,,Pull every door,no,no,
+H-06,Only the accounts of the list are there,Accounts,equals,operator;service,medium,AC-2,,CR 1.3,,Log in with an account that was removed. It is refused,no,no,
+H-07,The rules for removable media are taught each year,,,,low,AT-2,,ORG 1.4,,,no,no,procedural

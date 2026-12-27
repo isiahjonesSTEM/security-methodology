@@ -1,0 +1,4 @@
+standard,requirement,name,class,action,owner,items
+ISA/IEC 62443-4-1,SM-4,,,"Show who works on the gateways, and when each was trained",Name,
+NIST SP 800-53,AC-2,,,Show the last review of the accounts and who did it,Name,Own-list/H-06
+Site rules,R-7,Two people at the safety key switch,procedural,Watch one change with the key switch,Name of the functional safety person,

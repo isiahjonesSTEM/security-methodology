@@ -183,6 +183,10 @@ A skill that does not exist yet means a person takes it. Say that.
 5. What the numbers say, or that there are too few.
 6. Which AI and which person held which role, and what you could not check.
 
+## Checks shared for a change
+
+Lots that come from `controls-and-benchmarks` have IDs such as `MOC-7-APPROVED`. They are the same on the POA&M and in every other skill, so keep them. Look at the other checks of the change with `tracker.py checks --change MOC-7` before you release it. Give your report back with `controls.py collect --quality quality-report.json`.
+
 ## Gaps
 
 Read `GAPS.md` before you start. If the task falls in one of them, tell the person first, name the gap, and say what it means for the result. Offer the step of `test_kit/kit.py` that belongs to it.

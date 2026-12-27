@@ -289,6 +289,20 @@
         "reference:cwe-cpe-cci"
       ],
       "weaknesses": []
+    },
+    {
+      "name": "controls-and-benchmarks",
+      "version": "1.0.0",
+      "topic": "Engineering_References",
+      "path": "Engineering_References/controls-and-benchmarks/SKILL.md",
+      "single_file": "Engineering_References/controls-and-benchmarks/variants/llm.md",
+      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+      "user_guide": "Engineering_References/controls-and-benchmarks/User_Guide.pdf",
+      "summary": "Tests whether controls and benchmark settings are there and really protect, from CCI, NIST SP 800-53, ISA/IEC 62443, STIGs and your own benchmarks. Finds changes that nobody approved, and gives every change one list of checks that quality control, verification, validation, dynamic testing, safety, corrective action, the POA&M and the dashboard share.",
+      "capabilities": [
+        "reference:controls-benchmarks"
+      ],
+      "weaknesses": []
     }
   ],
   "interdependencies": "interdependencies.json",

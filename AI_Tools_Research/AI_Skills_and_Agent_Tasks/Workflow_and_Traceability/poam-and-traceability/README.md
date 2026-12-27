@@ -9,6 +9,9 @@ One record of every finding from discovery to closure: who found it, who decided
 - With each approval, the person chooses who does that final review: a person, or the AI, limited to what they allow. The record shows who allowed it and who did each step.
 - For each item, who makes the fix, which environments have the problem, and where the fix is in place. Problems in production are flagged.
 - A history that shows if anyone changed it outside the tool.
+- One list of checks for each change, shared by all skills: approved, in place, protects, interfaces, safety, users, way back. An item with a failed check cannot close.
+- Manual actions that only a person can do, flagged as such. No test can show a procedural requirement.
+- The crosswalk of each item: the requirements behind it in NIST SP 800-53, ISA/IEC 62443 and CWE, always with ID and official name.
 - Exports to Excel, CSV, PDF, Word, JSON and HTML.
 - A live dashboard on your computer.
 - Updates to trackers and metric dashboards you already have.

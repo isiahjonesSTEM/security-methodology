@@ -20,7 +20,29 @@ Save this as `results.json` and import it. Only `fingerprint`, `title` and `file
 }
 ```
 
+`crosswalk` is optional: `"NIST SP 800-53 Rev. 5: AC-7 Unsuccessful Logon Attempts (technical) | ISA/IEC 62443-4-2: CR 1.11 Unsuccessful login attempts (technical)"`. Always give the ID and the official name. Without it, the tracker looks up the CWE.
+
 The fingerprint decides whether a finding is new or already known. Use the tool's own stable ID, or build one from the rule, the place and the affected item. Do not use a line number or a date.
+
+## Checks shared for a change
+
+`change-checks.json` can come from any skill:
+
+```json
+{
+  "tool": "name of the skill",
+  "changes": [{"id": "MOC-7", "what": "Fewer tries before a lock", "where": "production: Line 1", "made_by": "", "approved_by": "", "approved_on": "2026-12-31", "safety": "yes or empty", "item": "PL-0004 or empty"}],
+  "checks": [{"id": "MOC-7-EFFECT", "change": "MOC-7", "question": "Does the protection work now?", "skill": "verification:independent", "round": 1, "state": "open"}]
+}
+```
+
+`state` is `open`, `pass`, `fail` or `not-needed`. With a result, add `observed`, `who`, `kind` (`person` or `agent`), `on`, `evidence` and `evidence_sha256`. A higher `round` means that the change was made again, so the check is due again. An open check never replaces a result of the same round. A change can have a `crosswalk`, too.
+
+The same file can hold manual actions:
+
+```json
+"manual_actions": [{"fingerprint": "a stable ID", "class": "procedural or partial", "title": "Human manual action: ISA/IEC 62443-4-1 SM-4 Security expertise", "standard": "ISA/IEC 62443-4-1", "what": "what a person does, in your own words", "owner": "", "crosswalk": "with IDs and official names"}]
+```
 
 ## Status
 

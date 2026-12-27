@@ -224,6 +224,10 @@ python3 scripts/validate.py --db u.db push --poam poam.db --report work/validati
 6. How real the checks were, and which AI and which person held which role.
 7. What nobody looked at, and which skills are still missing for it.
 
+## Checks shared for a change
+
+Needs that come from `controls-and-benchmarks` have IDs such as `MOC-7-USE`. They are the same on the POA&M and in every other skill, so keep them. Give your report back with `controls.py collect --validation validation-report.json`, or record the result with `tracker.py check`.
+
 ## Gaps
 
 Read `GAPS.md` before you start. If the task falls in one of them, tell the person first, name the gap, and say what it means for the result. Offer the step of `test_kit/kit.py` that belongs to it.

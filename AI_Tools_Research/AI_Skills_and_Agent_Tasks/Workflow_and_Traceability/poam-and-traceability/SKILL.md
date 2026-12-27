@@ -53,7 +53,7 @@ Ask for the due dates. Do not invent them. The examples below leave out `--db PL
 tracker.py import connections.json evidence.json --by YOUR_NAME --agent
 ```
 
-It reads `connections.json`, `results.json` and `evidence.json` from any skill in this catalog. Run it after every scan and every proposed fix. A finding that disappears from a scan stays open, because that is not proof of a fix. A closed finding that comes back is opened again.
+It reads `connections.json`, `results.json`, `evidence.json` and `change-checks.json` from any skill in this catalog. Run it after every scan and every proposed fix. A finding that disappears from a scan stays open, because that is not proof of a fix. A closed finding that comes back is opened again.
 
 For findings from other tools, build a `results.json` with the same fields (see `references/data-format.md`).
 
@@ -171,6 +171,40 @@ Run it before every report. If it finds a problem, stop, tell the person, and do
 ## Report back
 
 Lead with problems in production that are not fixed there. Then what needs a person: overdue items, decisions waiting, final reviews waiting for a person, tests waiting, rejections without a reason, items without an owner. Then the totals. Name the item IDs. Say which trackers were updated and which were not.
+
+## Checks that all skills share for a change
+
+Every change of code, logic or settings has one list of checks, and each check belongs to one skill or person: was it approved, is the value there, does it protect, do the interfaces still answer, does safety still act, can people still work, does the way back work. `controls-and-benchmarks` writes it. Any other skill can, with the format in `references/data-format.md`.
+
+```
+tracker.py import change-checks.json --by YOUR_NAME --agent
+tracker.py checks --change MOC-7
+tracker.py checks --skill dynamic-testing:input-output --open
+tracker.py check MOC-7-IO pass --observed "all 40 points answered in 200 ms" --evidence FILE --by NAME
+```
+
+- Read what the others found before you do your own part. Do not do a check twice.
+- A failed check becomes an item, or opens its item again. An item with a failed check cannot close. With an open one, a person has to give a reason.
+- Whoever made the change does not check it. Only a person says that a check is not needed.
+- The dashboard, the punch list in every format, the metrics and the history show them. Name open and failed ones in your report.
+- If a change is made again, its checks are due again.
+
+## Manual actions that only a person can do
+
+A test shows technical requirements. For partial ones it is supporting evidence, and for procedural ones, such as training or approvals, no test can show anything. These come in with `change-checks.json` and are flagged **HUMAN MANUAL ACTION** in the list, the dashboard and every export.
+
+```
+tracker.py manual
+tracker.py manual PL-0007 --observed "read the training records of six people" --evidence FILE --until DATE --by PERSON
+```
+
+- Only a person can finish one. Prepare it for them: whom to ask, what to look at, and the supporting evidence so far. Never record it for them, and never call the requirement met before.
+- It closes until its date, at most 13 months ahead, and then opens again.
+- Name the open ones in your report, with the ID and official name of the requirement.
+
+## Crosswalk
+
+Each item shows the requirements behind it, with ID, official name and class, in every standard on the crosswalk of `weakness-prevention`. It comes from the skill that found the item, or from its CWE. Show it when you present an item. It does not make two requirements equal.
 
 ## Independent verification
 
