@@ -21,10 +21,9 @@ What this shared tool does not know.
   1. Require a review by a named group on the main branch.
   2. Give automation its own account without the right to approve.
   3. To check it, read the review of the pull request in `chain.py`, and refuse a merge without one.
+  4. List the accounts of scripts in `quality-assurance` with `load roles`, account `script`. It finds each approval that one of them gave.
 - **Where:** `chain.py`
 - **Closed when:** A merge without a review by a person is stopped
-- **What to add to planned skills:**
-  - Quality assurance (`quality-assurance:process`): Who may approve, and how accounts for automation are kept apart
 
 ## CHAIN-GAP-02
 

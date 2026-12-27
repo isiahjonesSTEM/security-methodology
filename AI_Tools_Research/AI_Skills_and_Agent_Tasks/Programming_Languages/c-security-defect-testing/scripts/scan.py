@@ -33,6 +33,11 @@ import rules            # noqa: E402
 
 RULES = dict(rules.RULES)
 sys.path.append(os.path.join(HERE, "..", "..", "..", "Workflow_and_Traceability", "exposure-guard"))
+sys.path.append(os.path.join(HERE, "..", "..", "..", "Workflow_and_Traceability", "attribution"))
+try:
+    import attribution  # noqa: E402    who, what, when, where, how and why
+except ImportError:
+    attribution = None
 try:
     import exposure     # noqa: E402
     RULES.update({k: v[:2] for k, v in exposure.RULES.items()})
@@ -169,6 +174,20 @@ def scan(root, dispositions=None, today=None, facts=None, analyze=None):
             "functions": sum(len(u.functions) for u in units), "not_scanned": problems, "findings": findings}
 
 
+def parse(ap):
+    """The arguments, with who, where and why."""
+    return attribution.parse(ap) if attribution else ap.parse_args()
+
+
+def trail(what, about, where, earlier=(), evidence=""):
+    """What came before, and this step. Empty when the skill was downloaded without the rest of the catalog."""
+    return attribution.stamp(what, about, where, earlier=earlier, evidence=evidence) if attribution else []
+
+
+def trail_text(rows):
+    return "\n" + attribution.section(rows) if attribution and rows else ""
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("path")
@@ -176,7 +195,7 @@ def main():
     ap.add_argument("--dispositions", help="human-approved exceptions (JSON)")
     ap.add_argument("--facts", help="library facts from deps.py")
     ap.add_argument("--analyze", action="store_true", help="also run the gcc and clang analyzers")
-    a = ap.parse_args()
+    a = parse(ap)
     if not os.path.exists(a.path):
         ap.error(f"no such path: {a.path}")
     try:
@@ -188,6 +207,7 @@ def main():
     except (ValueError, KeyError, OSError) as exc:
         print(f"Disposition or facts file rejected: {exc}", file=sys.stderr)
         return 2
+    result["attribution"] = trail("code scanned", f"{len(result['findings'])} candidates", os.path.basename(os.path.abspath(a.path)))
     if a.out:
         with open(a.out, "w", encoding="utf-8") as fh:
             json.dump(result, fh, indent=2)

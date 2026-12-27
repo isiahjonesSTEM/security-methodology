@@ -249,6 +249,20 @@
       "weaknesses": []
     },
     {
+      "name": "quality-assurance",
+      "version": "1.0.0",
+      "topic": "Quality_and_Improvement",
+      "path": "Quality_and_Improvement/quality-assurance/SKILL.md",
+      "single_file": "Quality_and_Improvement/quality-assurance/variants/llm.md",
+      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+      "user_guide": "Quality_and_Improvement/quality-assurance/User_Guide.pdf",
+      "summary": "Agrees on criteria, effort, roles, gates and evidence before work starts, and compares what was really done with that plan. Sets the effort from the worst that can happen, and says which AI may hold which role. Finds four things that are always a finding: testing or releasing your own work, a criterion that moved after the result, an AI without a measured result, and a gate passed without evidence. Holds 77 requirements of ISA/IEC 62443-4-1, 62443-2-1 ORG and NIST SSDF and 64 own conditions, with a crosswalk to NIST SP 800-53, ISO 9001 and CMMI.",
+      "capabilities": [
+        "quality-assurance:process"
+      ],
+      "weaknesses": []
+    },
+    {
       "name": "quality-control",
       "version": "1.0.0",
       "topic": "Quality_and_Improvement",
@@ -377,6 +391,10 @@
   ],
   "interdependencies": "interdependencies.json",
   "shared_tools": [
+    {
+      "name": "attribution",
+      "path": "Workflow_and_Traceability/attribution/attribution.py"
+    },
     {
       "name": "skill-chaining",
       "path": "Workflow_and_Traceability/skill-chaining/chain.py"

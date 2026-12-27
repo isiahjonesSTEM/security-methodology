@@ -20,7 +20,7 @@ From something known back to the design:
   prevent.py --db p.db [--refs FOLDER] todo | status | audit | next [--handoffs FOLDER]
   prevent.py --db p.db --refs FOLDER report --out FOLDER | pass-on --out FOLDER | push --poam poam.db --by NAME
 
-An AI adds --agent --model MODEL --session ID to every step it does.
+An AI adds --agent --model MODEL --session ID --why REASON to every step it does, or it is refused. People add --by, --why and --where.
 
 A rule holds on an element when its requirement, its design and a passed test by somebody else are shown. A change to the requirement,
 design or build makes the later steps open again. A CVE that was patched is not finished until the rule behind it holds.
@@ -46,6 +46,7 @@ try:
 except ImportError as exc:
     sys.exit(f"Error: {exc}. This skill needs the quality-control skill of the same catalog. Get the whole catalog.")
 from qc import MAP, STACK, V, Refused, Tracker, chain, digest, exposure, label, now, part, places, same, sha, split, stated, table, today, words, yes      # noqa: E402
+import attribution      # noqa: E402    who, what, when, where, how and why
 
 with open(os.path.join(HERE, "..", "assets", "rules.json"), encoding="utf-8") as _fh:
     BOOK = json.load(_fh)
@@ -619,6 +620,7 @@ def todo(v, refs=None):
     return out
 
 
+@attribution.traced
 def report(v, refs, out):
     exposure.keep_private(out)
     els, bad, ls = v.all("element"), v.problems() + evidence_problems(v), lessons(v)
@@ -719,6 +721,7 @@ def finding(v, where, rule, text, cwe=None, rules=None):
     return {"fingerprint": digest([v.setting("project"), "prevention", where, rule])[:16], "rule": f"WP-{rule}", "title": f"{where}: {text}"[:300], "file": where, "line": 0, "cwe": cwe, "crosswalk": cross_text([x for x in (rules or [rule]) if x in RULES]) or None}
 
 
+@attribution.traced
 def pass_on(v, refs, out):
     """Lists that verification, validation, quality control and corrective action read."""
     exposure.keep_private(out)
@@ -799,7 +802,7 @@ def main():
     for x in ("report", "pass-on"):
         sub.add_parser(x).add_argument("--out", required=True)
     sub.add_parser("push", parents=[who]).add_argument("--poam", required=True)
-    a, v = ap.parse_args(), None
+    a, v = attribution.parse(ap), None
     try:
         refs = F.Store(a.refs) if a.refs else None
         if a.do == "rules":

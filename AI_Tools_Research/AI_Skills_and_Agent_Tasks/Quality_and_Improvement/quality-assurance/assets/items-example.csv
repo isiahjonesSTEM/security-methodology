@@ -1,0 +1,4 @@
+id,what,kind,consequence,owner,protection,parts,leads_to,last_look,works
+PUMP-LOGIC,Logic of the feed pump with its dry-run stop,logic,injury,Plant owner,yes,Ladder,,2026-12-01,
+GATEWAY,Program that passes setpoints from the office to the PLC,code,equipment,Plant owner,no,Python;Modbus TCP,PUMP-LOGIC,2026-12-01,QC-GW-*
+REPORT,Monthly report of the energy used,document,data,Energy manager,no,,,,

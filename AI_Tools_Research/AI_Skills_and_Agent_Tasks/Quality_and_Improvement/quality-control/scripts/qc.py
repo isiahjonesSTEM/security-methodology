@@ -25,7 +25,7 @@
   qc.py --db q.db report --out FOLDER                          with control charts
   qc.py --db q.db next [--handoffs FOLDER] | pass-on --out FOLDER | push --poam poam.db --report FILE --by NAME
 
-An AI adds --agent --model MODEL --session ID to every step it does.
+An AI adds --agent --model MODEL --session ID --why REASON to every step it does, or it is refused. People add --by, --why and --where.
 
 Nothing is released by itself. Whoever made it does not inspect it, and whoever inspected it does not release it, if that is an AI.
 A check that is dropped, because of the schedule or an event, stays as a debt with an owner and a date. An overdue debt, an overdue
@@ -56,6 +56,7 @@ try:
 except ImportError as exc:
     sys.exit(f"Error: {exc}. This skill needs the independent-verification skill of the same catalog. Get the whole catalog.")
 from verify import Refused, Tracker, chain, digest, exposure, label, now, places, production, same, sha, stated, words     # noqa: E402
+import attribution      # noqa: E402    who, what, when, where, how and why
 
 with open(os.path.join(V.ROOT, "interdependencies.json"), encoding="utf-8") as _fh:
     MAP = json.load(_fh)
@@ -581,6 +582,22 @@ def found(v):
     return out
 
 
+def planted_detail(v):
+    """The same for AIs, for each kind of work, with the critical ones that were missed and the last date. Quality assurance decides with it."""
+    out = {}
+    for s in v.all("seed").values():
+        lot = lot_of(v, s["lot"])
+        cls = next((c["class"] for c in lot["checks"] if c["id"] == s["check"]), None)
+        for x in v.results(s["lot"], s["round"], s["check"], s["unit"]):
+            if not x["settles"] and x["by"] == "agent":
+                y = out.setdefault((x["model"], lot["kind"]), {"model": x["model"], "work": lot["kind"], "planted": 0, "found": 0, "critical_missed": 0, "last": ""})
+                y["planted"] += 1
+                y["found"] += x["result"] == "fail"
+                y["critical_missed"] += x["result"] != "fail" and cls == "critical"
+                y["last"] = max(y["last"], x["at"][:10])
+    return list(out.values())
+
+
 def weak(v):
     """AIs that found too few of enough planted mistakes."""
     x = limits(v)
@@ -832,6 +849,7 @@ def next_steps(v, folder):
     return lines
 
 
+@attribution.traced
 def pass_on(v, out):
     """Lists that validation reads: approved changes, and events."""
     exposure.keep_private(out)
@@ -852,6 +870,7 @@ def pass_on(v, out):
 
 
 # ---------- report
+@attribution.traced
 def report(v, out):
     exposure.keep_private(out)
     cell = lambda x: str(x if x is not None else "").replace("|", "\\|").replace("\n", " ")
@@ -910,7 +929,7 @@ def report(v, out):
         fh.write(re.sub(r"\n{3,}", "\n\n", "\n".join(page) + "\n"))
     with open(os.path.join(out, "quality-report.json"), "w", encoding="utf-8") as fh:
         json.dump({"tool": "quality-control", "project": v.setting("project"), "generated": now(), "limits": x, "history_problems": bad, "lots": [dict(lot, held_by=judged[i][0], defects=judged[i][1]) for i, lot in lots.items()], "results": list(v.all("result").values()), "debts": debts, "events": ev,
-                   "maintenance": {i: dict(t, state=s, outlook=text) for i, (t, s, text) in task.items()}, "numbers": numbers, "planted": {w: {"planted": n, "found": k} for w, (n, k) in seen.items()}}, fh, indent=2, ensure_ascii=False)
+                   "maintenance": {i: dict(t, state=s, outlook=text) for i, (t, s, text) in task.items()}, "numbers": numbers, "planted": {w: {"planted": n, "found": k} for w, (n, k) in seen.items()}, "planted_detail": planted_detail(v)}, fh, indent=2, ensure_ascii=False)
     with open(os.path.join(out, "quality-findings.json"), "w", encoding="utf-8") as fh:
         json.dump({"tool": "quality-control", "results": [{"finding": finding(v, lots[l], c, u), "result": "confirmed"} for (l, c), u in defects(v).items()]}, fh, indent=2, ensure_ascii=False)
     return not held and not late and not worry and not bad and bool(lots), count, len(late), len(worry)
@@ -976,7 +995,7 @@ def main():
     p = sub.add_parser("next"); p.add_argument("--handoffs")
     p = sub.add_parser("pass-on"); p.add_argument("--out", required=True)
     cmd("push", poam=True, report=True)
-    a = ap.parse_args()
+    a = attribution.parse(ap)
     v = None
     try:
         v = Record(a.db, a.do == "init")

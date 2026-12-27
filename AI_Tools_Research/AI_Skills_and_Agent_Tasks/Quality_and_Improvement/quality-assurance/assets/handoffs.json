@@ -1,0 +1,329 @@
+{
+ "about": "What this skill passes on, what it takes back, and what holds until the other skill exists",
+ "gives": [
+  {
+   "to": "engineering-check:plc-logic",
+   "what": "How much testing each item needs, who tests it, and what an AI may do",
+   "file": "effort-for-all-skills.csv",
+   "sends": [
+    "item",
+    "what",
+    "kind",
+    "parts",
+    "effort",
+    "worst",
+    "criteria",
+    "who_tests",
+    "independence",
+    "evidence",
+    "ai_may",
+    "functional_safety",
+    "again_after_months"
+   ],
+   "takes_back": [
+    "who made, tested and approved it, with which evidence, over the POA&M"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "application-testing:api",
+   "what": "How much testing each item needs, who tests it, and what an AI may do",
+   "file": "effort-for-all-skills.csv",
+   "sends": [
+    "item",
+    "what",
+    "kind",
+    "parts",
+    "effort",
+    "worst",
+    "criteria",
+    "who_tests",
+    "independence",
+    "evidence",
+    "ai_may",
+    "functional_safety",
+    "again_after_months"
+   ],
+   "takes_back": [
+    "who made, tested and approved it, with which evidence, over the POA&M"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "ai-testing:models",
+   "what": "How much testing each item needs, who tests it, and what an AI may do",
+   "file": "effort-for-all-skills.csv",
+   "sends": [
+    "item",
+    "what",
+    "kind",
+    "parts",
+    "effort",
+    "worst",
+    "criteria",
+    "who_tests",
+    "independence",
+    "evidence",
+    "ai_may",
+    "functional_safety",
+    "again_after_months"
+   ],
+   "takes_back": [
+    "who made, tested and approved it, with which evidence, over the POA&M"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "ai-testing:agents",
+   "what": "How much testing each item needs, who tests it, and what an AI may do",
+   "file": "effort-for-all-skills.csv",
+   "sends": [
+    "item",
+    "what",
+    "kind",
+    "parts",
+    "effort",
+    "worst",
+    "criteria",
+    "who_tests",
+    "independence",
+    "evidence",
+    "ai_may",
+    "functional_safety",
+    "again_after_months"
+   ],
+   "takes_back": [
+    "who made, tested and approved it, with which evidence, over the POA&M"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "device-testing:iot",
+   "what": "How much testing each item needs, who tests it, and what an AI may do",
+   "file": "effort-for-all-skills.csv",
+   "sends": [
+    "item",
+    "what",
+    "kind",
+    "parts",
+    "effort",
+    "worst",
+    "criteria",
+    "who_tests",
+    "independence",
+    "evidence",
+    "ai_may",
+    "functional_safety",
+    "again_after_months"
+   ],
+   "takes_back": [
+    "who made, tested and approved it, with which evidence, over the POA&M"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "defect-testing:python",
+   "what": "How much testing each program needs, and who tests it",
+   "file": "effort-for-all-skills.csv",
+   "sends": [
+    "item",
+    "what",
+    "kind",
+    "parts",
+    "effort",
+    "worst",
+    "criteria",
+    "who_tests",
+    "independence",
+    "evidence",
+    "ai_may",
+    "functional_safety",
+    "again_after_months"
+   ],
+   "takes_back": [],
+   "until_then": ""
+  },
+  {
+   "to": "defect-testing:c",
+   "what": "How much testing each program needs, and who tests it",
+   "file": "effort-for-all-skills.csv",
+   "sends": [
+    "item",
+    "what",
+    "kind",
+    "parts",
+    "effort",
+    "worst",
+    "criteria",
+    "who_tests",
+    "independence",
+    "evidence",
+    "ai_may",
+    "functional_safety",
+    "again_after_months"
+   ],
+   "takes_back": [],
+   "until_then": ""
+  },
+  {
+   "to": "verification:independent",
+   "what": "Each criterion as a claim to verify, and the independence it needs",
+   "file": "criteria-for-verification.csv, effort-for-all-skills.csv",
+   "sends": [
+    "id",
+    "text",
+    "kind",
+    "priority",
+    "level"
+   ],
+   "takes_back": [
+    "verification-report.json"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "validation:intended-use",
+   "what": "The effort, and who may decide for the users",
+   "file": "effort-for-all-skills.csv",
+   "sends": [
+    "item",
+    "what",
+    "kind",
+    "parts",
+    "effort",
+    "worst",
+    "criteria",
+    "who_tests",
+    "independence",
+    "evidence",
+    "ai_may",
+    "functional_safety",
+    "again_after_months"
+   ],
+   "takes_back": [
+    "validation-report.json, and handoffs about use and people"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "quality-control:change",
+   "what": "Limits for inspectors, and the dates on which lists and duties are looked at again",
+   "file": "limits-for-quality-control.txt, maintenance-for-quality-control.csv",
+   "sends": [
+    "id",
+    "about",
+    "subject",
+    "phase",
+    "type",
+    "task",
+    "test",
+    "every_days",
+    "low",
+    "high",
+    "lead_days",
+    "last_done",
+    "owner",
+    "class",
+    "parts"
+   ],
+   "takes_back": [
+    "quality-report.json, with the results of planted mistakes"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "corrective-action:root-cause",
+   "what": "Critical misses of an AI, missed goals, and changes of the process that did not hold",
+   "file": "cases-for-corrective-action.csv",
+   "sends": [
+    "id",
+    "kind",
+    "what",
+    "when",
+    "where",
+    "parts",
+    "lens",
+    "severity"
+   ],
+   "takes_back": [
+    "corrective-action-report.json, with causes behind three cases or more"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "requirement-testing:iec-62443",
+   "what": "The security criteria, and the effort",
+   "file": "criteria-for-verification.csv, effort-for-all-skills.csv",
+   "sends": [
+    "id",
+    "text",
+    "kind",
+    "priority",
+    "level"
+   ],
+   "takes_back": [
+    "results against each criterion"
+   ],
+   "until_then": "A person who knows the system tests them"
+  },
+  {
+   "to": "functional-acceptance:test",
+   "what": "Criteria, gates and evidence for FAT, SAT and UAT",
+   "file": "criteria-for-verification.csv, effort-for-all-skills.csv",
+   "sends": [
+    "id",
+    "text",
+    "kind",
+    "priority",
+    "level"
+   ],
+   "takes_back": [
+    "results against each criterion"
+   ],
+   "until_then": "A person writes and runs the acceptance test"
+  },
+  {
+   "to": "operational-test:evaluation",
+   "what": "Criteria that need time, load and real use",
+   "file": "criteria-for-verification.csv, effort-for-all-skills.csv",
+   "sends": [
+    "id",
+    "text",
+    "kind",
+    "priority",
+    "level"
+   ],
+   "takes_back": [
+    "results over time"
+   ],
+   "until_then": "A person watches the plant after the start"
+  }
+ ],
+ "accepts": [
+  {
+   "from": "quality-control:change",
+   "what": "Lots, releases, debts, maintenance, and how many planted mistakes each AI found",
+   "with": "collect --quality"
+  },
+  {
+   "from": "verification:independent",
+   "what": "Who verified what, with which model",
+   "with": "collect --verification"
+  },
+  {
+   "from": "validation:intended-use",
+   "what": "Who validated what, and handoffs about other users, people or places",
+   "with": "collect --validation, collect --handoffs"
+  },
+  {
+   "from": "corrective-action:root-cause",
+   "what": "Causes behind three cases or more",
+   "with": "collect --corrective"
+  },
+  {
+   "from": "orchestration:traceability",
+   "what": "Who made, approved, tested and closed each fix",
+   "with": "collect --poam"
+  }
+ ]
+}

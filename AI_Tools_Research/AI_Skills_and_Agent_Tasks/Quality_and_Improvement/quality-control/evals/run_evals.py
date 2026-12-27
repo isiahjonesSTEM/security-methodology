@@ -35,7 +35,7 @@ def expect(name, ok, detail=""):
 
 
 def ai(name, session, model="B 2"):
-    return ("--by", name, "--agent", "--model", model, "--session", session)
+    return ("--by", name, "--agent", "--why", "It is my part of the plan", "--model", model, "--session", session)
 
 
 ONE, TWO, GATE = ai("Inspector bot", "s1"), ai("Second bot", "s2", "C 3"), ai("Release bot", "s3", "D 4")
@@ -326,7 +326,7 @@ def others(d):
     f = {"fingerprint": f"{1:016x}", "rule": "PY-INJ-01", "title": "Defect", "file": "report.py", "line": 1, "cwe": "CWE-78"}
     t = lambda *a: c.run(TRACK, "poam.db", *a)
     t("init", "--project", "Test")
-    t("import", c.write("r.json", json.dumps({"results": [{"finding": f, "result": "confirmed"}]})), "--by", "Finder bot", "--agent")
+    t("import", c.write("r.json", json.dumps({"results": [{"finding": f, "result": "confirmed"}]})), "--by", "Finder bot", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")
     t("plan", "1", "--fix-by", "person", "--found-in", "test", "--fix-in", "test", "--by", "Dana Lee")
     t("fixed", "1", "--evidence", c.log, "--by", "Fixer Pat")
     c.run(VERIFY, "v.db", "init", "--project", "Test")

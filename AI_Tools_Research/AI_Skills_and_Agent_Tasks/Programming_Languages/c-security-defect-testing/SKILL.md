@@ -28,19 +28,30 @@ This file is for agents that can run commands. Other kinds of AI use the files i
 - Never print or copy a secret. Refer to it by file and line.
 - Findings are attack instructions until they are fixed. Keep them out of public places, including pull requests, issues and shared documents.
 
-## Security, safety and quality together
+## Security, safety, quality and traceability together
 
-They are one method here. Ask all three, whatever the task started from:
+They are one method here. Ask all four, whatever the task started from:
 
 | Look at it for | Ask |
 |---|---|
 | Security | Can somebody from outside control the length, the index, the pointer or the format? |
 | Safety | Does this code run in or beside a device that moves, heats, switches or protects something? Which state does it end in when it fails? |
 | Quality | Is the behavior defined, on every compiler and processor it is built for, and does it fit in time and memory? |
+| Traceability | Who scanned, proved and connected each finding, with which compiler and version of the code, and does that go with the fix? |
 
 The same overflow can crash a device, open it, or change a limit. Name all that apply in the finding. A fix that adds time or a restart can break a safety function, so say that in the pull request.
 
-Pass on what belongs to another skill, and tell the person what you saw in all three.
+Pass on what belongs to another skill, and tell the person what you saw in all four.
+
+**Document, track and report every step you take: who, what, when, where, how and why.** The tools refuse an AI that does not say who it is and why it acts. Say it once for your session, or in each command with `--by`, `--agent`, `--model`, `--session`, `--why` and `--where`:
+
+```
+export ACTOR_BY="YOUR_NAME" ACTOR_MODEL="MODEL VERSION" ACTOR_SESSION="SESSION_ID" ACTOR_WHY="why you do this task"
+```
+
+- Ask people for their reason, too, and record it with `--why`. Never act or decide in the name of a person.
+- Every report, POA&M, punch list, pull request and handoff shows the six answers for people and AIs. Do not shorten or remove that part, and say what is `NOT GIVEN`.
+- Take the trail of the skill before you along, and hand yours to the next one. What was done outside the tools is recorded, too, with its place and reason.
 
 ## 0. Bring in the code
 
@@ -172,10 +183,11 @@ Fill in a copy of `assets/fix-template.json` in plain words: why it matters, the
 
 ```
 python3 scripts/fix_pr.py check --repo REPO --base main --head BRANCH --fingerprint ID[,ID...] \
+    --earlier work/results/results.json work/connections/connections.json \
     --fix work/fix.json --out work/pr --cc gcc
 ```
 
-This runs the same proof on the old and new code in clean copies, reruns the project's own tests, and blocks a fix that hides the defect, breaks something, adds a finding, or touches unrelated files. It uses the `proof` and `build` in `fix.json`, or `proofs` and `builds` by fingerprint for a shared cause. If it blocks, repair the fix. Never weaken the test.
+`--earlier` takes the trail of scan, test and map along, so that the pull request shows every step. The fix is blocked when nobody says who checked it and why. This runs the same proof on the old and new code in clean copies, reruns the project's own tests, and blocks a fix that hides the defect, breaks something, adds a finding, or touches unrelated files. It uses the `proof` and `build` in `fix.json`, or `proofs` and `builds` by fingerprint for a shared cause. If it blocks, repair the fix. Never weaken the test.
 
 ## 7. Ask the person
 
@@ -224,6 +236,10 @@ When another skill hands a finding to this one, start at step 2 on that file and
 Give the person: how many findings are confirmed, inconclusive or need them; the shared causes; the fix order; each pull request; every handoff; and what was not covered, including files not scanned, calls that could not be followed, interfaces not run, library versions that could not be read, `#if` branches not covered, and the targets and compilers the proofs did not run on. List every finding that is still open, so nothing drops out between runs. Offer `independent-verification` for fixes and for every inconclusive, rejected or untested finding. Offer `validation` when a fix changes what users see, or goes into a device or production. It has to run in a new session, because you cannot verify your own work.
 
 `references/standards.md` shows which standards each step supports, and what it does not satisfy.
+
+## Effort and roles
+
+If the project has a quality plan, read `effort-for-all-skills.csv` from `quality-assurance` before you start. It says for each item how much testing it needs, who tests it, and what an AI may do. Before you test, review, approve or release something as an AI, ask `qa.py may` with your model, the kind of work and the item. If the answer is `NO`, prepare the work, and a person does that step. If there is no plan, say so, and ask who decides.
 
 ## Gaps
 

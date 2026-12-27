@@ -24,7 +24,7 @@
   validate.py --db u.db report --out FOLDER
   validate.py --db u.db push --poam poam.db --report FILE --by NAME          put the results on the POA&M
 
-An AI adds --agent --model MODEL --session ID to every step it does.
+An AI adds --agent --model MODEL --session ID --why REASON to every step it does, or it is refused. People add --by, --why and --where.
 
 Verification asks whether the product meets its requirements. Validation asks whether it does what its users need, where and how
 they really use it. AIs can be planner, approver, tester, second tester and reviewer. A real user or the owner decides at the end.
@@ -58,6 +58,7 @@ try:
 except ImportError as exc:
     sys.exit(f"Error: {exc}. This skill needs the independent-verification skill of the same catalog. Get the whole catalog.")
 from verify import Refused, Tracker, chain, digest, exposure, gaps, label, now, places, production, same, sha, words     # noqa: E402
+import attribution      # noqa: E402    who, what, when, where, how and why
 
 V.KINDS.update({"need": "User need", "scenario": "Way of working", "risk": "Risk or misuse", "safety": "Safety in real use", "acceptance": "Acceptance criterion", "requirement": "Requirement without a need",
                 "open": "Still open", "fix": "Fix in real use", "work": "Result of earlier work", "place": "Fix in place", "action": "Steps in the workflow", "turnover": "What was handed over or runs",
@@ -979,6 +980,7 @@ def sheets(v, stage, out):
 HEAD = {"accept": "Fit for its use", "accept-with-conditions": "Fit for its use, with conditions", "refuse": "Not fit for its use"}
 
 
+@attribution.traced
 def report(v, out):
     exposure.keep_private(out)
     rows, bad, (d, why), states, cover = standing(v), audit(v), decision(v), saved(v, "states"), coverage(v)
@@ -1149,7 +1151,7 @@ def main():
     p = sub.add_parser("next"); p.add_argument("--handoffs")
     p = sub.add_parser("report"); p.add_argument("--out", required=True)
     p = sub.add_parser("push", parents=[who]); p.add_argument("--poam", required=True); p.add_argument("--report", required=True)
-    a = ap.parse_args()
+    a = attribution.parse(ap)
     if a.do in SHARED:
         ap.error("put --db first, then the command")
     try:

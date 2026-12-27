@@ -25,6 +25,7 @@ spec = importlib.util.spec_from_file_location("python_evals", os.path.join(PYTHO
 lab = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(lab)
 RETEST = f"{sys.executable} {os.path.abspath(PYTHON)}/scripts/fix_pr.py check --repo {{repo}} --base {{base}} --head {{head}} --fingerprint {{ids}} --fix {{dir}}/fix.json --out {{out}}"
+os.environ.update(ACTOR_BY="Test bot", ACTOR_MODEL="Model A 1", ACTOR_SESSION="s1", ACTOR_WHY="It is a test of the skill")      # an AI says who it is and why
 checks = []
 
 
@@ -68,7 +69,7 @@ class Case:
                 shutil.copy(os.path.join(self.r.kit, f), out)
             self.ev[name] = os.path.join(out, "evidence.json")
         self.track("init", "--project", "Test")
-        self.track("import", self.ev["cmd"], self.ev["tls"], "--by", "skill", "--agent")
+        self.track("import", self.ev["cmd"], self.ev["tls"], "--by", "skill", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")
 
     def run(self, tool, *args, env=None):
         p = subprocess.run([sys.executable, tool, "--db", self.db, *map(str, args)], capture_output=True, text=True, env=dict(os.environ, **(env or {})))
@@ -88,7 +89,7 @@ class Case:
         return self.track("plan", i, "--fix-by", by, "--found-in", found, "--fix-in", to, "--by", "Ana", *more)
 
     def apply(self, *names, retest=RETEST, out=None, more=()):
-        return self.tool("apply", "--repo", self.r.root, "--evidence", *[self.ev[n] for n in names], "--out", out or self.out, "--by", "fixer", *(["--retest", retest] if retest else []), *more)
+        return self.tool("apply", "--repo", self.r.root, "--evidence", *[self.ev[n] for n in names], "--out", out or self.out, "--by", "fixer", "--model", "Model A 1", "--session", "s1", "--why", "A person approved these fixes", *(["--retest", retest] if retest else []), *more)
 
     def branches(self):
         return subprocess.run(["git", "-C", self.r.root, "branch", "--list", "approved-fixes/*", "--format=%(refname:short)"], capture_output=True, text=True).stdout.split()
@@ -136,7 +137,7 @@ def fixing(d):
     expect("the fix is in its own branch and the person's branch is untouched", c.show(f"{b}:plant/tools.py") == lab.GOOD_CMD and c.show(f"{b}:plant/client.py") == lab.APP["plant/client.py"] and c.show("HEAD") == head)
     expect("the commit names the approver and the finding", "Approved by Ana" in c.show(b) and c.r.cmd in c.show(b))
     expect("the original skill retested the fix, and the record moved to final review", "retest passed" in out and re.search(r"PL-0001\s+\w+\s+final_review", c.track("list")[1]), out)
-    ai = ("--by", "fixer", "--agent")
+    ai = ("--by", "fixer", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")
     expect("the AI cannot close before the fix is in place", "is not in test yet" in c.track("final", 1, "close", *ai)[1])
     c.track("applied", 1, "test", *ai)
     expect("it closes once the fix is in place, tested and allowed", c.track("final", 1, "close", *ai)[0] == 0 and c.track("audit")[0] == 0)
@@ -155,7 +156,7 @@ def production(d):
     live = next(n for n in names if "/production-" in n)
     page = open(os.path.join(c.out, live.replace("/", "-") + ".md")).read()
     expect("the pull request warns about production and says how to undo it", page.startswith("> **PRODUCTION.**") and "Line 2" in page and "Undo:" in page and "PL-0001" not in page, page)
-    expect("the AI does not apply it in production", "no person allowed the AI" in c.track("applied", 2, "production: Line 2", "--by", "fixer", "--agent")[1])
+    expect("the AI does not apply it in production", "no person allowed the AI" in c.track("applied", 2, "production: Line 2", "--by", "fixer", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")[1])
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), GitHub)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     env = {"GITHUB_API_URL": f"http://127.0.0.1:{server.server_port}", "GH_TOKEN": "t", "NO_PROXY": "*"}
@@ -226,7 +227,7 @@ def tricks(d):
     for f in ("cmd.py", "tls.py", "fix.json"):
         shutil.copy(os.path.join(c.r.kit, f), folder)
     c.ev["both"] = os.path.join(folder, "evidence.json")
-    c.track("import", c.ev["both"], "--by", "skill", "--agent")
+    c.track("import", c.ev["both"], "--by", "skill", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")
     c.tool("questions", "--out", c.out)
     expect("items that one change fixes are asked about together", len(json.load(open(os.path.join(c.out, "remediation-plan.json")))["fixes"]) == 1)
     c.approve(1)

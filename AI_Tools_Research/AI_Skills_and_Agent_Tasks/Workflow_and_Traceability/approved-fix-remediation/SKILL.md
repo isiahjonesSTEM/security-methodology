@@ -26,19 +26,30 @@ This file is for agents that can run commands. Other kinds of AI use `variants/`
 
 The tools refuse most of these. The rest depend on you.
 
-## Security, safety and quality together
+## Security, safety, quality and traceability together
 
-They are one method here. Ask all three, whatever the task started from:
+They are one method here. Ask all four, whatever the task started from:
 
 | Look at it for | Ask |
 |---|---|
 | Security | Does the fix close the way in, and open no other one, also while it is being applied? |
 | Safety | What does the system do during the change, the restart and the way back? Is anybody or anything relying on it then? |
 | Quality | Does everything that worked before still work, and is it tested, documented and undone if needed? |
+| Traceability | Who approved each fix, which AI made it, in which environment, how was it tested again, and why there? |
 
 A security update that restarts a controller at the wrong moment is a safety event. Say in the plan what the fix does to all three. If it makes one worse, stop and ask the person who approved it.
 
-Pass on what belongs to another skill, and tell the person what you saw in all three.
+Pass on what belongs to another skill, and tell the person what you saw in all four.
+
+**Document, track and report every step you take: who, what, when, where, how and why.** The tools refuse an AI that does not say who it is and why it acts. Say it once for your session, or in each command with `--by`, `--agent`, `--model`, `--session`, `--why` and `--where`:
+
+```
+export ACTOR_BY="YOUR_NAME" ACTOR_MODEL="MODEL VERSION" ACTOR_SESSION="SESSION_ID" ACTOR_WHY="why you do this task"
+```
+
+- Ask people for their reason, too, and record it with `--why`. Never act or decide in the name of a person.
+- Every report, POA&M, punch list, pull request and handoff shows the six answers for people and AIs. Do not shorten or remove that part, and say what is `NOT GIVEN`.
+- Take the trail of the skill before you along, and hand yours to the next one. What was done outside the tools is recorded, too, with its place and reason.
 
 ## 1. Start from the record
 
@@ -81,7 +92,8 @@ If the problem is somewhere the fix will not go, a reason is required, and the i
 
 ```
 python3 scripts/remediate.py --db poam.db apply --repo REPO --evidence work/pr1/evidence.json work/pr2/evidence.json \
-    --out work/remediation --by YOUR_NAME --retest "COMMAND"
+    --out work/remediation --by YOUR_NAME --model "MODEL VERSION" --session SESSION_ID --why "REASON" \
+    --retest "COMMAND"
 ```
 
 Always give a retest: the check of the skill that found the problem. For `python-security-defect-testing`, keep `fix.json` and the proof files beside `evidence.json` and use:
@@ -115,7 +127,7 @@ For any other tool, use the page and `.patch` file in the output folder. The pag
 Record each environment when the fix is really there, not when it is merged:
 
 ```
-tracker.py --db poam.db applied ID test --by YOUR_NAME --agent
+tracker.py --db poam.db applied ID test --by YOUR_NAME --agent --model "MODEL VERSION" --session SESSION_ID --why "REASON"
 tracker.py --db poam.db applied ID "production: Line 2" --by PERSON
 ```
 
@@ -139,6 +151,10 @@ Follow the final review rules of `poam-and-traceability`. Before the fix is rele
 ## A fix that changes a setting
 
 Plan it with `controls.py change` of `controls-and-benchmarks` before it is made. It gives the fix one list of checks for quality control, verification, dynamic testing, safety and validation. An item with a failed check cannot close. If the fix changes control logic, an interface that can move something, or a screen, search the new version with `never_list.py prove` of `plc-logic-engineering` first, because a correction of one condition often opens another. If it changes an API, web page, login or setting of a server, look into the new version with `apptest.py look` of `api-application-testing`, and try the rights again.
+
+## Effort and roles
+
+If the project has a quality plan, read `effort-for-all-skills.csv` from `quality-assurance` before you start. It says for each item how much testing it needs, who tests it, and what an AI may do. Before you test, review, approve or release something as an AI, ask `qa.py may` with your model, the kind of work and the item. If the answer is `NO`, prepare the work, and a person does that step. If there is no plan, say so, and ask who decides.
 
 ## Gaps
 

@@ -1,0 +1,77 @@
+{
+ "about": "What this shared tool cannot show.",
+ "gaps": [
+  {
+   "id": "ATT-GAP-01",
+   "topic": "Proof of who it was",
+   "state": "partly covered",
+   "missing": "Names, models, sessions and reasons are what somebody typed.",
+   "why": "That needs the accounts of your company.",
+   "matters": "An AI with the name of a person, or one person with two names, is not noticed.",
+   "add": "Accounts for people, AIs and scripts, and a signature that the tool can check.",
+   "how": [
+    "Give each AI and script its own account.",
+    "Take the name from the login instead of `--by`, in `parse()`.",
+    "List the accounts in `quality-assurance` with `load roles`.",
+    "Compare ten steps with your own system once a quarter."
+   ],
+   "where": [
+    "attribution.py"
+   ],
+   "needs": "Your account system",
+   "kit": null,
+   "done_when": "A step with a name that does not match the login is refused",
+   "roadmap": []
+  },
+  {
+   "id": "ATT-GAP-02",
+   "topic": "Steps outside the tools",
+   "state": "not covered",
+   "missing": "What people or AIs do without a tool of this catalog is not seen: a call, a meeting, a hand on a switch.",
+   "why": "No tool sees it.",
+   "matters": "The most important decision is often made in the corridor.",
+   "add": "A record of it, by the person who was there.",
+   "how": [
+    "Record it with the tool of that skill, with `--where`, `--why` and the evidence, such as minutes or a photo.",
+    "Agree in the quality plan which decisions count only in writing."
+   ],
+   "where": [
+    "attribution.py"
+   ],
+   "needs": "An agreement in the team",
+   "kit": null,
+   "done_when": "One decision of a meeting is in the record, with its six answers",
+   "roadmap": [
+    {
+     "skill": "functional-acceptance:test",
+     "add": "Who was there at FAT, SAT and UAT, in which role, and who signed"
+    },
+    {
+     "skill": "operational-test:evaluation",
+     "add": "Who watched the plant, on which shift, and what they decided"
+    }
+   ]
+  },
+  {
+   "id": "ATT-GAP-03",
+   "topic": "Reasons of people",
+   "state": "partly covered",
+   "missing": "A person without `--why` is not refused. The report shows NOT GIVEN.",
+   "why": "A tool that stops people in an emergency is not used.",
+   "matters": "Later nobody knows why.",
+   "add": "A rule for which decisions a reason is required.",
+   "how": [
+    "Look at the line *Not answered* of each report.",
+    "Ask the person, and record the answer.",
+    "To make it strict, refuse a missing reason in `parse()` for people, too."
+   ],
+   "where": [
+    "attribution.py"
+   ],
+   "needs": "A decision of the owner of the process",
+   "kit": null,
+   "done_when": "The last report shows no decision without a reason",
+   "roadmap": []
+  }
+ ]
+}

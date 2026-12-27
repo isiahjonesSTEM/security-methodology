@@ -42,7 +42,7 @@ def run(script, *x):
 
 D = tempfile.mkdtemp()
 at = lambda n: os.path.join(D, n)
-AI = ("--agent", "--model", "Model A 1", "--session")
+AI = ("--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session")
 
 
 def put(name, text):

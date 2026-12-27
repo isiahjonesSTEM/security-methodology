@@ -1,0 +1,7 @@
+id,who,role,for,team,deputy,until,account,skill,skill_until
+R-01,Dana Lee,owner;releaser,*,plant,Rob Hill,,person,Letter of appointment,
+R-02,Sam Ortiz,functional-safety;approver,*,safety,Ana Ruiz,,person,Certificate of functional safety,2029-05-31
+R-03,Pat Maker,maker,*,controls,,,person,Training of the maker,
+R-04,Kim Novak,tester,*,test,,,person,Proof of 5 tests with a second tester,
+R-05,Ana Ruiz,process-owner,*,quality,Dana Lee,,person,Auditor course,
+R-06,build-account,maker,*,controls,,,script,,

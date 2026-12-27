@@ -27,6 +27,23 @@ OS_CONC = re.compile(r"^(fork|kill|wait|register_at_fork)")
 OS_SYS = re.compile(r"^(set|get|umask|environ|putenv|unsetenv|uname|cpu|nice|sched|sysconf|chroot)")
 
 
+def standard_library():
+    """Python 3.10 and later say it themselves. Before that, it is what stands in the folder of the standard library."""
+    if hasattr(sys, "stdlib_module_names"):
+        return set(sys.stdlib_module_names)
+    import sysconfig
+    home, out = sysconfig.get_paths()["stdlib"], set(sys.builtin_module_names)
+    for folder in (home, os.path.join(home, "lib-dynload")):
+        for f in os.listdir(folder) if os.path.isdir(folder) else []:
+            name = f.split(".")[0]
+            if f.endswith((".py", ".so", ".pyd")) or os.path.exists(os.path.join(folder, f, "__init__.py")):
+                out.add(name)
+    return out - {"site-packages", "xxsubtype", "sitecustomize", "usercustomize"}
+
+
+STDLIB = standard_library()
+
+
 def load_tables():
     out, section = {"modules": {}, "builtins": {}, "syntax": {}, "hooks": {}}, None
     heads = {"## Standard library modules": "modules", "## Builtins": "builtins", "## Syntax": "syntax",
@@ -46,7 +63,7 @@ def load_tables():
 
 def self_check():
     t, missing = load_tables(), []
-    std = {m for m in sys.stdlib_module_names if not m.startswith("_")}
+    std = {m for m in STDLIB if not m.startswith("_")}
     missing += [f"module {m}" for m in sorted(std - set(t["modules"]))]
     names = {b for b in dir(builtins) if b != "_"}
     exceptions = {b for b in names if isinstance(getattr(builtins, b), type)
@@ -120,7 +137,7 @@ def survey(root):
                     continue
                 if top in tables["modules"]:
                     uses[(top, r)].append((rel, n.lineno))
-                elif top in sys.stdlib_module_names:
+                elif top in STDLIB:
                     unknown[top].add(rel)
                 else:
                     outside[top].add(rel)

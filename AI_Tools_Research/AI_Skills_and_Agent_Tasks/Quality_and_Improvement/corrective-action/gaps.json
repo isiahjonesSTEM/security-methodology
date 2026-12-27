@@ -69,7 +69,8 @@
     "Write the list with your legal and safety people: event, receiver, time, who sends it.",
     "Add it as `duties.csv` in your private folder.",
     "Tell the AI in your request to show it on the first day of each case.",
-    "Review it once a year. Put that on the maintenance plan of quality control."
+    "Review it once a year. Put that on the maintenance plan of quality control.",
+    "Keep the list in `quality-assurance` with `load owners`, kind `duty`: owner, deputy, time limit and date of the next look."
    ],
    "where": [
     "SKILL.md"
@@ -77,12 +78,7 @@
    "needs": "Legal and safety people",
    "kit": "duties",
    "done_when": "The list exists and was reviewed this year",
-   "roadmap": [
-    {
-     "skill": "quality-assurance:process",
-     "add": "Who keeps the list, and how a new duty gets onto it"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "CA-GAP-04",
@@ -96,7 +92,8 @@
     "Map its fields to the columns of `cases-template.csv`.",
     "Give the kinds: which of your types is which kind here?",
     "Compare the number of open cases each month.",
-    "For a direct reader, add a function beside `collect()` in `capa.py` that only reads."
+    "For a direct reader, add a function beside `collect()` in `capa.py` that only reads.",
+    "Write in `quality-assurance` with `load owners`, kind `source`, which system counts for which kind of case. It finds two systems that both count."
    ],
    "where": [
     "scripts/capa.py",
@@ -105,12 +102,7 @@
    "needs": "An export of your system",
    "kit": "own-cases",
    "done_when": "The number of open cases agrees",
-   "roadmap": [
-    {
-     "skill": "quality-assurance:process",
-     "add": "Which system is the source for which kind of case"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "CA-GAP-05",
@@ -184,7 +176,8 @@
     "Run the `own-tests` step on each system.",
     "Replay three closed cases, one each from security, safety and quality.",
     "Give each model the `model` step.",
-    "Write model, version, role, date and result in `variants/README.md`."
+    "Write model, version, role, date and result in `variants/README.md`.",
+    "Load the result into `quality-assurance` with `load models`, and ask `may` before the model gets a role."
    ],
    "where": [
     "variants/README.md"
@@ -192,12 +185,7 @@
    "needs": "Closed cases and your AI models",
    "kit": "model",
    "done_when": "Three past cases were replayed",
-   "roadmap": [
-    {
-     "skill": "quality-assurance:process",
-     "add": "The lowest result a model needs for each role, and when a role goes back to a person"
-    }
-   ]
+   "roadmap": []
   }
  ]
 }

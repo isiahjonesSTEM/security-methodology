@@ -293,7 +293,7 @@ def main():
     ap.add_argument("--dispositions")
     ap.add_argument("--facts", help="library facts from deps.py")
     ap.add_argument("--analyze", action="store_true")
-    a = ap.parse_args()
+    a = scanner.parse(ap)
     if not os.path.isdir(a.target):
         ap.error("--target must be a folder")
     facts = None
@@ -306,7 +306,7 @@ def main():
         if os.path.exists(a.record):
             ap.error(f"{a.record} already exists; delete it or choose another name")
         with open(a.record, "w", encoding="utf-8") as fh:
-            json.dump({"findings": [skeleton(f) for f in todo.values()]}, fh, indent=2)
+            json.dump({"findings": [skeleton(f) for f in todo.values()], "attribution": scanner.trail("code scanned", f"{len(todo)} candidates", os.path.basename(os.path.abspath(a.target)))}, fh, indent=2)
         print(f"{len(todo)} candidates written to {a.record}")
         return 0
     if not shutil.which(a.cc):
@@ -335,10 +335,12 @@ def main():
     for fp in entries:
         print(f"record entry {fp} matches nothing in the code any more")
     scanner.exposure.keep_private(a.out) if scanner.exposure else os.makedirs(a.out, exist_ok=True)
+    count = {k: sum(r["result"] == k for r in results) for k in ("confirmed", "needs_human", "inconclusive", "not_reproduced")}
+    who = scanner.trail("findings tested", ", ".join(f"{n} {k.replace('_', ' ')}" for k, n in count.items() if n) or "none", os.path.basename(os.path.abspath(a.target)), json.load(open(a.record, encoding="utf-8")).get("attribution") or (), os.path.basename(a.record))
     with open(os.path.join(a.out, "results.json"), "w", encoding="utf-8") as fh:
-        json.dump({"tool": scanner.TOOL, "version": scanner.VERSION, "not_scanned": found["not_scanned"], "results": results}, fh, indent=2)
+        json.dump({"tool": scanner.TOOL, "version": scanner.VERSION, "not_scanned": found["not_scanned"], "results": results, "attribution": who}, fh, indent=2)
     with open(os.path.join(a.out, "report.md"), "w", encoding="utf-8") as fh:
-        fh.write(report(results, found, os.path.basename(os.path.abspath(a.target))))
+        fh.write(report(results, found, os.path.basename(os.path.abspath(a.target))) + scanner.trail_text(who))
     return 1 if any(r["result"] == "inconclusive" for r in results) or found["not_scanned"] else 0
 
 

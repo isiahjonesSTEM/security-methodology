@@ -12,7 +12,8 @@
    "how": [
     "Require a review by a named group on the main branch.",
     "Give automation its own account without the right to approve.",
-    "To check it, read the review of the pull request in `chain.py`, and refuse a merge without one."
+    "To check it, read the review of the pull request in `chain.py`, and refuse a merge without one.",
+    "List the accounts of scripts in `quality-assurance` with `load roles`, account `script`. It finds each approval that one of them gave."
    ],
    "where": [
     "chain.py"
@@ -20,12 +21,7 @@
    "needs": "Rights to change repository settings",
    "kit": null,
    "done_when": "A merge without a review by a person is stopped",
-   "roadmap": [
-    {
-     "skill": "quality-assurance:process",
-     "add": "Who may approve, and how accounts for automation are kept apart"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "CHAIN-GAP-02",

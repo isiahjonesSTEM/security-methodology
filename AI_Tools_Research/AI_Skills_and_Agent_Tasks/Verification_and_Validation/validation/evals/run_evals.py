@@ -31,7 +31,7 @@ def expect(name, ok, detail=""):
 
 
 def ai(name, session, model="B 2"):
-    return ("--by", name, "--agent", "--model", model, "--session", session)
+    return ("--by", name, "--agent", "--why", "It is my part of the plan", "--model", model, "--session", session)
 
 
 PLANNER, TESTER, SECOND, REVIEWER = ai("Planner bot", "p", "A 1"), ai("Tester bot", "s1"), ai("Second bot", "s2", "C 3"), ai("Reviewer bot", "s3", "D 4")
@@ -340,7 +340,7 @@ def stack(d):
     expect("the report traces each need to its parts and events", "## Parts of the stack in use" in page and "protocol-testing:modbus-rtu" in rows["N-1"]["Parts"] and rows["N-1"]["Events"] == "E-1", rows["N-1"])
     f = {"fingerprint": f"{1:016x}", "rule": "PY-INJ-01", "title": "Defect", "file": "report.py", "line": 1, "cwe": "CWE-78"}
     c.track("init", "--project", "Test")
-    c.track("import", c.write("r.json", json.dumps({"results": [{"finding": f, "result": "confirmed"}]})), "--by", "Finder bot", "--agent")
+    c.track("import", c.write("r.json", json.dumps({"results": [{"finding": f, "result": "confirmed"}]})), "--by", "Finder bot", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")
     c.track("plan", "1", "--fix-by", "person", "--found-in", "test", "--fix-in", "test", "--by", "Dana Lee")
     time.sleep(1.1)
     c.track("fixed", "1", "--evidence", c.path("log.txt"), "--by", "Fixer Pat")
@@ -382,7 +382,7 @@ def levels(d):
     expect("a requirement that verification left open raises it", got[0] == "extended" and "REQ-1" in got[1], got)
     c.track("init", "--project", "Test")
     f = {"fingerprint": f"{1:016x}", "rule": "PY-INJ-01", "title": "Defect", "file": "report.py", "line": 1, "cwe": "CWE-78"}
-    c.track("import", c.write("p.json", json.dumps({"results": [{"finding": f, "result": "confirmed"}]})), "--by", "Finder bot", "--agent")
+    c.track("import", c.write("p.json", json.dumps({"results": [{"finding": f, "result": "confirmed"}]})), "--by", "Finder bot", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")
     c.do("collect", "--poam", c.path("poam.db"))
     got = level("change", ",Python", ",parts")
     expect("so does an open finding in that part on the POA&M", got[0] == "extended" and "PL-0001" in got[1], got)
@@ -451,7 +451,7 @@ def went_wrong(d):
     expect("the one who did it cannot validate it", "did the earlier work" in c.do("record", "CA-1/1", "pass", "--observed", "no alarm flood was seen", "--evidence", c.path("log.txt"), "--by", "Fixer Pat")[1])
     f = lambda n: {"fingerprint": f"{n:016x}", "rule": "C-MEM-06", "title": f"Defect {n}", "file": "gate.c", "line": n, "cwe": "CWE-787"}
     c.track("init", "--project", "Test")
-    c.track("import", c.write("r.json", json.dumps({"results": [{"finding": f(1), "result": "confirmed"}]})), "--by", "Finder bot", "--agent")
+    c.track("import", c.write("r.json", json.dumps({"results": [{"finding": f(1), "result": "confirmed"}]})), "--by", "Finder bot", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")
     c.do("collect", "--actions", c.write("a2.csv", act + f"CA-3,Overflow in the parser,No length check,Check added,Fixer Pat,{now(-60)},{now(-30)},,PL-0001\n"))
     code, out = c.do("collect", "--poam", c.path("poam.db"))
     expect("nothing came back yet", code == 0 and "CAME BACK" not in out, out)
@@ -460,7 +460,7 @@ def went_wrong(d):
     c.track("verify", "1", "fail", "--evidence", c.path("log.txt"), "--reason", "The overflow is still there", "--by", "Sam Ortiz")
     code, out = c.do("collect", "--poam", c.path("poam.db"))
     expect("a problem that came back is noticed on the POA&M", "CAME BACK  CA-3: it came back: PL-0001 test failed" in out, out)
-    c.track("import", c.write("r.json", json.dumps({"results": [{"finding": f(2), "result": "confirmed"}]})), "--by", "Finder bot", "--agent")
+    c.track("import", c.write("r.json", json.dumps({"results": [{"finding": f(2), "result": "confirmed"}]})), "--by", "Finder bot", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")
     code, out = c.do("collect", "--poam", c.path("poam.db"))
     expect("so is the same kind of defect in another place", "CAME BACK  CA-3" in out and "PL-0002 found" in out, out)
     expect("any claim can get a date", c.do("revalidate", "N-2", "--on", D(90), "--by", "Dana Lee")[0] == 0 and c.do("revalidate", "N-2", "--on", D(-1), "--by", "Dana Lee")[0] == 1)
@@ -477,7 +477,7 @@ def poam(d):
     c = Case(d)
     f = lambda n: {"fingerprint": f"{n:016x}", "rule": "C-MEM-06", "title": f"Defect {n}", "file": "gate.c", "line": n, "cwe": "CWE-787"}
     c.track("init", "--project", "Test")
-    c.track("import", c.write("r.json", json.dumps({"results": [{"finding": f(n), "result": "confirmed"} for n in (1, 2, 3)]})), "--by", "Finder bot", "--agent")
+    c.track("import", c.write("r.json", json.dumps({"results": [{"finding": f(n), "result": "confirmed"} for n in (1, 2, 3)]})), "--by", "Finder bot", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")
     c.track("plan", "1", "--fix-by", "person", "--found-in", "test", "--fix-in", "test", "--by", "Dana Lee")
     c.track("fixed", "1", "--evidence", c.write("f.txt", "x"), "--by", "Fixer Pat")
     c.track("applied", "1", "test", "--by", "Ops Ann")

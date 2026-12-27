@@ -189,6 +189,11 @@
    "from": "engineering-check:plc-logic",
    "what": "Elements of the kinds iot, controller and hmi, with what they feed and check",
    "with": "parts, after a person added device, has and mounted"
+  },
+  {
+   "from": "quality-assurance:process",
+   "what": "How much testing each item needs, who tests it, and what an AI may do",
+   "with": "read effort-for-all-skills.csv before choosing tests"
   }
  ]
 }

@@ -6,7 +6,7 @@ from guide_kit import build, bullets, chapter, code, gap_chapters, h2, p, steps,
 
 SKILL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Verification_and_Validation", "independent-verification")
 V = "python3 scripts/verify.py --db v.db "
-WHO = "--by verifier-1 --agent \\\n    --model \"NAME 1.0\" --session A17"
+WHO = "--by verifier-1 --agent \\\n    --model \"NAME 1.0\" --session A17 \\\n    --why \"WHY YOU DO IT\""
 
 chapter("1. What this skill does",
         p("This skill checks the work of other skills, other AIs and people. AIs plan, approve, test, repeat and review, so that you can handle far more than by hand. You give the roles, get what the AIs cannot settle, and sign the run."),

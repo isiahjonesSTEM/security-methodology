@@ -41,7 +41,8 @@
     "Give each AI role an account of its own, without write access to the code, and never the account of a person.",
     "Let each person sign from their own account, such as a signed commit or a review on a pull request.",
     "To check it, read that account in `independent()` and `signoff()` in `verify.py`, and refuse a result or a signature without it.",
-    "Add a test that uses one AI or person with two names."
+    "Add a test that uses one AI or person with two names.",
+    "List roles, deputies and the kind of each account in `quality-assurance` with `load roles`. It finds approvals by scripts and shared accounts."
    ],
    "where": [
     "scripts/verify.py"
@@ -49,12 +50,7 @@
    "needs": "Your login system or signed commits",
    "kit": null,
    "done_when": "A result without a checked account is refused",
-   "roadmap": [
-    {
-     "skill": "quality-assurance:process",
-     "add": "Who may verify what, how accounts are kept apart, and how often this is checked"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "VER-GAP-03",
@@ -223,7 +219,8 @@
     "Put known mistakes in: a plan with a weak check, evidence of the wrong version, a human review with a wrong result. Count how many each role finds.",
     "Use two models from different makers for tester and second tester, and compare how often they differ.",
     "Set the share for people from these numbers. Write model, version, role, date and result in `variants/README.md`.",
-    "In running work, plant known mistakes with `qc.py plant` of the `quality-control` skill. It counts what each AI finds."
+    "In running work, plant known mistakes with `qc.py plant` of the `quality-control` skill. It counts what each AI finds.",
+    "Collect the report in `quality-assurance`. It says which result each model needs, and when a role goes back to a person."
    ],
    "where": [
     "variants/README.md",
@@ -233,12 +230,7 @@
    "needs": "Access to the model",
    "kit": "model",
    "done_when": "Each model you use has a measured result for each role it holds",
-   "roadmap": [
-    {
-     "skill": "quality-assurance:process",
-     "add": "The lowest result a model needs for each role, when it is measured again, and when a role goes back to a person"
-    }
-   ]
+   "roadmap": []
   }
  ]
 }

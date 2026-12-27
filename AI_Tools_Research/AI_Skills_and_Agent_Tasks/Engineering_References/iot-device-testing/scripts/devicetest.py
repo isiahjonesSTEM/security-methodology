@@ -35,7 +35,7 @@ With the other skills:
   devicetest.py --db d.db push --poam poam.db --by NAME
   devicetest.py --db d.db todo | status | next [--handoffs FOLDER] | report --out FOLDER | audit
 
-An agent adds --agent --model NAME --session ID to every command that has --by. Everything is saved at once.
+An agent adds --agent --model NAME --session ID --why REASON to every command, or it is refused. People add --by, --why and --where. Everything is saved at once.
 """
 import argparse
 import csv
@@ -52,6 +52,7 @@ try:
     import apptest as P     # the same record, rules for tests, ways and exchange as the interface skill
 except ImportError as exc:
     sys.exit(f"Error: {exc}. This skill needs the other reference skills of the same catalog. Get the whole catalog.")
+import attribution      # noqa: E402    who, what, when, where, how and why
 
 Refused, K, W, Q = P.Refused, P.K, P.W, P.Q
 TOOL = "iot-device-testing"
@@ -563,6 +564,7 @@ def answered(v, skill):
 MAKER = ["Which firmware versions are current, until when do you support this device, and how do we hear of a weakness?", "How does the device check the origin of firmware, projects and settings? Is that switched on when it is delivered?", "Which logins, keys and services exist when it is delivered, also for service? How do we change or switch off each one?", "What can be changed over the network, and what can only be changed at the device? Is there a switch that prevents it?", "What does each output do at a start, a restart, an update, a lost network and a fault?", "Which properties of MITRE EMB3D does it have, and which mitigations are built in?", "How do we bring it back after a failed update or a lost password, at the site and without you?", "Which records does it keep, for how long, and can they leave the device?"]
 
 
+@attribution.traced
 def share(v, a, by):
     if v.problems():
         raise Refused("the record has a problem; run audit first")
@@ -663,6 +665,7 @@ def next_steps(v, folder):
     return out
 
 
+@attribution.traced
 def report(v, folder):
     good, n = P.report(v, folder)
     old, new = os.path.join(folder, "application-report"), os.path.join(folder, "device-report")
@@ -745,7 +748,7 @@ def main():
     cmd("work", ("id", maybe), ("result", {"nargs": "?", "choices": ("pass", "fail")}), by=half, observed=free, evidence=free, where=free)
     cmd("share", out=must, poam=free), cmd("collect", application=free, models=free, agents=free, poam=free, verification=free), cmd("push", poam=must)
     cmd("next", by=None, handoffs=free), cmd("report", by=None, out=must)
-    a, v = ap.parse_args(), None
+    a, v = attribution.parse(ap), None
     try:
         if a.do == "kinds":
             show_ = lambda t, d: f"{t}:\n" + "\n".join(f"  {k:<18} {x}" for k, x in d.items()) + "\n"

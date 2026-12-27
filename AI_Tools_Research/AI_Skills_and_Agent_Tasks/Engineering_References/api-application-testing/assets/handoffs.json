@@ -1,18 +1,168 @@
 {
  "about": "What this skill passes on, what it takes back, and what holds until the other skill exists. Checks are never tested twice, and never lost between two skills",
  "gives": [
-  {"to": "device-testing:iot", "what": "Every check on firmware, boot, update, memory, radio, ports and chips, and every test that needs the device on a bench", "file": "work-for-device-testing.csv", "sends": ["id", "part", "check", "official_name", "must_never_happen", "how_to_try", "what_was_seen_here", "consequence", "not_by"], "takes_back": ["id", "result", "observed", "who", "kind", "where", "evidence"], "until_then": ""},
-  {"to": "engineering-check:plc-logic", "what": "Each part that reaches control, as an element of the never list, with what it feeds and checks", "file": "elements-for-plc-logic.csv", "sends": ["id", "what", "kind", "consequence", "built_by", "feeds", "checks"], "takes_back": ["chain", "checked", "missing"], "until_then": ""},
-  {"to": "ai-testing:models", "what": "Parts that use an AI model: whether its answer can become a query, a command, a page or a setpoint", "file": "work-for-ai-testing.csv", "sends": ["id", "part", "must_never_happen", "how_to_try", "consequence"], "takes_back": ["id", "result", "observed", "who", "kind", "where", "evidence"], "until_then": "A person tries wrong, false and hostile answers of the model against this part"},
-  {"to": "ai-testing:agents", "what": "Parts that an AI agent can use as a tool, with the rights it has there", "file": "work-for-ai-testing.csv", "sends": ["id", "part", "must_never_happen", "how_to_try", "consequence"], "takes_back": ["id", "result", "observed", "who", "kind", "where", "evidence"], "until_then": "A person lists what the agent may call, and tries what it may not"},
-  {"to": "defect-testing:c", "what": "Memory of native code in an application", "file": "work-for-defect-testing.csv", "sends": ["id", "part", "check", "must_never_happen"], "takes_back": [], "until_then": ""},
-  {"to": "verification:independent", "what": "Every check that somebody else has to try", "file": "work-for-verification.csv", "sends": ["id", "work", "who", "result", "priority", "crosswalk"], "takes_back": ["claims"], "until_then": ""},
-  {"to": "corrective-action:root-cause", "what": "What happens, as cases", "file": "cases-for-corrective-action.csv", "sends": ["id", "kind", "what", "when", "where", "lens", "severity"], "takes_back": [], "until_then": ""}
+  {
+   "to": "device-testing:iot",
+   "what": "Every check on firmware, boot, update, memory, radio, ports and chips, and every test that needs the device on a bench",
+   "file": "work-for-device-testing.csv",
+   "sends": [
+    "id",
+    "part",
+    "check",
+    "official_name",
+    "must_never_happen",
+    "how_to_try",
+    "what_was_seen_here",
+    "consequence",
+    "not_by"
+   ],
+   "takes_back": [
+    "id",
+    "result",
+    "observed",
+    "who",
+    "kind",
+    "where",
+    "evidence"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "engineering-check:plc-logic",
+   "what": "Each part that reaches control, as an element of the never list, with what it feeds and checks",
+   "file": "elements-for-plc-logic.csv",
+   "sends": [
+    "id",
+    "what",
+    "kind",
+    "consequence",
+    "built_by",
+    "feeds",
+    "checks"
+   ],
+   "takes_back": [
+    "chain",
+    "checked",
+    "missing"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "ai-testing:models",
+   "what": "Parts that use an AI model: whether its answer can become a query, a command, a page or a setpoint",
+   "file": "work-for-ai-testing.csv",
+   "sends": [
+    "id",
+    "part",
+    "must_never_happen",
+    "how_to_try",
+    "consequence"
+   ],
+   "takes_back": [
+    "id",
+    "result",
+    "observed",
+    "who",
+    "kind",
+    "where",
+    "evidence"
+   ],
+   "until_then": "A person tries wrong, false and hostile answers of the model against this part"
+  },
+  {
+   "to": "ai-testing:agents",
+   "what": "Parts that an AI agent can use as a tool, with the rights it has there",
+   "file": "work-for-ai-testing.csv",
+   "sends": [
+    "id",
+    "part",
+    "must_never_happen",
+    "how_to_try",
+    "consequence"
+   ],
+   "takes_back": [
+    "id",
+    "result",
+    "observed",
+    "who",
+    "kind",
+    "where",
+    "evidence"
+   ],
+   "until_then": "A person lists what the agent may call, and tries what it may not"
+  },
+  {
+   "to": "defect-testing:c",
+   "what": "Memory of native code in an application",
+   "file": "work-for-defect-testing.csv",
+   "sends": [
+    "id",
+    "part",
+    "check",
+    "must_never_happen"
+   ],
+   "takes_back": [],
+   "until_then": ""
+  },
+  {
+   "to": "verification:independent",
+   "what": "Every check that somebody else has to try",
+   "file": "work-for-verification.csv",
+   "sends": [
+    "id",
+    "work",
+    "who",
+    "result",
+    "priority",
+    "crosswalk"
+   ],
+   "takes_back": [
+    "claims"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "corrective-action:root-cause",
+   "what": "What happens, as cases",
+   "file": "cases-for-corrective-action.csv",
+   "sends": [
+    "id",
+    "kind",
+    "what",
+    "when",
+    "where",
+    "lens",
+    "severity"
+   ],
+   "takes_back": [],
+   "until_then": ""
+  }
  ],
  "accepts": [
-  {"from": "engineering-check:plc-logic", "what": "Elements of the kinds api, iot, runtime and hmi, with what they feed and check", "with": "parts, after a person added types and has"},
-  {"from": "device-testing:iot", "what": "Results of the checks that were passed on, and the cloud, app and local interface of a device", "with": "collect --device"},
-  {"from": "ai-testing:models", "what": "Interfaces that an answer of a model goes into", "with": "parts"},
-  {"from": "ai-testing:agents", "what": "Tools that an agent uses, with their rights", "with": "parts"}
+  {
+   "from": "engineering-check:plc-logic",
+   "what": "Elements of the kinds api, iot, runtime and hmi, with what they feed and check",
+   "with": "parts, after a person added types and has"
+  },
+  {
+   "from": "device-testing:iot",
+   "what": "Results of the checks that were passed on, and the cloud, app and local interface of a device",
+   "with": "collect --device"
+  },
+  {
+   "from": "ai-testing:models",
+   "what": "Interfaces that an answer of a model goes into",
+   "with": "parts"
+  },
+  {
+   "from": "ai-testing:agents",
+   "what": "Tools that an agent uses, with their rights",
+   "with": "parts"
+  },
+  {
+   "from": "quality-assurance:process",
+   "what": "How much testing each item needs, who tests it, and what an AI may do",
+   "with": "read effort-for-all-skills.csv before choosing tests"
+  }
  ]
 }

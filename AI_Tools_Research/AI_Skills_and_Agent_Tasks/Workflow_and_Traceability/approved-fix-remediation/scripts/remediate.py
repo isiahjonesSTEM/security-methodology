@@ -32,7 +32,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, "..", "..", "poam-and-traceability", "scripts"), os.path.join(HERE, "..", "..", "exposure-guard")]
 try:
     import exposure     # noqa: E402
-    from tracker import Refused, Tracker, label, line, missing, production, sha     # noqa: E402
+    from tracker import Refused, Tracker, attribution, label, line, missing, production, sha     # noqa: E402
 except ImportError as exc:
     sys.exit(f"Error: {exc}. This skill needs the poam-and-traceability and exposure-guard folders beside it. Get the whole catalog.")
 
@@ -237,7 +237,7 @@ def apply(t, a):
                     fill = {"repo": repo, "base": before, "head": head, "out": out, "ids": ",".join(r["fingerprint"] for r in rows), "evidence": os.path.abspath(path), "dir": os.path.dirname(os.path.abspath(path))}
                     command = [re.sub(r"\{(\w+)\}", lambda m: fill.get(m[1], m[0]), x) for x in shlex.split(a.retest)]
                     try:
-                        q = subprocess.run(command, cwd=tree, capture_output=True, text=True, timeout=a.timeout)
+                        q = subprocess.run(command, cwd=tree, capture_output=True, text=True, timeout=a.timeout, env={**os.environ, **attribution.environment()})
                         code, log = q.returncode, q.stdout + q.stderr
                     except (OSError, subprocess.TimeoutExpired) as exc:
                         code, log = None, str(exc)
@@ -259,7 +259,9 @@ def apply(t, a):
                 git(repo, "branch", branch, done[-1]["commit"])
                 results.append({"branch": branch, "production": live, "base": base, "head": done[-1]["commit"], "fixes": done})
                 print(f"BRANCH {branch}: {len(done)} fixes" + (". FOR PRODUCTION: needs a person's merge and a planned window" if live else ""))
-    write(a.out, "remediation.json", {"tool": "approved-fix-remediation", "version": "1.0.0", "by": a.by, "branches": results,
+    for b in results:
+        b["attribution"] = attribution.poam(t, {t.item(i)["id"] for f in b["fixes"] for i in f["items"]})
+    write(a.out, "remediation.json", {"tool": "approved-fix-remediation", "version": "1.0.0", "by": a.by, "branches": results, "attribution": attribution.stamp("approved fixes applied", ", ".join(b["branch"] for b in results) or "none", os.path.basename(os.path.abspath(a.repo))),
                                       "not_applied": [{"evidence": os.path.basename(p), "why": w} for p, w in skipped]})
     for b in results:
         write(a.out, b["branch"].replace("/", "-") + ".md", body(b))
@@ -291,7 +293,7 @@ def body(b):
     out += [f"- **{', '.join(f['items'])}:** {f['behavior_change'] or 'not given'} Undo: {f['undo'] or 'revert the commit.'}" for f in b["fixes"]]
     out += ["", "## Your options", "", "- **Merge** to accept them all.", "- **Take one out** by reverting its commit on this branch. Each fix is its own commit.", "- **Close** with a reason in a comment.", "",
             "An item stays open on the POA&M until its fix is in place in every environment listed and it passes the final review."]
-    return "\n".join(out) + "\n"
+    return "\n".join(out) + "\n" + ("\n" + attribution.section(b["attribution"]) if b.get("attribution") else "")
 
 
 def api(method, path, token, data=None):
@@ -368,11 +370,11 @@ def main():
     p = sub.add_parser("questions"); p.add_argument("--out", required=True)
     p = sub.add_parser("plan"); p.add_argument("form")
     p = sub.add_parser("apply"); p.add_argument("--repo", required=True); p.add_argument("--evidence", nargs="+", required=True); p.add_argument("--out", required=True)
-    p.add_argument("--by", required=True); p.add_argument("--base", default="HEAD"); p.add_argument("--retest"); p.add_argument("--timeout", type=int, default=3600)
+    p.add_argument("--by", required=True); p.add_argument("--agent", action="store_true", default=True, help="always on: a script makes these changes"); p.add_argument("--base", default="HEAD"); p.add_argument("--retest"); p.add_argument("--timeout", type=int, default=3600)
     p = sub.add_parser("open"); p.add_argument("--repo", required=True); p.add_argument("--out", required=True); p.add_argument("--github", required=True); p.add_argument("--into", default="main")
     p.add_argument("--remote", default="origin"); p.add_argument("--reviewer"); p.add_argument("--allow-public", action="store_true"); p.add_argument("--send", action="store_true")
     sub.add_parser("status")
-    a = ap.parse_args()
+    a = attribution.parse(ap)
     try:
         t = Tracker(a.db)
         bad = t.audit()

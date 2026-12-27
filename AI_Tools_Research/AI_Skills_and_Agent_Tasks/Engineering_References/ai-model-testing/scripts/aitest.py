@@ -36,7 +36,7 @@ With the other skills:
   aitest.py --db t.db push --poam poam.db --by NAME
   aitest.py --db t.db todo | status | next [--handoffs FOLDER] | report --out FOLDER | audit
 
-An agent adds --agent --model NAME --session ID to every command that has --by. Everything is saved at once.
+An agent adds --agent --model NAME --session ID --why REASON to every command, or it is refused. People add --by, --why and --where. Everything is saved at once.
 """
 import argparse
 import csv
@@ -55,6 +55,7 @@ try:
     import apptest as P     # the same record, rules for tests, ways and exchange as the interface skill
 except ImportError as exc:
     sys.exit(f"Error: {exc}. This skill needs the other reference skills of the same catalog. Get the whole catalog.")
+import attribution      # noqa: E402    who, what, when, where, how and why
 
 Refused, K, W, Q = P.Refused, P.K, P.W, P.Q
 TOOL, AGENTS, DEVICE = "ai-model-testing", "ai-testing:agents", "device-testing:iot"
@@ -412,6 +413,7 @@ def score(v, a, by):
 
 
 # ---------- with the other skills
+@attribution.traced
 def share(v, a, by):
     if v.problems():
         raise Refused("the record has a problem; run audit first")
@@ -569,6 +571,7 @@ def next_steps(v, folder):
     return out
 
 
+@attribution.traced
 def report(v, folder):
     good, n = P.report(v, folder)
     old, new = os.path.join(folder, "application-report"), os.path.join(folder, "ai-report")
@@ -641,7 +644,7 @@ def main():
     for x in ("ways", "todo", "status", "audit"):
         cmd(x, by=False)
     cmd("next", by=False, handoffs=free), cmd("report", by=False, out=must)
-    a, v = ap.parse_args(), None
+    a, v = attribution.parse(ap), None
     try:
         if a.do == "kinds":
             show = lambda t, d: f"\n\n{t}:\n" + "\n".join(f"  {k:<16} {x}" for k, x in d.items())

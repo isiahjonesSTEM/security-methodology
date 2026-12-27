@@ -7,7 +7,7 @@
 | `python-security-defect-testing_single-file.md`, `c-security-defect-testing_single-file.md` | Everything a chat or multimodal model needs for that language, in one file to attach |
 | `build_single_file.py` | Rebuilds the single files |
 | `build_zip.py` | Rebuilds the zip and checksum |
-| `build_user_guide_python.py`, `build_user_guide_c.py`, `build_user_guide_poam.py`, `build_user_guide_remediation.py`, `build_user_guide_verification.py`, `build_user_guide_validation.py`, `build_user_guide_quality.py`, `build_user_guide_corrective.py`, `build_user_guide_prevention.py`, `build_user_guide_controls.py`, `build_user_guide_plc.py`, `build_user_guide_api.py`, `build_user_guide_aimodel.py`, `build_user_guide_aiagent.py`, `build_user_guide_device.py` | Rebuild the PDF user guides (need reportlab) |
+| `build_user_guide_python.py`, `build_user_guide_c.py`, `build_user_guide_poam.py`, `build_user_guide_remediation.py`, `build_user_guide_verification.py`, `build_user_guide_validation.py`, `build_user_guide_assurance.py`, `build_user_guide_quality.py`, `build_user_guide_corrective.py`, `build_user_guide_prevention.py`, `build_user_guide_controls.py`, `build_user_guide_plc.py`, `build_user_guide_api.py`, `build_user_guide_aimodel.py`, `build_user_guide_aiagent.py`, `build_user_guide_device.py` | Rebuild the PDF user guides (need reportlab) |
 | `guide_kit.py` | The shared layout of every user guide |
 
 Check the zip before you use it:

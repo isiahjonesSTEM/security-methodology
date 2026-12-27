@@ -13,7 +13,8 @@
     "In a pipeline, run `qc.py status` or read `quality-report.json`, and stop unless the lot is `released`.",
     "Compare the checksum of what is shipped with the one in the evidence of the lot.",
     "Make the step required, so that only a named person can go around it, and record that as a debt.",
-    "For hardware, lock the shelf or the order in your store system until the release."
+    "For hardware, lock the shelf or the order in your store system until the release.",
+    "Load what went around the gate into `quality-assurance`. It finds a gate without evidence or owner, and asks somebody to look at all exceptions every 90 days."
    ],
    "where": [
     "scripts/qc.py",
@@ -26,10 +27,6 @@
     {
      "skill": "functional-acceptance:test",
      "add": "Ask for a released lot before FAT, SAT or UAT begins"
-    },
-    {
-     "skill": "quality-assurance:process",
-     "add": "Who may go around a gate, and how often this is reviewed"
     }
    ]
   },
@@ -77,7 +74,8 @@
     "Decide which system is the source. Keep the list here as a copy of its critical tasks.",
     "Map its fields to the columns of the maintenance list.",
     "Export results with their date and evidence, and enter them with `done` or `measure`.",
-    "Compare the number of critical tasks each month."
+    "Compare the number of critical tasks each month.",
+    "Name the owner of each plan in `quality-assurance` with `load owners`, kind `maintenance`. Its `share` writes the dates for this skill."
    ],
    "where": [
     "assets/maintenance-template.csv",
@@ -90,10 +88,6 @@
     {
      "skill": "operational-test:evaluation",
      "add": "Values from operation as input for predictive tasks"
-    },
-    {
-     "skill": "quality-assurance:process",
-     "add": "The owner of the plan for each subject, and when it is reviewed"
     }
    ]
   },
@@ -138,7 +132,8 @@
     "Mark which ones were rushed, before you look at the events.",
     "Wait for 20 in each group before you compare.",
     "Show the owner the result with the list of debts, not with names.",
-    "Open a case in the `corrective-action` skill for each event. It always asks about hurry, skipped checks and missing maintenance, and its report counts them over all cases."
+    "Open a case in the `corrective-action` skill for each event. It always asks about hurry, skipped checks and missing maintenance, and its report counts them over all cases.",
+    "Collect the report in `quality-assurance`. After 20 good releases of a kind, `measures` names the least time."
    ],
    "where": [
     "references/method.md"
@@ -146,12 +141,7 @@
    "needs": "Records of releases and events",
    "kit": "hurry",
    "done_when": "20 rushed and 20 planned releases are on record",
-   "roadmap": [
-    {
-     "skill": "quality-assurance:process",
-     "add": "The least time for each kind of release, taken from these numbers"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "QC-GAP-06",
@@ -165,7 +155,8 @@
     "Plant at least 20 mistakes of the kinds that matter, in a copy.",
     "Let each model inspect. Look at the range, not only at the share.",
     "Measure again after each new version, and when the kind of work changes.",
-    "Write the result in `variants/README.md`."
+    "Write the result in `variants/README.md`.",
+    "Collect the report in `quality-assurance`. It decides for each kind of work whether the model may have a role, and takes it back after a critical miss."
    ],
    "where": [
     "variants/README.md",
@@ -174,12 +165,7 @@
    "needs": "Your AI models, and time to make realistic mistakes",
    "kit": "model",
    "done_when": "Each model you use has a result for its role",
-   "roadmap": [
-    {
-     "skill": "quality-assurance:process",
-     "add": "Which result each role needs, and when a role goes back to a person"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "QC-GAP-07",
@@ -193,7 +179,8 @@
     "Export the values with their limits.",
     "Use an individuals chart for single values, or an average and range chart for groups.",
     "Calculate capability only after the chart is stable, from 30 values or more.",
-    "Hand a signal to corrective action, as for the other charts."
+    "Hand a signal to corrective action, as for the other charts.",
+    "Set a goal for each process in `quality-assurance` with `load goals`, and what follows when it is missed."
    ],
    "where": [
     "scripts/qc.py",
@@ -202,12 +189,7 @@
    "needs": "Measured values from production",
    "kit": null,
    "done_when": "One measured value has a chart with your limits",
-   "roadmap": [
-    {
-     "skill": "quality-assurance:process",
-     "add": "Goals for each process, and what is done when they are missed, as higher CMMI levels ask"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "QC-GAP-08",
@@ -221,7 +203,8 @@
     "Run the `own-tests` step on each system.",
     "Use it beside your usual inspection for five lots, one of them rushed.",
     "Compare what each of them found, and how long it took.",
-    "Change the checklists before the tool."
+    "Change the checklists before the tool.",
+    "Load the pilot into `quality-assurance` with `load pilots`, so that somebody decides at its end."
    ],
    "where": [
     "SKILL.md",
@@ -230,12 +213,7 @@
    "needs": "A pilot project",
    "kit": "shop",
    "done_when": "Five lots went through both ways",
-   "roadmap": [
-    {
-     "skill": "quality-assurance:process",
-     "add": "How a pilot becomes the normal way of working"
-    }
-   ]
+   "roadmap": []
   }
  ]
 }

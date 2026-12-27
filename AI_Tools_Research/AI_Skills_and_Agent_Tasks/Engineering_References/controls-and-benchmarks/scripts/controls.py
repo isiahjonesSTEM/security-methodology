@@ -32,7 +32,7 @@ Changes, and the checks that all skills share:
   controls.py --db k.db todo | status | audit | next [--handoffs FOLDER]
   controls.py --db k.db [--refs FOLDER] report --out FOLDER | push --poam poam.db --by NAME
 
-An AI adds --agent --model MODEL --session ID to every step it does.
+An AI adds --agent --model MODEL --session ID --why REASON to every step it does, or it is refused. People add --by, --why and --where.
 
 A setting that was read is not a control that works. It works when somebody who did not set it tried what it has to stop.
 This tool reads files. It never connects to a system, and never changes a setting. It gives no percentage and no grade.
@@ -61,6 +61,7 @@ except ImportError as exc:
     sys.exit(f"Error: {exc}. This skill needs the weakness-prevention skill of the same catalog. Get the whole catalog.")
 from qc import SECRETS, STACK, Refused, Tracker, chain, digest, exposure, label, now, part, places, production, same, sha, split, stated, table, today, words, yes      # noqa: E402
 import qc as Q      # noqa: E402
+import attribution      # noqa: E402    who, what, when, where, how and why
 
 RULES = W.RULES
 with open(os.path.join(HERE, "..", "assets", "change-checks.json"), encoding="utf-8") as _fh:
@@ -241,7 +242,8 @@ def show_map(refs, what):
             raise Refused(f"{w} is not in the local copy; use --refs, and fetch cci")
         rules, why = rules_for(refs, cci=[w])
         asked = {"id": w, "standard": "CCI"}
-        page = [f"# {w}", "", f"> {cell(x['text'])}", "", f"Type: {x['type']}. Status: {x['status']}. NIST SP 800-53 Rev. 5: {'; '.join(f"{name_of(n, W.NIST, refs)} ({class_of(control(n), W.NIST, refs)}), part {n}" if n != control(n) else name_of(n, W.NIST, refs) for n in x['nist']) or 'none, this number ended with an earlier revision'}.", ""] + ([f"**{why[0].upper() + why[1:]}**", ""] if why else [])
+        of = "; ".join(f"{name_of(n, W.NIST, refs)} ({class_of(control(n), W.NIST, refs)}), part {n}" if n != control(n) else name_of(n, W.NIST, refs) for n in x["nist"]) or "none, this number ended with an earlier revision"
+        page = [f"# {w}", "", f"> {cell(x['text'])}", "", f"Type: {x['type']}. Status: {x['status']}. NIST SP 800-53 Rev. 5: {of}.", ""] + ([f"**{why[0].upper() + why[1:]}**", ""] if why else [])
     elif base(w) and not ("62443-4-1" in what):
         asked = {"id": control(w), "standard": W.NIST}
         x = refs.get("nist", w.replace(" ", "")) or refs.get("nist", base(w)) if refs else None
@@ -915,6 +917,7 @@ def share_data(v, refs=None):
             "checks": [{k: x[k] for k in keep} for x in v.all("check").values()]}
 
 
+@attribution.traced
 def share(v, refs, a, by):
     """One list, in the form that each skill reads. The ID of a check is the same everywhere, so its result finds the way back."""
     if v.problems():
@@ -1035,6 +1038,7 @@ def evidence_problems(v):
     return [f"{k}: evidence {e['file']} is missing or was changed" for k, e in every if e and (not os.path.exists(e["path"]) or sha(e["path"]) != e["sha256"])]
 
 
+@attribution.traced
 def report(v, refs, out):
     exposure.keep_private(out)
     ss, cs, ks, bad = v.all("system"), v.all("change"), v.all("check"), v.problems() + evidence_problems(v)
@@ -1061,7 +1065,8 @@ def report(v, refs, out):
         page += ["", f"## {s['id']}: {s['what']}", "", "| Control | Kind | Weight | State | Seen | Design rule | Crosswalk: ID and official name | Can it disturb? |", "|---|---|---|---|---|---|---|---|"]
         for x, it, st, why in sorted([r for r in rows if r[0] is s], key=lambda r: (r[2] in GOOD, ("critical", "major", "minor").index(r[1]["class"]))):
             t = s["cells"].get(it["id"], {})
-            page.append(f"| {it['id']}: {cell(it['title'])[:220]} | {it['kind']} | {it['class']} | {st if st in GOOD else '**' + st + '**'} | {cell(why)[:260]} | {', '.join(it['rules']) or cell(it['no_rule'])} | {'<br>'.join(f"**{y.partition(': ')[0]}:** {cell(y.partition(': ')[2])}" for y in cross_item(it, refs).split(' | '))} | {'; '.join(it['risk']) + ('. Tried first: ' + cell(t['trial']['observed']) if t.get('trial') else '. **Not tried first**' if careful(it, s) else '') if it['risk'] else 'not known to'} |")
+            close = "<br>".join(f"**{y.partition(': ')[0]}:** {cell(y.partition(': ')[2])}" for y in cross_item(it, refs).split(" | "))
+            page.append(f"| {it['id']}: {cell(it['title'])[:220]} | {it['kind']} | {it['class']} | {st if st in GOOD else '**' + st + '**'} | {cell(why)[:260]} | {', '.join(it['rules']) or cell(it['no_rule'])} | {close} | {'; '.join(it['risk']) + ('. Tried first: ' + cell(t['trial']['observed']) if t.get('trial') else '. **Not tried first**' if careful(it, s) else '') if it['risk'] else 'not known to'} |")
     used = [r for r in RULES if any(r in i["rules"] for _, i, _, _ in rows) or any(r in c["rules"] for c in cs.values())]
     if used:
         page += ["", "## Crosswalk of the design rules", ""] + W.cross_table(used, lambda r: cci_of(refs, r))
@@ -1164,7 +1169,7 @@ def main():
     sub.add_parser("next").add_argument("--handoffs")
     sub.add_parser("report").add_argument("--out", required=True)
     sub.add_parser("push", parents=[who]).add_argument("--poam", required=True)
-    a, v = ap.parse_args(), None
+    a, v = attribution.parse(ap), None
     try:
         if a.do in ("fetch", "load", "sources") and not a.refs:
             raise Refused("give --refs with a folder for the local copy")

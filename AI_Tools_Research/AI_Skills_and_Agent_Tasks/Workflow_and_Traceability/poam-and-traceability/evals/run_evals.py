@@ -85,35 +85,35 @@ def main(d):
     proof = put("proof.json", {"ok": 1})
     t("init", "--project", "Test")
     t("policy", "high=30", "--by", "Ana")
-    code, out = t("import", put("c.json", connections([1, 2, 3, 9])), "--by", "skill", "--agent")
+    code, out = t("import", put("c.json", connections([1, 2, 3, 9])), "--by", "skill", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")
     expect("findings become items with a due date from the policy", "4 new" in out and "no due date" not in t("list")[1], out)
-    expect("importing the same results again changes nothing", "4 unchanged" in t("import", os.path.join(d, "c.json"), "--by", "skill", "--agent")[1])
-    code, out = t("import", put("bad.json", proposal([1], status="blocked")), "--by", "skill", "--agent")
+    expect("importing the same results again changes nothing", "4 unchanged" in t("import", os.path.join(d, "c.json"), "--by", "skill", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")[1])
+    code, out = t("import", put("bad.json", proposal([1], status="blocked")), "--by", "skill", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")
     expect("a fix that failed its checks cannot be proposed", code == 1, out)
 
     def made(n):
         """A person gives the fix to the AI, the AI makes it, and it is in place in the only environment."""
         t("plan", n, "--fix-by", "ai", "--found-in", "test", "--fix-in", "test", "--by", "Ana")
-        t("fixed", n, "--evidence", proof, "--by", "skill", "--agent")
-        t("applied", n, "test", "--by", "skill", "--agent")
+        t("fixed", n, "--evidence", proof, "--by", "skill", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")
+        t("applied", n, "test", "--by", "skill", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")
 
     # ---- roles
-    for do in (("decide", 1, "approve", "--by", "bot", "--agent"), ("delegate", 1, "--by", "bot", "--agent"),
-               ("plan", 1, "--fix-by", "ai", "--found-in", "test", "--fix-in", "test", "--by", "bot", "--agent"), ("policy", "high=1", "--by", "bot", "--agent")):
+    for do in (("decide", 1, "approve", "--by", "bot", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1"), ("delegate", 1, "--by", "bot", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1"),
+               ("plan", 1, "--fix-by", "ai", "--found-in", "test", "--fix-in", "test", "--by", "bot", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1"), ("policy", "high=1", "--by", "bot", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")):
         code, out = t(*do)
         expect(f"an agent cannot {do[0]}", code == 1 and "only a person" in out, out)
     expect("nothing can be approved before a fix is proposed", t("decide", 1, "approve", "--by", "Ana")[0] == 1)
-    t("import", put("e1.json", proposal([1])), "--by", "skill", "--agent")
-    expect("a fix cannot be applied before approval", t("fixed", 1, "--evidence", proof, "--by", "skill", "--agent")[0] == 1)
+    t("import", put("e1.json", proposal([1])), "--by", "skill", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")
+    expect("a fix cannot be applied before approval", t("fixed", 1, "--evidence", proof, "--by", "skill", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")[0] == 1)
     expect("the agent that proposed a fix cannot approve it under its own name", t("decide", 1, "approve", "--by", "skill")[0] == 1)
     expect("a rejection needs a reason", t("decide", 1, "reject", "--by", "Ana")[0] == 1)
     t("decide", 1, "approve", "--by", "Ana")
     made(1)
     expect("an item cannot close without a passed test", t("final", 1, "close", "--by", "Ana")[0] == 1)
-    passed = ("verify", 1, "pass", "--evidence", proof, "--reason", "repeated the attack", "--by", "skill", "--agent")
+    passed = ("verify", 1, "pass", "--evidence", proof, "--reason", "repeated the attack", "--by", "skill", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")
     code, out = t(*passed)
     expect("a passed test calls for a person's final review and does not close", code == 0 and "FINAL REVIEW NEEDED" in out and "final_review" in t("list")[1], out)
-    code, out = t("final", 1, "close", "--by", "skill", "--agent")
+    code, out = t("final", 1, "close", "--by", "skill", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")
     expect("an agent cannot do the final review without permission", code == 1 and "no person handed" in out, out)
     expect("asking for a retest needs a reason", t("final", 1, "retest", "--by", "Ana")[0] == 1)
     t("final", 1, "retest", "--reason", "test it with the new gateway", "--by", "Ana")
@@ -121,19 +121,19 @@ def main(d):
     t(*passed)
     t("final", 1, "reopen", "--reason", "the fix is incomplete", "--by", "Ana")
     expect("a person can open it again at the final review", re.search(r"PL-0001\s+\w+\s+open", t("list")[1]))
-    t("import", put("e1.json", proposal([1])), "--by", "skill", "--agent")
-    expect("a reopened item needs a new approval", t("fixed", 1, "--evidence", proof, "--by", "skill", "--agent")[0] == 1)
+    t("import", put("e1.json", proposal([1])), "--by", "skill", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")
+    expect("a reopened item needs a new approval", t("fixed", 1, "--evidence", proof, "--by", "skill", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")[0] == 1)
     t("decide", 1, "approve", "--by", "Ana")
     made(1)
     t(*passed)
     code, out = t("final", 1, "close", "--by", "Ana")
     expect("a person closes it at the final review", code == 0 and "closed" in out, out)
     who = t("history", 1)[1]
-    expect("history names who, when and what evidence", all(x in who for x in ("skill (agent", "Ana (person, stated): approved", "final review: retest", "Ana (person, stated): closed", "sha256")) and re.search(r"\d{4}-\d\d-\d\dT", who), who)
-    code, out = t("import", put("c2.json", connections([1, 2])), "--by", "skill", "--agent")
+    expect("history names who, when and what evidence", all(x in who for x in ("skill (AI, Model A 1, session s1)", "Ana (human) (stated): approved", "final review: retest", "Ana (human) (stated): closed", "sha256", "Where: ", "How: tracker.py decide", "Why: ")) and re.search(r"\d{4}-\d\d-\d\dT", who), who)
+    code, out = t("import", put("c2.json", connections([1, 2])), "--by", "skill", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")
     expect("a closed finding that returns is opened again", "1 reopened" in out and "open" in t("list")[1], out)
     expect("a finding missing from a scan stays open", "2 not seen, still open" in out and "PL-0003" in t("list")[1], out)
-    t("import", put("e1.json", proposal([1])), "--by", "skill", "--agent")
+    t("import", put("e1.json", proposal([1])), "--by", "skill", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")
     t("decide", 1, "approve", "--by", "Ana")
     made(1)
     t("verify", 1, "fail", "--evidence", proof, "--reason", "attack still works", "--by", "Ben")
@@ -141,22 +141,22 @@ def main(d):
     expect("accepting a risk needs a future end date", t("decide", 2, "accept-risk", "--reason", "isolated", "--by", "Ana")[0] == 1)
     out = t("decide", 2, "accept-risk", "--reason", "isolated", "--by", "Ana", "--until", "2999-01-01")[1]
     expect("it warns when a risk is accepted that nobody looked at for security, safety and quality", "NOBODY LOOKED at this for security, safety, quality" in out, out)
-    code, out = t("impact", 2, "--security", "yes", "--safety", "yes", "--reason", "can change the pressure limit", "--by", "skill", "--agent")
+    code, out = t("impact", 2, "--security", "yes", "--safety", "yes", "--reason", "can change the pressure limit", "--by", "skill", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")
     expect("an item says what it means for each of the three", code == 0 and "security: yes, safety: yes, quality: not looked at" in out, out)
-    expect("an agent cannot take back that it touches safety", t("impact", 2, "--safety", "no", "--reason", "I think it does not", "--by", "skill", "--agent")[0] == 1 and t("impact", 2, "--safety", "no", "--quality", "no", "--reason", "seen with the safety engineer", "--by", "Ana")[0] == 0)
+    expect("an agent cannot take back that it touches safety", t("impact", 2, "--safety", "no", "--reason", "I think it does not", "--by", "skill", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")[0] == 1 and t("impact", 2, "--safety", "no", "--quality", "no", "--reason", "seen with the safety engineer", "--by", "Ana")[0] == 0)
     c = sqlite3.connect(db)
     c.execute("UPDATE items SET until='2001-01-01' WHERE id=2")
     c.commit()
     expect("an accepted risk opens again when its date passes", re.search(r"PL-0002\s+\w+\s+open", t("list")[1]))
     form = put("form.json", {"findings": [{"fingerprint": finding(3)["fingerprint"], "decision": "approve, edit or reject", "reason": ""}], "decided_by": "", "decided_on": ""})
     expect("a decision form nobody signed is refused", t("decide", "--form", form)[0] == 1)
-    t("import", put("e3.json", proposal([3])), "--by", "skill", "--agent")
+    t("import", put("e3.json", proposal([3])), "--by", "skill", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")
     put("form.json", {"findings": [{"fingerprint": finding(3)["fingerprint"], "decision": "Approve", "reason": "ok"}], "decided_by": "Ana", "decided_on": "2026-01-05"})
     code, out = t("decide", "--form", form)
     expect("a signed decision form is read", code == 0 and "approved" in out, out)
 
     # ---- GitHub decisions
-    t("import", put("e9.json", proposal([9], 5)), "--by", "skill", "--agent")
+    t("import", put("e9.json", proposal([9], 5)), "--by", "skill", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")
     base = "/repos/o/r/pulls/5"
     GitHub.data[base] = {"merged": False, "state": "open"}
     expect("an undecided pull request keeps waiting", "waiting" in t("sync-github")[1])
@@ -165,8 +165,8 @@ def main(d):
     GitHub.data[base] = {"merged": False, "state": "closed", "closed_at": "2026-01-02T00:00:00Z"}
     GitHub.data.update({"/repos/o/r/issues/5": {"closed_by": {"login": "ana", "type": "User"}}, "/repos/o/r/issues/5/comments": []})
     out = t("sync-github")[1]
-    expect("a rejection without a reason is recorded with the person's name", "no reason" in out and "ana (person, GitHub)" in t("history", 4)[1], t("history", 4)[1])
-    t("import", os.path.join(d, "e9.json"), "--by", "skill", "--agent")
+    expect("a rejection without a reason is recorded with the person's name", "no reason" in out and "ana (human) (GitHub)" in t("history", 4)[1], t("history", 4)[1])
+    t("import", os.path.join(d, "e9.json"), "--by", "skill", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")
     GitHub.data[base] = {"merged": True, "merged_at": "2026-01-03T00:00:00Z", "merged_by": {"login": "cy", "type": "User"}}
     GitHub.data[base + "/reviews"] = [{"state": "APPROVED", "user": {"login": "ana", "type": "User"}}]
     GitHub.data["/repos/o/r/issues/5/comments"] = [{"body": "AI final review: close, retest, reopen", "user": {"login": "guest", "type": "User"}},
@@ -218,7 +218,7 @@ def main(d):
             fh.write(x)
     code, out = r("detect", proj)
     expect("existing trackers and dashboards are detected", all(x in out for x in ("tracking.csv", "grafana", "jira.yml", "POAM_2025.xlsx", "o/r")) and "data.csv" not in out, out)
-    expect("an agent cannot connect a tracker by itself", r("connect", "x", "csv", "x.csv", "--by", "bot", "--agent")[0] == 1)
+    expect("an agent cannot connect a tracker by itself", r("connect", "x", "csv", "x.csv", "--by", "bot", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")[0] == 1)
     table = os.path.join(proj, "tracking.csv")
     r("connect", "sheet", "csv", table, "--by", "Ana")
     r("connect", "board", "metrics", os.path.join(proj, "m"), "--by", "Ana")
@@ -244,7 +244,7 @@ def main(d):
     expect("other tools get only what changed", len(first) == 4 and [x["ID"] for x in json.loads(r("changes", "jira")[1])["items"]] == ["PL-0002"])
 
     # ---- a person can hand the final review to the AI, one item at a time
-    skill = ("--by", "skill", "--agent")
+    skill = ("--by", "skill", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")
     t("import", put("many.json", {"results": [{"result": "confirmed", "finding": finding(n)} for n in range(11, 15)]}), *skill)
     ref = {n: finding(n)["fingerprint"] for n in range(11, 15)}
     def go(n, *how):

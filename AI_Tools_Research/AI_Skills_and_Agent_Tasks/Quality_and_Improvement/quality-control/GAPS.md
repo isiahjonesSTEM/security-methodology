@@ -28,11 +28,11 @@ What this skill does not do yet, or was never tried on.
   2. Compare the checksum of what is shipped with the one in the evidence of the lot.
   3. Make the step required, so that only a named person can go around it, and record that as a debt.
   4. For hardware, lock the shelf or the order in your store system until the release.
+  5. Load what went around the gate into `quality-assurance`. It finds a gate without evidence or owner, and asks somebody to look at all exceptions every 90 days.
 - **Where:** `scripts/qc.py`, `SKILL.md`
 - **Closed when:** An unreleased test change was stopped
 - **What to add to planned skills:**
   - Functional acceptance testing (`functional-acceptance:test`): Ask for a released lot before FAT, SAT or UAT begins
-  - Quality assurance (`quality-assurance:process`): Who may go around a gate, and how often this is reviewed
 
 ## QC-GAP-02
 
@@ -66,11 +66,11 @@ What this skill does not do yet, or was never tried on.
   2. Map its fields to the columns of the maintenance list.
   3. Export results with their date and evidence, and enter them with `done` or `measure`.
   4. Compare the number of critical tasks each month.
+  5. Name the owner of each plan in `quality-assurance` with `load owners`, kind `maintenance`. Its `share` writes the dates for this skill.
 - **Where:** `assets/maintenance-template.csv`, `references/formats.md`
 - **Closed when:** The number of critical tasks agrees in both
 - **What to add to planned skills:**
   - Operational test and evaluation (`operational-test:evaluation`): Values from operation as input for predictive tasks
-  - Quality assurance (`quality-assurance:process`): The owner of the plan for each subject, and when it is reviewed
 
 ## QC-GAP-04
 
@@ -104,10 +104,9 @@ What this skill does not do yet, or was never tried on.
   3. Wait for 20 in each group before you compare.
   4. Show the owner the result with the list of debts, not with names.
   5. Open a case in the `corrective-action` skill for each event. It always asks about hurry, skipped checks and missing maintenance, and its report counts them over all cases.
+  6. Collect the report in `quality-assurance`. After 20 good releases of a kind, `measures` names the least time.
 - **Where:** `references/method.md`
 - **Closed when:** 20 rushed and 20 planned releases are on record
-- **What to add to planned skills:**
-  - Quality assurance (`quality-assurance:process`): The least time for each kind of release, taken from these numbers
 
 ## QC-GAP-06
 
@@ -122,10 +121,9 @@ What this skill does not do yet, or was never tried on.
   2. Let each model inspect. Look at the range, not only at the share.
   3. Measure again after each new version, and when the kind of work changes.
   4. Write the result in `variants/README.md`.
+  5. Collect the report in `quality-assurance`. It decides for each kind of work whether the model may have a role, and takes it back after a critical miss.
 - **Where:** `variants/README.md`, `assets/seeds-template.csv`
 - **Closed when:** Each model you use has a result for its role
-- **What to add to planned skills:**
-  - Quality assurance (`quality-assurance:process`): Which result each role needs, and when a role goes back to a person
 
 ## QC-GAP-07
 
@@ -140,10 +138,9 @@ What this skill does not do yet, or was never tried on.
   2. Use an individuals chart for single values, or an average and range chart for groups.
   3. Calculate capability only after the chart is stable, from 30 values or more.
   4. Hand a signal to corrective action, as for the other charts.
+  5. Set a goal for each process in `quality-assurance` with `load goals`, and what follows when it is missed.
 - **Where:** `scripts/qc.py`, `references/method.md`
 - **Closed when:** One measured value has a chart with your limits
-- **What to add to planned skills:**
-  - Quality assurance (`quality-assurance:process`): Goals for each process, and what is done when they are missed, as higher CMMI levels ask
 
 ## QC-GAP-08
 
@@ -158,10 +155,9 @@ What this skill does not do yet, or was never tried on.
   2. Use it beside your usual inspection for five lots, one of them rushed.
   3. Compare what each of them found, and how long it took.
   4. Change the checklists before the tool.
+  5. Load the pilot into `quality-assurance` with `load pilots`, so that somebody decides at its end.
 - **Where:** `SKILL.md`, `assets/checklist-change.csv`
 - **Closed when:** Five lots went through both ways
-- **What to add to planned skills:**
-  - Quality assurance (`quality-assurance:process`): How a pilot becomes the normal way of working
 
 ## Closing a gap
 

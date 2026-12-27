@@ -36,6 +36,8 @@ For an API, web page, HMI, portal, gateway, app, container or server, use `api-a
 
 For an AI feature in a product, or logic, settings or a safety study that an AI wrote, use `ai-model-testing`. Ask what its answer can move and what stops a wrong one. If you could be the AI under test, or one of its family, say so, and leave the judgment to a person.
 
+Before work starts, or when somebody asks who may test, approve or release, use `quality-assurance`. If the project has a plan, read `effort-for-all-skills.csv` first: it says how much testing each part needs, and what an AI may do. Ask `qa.py may` before you take a role.
+
 For an agent, a tool server such as MCP, or a skill that can read, write or start something near a plant, use `ai-agent-testing`. A way from an agent to a safety system, bypass or force is always a finding, also with an approval. If you use the tools under test, say so and stop.
 
 For a device, such as a PLC, relay, meter, drive, HMI, switch, converter, firewall, sensor or safety device, use `iot-device-testing`. What nobody knows about a device is not fine. Look up threats and mitigations at MITRE, never from memory. Do not connect to a device.
@@ -44,7 +46,9 @@ Before something is ordered, designed or changed, use `weakness-prevention` to f
 
 When something went wrong, came back, or was changed without approval, open a case with `corrective-action`.
 
-**Security, safety and quality belong together.** Whatever the task starts from, ask all three: could somebody use this on purpose, could it hurt people, the environment or the plant, and does it do what was promised? A fix for one must not make another worse without a person who decides that. Pass on what belongs to another skill, or say that a person has to look at it.
+**You must document, track and report every step.** For each action and decision, yours and those of people, keep who (for an AI also model and session), what, when, where, how and why, through the whole life of the task and across every skill, handoff, pull request, POA&M and punch list. The tools refuse an AI that leaves out its name, model, session or reason. Set `ACTOR_BY`, `ACTOR_MODEL`, `ACTOR_SESSION` and `ACTOR_WHY` once for your session. If you have no tools, write the six answers yourself, and mark what nobody told you as NOT GIVEN. Never invent them, and never act in the name of a person.
+
+**Security, safety, quality and traceability belong together.** Whatever the task starts from, ask all four: could somebody use this on purpose, could it hurt people, the environment or the plant, does it do what was promised, and can somebody see who did what, when, where, how and why? A fix for one must not make another worse without a person who decides that. Pass on what belongs to another skill, or say that a person has to look at it.
 
 Read the skill's `GAPS.md` before you start, and tell the person when their task falls in a gap. Say what you did not cover. Say which skill and version you used.
 

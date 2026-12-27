@@ -30,6 +30,7 @@ import legacy       # noqa: E402
 import rules        # noqa: E402
 import scan         # noqa: E402
 
+os.environ.update(ACTOR_BY="Test bot", ACTOR_MODEL="Model A 1", ACTOR_SESSION="s1", ACTOR_WHY="It is a test of the skill")      # an AI says who it is and why
 checks = []
 
 
@@ -358,7 +359,7 @@ def fixes(d):
     track = os.path.join(WORKFLOW, "poam-and-traceability", "scripts", "tracker.py")
     db = os.path.join(d, "p.db")
     run("PY", track, "--db", db, "init", "--project", "T")
-    code, text = run("PY", track, "--db", db, "import", os.path.join(ready, "evidence.json"), "--by", "skill", "--agent")
+    code, text = run("PY", track, "--db", db, "import", os.path.join(ready, "evidence.json"), "--by", "skill", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")
     expect("the POA&M takes the finding and its proposed fix", code == 0 and "awaiting_decision" in run("PY", track, "--db", db, "list")[1], text)
     ids = run("PY", track, "--db", db, "decide", "1", "approve", "--by", "Ana") and run("PY", track, "--db", db, "plan", "1", "--fix-by", "ai", "--found-in", "test", "--fix-in", "test", "--by", "Ana")
     for f in ("copy.c", "fix.json"):
@@ -366,7 +367,7 @@ def fixes(d):
     write(ready, {"fix.json": json.dumps(FIX)})
     retest = f"{sys.executable} {os.path.abspath(SCRIPTS)}/fix_pr.py check --repo {{repo}} --base {{base}} --head {{head}} --fingerprint {{ids}} --fix {{dir}}/fix.json --out {{out}}"
     # sending the pull request adds its address to the evidence, so the person approves that version
-    code, text = run("PY", os.path.join(WORKFLOW, "approved-fix-remediation", "scripts", "remediate.py"), "--db", db, "apply", "--repo", r.root, "--evidence", os.path.join(ready, "evidence.json"), "--out", os.path.join(d, "rem"), "--by", "fixer", "--retest", retest)
+    code, text = run("PY", os.path.join(WORKFLOW, "approved-fix-remediation", "scripts", "remediate.py"), "--db", db, "apply", "--repo", r.root, "--evidence", os.path.join(ready, "evidence.json"), "--out", os.path.join(d, "rem"), "--by", "fixer", "--model", "Model A 1", "--session", "s1", "--why", "A person approved these fixes", "--retest", retest)
     expect("after approval the remediation skill applies and retests the C fix", code == 0 and "retest passed" in text, text + ids[1])
 
 

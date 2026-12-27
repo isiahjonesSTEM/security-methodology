@@ -147,10 +147,9 @@ What this skill does not do yet, or was never tried on.
   2. Add a reader for it beside `project()` in `checks_safety.py`, and report functions below your limit.
   3. Put the limit where your process says so, not in the skill.
   4. Enter the coverage limit in check CH-06 of the `quality-control` skill. Allowing less is a concession there, with a name and a date.
+  5. Which program needs which level comes from `level` in `quality-assurance`. Write the coverage limit there as a criterion.
 - **Where:** `scripts/checks_safety.py`
 - **Closed when:** Functions below your limit appear on the POA&M
-- **What to add to planned skills:**
-  - Quality assurance (`quality-assurance:process`): Which programs need which level of testing
 
 ## PY-GAP-09
 
@@ -164,10 +163,9 @@ What this skill does not do yet, or was never tried on.
   1. Run the `model` step to get the questions, and give them to your model with the single file.
   2. Run it again with `--answers`. Record model, version, date and score in the table of variants.
   3. For images, scans or audio, prepare five examples whose answer you know, and score them the same way.
+  4. Load the score into `quality-assurance` with `load models`. It says when the model may have a role, and when it has to be measured again.
 - **Where:** `variants/README.md`, `variants/llm.md`, `variants/lmm.md`, `variants/ml`
 - **Closed when:** The table of variants shows a score for each model you use
-- **What to add to planned skills:**
-  - Quality assurance (`quality-assurance:process`): The lowest score a model needs, and when it has to be measured again
 
 ## PY-GAP-10
 

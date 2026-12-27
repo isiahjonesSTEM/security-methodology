@@ -2,7 +2,9 @@
 
 Focused, testable skills that AI models and agents can download and use for quality, security and test work. Each skill does one job in depth, proves its results by test, and leaves every decision to a person.
 
-Security, safety and quality are one method here. A rushed release leaves an open access, an open access can stop a safety function, and a missed calibration makes a good product dangerous. So every skill looks at its subject through all three, and passes on what it finds.
+Security, safety, quality and traceability are one method here. A rushed release leaves an open access, an open access can stop a safety function, and a missed calibration makes a good product dangerous. So every skill looks at its subject through all four, and passes on what it finds.
+
+**Every action and decision, by a person or an AI, shows who, what, when, where, how and why,** in every report, handoff, pull request and in the POA&M. An AI that does not say who it is and why it acts is refused by the tools.
 
 ## Give these to your AI
 
@@ -29,10 +31,12 @@ The skills are for your AI to learn and apply to **your** code, wherever it live
 | [`Programming_Languages`](./Programming_Languages) | [`c-security-defect-testing`](./Programming_Languages/c-security-defect-testing) | Finds, proves and fixes defects in C from K&R to C23, in applications, firmware, drivers and the C under other languages |
 | [`Verification_and_Validation`](./Verification_and_Validation) | [`independent-verification`](./Verification_and_Validation/independent-verification) | Checks the work of other skills, AIs and people. AIs hold the roles, and a person stays in the loop |
 | [`Verification_and_Validation`](./Verification_and_Validation) | [`validation`](./Verification_and_Validation/validation) | Shows that it works for its users, that what runs is what was approved, and that corrective actions last. Runs again after every change |
+| [`Quality_and_Improvement`](./Quality_and_Improvement) | [`quality-assurance`](./Quality_and_Improvement/quality-assurance) | Agrees on criteria, effort, roles and evidence before the work, and finds where the work left that plan, such as people or AIs that release their own work |
 | [`Quality_and_Improvement`](./Quality_and_Improvement) | [`quality-control`](./Quality_and_Improvement/quality-control) | Holds changes, documents, AI work and hardware until they are inspected, tracks what a hurry left out, and keeps maintenance ahead of failure |
 | [`Quality_and_Improvement`](./Quality_and_Improvement) | [`corrective-action`](./Quality_and_Improvement/corrective-action) | Finds why it happened, changes that everywhere, and shows that it holds, for security, safety and quality together |
 | [`Workflow_and_Traceability`](./Workflow_and_Traceability) | [`poam-and-traceability`](./Workflow_and_Traceability/poam-and-traceability) | Tracks every finding from discovery to closure: POA&M, punch list, decisions, evidence, dashboard and exports |
 | [`Workflow_and_Traceability`](./Workflow_and_Traceability) | [`approved-fix-remediation`](./Workflow_and_Traceability/approved-fix-remediation) | Makes only approved fixes, after asking who makes each one and which environments it goes into |
+| [`Workflow_and_Traceability`](./Workflow_and_Traceability) | [`attribution`](./Workflow_and_Traceability/attribution) | Shared tool that keeps who, what, when, where, how and why for every step of people and AIs, and puts it into every report |
 | [`Workflow_and_Traceability`](./Workflow_and_Traceability) | [`exposure-guard`](./Workflow_and_Traceability/exposure-guard) | Shared tool that keeps findings private and finds what is already public |
 | [`Workflow_and_Traceability`](./Workflow_and_Traceability) | [`skill-chaining`](./Workflow_and_Traceability/skill-chaining) | Shared tool that passes findings between skills, with a human decision at every link |
 | [`Workflow_and_Traceability`](./Workflow_and_Traceability) | [`gap-closure`](./Workflow_and_Traceability/gap-closure) | Shared tool that lists every skill's gaps, runs its test kit, and records who closed a gap |

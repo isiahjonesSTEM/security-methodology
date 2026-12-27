@@ -280,7 +280,7 @@ def main():
     ap.add_argument("--facts", help="library facts from deps.py")
     ap.add_argument("--analyze", action="store_true")
     ap.add_argument("--out", required=True)
-    a = ap.parse_args()
+    a = scanner.parse(ap)
     if not os.path.isdir(a.target):
         ap.error("target must be a folder")
     try:
@@ -290,10 +290,12 @@ def main():
         print(f"Error: {exc}", file=sys.stderr)
         return 2
     scanner.exposure.keep_private(a.out) if scanner.exposure else os.makedirs(a.out, exist_ok=True)
+    past = json.load(open(a.results, encoding="utf-8")).get("attribution") if a.results else ()
+    r["attribution"] = scanner.trail("findings connected and put in order", f"{len(r['fix_order'])} findings", os.path.basename(os.path.abspath(a.target)), past or ())
     with open(os.path.join(a.out, "connections.json"), "w", encoding="utf-8") as fh:
         json.dump(r, fh, indent=2)
     with open(os.path.join(a.out, "connections.md"), "w", encoding="utf-8") as fh:
-        fh.write(report(r))
+        fh.write(report(r) + scanner.trail_text(r["attribution"]))
     print(f"{len(r['fix_order'])} findings in fix order, {len(r['groups'])} shared causes: {os.path.join(a.out, 'connections.md')}")
     return 0
 

@@ -35,7 +35,7 @@ def expect(name, ok, detail=""):
 
 
 def ai(name, session, model="B 2"):
-    return ("--by", name, "--agent", "--model", model, "--session", session)
+    return ("--by", name, "--agent", "--why", "It is my part of the plan", "--model", model, "--session", session)
 
 
 ANA, DEVIL = ai("Analyst bot", "a1"), ai("Challenger bot", "c1", "C 3")
@@ -292,7 +292,7 @@ def others(d):
     f = lambda n, r="C-MEM-06": {"fingerprint": f"{n:016x}", "rule": r, "title": f"Defect {n}", "file": "gate.c", "line": n, "cwe": "CWE-787"}
     t = lambda *a: c.run(TRACK, "poam.db", *a)
     t("init", "--project", "Test")
-    t("import", c.write("r.json", json.dumps({"results": [{"finding": f(n), "result": "confirmed"} for n in (1, 2, 3)]})), "--by", "Finder bot", "--agent")
+    t("import", c.write("r.json", json.dumps({"results": [{"finding": f(n), "result": "confirmed"} for n in (1, 2, 3)]})), "--by", "Finder bot", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")
     poam = os.path.join(d, "poam.db")
     sqlite3.connect(poam).execute("SELECT 1")
     t("impact", "1", "--security", "yes", "--safety", "yes", "--reason", "it can change the limit", "--by", "Dana Lee")

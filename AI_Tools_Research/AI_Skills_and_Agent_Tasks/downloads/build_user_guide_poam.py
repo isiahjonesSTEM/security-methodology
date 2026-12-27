@@ -30,7 +30,7 @@ chapter("3. Set up", h2("You need"), bullets("Python 3.9 or later. Nothing else 
         p("The second command sets how many days each severity gets. The numbers are only an example, so use your own policy."),
         h2("Your changes are saved by themselves"), p("Every command is saved at once in `poam.db`. There is nothing to save by hand. Include this file in your backups."),
         h2("Using an agent"), code("Use the skill in poam-and-traceability/SKILL.md. Keep the record in\n~/private/plantlink/poam.db. Import the results in ./work, then tell me\nwhat needs a decision from me."))
-chapter("4. Everyday use", h2("Bring in findings"), code(T + "import work/connections/connections.json \\\n    work/pr/evidence.json --by python-skill --agent"),
+chapter("4. Everyday use", h2("Bring in findings"), code(T + "import work/connections/connections.json \\\n    work/pr/evidence.json --by python-skill --agent \\\n    --model \"NAME 1.0\" --session A17 --why \"WHY YOU DO IT\""),
         p("Run this after every scan. New findings are added, known ones are updated, and closed ones that came back are opened again."),
         h2("See the list"), code(T + "list\n" + T + "list --overdue\n" + T + "show PL-0003"),
         h2("Give items an owner, a date and a severity"), code(T + "assign PL-0003 --owner \"Sam Ortiz\" \\\n    --due 2027-01-25 --severity high --by \"Dana Lee\""),
