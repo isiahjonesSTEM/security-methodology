@@ -110,7 +110,7 @@ chapter("12. How well it works, and its limits", h2("Measured on NIST Juliet 1.3
         "Proofs were tested with gcc on Linux. The checks for Windows, macOS and embedded compilers were tested on made-up samples only. Chapter 14 says why, and how to close this.", "Safety and access checks go by names. They do not show that a safety function is right, and nothing here shows compliance with MISRA C or CERT C.", 
         "It opens pull requests on GitHub only. For everything else it writes a patch and a decision form.",
         "Tests run your code. Secrets are removed from its environment, but this is not a sandbox. Use a container for code you do not trust.", "A clean result means nothing was found by these methods. It does not mean the code has no defects."),
-        h2("Independence"), p("The automation that writes a fix also tests it. This does not meet requirements for independent testers, such as SVV-5 in ISA/IEC 62443-4-1. Have different people verify the fixes where that applies."))
+        h2("Independence"), p("The automation that writes a fix also tests it. This does not meet requirements for independent testers, such as SVV-5 Independence of testers in ISA/IEC 62443-4-1. Have different people verify the fixes where that applies."))
 gap_chapters(SKILL, 13)
 parts = []
 for group, title in rules.GROUPS.items():

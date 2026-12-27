@@ -8,7 +8,7 @@ CSV or JSON with these columns, or a text document with one requirement per line
 |---|---|
 | `id` | Your ID. Each one only once |
 | `text` | One requirement |
-| `kind` | `requirement`, `security` or `safety`. IDs such as `SR 3.5`, `CR 2.1` or `SVV-1` count as security, and a row with a SIL as safety |
+| `kind` | `requirement`, `security` or `safety`. IDs such as `SR 3.5` (Input validation), `CR 2.1` (Authorization enforcement) or `SVV-1` (Security requirements testing) count as security, and a row with a SIL as safety |
 | `priority` | `critical`, `high`, `medium` or `low` |
 | `level` | Security level or SIL |
 

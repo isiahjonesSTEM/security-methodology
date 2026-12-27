@@ -18,6 +18,7 @@
   tracker.py --db poam.db final ID close|retest|reopen --by NAME [--reason TEXT] [--agent]    the final review
   tracker.py --db poam.db checks [--change ID] [--skill CAPABILITY] [--open]      the checks that all skills share for each change
   tracker.py --db poam.db check CHECK pass|fail|not-needed --observed TEXT [--evidence FILE] --by NAME [--agent]
+  tracker.py --db poam.db manual [ID --observed TEXT --evidence FILE --until DATE --by PERSON]      manual actions: list them, or record one as done
   tracker.py --db poam.db list [--status S] [--overdue] | show ID | history [ID] | audit
   tracker.py --db poam.db policy critical=7 high=30 medium=90 low=180 --by PERSON
 
@@ -37,6 +38,7 @@ Exit codes: 0 = done, 1 = refused or a problem was found, 2 = error.
 """
 import argparse
 import datetime as dt
+import functools
 import hashlib
 import json
 import os
@@ -61,13 +63,13 @@ CREATE TABLE IF NOT EXISTS items(
   scope TEXT, severity TEXT, severity_basis TEXT, status TEXT NOT NULL, owner TEXT, due TEXT, until TEXT, fix_order INTEGER,
   shared_cause TEXT, test_result TEXT, exact_fix TEXT, pull_request TEXT, pr_repository TEXT, pr_number INTEGER, next_skills TEXT,
   chain TEXT, approver TEXT, fixer TEXT, tester TEXT, found_by TEXT, found_on TEXT, last_seen TEXT, seen INTEGER DEFAULT 1,
-  reopened INTEGER DEFAULT 0, closed_on TEXT, updated TEXT, ai_final TEXT, fix_by TEXT, found_in TEXT, fix_in TEXT, applied_in TEXT, production_ok TEXT, security TEXT, safety TEXT, quality TEXT);
+  reopened INTEGER DEFAULT 0, closed_on TEXT, updated TEXT, ai_final TEXT, fix_by TEXT, found_in TEXT, fix_in TEXT, applied_in TEXT, production_ok TEXT, security TEXT, safety TEXT, quality TEXT, crosswalk TEXT, manual TEXT);
 CREATE TABLE IF NOT EXISTS history(
   n INTEGER PRIMARY KEY AUTOINCREMENT, item INTEGER, at TEXT NOT NULL, who TEXT NOT NULL, kind TEXT NOT NULL, source TEXT NOT NULL,
   action TEXT NOT NULL, before TEXT, after TEXT, reason TEXT, evidence TEXT, evidence_sha256 TEXT, previous TEXT NOT NULL, hash TEXT NOT NULL);
 CREATE TRIGGER IF NOT EXISTS history_no_edit BEFORE UPDATE ON history BEGIN SELECT RAISE(ABORT, 'history cannot be edited'); END;
 CREATE TRIGGER IF NOT EXISTS history_no_delete BEFORE DELETE ON history BEGIN SELECT RAISE(ABORT, 'history cannot be deleted'); END;
-CREATE TABLE IF NOT EXISTS changes(id TEXT PRIMARY KEY, what TEXT, place TEXT, made_by TEXT, approved_by TEXT, approved_on TEXT, safety TEXT, item INTEGER, source TEXT);
+CREATE TABLE IF NOT EXISTS changes(id TEXT PRIMARY KEY, what TEXT, place TEXT, made_by TEXT, approved_by TEXT, approved_on TEXT, safety TEXT, item INTEGER, source TEXT, crosswalk TEXT);
 CREATE TABLE IF NOT EXISTS checks(id TEXT PRIMARY KEY, change TEXT NOT NULL, question TEXT, skill TEXT, round INTEGER DEFAULT 1, state TEXT NOT NULL, observed TEXT,
   evidence TEXT, evidence_sha256 TEXT, who TEXT, kind TEXT, at TEXT);
 CREATE TABLE IF NOT EXISTS targets(name TEXT PRIMARY KEY, kind TEXT, place TEXT, allowed_by TEXT, allowed_on TEXT, last_history INTEGER DEFAULT 0);
@@ -137,6 +139,23 @@ def production(text):
     return [x for x in (text or "").split(", ") if x.startswith(("production", "unknown"))]
 
 
+@functools.lru_cache(None)
+def crosswalk_of(cwe):
+    """The requirements behind a CWE, with ID and official name, from the weakness prevention skill."""
+    n = re.search(r"\d+", str(cwe or ""))
+    if not n:
+        return None
+    try:
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "Engineering_References", "weakness-prevention", "scripts")
+        if path not in sys.path:
+            sys.path.append(path)
+        import prevent
+        rule = prevent.rule_of(None, int(n[0]))
+        return f"Design rule: {rule} {prevent.RULES[rule]['name']} | {prevent.cross_text([rule])}" if rule else None
+    except (ImportError, OSError):      # the tracker also works alone
+        return None
+
+
 class Tracker:
     def __init__(self, path, create=False):
         if not create and not os.path.exists(path):
@@ -146,9 +165,11 @@ class Tracker:
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
         have = {r["name"] for r in self.db.execute("PRAGMA table_info(items)")}
-        for column in ("ai_final", "fix_by", "found_in", "fix_in", "applied_in", "production_ok", *LENS):
+        for column in ("ai_final", "fix_by", "found_in", "fix_in", "applied_in", "production_ok", *LENS, "crosswalk", "manual"):
             if column not in have:      # a record made by an earlier version
                 self.db.execute(f"ALTER TABLE items ADD COLUMN {column} TEXT")
+        if "crosswalk" not in {r["name"] for r in self.db.execute("PRAGMA table_info(changes)")}:
+            self.db.execute("ALTER TABLE changes ADD COLUMN crosswalk TEXT")
         if new and os.name == "posix":
             os.chmod(path, 0o600)
 
@@ -186,6 +207,8 @@ class Tracker:
         if new.get("status") in ("open", "awaiting_decision"):      # a new decision by a person is needed, and with it new permissions
             new.update({k: None for k in ("ai_final", "fix_by", "fix_in", "applied_in", "production_ok") if it[k]})
         old = {k: it[k] for k in new if it[k] != new[k]}
+        if it["manual"] and kind == "agent" and new.get("status") in ("fixed", "final_review", "closed"):
+            raise Refused(f"{label(it['id'])} is a manual action; only a person can do it")
         self.db.execute("BEGIN IMMEDIATE")
         try:
             sets = ", ".join(f"{k}=?" for k in new) + (", " if new else "") + "updated=?"
@@ -203,9 +226,10 @@ class Tracker:
         return (dt.date.today() + dt.timedelta(days=days)).isoformat() if days is not None else None
 
     def seen(self, f, who, kind, **more):
+        f = dict(f, crosswalk=f.get("crosswalk") or crosswalk_of(f.get("cwe")))
         row = self.db.execute("SELECT * FROM items WHERE fingerprint=?", (f["fingerprint"],)).fetchone()
         base = {"title": f.get("title"), "weakness": f.get("cwe"), "rule": f.get("rule"), "file": f.get("file"), "line": f.get("line"),
-                "scope": f.get("scope"), "last_seen": now(), "seen": 1, **{k: v for k, v in more.items() if v is not None}}
+                "scope": f.get("scope"), **{k: f[k] for k in ("crosswalk", "manual") if f.get(k)}, "last_seen": now(), "seen": 1, **{k: v for k, v in more.items() if v is not None}}
         if row is None:
             level = base.pop("suggested", None) or "medium"
             base.update(severity=level, severity_basis="suggested, not confirmed by a person", status="open", found_by=who, found_on=now(),
@@ -243,6 +267,16 @@ class Tracker:
         if "changes" in d and "checks" in d:
             for text in self.share(d, path, who, kind):
                 add(text)
+            for m in d.get("manual_actions", []):
+                it = self.db.execute("SELECT * FROM items WHERE fingerprint=?", (m["fingerprint"],)).fetchone()
+                if m["class"] not in ("partial", "procedural"):
+                    raise Refused(f"{path}: a manual action is for a partial or procedural requirement")
+                if it and it["status"] == "closed":
+                    continue        # done by a person, until its date
+                r = self.seen({"fingerprint": m["fingerprint"], "title": m["title"], "rule": "MANUAL", "file": m["standard"], "line": 0, "crosswalk": m.get("crosswalk"), "manual": m["class"]}, who, kind, exact_fix=m["what"])
+                if r == "new" and m.get("owner"):
+                    self.assign(m["fingerprint"], who, kind, owner=m["owner"])
+                add(f"{r} manual action" + (" for a person" if r == "new" else ""))
             return count
         if "fix_order" in d:
             causes = {g["id"]: f"{g['kind']}: {g['where']}" for g in d["groups"]}
@@ -287,12 +321,12 @@ class Tracker:
         try:
             for c in d["changes"]:
                 item = self.item(c["item"])["id"] if c.get("item") else None
-                row = [c["id"], c["what"], c.get("where"), c.get("made_by"), c.get("approved_by"), c.get("approved_on"), c.get("safety"), item, d.get("tool")]
+                row = [c["id"], c["what"], c.get("where"), c.get("made_by"), c.get("approved_by"), c.get("approved_on"), c.get("safety"), item, d.get("tool"), c.get("crosswalk")]
                 old = self.db.execute("SELECT * FROM changes WHERE id=?", (c["id"],)).fetchone()
                 if old and old["item"] and not item:
                     row[7] = old["item"]
                 if not old or list(old) != row:
-                    self.db.execute("INSERT OR REPLACE INTO changes VALUES(?,?,?,?,?,?,?,?,?)", row)
+                    self.db.execute("INSERT OR REPLACE INTO changes VALUES(?,?,?,?,?,?,?,?,?,?)", row)
                     self.log(row[7], who, kind, "import", f"change {c['id']} " + ("updated" if old else "recorded"), None, json.dumps({"change": c["id"], "row": row}), c["what"], path)
                     out.append("change updated" if old else "new change")
             for c in d["checks"]:
@@ -328,7 +362,7 @@ class Tracker:
                     env = places(ch["place"]) if ch["place"] else None
                 except Refused:
                     env = None
-                new = dict(f, found_in=env, severity=level, severity_basis="suggested, not confirmed by a person", status="open", found_by=who, found_on=now(), last_seen=now(), updated=now(), due=self.due_for(level), test_result="confirmed", **({"safety": "yes"} if ch["safety"] == "yes" else {}))
+                new = dict(f, found_in=env, crosswalk=ch["crosswalk"], severity=level, severity_basis="suggested, not confirmed by a person", status="open", found_by=who, found_on=now(), last_seen=now(), updated=now(), due=self.due_for(level), test_result="confirmed", **({"safety": "yes"} if ch["safety"] == "yes" else {}))
                 cur = self.db.execute(f"INSERT INTO items({','.join(new)}) VALUES({','.join('?' * len(new))})", list(new.values()))
                 self.log(cur.lastrowid, who, kind, source, "found", None, json.dumps({"status": "open", "severity": level}), f"{c['id']} failed: {row['observed']}")
                 it = {"id": cur.lastrowid}
@@ -362,7 +396,7 @@ class Tracker:
         return row
 
     def checks(self, where="1=1", args=()):
-        return self.db.execute(f"SELECT c.*, h.what, h.place, h.made_by, h.approved_by, h.item, h.safety FROM checks c JOIN changes h ON h.id=c.change WHERE {where} "
+        return self.db.execute(f"SELECT c.*, h.what, h.place, h.made_by, h.approved_by, h.item, h.safety, h.crosswalk FROM checks c JOIN changes h ON h.id=c.change WHERE {where} "
                                "ORDER BY CASE c.state WHEN 'fail' THEN 0 WHEN 'open' THEN 1 ELSE 2 END, CASE h.safety WHEN 'yes' THEN 0 ELSE 1 END, c.change, c.rowid", args).fetchall()
 
     # ---------- decisions
@@ -413,9 +447,33 @@ class Tracker:
                 for f in d["findings"] if f["decision"].strip().lower() in words]
         return done, blank
 
+    def manual(self, ref, observed, evidence, until, who, kind):
+        """A person did what no test can show. It closes until its date."""
+        it = self.item(ref)
+        if not it["manual"]:
+            raise Refused(f"{label(it['id'])} is not a manual action; it needs a fix, a test and a final review")
+        if kind != "person":
+            raise Refused("only a person can do a manual action, and say that it was done")
+        if it["status"] == "closed":
+            raise Refused(f"{label(it['id'])} is done until {it['until']}")
+        if len((observed or "").split()) < 5 or not evidence or not until:
+            raise Refused("a manual action needs --observed with what was done and seen, --evidence and --until")
+        end = day(until)
+        if end <= dt.date.today().isoformat() or end > (dt.date.today() + dt.timedelta(days=400)).isoformat():
+            raise Refused("--until has to be a date within the next 13 months, so somebody looks again")
+        return self.change(it, who, kind, "stated", "manual action done", observed, evidence, status="closed", approver=who, tester=who, closed_on=now(), until=end)
+
+    def manual_done(self, fingerprint):
+        """[what a person recorded], when the action is done and its date has not passed."""
+        it = self.db.execute("SELECT * FROM items WHERE fingerprint=? AND status='closed'", (fingerprint,)).fetchone()
+        h = it and self.db.execute("SELECT * FROM history WHERE item=? AND action='manual action done' AND kind='person' ORDER BY n DESC LIMIT 1", (it["id"],)).fetchone()
+        return [{"observed": h["reason"], "who": h["who"], "on": h["at"][:10], "until": it["until"]}] if h else []
+
     def expire(self):
-        """Postponed and accepted items open again when their date passes."""
+        """Postponed and accepted items, and manual actions, open again when their date passes."""
         today = dt.date.today().isoformat()
+        for it in self.items("status='closed' AND manual IS NOT NULL AND until < ?", (today,)):
+            self.change(it, "tracker", "tool", "date", "manual action is due again", f"end date {it['until']} passed", status="open", until=None, approver=None, tester=None, closed_on=None)
         for it in self.items("status IN ('deferred','risk_accepted') AND until < ?", (today,)):
             self.change(it, "tracker", "tool", "date", f"{it['status'].replace('_', ' ')} ended", f"end date {it['until']} passed", status="open", until=None)
 
@@ -645,7 +703,7 @@ class Tracker:
                 "no_environment": sum(not r["found_in"] for r in live), "overdue": len(late), "no_owner": sum(not r["owner"] for r in live), "no_due_date": sum(not r["due"] for r in live),
                 "severity_not_confirmed": sum(r["severity_basis"].startswith("suggested") for r in live),
                 "not_looked_at": sum(not all(r[k] for k in LENS) for r in live), "open_by_subject": {k: sum(r[k] == "yes" for r in live) for k in LENS},
-                "changes": self.db.execute("SELECT COUNT(*) c FROM changes").fetchone()["c"], "changes_with_open_checks": self.db.execute("SELECT COUNT(DISTINCT change) c FROM checks WHERE state IN ('open','fail')").fetchone()["c"],
+                "manual_actions": sum(bool(r["manual"]) for r in live), "changes": self.db.execute("SELECT COUNT(*) c FROM changes").fetchone()["c"], "changes_with_open_checks": self.db.execute("SELECT COUNT(DISTINCT change) c FROM checks WHERE state IN ('open','fail')").fetchone()["c"],
                 "checks_open": self.db.execute("SELECT COUNT(*) c FROM checks WHERE state='open'").fetchone()["c"], "checks_failed": self.db.execute("SELECT COUNT(*) c FROM checks WHERE state='fail'").fetchone()["c"],
                 "checks_not_needed": self.db.execute("SELECT COUNT(*) c FROM checks WHERE state='not-needed'").fetchone()["c"],
                 "reopened": sum(r["reopened"] for r in rows), "rejected": rejected["c"], "rejected_without_reason": rejected["n"] or 0,
@@ -661,7 +719,7 @@ def github(path):
 
 def line(it):
     late = " OVERDUE" if it["due"] and it["due"] < dt.date.today().isoformat() and it["status"] in ("open", "awaiting_decision", "approved", "fixed", "final_review") else ""
-    return f"{label(it['id'])}  {it['severity']:<8} {it['status']:<17} {it['owner'] or 'no owner':<14} {it['due'] or 'no due date':<11}{late}  {it['title']}  {it['file']}:{it['line']}"
+    return f"{label(it['id'])}  {it['severity']:<8} {it['status']:<17} {it['owner'] or 'no owner':<14} {it['due'] or 'no due date':<11}{late}  {'HUMAN MANUAL ACTION  ' if it['manual'] else ''}{it['title'].removeprefix('Human manual action: ') if it['manual'] else it['title']}  {it['file']}{':' + str(it['line']) if it['line'] else ''}"
 
 
 def check_line(c):
@@ -700,6 +758,7 @@ def main():
     p = sub.add_parser("final", parents=[who, auto]); p.add_argument("id"); p.add_argument("choice", choices=("close", "retest", "reopen")); p.add_argument("--reason")
     p = sub.add_parser("checks"); p.add_argument("--change"); p.add_argument("--skill"); p.add_argument("--open", action="store_true", help="only open and failed ones")
     p = sub.add_parser("check", parents=[who, auto]); p.add_argument("id"); p.add_argument("result", choices=("pass", "fail", "not-needed")); p.add_argument("--observed", required=True); p.add_argument("--evidence")
+    p = sub.add_parser("manual", parents=[auto]); p.add_argument("id", nargs="?"); p.add_argument("--observed"); p.add_argument("--evidence"); p.add_argument("--until"); p.add_argument("--by")
     p = sub.add_parser("list"); p.add_argument("--status", choices=STATUS); p.add_argument("--overdue", action="store_true")
     p = sub.add_parser("show"); p.add_argument("id")
     p = sub.add_parser("history"); p.add_argument("id", nargs="?")
@@ -772,6 +831,15 @@ def main():
             t.log(None, a.by, "person", "stated", "due date policy set", t.setting("policy"), json.dumps(days))
             t.setting("policy", json.dumps(days))
             print("Due dates for new items: " + ", ".join(f"{k} {v} days" for k, v in days.items()))
+        elif a.do == "manual":
+            if a.id:
+                it = t.manual(a.id, a.observed, a.evidence, a.until, a.by, kind)
+                print(f"{label(it['id'])}  done by {a.by} until {it['until']}")
+            else:
+                rows = t.items("manual IS NOT NULL AND status!='closed'")
+                for it in rows:
+                    print(f"{line(it)}\n      {it['exact_fix'] or ''}" + (f"\n      {it['crosswalk']}" if it["crosswalk"] else ""))
+                print(f"{len(rows)} manual actions for people")
         elif a.do == "checks":
             rows = [c for c in t.checks() if a.change in (None, c["change"]) and a.skill in (None, c["skill"]) and (not a.open or c["state"] in ("open", "fail"))]
             for c in rows:

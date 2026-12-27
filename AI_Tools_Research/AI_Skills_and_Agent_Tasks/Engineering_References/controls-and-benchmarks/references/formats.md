@@ -13,6 +13,7 @@ Lists are CSV or JSON. More than one value in a cell is separated by `;`. Dates 
 | `test` | What to try. If empty, the test of the design rule is used |
 | `interface` | `yes` if it touches inputs or outputs. If empty, the tool decides from the parts of the system |
 | `may_disrupt` | `yes` or `no`. If empty, the tool looks for words |
+| `kind` | `technical`, `partial` or `procedural`. If empty, the tool decides, see the [method](./method.md) |
 | `how`, `fix` | Where to look, and how to set it |
 
 | `op` | True when the setting |
@@ -23,6 +24,20 @@ Lists are CSV or JSON. More than one value in a cell is separated by `;`. Dates 
 | `present`, `absent` | is, or is not, in the export |
 
 Capital letters do not matter. Also read: XCCDF (`.xml`, or the `.zip` of a STIG), `.ckl` and `.cklb`.
+
+## Requirements
+
+For `require`, as in `assets/requirements-template.csv`:
+
+| Column | Contents |
+|---|---|
+| `standard`, `requirement` | Required. The ID only, such as `ISA/IEC 62443-4-1` and `SM-4` |
+| `name`, `class` | The tool knows them for NIST SP 800-53 Rev. 5, CCI and ISA/IEC 62443-2-1:2024, 3-3, 4-1 and 4-2. For others, give the official name and the class |
+| `action` | What a person does, in your own words |
+| `owner` | Who does it |
+| `items` | Items that carry it out, such as `Own-list/H-02` |
+
+`manual-actions-for-people.csv` has `id`, `class`, `standard`, `requirement` with ID and official name, `what_a_person_does`, `supporting_evidence`, `owner`, `crosswalk`, and empty columns to fill in.
 
 ## Systems
 

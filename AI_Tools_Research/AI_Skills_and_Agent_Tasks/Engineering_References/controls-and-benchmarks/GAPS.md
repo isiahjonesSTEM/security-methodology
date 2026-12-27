@@ -10,8 +10,8 @@ What this skill does not do yet, or was never tried on.
 | [KB-GAP-02](#kb-gap-02) | Getting the settings | Partly covered | A person who may log in, and a test system | `own-export` |
 | [KB-GAP-03](#kb-gap-03) | Dynamic testing of interfaces | Not covered | A test system, and a person who knows the interfaces | `round-trip` |
 | [KB-GAP-04](#kb-gap-04) | Safety functions near a change | Not covered | A functional safety person, and the safety requirements | `trial` |
-| [KB-GAP-05](#kb-gap-05) | Whole requirements and security levels | Not covered | A copy of the standard, and somebody who knows it | `review` |
-| [KB-GAP-06](#kb-gap-06) | Outside review of the crosswalk | Not tested | Two people, and copies of the standards | `review` |
+| [KB-GAP-05](#kb-gap-05) | Whole requirements and security levels | Partly covered | A copy of the standard, and somebody who knows it | `manual` |
+| [KB-GAP-06](#kb-gap-06) | Outside review of the crosswalk and the classes | Not tested | Two people, and copies of the standards | `review` |
 | [KB-GAP-07](#kb-gap-07) | What an export cannot show | Partly covered | Logs of the systems | `own-export` |
 | [KB-GAP-08](#kb-gap-08) | Practices for applications, AI and PLC logic | Partly covered | The lists that you follow | `own-benchmark` |
 | [KB-GAP-09](#kb-gap-09) | Real projects, computers and AI models | Not tested | A test system, and people who know it | `model` |
@@ -86,35 +86,36 @@ What this skill does not do yet, or was never tried on.
 
 ## KB-GAP-05
 
-**Whole requirements and security levels.** Nothing checks it yet.
+**Whole requirements and security levels.** Some of it is checked.
 
-- **What is missing:** One setting is one part of a requirement. The skill does not say that a 62443 or NIST requirement is met.
-- **Why it is not in the skill:** A requirement also needs a process, people and other parts, and the text of the standard.
+- **What is missing:** A requirement counts as shown when all controls linked to it work. Whether these are all that it needs, the skill cannot know. It does not say that a standard or a security level is met. Partial and procedural requirements wait for a person.
+- **Why it is not in the skill:** A requirement also needs a process, people and other parts, and the text of the standard. No test can show these.
 - **Why it matters:** A list of green settings can hide a requirement that nobody meets.
 - **What to add:** The other parts of each requirement, from your own copy.
 - **How:**
-  1. For each requirement, list what else it needs beside the settings.
-  2. Add these as items without `setting`, with their own `test`.
-  3. Let somebody who knows the standard decide whether the parts together are enough.
-  4. Keep the wording of the standard on your computer.
-- **Where:** `assets/items-template.csv`
-- **Closed when:** One requirement has all of its parts as items
+  1. Run `requirements`, and read each one in your own copy.
+  2. List what else it needs beside the settings.
+  3. Add these as items with their own `test`, or with `require` when only people can show them.
+  4. Do the manual actions, and record them with `confirm` or `tracker.py manual`.
+  5. Let somebody who knows the standard decide whether the parts together are enough.
+- **Where:** `assets/items-template.csv`, `assets/requirements-template.csv`
+- **Closed when:** One requirement has all of its parts, and its manual action was confirmed
 - **What to add to planned skills:**
   - ISA/IEC 62443-3-3 and 4-2 technical testing (`requirement-testing:iec-62443`): The full test of each requirement, with the settings from here as one part
 
 ## KB-GAP-06
 
-**Outside review of the crosswalk.** Built, but never run in this setting.
+**Outside review of the crosswalk and the classes.** Built, but never run in this setting.
 
-- **What is missing:** The links between design rules, NIST controls and ISA/IEC 62443-4-2 were written for this catalog. No outside expert has reviewed them. Management controls have no link.
+- **What is missing:** The crosswalk between design rules, NIST SP 800-53 Rev. 5 and ISA/IEC 62443-2-1:2024, 3-3, 4-1 and 4-2, and the classes technical, partial and procedural, were written for this catalog. No outside expert has reviewed them. Controls that no 62443 requirement comes close to have no link, and ISA/IEC 62443-2-4 and 3-2 are not on it.
 - **Why it is not in the skill:** It needs people who work with both.
-- **Why it matters:** A wrong link leads to the wrong test.
+- **Why it matters:** A wrong link leads to the wrong test. A wrong class calls something tested that only a person can show.
 - **What to add:** A review by people who know the standards.
 - **How:**
   1. Run `controls.py map` for the numbers that you use most.
   2. Compare with your own copies.
-  3. Change `assets/crosswalk.json`, add a check to the evals, and propose a pull request.
-- **Where:** `assets/crosswalk.json`
+  3. Change `../weakness-prevention/assets/crosswalk.json`, add a check to the evals, and propose a pull request.
+- **Where:** `../weakness-prevention/assets/crosswalk.json`
 - **Closed when:** Two experts have reviewed the crosswalk, and their changes are merged
 
 ## KB-GAP-07

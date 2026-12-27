@@ -2,16 +2,16 @@
 
 This skill produces evidence that supports these practices. Using it does not make a product, project or organization compliant or certified.
 
-| Step | NIST SP 800-53 Rev. 5 | NIST SP 800-160 Vol. 1 Rev. 1 | CMMI practice area |
+| Step | NIST SP 800-53 Rev. 5: ID and official name | NIST SP 800-160 Vol. 1 Rev. 1 | CMMI practice area: ID and name |
 |---|---|---|---|
-| Checklists and gates | CM-3 change control, SA-11 developer testing | Quality assurance; Verification | Process Quality Assurance |
-| Second inspector | CM-4 impact analyses, SA-11 | Verification | Peer Reviews |
-| Hardware and deliveries | SR-10 inspection of systems or components, SR-11 component authenticity | Acquisition; Transition | Supplier agreements |
-| Skipped checks and events | CA-5 plan of action and milestones, SI-2 flaw remediation | Risk management | Risk and Opportunity Management |
-| Preventive and predictive maintenance | MA-2 controlled maintenance, MA-6 timely maintenance, CP-9 backup, AT-2 and AT-3 training | Maintenance; Operation; Disposal | Continuity |
-| Charts and planted mistakes | CA-7 continuous monitoring, as input | Measurement | Managing Performance and Measurement |
+| Checklists and gates | CM-3 Configuration Change Control; SA-11 Developer Testing and Evaluation | Quality assurance; Verification | PQA Process Quality Assurance |
+| Second inspector | CM-4 Impact Analyses; SA-11 Developer Testing and Evaluation | Verification | PR Peer Reviews |
+| Hardware and deliveries | SR-10 Inspection of Systems or Components; SR-11 Component Authenticity | Acquisition; Transition | SAM Supplier Agreement Management |
+| Skipped checks and events | CA-5 Plan of Action and Milestones; SI-2 Flaw Remediation | Risk management | RSK Risk and Opportunity Management |
+| Preventive and predictive maintenance | MA-2 Controlled Maintenance; MA-6 Timely Maintenance; CP-9 System Backup; AT-2 Literacy Training and Awareness; AT-3 Role-based Training | Maintenance; Operation; Disposal | CONT Continuity |
+| Charts and planted mistakes | CA-7 Continuous Monitoring, as input | Measurement | MPM Managing Performance and Measurement |
 
-For products that follow ISA/IEC 62443-4-1, results feed the practices for verification and validation testing (SVV), management of security-related issues (DM) and security updates (SUM). For control systems in operation, ISA/IEC 62443-2-1 and 62443-2-4 have their own requirements for changes, maintenance and backups. Compare your list with your own copy.
+For products that follow ISA/IEC 62443-4-1, results feed SM-12 Process verification, SVV-1 Security requirements testing, DM-4 Addressing security-related issues, SUM-1 Security update qualification. For control systems in operation, ISA/IEC 62443-2-1 has CM 1.4 Change control, COMP 3.2 Security patch validation and installation, AVAIL 2.1 Backup and AVAIL 2.3 Backup verification. ISA/IEC 62443-2-4 has its own requirements for service providers. Compare your list with your own copy.
 
 ## What it does not satisfy
 
@@ -20,4 +20,4 @@ For products that follow ISA/IEC 62443-4-1, results feed the practices for verif
 - **Electrical, pressure or other tests required by law.** Qualified people do these.
 - **An assessment of functional safety.**
 
-Practice names are given for lookup. The standards themselves are the authority.
+IDs and official names are given so that you can find each requirement in your own copy. The descriptions are in our own words. The standards themselves are the authority.

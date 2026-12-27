@@ -17,6 +17,11 @@ What has to be true, and what is:
   controls.py --db k.db look SYSTEM ITEM right|wrong --observed TEXT --evidence FILE --by NAME      for items that a file cannot answer
   controls.py --db k.db test SYSTEM ITEM pass|fail --observed TEXT --evidence FILE --by NAME        does the protection work?
 
+Requirements, each with its ID, official name and crosswalk:
+  controls.py --db k.db --refs FOLDER require FILE --by NAME       more requirements that count here, also those that no setting can show
+  controls.py --db k.db --refs FOLDER requirements                 technical: tested. partial: supporting evidence. procedural: manual action
+  controls.py --db k.db --refs FOLDER confirm REQUIREMENT --observed TEXT --evidence FILE --until DATE --by PERSON    the manual action was done
+
 Changes, and the checks that all skills share:
   controls.py --db k.db change FILE --by NAME                  planned changes, before they are made
   controls.py --db k.db checks [CHANGE]
@@ -58,8 +63,8 @@ from qc import SECRETS, STACK, Refused, Tracker, chain, digest, exposure, label,
 import qc as Q      # noqa: E402
 
 RULES = W.RULES
-with open(os.path.join(HERE, "..", "assets", "crosswalk.json"), encoding="utf-8") as _fh:
-    CROSS = json.load(_fh)
+with open(os.path.join(HERE, "..", "assets", "change-checks.json"), encoding="utf-8") as _fh:
+    CROSS = {**W.CROSS, **json.load(_fh)}
 NIST = {}
 for _r, _ids in CROSS["rules"].items():
     for _n in _ids:
@@ -72,10 +77,13 @@ CLASSES = {"high": "critical", "critical": "critical", "medium": "major", "major
 OLD = 90        # days until a reading is too old
 SECRET_NAME = re.compile(r"(?i)pass(word|wd|phrase)?s?$|secret|communit(y|ies)|private|\bkey$|psk|token|credential")
 PLAIN = re.compile(r"(?i)^(yes|no|on|off|true|false|enabled?|disabled?|none|\d{1,9})$")
-STATES = {"works": "The value is right, and a test after the last change showed that it protects", "set": "The value is right. Nobody showed yet that it protects", "differs": "The value is not the approved one",
+SHOWN = {"shown": "Technical, and every control that carries it out was shown to work", "fails": "A control that carries it out differs or does not protect", "not tested": "Technical or partial, and nobody showed it yet",
+         "supporting evidence": "Partial. The technical part was tested, and that is only supporting evidence. A person has to show the rest", "manual action": "Procedural. No test can show it. A person has to do it", "confirmed": "A person did the manual part, with evidence and an end date"}
+STATES = {"manual action": "Procedural. No setting and no test can show it. A person has to do it, and confirm it", "works": "The value is right, and a test after the last change showed that it protects", "set": "The value is right. Nobody showed yet that it protects", "differs": "The value is not the approved one",
           "broken": "A test showed that it does not protect", "not read": "Nobody looked yet", "old": f"Last looked at more than {OLD} days ago", "inherited": "Another system or supplier carries it, with evidence",
           "not applicable": "A person said why it has no place here"}
-GOOD = ("works", "inherited", "not applicable")
+GOOD = ("works", "inherited", "not applicable", "confirmed")
+STATES["confirmed"] = "A person did the manual action, with evidence and an end date"
 BASE = re.compile(r"[A-Z]{2}-\d+")
 cell = W.cell
 
@@ -104,7 +112,7 @@ class Refs:
 
             def walk(c):
                 prop = lambda n: next((p["value"] for p in c.get("props", []) if p["name"] == n), "")
-                rows.append((nice_id(c["id"]), {"title": c["title"], "withdrawn": prop("status") == "withdrawn"}))
+                rows.append((nice_id(c["id"]), {"title": c["title"], "withdrawn": prop("status") == "withdrawn", "level": sorted(p["value"] for p in c.get("props", []) if p["name"] == "implementation-level")}))
                 for x in c.get("controls", []):
                     walk(x)
             for g in d["groups"]:
@@ -180,8 +188,51 @@ def rules_for(refs, nist=(), cci=(), iec=()):
 norm = lambda i: re.sub(r"[^A-Z0-9.]", "", re.sub(r"^(EDR|HDR|NDR|SAR|SR|CR)", "CR", str(i).upper().strip()))
 
 
+def class_of(id_, standard, refs=None):
+    """technical, partial or procedural. For a control that the crosswalk does not name, NIST says who carries it out."""
+    if standard == "CCI":
+        x = refs.get("cci", id_) if refs else None
+        return "technical" if x and x["type"] == "technical" else max((class_of(n, W.NIST, refs) for n in x["nist"]), key=("procedural", "partial", "technical").index) if x and x["nist"] else "procedural" if x else "partial"
+    k = W.class_of(id_, standard)
+    if standard == W.NIST and k == "procedural" and base(id_) not in CROSS["names"][W.NIST] and refs:
+        level = (refs.get("nist", control(id_)) or refs.get("nist", base(id_)) or {}).get("level")
+        return {"system": "technical", "organization system": "partial"}.get(" ".join(level or []), "procedural")
+    return k
+
+
+def control(text):
+    """`AC-7 a` -> AC-7, `AC-2 (1) (a)` -> AC-2(1)"""
+    m = re.match(r"([A-Z]{2}-\d+)\s*(\(\d+\))?", str(text).upper().strip())
+    return m[1] + (m[2] or "") if m else str(text)
+
+
+def name_of(id_, standard, refs=None):
+    x = refs.get({"CCI": "cci", W.NIST: "nist"}.get(standard, "nist"), control(id_) if standard == W.NIST else id_) if refs and standard in ("CCI", W.NIST) else None
+    if standard == "CCI":       # it has no name, so its public definition is given
+        return f"{id_} {x['text']}" if x else f"{id_} (load the CCI list for its definition)"
+    return f"{control(id_)} {x['title']}" if x else W.official(id_, standard)
+
+
+def named(it, refs=None):
+    """{standard: [(ID with official name, class)]} of one item, with what follows from its CCI and its 62443-4-2 numbers."""
+    own = [control(n) for c in it["cci"] for n in ((refs.get("cci", c) or {}).get("nist", []) if refs else [])]
+    prog = [i for i in it["iec"] if i in CROSS["names"][W.PROGRAM]]
+    comp = [i for i in it["iec"] if not i.startswith("SR") and "-" not in i and i not in prog]
+    out = {W.NIST: [control(n) for n in it["nist"]] + own, "CCI": it["cci"], W.COMPONENT: comp, W.SYSTEM: [i for i in it["iec"] if re.match(r"SR \d", i)] + [x for x in (f"SR {i.split()[-1]}" for i in comp) if x in CROSS["names"][W.SYSTEM]], W.LIFECYCLE: [i for i in it["iec"] if "-" in i], W.PROGRAM: prog}
+    return {s: [(i, name_of(i, s, refs), class_of(i, s, refs)) for i in dict.fromkeys(x)] for s, x in out.items() if x}
+
+
+def cci_of(refs, rule, most=6):
+    """The CCI below the controls of a rule, from the local copy."""
+    if not refs:
+        return [("CCI", "load the list with fetch cci")]
+    got = [(i, d) for i, d in ((i, json.loads(d)) for i, d in refs.db.execute("SELECT id, data FROM cci ORDER BY id")) if d["status"] != "deprecated" and any(base(n) in CROSS["rules"][rule] for n in d["nist"])]
+    return [("CCI", f"{i} {d['text']} ({class_of(i, 'CCI', refs)})") for i, d in got[:most]] + ([("CCI", f"and {len(got) - most} more, all in the JSON report")] if len(got) > most else [])
+
+
 def show_map(refs, what):
-    w = what.strip().upper()
+    w, asked = re.sub(r"^(ISA/IEC )?62443-[34]-[1-3]\s+|^NIST( SP 800-53)?( REV\. 5)?\s+", "", what.strip().upper()), None
+    twin = CROSS["names"][W.LIFECYCLE].get(w) if base(w) else None        # SI-2 is a control and a requirement of 4-1
     if w in RULES:
         rules, page = [w], [f"# {w}: {RULES[w]['name']}", ""]
     elif re.fullmatch(r"CCI-\d{6}", w):
@@ -189,22 +240,35 @@ def show_map(refs, what):
         if not x:
             raise Refused(f"{w} is not in the local copy; use --refs, and fetch cci")
         rules, why = rules_for(refs, cci=[w])
-        page = [f"# {w}", "", f"> {cell(x['text'])}", "", f"Type: {x['type']}. Status: {x['status']}. NIST SP 800-53 Rev. 5: {', '.join(x['nist']) or 'none, this number ended with an earlier revision'}.", ""] + ([f"**{why[0].upper() + why[1:]}**", ""] if why else [])
-    elif base(w):
+        asked = {"id": w, "standard": "CCI"}
+        page = [f"# {w}", "", f"> {cell(x['text'])}", "", f"Type: {x['type']}. Status: {x['status']}. NIST SP 800-53 Rev. 5: {'; '.join(f"{name_of(n, W.NIST, refs)} ({class_of(control(n), W.NIST, refs)}), part {n}" if n != control(n) else name_of(n, W.NIST, refs) for n in x['nist']) or 'none, this number ended with an earlier revision'}.", ""] + ([f"**{why[0].upper() + why[1:]}**", ""] if why else [])
+    elif base(w) and not ("62443-4-1" in what):
+        asked = {"id": control(w), "standard": W.NIST}
         x = refs.get("nist", w.replace(" ", "")) or refs.get("nist", base(w)) if refs else None
         if refs and not x or x and x["withdrawn"]:
             raise Refused(f"{w} is " + ("withdrawn from Rev. 5" if x else "not in the catalog"))
         rules, why = rules_for(refs, nist=[w])
         ccis = [i for i, d in refs.db.execute("SELECT id, data FROM cci") if any(re.sub(r"\s", "", n).startswith(w.replace(" ", "")) for n in json.loads(d)["nist"])] if refs else []
-        page = [f"# {w}" + (f": {x['title']}" if x else ""), ""] + ([f"{CROSS['general'][base(w)]}: it belongs to every rule, so it says little about one setting.", ""] if base(w) in CROSS["general"] else []) + ([f"CCI: {', '.join(ccis[:15])}{' and ' + str(len(ccis) - 15) + ' more' if len(ccis) > 15 else ''}", ""] if ccis else []) + ([f"**{why[0].upper() + why[1:]}.** Choose one with `prevent.py rules`.", ""] if why else [])
+        page = [f"# {w}" + (f" {x['title']}" if x else "") + f" ({class_of(w, W.NIST, refs)})", ""] + (["It belongs to every rule, so it says little about one setting.", ""] if base(w) in CROSS["general"] else []) + ([f"CCI below it: {len(ccis)}", ""] + [f"- {name_of(i, 'CCI', refs)} ({class_of(i, 'CCI', refs)})" for i in ccis[:15]] + [""] if ccis else []) + ([f"**{why[0].upper() + why[1:]}.** Choose one with `prevent.py rules`.", ""] if why else [])
     else:
-        rules, page = [r for r, f in RULES.items() if norm(w) in {norm(i) for i in f["iec"]}], [f"# ISA/IEC 62443-4-2 {w}", "", "Read the wording in your own copy.", ""]
-        if not rules:
-            raise Refused(f"{what} is not a rule, a control, a CCI, or a 62443-4-2 number that a rule names")
+        same = lambda i: re.sub(r"\s", "", i) == re.sub(r"\s", "", w)
+        std, id_ = next(((s, i) for s in (W.COMPONENT, W.SYSTEM, W.LIFECYCLE, W.PROGRAM) for i in CROSS["names"][s] if same(i)), (None, None))
+        if not std:
+            raise Refused(f"{what} is not a rule, a control, a CCI, or a requirement of ISA/IEC 62443-2-1, 3-3, 4-1 or 4-2")
+        rules = [r for r, f in RULES.items() if (id_ in f["iec"] if std == W.LIFECYCLE else norm(id_) in {norm(i) for i in f["iec"] if "-" not in i})]
+        if std == W.PROGRAM:
+            rules = [r for r in RULES if any(s == std and x.startswith(id_ + " ") for s, x in W.crosswalk(r))]
+        asked, page = {"id": id_, "standard": std}, [f"# {std} {W.classed(id_, std)}", ""]
+        if std == W.LIFECYCLE and any(id_ in x for x in CROSS["every_rule"][std].values()):
+            page += ["It belongs to every design rule.", ""]
+    if twin and asked["standard"] == W.NIST:
+        page += [f"**{w} is also {W.LIFECYCLE} {w} {twin}. For that one: map '62443-4-1 {w}'.**", ""]
+    if asked:
+        page += ["## Closest requirements in the other standards", "", "| Standard | Requirement: ID and official name |", "|---|---|"] + ["| " + cell(x.replace(": ", "\0", 1)).replace("\0", " | ") + " |" for x in near(asked, refs).split(" | ") if ": " in x] + ["", "Closest does not make them equal. Read both texts.", ""]
     for r in rules:
         f = RULES[r]
-        page += [f"## Rule {r}: {f['name']}", "", f"**{f['rule']}**", "", f"- Owned in: {f['phase']}, by: {W.BOOK['phases'][f['phase']]['who']}", f"- NIST SP 800-53: {', '.join(CROSS['rules'][r]) or 'no control of its own; SA-11 asks for the test'}", f"- ISA/IEC 62443-4-2: {', '.join(f['iec']) or 'none'}", f"- **The test that shows it:** {f['test']}", f"- Safety: {f['safety']}", f"- Quality: {f['quality']}", ""]
-    return "\n".join(page + ["The same rule does not mean that these requirements are equal." + (f" Data: {refs.dates()}." if refs else "")])
+        page += [f"## Rule {r}: {f['name']}", "", f"**{f['rule']}**", "", f"- Owned in: {f['phase']}, by: {W.BOOK['phases'][f['phase']]['who']}", f"- **The test that shows it:** {f['test']}", f"- Safety: {f['safety']}", f"- Quality: {f['quality']}", "", *W.cross_table([r], lambda x: cci_of(refs, x)), ""]
+    return "\n".join(page + ([f"Data: {refs.dates()}."] if refs else []))
 
 
 # ---------- the benchmark of the user
@@ -281,8 +345,15 @@ def items(v, refs, a, by):
         rules = [x.upper() for x in split(r.get("rule"))] or rules
         if set(rules) - set(RULES):
             raise Refused(f"{r['id']}: {r['rule']} is not a design rule")
-        risk = r.get("may_disrupt", "").lower()
-        x = {"id": f"{name}/{r['id']}", "source": name, "title": html.unescape(r["title"]), "setting": r.get("setting", ""), "op": op, "expected": want, "class": cls, "rules": rules, "no_rule": "" if rules else why, "nist": split(r.get("nist")), "cci": split(r.get("cci")), "iec": split(r.get("iec")),
+        risk, kind = r.get("may_disrupt", "").lower(), r.get("kind", "").lower()
+        if kind not in ("", "technical", "partial", "procedural"):
+            raise Refused(f"{r['id']}: kind is technical, partial or procedural")
+        if not kind:        # what a file or a page can answer is technical, whatever stands above it
+            above = {k for x_ in named({"nist": split(r.get("nist")), "cci": split(r.get("cci")), "iec": split(r.get("iec"))}, refs).values() for *_, k in x_}
+            kind = "technical" if op or r.get("how") or r.get("test") or not above or "technical" in above else "partial" if "partial" in above else "procedural"
+        if kind == "procedural" and op:
+            raise Refused(f"{r['id']}: a procedural item has no setting to compare")
+        x = {"id": f"{name}/{r['id']}", "source": name, "title": html.unescape(r["title"]), "kind": kind, "setting": r.get("setting", ""), "op": op, "expected": want, "class": cls, "rules": rules, "no_rule": "" if rules else why, "nist": split(r.get("nist")), "cci": split(r.get("cci")), "iec": split(r.get("iec")),
              "how": r.get("how", ""), "fix": r.get("fix", ""), "test": r.get("test", ""), "interface": yes(r.get("interface")) if r.get("interface") else None, "risk": [] if risk == "no" else disrupts(r["title"] + " " + r.get("setting", "")) or (["Your list says so"] if yes(risk) else [])}
         old = v.get("item", x["id"])
         if old == x:
@@ -398,6 +469,8 @@ def state(it, s):
         return "not applicable", ch["reason"]
     if ch and ch["kind"] == "inherited":
         return ("inherited", f"from {ch['from']} until {ch['until']}") if Q.day(ch["until"]) >= today() else ("not read", f"the evidence of {ch['from']} ended on {ch['until']}")
+    if it.get("kind", "technical") == "procedural":
+        return done_by(c.get("manual"), "manual action", "a person has to do it")
     if c["test"] and c["test"]["result"] == "fail":
         return "broken", c["test"]["observed"]
     x = c["value"]
@@ -408,6 +481,15 @@ def state(it, s):
     if (today() - Q.day(x["on"])).days > OLD:
         return "old", f"looked at on {x['on']}"
     return ("works", c["test"]["observed"]) if c["test"] else ("set", "no test yet")
+
+
+def done_by(m, open_, why):
+    """The state of a manual action."""
+    if not m:
+        return open_, why
+    if Q.day(m["until"]) < today():
+        return open_, f"what {m['who']} confirmed ended on {m['until']}"
+    return "confirmed", f"{m['observed']} ({m['who']}, until {m['until']})"
 
 
 def choose(v, a):
@@ -446,10 +528,10 @@ def trial(v, a, by):
 
 def approve(v, a):
     s = system(v, a.system)
-    lack = [i["id"] for i in mine(v, s) if careful(i, s) and not cellof(s, i["id"])["trial"] and (cellof(s, i["id"])["choice"] or {}).get("kind") not in ("not-applicable", "inherited")]
+    lack = [i["id"] for i in mine(v, s) if i.get("kind", "technical") != "procedural" and careful(i, s) and not cellof(s, i["id"])["trial"] and (cellof(s, i["id"])["choice"] or {}).get("kind") not in ("not-applicable", "inherited")]
     if lack:
         raise Refused(f"{len(lack)} items can disturb control, and nobody tried them first: {', '.join(lack[:12])}{' and more' if len(lack) > 12 else ''}. Use trial on a test system, or choose")
-    bare = [i["id"] for i in mine(v, s) if not i["rules"] and (cellof(s, i["id"])["choice"] or {}).get("kind") != "not-applicable" and not i["test"]]
+    bare = [i["id"] for i in mine(v, s) if i.get("kind", "technical") != "procedural" and not i["rules"] and (cellof(s, i["id"])["choice"] or {}).get("kind") != "not-applicable" and not i["test"]]
     if bare:
         raise Refused(f"{len(bare)} items have neither a design rule nor a test, so nobody can show that they work: {', '.join(bare[:12])}. Fill in `rule` or `test`")
     if s["safety"] and a.role != "functional-safety":
@@ -586,8 +668,14 @@ def settle(v, s, d, a, by):
     return id_, text + f". {why[0].upper() + why[1:]}", False
 
 
+def testable(it):
+    if it.get("kind", "technical") == "procedural":
+        raise Refused(f"{it['id']} is procedural. No setting and no test can show it. A person does it, and uses confirm")
+
+
 def look(v, a, by, right, evidence):
     s, it, c = pair(v, a)
+    testable(it)
     old = c["value"]
     c["value"] = {"right": right, "have": None, "why": a.observed, "on": today().isoformat(), "who": a.by, "from": evidence["file"], "evidence": evidence}
     if not right or not old or not old["right"]:
@@ -599,6 +687,7 @@ def look(v, a, by, right, evidence):
 def test(v, a, by):
     s, it, c = pair(v, a)
     x = said(a, by)
+    testable(it)
     if not (c["value"] or {}).get("right") and a.result == "pass":
         raise Refused(f"{it['id']} is {state(it, s)[0]}. Read the setting first; a test without it does not show that this setting protects")
     makers = [s["set_by"]] + [ch["made_by"] for ch in v.all("change").values() if s["id"] in ch["systems"] and ch["setting"].casefold() == it["setting"].casefold() and it["setting"]]
@@ -607,6 +696,126 @@ def test(v, a, by):
     c["test"] = dict(x, result=a.result, evidence=proof(a.evidence))
     v.put("system", s["id"], s, a.by, by, f"{it['id']}: test {a.result}")
     return s, it
+
+
+# ---------- requirements: what a test can show, and what only a person can
+def require(v, refs, a, by):
+    """Requirements that count here, whatever the benchmarks name. Other standards bring their own official names."""
+    out = []
+    for r in table(a.file, "requirements", "standard", "requirement"):
+        std = next((s for s in (W.NIST, W.COMPONENT, W.SYSTEM, W.LIFECYCLE, W.PROGRAM, "CCI") if re.sub(r"[^a-z0-9]", "", r["standard"].lower()) in re.sub(r"[^a-z0-9]", "", s.lower())), r["standard"])
+        known = std in (W.NIST, W.COMPONENT, W.SYSTEM, W.LIFECYCLE, W.PROGRAM, "CCI")
+        id_ = control(r["requirement"]) if std == W.NIST else r["requirement"]
+        if known and std != "CCI" and name_of(id_, std, refs) == id_ or std == W.NIST and refs and (refs.get("nist", id_) or {"withdrawn": True})["withdrawn"]:
+            raise Refused(f"{id_} is not a requirement of {std}, or it was withdrawn")
+        if not known and not r.get("name"):
+            raise Refused(f"{r['requirement']}: give the official name in `name`, because {std} is not known here")
+        kind = r.get("class", "").lower() or (class_of(id_, std, refs) if known else "")
+        if kind not in ("technical", "partial", "procedural"):
+            raise Refused(f"{r['requirement']}: class is technical, partial or procedural")
+        x = {"id": id_, "standard": std, "name": name_of(id_, std, refs) if known else f"{id_} {r['name']}", "class": kind, "action": r.get("action", ""), "owner": r.get("owner", ""), "items": split(r.get("items"))}
+        lost = [i for i in x["items"] if not v.get("item", i)]
+        if lost:
+            raise Refused(f"{id_}: no item {', '.join(lost)}")
+        v.put("requirement", f"{std}|{id_}", x, a.by, by, "requirement recorded")
+        out.append(x)
+    return out
+
+
+def register(v, refs):
+    """Every requirement in use: {key: requirement with its class, the controls that carry it out, and what is shown}."""
+    out = {k: dict(x, given=True) for k, x in v.all("requirement").items()}
+    every, manual = v.all("item"), v.all("manual")
+    used = {i["id"]: [s for s in v.all("system").values() if i["source"] in s["sources"]] for i in every.values()}
+    for i in every.values():
+        if not used[i["id"]]:
+            continue
+        for std, rows in named(i, refs).items():
+            for id_, name, kind in rows:
+                x = out.setdefault(f"{std}|{id_}", {"id": id_, "standard": std, "name": name, "class": kind, "action": "", "owner": "", "items": [], "given": False})
+                if i["id"] not in x["items"]:
+                    x["items"].append(i["id"])
+    for k, x in out.items():
+        st = [(s["id"], i, state(every[i], s)[0]) for i in x["items"] for s in used.get(i, [])]
+        x["seen"] = [f"{i} on {s}: {y}" for s, i, y in st]
+        st = [y for *_, y in st if y != "not applicable"]
+        if x["class"] == "procedural":
+            x["state"], x["why"] = done_by(manual.get(k), "manual action", "a person has to do it")
+            mine_ = [y for y in x["seen"] if every[y.split(" on ")[0]].get("kind") == "procedural" and not y.endswith("not applicable")]
+            x["by_item"] = bool(mine_) and x["state"] != "confirmed"       # its items are the manual actions, so it is not listed twice
+            if x["by_item"]:
+                left = [y for y in mine_ if not y.endswith("confirmed")]
+                x["state"], x["why"] = ("manual action", "; ".join(left)) if left else ("confirmed", "a person did it for every system")
+        elif any(y in ("differs", "broken") for y in st):
+            x["state"], x["why"] = "fails", "; ".join(y for y in x["seen"] if y.endswith(("differs", "broken")))
+        elif not st or any(y not in GOOD for y in st):
+            x["state"], x["why"] = "not tested", "no control is linked to it" if not st else "; ".join(y for y in x["seen"] if not y.endswith(GOOD))
+        elif x["class"] == "partial":
+            x["state"], x["why"] = done_by(manual.get(k), "supporting evidence", "the technical part works; a person has to show the rest")
+        else:
+            x["state"], x["why"] = "shown", "; ".join(x["seen"])
+    return dict(sorted(out.items(), key=lambda x: (x[1]["standard"], [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", x[1]["id"])])))
+
+
+def near(x, refs=None):
+    """The crosswalk of one requirement: the closest requirements in the other standards."""
+    got = [(W.NIST, f"{name_of(n, W.NIST, refs)} ({class_of(control(n), W.NIST, refs)})") for n in (refs.get("cci", x["id"]) or {}).get("nist", [])] if x["standard"] == "CCI" and refs else W.closest(x["id"], x["standard"])
+    if x["standard"] == "CCI" and refs:
+        got += [y for n in (refs.get("cci", x["id"]) or {}).get("nist", []) for y in W.closest(control(n), W.NIST)]
+    return W.joined(got) or "nothing close to it is on this crosswalk; look in its own standard"
+
+
+def confirm(v, refs, a):
+    """A person says that the manual part of a requirement, or a procedural item on a system, was done."""
+    until = Q.day(a.until)
+    if until < today() or (until - today()).days > 400:
+        raise Refused("--until has to be a date within the next 13 months, so somebody looks again")
+    m = dict(said(a, "person", 5), until=until.isoformat(), evidence=proof(a.evidence))
+    if a.system:
+        s, it, c = pair(v, argparse.Namespace(system=a.system, item=a.requirement))
+        if it.get("kind", "technical") != "procedural":
+            raise Refused(f"{it['id']} is technical; use read, look and test")
+        c["manual"] = m
+        v.put("system", s["id"], s, a.by, "person", f"{it['id']}: manual action done")
+        return f"{it['id']} on {s['id']}"
+    reg = register(v, refs)
+    hit = [k for k, x in reg.items() if a.requirement in (k, x["id"])]
+    if len(hit) != 1:
+        raise Refused(f"no requirement {a.requirement}" if not hit else f"{a.requirement} is in several standards: " + "; ".join(hit))
+    x = reg[hit[0]]
+    if x["class"] == "technical":
+        raise Refused(f"{x['name']} is technical. A test shows it, not a confirmation")
+    if x["class"] == "partial" and x["state"] in ("fails", "not tested"):
+        raise Refused(f"{x['name']}: the technical part comes first. {x['state']}: {x['why']}")
+    v.put("manual", hit[0], m, a.by, "person", "manual action done")
+    return x["name"]
+
+
+def manual_actions(v, refs):
+    """What only people can do, in the form that the POA&M takes."""
+    reg, out = register(v, refs), []
+    for k, x in reg.items():
+        if x["state"] in ("manual action", "supporting evidence") and not x.get("by_item"):
+            out.append({"id": k, "fingerprint": digest([v.setting("project"), "manual", k])[:16], "class": x["class"], "requirement": x["name"], "standard": x["standard"], "owner": x["owner"],
+                        "title": f"Human manual action: {x['standard']} {x['name']}"[:300], "what": x["action"] or ("Show with documents, interviews or observation what no test can show: who decided, who does it, how often, and that it is done" if x["class"] == "procedural" else "The technical part was tested. Show the rest with documents, interviews or observation"),
+                        "supporting_evidence": "; ".join(x["seen"]), "crosswalk": f"{x['standard']}: {x['name']} ({x['class']}) | " + (f"Closest in {near(x, refs)}" if ": " in near(x, refs) else f"Closest: {near(x, refs)}")})
+    for s in v.all("system").values():
+        for i in mine(v, s):
+            if state(i, s)[0] == "manual action":
+                out.append({"id": f"{s['id']}|{i['id']}", "fingerprint": digest([v.setting("project"), "manual", s["id"], i["id"]])[:16], "class": "procedural", "requirement": f"{s['id']}: {i['title']}", "standard": i["source"], "owner": s["owner"], "title": f"Human manual action: {s['id']}: {i['title']}"[:300], "what": i["test"] or i["how"][:300] or "Do it, and keep evidence", "supporting_evidence": "", "crosswalk": cross_item(i, refs)})
+    return out
+
+
+def cross_item(it, refs):
+    got = named(it, refs)
+    own = [(s, f"{n} ({k})") for s, x in got.items() for _, n, k in x]
+    return W.joined(own + [y for s, x in got.items() for i, *_ in x for y in W.closest(i, s) if y[0] not in got]) or W.cross_text(it["rules"])
+
+
+def cross_change(v, c, refs):
+    """The requirements of the benchmark items for this setting. Without one, those of its design rules."""
+    hit = [i for i in v.all("item").values() if i["setting"] and i["setting"].lower() == c["setting"].lower()]
+    return " | ".join(dict.fromkeys(cross_item(i, refs) for i in hit[:3])) if hit else W.cross_text(c["rules"])
 
 
 # ---------- changes, and the checks that all skills share
@@ -698,14 +907,15 @@ def check(v, a, by):
     return result(v, x["id"], a.result, a.observed, a.by, by, None, a.evidence)
 
 
-def share_data(v):
+def share_data(v, refs=None):
     keep = ("id", "change", "question", "skill", "round", "state", "observed", "evidence", "evidence_sha256", "who", "kind", "on")
     return {"tool": "controls-and-benchmarks", "project": v.setting("project"), "generated": now(),
-            "changes": [{"id": c["id"], "what": c["what"], "where": c["where"], "made_by": c["made_by"], "approved_by": c["approved_by"], "approved_on": c["approved_on"], "safety": "yes" if c["safety"] else "", "item": c["item"]} for c in v.all("change").values()],
+            "changes": [{"id": c["id"], "what": c["what"], "where": c["where"], "made_by": c["made_by"], "approved_by": c["approved_by"], "approved_on": c["approved_on"], "safety": "yes" if c["safety"] else "", "item": c["item"], "crosswalk": cross_change(v, c, refs)} for c in v.all("change").values()],
+            "manual_actions": manual_actions(v, refs),
             "checks": [{k: x[k] for k in keep} for x in v.all("check").values()]}
 
 
-def share(v, a, by):
+def share(v, refs, a, by):
     """One list, in the form that each skill reads. The ID of a check is the same everywhere, so its result finds the way back."""
     if v.problems():
         raise Refused("the record has a problem; run audit first")
@@ -722,15 +932,17 @@ def share(v, a, by):
             w.writerow(head)
             w.writerows(rows)
     with open(os.path.join(a.out, "change-checks.json"), "w", encoding="utf-8") as fh:
-        json.dump(share_data(v), fh, indent=2, ensure_ascii=False)
+        json.dump(share_data(v, refs), fh, indent=2, ensure_ascii=False)
     n["change-checks.json"] = len(v.all("check"))
+    acts = manual_actions(v, refs)
+    write("manual-actions-for-people.csv", ["id", "class", "standard", "requirement", "what_a_person_does", "supporting_evidence", "owner", "crosswalk", "done_by", "done_on", "evidence"], [[x["id"], x["class"], x["standard"], x["requirement"], x["what"], x["supporting_evidence"], x["owner"], x["crosswalk"], "", "", ""] for x in acts])
     of = lambda *k: [(x, cs[x["change"]]) for x in live if x["key"] in k]
-    write("work-for-verification.csv", ["id", "work", "who", "result", "priority"], [[x["id"], f"{c['what']} ({c['setting']}: {c['from'] or 'not there'} -> {c['to'] or 'removed'}). {x['question']}", c["made_by"] or "not recorded", "not checked yet", pr(c)] for x, c in of("EFFECT", "BACK")])
-    write("needs-for-validation.csv", ["id", "kind", "need", "user", "situation", "covered_by", "parts", "stage", "priority"], [[x["id"], "safety" if c["safety"] else "scenario", f"After {c['what']}: people can still operate, maintain, get in during an emergency, and recover", "The people who work with it", c["where"] or "where it is used", "", name(c), "", pr(c)] for x, c in of("USE")])
-    write("lots-for-quality-control.csv", ["id", "kind", "what", "made_by", "approved_by", "approved_on", "where", "parts", "because", "safety", "item"], [[x["id"], "change", f"{c['what']} ({c['setting']}: {c['from'] or 'not there'} -> {c['to'] or 'removed'})", c["made_by"] or "not recorded", c["approved_by"], c["approved_on"], c["where"], name(c), "planned", "yes" if c["safety"] else "no", c["item"]] for x, c in of("APPROVED")])
-    write("requests-for-dynamic-testing.csv", ["id", "change", "what_changed", "question", "parts", "where_it_runs", "test_where", "production_needs", "approved_by_person"], [[x["id"], c["id"], f"{c['setting']}: {c['from'] or 'not there'} -> {c['to'] or 'removed'}", x["question"], name(c), c["where"], "development or test", "a written approval by a person, for this test and time", ""] for x, c in of("IO")])
-    write("requests-for-safety.csv", ["id", "change", "what_changed", "question", "where_it_runs", "confirmed_by_functional_safety"], [[x["id"], c["id"], f"{c['setting']}: {c['from'] or 'not there'} -> {c['to'] or 'removed'}", x["question"], c["where"], ""] for x, c in of("SAFE")])
-    write("cases-for-corrective-action.csv", ["id", "kind", "what", "when", "where", "lens", "severity", "parts", "items"], [[x["id"], "change-violation" if x["key"] == "APPROVED" else "failed-test", f"{c['what']}. {x['observed']}", x["on"], c["where"], "security;quality" + (";safety" if c["safety"] else ""), pr(c), name(c), c["item"] if c["item"].startswith("PL-") else ""] for x, c in [(x, cs[x["change"]]) for x in failed]])
+    write("work-for-verification.csv", ["id", "work", "who", "result", "priority", "crosswalk"], [[x["id"], f"{c['what']} ({c['setting']}: {c['from'] or 'not there'} -> {c['to'] or 'removed'}). {x['question']}", c["made_by"] or "not recorded", "not checked yet", pr(c), cross_change(v, c, refs)] for x, c in of("EFFECT", "BACK")])
+    write("needs-for-validation.csv", ["id", "kind", "need", "user", "situation", "covered_by", "parts", "stage", "priority", "crosswalk"], [[x["id"], "safety" if c["safety"] else "scenario", f"After {c['what']}: people can still operate, maintain, get in during an emergency, and recover", "The people who work with it", c["where"] or "where it is used", "", name(c), "", pr(c), cross_change(v, c, refs)] for x, c in of("USE")])
+    write("lots-for-quality-control.csv", ["id", "kind", "what", "made_by", "approved_by", "approved_on", "where", "parts", "because", "safety", "item", "crosswalk"], [[x["id"], "change", f"{c['what']} ({c['setting']}: {c['from'] or 'not there'} -> {c['to'] or 'removed'})", c["made_by"] or "not recorded", c["approved_by"], c["approved_on"], c["where"], name(c), "planned", "yes" if c["safety"] else "no", c["item"], cross_change(v, c, refs)] for x, c in of("APPROVED")])
+    write("requests-for-dynamic-testing.csv", ["id", "change", "what_changed", "question", "parts", "where_it_runs", "test_where", "production_needs", "approved_by_person", "crosswalk"], [[x["id"], c["id"], f"{c['setting']}: {c['from'] or 'not there'} -> {c['to'] or 'removed'}", x["question"], name(c), c["where"], "development or test", "a written approval by a person, for this test and time", "", cross_change(v, c, refs)] for x, c in of("IO")])
+    write("requests-for-safety.csv", ["id", "change", "what_changed", "question", "where_it_runs", "confirmed_by_functional_safety", "crosswalk"], [[x["id"], c["id"], f"{c['setting']}: {c['from'] or 'not there'} -> {c['to'] or 'removed'}", x["question"], c["where"], "", cross_change(v, c, refs)] for x, c in of("SAFE")])
+    write("cases-for-corrective-action.csv", ["id", "kind", "what", "when", "where", "lens", "severity", "parts", "items", "crosswalk"], [[x["id"], "change-violation" if x["key"] == "APPROVED" else "failed-test", f"{c['what']}. {x['observed']}", x["on"], c["where"], "security;quality" + (";safety" if c["safety"] else ""), pr(c), name(c), c["item"] if c["item"].startswith("PL-") else "", cross_change(v, c, refs)] for x, c in [(x, cs[x["change"]]) for x in failed]])
     late = [(s, i) for s in v.all("system").values() for i in mine(v, s) if state(i, s)[0] in ("works", "set", "old") and i["op"]]
     write("maintenance-for-quality-control.csv", ["id", "about", "subject", "phase", "type", "task", "test", "every_days", "low", "high", "lead_days", "last_done", "owner", "class", "parts", "where"],
           [[f"KB-{s}", "asset", s, "operate", "preventive", f"Export the settings of {s}, and run read", "0 differences without an approved change", OLD - 14, "", "", 14, system(v, s)["reading"]["taken"] if system(v, s)["reading"] else "", system(v, s)["owner"] or "Owner of the system", "critical" if system(v, s)["safety"] else "major", ";".join(system(v, s)["parts"]), system(v, s)["where"]] for s in dict.fromkeys(s["id"] for s, _ in late)])
@@ -741,7 +953,7 @@ def share(v, a, by):
     return n
 
 
-def collect(v, a, by):
+def collect(v, refs, a, by):
     """Results that other skills found for the shared checks."""
     out, all_ = [], v.all("check")
 
@@ -762,6 +974,17 @@ def collect(v, a, by):
             x = all_.get(c["id"])
             if x and c["round"] == x["round"]:
                 take(c["id"], c["state"], c["observed"], c["who"] or "", c["kind"], None, (c["at"] or "")[:10])
+        for x in manual_actions(v, refs):       # what a person did, and recorded on the punch list
+            for d in Tracker(a.poam).manual_done(x["fingerprint"]):
+                m = {"observed": d["observed"], "who": d["who"], "by": "person", "model": None, "session": None, "on": d["on"], "until": d["until"], "evidence": None}
+                sid, _, iid = x["id"].partition("|")
+                if v.get("system", sid):
+                    s = system(v, sid)
+                    cellof(s, iid)["manual"] = m
+                    v.put("system", sid, s, a.by, by, f"{iid}: manual action done, from the POA&M")
+                else:
+                    v.put("manual", x["id"], m, a.by, by, "manual action done, from the POA&M")
+                out.append(f"{x['requirement'][:80]}: confirmed, {d['who']}")
     for path, tool, good, bad in ((a.verification, "independent-verification", "verified", "failed"), (a.validation, "validation", "validated", "failed")):
         if path:
             for c in report_of(path, tool)["claims"]:
@@ -808,7 +1031,7 @@ def open_things(v):
 
 
 def evidence_problems(v):
-    every = [(f"{s['id']} {i}", (c[k] or {}).get("evidence")) for s in v.all("system").values() for i, c in s["cells"].items() for k in ("choice", "trial", "value", "test")]
+    every = [(f"{s['id']} {i}", (c[k] or {}).get("evidence")) for s in v.all("system").values() for i, c in s["cells"].items() for k in ("choice", "trial", "value", "test", "manual") if k in c] + [(k, m.get("evidence")) for k, m in v.all("manual").items()]
     return [f"{k}: evidence {e['file']} is missing or was changed" for k, e in every if e and (not os.path.exists(e["path"]) or sha(e["path"]) != e["sha256"])]
 
 
@@ -817,10 +1040,17 @@ def report(v, refs, out):
     ss, cs, ks, bad = v.all("system"), v.all("change"), v.all("check"), v.problems() + evidence_problems(v)
     rows = [(s, i, *state(i, s)) for s in ss.values() for i in mine(v, s)]
     n = {k: sum(r[2] == k for r in rows) for k in STATES}
-    page = [f"# Controls report: {v.setting('project')}", "", f"{now()}. **Shown to work: {n['works']}. Set, but not shown to protect: {n['set']}. Not the approved value: {n['differs']}. Do not protect: {n['broken']}. Not looked at, or too long ago: {n['not read'] + n['old']}.**", "", "No percentage is given on purpose: one open control can matter more than all the others.", "",
+    page = [f"# Controls report: {v.setting('project')}", "", f"{now()}. **Shown to work: {n['works']}. Set, but not shown to protect: {n['set']}. Not the approved value: {n['differs']}. Do not protect: {n['broken']}. Not looked at, or too long ago: {n['not read'] + n['old']}. Waiting for a manual action of a person: {len(manual_actions(v, refs))}.**", "", "No percentage is given on purpose: one open control can matter more than all the others.", "",
             "| State | Controls | Meaning |", "|---|---|---|"] + [f"| {k.capitalize()} | {x} | {STATES[k]} |" for k, x in n.items() if x]
     page += ["", "## The systems", "", "| System | What | Where | Control, safety | Settings read | Baseline approved |", "|---|---|---|---|---|---|"]
     page += [f"| {s['id']} | {cell(s['what'])} | {cell(s['where'])} | {'control' if s['control'] else 'office'}{', safety' if s['safety'] else ''} | {s['reading']['taken'] + ', ' + cell(s['reading']['file']) + ', sha256 ' + s['reading']['sha256'][:12] if s['reading'] else '**never**'} | {s['approved']['who'] + ', ' + s['approved']['on'] if s['approved'] else '**no**'} |" for s in ss.values()]
+    reg = register(v, refs)
+    if reg:
+        people = manual_actions(v, refs)
+        page += ["", "## Requirements", "", "Technical requirements are tested. For partial ones, the test is only supporting evidence. Procedural ones cannot be tested, and are a manual action for a person.", "", "| State | Requirements | Meaning |", "|---|---|---|"] + [f"| {k.capitalize()} | {sum(x['state'] == k for x in reg.values())} | {t} |" for k, t in SHOWN.items() if any(x["state"] == k for x in reg.values())]
+        page += ["", "| Standard | Requirement: ID and official name | Class | State | Controls that carry it out | Crosswalk: closest in the other standards |", "|---|---|---|---|---|---|"] + [f"| {x['standard']} | {cell(x['name'])} | {x['class']} | {x['state'] if x['state'] in ('shown', 'confirmed') else '**' + x['state'] + '**'} | {cell(x['why'] if x['state'] in ('confirmed', 'manual action') else '; '.join(x['seen']) or x['why'])} | {cell(near(x, refs).replace(' | ', '<br>'))} |" for x in reg.values()]
+        if people:
+            page += ["", "### Human manual actions", "", "They are on the POA&M too. Only a person can finish them, with evidence and an end date.", "", "| Requirement | Class | What a person does | Supporting evidence |", "|---|---|---|---|"] + [f"| {cell(x['standard'] + ' ' + x['requirement'])} | {x['class']} | {cell(x['what'])} | {cell(x['supporting_evidence']) or 'none'} |" for x in people]
     if cs:
         page += ["", "## Changes, and the checks that all skills share", "", "Each check has the same ID in every skill, on the POA&M and on the dashboard.", ""]
         for c in cs.values():
@@ -828,25 +1058,28 @@ def report(v, refs, out):
             page += [f"### {c['id']}: {cell(c['what'])}", "", f"{cell(c['setting'])}: {cell(c['from'] or 'not there')} -> {cell(c['to'] or 'removed')}. On: {', '.join(c['systems'])}. Made by {c['made_by'] or '**nobody knows**'}. Approved by {c['approved_by'] + ', ' + c['approved_on'] if c['approved_by'] else '**nobody**'}." + (f" Design rule: {', '.join(c['rules'])}." if c["rules"] else "") + (" **Touches safety.**" if c["safety"] else ""), "",
                      "| Check | Skill or person | State | What was seen |", "|---|---|---|---|"] + [f"| {x['id']}: {cell(x['question'])} | `{x['skill']}` | {'**' + x['state'] + '**' if x['state'] in ('open', 'fail') else x['state']} | {cell(x['observed'])}{' (' + x['who'] + ')' if x['who'] else ''} |" for x in mine_] + [""]
     for s in ss.values():
-        page += ["", f"## {s['id']}: {s['what']}", "", "| Control | Class | State | Seen | Design rule | Numbers | Can it disturb? |", "|---|---|---|---|---|---|---|"]
+        page += ["", f"## {s['id']}: {s['what']}", "", "| Control | Kind | Weight | State | Seen | Design rule | Crosswalk: ID and official name | Can it disturb? |", "|---|---|---|---|---|---|---|---|"]
         for x, it, st, why in sorted([r for r in rows if r[0] is s], key=lambda r: (r[2] in GOOD, ("critical", "major", "minor").index(r[1]["class"]))):
             t = s["cells"].get(it["id"], {})
-            page.append(f"| {it['id']}: {cell(it['title'])[:220]} | {it['class']} | {st if st in GOOD else '**' + st + '**'} | {cell(why)[:260]} | {', '.join(it['rules']) or cell(it['no_rule'])} | {', '.join(it['nist'] + it['cci'][:3] + ['62443 ' + i for i in it['iec']])} | {'; '.join(it['risk']) + ('. Tried first: ' + cell(t['trial']['observed']) if t.get('trial') else '. **Not tried first**' if careful(it, s) else '') if it['risk'] else 'not known to'} |")
-    page += ["", "## Limits of this report", "", "- It shows what was in the exports on the day they were taken. An export can leave something out.", "- A setting can be right and still not protect, and a protection can be missing from the benchmark.", "- Links between numbers were written for this catalog. The same rule does not mean that two requirements are equal.", "- It supports your decision. It is not an authorization, an audit or a certificate.",
+            page.append(f"| {it['id']}: {cell(it['title'])[:220]} | {it['kind']} | {it['class']} | {st if st in GOOD else '**' + st + '**'} | {cell(why)[:260]} | {', '.join(it['rules']) or cell(it['no_rule'])} | {'<br>'.join(f"**{y.partition(': ')[0]}:** {cell(y.partition(': ')[2])}" for y in cross_item(it, refs).split(' | '))} | {'; '.join(it['risk']) + ('. Tried first: ' + cell(t['trial']['observed']) if t.get('trial') else '. **Not tried first**' if careful(it, s) else '') if it['risk'] else 'not known to'} |")
+    used = [r for r in RULES if any(r in i["rules"] for _, i, _, _ in rows) or any(r in c["rules"] for c in cs.values())]
+    if used:
+        page += ["", "## Crosswalk of the design rules", ""] + W.cross_table(used, lambda r: cci_of(refs, r))
+    page += ["", "## Limits of this report", "", "- It shows what was in the exports on the day they were taken. An export can leave something out.", "- A setting can be right and still not protect, and a protection can be missing from the benchmark.", "- The crosswalk and the classes were written for this catalog, and are not an official mapping. A shown requirement means that its controls here work, not that the whole standard is met.", "- It supports your decision. It is not an authorization, an audit or a certificate.",
              f"- References: {refs.dates() if refs else 'none were used'}.", f"- History: {'complete, nothing was changed' if not bad else 'PROBLEM: ' + '; '.join(bad)}"]
     with open(os.path.join(out, "controls-report.md"), "w", encoding="utf-8") as fh:
         fh.write(re.sub(r"\n{3,}", "\n\n", "\n".join(page) + "\n"))
     with open(os.path.join(out, "controls-report.json"), "w", encoding="utf-8") as fh:
-        json.dump(dict(share_data(v), count=n, history_problems=bad, references=refs.sources() if refs else [], controls=[{"system": s["id"], "item": i["id"], "title": i["title"], "class": i["class"], "state": st, "seen": why, "rules": i["rules"], "nist": i["nist"], "cci": i["cci"], "iec": i["iec"], "may_disturb": i["risk"]} for s, i, st, why in rows]), fh, indent=2, ensure_ascii=False)
+        json.dump(dict(share_data(v, refs), requirements=[dict(x, crosswalk=near(x, refs)) for x in reg.values()], crosswalk={r: [{"standard": s, "requirement": x} for s, x in W.crosswalk(r) + cci_of(refs, r, 10 ** 6)] for r in used}, count=n, history_problems=bad, references=refs.sources() if refs else [], controls=[{"system": s["id"], "item": i["id"], "title": i["title"], "kind": i.get("kind", "technical"), "class": i["class"], "state": st, "seen": why, "rules": i["rules"], "nist": i["nist"], "cci": i["cci"], "iec": i["iec"], "crosswalk": [{"standard": s_, "id": i_, "requirement": n_, "class": k_} for s_, x_ in named(i, refs).items() for i_, n_, k_ in x_], "may_disturb": i["risk"]} for s, i, st, why in rows]), fh, indent=2, ensure_ascii=False)
     left = [x for x in ks.values() if x["state"] in ("open", "fail")]
-    return bool(rows) and all(r[2] in GOOD for r in rows) and all(s["approved"] for s in ss.values()) and not left and not bad, n, len(left)
+    return bool(rows) and all(r[2] in GOOD for r in rows) and all(x["state"] in ("shown", "confirmed") for x in reg.values()) and all(s["approved"] for s in ss.values()) and not left and not bad, n, len(left)
 
 
-def finding(v, s, it, text):
-    return {"fingerprint": digest([v.setting("project"), "control", s, it["id"]])[:16], "rule": f"KB-{(it['rules'] or ['ITEM'])[0]}", "title": f"{s}: {text}"[:300], "file": s, "line": 0}
+def finding(v, s, it, text, refs=None):
+    return {"fingerprint": digest([v.setting("project"), "control", s, it["id"]])[:16], "rule": f"KB-{(it['rules'] or ['ITEM'])[0]}", "title": f"{s}: {text}"[:300], "file": s, "line": 0, "crosswalk": cross_item(it, refs) or None}
 
 
-def push(v, a, by):
+def push(v, refs, a, by):
     """Settings that differ and controls that do not protect are items. Nothing is closed there."""
     if v.problems():
         raise Refused("the record has a problem; run audit first")
@@ -856,7 +1089,7 @@ def push(v, a, by):
         if it and st == "differs" and (sid, it["setting"].casefold()) in have:
             out.append(f"{sid} {it['id']}: is on the punch list already, with the change that caused it")
         elif it and st in ("differs", "broken"):
-            s, f = system(v, sid), finding(v, sid, it, f"{it['title'][:160]}. {why}")
+            s, f = system(v, sid), finding(v, sid, it, f"{it['title'][:160]}. {why}", refs)
             r = t.seen(f, a.by, by, test_result="confirmed", suggested="critical" if s["safety"] else {"critical": "high", "major": "medium", "minor": "low"}[it["class"]], found_in=s["where"] or None)
             i = t.item(f["fingerprint"])
             if s["safety"] and i["safety"] != "yes":
@@ -916,6 +1149,8 @@ def main():
             p.add_argument("result", choices=("right", "wrong") if n == "look" else ("pass", "fail"))
         p.add_argument("--observed", required=True); p.add_argument("--evidence", required=True)
     sub.add_parser("approve", parents=[who]).add_argument("system")
+    sub.add_parser("require", parents=[who]).add_argument("file")
+    p = sub.add_parser("confirm", parents=[who]); p.add_argument("requirement"); p.add_argument("--system", help="for a procedural item of a benchmark: the system"); p.add_argument("--observed", required=True); p.add_argument("--evidence", required=True); p.add_argument("--until", required=True)
     p = sub.add_parser("read", parents=[who]); p.add_argument("system"); p.add_argument("file"); p.add_argument("--taken")
     sub.add_parser("change", parents=[who]).add_argument("file")
     sub.add_parser("checks").add_argument("change", nargs="?")
@@ -924,7 +1159,7 @@ def main():
     p = sub.add_parser("collect", parents=[who])
     for n in ("poam", "verification", "validation", "quality", "corrective"):
         p.add_argument("--" + n)
-    for n in ("sources", "todo", "status", "audit"):
+    for n in ("sources", "todo", "status", "audit", "requirements"):
         sub.add_parser(n)
     sub.add_parser("next").add_argument("--handoffs")
     sub.add_parser("report").add_argument("--out", required=True)
@@ -953,7 +1188,7 @@ def main():
             raise Refused("give --db with the record of your project")
         v = Q.Record(a.db, a.do == "init")
         by = "agent" if getattr(a, "agent", False) or getattr(a, "model", None) or getattr(a, "session", None) else "person"
-        if by == "agent" and a.do in ("choose", "approve"):
+        if by == "agent" and a.do in ("choose", "approve", "confirm"):
             raise Refused(f"only a person can do this: {a.do}")
         v.db.execute("BEGIN IMMEDIATE")         # all of a step is recorded, or nothing
         code = act(v, refs, a, by)
@@ -987,7 +1222,9 @@ def act(v, refs, a, by):
     elif a.do == "items":
         rows, res = items(v, refs, a, by)
         print(f"{len(rows)} items from {a.source} are new or changed. {sum(bool(i['op']) for i in rows)} can be compared with an export; for the others, somebody has to look")
-        none = [i for i in rows if not i["rules"]]
+        if any(i.get("kind", "technical") == "procedural" for i in rows):
+            print(f"{sum(i['kind'] == 'procedural' for i in rows)} are procedural: no test can show them, so a person has to do them")
+        none = [i for i in rows if not i["rules"] and i.get("kind", "technical") != "procedural"]
         if none:
             print(f"{len(none)} have no design rule yet: " + "; ".join(f"{i['id']} ({i['no_rule']})" for i in none[:8]) + (" and more" if len(none) > 8 else ""))
         print(f"{sum(bool(i['risk']) for i in rows)} can disturb control, and have to be tried first")
@@ -1019,6 +1256,16 @@ def act(v, refs, a, by):
         return tell(*look(v, a, by, a.result == "right", proof(a.evidence)))
     elif a.do == "test":
         return tell(*test(v, a, by))
+    elif a.do == "require":
+        for x in require(v, refs, a, by):
+            print(f"{x['standard']} {x['name']}: {x['class']}" + {"technical": ", needs a test", "partial": ", a test is supporting evidence, and a person shows the rest", "procedural": ", human manual action"}[x["class"]])
+    elif a.do == "requirements":
+        reg = register(v, refs)
+        for x in reg.values():
+            print(f"{x['standard']} {x['name']}  [{x['class']}]  {x['state'].upper() if x['state'] in ('manual action', 'fails') else x['state']}: {x['why']}" + f"\n      crosswalk: {near(x, refs)}")
+        return int(any(x["state"] not in ("shown", "confirmed") for x in reg.values()))
+    elif a.do == "confirm":
+        print(f"{confirm(v, refs, a)}: confirmed by {a.by} until {a.until}")
     elif a.do == "change":
         for c, new in change(v, a, by):
             print(f"{c['id']}: " + (f"{sum(x['change'] == c['id'] for x in v.all('check').values())} shared checks" + (f", round {c['round']}" if c["round"] > 1 else "") if new else "updated") + ("" if c["approved_by"] and c["approved_on"] else ". NOT APPROVED yet; do not make it"))
@@ -1032,17 +1279,20 @@ def act(v, refs, a, by):
         print(f"{x['id']}: {x['state']}")
         return int(x["state"] == "fail")
     elif a.do == "share":
-        for k, n in share(v, a, by).items():
+        for k, n in share(v, refs, a, by).items():
             print(f"{k}: {n}")
     elif a.do == "collect":
-        print("\n".join(collect(v, a, by)) or "nothing new")
+        print("\n".join(collect(v, refs, a, by)) or "nothing new")
     elif a.do == "todo":
         rows, left = open_things(v), [x for x in v.all("check").values() if x["state"] in ("open", "fail")]
         for sid, it, st, why in rows:
             print(f"{sid} {it['id'] if it else '-'}: {st}. {why}" + (f"\n      Test: {it['test'] or ' '.join(RULES[r]['test'] for r in it['rules'][:1])}" if it and st in ("set", "broken") else f"\n      Look: {it['how'][:300]}" if it and st == "not read" and it["how"] else ""))
         for x in left:
             print(f"{x['id']}: {x['state']}, {x['skill']}. {x['question']}")
-        return int(bool(rows or left))
+        acts = manual_actions(v, refs)
+        for x in acts:
+            print(f"HUMAN MANUAL ACTION ({x['class']}) {x['standard']} {x['requirement'][:140]}\n      {x['what']}")
+        return int(bool(rows or left or acts))
     elif a.do == "status":
         for s in v.all("system").values():
             c = [state(i, s)[0] for i in mine(v, s)]
@@ -1058,7 +1308,7 @@ def act(v, refs, a, by):
     elif a.do == "next":
         print("\n".join(next_steps(v, a.handoffs)) or "nothing to hand over")
     elif a.do == "push":
-        print("\n".join(push(v, a, by)) or "nothing for the POA&M")
+        print("\n".join(push(v, refs, a, by)) or "nothing for the POA&M")
     return 0
 
 

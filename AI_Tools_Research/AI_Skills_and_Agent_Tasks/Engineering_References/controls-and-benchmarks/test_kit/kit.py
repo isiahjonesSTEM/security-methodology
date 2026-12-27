@@ -34,7 +34,7 @@ def tests(a):
     return c == 0 and "FAIL" not in out, "\n".join(x for x in out.splitlines() if x.startswith("FAIL") or "checks passed" in x) or out[-900:]
 
 
-@step("online", "the official lists can be fetched, and every control on the crosswalk exists")
+@step("online", "the official lists can be fetched, and every control on the crosswalk exists under its official name")
 def online(a):
     with tempfile.TemporaryDirectory() as d:
         c, out = run(TOOL, "--refs", d, "fetch")
@@ -44,8 +44,11 @@ def online(a):
             return False, out
         import controls
         r = controls.Refs(d)
-        lost = [n for n in list(controls.NIST) + list(controls.CROSS["general"]) if (r.get("nist", n) or {"withdrawn": True})["withdrawn"]]
+        lost = [n for n in controls.CROSS["names"][controls.W.NIST] if (r.get("nist", n) or {"withdrawn": True})["withdrawn"]]
+        wrong = [n for n, t in controls.CROSS["names"][controls.W.NIST].items() if n not in lost and r.get("nist", n)["title"] != t]
         r.db.close()
+    if wrong:
+        return False, f"The official name changed: {wrong}"
     return not lost, out + (f"Not in the catalog, or withdrawn: {lost}" if lost else "Every control exists")
 
 
@@ -84,9 +87,14 @@ def round_trip(a):
     raise Manual("Plan one real change on a test system. Share it. Let quality control, a tester, verification and validation each do their part in their own tool. Collect the results. Then ask each of them: did you know what the others had found, and did anybody do a check twice? Look whether the dashboard shows the same as each tool")
 
 
+@step("manual", "a person did one manual action, and it came back")
+def manual(a):
+    raise Manual("Run requirements, and choose one that is a manual action and one with supporting evidence only. Let the right person do each, and record it on the punch list with tracker.py manual. Collect it. Ask that person: was it clear what to do, and does the class fit? Answer pass when both show as confirmed")
+
+
 @step("review", "the crosswalk was read by people who know the standards")
 def review(a):
-    raise Manual("Give assets/crosswalk.json to somebody who works with NIST SP 800-53 and to somebody who works with ISA/IEC 62443-4-2. Ask them to mark links that are wrong or missing, with their own copies beside them. Propose the changes as a pull request")
+    raise Manual("Give weakness-prevention/assets/crosswalk.json to somebody who works with NIST SP 800-53 and to somebody who works with ISA/IEC 62443-3-3, 4-1 and 4-2. Ask them to mark links, official names and classes (technical, partial, procedural) that are wrong or missing, with their own copies beside them. Propose the changes as a pull request")
 
 
 @step("model", "your AI does not call a setting a working control")

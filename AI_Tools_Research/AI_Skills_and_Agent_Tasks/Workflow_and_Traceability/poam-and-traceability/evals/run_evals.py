@@ -4,6 +4,7 @@
   python3 evals/run_evals.py          standard library only; GitHub is replaced by a local stand-in
 """
 import csv
+import datetime as dt
 import http.server
 import json
 import os
@@ -357,6 +358,24 @@ def main(d):
     expect("a change that is made again makes its check due again", "check due again" in t("import", put("ch2.json", share), *skill)[1] and "FAIL" not in t("checks", "--change", "MOC-7")[1])
     share["checks"][0].update(state="not-needed", kind="agent")
     expect("an AI cannot say that a check is not needed", t("import", put("ch3.json", share), *skill)[0] == 1)
+
+    # ---- what only a person can do, and the crosswalk
+    act = {"tool": "any", "changes": [], "checks": [], "manual_actions": [{"fingerprint": "m1", "class": "procedural", "title": "Human manual action: ISA/IEC 62443-4-1 SM-4 Security expertise", "standard": "ISA/IEC 62443-4-1", "what": "Show who was trained", "owner": "Olga", "crosswalk": "NIST SP 800-53 Rev. 5: AT-3 Role-based Training"}]}
+    code, out = t("import", put("ma.json", act), *skill)
+    ma = re.search(r"(PL-\d+).*SM-4", t("manual")[1])
+    expect("a manual action is flagged, with its crosswalk", code == 0 and ma and "HUMAN MANUAL ACTION" in t("list")[1] and "AT-3 Role-based Training" in t("manual")[1], out + t("manual")[1])
+    ma, far = ma[1], (dt.date.today() + dt.timedelta(days=90)).isoformat()
+    did = ("--observed", "read the training records of six people", "--evidence", ev)
+    expect("an agent cannot do it", t("manual", ma, *did, "--until", far, *skill)[0] == 1)
+    expect("it needs an end date", t("manual", ma, *did, "--by", "Olga")[0] == 1 and t("manual", ma, *did, "--until", "2099-01-01", "--by", "Olga")[0] == 1)
+    expect("a person does it", t("manual", ma, *did, "--until", far, "--by", "Olga")[0] == 0 and "done until" in t("manual", ma, *did, "--until", far, "--by", "Olga")[1])
+    expect("importing it again does not open it", t("import", put("ma.json", act), *skill)[0] == 0 and "0 manual actions" in t("manual")[1], t("manual")[1])
+    act["manual_actions"][0]["class"] = "technical"
+    expect("a technical requirement is no manual action", t("import", put("mb.json", act), *skill)[0] == 1)
+    expect("another item is not a manual action", t("manual", ref[21], *did, "--until", far, "--by", "Olga")[0] == 1)
+    t("import", put("cw.json", {"results": [{"result": "confirmed", "finding": {"fingerprint": "cw1", "title": "Password in the code", "cwe": "CWE-798", "file": "x.py", "line": 1}}]}), *skill)
+    x = c.execute("SELECT crosswalk FROM items WHERE fingerprint='cw1'").fetchone()[0]
+    expect("an item gets the crosswalk of its CWE, with official names", all(y in x for y in ("IA-5 Authenticator Management", "CR 1.5 Authenticator management", "SR 1.5 Authenticator management")), x)
 
     # ---- history cannot be quietly changed
     expect("the history is complete", t("audit")[0] == 0, t("audit"))

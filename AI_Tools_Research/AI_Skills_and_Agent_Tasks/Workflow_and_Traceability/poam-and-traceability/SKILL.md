@@ -189,6 +189,23 @@ tracker.py check MOC-7-IO pass --observed "all 40 points answered in 200 ms" --e
 - The dashboard, the punch list in every format, the metrics and the history show them. Name open and failed ones in your report.
 - If a change is made again, its checks are due again.
 
+## Manual actions that only a person can do
+
+A test shows technical requirements. For partial ones it is supporting evidence, and for procedural ones, such as training or approvals, no test can show anything. These come in with `change-checks.json` and are flagged **HUMAN MANUAL ACTION** in the list, the dashboard and every export.
+
+```
+tracker.py manual
+tracker.py manual PL-0007 --observed "read the training records of six people" --evidence FILE --until DATE --by PERSON
+```
+
+- Only a person can finish one. Prepare it for them: whom to ask, what to look at, and the supporting evidence so far. Never record it for them, and never call the requirement met before.
+- It closes until its date, at most 13 months ahead, and then opens again.
+- Name the open ones in your report, with the ID and official name of the requirement.
+
+## Crosswalk
+
+Each item shows the requirements behind it, with ID, official name and class, in every standard on the crosswalk of `weakness-prevention`. It comes from the skill that found the item, or from its CWE. Show it when you present an item. It does not make two requirements equal.
+
 ## Independent verification
 
 Before the final review, offer `independent-verification` for fixes that matter, and for items that are untested, inconclusive, rejected or tested only by the one who fixed them. It writes its result here with `verify.py push`. The final review stays the last step.

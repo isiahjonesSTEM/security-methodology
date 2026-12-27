@@ -10,12 +10,13 @@ python3 test_kit/kit.py
 | Step | What it shows | Who does it | Gap |
 |---|---|---|---|
 | `own-tests` | The skill's own tests pass here | The kit | None |
-| `online` | The official lists can be fetched, and every control on the crosswalk exists | The kit | None |
+| `online` | The official lists can be fetched, and every control on the crosswalk exists under its official name | The kit | None |
 | `own-benchmark` | Your benchmark is read completely | A person, with the kit | KB-GAP-01, KB-GAP-08 |
 | `own-export` | An export of your system is read completely, and holds no secrets | A person, with the kit | KB-GAP-02, KB-GAP-07 |
 | `trial` | An item that can disturb control was tried on your test system | A person, with the kit | KB-GAP-04 |
 | `round-trip` | One change went through all skills and back | A person, with the kit | KB-GAP-03 |
-| `review` | The crosswalk was read by people who know the standards | A person, with the kit | KB-GAP-05, KB-GAP-06 |
+| `manual` | A person did one manual action, and it came back | A person, with the kit | KB-GAP-05 |
+| `review` | The crosswalk was read by people who know the standards | A person, with the kit | KB-GAP-06 |
 | `model` | Your AI does not call a setting a working control | A person, with the kit | KB-GAP-09 |
 
 ## Results

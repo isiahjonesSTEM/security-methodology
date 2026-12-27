@@ -104,23 +104,25 @@
     {
       "id": "KB-GAP-05",
       "topic": "Whole requirements and security levels",
-      "state": "not covered",
-      "missing": "One setting is one part of a requirement. The skill does not say that a 62443 or NIST requirement is met.",
-      "why": "A requirement also needs a process, people and other parts, and the text of the standard.",
+      "state": "partly covered",
+      "missing": "A requirement counts as shown when all controls linked to it work. Whether these are all that it needs, the skill cannot know. It does not say that a standard or a security level is met. Partial and procedural requirements wait for a person.",
+      "why": "A requirement also needs a process, people and other parts, and the text of the standard. No test can show these.",
       "matters": "A list of green settings can hide a requirement that nobody meets.",
       "add": "The other parts of each requirement, from your own copy.",
       "how": [
-        "For each requirement, list what else it needs beside the settings.",
-        "Add these as items without `setting`, with their own `test`.",
-        "Let somebody who knows the standard decide whether the parts together are enough.",
-        "Keep the wording of the standard on your computer."
+        "Run `requirements`, and read each one in your own copy.",
+        "List what else it needs beside the settings.",
+        "Add these as items with their own `test`, or with `require` when only people can show them.",
+        "Do the manual actions, and record them with `confirm` or `tracker.py manual`.",
+        "Let somebody who knows the standard decide whether the parts together are enough."
       ],
       "where": [
-        "assets/items-template.csv"
+        "assets/items-template.csv",
+        "assets/requirements-template.csv"
       ],
       "needs": "A copy of the standard, and somebody who knows it",
-      "kit": "review",
-      "done_when": "One requirement has all of its parts as items",
+      "kit": "manual",
+      "done_when": "One requirement has all of its parts, and its manual action was confirmed",
       "roadmap": [
         {
           "skill": "requirement-testing:iec-62443",
@@ -130,19 +132,19 @@
     },
     {
       "id": "KB-GAP-06",
-      "topic": "Outside review of the crosswalk",
+      "topic": "Outside review of the crosswalk and the classes",
       "state": "not tested",
-      "missing": "The links between design rules, NIST controls and ISA/IEC 62443-4-2 were written for this catalog. No outside expert has reviewed them. Management controls have no link.",
+      "missing": "The crosswalk between design rules, NIST SP 800-53 Rev. 5 and ISA/IEC 62443-2-1:2024, 3-3, 4-1 and 4-2, and the classes technical, partial and procedural, were written for this catalog. No outside expert has reviewed them. Controls that no 62443 requirement comes close to have no link, and ISA/IEC 62443-2-4 and 3-2 are not on it.",
       "why": "It needs people who work with both.",
-      "matters": "A wrong link leads to the wrong test.",
+      "matters": "A wrong link leads to the wrong test. A wrong class calls something tested that only a person can show.",
       "add": "A review by people who know the standards.",
       "how": [
         "Run `controls.py map` for the numbers that you use most.",
         "Compare with your own copies.",
-        "Change `assets/crosswalk.json`, add a check to the evals, and propose a pull request."
+        "Change `../weakness-prevention/assets/crosswalk.json`, add a check to the evals, and propose a pull request."
       ],
       "where": [
-        "assets/crosswalk.json"
+        "../weakness-prevention/assets/crosswalk.json"
       ],
       "needs": "Two people, and copies of the standards",
       "kit": "review",
