@@ -91,7 +91,7 @@
     "where",
     "evidence"
    ],
-   "until_then": "A person with the device on a bench does it, and records it with collect --device"
+   "until_then": ""
   },
   {
    "to": "protocol-testing:mcp",

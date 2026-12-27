@@ -87,7 +87,7 @@ chapter("14. IDs, names and the crosswalk", code(P + "library ASI02\n" + P + "li
         p("AISVS has no titles for single requirements, and the joint guidance of CISA and partners has headings without numbers. There, the check is in our own words. Its headings keep their spelling."),
         table(["Class", "What happens"], [["Technical", "Somebody tries to make it happen"], ["Partial", "The test is supporting evidence only. A person confirms the rest"], ["Procedural", "No test. It is a human manual action on the punch list"]], [1.3, 5.2]))
 chapter("15. With the other skills", picture(os.path.join(SKILL, "assets", "handoff_map.png"), 4.6),
-        p(f"179 checks came from `ai-model-testing`, and their results go back. {waits} checks go on to the protocol skill for MCP. This one and the device skill are planned. Until they exist, a person does the work, and the checks stay on the list as `with another skill`."),
+        p(f"179 checks came from `ai-model-testing`, and their results go back. {waits} checks go on to the protocol skill for MCP. That one is planned. Until it exists, a person does the work, and the checks stay on the list as `with another skill`. Agents on devices go to `iot-device-testing`."),
         code(C + "share --out work/share \\\n    --poam poam.db --by \"Ana Ruiz\"\n" + C + "collect \\\n    --models work-for-agent-testing.csv --by \"Ana Ruiz\"\n" + C + "push --poam poam.db --by \"Ana Ruiz\"\n" + C + "next --handoffs work/handoffs"),
         table(["To", "What"], [[f"`{g['to']}`", g["what"]] for g in HAND["gives"]], [2.3, 4.2]),
         p("Write the ID that the other skill uses into `ai_part` or `app_part`. Then its questions find the right agent."))

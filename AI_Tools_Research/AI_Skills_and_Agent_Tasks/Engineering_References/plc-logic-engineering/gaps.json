@@ -176,14 +176,14 @@
       "id": "PLC-GAP-07",
       "topic": "The inside of IoT devices",
       "state": "partly covered",
-      "missing": "This skill looks at the border: what reaches the controller, and what the controller checks. APIs and applications have `api-application-testing`, AI models have `ai-model-testing`, and agents have `ai-agent-testing`. A device by itself is not tested yet.",
+      "missing": "This skill looks at the border: what reaches the controller, and what the controller checks. APIs and applications have `api-application-testing`, AI models have `ai-model-testing`, agents have `ai-agent-testing`, and devices have `iot-device-testing`. Bench tests and a look into firmware are still done by people.",
       "why": "Each needs its own methods and lists, and gets its own skill.",
       "matters": "A chain holds only as far as its parts were tested.",
-      "add": "A test of each part: with `api-application-testing`, `ai-model-testing` and `ai-agent-testing`, and by a person for devices.",
+      "add": "A test of each part, with the skill that belongs to it, and by a person on a bench.",
       "how": [
         "List each part that reaches the controller, with `feeds` and `checks`.",
         "Run `chain`, and begin with the ways that are open and end at the worst consequence.",
-        "Use `api-application-testing` for APIs, screens and applications, `ai-model-testing` for AI, and `ai-agent-testing` for agents and tool servers. Let somebody test devices with ETSI EN 303 645 or ISA/IEC 62443-4-2.",
+        "Use `api-application-testing` for APIs, screens and applications, `ai-model-testing` for AI, `ai-agent-testing` for agents and tool servers, and `iot-device-testing` for devices, switches, converters and firewalls.",
         "Try the whole way outside production with a wrong value at its beginning."
       ],
       "where": [
@@ -193,12 +193,7 @@
       "needs": "Copies of the parts outside production",
       "kit": "chain",
       "done_when": "Each way to a dangerous output was tried from its first sender",
-      "roadmap": [
-        {
-          "skill": "device-testing:iot",
-          "add": "The device, its firmware, radio and cloud"
-        }
-      ]
+      "roadmap": []
     },
     {
       "id": "PLC-GAP-08",

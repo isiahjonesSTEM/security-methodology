@@ -1,0 +1,8 @@
+setting,value,unit
+Firmware version,2.4,
+Active settings group,2,
+Overcurrent pickup,400.0,A
+CT ratio,100:5,
+Trip time,300,ms
+Service password,invented-2,
+FTP service,on,

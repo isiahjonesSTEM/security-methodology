@@ -8,7 +8,7 @@ Each skill goes deep into its own part. So checks have to move between them with
 
 1. `parts` finds out which of them apply. They get the state `with another skill`.
 2. `share` writes `work-for-device-testing.csv`: the check with its official name, what must never happen, how to try it, what was already seen here, the worst consequence, who may not test it, and the crosswalk.
-3. That skill does it. Until it exists, a person with the device on a bench does it.
+3. `iot-device-testing` takes it with `collect --application`, and keeps what people saw at the device. People do the bench tests.
 4. `collect --device` reads the results. Each row needs the ID, `pass` or `fail`, what was seen, who tried it, whether that was a person or an AI, where, and the evidence.
 5. A result is not taken if its builder tested it, if nobody wrote what was seen, if the check is not known, or if it failed before and nobody says what was changed.
 6. What failed comes onto the same list as everything else, with the same consequence.

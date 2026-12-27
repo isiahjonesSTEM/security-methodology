@@ -20,21 +20,18 @@ What this skill does not do yet, or was never tried on.
 
 **Firmware, boot, memory, radio, ports and chips.** Nothing checks it yet.
 
-- **What is missing:** 168 checks of ISVS, ISTG, the embedded best practices and the IoT Top 10 need the device on a bench. This skill finds which of them apply, and passes them on.
-- **Why it is not in the skill:** They need other tools, other people and the hardware, and most are intrusive. They get their own skill.
+- **What is missing:** 168 checks of ISVS, ISTG, the embedded best practices and the IoT Top 10 need the device. This skill finds which of them apply, and passes them on to `iot-device-testing`. That skill keeps them and records results, but people still do the bench tests.
+- **Why it is not in the skill:** They need other tools, other people and the hardware.
 - **Why it matters:** A gateway can refuse every wrong call and still start any firmware from its serial port.
 - **What to add:** The results of somebody with the device on a bench.
 - **How:**
-  1. Run `share`, and give `work-for-device-testing.csv` to the tester.
+  1. Run `share`, and load `work-for-device-testing.csv` in `iot-device-testing` with `collect --application`.
   2. The tester writes one row for each check into `assets/results-template.csv`, with what was seen and where.
   3. Run `collect --device`. What failed comes onto the list of what happens.
   4. What the tester could not do stays `with another skill`. Say so in the report.
 - **Where:** `assets/results-template.csv`, `references/handoffs.md`
 - **Closed when:** Every row of the work file has a result, or a person who explains why not
 - **What to add to planned skills:**
-  - IoT and embedded device testing (`device-testing:iot`): The 168 checks marked with `deeper` in `assets/checks.json`: 85 of ISVS, 77 of ISTG, 4 of the embedded best practices, 2 of the IoT Top 10
-  - IoT and embedded device testing (`device-testing:iot`): Reads `work-for-device-testing.csv` with the columns in `references/handoffs.md`, and gives back the columns of `results-template.csv`
-  - IoT and embedded device testing (`device-testing:iot`): Gives the cloud, app and local web page of a device to this skill as parts
   - C++ defect testing (`defect-testing:cpp`): Memory and lifetime defects in native parts of clients and servers
 
 ## API-GAP-02

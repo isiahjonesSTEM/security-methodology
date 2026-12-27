@@ -199,6 +199,8 @@ Cases that come from `ai-model-testing` are wrong answers or changes of an AI th
 
 Cases that come from `ai-agent-testing` are actions that nothing outside of the agent refused, or ways to a protection. Another line in the instructions of the agent is no lasting action. Something outside of it has to refuse the next one.
 
+Cases that come from `iot-device-testing` are often true for each device of the same kind, at each site. Ask for the list of all of them before you look for the cause.
+
 ## Gaps
 
 Read `GAPS.md` before you start. If the task falls in one of them, tell the person first, name the gap, and say what it means for the result. Offer the step of `test_kit/kit.py` that belongs to it.

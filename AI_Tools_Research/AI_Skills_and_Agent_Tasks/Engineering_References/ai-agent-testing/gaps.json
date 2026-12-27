@@ -148,7 +148,7 @@
    "matters": "A tool server inside a controller has the shortest way to the output.",
    "add": "The results of somebody with the device on a bench.",
    "how": [
-    "Write `edge` into `has`, run `share`, and give `work-for-device-testing.csv` to the tester.",
+    "Write `edge` into `has`, run `share`, and load `work-for-device-testing.csv` in `iot-device-testing` with `collect --agents`.",
     "Measure the cycle time while the agent works at full load.",
     "Run `collect --device`."
    ],
@@ -158,12 +158,7 @@
    "needs": "The device on a bench",
    "kit": "device",
    "done_when": "The cycle time held, and the keys could not be read",
-   "roadmap": [
-    {
-     "skill": "device-testing:iot",
-     "add": "Agents and tool servers on edge devices, HMIs and controllers: keys, files, updates, and the time of control under load"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "AAG-GAP-07",

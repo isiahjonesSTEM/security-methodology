@@ -52,7 +52,7 @@ It has no code to connect, to talk to an AI, or to load a model.
 | [`api-application-testing`](../api-application-testing) | What an interface or application lets through |
 | **This one** | What an AI answers, predicts, writes and moves |
 | [`ai-agent-testing`](../ai-agent-testing) | What an agent may do, with which tools, rights and approvals |
-| IoT and embedded device testing, planned | Devices, firmware, radio and their hardware |
+| [`iot-device-testing`](../iot-device-testing) | Devices, their components, settings, borders and outputs |
 
 Checks move between them with [`assets/handoffs.json`](./assets/handoffs.json), so none is lost and none is done twice.
 

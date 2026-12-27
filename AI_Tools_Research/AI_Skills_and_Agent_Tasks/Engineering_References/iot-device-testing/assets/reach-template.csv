@@ -1,0 +1,5 @@
+from,to,service,needed,limited_by
+SW-2,PLC-10,all ports,yes,"Port list of the switch, access for one station"
+SW-2,REL-3,all ports,no,
+GW-1,MTR-7,serial line,yes,
+FW-1,SW-2,web page,?,

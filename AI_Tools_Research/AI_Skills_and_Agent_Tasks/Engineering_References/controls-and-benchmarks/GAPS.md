@@ -138,7 +138,7 @@ What this skill does not do yet, or was never tried on.
 
 **Practices for applications, AI and PLC logic.** Some of it is checked.
 
-- **What is missing:** Lists such as OWASP, MITRE ATLAS, the PLC Security Top 20 or MISRA are not benchmarks of settings, so this skill does not test them. `plc-logic-engineering` does that for control logic, and `api-application-testing` for APIs and applications. AI and IoT devices get their own skills.
+- **What is missing:** Lists such as OWASP, MITRE ATLAS, the PLC Security Top 20 or MISRA are not benchmarks of settings, so this skill does not test them. `plc-logic-engineering` does that for control logic, and `api-application-testing` for APIs and applications. AI models, AI agents and devices have `ai-model-testing`, `ai-agent-testing` and `iot-device-testing`.
 - **Why it is not in the skill:** They ask what a program does, not how it is set.
 - **Why it matters:** Good logic and application practices are not found by looking at settings.
 - **What to add:** The never list of `plc-logic-engineering` and the checks of `api-application-testing`, beside your settings.
@@ -147,8 +147,6 @@ What this skill does not do yet, or was never tried on.
   2. Load the settings that a practice needs here, such as key switch, open ports and program protection, as items with their own test.
 - **Where:** `assets/items-template.csv`
 - **Closed when:** One practice list is loaded, and each item has a test
-- **What to add to planned skills:**
-  - IoT and embedded device testing (`device-testing:iot`): What a connected device must never do or allow
 
 ## KB-GAP-09
 

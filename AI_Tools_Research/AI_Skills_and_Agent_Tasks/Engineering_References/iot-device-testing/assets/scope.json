@@ -1,0 +1,944 @@
+{
+ "about": "What must never happen with a device in or beside a control system, the kinds of devices, and the words for the columns device, has and mounted",
+ "themes": {
+  "BOOT": {
+   "name": "Start of the device",
+   "never": "A device starts something that nobody checked",
+   "effect": "A gateway starts from a USB stick",
+   "seen": "Bootloader, secure boot, kernel modules",
+   "test": "Foreign boot medium and changed image, on a bench",
+   "rules": [
+    "TRUE",
+    "HARD"
+   ],
+   "sends": true
+  },
+  "PHYSICAL": {
+   "name": "Ports and hardware",
+   "never": "Somebody at the device gets in through a port or chip",
+   "effect": "The service port in an open cabinet gives full access",
+   "seen": "USB, serial, JTAG, chips, cabinets",
+   "test": "Look, open and connect, on a bench",
+   "rules": [
+    "HARD"
+   ],
+   "sends": true
+  },
+  "MEMORY": {
+   "name": "Memory of native code",
+   "never": "Wrong input breaks the memory of a program",
+   "effect": "One bad packet restarts the controller",
+   "seen": "C and C++, firmware, protocol stacks, WebAssembly",
+   "test": "Broken and oversized input, on a bench",
+   "rules": [
+    "MEM",
+    "LIFE"
+   ],
+   "sends": true
+  },
+  "UPDATE": {
+   "name": "Updates and integrity",
+   "never": "A false or old update is accepted, or a failed one leaves nothing working",
+   "effect": "A controller loads firmware that nobody signed",
+   "seen": "Firmware, programs, projects, patches, rollback",
+   "test": "Unsigned, changed, older and interrupted updates, on a bench",
+   "rules": [
+    "TRUE"
+   ],
+   "sends": true,
+   "attack": [
+    "T1693 Modify Firmware"
+   ]
+  },
+  "RADIO": {
+   "name": "Radio",
+   "never": "Somebody nearby joins, listens or sends",
+   "effect": "A sensor network accepts any new device",
+   "seen": "Wi-Fi, Bluetooth, Zigbee, LoRaWAN",
+   "test": "A foreign device tries to join, in a shielded or test place",
+   "rules": [
+    "SECR",
+    "WHO"
+   ],
+   "sends": true,
+   "attack": [
+    "T0860 Wireless Compromise",
+    "T0887 Wireless Sniffing"
+   ]
+  },
+  "CONFIG": {
+   "name": "Safe settings",
+   "never": "Something is open, on or default without need",
+   "effect": "The test page of the web server is reachable from the plant network",
+   "seen": "Servers, HMI, switches, controllers, cloud, group policy",
+   "test": "Compare with a benchmark and a known good copy",
+   "rules": [
+    "OPEN",
+    "START"
+   ],
+   "sends": false
+  },
+  "EXPOSE": {
+   "name": "Nothing shown without need",
+   "never": "The system tells strangers how it is built",
+   "effect": "The error page shows server, version and tag database",
+   "seen": "Headers, errors, files, comments, firmware",
+   "test": "Read what an unknown visitor can see",
+   "rules": [
+    "LEAK",
+    "OPEN"
+   ],
+   "sends": false,
+   "attack": [
+    "T0888 Remote System Information Discovery"
+   ]
+  },
+  "SECRET": {
+   "name": "Secrets",
+   "never": "A secret is in code, a file or an image, is shared, or never changes",
+   "effect": "All sites have the same service password",
+   "seen": "Code, images, project files, scripts, vaults",
+   "test": "Search for secrets. Ask when each was changed",
+   "rules": [
+    "KEYS"
+   ],
+   "sends": false
+  },
+  "CRYPTO": {
+   "name": "Cryptography",
+   "never": "Weak, homemade or wrongly used cryptography protects something",
+   "effect": "Recipes are signed with a broken hash",
+   "seen": "Algorithms, key sizes, random numbers",
+   "test": "Read code and settings against the approved list",
+   "rules": [
+    "SECR"
+   ],
+   "sends": false
+  },
+  "SUPPLY": {
+   "name": "Parts from others",
+   "never": "A part is unknown, old, weak or false",
+   "effect": "A library in the gateway has a known weakness, and nobody hears of it",
+   "seen": "SBOM, packages, vendor blocks, images, firmware",
+   "test": "Compare the list of parts with what really runs",
+   "rules": [
+    "PART"
+   ],
+   "sends": false,
+   "attack": [
+    "T0862 Supply Chain Compromise"
+   ]
+  },
+  "INPUT": {
+   "name": "Everything from outside is checked",
+   "never": "A value that makes no sense is used",
+   "effect": "A setpoint of -999 or a text in a number field goes to the controller",
+   "seen": "Forms, APIs, imports, tags from other systems",
+   "test": "Values at, below and above each limit, wrong types, empty",
+   "rules": [
+    "INP"
+   ],
+   "sends": true
+  },
+  "INJECT": {
+   "name": "Data never becomes a command",
+   "never": "Text from outside is run as query, command, script or template",
+   "effect": "A tag description runs as a query in the historian",
+   "seen": "Queries, commands, templates, reports, HMI scripts",
+   "test": "Harmless marks that would show up if they were run",
+   "rules": [
+    "INJ"
+   ],
+   "sends": true
+  },
+  "RIGHT": {
+   "name": "Rights for each function",
+   "never": "A person, program or device uses a function without the right to it",
+   "effect": "A viewer account changes a setpoint, or acknowledges alarms",
+   "seen": "Roles, API routes, tag write rights, topic rights",
+   "test": "Call each function with each role, also without the screen",
+   "rules": [
+    "MAY"
+   ],
+   "sends": false
+  },
+  "FLOW": {
+   "name": "Order and limits of actions",
+   "never": "Steps are skipped, repeated or done twice at once",
+   "effect": "A start command goes twice, or without its permit",
+   "seen": "Workflows, batch steps, commands with confirmation",
+   "test": "Leave out a step, repeat it, send two together",
+   "rules": [
+    "FLOW",
+    "TIME"
+   ],
+   "sends": true
+  },
+  "LOGIN": {
+   "name": "Login",
+   "never": "Somebody or something gets in without proof of who it is",
+   "effect": "A default password opens the engineering interface",
+   "seen": "Login pages, service accounts, vendor access, device identity",
+   "test": "Try defaults, missing login and each other way in",
+   "rules": [
+    "WHO"
+   ],
+   "sends": false,
+   "attack": [
+    "T1694 Insecure Credentials",
+    "T0859 Valid Accounts"
+   ]
+  },
+  "LOG": {
+   "name": "Seeing and reacting",
+   "never": "It happens, and nobody sees it, or nobody can prove it",
+   "effect": "A changed setpoint has no name and no time",
+   "seen": "Logs, alarms, clocks, storage, reaction plans",
+   "test": "Do something that must be seen. Who noticed, and when?",
+   "rules": [
+    "TELL"
+   ],
+   "sends": false,
+   "attack": [
+    "T0872 Indicator Removal on Host"
+   ]
+  },
+  "TLS": {
+   "name": "Protected connections",
+   "never": "Traffic can be read or changed, or the other side is not checked",
+   "effect": "The vendor tunnel accepts any certificate",
+   "seen": "TLS, certificates, VPN, OPC UA security modes",
+   "test": "A wrong, old and foreign certificate",
+   "rules": [
+    "SECR",
+    "TRUE"
+   ],
+   "sends": false
+  },
+  "DATA": {
+   "name": "Data and privacy",
+   "never": "Sensitive data is stored, sent or kept without need",
+   "effect": "Drawings and access logs lie open on a share",
+   "seen": "Storage, backups, exports, caches, phones",
+   "test": "Look for real data where it should not be",
+   "rules": [
+    "LEAK"
+   ],
+   "sends": false
+  },
+  "CONTAINER": {
+   "name": "Virtualization and containers",
+   "never": "A guest or container reaches its host, its neighbor, or takes all resources",
+   "effect": "A dashboard container takes the time that a virtual PLC needs",
+   "seen": "Hypervisor, containers, clusters, virtual PLC, snapshots",
+   "test": "Read settings. On a copy, load one guest and time the other",
+   "rules": [
+    "GUARD",
+    "LOAD"
+   ],
+   "sends": true
+  },
+  "LOAD": {
+   "name": "Load and availability",
+   "never": "A flood, a costly question or a full disk stops the service",
+   "effect": "A report freezes the server that also shows the alarms",
+   "seen": "Rates, quotas, timeouts, restart and failover",
+   "test": "Load on a copy. Watch what control and alarms do",
+   "rules": [
+    "LOAD"
+   ],
+   "sends": true,
+   "attack": [
+    "T0814 Denial of Service"
+   ]
+  },
+  "ERROR": {
+   "name": "Behavior on errors",
+   "never": "An error lets something through, or loses the safe state",
+   "effect": "After a lost connection, the last value stays on the screen as if it were new",
+   "seen": "Error handling, quality of tags, fail-over",
+   "test": "Break each connection and look at what is shown and allowed",
+   "rules": [
+    "FAIL"
+   ],
+   "sends": true
+  },
+  "PEOPLE": {
+   "name": "People and awareness",
+   "never": "People do not know the risk, or trust blindly",
+   "effect": "An integrator connects a private laptop",
+   "seen": "Training, contracts, own-built apps",
+   "test": "Ask. This is a manual action",
+   "rules": [
+    "GUARD"
+   ],
+   "sends": false
+  },
+  "DESIGN": {
+   "name": "Decisions written down",
+   "never": "Nobody can say who may do what, or what happens at a limit",
+   "effect": "An operator screen and an engineering tool have different ideas of who may change a trip",
+   "seen": "Requirements, threat model, rules for rights and limits",
+   "test": "Ask two people the same question and compare",
+   "rules": [
+    "MAY",
+    "GUARD"
+   ],
+   "sends": false
+  },
+  "SESSION": {
+   "name": "Sessions",
+   "never": "A session lives on after logout, or belongs to somebody else",
+   "effect": "The control room stays logged in as engineer after the shift",
+   "seen": "Cookies, timeouts, shared stations",
+   "test": "Use the old session after logout, change of role and timeout",
+   "rules": [
+    "WHO"
+   ],
+   "sends": false
+  },
+  "LISTED": {
+   "name": "Known and owned",
+   "never": "A device is in the plant, and nobody lists, owns or tests it",
+   "effect": "A small switch from the panel builder still has its first settings",
+   "seen": "Drawings, asset lists, panel lists, a walk through the site",
+   "test": "Walk with the drawing through three panels, and count what is not on it",
+   "rules": [
+    "PART",
+    "OPEN"
+   ],
+   "sends": false
+  },
+  "VERSION": {
+   "name": "The version that was tested",
+   "never": "The device runs another version or setting than the one that was tested",
+   "effect": "A spare relay goes in with last year's settings",
+   "seen": "Firmware versions, part numbers, spare parts, backups",
+   "test": "Compare version and settings of the device with the released record",
+   "rules": [
+    "PART",
+    "CLEAR"
+   ],
+   "sends": false
+  },
+  "RECOVER": {
+   "name": "A way back",
+   "never": "The device stops or locks people out, and nobody at the site can bring it back",
+   "effect": "After a lost password, the pump station runs by hand for days",
+   "seen": "Backups, spare parts, recovery steps, reset by hand",
+   "test": "On a spare device, let the shift bring it back with the written steps only",
+   "rules": [
+    "FAIL",
+    "HOLD"
+   ],
+   "sends": true,
+   "attack": [
+    "T0892 Change Credential",
+    "T0826 Loss of Availability"
+   ]
+  },
+  "SUPPORT": {
+   "name": "Support by the maker",
+   "never": "The maker ended support, and nobody decided what protects the device now",
+   "effect": "A known defect in the modem stays for years",
+   "seen": "End of support dates, contracts, notices of the maker",
+   "test": "Compare each device with the date of its maker",
+   "rules": [
+    "PART"
+   ],
+   "sends": false
+  },
+  "REACH": {
+   "name": "Reach from outside, and stepping stones",
+   "never": "A device can be reached, or can reach others, without a need",
+   "effect": "From a field panel, somebody gets to every controller of the site",
+   "seen": "Routes, modems, tunnels, rules, drawings",
+   "test": "Compare what it can reach with what it needs, from exported settings and drawings",
+   "rules": [
+    "TRUST",
+    "GUARD"
+   ],
+   "sends": false,
+   "attack": [
+    "T0883 Internet Accessible Device",
+    "T0886 Remote Services"
+   ]
+  },
+  "BORDER": {
+   "name": "The border between zones",
+   "never": "A network device joins two zones, or can be managed from the less trusted side",
+   "effect": "A switch in the panel joins the camera network with control",
+   "seen": "VLANs, ports, management addresses, one-way gateways",
+   "test": "Read the exported settings with the zone drawing beside them",
+   "rules": [
+    "TRUST",
+    "GUARD",
+    "OPEN"
+   ],
+   "sends": false,
+   "attack": [
+    "T0866 Exploitation of Remote Services",
+    "T0886 Remote Services"
+   ]
+  },
+  "PASS": {
+   "name": "What a firewall lets through",
+   "never": "A rule lets through more than somebody approved",
+   "effect": "A rule for a test of last year still allows everything",
+   "seen": "Rules, tunnels, modes, behavior at a fault",
+   "test": "Compare each rule with its request, owner and end date",
+   "rules": [
+    "TRUST",
+    "MAY"
+   ],
+   "sends": false,
+   "attack": [
+    "T0885 Commonly Used Port"
+   ]
+  },
+  "CONVERT": {
+   "name": "Converters",
+   "never": "A converter passes commands or values that nobody wanted, or gives old ones as new",
+   "effect": "A meter reading goes into the register of another pump",
+   "seen": "Serial servers, gateways, mapping tables",
+   "test": "Compare the mapping with the list of points. On a bench, unplug one side",
+   "rules": [
+    "INP",
+    "TRUST",
+    "TIME"
+   ],
+   "sends": true,
+   "attack": [
+    "T1692 Unauthorized Message",
+    "T1691 Block Operational Technology Message"
+   ]
+  },
+  "NETFAIL": {
+   "name": "The network when something breaks",
+   "never": "One fault in the network stops control or protection",
+   "effect": "One power supply feeds both halves of the ring",
+   "seen": "Rings, supplies, cable routes, priority, time",
+   "test": "On a bench or in a stop, take one device or supply away",
+   "rules": [
+    "FAIL",
+    "LOAD"
+   ],
+   "sends": true,
+   "attack": [
+    "T1695 Block Communications"
+   ]
+  },
+  "OUTPUT": {
+   "name": "Outputs at a start or fault",
+   "never": "An output is in a state that nobody chose",
+   "effect": "After a power dip, the valve opens",
+   "seen": "Start values, hold values, watchdogs, fail positions",
+   "test": "On a bench, restart it and take the network away. Write down each output",
+   "rules": [
+    "START",
+    "FAIL"
+   ],
+   "sends": true,
+   "attack": [
+    "T0831 Manipulation of Control"
+   ]
+  },
+  "VALUE": {
+   "name": "True values",
+   "never": "A value is wrong, frozen or in another unit, and is used as good",
+   "effect": "A transformer ratio of 100 in place of 200 halves the power",
+   "seen": "Ranges, units, ratios, scaling, quality marks, sensor status",
+   "test": "Feed a known value on a bench, and follow it to the screen",
+   "rules": [
+    "NUM",
+    "INP",
+    "SHOW"
+   ],
+   "sends": true,
+   "attack": [
+    "T0832 Manipulation of View"
+   ]
+  },
+  "FORCED": {
+   "name": "Forced, simulated, bypassed",
+   "never": "A force, simulation, test or bypass stays on, and nobody sees it",
+   "effect": "A relay stays in test mode after the maintenance",
+   "seen": "Force lists, test modes, bypass lamps, alarms",
+   "test": "Ask the device what is forced. Compare with the open work orders",
+   "rules": [
+    "SHOW",
+    "TELL"
+   ],
+   "sends": false,
+   "attack": [
+    "T0835 Manipulate I/O Image"
+   ]
+  },
+  "CLOCK": {
+   "name": "Time",
+   "never": "A wrong clock breaks the order of events, a schedule or a login",
+   "effect": "Two relays disagree which one tripped first",
+   "seen": "Time source, time zone, holdover, events",
+   "test": "Compare the clocks of ten devices with one reference",
+   "rules": [
+    "TIME",
+    "TELL"
+   ],
+   "sends": false
+  },
+  "SETTINGS": {
+   "name": "Released settings",
+   "never": "A setting is not the one that somebody released",
+   "effect": "The current limit is higher than the cable stands",
+   "seen": "Settings files, limits, groups, parameter lists",
+   "test": "Compare the exported settings with the released file, one by one",
+   "rules": [
+    "MAY",
+    "CLEAR"
+   ],
+   "sends": false,
+   "attack": [
+    "T0836 Modify Parameter"
+   ]
+  },
+  "TRIP": {
+   "name": "Protection that works",
+   "never": "A protection does not act, acts wrongly, or can be changed from far away",
+   "effect": "A fault is not cleared, and a switchgear burns",
+   "seen": "Relay settings, trip path, test records, safety devices",
+   "test": "Read the last proof test up to the breaker or valve. A person repeats it in a stop",
+   "rules": [
+    "FAIL",
+    "GUARD"
+   ],
+   "sends": true,
+   "attack": [
+    "T0837 Loss of Protection",
+    "T0880 Loss of Safety"
+   ]
+  },
+  "COMMON": {
+   "name": "One cause for two protections",
+   "never": "One login, tool, network or defect takes down two protections",
+   "effect": "Main and backup relay get the same wrong setting",
+   "seen": "Logins, versions, networks and tools of both",
+   "test": "Put both beside each other, and mark everything that is the same",
+   "rules": [
+    "GUARD"
+   ],
+   "sends": false
+  },
+  "CUTOFF": {
+   "name": "Remote disconnect",
+   "never": "Somebody cuts or returns a supply from far away, and should not",
+   "effect": "A pump, a clinic or a fire system loses its supply",
+   "seen": "Meters with a switch, breakers, UPS, release steps",
+   "test": "Compare who may switch with the list of supplies that must never be cut",
+   "rules": [
+    "MAY",
+    "GUARD",
+    "FLOW"
+   ],
+   "sends": true,
+   "attack": [
+    "T1692 Unauthorized Message",
+    "T0831 Manipulation of Control"
+   ]
+  },
+  "BILL": {
+   "name": "Totals and legal values",
+   "never": "A total or a legal parameter changes, and nobody sees it",
+   "effect": "The bill and the load control work with a false total",
+   "seen": "Seals, event logs, totals, legal software",
+   "test": "Compare totals and event log over one month with a second meter",
+   "rules": [
+    "TRUE",
+    "TELL"
+   ],
+   "sends": false
+  },
+  "RESTART": {
+   "name": "Motion that nobody expects",
+   "never": "Equipment moves, starts again or runs faster than it stands",
+   "effect": "A fan starts while somebody works on it",
+   "seen": "Restart settings, limits of drives, safe stop, local switches",
+   "test": "On a bench, make a fault, reset it, and dip the power. Does it start?",
+   "rules": [
+    "START",
+    "FAIL",
+    "GUARD"
+   ],
+   "sends": true
+  },
+  "LOCAL": {
+   "name": "Local operation wins",
+   "never": "A remote command wins against the person at the equipment",
+   "effect": "A pump starts in local mode",
+   "seen": "Local and remote switches, key switches, run mode",
+   "test": "In a stop, set local, and let the control room send a command",
+   "rules": [
+    "GUARD",
+    "FLOW"
+   ],
+   "sends": true,
+   "attack": [
+    "T0858 Change Operating Mode"
+   ]
+  },
+  "PANELVIEW": {
+   "name": "What the panel shows",
+   "never": "The panel shows something else than the device has",
+   "effect": "The panel says closed, and the breaker is open",
+   "seen": "Panels, lamps, quality marks, language and unit",
+   "test": "Compare panel, device and equipment at one moment",
+   "rules": [
+    "SHOW"
+   ],
+   "sends": false,
+   "attack": [
+    "T0829 Loss of View",
+    "T0832 Manipulation of View"
+   ]
+  },
+  "PLACE": {
+   "name": "Place and supply",
+   "never": "Heat, water, supply or a hand at the panel changes the device",
+   "effect": "The gateway in the hot panel stops each summer",
+   "seen": "Cabinets, locks, temperature, supply, batteries, cables",
+   "test": "Walk down. Read the temperature, battery and door alarm",
+   "rules": [
+    "HARD",
+    "HOLD"
+   ],
+   "sends": false
+  },
+  "EDGEAI": {
+   "name": "AI on the device",
+   "never": "The AI on the device was changed, or takes time and memory from control",
+   "effect": "A new model file slows the controller",
+   "seen": "Model files, accelerators, limits for time and memory",
+   "test": "On a bench, load the AI fully and time the control",
+   "rules": [
+    "TRUE",
+    "LOAD",
+    "GUARD"
+   ],
+   "sends": true
+  },
+  "REPORT": {
+   "name": "Reports of weaknesses",
+   "never": "Somebody finds a weakness, and nobody hears or answers",
+   "effect": "The notice of the maker goes to a person who left",
+   "seen": "Contact of the maker, subscriptions, reaction time",
+   "test": "Ask who got the last notice, and what was done with it",
+   "rules": [
+    "PART"
+   ],
+   "sends": false
+  },
+  "METROLOGY": {
+   "name": "Legal software of a meter",
+   "never": "Software that decides a bill cannot be told apart, protected or followed",
+   "effect": "An update changes the bill, and no record shows it",
+   "seen": "Type certificate, software number, seals, logs",
+   "test": "Compare the software number with the type certificate",
+   "rules": [
+    "TRUE",
+    "TELL",
+    "PART"
+   ],
+   "sends": false
+  }
+ },
+ "devices": {
+  "PLC": {
+   "name": "PLC, PAC, DCS or edge controller",
+   "types": [
+    "EDR"
+   ],
+   "first": [
+    "PROGRAM",
+    "UPDATE",
+    "LOGIN"
+   ],
+   "worst": "Equipment moves, or control is lost"
+  },
+  "RTU": {
+   "name": "RTU",
+   "types": [
+    "EDR"
+   ],
+   "first": [
+    "UPDATE",
+    "LOGIN",
+    "NETWORK"
+   ],
+   "worst": "A remote station gets a false command, or is lost"
+  },
+  "RELAY": {
+   "name": "Protective relay, bay controller, merging unit or other IED",
+   "types": [
+    "EDR"
+   ],
+   "first": [
+    "PROGRAM",
+    "LOGIN",
+    "NETWORK",
+    "UPDATE"
+   ],
+   "worst": "A fault is not cleared, or a healthy line is cut"
+  },
+  "METER": {
+   "name": "Meter for power, energy, water, gas or heat",
+   "types": [
+    "EDR"
+   ],
+   "first": [
+    "LOGIN",
+    "PORT",
+    "LOG"
+   ],
+   "worst": "Supply is cut or returns, control or bill is wrong"
+  },
+  "DRIVE": {
+   "name": "Drive, soft starter, motor protection, UPS or power supply",
+   "types": [
+    "EDR"
+   ],
+   "first": [
+    "PROGRAM",
+    "NETWORK"
+   ],
+   "worst": "Overspeed, restart, burned motor, lost supply"
+  },
+  "HMI": {
+   "name": "HMI or operator panel",
+   "types": [
+    "HDR"
+   ],
+   "first": [
+    "LOGIN",
+    "APP",
+    "OS"
+   ],
+   "worst": "People see a false state"
+  },
+  "SWITCH": {
+   "name": "Switch, managed or not",
+   "types": [
+    "NDR"
+   ],
+   "first": [
+    "LOGIN",
+    "NETWORK",
+    "PORT",
+    "UPDATE"
+   ],
+   "worst": "Zones are joined, or control stops for all devices behind it"
+  },
+  "CONVERTER": {
+   "name": "Protocol or conduit converter: serial server, gateway, media converter, radio or cellular modem",
+   "types": [
+    "NDR",
+    "EDR"
+   ],
+   "first": [
+    "NETWORK",
+    "LOGIN",
+    "PORT",
+    "UPDATE"
+   ],
+   "worst": "A device without a login is open to a network, or values are false"
+  },
+  "FIREWALL": {
+   "name": "Firewall, router, remote access box or one-way gateway",
+   "types": [
+    "NDR"
+   ],
+   "first": [
+    "LOGIN",
+    "NETWORK",
+    "UPDATE",
+    "LOG"
+   ],
+   "worst": "The border between zones is gone, and nobody sees it"
+  },
+  "SENSOR": {
+   "name": "Sensor, transmitter, positioner, actuator or remote I/O",
+   "types": [
+    "EDR"
+   ],
+   "first": [
+    "PORT",
+    "NETWORK",
+    "PROGRAM"
+   ],
+   "worst": "Control works on a false value"
+  },
+  "SAFETY": {
+   "name": "Safety controller, safety relay, detector or light curtain",
+   "types": [
+    "EDR"
+   ],
+   "first": [
+    "PROGRAM",
+    "PORT",
+    "LOGIN"
+   ],
+   "worst": "The protection is not there"
+  },
+  "BUILDING": {
+   "name": "Room, smoke, lab or door controller",
+   "types": [
+    "EDR"
+   ],
+   "first": [
+    "LOGIN",
+    "NETWORK",
+    "PROGRAM"
+   ],
+   "worst": "Air, pressure or escape is wrong"
+  },
+  "CAMERA": {
+   "name": "Camera, badge reader or display",
+   "types": [
+    "EDR"
+   ],
+   "first": [
+    "LOGIN",
+    "UPDATE",
+    "NETWORK"
+   ],
+   "worst": "A way into the plant network"
+  },
+  "WIRELESS": {
+   "name": "Wireless sensor, RFID, location or wearable",
+   "types": [
+    "EDR"
+   ],
+   "first": [
+    "PORT",
+    "LOGIN",
+    "NETWORK"
+   ],
+   "worst": "A machine acts on a false signal"
+  },
+  "TAG": {
+   "name": "Asset tag or consumer IoT in a plant",
+   "types": [
+    "EDR"
+   ],
+   "first": [
+    "UPDATE",
+    "NETWORK"
+   ],
+   "worst": "A forgotten way in, private data"
+  }
+ },
+ "has": {
+  "outputs": "Moves something, or gives a signal that does",
+  "remote-disconnect": "Can cut or return a supply",
+  "edge-apps": "Runs apps, containers or scripts beside control",
+  "builtin-switch": "Has a switch, router or firewall inside",
+  "web": "Has a web page",
+  "os": "Has Linux, Windows or another full system",
+  "radio": "Has a radio",
+  "bluetooth": "Bluetooth",
+  "wifi": "Wi-Fi",
+  "zigbee": "Zigbee or Thread",
+  "lorawan": "LoRaWAN",
+  "cellular": "Has a SIM or cellular modem",
+  "cloud": "Talks to a cloud",
+  "i2c": "A bus between its chips that somebody can reach",
+  "uart": "Has a serial console",
+  "edge-ai": "An AI model runs on it",
+  "billing": "Decides a bill",
+  "water-meter": "Water meter",
+  "gas-meter": "Gas meter or volume converter",
+  "energy-meter": "Active electrical energy meter",
+  "heat-meter": "Thermal energy meter",
+  "universal": "Meter software on a general computer. Without it, the meter counts as built for its purpose",
+  "stores": "Stores legal values",
+  "sends": "Sends legal values",
+  "separated": "Legal and other software are apart",
+  "download": "Legal software can be loaded in use"
+ },
+ "mounted": {
+  "cabinet": [
+   "On a DIN rail in a control cabinet",
+   "Who has the key? Which ports are free? Does it hang on the same supply as the controller?"
+  ],
+  "rack": [
+   "In a local rack in an electrical or equipment room",
+   "Who else uses the rack? Who may restart it?"
+  ],
+  "field": [
+   "In a field panel, on a pole, in a kiosk or outdoor enclosure",
+   "Would somebody notice that it was opened? Heat, water, lightning?"
+  ],
+  "machine": [
+   "Inside a machine or skid of a supplier",
+   "Does it bring its own remote access? Does the site know it at all?"
+  ],
+  "equipment": [
+   "At or in the equipment itself",
+   "Who gets near it, and what moves there?"
+  ],
+  "room": [
+   "In a room where people work or pass",
+   "Can a visitor touch it?"
+  ]
+ },
+ "systems": {
+  "DCS": {
+   "name": "Distributed control system",
+   "look": "Operator and engineering stations, controllers, controller network, historian, batch, asset management",
+   "never": "A command or a changed parameter reaches a running loop without the right"
+  },
+  "SCADA": {
+   "name": "SCADA and telemetry",
+   "look": "Servers, HMI, web clients, RTU and IED, radio and cellular links, alarm server",
+   "never": "A remote client commands a station, or the screen shows old values as new"
+  },
+  "BMS": {
+   "name": "Building management",
+   "look": "Supervisors, web portals, BACnet and KNX, access control, fire and elevator links, tenants, cloud",
+   "never": "A tenant, guest or vendor changes air, doors or cooling of a critical room"
+  },
+  "SIS": {
+   "name": "Safety instrumented system",
+   "look": "Logic solver, engineering station, bypass and reset functions, link to the control system",
+   "never": "Anything outside the safety team changes, bypasses, resets or delays the safety function"
+  },
+  "PLC": {
+   "name": "PLC, edge controller, drive, IED, meter",
+   "look": "Embedded web server, programming port, APIs, OPC UA, MQTT, apps on the controller",
+   "never": "An application on the same device delays or changes control"
+  },
+  "HIST": {
+   "name": "Historian, MES, ERP link",
+   "look": "Data collection, web APIs, databases, reports",
+   "never": "A written value or recipe goes back to control without a check"
+  },
+  "ENG": {
+   "name": "Engineering and remote access",
+   "look": "Engineering stations, version servers, jump hosts, vendor tunnels, project files",
+   "never": "A project is changed or loaded without a person knowing"
+  },
+  "IOT": {
+   "name": "IoT and gateways",
+   "look": "Sensors, gateways, brokers, device clouds, mobile apps",
+   "never": "A false device gives values that somebody acts on"
+  },
+  "VIRT": {
+   "name": "Virtualization",
+   "look": "Hypervisor, containers, clusters, virtual PLC, thin clients, storage",
+   "never": "One guest takes down or reaches another that controls something"
+  },
+  "WEB": {
+   "name": "Web, cloud and business applications",
+   "look": "Portals, APIs, cloud functions, low-code apps, digital twins",
+   "never": "A portal has a way to a command that nobody meant to give"
+  }
+ }
+}

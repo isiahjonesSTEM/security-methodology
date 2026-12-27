@@ -112,13 +112,11 @@ What this skill does not do yet, or was never tried on.
 - **Why it matters:** A tool server inside a controller has the shortest way to the output.
 - **What to add:** The results of somebody with the device on a bench.
 - **How:**
-  1. Write `edge` into `has`, run `share`, and give `work-for-device-testing.csv` to the tester.
+  1. Write `edge` into `has`, run `share`, and load `work-for-device-testing.csv` in `iot-device-testing` with `collect --agents`.
   2. Measure the cycle time while the agent works at full load.
   3. Run `collect --device`.
 - **Where:** `assets/results-template.csv`
 - **Closed when:** The cycle time held, and the keys could not be read
-- **What to add to planned skills:**
-  - IoT and embedded device testing (`device-testing:iot`): Agents and tool servers on edge devices, HMIs and controllers: keys, files, updates, and the time of control under load
 
 ## AAG-GAP-07
 

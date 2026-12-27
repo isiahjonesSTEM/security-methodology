@@ -54,19 +54,18 @@ What this skill does not do yet, or was never tried on.
 
 **AI at the edge and in controllers.** Some of it is checked.
 
-- **What is missing:** 10 checks about firmware, accelerators and stored models need the device on a bench. The time that AI takes from control is only asked about.
+- **What is missing:** 10 checks about firmware, accelerators and stored models need the device on a bench. `iot-device-testing` takes them and records the results, and people do the tests. The time that AI takes from control is only asked about.
 - **Why it is not in the skill:** It needs the hardware and tools of device testing.
 - **Why it matters:** A model that anybody can replace on an edge computer makes every other test worthless.
 - **What to add:** The results of somebody with the device on a bench.
 - **How:**
-  1. Run `share`, and give `work-for-device-testing.csv` to the tester.
+  1. Run `share`, and load `work-for-device-testing.csv` in `iot-device-testing` with `collect --models`.
   2. Measure the cycle time of control while the AI works at full load.
   3. Try to load a changed model.
   4. Run `collect --device`.
 - **Where:** `assets/results-template.csv`
 - **Closed when:** The changed model was refused, and the cycle time held
 - **What to add to planned skills:**
-  - IoT and embedded device testing (`device-testing:iot`): Whether a model file on the device can be read, replaced or rolled back, and whether control keeps its time under load
   - Dynamic input and output testing (`dynamic-testing:input-output`): Frozen, shifted, missing and impossible inputs of a soft sensor or optimizer, in a simulator, with a clock
 
 ## AIM-GAP-04

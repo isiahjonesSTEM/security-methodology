@@ -138,7 +138,7 @@ agenttest.py next --handoffs work/handoffs
 | `parts-for-application-testing.csv` | `api-application-testing`: `parts`. Login and network of the tool server | `collect --application` with what it asks about agents |
 | `results-for-application-testing.csv` | `apptest.py collect --ai` | |
 | `work-for-protocol-testing.csv` | `protocol-testing:mcp`, planned: logins, handles and addresses in MCP | `collect --protocol` |
-| `work-for-device-testing.csv` | `device-testing:iot`, planned: agents on edge devices | `collect --device` |
+| `work-for-device-testing.csv` | `iot-device-testing`: `devicetest.py collect --agents`. Agents on edge devices | `collect --device` |
 | `needs-for-validation.csv` | `validate.py collect --needs`: do people look, notice, stop it, take over? | Its report |
 | `work-for-verification.csv` | `verify.py collect --work` | `collect --verification` |
 | `requests-for-safety.csv` | The functional safety person | A way that is gone, or `decide` |

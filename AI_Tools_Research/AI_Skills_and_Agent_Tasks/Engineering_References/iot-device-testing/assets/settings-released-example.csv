@@ -1,0 +1,8 @@
+setting,value,unit
+Firmware version,2.5,
+Active settings group,1,
+Overcurrent pickup,400,A
+CT ratio,200:5,
+Trip time,0.30,s
+Test mode,off,
+Service password,invented-1,
