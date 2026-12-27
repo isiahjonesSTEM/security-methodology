@@ -248,9 +248,9 @@ c, o = seen("a.txt", "// rung 1\nSTR X0\nANDNOT X1\nOUT Y0\n// rung 2\nSTR X2\nO
 check("AutomationDirect mnemonics: a double coil, and latches one by one", "Y0 is written in 2 places" in o and "C0 is latched on" in o and "C1 is latched on" not in o, o)
 c, o = seen("a.il", "LD Start\nANDN Stop\nST K1\nLD Hand\nST K1\nLD X\nS K2\n")
 check("Instruction List", "K1 is written in 2 places" in o and "K2 is latched on" in o, o)
-for name in ("line.ap19", "line.ACD", "line.project", "line.ckp", "line.adpro", "opta.plcprj", "relay.rdb", "m580.zef"):
+for name in ("line.ap19", "line.ACD", "line.project", "line.dmd", "line.gx3", "m580.zef"):
     c, o = seen(name, "x")
-    check(f"{name}: a project file is refused, and the answer says what to do", c == 1 and ("xport" in o or "Structured Text" in o or "Save as" in o) and "Traceback" not in o, o)
+    check(f"{name}: a project file is refused, and the answer says what to do", c == 1 and "cannot be read here" in o and any(x in o for x in ("xport", "opy", "Save As")) and "Traceback" not in o, o)
 with open(at("binary.st"), "wb") as fh:
     fh.write(b"\0\1\2" * 50)
 c, o = run(T, "--db", at("p.db"), "look", at("binary.st"), "--by", "Ana")
@@ -275,13 +275,81 @@ PX = """<?xml version="1.0"?><project xmlns="http://www.plcopen.org/xml/tc6_0201
 d = at("px.db")
 run(T, "--db", d, "init", "--project", "t"), run(T, "--db", d, "elements", put("px.csv", "id,what,kind,consequence,built_by,signals\nXV-1,Valve,valve,injury,Ben,open_cmd=XV1_OPEN; close_cmd=XV1_CLOSE\n"), "--by", "Ana")
 c, o = run(T, "--db", d, "prove", put("px.xml", PX), "--by", "Ana")
-check("a PLCopen export is searched with its declarations, and a valve that opens and closes at once is found", "XV-1-PAIR-01: HAPPENS" in o and "L (LD)" in o, o)
+check("a PLCopen export is searched with its declarations, and a valve that opens and closes at once is found", "XV-1-PAIR-01: HAPPENS" in o and "Searched: program V" in o, o)
+# the same fault in each language and format: hand switches may open and close the valve at once
+NS = 'xmlns="http://www.plcopen.org/xml/tc6_0201"'
+FACE = "<interface><localVars>" + "".join(f'<variable name="{n}"><type><BOOL/></type></variable>' for n in ("A", "B", "XV1_OPEN", "XV1_CLOSE")) + "</localVars></interface>"
+WRAP = lambda body, more="": f'<?xml version="1.0"?><project {NS}><types><pous><pou name="V" pouType="program">{FACE}{more}<body>{body}</body></pou></pous></types></project>'
+AT = lambda x, y: f'<position x="{x}" y="{y}"/>'
+LINK = lambda *ids: "<connectionPointIn>" + "".join(f'<connection refLocalId="{i}"/>' for i in ids) + "</connectionPointIn>"
+
+
+def valve(lock):
+    """Each drawing opens with A, and closes with B. With the lock, it closes only if it does not open."""
+    end = " AND NOT XV1_OPEN" if lock else ""
+    contact = lambda i, n, src, x, y, neg="false": f'<contact localId="{i}" negated="{neg}">{AT(x, y)}{LINK(src)}<variable>{n}</variable></contact>'
+    more = contact(6, "XV1_OPEN", 5, 200, 100, "true") if lock else ""
+    ld = "<LD>" + f'<leftPowerRail localId="1">{AT(0, 0)}</leftPowerRail>' + contact(2, "A", 1, 100, 0) + f'<coil localId="3" negated="false" storage="none">{AT(300, 0)}{LINK(2)}<variable>XV1_OPEN</variable></coil>' + contact(5, "B", 1, 100, 100) + more + f'<coil localId="7" negated="false" storage="none">{AT(300, 100)}{LINK(6 if lock else 5)}<variable>XV1_CLOSE</variable></coil></LD>'
+    v = lambda i, n, y, neg="false": f'<inVariable localId="{i}" negated="{neg}">{AT(0, y)}<expression>{n}</expression></inVariable>'
+    fbd = "<FBD>" + v(1, "A", 0) + f'<outVariable localId="2">{AT(300, 0)}{LINK(1)}<expression>XV1_OPEN</expression></outVariable>' + v(3, "B", 100) + (v(4, "XV1_OPEN", 120, "true") + f'<block localId="5" typeName="AND">{AT(100, 100)}<inputVariables><variable formalParameter="IN1">{LINK(3)}</variable><variable formalParameter="IN2">{LINK(4)}</variable></inputVariables><inOutVariables/><outputVariables><variable formalParameter="OUT"/></outputVariables></block>' if lock else "") + f'<outVariable localId="6">{AT(300, 100)}{LINK(5 if lock else 3)}<expression>XV1_CLOSE</expression></outVariable></FBD>'
+    st = lambda t: f'<condition><inline name=""><ST><xhtml xmlns="http://www.w3.org/1999/xhtml">{t}</xhtml></ST></inline></condition>'
+    act = lambda i, s, n, q="N": f'<actionBlock localId="{i}">{AT(0, 0)}{LINK(s)}<action localId="0" qualifier="{q}"><reference name="{n}"/></action></actionBlock>'
+    sfc = "<SFC>" + f'<step localId="1" name="Idle" initialStep="true">{AT(0, 0)}{LINK(7, 8)}</step>' + f'<selectionDivergence localId="9">{AT(0, 0)}{LINK(1)}</selectionDivergence><transition localId="2">{AT(0, 0)}{LINK(9)}{st("A")}</transition><transition localId="3">{AT(50, 0)}{LINK(9)}{st("B AND NOT A" if lock else "B")}</transition><step localId="4" name="Opening" initialStep="false">{AT(0, 0)}{LINK(2)}</step><step localId="5" name="Closing" initialStep="false">{AT(0, 0)}{LINK(3)}</step>' + act(10, 4, "XV1_OPEN") + act(11, 5, "XV1_CLOSE") + f'<transition localId="7">{AT(0, 0)}{LINK(4)}{st("NOT A")}</transition><transition localId="8">{AT(0, 0)}{LINK(5)}{st("NOT B")}</transition></SFC>'
+    rung = lambda t: f'<Rung><Text><![CDATA[{t}]]></Text></Rung>'
+    logix = f'<RSLogix5000Content><Controller><Programs><Program Name="V" MainRoutineName="Main"><Routines><Routine Name="Main" Type="RLL"><RLLContent>{rung("XIC(A)OTE(XV1_OPEN);")}{rung("XIC(B)" + ("XIO(XV1_OPEN)" if lock else "") + "OTE(XV1_CLOSE);")}</RLLContent></Routine></Routines></Program></Programs></Controller></RSLogix5000Content>'
+    lab_ = lambda x, q: f'<network label="" disabled="false"><assignment fromTmpVar=""><input>{x}</input><outputs><coil name="{q}" type="Normal"/></outputs></assignment></network>'
+    lab = f'<plcProject><sources><main><programs><program name="V"><vars/><sourceCode type="LD2"><LD2>{lab_(chr(60) + "contact name=" + chr(34) + "A" + chr(34) + " type=" + chr(34) + "Normal" + chr(34) + "/>", "XV1_OPEN")}{lab_("<and><contact name=" + chr(34) + "B" + chr(34) + " type=" + chr(34) + "Normal" + chr(34) + "/>" + ("<contact name=" + chr(34) + "XV1_OPEN" + chr(34) + " type=" + chr(34) + "Closed" + chr(34) + "/>" if lock else "") + "</and>", "XV1_CLOSE")}</LD2></sourceCode></program></programs></main></sources></plcProject>'
+    return {"ladder.xml": WRAP(ld), "blocks.xml": WRAP(fbd), "chart.xml": WRAP(sfc), "logix.L5X": logix, "logix.L5K": "PROGRAM V (MAIN := \"Main\")\n ROUTINE Main\n  N: XIC(A)OTE(XV1_OPEN);\n  N: XIC(B)" + ("XIO(XV1_OPEN)" if lock else "") + "OTE(XV1_CLOSE);\n END_ROUTINE\nEND_PROGRAM\n",
+            "opta.plcprj": lab, "domore.txt": "STR A\nOUT XV1_OPEN\nSTR B\n" + ("ANDNOT XV1_OPEN\n" if lock else "") + "OUT XV1_CLOSE\n", "list.il": "LD A\nST XV1_OPEN\nLD B\n" + ("ANDN XV1_OPEN\n" if lock else "") + "ST XV1_CLOSE\n", "source.scl": f'ORGANIZATION_BLOCK "V"\nVAR_INPUT a, b : Bool; END_VAR\nVAR XV1_OPEN, XV1_CLOSE : Bool; END_VAR\nBEGIN\n#XV1_OPEN := #a;\n#XV1_CLOSE := #b{end};\nEND_ORGANIZATION_BLOCK'}
+
+
+def proved(name, text, extra=()):
+    d_ = at("v" + re.sub(r"\W", "", name) + str(len(text)) + ".db")
+    run(T, "--db", d_, "init", "--project", "t"), run(T, "--db", d_, "elements", put("px.csv", "id,what,kind,consequence,built_by,signals\nXV-1,Valve,valve,injury,Ben,open_cmd=XV1_OPEN; close_cmd=XV1_CLOSE\n"), "--by", "Ana")
+    return run(T, "--db", d_, "prove", put(name, text), "--by", "Ana", *extra)
+
+
+for lock, word in ((False, "HAPPENS"), (True, "no way")):
+    for name, text in valve(lock).items():
+        c, o = proved(name, text)
+        check(f"{name}: a valve that opens and closes at once {'is found' if not lock else 'is not reported after the correction'}", f"XV-1-PAIR-01: {word}" in o, o)
+c, o = proved("chart.xml", valve(False)["chart.xml"])
+check("a chart with two ways that are true together is searched for each kind of platform", "as OpenPLC and Beremiz run charts" in o and "each condition is searched" in o, o)
+d_ = at("steps.db")
+run(T, "--db", d_, "init", "--project", "t"), run(T, "--db", d_, "elements", put("st.csv", "id,what,kind,consequence,built_by,signals\nSEQ-1,Valve sequence,sequence,injury,Ben,\"steps=Idle.X,Opening.X,Closing.X\"\n"), "--by", "Ana")
+c, o = run(T, "--db", d_, "prove", put("steps.xml", valve(False)["chart.xml"]), "--by", "Ana")
+check("two steps of a chart that OpenPLC makes active together are found, and by the standard not", "SEQ-1-STEP-01: HAPPENS" in o and "as OpenPLC and Beremiz run charts" in o.split("STEP-01: HAPPENS")[1][:200], o)
+c, o = run(T, "--db", d_, "prove", put("steps.xml", valve(True)["chart.xml"]), "--by", "Ana")
+check("and not after the ways exclude each other", "SEQ-1-STEP-01: HAPPENS" not in o and "SEQ-1-STEP-01: no way" in o, o)
+c, o = proved("logix.L5X", valve(True)["logix.L5X"].replace("<Rung><Text><![CDATA[XIC(B)", "<Rung><Text><![CDATA[XIC(A)MYSTERY(XV1_CLOSE);]]></Text></Rung><Rung><Text><![CDATA[XIC(B)", 1).replace("OTE(XV1_CLOSE)", "OTL(XV1_CLOSE)"))
+check("an instruction that is not known is never taken as safe", "XV-1-PAIR-01: " not in o and "not understood" in o and "MYSTERY" in o, o)
+c, o = proved("jump.L5X", valve(True)["logix.L5X"].replace("XIC(A)OTE", "XIC(A)JMP(x)OTE"))
+check("a jump is refused with the reason", c == 1 and "JMP" in o, o)
+two = valve(True)["opta.plcprj"].replace("<programs>", '<globalVars><group><var name="XV1_CLOSE" type="BOOL"/></group></globalVars><programs>').replace("</programs>", '<program name="W"><vars/><sourceCode type="ST">XV1_CLOSE := TRUE;</sourceCode></program></programs>')
+c, o = proved("two.plcprj", two)
+check("a second program that writes the same output is named, and the answer is not safe", "also written by W" in o and "PAIR-01: no way" not in o, o)
+sys.path.insert(0, os.path.join(HERE, "..", "test_kit"))
+import compare_formats      # noqa: E402
+c, o = compare_formats.compare(30, 7)
+check("random ladder programs act the same in the formats of Rockwell, Siemens, Arduino and AutomationDirect", c, o)
+FBX = "FUNCTION_BLOCK Add1\nVAR_IN_OUT x : INT; END_VAR\nx := x + 1;\nEND_FUNCTION_BLOCK\nPROGRAM P\nVAR n : INT; f : Add1; END_VAR\nf(x := n);\nEND_PROGRAM"
+m = P.X.Machine(FBX)
+m.scan({}, 0.0), m.scan({}, 0.0)
+check("a value that goes into a block by reference comes out again", m.mem["N"] == 2)
+m = P.X.Machine("FUNCTION Twice : INT\nVAR_INPUT x : INT; END_VAR\nTwice := x * 2;\nEND_FUNCTION\nPROGRAM P\nVAR n : INT; END_VAR\nn := Twice(x := 4) + Twice(1);\nEND_PROGRAM")
+m.scan({}, 0.0)
+check("own functions work", m.mem["N"] == 10)
 c, o = seen("iec10.xml", """<?xml version="1.0"?><Project xmlns="www.iec.ch/public/TC65SC65BWG7TF10" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><Types><GlobalNamespace><Program name="P1"><MainBody><BodyContent xsi:type="LD"><Rung evaluationOrder="1"><LdObject xsi:type="Coil" operand="K1"/></Rung><Rung evaluationOrder="2"><LdObject xsi:type="Coil" operand="K1"/><LdObject xsi:type="Coil" operand="K2" latch="set"/></Rung></BodyContent></MainBody></Program><Program name="P2"><MainBody><BodyContent xsi:type="SFC"/></MainBody></Program></GlobalNamespace></Types></Project>""")
 check("IEC 61131-10: double coil and latch, and what is not understood is named", all(x in o for x in ("K1 is written in 2 places", "K2 is latched on", "not read: SFC in IEC 61131-10")), o)
-check("makers from all over the world are found by name", all(run(T, "platforms", x)[1].count("Export:") for x in ("Inovance", "Keyence", "Hollysys", "LS Electric", "Delta", "Fatek", "Altus", "Unitronics", "HIMA", "Triconex", "VACON", "SCADAPack", "ControlEdge", "NR Electric", "B&R", "Panasonic")))
-c, o = run(T, "platforms")
-check("the platforms are listed, with what was tested", all(x in o for x in ("CODESYS", "TwinCAT", "TIA Portal", "Studio 5000", "Arduino", "Do-more", "CLICK", "OpenPLC", "Protection relays", "Drives, meters")) and "Not tested" in o)
-check("each platform says what to export, what is read and how it was tested", all(p["export"] and p["read"] and p["tested"] for p in PF.BOOK) and len(PF.CLOSED) == sum(len(p["project_files"]) for p in PF.BOOK))
+check("a platform that cannot be checked is not in the list, and the answer says so", all("no language of it can be checked" in run(T, "platforms", x)[1] for x in ("CLICK", "Productivity", "RSLogix 500", "HIMA", "FlexLogic")))
+c, o = run(T, "platforms", "siemens")
+check("each language says how it is checked, why not, and what to pull", all(x in o for x in ("Ladder: FULL SEARCH", "Charts (SFC): LOOKED THROUGH. GRAPH has modes", "Pull: ", "WHAT TO PULL FOR EVERY PLATFORM", "An AI never connects")), o)
+check("each platform in the list has a language that is checked", all(any(x["check"] != "not checked" for x in p["languages"].values()) for p in PF.BOOK) and len(PF.BOOK) > 15)
+check("each language that is not searched has a reason, and each one says what to pull", all((x["check"] == "full search" or x["why"]) and x["pull"] and x["check"] in PF.TABLE["status"] for p in PF.BOOK for x in p["languages"].values()) and all(p["tested"] and p["source"] for p in PF.BOOK))
+SCLT = 'FUNCTION_BLOCK "B"\nVAR_INPUT\n run : Bool;\nEND_VAR\nVAR\n t {InstructionName := \'TON_TIME\'} : TON_TIME; m : Bool; n : Int;\nEND_VAR\nBEGIN\nREGION One thing\n#t(IN := #run, PT := T#1s);\n#m := #t.Q;\n#n += 1;\nEND_REGION\nEND_FUNCTION_BLOCK'
+m = P.X.Machine(PF.scl(SCLT))
+[m.scan({"RUN": True}, 500.0) for _ in range(3)]
+check("SCL with a timer of STEP 7, regions and short sums", m.mem["M"] is True and m.mem["N"] == 3)
 
 OPEN = """<?xml version="1.0"?><project xmlns="http://www.plcopen.org/xml/tc6_0201"><types><pous><pou name="Seq" pouType="program"><body><SFC>
 <step localId="1" name="Fill" initialStep="true"/><transition localId="2"><connectionPointIn><connection refLocalId="1"/></connectionPointIn></transition><step localId="3" name="Heat"/></SFC></body></pou>

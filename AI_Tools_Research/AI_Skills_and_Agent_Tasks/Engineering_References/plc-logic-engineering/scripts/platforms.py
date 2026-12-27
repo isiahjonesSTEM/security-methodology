@@ -5,10 +5,15 @@ It opens files only. It needs no engineering software and never connects to a co
 import json
 import os
 import re
+import xml.etree.ElementTree as ET
+
+import drawings as D
+import makers as M
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(HERE, "..", "assets", "platforms.json"), encoding="utf-8") as _fh:
-    BOOK = json.load(_fh)["platforms"]
+    TABLE = json.load(_fh)
+BOOK, LANGUAGES = TABLE["platforms"], {"LD": "Ladder", "FBD": "Function blocks", "SFC": "Charts (SFC)", "ST": "Structured Text", "IL": "Instruction List"}
 CLOSED = {x: p for p in BOOK for x in p["project_files"]}
 
 
@@ -51,37 +56,6 @@ def twincat(root):
 
 
 # ---------- PLCopen XML: CODESYS and its family, OpenPLC, and others
-def plcopen_type(t):
-    x = next(iter(t), None)
-    if x is None:
-        return None
-    if tag(x) == "derived":
-        return x.get("name")
-    if tag(x) == "array":
-        d, b = under(x, "dimension"), kids(x, "baseType")
-        return f"ARRAY[{d[0].get('lower')}..{d[0].get('upper')}] OF {plcopen_type(b[0])}" if len(d) == 1 and b else None
-    return "STRING" if tag(x).lower() in ("string", "wstring") else tag(x)
-
-
-def plcopen_unit(root, p):
-    """A POU with Structured Text, written as plain Structured Text again."""
-    shared = {v.get("name"): v for g in under(root, "globalVars") for v in under(g, "variable")}
-    kind = {"program": "PROGRAM", "functionBlock": "FUNCTION_BLOCK", "function": "FUNCTION"}.get(p.get("pouType"))
-    out = [f"{kind} {p.get('name')}"]
-    for face in kids(p, "interface"):
-        for block, word in (("inputVars", "VAR_INPUT"), ("outputVars", "VAR_OUTPUT"), ("inOutVars", "VAR_IN_OUT"), ("localVars", "VAR"), ("externalVars", "VAR"), ("tempVars", "VAR_TEMP")):
-            for b in kids(face, block):
-                out.append(word + (" CONSTANT" if b.get("constant") == "true" else "") + (" RETAIN" if b.get("retain") == "true" else ""))
-                for v in kids(b, "variable"):
-                    v = shared.get(v.get("name"), v) if block == "externalVars" else v
-                    t = plcopen_type(kids(v, "type")[0])
-                    start = [x.get("value") for i in kids(v, "initialValue") for x in kids(i, "simpleValue")]
-                    out.append(f"  {v.get('name')}{' AT ' + v.get('address') if v.get('address') else ''} : {t}{' := ' + start[0] if start and start[0] else ''};")
-                out.append("END_VAR")
-    text = "".join("".join(s.itertext()) for b in kids(p, "body") for s in kids(b, "ST"))
-    return "\n".join(out + [text, END[kind]])
-
-
 def plcopen(root):
     out = []
     for p in under(root, "pou"):
@@ -129,8 +103,12 @@ def l5x(root):
         st = "\n".join((x.text or "") for x in r.iter("Line"))
         if st.strip():
             out.append(("st", r.get("Name"), st))
-        if r.get("Type") in ("FBD", "SFC"):
-            out.append(("unread", r.get("Name"), f"{r.get('Type')} of Rockwell"))
+        for e in under(r, "ORef"):
+            out.append(("outVariable", r.get("Name"), coil(e.get("Operand"))))
+        if r.get("Type") == "SFC":
+            out += [("step", r.get("Name"), json.dumps({"name": e.get("Operand"), "storage": "none", "id": e.get("ID"), "from": []})) for e in under(r, "Step")]
+            out += [("transition", r.get("Name"), json.dumps({"name": "", "storage": "none", "id": None, "from": [e.get("FromID")]})) for e in under(r, "DirectedLink")]
+            out += [("st", r.get("Name"), "\n".join(x.text or "" for x in under(a, "Line"))) for a in under(r, "Action")]
     return out
 
 
@@ -189,8 +167,11 @@ def simatic(root):
             place = f"{name} network {n}"
             for st in under(u, "StructuredText"):
                 out.append(("st", place, scl_text(st)))
+            for g in under(u, "Graph"):
+                out += [("step", place, json.dumps({"name": x.get("Name"), "storage": "none", "id": x.get("Number"), "from": []})) for x in under(g, "Step")]
+                out += [("transition", place, json.dumps({"name": "", "storage": "none", "id": None, "from": [y.get("Number")]})) for x in under(g, "NodeFrom") for y in under(x, "StepRef")]
             for st in under(u, "StatementList", "Graph"):
-                out.append(("unread", place, f"{tag(st)} of TIA Portal" + (". Export the block as an .awl source" if tag(st) == "StatementList" else "")))
+                out.append(("unread", place, ("the actions and conditions of GRAPH" if tag(st) == "Graph" else "STL of TIA Portal") + (". Export the block as an .awl source" if tag(st) == "StatementList" else "")))
             for net in under(u, "FlgNet"):
                 name_of = {a.get("UId"): a for a in under(net, "Access")}
                 parts = {p.get("UId"): p for p in under(net, "Part", "Call")}
@@ -222,14 +203,22 @@ def simatic(root):
     return out
 
 
+M.ST_of = lambda e: scl(scl_text(e))
+
+
 def scl(text):
-    """SCL sources as plain Structured Text, line for line. Timers of STEP 7 keep their own form, so the search refuses them."""
+    """SCL sources as plain Structured Text, line for line. Timers with an instance of their own get the form of the standard."""
     text = text.replace("\r", "")
     keep = re.split(r"('(?:[^'\n])*'|//[^\n]*|\(\*.*?\*\))", text, flags=re.S)
     for i in range(0, len(keep), 2):
         x = re.sub(r'"([^"\n]+)"', lambda m: re.sub(r"\W", "_", m[1]), keep[i])
         x = re.sub(r"(?<!\w)#(?=[A-Za-z_])", "", x)
+        x = re.sub(r"([\w.]+)\s*([-+*/])=\s*([^;]+);", r"\1 := \1 \2 (\3);", x)
         x = re.sub(r"^[ \t]*(?:VERSION|TITLE|AUTHOR|FAMILY|NAME)[ \t]*[:=][^\n]*$|^[ \t]*(?:BEGIN|NON_RETAIN|KNOW_HOW_PROTECT|(?:END_)?REGION\b[^\n]*)[ \t]*$", "", x, flags=re.M | re.I)
+        x = re.sub(r"\b(TON|TOF|TP)_TIME\b", r"\1", x)
+        for n, t in re.findall(r"(\w+)\.(TON|TOF|TP)\s*\(", x):
+            x = re.sub(rf"\b{n}\.{t}\s*\(", f"{n}(", x)
+            x = re.sub(rf"(\b{n}\s*(?:\{{[^}}]*\}})?\s*:\s*)IEC_TIMER\b", rf"\1{t}", x)
         keep[i] = re.sub(r"\b(END_)?ORGANIZATION_BLOCK\b", lambda m: (m[1] or "") + "PROGRAM", x, flags=re.I)
     return "".join(keep)
 
@@ -333,7 +322,10 @@ def decode(raw):
 
 def advice(path):
     p = CLOSED.get(os.path.splitext(path)[1].lower())
-    return f"{p['name']}: this project file cannot be read here. {p['export']}" if p else "this file is not text and not an export that this reader knows. `never_list.py platforms` lists them"
+    if not p:
+        return "this file is not text and not an export that this reader knows. `never_list.py platforms` lists them"
+    ways = list(dict.fromkeys(f"{x['pull']}" for x in p["languages"].values() if x["check"] != "not checked"))
+    return f"{p['name']}: this project file cannot be read here. {ways[0]}. `never_list.py platforms` says it for each language"
 
 
 def read(path, raw, xml):
@@ -344,7 +336,7 @@ def read(path, raw, xml):
     text = decode(raw)
     if text.lstrip().startswith("<"):
         root = xml(raw)
-        got = {"RSLogix5000Content": l5x, "TcPlcObject": twincat, "Document": simatic, "project": plcopen, "Project": iec10}.get(tag(root))
+        got = {"RSLogix5000Content": l5x, "TcPlcObject": twincat, "Document": simatic, "project": plcopen, "Project": iec10, "plcProject": logiclab}.get(tag(root))
         if not got:
             raise Closed(f"XML with <{tag(root)}> is not an export that this reader knows. `never_list.py platforms` lists them")
         out = got(root)
@@ -366,33 +358,110 @@ def read(path, raw, xml):
 
 
 def searchable(path, raw, xml):
-    """(Structured Text for the search, what is left out). Only whole programs with their declarations."""
-    ext, text = os.path.splitext(path)[1].lower(), None
+    """What the search needs from a file: {"ways": [(name, text, units)], "left": {program: why not}}.
+
+    `ways` has two entries for a chart, because platforms do not run charts alike. `units` is None for plain Structured Text.
+    """
+    ext, name = os.path.splitext(path)[1].lower(), os.path.splitext(os.path.basename(path))[0]
     if ext in CLOSED or b"\0" in raw[:4000] and not raw.startswith((b"\xff\xfe", b"\xfe\xff")):
         raise Closed(advice(path))
     text = decode(raw)
+
+    def ready(good, left, label=""):
+        if not good:
+            raise Closed("nothing in it can be searched. " + "; ".join(f"{k}: {v}" for k, v in left.items()))
+        return (label, *D.together(good))
+    if text.lstrip().startswith("<"):
+        root = xml(raw)
+        t = tag(root)
+        if t == "TcPlcObject":
+            got = twincat(root)
+            left = {p: c for k, p, c in got if k != "st"} | {p: "a method, action or property" for k, p, _ in got if k == "st" and "." in p}
+            code = "\n".join(c for k, p, c in got if k == "st" and "." not in p)
+            if not code.strip():
+                raise Closed("nothing in it can be searched. " + "; ".join(f"{k}: {v}" for k, v in left.items()))
+            return {"ways": [("", code, None)], "left": left}
+        if t == "project":
+            good, left = D.plcopen(root)
+            ways = [ready(good, left)]
+            if any(u.chart for u in good.values()):
+                more, _ = D.plcopen(root, False)
+                ways = [("by the standard", *ways[0][1:]), ready(more, left, "as OpenPLC and Beremiz run charts")]
+            return {"ways": ways, "left": left}
+        make = {"RSLogix5000Content": M.rockwell, "Document": lambda r: M.simatic(r, operand), "plcProject": M.logiclab}.get(t)
+        if not make:
+            raise Closed(f"XML with <{t}> cannot be searched" + (". Export PLCopen XML if the platform has it" if t == "Project" else ". `never_list.py platforms` lists what can"))
+        good, left = make(root)
+        return {"ways": [ready(good, left)], "left": left}
     if ext == ".scl":
-        return scl(text), []
-    if not text.lstrip().startswith("<"):
-        if ext in (".l5k", ".awl", ".stl", ".ld", ".fbd", ".il") or ext == ".txt" and MNEMONIC.search(text):
-            raise Closed("the search needs Structured Text. Use look for this file, and write the rungs that matter as Structured Text")
-        return text, []
-    root = xml(raw)
-    if tag(root) == "TcPlcObject":
-        got = twincat(root)
-        return "\n".join(c for k, p, c in got if k == "st" and "." not in p), [p for k, p, _ in got if k != "st" or "." in p]
-    if tag(root) == "project":
-        good = [p for p in under(root, "pou") if any(kids(b, "ST") for b in kids(p, "body"))]
-        left = [f"{p.get('name')} ({', '.join(tag(x) for b in kids(p, 'body') for x in b if tag(x) in ('LD', 'FBD', 'SFC', 'IL'))})" for p in under(root, "pou") if p not in good]
-        if good:
-            return "\n".join(plcopen_unit(root, p) for p in good), left
-        raise Closed(f"no program in Structured Text: {', '.join(left)}. Use look for this file, and write the rungs that matter as Structured Text")
-    raise Closed("the search needs whole programs in Structured Text with their declarations. Copy the routine into an .st file")
+        return {"ways": [("", scl(text), None)], "left": {}}
+    if ext == ".l5k":
+        good, left = M.rockwell(l5k_xml(text))
+        return {"ways": [ready(good, left)], "left": left}
+    if ext == ".txt" and MNEMONIC.search(text) or ext == ".il":
+        try:
+            if ext == ".il":
+                u = D.Unit(name)
+                D.il(u, text)
+                good, left = {u.name: u}, {}
+            else:
+                good, left = M.mnemonics(name, text)
+        except (D.Cannot, D.X.Unknown) as exc:
+            raise Closed(f"it cannot be searched: {exc}") from exc
+        return {"ways": [ready(good, left)], "left": left}
+    if ext in (".ld", ".fbd"):
+        raise Closed("this file of OpenPLC Editor is only looked through. For the search, export PLCopen XML in the editor")
+    if ext in (".awl", ".stl"):
+        raise Closed("STL has rules of its own and is only looked through. Export the block as SCL, ladder or FBD")
+    return {"ways": [("", text, None)], "left": {}}
+
+
+def l5k_xml(text):
+    """The ladder and Structured Text of an L5K file in the shape of L5X. Presets of timers are not in it."""
+    root = ET.Element("RSLogix5000Content")
+    for m in re.finditer(r"^\s*PROGRAM\s+(\w+)(.*?)^\s*END_PROGRAM\b", text, re.S | re.M):
+        first = re.search(r'\bMAIN\s*:=\s*"?(\w+)', m[2])
+        p = ET.SubElement(root, "Program", {"Name": m[1], **({"MainRoutineName": first[1]} if first else {})})
+        for kind, place, code in l5k(m[2]):
+            name = place.split(" rung ")[0]
+            r = next((x for x in p.iter("Routine") if x.get("Name") == name), None)
+            if r is None:
+                r = ET.SubElement(p, "Routine", {"Name": name, "Type": {"rung": "RLL", "st": "ST"}.get(kind, "SFC")})
+            for line in [code] if kind == "rung" else code.splitlines() if kind == "st" else []:
+                if kind == "rung":
+                    ET.SubElement(ET.SubElement(r, "Rung"), "Text").text = line
+                else:
+                    ET.SubElement(r, "Line").text = line
+    return root
+
+
+# ---------- Arduino PLC IDE and other LogicLab platforms, for a look
+def logiclab(root):
+    out = []
+    main = next(iter(under(root, "main")), root)
+    for p in under(main, "program", "functionBlock", "function"):
+        for c in kids(p, "sourceCode"):
+            name, t = p.get("name"), c.get("type")
+            if t in ("ST", "IL"):
+                out.append((t.lower(), name, c.text or ""))
+            elif t in ("LD2", "FBD"):
+                for n, net in enumerate(under(c, "network"), 1):
+                    out += [("coil", f"{name} network {n}", coil(x.get("name"), {"Set": "set", "Reset": "reset"}.get(x.get("type"), "none"))) for x in under(net, "coil")]
+                    out += [("outVariable", f"{name} network {n}", coil(x.get("name"))) for x in kids(net, "var") if x.get("type") == "Output"]
+            else:
+                out.append(("unread", name, f"{t} of LogicLab"))
+    return out
 
 
 def listing(what=None):
-    rows = [p for p in BOOK if not what or what.lower() in json.dumps(p).lower()]
+    """Each platform and language: how it is checked, why not, and what to pull."""
+    rows, c = [p for p in BOOK if not what or what.lower() in json.dumps([p["name"], p["for"]], ensure_ascii=False).lower()], TABLE["common"]
+    if not rows:
+        return f"{what} is not in the list, because no language of it can be checked here yet. Export PLCopen XML if it has that, or write the logic that matters as Structured Text, and let somebody compare both"
     out = []
     for p in rows:
-        out += [f"{p['name']} ({p['for']})", f"  Export:  {p['export']}", f"  Read:    {p['read']}", f"  Tested:  {p['tested']}", f"  Known from: {p['source']}", ""]
-    return "\n".join(out).strip() or f"nothing about {what}. Export PLCopen XML or Structured Text, or write the rungs that matter as Structured Text"
+        out += [f"{p['name']} ({p['for']})"]
+        for k, x in p["languages"].items():
+            out += [f"  {LANGUAGES[k]}: {x['check'].upper()}" + (f". {x['why']}" if x["why"] else ""), f"      Pull: {x['pull']}"]
+        out += [f"  Tested with: {p['tested']}", f"  Known from: {p['source']}", ""]
+    return "\n".join(out + ["WHAT TO PULL FOR EVERY PLATFORM", c["why_not_from_the_device"], *[f"  - {x}" for x in c["pull"]], c["who"], c["if_no_project"]])

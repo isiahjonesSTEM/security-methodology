@@ -50,20 +50,28 @@ Lists are CSV or JSON. Dates are `2026-12-31`.
 
 | File | `look` | `prove` |
 |---|---|---|
-| Structured Text (`.st`, `.txt`) | Yes | `PROGRAM` and `FUNCTION_BLOCK` with their declarations. BOOL, whole numbers, REAL, TIME, arrays with one dimension, IF, CASE, FOR, WHILE, REPEAT, TON, TOF, TP, R_TRIG, F_TRIG, SR, RS, CTU, CTD, own blocks |
-| Siemens `.scl` | Yes | The same. Timers of STEP 7 (`TON_TIME`, `.TON(`) are refused |
-| Siemens `.awl`, `.stl` | `=`, `S`, `R`, divisions, `CC`. Local data and addresses from registers are left out | No |
-| TIA Portal block as `.xml` | Ladder and FBD: `Coil`, `SCoil`, `RCoil`, `Sr`, `Rs`, `Div`, conditional calls. SCL. Statement lists and GRAPH are named as not read | No |
+| Structured Text (`.st`, `.txt`) | Yes | `PROGRAM`, `FUNCTION_BLOCK` and `FUNCTION` with their declarations. BOOL, whole numbers, REAL, TIME, arrays with one dimension, IF, CASE, FOR, WHILE, REPEAT, TON, TOF, TP, R_TRIG, F_TRIG, SR, RS, CTU, CTD, own blocks and functions |
+| PLCopen `.xml` | Yes | Ladder, FBD, SFC, Structured Text, Instruction List, with own blocks and global variables |
+| TIA Portal block as `.xml` | Yes. GRAPH: steps and ways only. STL is named as not read | Ladder, FBD and SCL. Contacts, coils, edges, flip-flops, comparisons, arithmetic, `Move`, timers |
+| Siemens `.scl` | Yes | Yes |
+| Siemens `.awl`, `.stl` | `=`, `S`, `R`, divisions, `CC` | No |
 | TwinCAT `.TcPOU` | Structured Text of body, methods, actions and properties | The body, without methods |
-| PLCopen `.xml` | Coils, outputs, steps, transitions, Structured Text, Instruction List | Programs in Structured Text, with their declarations and global variables |
-| IEC 61131-10 `.xml` (`<Project>`) | Structured Text, Instruction List, coils of ladder. The rest is named as not read | No |
-| Rockwell `.L5X`, `.L5K` | Rungs and Structured Text. FBD and SFC are named as not read | Copy a routine of Structured Text into a program with its declarations |
-| OpenPLC Editor 4 `.ld`, `.fbd`, `.il` | Coils and outputs | Its `.st` files |
-| AutomationDirect `.txt` | `OUT`, `SET`, `RST`, `DIV` after `STR` | No |
+| Rockwell `.L5X`, `.L5K` | Rungs, Structured Text, outputs of FBD, steps of SFC | Ladder from the main routine through each `JSR`, FBD with logic, comparisons and arithmetic, Structured Text. L5K has no presets of timers |
+| Arduino PLC IDE `.plcprj` | Yes | Ladder, FBD, Structured Text, Instruction List |
+| AutomationDirect `.txt` | `OUT`, `SET`, `RST`, `DIV` after `STR` | Contacts, comparisons, `OUT`, `SET`, `RST` |
+| Instruction List `.il` | Yes | Without jumps |
+| OpenPLC Editor 4 `.ld`, `.fbd` | Coils and outputs | Export PLCopen XML |
+| IEC 61131-10 `.xml` (`<Project>`) | Structured Text, Instruction List, coils of ladder | No |
 
-One file is searched at a time. If a program uses own blocks from other files, put them together in one `.st` file. PLCopen exports of several programs are searched as they are.
+**Names.** `Motor.Run` and `DB1.Start` may be written like that in `signals`. In the answers they are `MOTOR_RUN` and `DB1_START`. Names that nothing declares get the type that their use shows, and names that nothing writes are inputs.
 
-`platforms` lists what to export from each platform. To add one, add it to `assets/platforms.json` and a reader to `scripts/platforms.py`, with a real file that shows it works.
+**Steps of a chart** are written as `Step3.X`, for example `steps=Idle.X,Fill.X,Drain.X`. Then two steps that are active together are searched for.
+
+**What is not understood.** An instruction or block that is not known marks what it writes. Each condition that depends on it gets no answer, and the reason is named.
+
+One file and one program is searched at a time. Export the blocks that a program uses into the same file.
+
+`platforms` lists what to export from each platform. To add one, add it to `assets/platforms.json`, a reader to `scripts/platforms.py` and a translator to `scripts/makers.py`, with a real file that shows it works.
 
 `--values "Level=0,50,101; Mode=0,1,2,9"` chooses the numbers to try. `--grid` sets the time step in milliseconds. `--seconds` limits the search.
 

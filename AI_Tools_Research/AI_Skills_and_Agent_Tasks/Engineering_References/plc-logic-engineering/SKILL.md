@@ -1,6 +1,6 @@
 ---
 name: plc-logic-engineering
-description: Finds what must never happen in PLC and control logic and the plant behind it, such as a valve told to open and close at once, a trip that does nothing or a start after a power loss, and shows whether it can. Begins with functions and consequences for safety, quality and security, not with vulnerabilities or patches. Has 118 conditions for valves, drives, protections, sequences, sensors, controllers, signals, screens and alarms, linked to the PLC Security Top 20 V1.0, PLCopen, MITRE ATT&CK for ICS, IEC 61511 and ISA/IEC 62443. Searches Structured Text, reads exports of CODESYS, TwinCAT, TIA Portal, Rockwell, OpenPLC and AutomationDirect, and follows every chain from AI, APIs, IoT devices and edge programs to the output that moves. Use for PLC logic review, interlocks, cause and effect, FAT and SAT planning, AI-written PLC code, and PLCs connected to IoT, APIs or AI. Not for vulnerability lists, and not for testing an API, model or device by itself.
+description: Finds what must never happen in PLC and control logic and the plant behind it, such as a valve told to open and close at once, a trip that does nothing or a start after a power loss, and shows whether it can. Begins with functions and consequences for safety, quality and security, not with vulnerabilities or patches. Has 118 conditions for valves, drives, protections, sequences, sensors, controllers, signals, screens and alarms, linked to the PLC Security Top 20 V1.0, PLCopen, MITRE ATT&CK for ICS, IEC 61511 and ISA/IEC 62443. Searches ladder, FBD, SFC, Structured Text and Instruction List from PLCopen XML, CODESYS, TIA Portal, Rockwell, Arduino PLC IDE, OpenPLC and more, and follows every chain from AI, APIs, IoT devices and edge programs to the output that moves. Use for PLC logic review, interlocks, cause and effect, FAT and SAT planning, AI-written PLC code, and PLCs connected to IoT, APIs or AI. Not for vulnerability lists, and not for testing an API, model or device by itself.
 ---
 
 # PLC and control logic engineering
@@ -88,13 +88,14 @@ never_list.py platforms siemens
 never_list.py look logic/*.st export.L5X project.xml Pump.TcPOU AI
 never_list.py answer 3f2a91c0 problem --observed "both rungs are active in manual, the second one wins" AI
 never_list.py prove logic/tank.st AI
+never_list.py prove project.xml --program Tank AI
 ```
 
-Ask which platform the logic comes from, and run `platforms NAME` first. It says what to export, what is read of it, and how far that was tested. A project file that cannot be read is refused, with the export to ask for. If a platform is not listed, ask for PLCopen XML or Structured Text. Never read a file yourself that the tool refused as if it were complete, and tell the person which parts say `not read`.
+Ask which platform the logic comes from, and run `platforms NAME` first. It says for each language whether it is searched, looked through or not checked, why not, and what to pull. Ask the person for exactly that, also for the comparison of the project with the controller. You never connect to a controller to get it. A project file that cannot be read is refused, with the export to ask for. If a platform is not listed, ask for PLCopen XML or Structured Text. Never read a file yourself that the tool refused as if it were complete, and tell the person which parts say `not read`.
 
 `look` finds patterns: an output written in several places, a latch without a way off, a step without an end, a block that is only called sometimes, a division, an exact comparison, test and bypass switches, and pairs that look opposite and are not on the list. Each one is a question. Read the place, then answer `fine` or `problem`, with what you saw.
 
-`prove` reads Structured Text and tries every input in every state, scan by scan, also physically impossible inputs, because a broken wire makes them. It cuts the power in each state, too. If it finds a way, it prints it step by step. Play it through in the logic yourself before you tell anybody.
+`prove` reads ladder, FBD, SFC, Structured Text and Instruction List, and tries every input in every state, scan by scan, also physically impossible inputs, because a broken wire makes them. It cuts the power in each state, too. If it finds a way, it prints it step by step. Play it through in the logic yourself before you tell anybody.
 
 | It says | Means |
 |---|---|
@@ -104,7 +105,10 @@ Ask which platform the logic comes from, and run `platforms NAME` first. It says
 | `THE LOGIC FAILS` | A division by zero, an index outside its list or an endless loop, with the way to it |
 | `not looked at here` | A signal is missing, or only the plant decides |
 
-- Ladder, FBD, SFC and blocks of a maker are read by `look` only. You may write a rung as Structured Text for `prove`. Then somebody compares both, line by line, and the result says so.
+- A drawing is written as Structured Text first, and then searched. A block or instruction that is not known is never guessed: a condition that depends on it is `not looked at here`, with the reason. Never report such a condition as safe.
+- Charts do not run alike everywhere. If two ways out of a step are true together, the standard takes the first, and OpenPLC and Beremiz take both. Some platforms run an action once more after its step. So a chart is searched both ways, and `no way in logic` holds for both.
+- For a language or part that is not checked, somebody may write it as Structured Text. Then somebody else compares both, line by line, and the result says so.
+- One program is followed at a time. If another one writes the same variable, the condition is not answered, and the other program is named.
 - What the reader does not know, it refuses. Do not remove lines to make it pass. Cut the program at a clear border, and name the border.
 - Read `references/languages.md` for what looks right and is wrong in each language and at each border.
 

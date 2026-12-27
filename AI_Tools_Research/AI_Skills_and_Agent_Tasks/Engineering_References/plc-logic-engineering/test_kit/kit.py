@@ -30,18 +30,25 @@ def tests(a):
     return c == 0 and "FAIL" not in out, "\n".join(x for x in out.splitlines() if x.startswith("FAIL") or "checks passed" in x) or out[-900:]
 
 
-@step("compiler", "the reader of logic does the same as a real compiler, on random programs")
+@step("compiler", "the reader of each language does the same as a real compiler, on random programs and drawings")
 def compiler(a):
     if not a.matiec or not os.path.exists(os.path.join(a.matiec, "iec2c")):
         raise Skip("give --matiec with the folder of a built matiec, https://github.com/beremiz/matiec. It also needs gcc")
+    import compare_drawings
+    import compare_formats
     import compare_with_matiec
-    return compare_with_matiec.compare(a.matiec, 60, 1)
+    out = []
+    for good, text in (compare_with_matiec.compare(a.matiec, 60, 1), compare_drawings.compare(a.matiec, 40, 1), compare_formats.compare(100, 1)):
+        out.append(text)
+        if not good:
+            return False, text
+    return True, "\n".join(out)
 
 
 @step("own-logic", "your logic is read, and a way that was found is real")
 def own_logic(a):
     if not a.logic:
-        raise Skip("give --logic FILE with Structured Text, L5X or PLCopen XML")
+        raise Skip("give --logic FILE with an export of your platform. never_list.py platforms says which one")
     import never_list
     try:
         got = never_list.look([a.logic])

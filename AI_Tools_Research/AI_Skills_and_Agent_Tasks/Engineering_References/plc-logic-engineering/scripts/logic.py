@@ -19,7 +19,7 @@ class Fault(Exception):
     """The logic itself does something that stops a controller or destroys a value."""
 
 
-RANGE = {"BOOL": (0, 1), "SINT": (-128, 127), "INT": (-32768, 32767), "DINT": (-2**31, 2**31 - 1), "LINT": (-2**63, 2**63 - 1), "USINT": (0, 255), "UINT": (0, 65535), "UDINT": (0, 2**32 - 1), "BYTE": (0, 255), "WORD": (0, 65535), "DWORD": (0, 2**32 - 1)}
+RANGE = {"ULINT": (0, 2**64 - 1), "LWORD": (0, 2**64 - 1), "BOOL": (0, 1), "SINT": (-128, 127), "INT": (-32768, 32767), "DINT": (-2**31, 2**31 - 1), "LINT": (-2**63, 2**63 - 1), "USINT": (0, 255), "UINT": (0, 65535), "UDINT": (0, 2**32 - 1), "BYTE": (0, 255), "WORD": (0, 65535), "DWORD": (0, 2**32 - 1)}
 TOKEN = re.compile(r"""(?P<skip>\s+|//[^\n]*|\(\*.*?\*\)|\{[^}]*\})|(?P<time>(?:T|TIME)\#[-\w.]+)|(?P<typed>[A-Z_]+\#(?:(?:2|8|16)\#[0-9A-F_]+|[-\w.]+))|(?P<real>\d[\d_]*\.\d+(?:E[-+]?\d+)?)|(?P<based>(?:2|8|16)\#[0-9A-F_]+)|(?P<int>\d[\d_]*)
 |(?P<name>%[A-Z]*[\d.]+|[A-Z_]\w*)|(?P<op>:=|=>|<>|<=|>=|\*\*|\.\.|[-+*/=<>()\[\],;:.&])|(?P<text>'[^']*'|"[^"]*")""", re.I | re.X | re.S)
 FIRST = "FIRST()"
@@ -111,7 +111,12 @@ class Reader:
             self.take()
             args = []
             while not self.at(")"):
-                args.append(self.expr())
+                if self.t[self.i][0] == "name" and self.t[self.i + 1][1] == ":=":
+                    n = self.take()[1]
+                    self.take()
+                    args.append(("arg", n, self.expr()))
+                else:
+                    args.append(self.expr())
                 if not self.when(","):
                     break
             self.take(")")
@@ -239,11 +244,16 @@ class Reader:
             if self.when(";"):
                 continue
             k, x, line = self.take()
-            if x not in ("PROGRAM", "FUNCTION_BLOCK"):
+            if x not in ("PROGRAM", "FUNCTION_BLOCK", "FUNCTION"):
                 raise Unknown(f"line {line}: {x!r}. Give programs and function blocks, with their declarations")
             name, v = self.take()[1], []
+            if x == "FUNCTION":
+                self.take(":")
+                v.append({"name": name, "type": self.take()[1], "where": "VAR", "keep": False, "at": None, "size": None, "init": None})
             while self.at("VAR", "VAR_INPUT", "VAR_OUTPUT", "VAR_IN_OUT", "VAR_TEMP", "VAR_GLOBAL", "VAR_EXTERNAL"):
                 v += self.declared(self.take()[1])
+            seen = set()        # a function has its own name once as the result
+            v = [y for y in v if not (y["name"] in seen or seen.add(y["name"]))]
             body = self.block("END_" + x)
             self.take()
             out[name] = {"name": name, "kind": x, "vars": v, "body": body}
@@ -285,6 +295,14 @@ class Reader:
 
 # ---------- running it
 KNOWN = {"TON": ("IN", "PT", "Q", "ET"), "TOF": ("IN", "PT", "Q", "ET"), "TP": ("IN", "PT", "Q", "ET"), "R_TRIG": ("CLK", "Q"), "F_TRIG": ("CLK", "Q"), "SR": ("S1", "R", "Q1"), "RS": ("S", "R1", "Q1"), "CTU": ("CU", "R", "PV", "Q", "CV"), "CTD": ("CD", "LD", "PV", "Q", "CV")}
+def convert(name):
+    """A conversion such as REAL_TO_INT, or None."""
+    m = re.match(r"(?:([A-Z]+)_)?TO_([A-Z]+)$", name)
+    if not m or m[2] not in RANGE and m[2] not in ("REAL", "LREAL", "TIME") or m[1] and m[1] not in RANGE and m[1] not in ("REAL", "LREAL", "TIME"):
+        return None
+    return bool if m[2] == "BOOL" else float if m[2] not in RANGE else lambda x: Machine.fit(None, round(x), m[2])
+
+
 CALLS = {"ABS": abs, "MIN": min, "MAX": max, "LIMIT": lambda lo, x, hi: max(lo, min(x, hi)), "SEL": lambda g, a, b: b if g else a, "SQRT": math.sqrt, "TRUNC": int, "BOOL_TO_INT": int, "INT_TO_REAL": float, "DINT_TO_REAL": float, "REAL_TO_INT": round, "REAL_TO_DINT": round, "INT_TO_DINT": int, "DINT_TO_INT": int, "TO_REAL": float, "TO_INT": round, "TO_DINT": round, "TO_BOOL": bool, "INT_TO_BOOL": bool}
 
 
@@ -305,14 +323,42 @@ class Machine:
 
     def __init__(self, text, program=None):
         self.units = Reader(text).units()
-        progs = [u for u in self.units.values() if u["kind"] == "PROGRAM"] or list(self.units.values())
+        progs = [u for u in self.units.values() if u["kind"] == "PROGRAM"] or [u for u in self.units.values() if u["kind"] != "FUNCTION"] or list(self.units.values())
         if program and program.upper() not in self.units or not program and len(progs) > 1:
             raise Unknown("name one program with --program: " + ", ".join(u["name"] for u in progs))
         self.main = self.units[program.upper()] if program else progs[0]
         self.dt, self.first, self.fast = 0.0, True, None
+        types = {x["name"]: x["type"] for x in self.main["vars"]}
+        for u in self.units.values():       # what goes in by reference comes out again
+            own = {x["name"]: x["type"] for x in u["vars"]}
+            def back(st):
+                if st[0] == "fb" and own.get(st[1]) in self.units:
+                    both_ = {x["name"] for x in self.units[own[st[1]]]["vars"] if x["where"] == "VAR_IN_OUT"}
+                    for n, e in st[2]:
+                        if n in both_:
+                            if e[0] not in ("var", ".", "[]"):
+                                raise Unknown(f"line {st[4]}: {n} of {st[1]} needs a variable")
+                            st[3].append((n, e))
+            self.walk(u["body"], back)
+        self.out = {}                       # global variables that a block uses, with those of its own blocks
+        def outside(t, busy=()):
+            if t not in self.out:
+                if t in busy:
+                    raise Unknown(f"{t} calls itself")
+                u = self.units[t]
+                got = {x["name"] for x in u["vars"] if x["where"] == "VAR_EXTERNAL"}
+                self.out[t] = got.union(*[outside(x["type"], (*busy, t)) for x in u["vars"] if x["type"] in self.units])
+            return self.out[t]
+        for t in self.units:
+            outside(t)
+        for t in {x["type"] for x in self.main["vars"]} & set(self.units):
+            lost = self.out[t] - set(types)
+            if lost:
+                raise Unknown(f"{t} uses {', '.join(sorted(lost))}, which this program does not declare")
         self.mem = self.fresh(self.main, {})
         self.types = {x["name"]: x for x in self.main["vars"]}
         self.written = set()
+        self.walk(self.main["body"], lambda s: self.written.update(self.out.get(types.get(s[1]), ())) if s[0] == "fb" else None)
         self.walk(self.main["body"], lambda s: self.written.add(root(s[1])) if s[0] == "set" else [self.written.add(root(t)) for _, t in s[3]] if s[0] == "fb" else None)
         self.inputs = [x["name"] for x in self.main["vars"] if x["name"] not in self.written and x["type"] in ("BOOL", "REAL", "LREAL", "TIME", *RANGE) and not x["keep"] and (x["where"] in ("VAR_INPUT", "VAR_EXTERNAL", "VAR_GLOBAL") or (x["at"] or "").startswith("%I") or x["init"] is None and not x["size"])]
 
@@ -375,8 +421,28 @@ class Machine:
         if k == "neg":
             return -self.value(e[1], mem)
         if k == "call":
+            u = self.units.get(e[1])
+            if u and u["kind"] == "FUNCTION":
+                own, ins = self.fresh(u, {}), [x["name"] for x in u["vars"] if x["where"] == "VAR_INPUT"]
+                for i, x in enumerate(e[2]):
+                    n, x = (x[1], x[2]) if x[0] == "arg" else (ins[i] if i < len(ins) else None, x)
+                    if n not in ins:
+                        raise Unknown(f"line {e[3]}: {e[1]} has no input {n or i + 1}")
+                    self.put(("var", n, e[3]), self.value(x, mem), own, u)
+                try:
+                    self.run(u["body"], own, u)
+                except Return:
+                    pass
+                return own[e[1]]
             if e[1] not in CALLS:
+                if len(e[2]) == 1 and convert(e[1]):
+                    x = e[2][0]
+                    return convert(e[1])(self.value(x[2] if x[0] == "arg" else x, mem))
                 raise Unknown(f"line {e[3]}: function {e[1]}")
+            if len(e[2]) == 1 and e[2][0][0] == "arg":
+                return self.value((*e[:2], [e[2][0][2]], e[3]), mem)
+            if any(x[0] == "arg" for x in e[2]):
+                raise Unknown(f"line {e[3]}: {e[1]} with names for its inputs")
             try:
                 return CALLS[e[1]](*[self.value(x, mem) for x in e[2]])
             except ValueError as exc:
@@ -496,10 +562,25 @@ class Machine:
                 x["CV"] += 1 if t == "CTU" and x["CV"] < 32767 else -1 if t == "CTD" and x["CV"] > -32768 else 0
             x["Q"], x["~"] = x["CV"] >= x["PV"] if t == "CTU" else x["CV"] <= 0, bool(x[c])
         else:
+            u, mine = self.units[t], unit is not self.main
+            here = {y["name"] for y in unit["vars"] if y["where"] == "VAR_EXTERNAL"} if mine else ()
+            for n in here:
+                self.mem[n] = mem[n]
+            for y in u["vars"]:
+                if y["where"] == "VAR_EXTERNAL":
+                    x[y["name"]] = self.mem[y["name"]]
+            for y in u["vars"]:      # inputs take the type of the block
+                if y["where"] in ("VAR_INPUT", "VAR_IN_OUT") and not y["size"] and y["name"] in x and not isinstance(x[y["name"]], dict):
+                    x[y["name"]] = self.fit(x[y["name"]], y["type"])
             try:
-                self.run(self.units[t]["body"], x, self.units[t])
+                self.run(u["body"], x, u)
             except Return:
                 pass
+            for y in u["vars"]:
+                if y["where"] == "VAR_EXTERNAL":
+                    self.mem[y["name"]] = x[y["name"]]
+            for n in here:
+                mem[n] = self.mem[n]
         for n, e in s[3]:
             self.put(e, x[n], mem, unit)
 
@@ -609,6 +690,9 @@ class Machine:
                     walk(s[2], around | set(words(s[1])))
                 elif k == "fb":
                     need.setdefault(s[1], set()).update(around, *[set(words(e)) for _, e in s[2]])
+                    for n in self.out.get(self.types.get(s[1], {}).get("type"), ()):
+                        need[s[1]].add(n)
+                        need.setdefault(n, set()).update({s[1]}, around)
                     for _, e in s[3]:
                         need.setdefault(root(e), set()).update({s[1]}, around)
                 else:       # RETURN and EXIT decide about everything that follows
@@ -622,6 +706,36 @@ class Machine:
                 out.add(n)
                 todo += need.get(n, ())
         return out
+
+    def forgets(self):
+        """Names that every scan writes before it reads them. They hold nothing from one scan to the next."""
+        if self.has(("return", "exit")):
+            return set()
+        read, sure = set(), set()
+
+        def words(e):
+            if isinstance(e, tuple):
+                if e and e[0] == "var":
+                    yield e[1]
+                for x in e:
+                    yield from words(x)
+            elif isinstance(e, list):
+                for x in e:
+                    yield from words(x)
+        for st in self.main["body"]:
+            if st[0] == "set" and st[1][0] == "var":
+                read |= set(words(st[2])) - sure
+                if st[1][1] not in read:
+                    sure.add(st[1][1])
+            elif st[0] == "fb":
+                read |= ({w for _, e in st[2] for w in words(e)} | set(self.out.get(self.types.get(st[1], {}).get("type"), ()))) - sure
+                sure |= {e[1] for _, e in st[3] if e[0] == "var" and e[1] not in read}
+            else:
+                inside = set(words(st)) - sure
+                self.walk([st], lambda y: inside.update({y[1]} if y[0] in ("fb", "for") else ()))
+                self.walk([st], lambda y: inside.update(self.out.get(self.types.get(y[1], {}).get("type"), ())) if y[0] == "fb" else None)
+                read |= inside - sure
+        return sure - read
 
     def risky(self):
         """Names in divisors and indices, where the logic itself can fail."""
@@ -885,7 +999,8 @@ def explore(text, watches, program=None, given=None, grid=None, most=30000, seed
     every = sorted((dict(zip(s, x)) for x in itertools.product(*s.values())), key=lambda x: sum(v not in (False, 0) for v in x.values())) if size <= 4096 else None
     found, faults, n, whole = {}, {}, 0, every is not None
     mem = m.mem
-    flat = [k for k, v in mem.items() if k in cone and k not in s and not isinstance(v, dict)]
+    gone = m.forgets()
+    flat = [k for k, v in mem.items() if k in cone and k not in s and k not in gone and not isinstance(v, dict)]
     known = [k for k, v in mem.items() if k in cone and isinstance(v, dict) and v.get("#") in KNOWN]
     deep = [k for k, v in mem.items() if k in cone and isinstance(v, dict) and k not in known]
     keys, looked = {k: tuple(mem[k]) for k in known}, {n for w in watches for n in w.used}

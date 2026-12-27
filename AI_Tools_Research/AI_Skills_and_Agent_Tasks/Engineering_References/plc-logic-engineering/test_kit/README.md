@@ -10,7 +10,7 @@ python3 test_kit/kit.py
 | Step | What it shows | Who does it | Gap |
 |---|---|---|---|
 | `own-tests` | The skill's own tests pass here | The kit | None |
-| `compiler` | The reader of logic does the same as a real compiler, on random programs | The kit | None |
+| `compiler` | The reader of each language does the same as a real compiler, on random programs and drawings | The kit | None |
 | `own-logic` | Your logic is read, and a way that was found is real | A person, with the kit | PLC-GAP-02, PLC-GAP-08, PLC-GAP-10 |
 | `own-unit` | The people of one unit said what must never happen | A person, with the kit | PLC-GAP-01 |
 | `bench` | The worst conditions were tried on the real controller, outside production | A person, with the kit | PLC-GAP-03 |

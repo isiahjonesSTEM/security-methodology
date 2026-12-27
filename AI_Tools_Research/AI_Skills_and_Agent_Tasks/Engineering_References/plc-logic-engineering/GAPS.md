@@ -7,7 +7,7 @@ What this skill does not do yet, or was never tried on.
 | Gap | Topic | State | What it needs | Test kit step |
 |---|---|---|---|---|
 | [PLC-GAP-01](#plc-gap-01) | What must never happen in your plant | Partly covered | People from each group, and an hour with each | `own-unit` |
-| [PLC-GAP-02](#plc-gap-02) | Searching ladder, FBD and SFC | Partly covered | Somebody who knows the language and the controller | `own-logic` |
+| [PLC-GAP-02](#plc-gap-02) | Parts of the languages that are not searched | Partly covered | Somebody who knows the language and the controller | `own-logic` |
 | [PLC-GAP-03](#plc-gap-03) | The real controller and wiring | Not covered | A bench or factory test, and people who did not build it | `bench` |
 | [PLC-GAP-04](#plc-gap-04) | Functional safety | Not covered | A functional safety person, and the analysis | `safety-review` |
 | [PLC-GAP-05](#plc-gap-05) | PLC Security Top 20 version 2, and more lists | Partly covered | The published list | `review` |
@@ -35,24 +35,24 @@ What this skill does not do yet, or was never tried on.
 
 ## PLC-GAP-02
 
-**Searching ladder, FBD and SFC.** Some of it is checked.
+**Parts of the languages that are not searched.** Some of it is checked.
 
-- **What is missing:** These languages are looked through for patterns. Only Structured Text is searched for a way to a condition. Motion blocks and most blocks of a maker are not read at all.
-- **Why it is not in the skill:** Each has its own file format and its own rules for the order of work.
-- **Why it matters:** Most plants run on ladder. A way that no pattern shows stays unseen.
+- **What is missing:** Ladder, FBD, SFC, Structured Text and Instruction List are searched. Not searched are jumps, motion and PID blocks, most blocks of a maker, text, pointers and methods, STL and GRAPH of Siemens, and SFC of Rockwell.
+- **Why it is not in the skill:** Each has rules that belong to its maker or are settings of the controller. No independent compiler for them was at hand.
+- **Why it matters:** A condition that depends on such a part gets no answer. The person who reads the report has to look there.
 - **What to add:** A person or AI that writes the rungs that matter as Structured Text, and a second one that compares them.
 - **How:**
-  1. Take the outputs with the worst consequences first.
-  2. Write every rung that writes them, and what these read, as Structured Text.
+  1. Run `prove`, and collect the conditions that are `not looked at here`.
+  2. Write the part that they depend on as Structured Text, or as ladder, FBD or SFC of the standard.
   3. Let somebody else compare both line by line.
-  4. Run `prove`, and play each way through in the maker's own simulation.
-- **Where:** `scripts/logic.py`, `references/languages.md`
+  4. Run `prove` again, and play each way through in the maker's own simulation.
+- **Where:** `scripts/drawings.py`, `scripts/makers.py`, `references/languages.md`
 - **Closed when:** The outputs that can hurt somebody were searched, and the ways were confirmed in the simulation
 - **What to add to planned skills:**
-  - Ladder Diagram (LD) (`logic-testing:ladder`): A reader for rungs
-  - Function Block Diagram (FBD) (`logic-testing:fbd`): A reader for networks and their order
-  - Sequential Function Chart (SFC) (`logic-testing:sfc`): A reader for steps, qualifiers and branches
-  - Instruction List (IL) (`logic-testing:instruction-list`): A reader for old programs
+  - Ladder Diagram (LD) (`logic-testing:ladder`): Jumps, and the instructions of each maker
+  - Function Block Diagram (FBD) (`logic-testing:fbd`): PID and motion blocks
+  - Sequential Function Chart (SFC) (`logic-testing:sfc`): GRAPH of Siemens and SFC of Rockwell with their settings
+  - Instruction List (IL) (`logic-testing:instruction-list`): STL and jumps
   - Vendor function blocks and libraries (`logic-testing:vendor-blocks`): What the blocks of each maker do
 
 ## PLC-GAP-03
@@ -179,7 +179,7 @@ What this skill does not do yet, or was never tried on.
 
 **Exports of each platform.** Some of it is checked.
 
-- **What is missing:** Real public files were looked through for TwinCAT, OpenPLC and STEP 7. None of them went through the search, because they use ladder, statement lists, pointers or methods. The reader for TIA Portal was checked against the schema of Siemens, and Rockwell with samples only. AutomationDirect was written from documentation. IEC 61131-10 was not compared with its schema. Arduino PLC IDE, Control Expert, Micro800, RSLogix, CLICK, Productivity, many makers in Asia, safety controllers, DCS, relays, IEDs, drives and meters are not read: their logic has to be copied or written as Structured Text.
+- **What is missing:** Real public files were searched for OpenPLC, Beremiz, Arduino PLC IDE, TIA Portal and Rockwell. No real export of CODESYS, GX Works3 or AutomationDirect was at hand. For Omron, PLCnext and Yaskawa, the reader for IEC 61131-10 was not compared with its schema. For other platforms, only Structured Text is checked. Platforms without any language that can be checked are not in the list.
 - **Why it is not in the skill:** Their engineering software and real exports were not at hand, and a format that is guessed gives wrong answers.
 - **Why it matters:** A part that is not read looks the same as a part without mistakes, if nobody says so.
 - **What to add:** A real export from each platform that you use, and somebody who knows the program.

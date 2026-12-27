@@ -43,6 +43,8 @@ The same few conditions hide in every language and interface, each in another dr
 | Looks like | What happens | See |
 |---|---|---|
 | Action qualifier `S` | It stays on after the step, until somebody writes `R` | WRITE-02 |
+| Two ways out of a step that can be true together | The standard takes the first. OpenPLC and Beremiz take both, and two steps are active that exclude each other | STEP-01 |
+| An action that counts or adds | Some platforms run it once more after the step has ended | TIME-02 |
 | A transition that asks only for a feedback | Without it, the step never ends | STEP-02 |
 | Two branches with one transition each | One goes on, the other is forgotten | STEP-06 |
 | Two transitions that can be true together | The left one wins, or both, depending on the maker | STEP-01 |

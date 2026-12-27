@@ -615,16 +615,40 @@ def prove(v, a, by):
         K.stated(by, a.model, a.session)
     with open(a.file, "rb") as fh:
         try:
-            text, skipped = PF.searchable(a.file, fh.read(F.LIMIT), F.xml)
+            got = PF.searchable(a.file, fh.read(F.LIMIT), F.xml)
         except PF.Closed as exc:
             raise Refused(f"{os.path.basename(a.file)}: {exc}") from exc
-    if skipped:
-        print(f"Not searched, because it is not Structured Text or belongs to a method: {', '.join(skipped)}")
+    for k, why in got["left"].items():
+        print(f"Not searched: {k}: {why}")
     given = {k.upper(): [json.loads(y.lower()) for y in x.split(",")] for k, x in pairs(a.values).items()}
-    m, ready, left = X.Machine(text, a.program), [], []
+    ways, ready, left = [], [], []
+    main = a.program
+    for label, text, units in got["ways"]:
+        progs = [u for u in (units or {}).values() if u.kind == "PROGRAM"]
+        if not main and len(progs) > 1:         # the program that writes the signals of the list
+            asked = {PF.D.flat(z) for x, e, _, _ in order(v, a.element) for y in e["signals"].values() for z in re.findall(r"[A-Za-z_%][\w.:\[\]]*", y)}
+            count = sorted(((len(asked & u.written), u.name) for u in progs), reverse=True)
+            if not count[0][0] or count[0][0] == count[1][0]:
+                raise Refused("name one program with --program: " + ", ".join(u.name for u in progs))
+            main = count[0][1]
+            print(f"Searched: program {main}. Others in the file: {', '.join(n for _, n in count[1:])}")
+        m = X.Machine(text, main)
+        ways.append((label, text, m, (units or {}).get(m.main["name"]), units or {}))
+    m = ways[0][2]
+    if len(ways) > 1:
+        print("Charts do not run alike on all platforms, so each condition is searched " + " and ".join(w[0] for w in ways))
+
+    def plain(x):
+        """Names as Motor.Run, DB1.Start or Step3.X, as they are called in the translated logic."""
+        def one(z):
+            n = PF.D.flat(z[0])
+            return z[0] if z[0].split(".")[0].upper() in m.mem else n if n in m.mem else n + "_" if n + "_" in m.mem else z[0]
+        return re.sub(r"(?<![\w#.])\"?[A-Za-z_%][\w:]*\"?(?:[.:\[]\"?\w+\"?\]?)+", one, x)
     for x, e, st, _ in order(v, a.element):
         if x["choice"]:
             continue
+        if ways[0][3]:
+            e = dict(e, signals={k: plain(y) for k, y in e["signals"].items()})
         w, why = reader(x, e)
         if not w:
             left.append((x["id"], why))
@@ -633,28 +657,46 @@ def prove(v, a, by):
         elif "fault?" in about(x).get("when", "") and "fault" not in e["signals"] or not w.used & m.written:
             left.append((x["id"], "the plant decides about it, not the logic. Give the signal `fault`, so the reaction can be tried"))
         else:
-            ready.append((x, e, w))
+            need = m.cone(w.used)
+            own = ways[0][3]
+            lost = sorted(need & own.dirty) if own else []
+            others = sorted(f"{n} is also written by {o.name}" for o in ways[0][4].values() if own and o is not own and o.kind == "PROGRAM" for n in need & o.written if own.vars.get(n, {}).get("where") == "VAR_EXTERNAL")
+            if lost:
+                left.append((x["id"], f"it depends on {', '.join(own.raw.get(n, n) for n in lost[:4])}, and something that writes it is not understood: {'; '.join(dict.fromkeys(own.why)) or 'see above'}"))
+            elif others:
+                left.append((x["id"], f"{'; '.join(others[:3])}. The search follows one program at a time"))
+            else:
+                ready.append((x, e, w, bool(own) and bool(got["left"]) and any(own.vars.get(n, {}).get("where") == "VAR_EXTERNAL" for n in need)))
     ev = {"file": os.path.basename(a.file), "path": os.path.abspath(a.file), "sha256": sha(a.file)}
     if not ready:
         return [], left, {}, None
     done, faults, end = [], {}, time.monotonic() + a.seconds
-    for n_, (x, e, w) in enumerate(ready):       # one at a time, so that one hard question does not use up the time of the others
-        share_ = max((end - time.monotonic()) / (len(ready) - n_), 3)
-        r = X.explore(text, [w], a.program, given, a.grid, a.most, seconds=share_)
-        faults.update(r["faults"])
+    for n_, (x, e, w, part_) in enumerate(ready):       # one at a time, so that one hard question does not use up the time of the others
+        share_ = max((end - time.monotonic()) / (len(ready) - n_) / len(ways), 3)
+        results = []
+        for label, text, _, _, _ in ways:
+            r = X.explore(text, [reader(x, e)[0]], main, given, a.grid, a.most, seconds=share_)
+            faults.update(r["faults"])
+            results.append((label, r))
+            if 0 in r["found"]:
+                break
+        label, r = results[-1]
         size = f"{r['states']} states, {r['scans']} scans" + (f", time in steps of {times(r['grid'])}" if r["grid"] else "") + (f", numbers tried around their limits: {', '.join(r['sampled'])}" if r["sampled"] else "")
         if 0 in r["found"]:
             way = r["found"][0]
-            note(v, x, "happens", f"{a.file and ev['file']}: happens in scan {len(way)}: " + "; ".join(f"{k}={str(y).upper() if isinstance(y, bool) else y}" for k, y in way[-1]["shows"].items()), a, by, "logic", ev, way_text(way))
-        elif r["never_near"]:
-            note(v, x, "not seen", f"{ev['file']}: the search never saw {' or '.join(r['never_near'][0])}, so it shows nothing. Check the signal names", a, by, "logic", ev)
-        elif r["whole"]:
+            note(v, x, "happens", f"{ev['file']}: happens in scan {len(way)}" + (f", {label}" if label else "") + ": " + "; ".join(f"{k}={str(y).upper() if isinstance(y, bool) else y}" for k, y in way[-1]["shows"].items()), a, by, "logic", ev, way_text(way))
+        elif any(r["never_near"] for _, r in results):
+            near_ = next(r["never_near"][0] for _, r in results if r["never_near"])
+            note(v, x, "not seen", f"{ev['file']}: the search never saw {' or '.join(near_)}, so it shows nothing. Check the signal names", a, by, "logic", ev)
+        elif all(r["whole"] for _, r in results) and not part_:
             note(v, x, "no way in logic", f"{ev['file']}: every state that the logic can reach was tried. {size}", a, by, "logic", ev)
+        elif part_ and all(r["whole"] for _, r in results):
+            note(v, x, "not seen", f"{ev['file']}: this program has no way to it, but other programs in the file were not read, and may write the same variables. {size}", a, by, "logic", ev)
         else:
             note(v, x, "not seen", f"{ev['file']}: the search ended before every state was tried. {size}", a, by, "logic", ev)
         done.append((x["id"], x["seen"][-1]))
     if m.risky():       # the places where the logic itself can stop the controller
-        faults.update(X.explore(text, [], a.program, given, a.grid, a.most, seconds=min(share_, 30))["faults"])
+        faults.update(X.explore(ways[0][1], [], main, given, a.grid, a.most, seconds=min(share_, 30))["faults"])
     if faults:
         e = {f: way_text(w) for f, w in faults.items()}
         v.put("fault", ev["file"], {"file": ev, "faults": e, "who": a.by, "on": today().isoformat()}, a.by, by, "the logic stops or destroys a value")

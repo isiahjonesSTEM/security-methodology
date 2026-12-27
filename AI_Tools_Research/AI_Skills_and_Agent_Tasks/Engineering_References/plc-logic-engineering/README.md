@@ -17,7 +17,7 @@ Asks what must never happen in PLC and control logic and the plant behind it, an
 
 - **Brings 118 conditions** for valves, drives, pumps, heaters, tanks, electrical sources, protections, modes, sequences, sensors, setpoints, control loops, controllers, logic, signals, screens, alarms, the unit from idea to operation, and the points where AI, APIs, IoT devices and edge computers reach the controller. Each says what it does, how it comes by mistake or on purpose, what prevents it, and how to try it.
 - **Asks people for theirs.** The list cannot be approved before that.
-- **Searches Structured Text** for a way to each one: every input in every state, scan by scan, with timers and power loss. It prints the way.
+- **Searches ladder, FBD, SFC, Structured Text and Instruction List** for a way to each one: every input in every state, scan by scan, with timers and power loss. It prints the way.
 - **Looks through** Structured Text, ladder, FBD, SFC, Instruction List and STL for double writes, latches without a way off, steps without an end, test switches, and pairs that nobody put on the list.
 - **Follows chains.** An IoT value goes into an AI, its advice through an API into a tag, and the tag moves a valve. It shows each such way, what is checked on it, and what is not.
 - **Reads recordings** of simulations, tests and historians.
@@ -26,21 +26,19 @@ Asks what must never happen in PLC and control logic and the plant behind it, an
 
 ## Platforms
 
-`never_list.py platforms` lists each one, what to export, and how far it was tested.
+`never_list.py platforms` lists each platform and language: whether it is searched, why not, what to pull for it, and how far it was tested. Only platforms with at least one language that can be checked are in it.
 
-| Platform | `look`, patterns | `prove`, full search |
-|---|---|---|
-| CODESYS and platforms built on it, OpenPLC, others with PLCopen XML | Yes | Structured Text |
-| Omron, Phoenix Contact, Yaskawa and others with IEC 61131-10 XML | Structured Text, Instruction List, coils of ladder | Copy it into an `.st` file |
-| Beckhoff TwinCAT 3 | Structured Text | Structured Text, without methods |
-| Siemens TIA Portal and STEP 7 | SCL, STL, and ladder and FBD as XML | SCL without timers of STEP 7 |
-| Rockwell Studio 5000 | L5X, L5K | Copy it into an `.st` file |
-| AutomationDirect Do-more and DirectSOFT | Program exported as text | Write it as Structured Text |
-| Arduino PLC IDE, CLICK, Productivity, Control Expert, Micro800, RSLogix | Copy or write it as Structured Text | The same |
-| Other controllers from Japan, Korea, Taiwan, China, India, Europe and the Americas, safety controllers, DCS | Copy or write it as Structured Text | The same |
-| RTUs, relays, IEDs, drives, meters | Write the logic as Structured Text | The same |
+| Platform | Ladder | FBD | SFC | Structured Text | Instruction List |
+|---|---|---|---|---|---|
+| OpenPLC, Beremiz, CODESYS and platforms built on it, TwinCAT, GX Works3, with PLCopen XML | Search | Search | Search | Search | Search |
+| Siemens TIA Portal | Search | Search | Look | Search (SCL) | Look (STL) |
+| Rockwell Studio 5000 | Search | Search | Look | Search | Does not have it |
+| Arduino PLC IDE, Finder Opta | Search | Search | No | Search | Search |
+| AutomationDirect Do-more and DirectSOFT, Koyo | Search | Does not have it | Does not have it | Does not have it | Does not have it |
+| Omron Sysmac, Phoenix Contact PLCnext, Yaskawa iCube | Look | No | No | Search | |
+| Schneider Control Expert, Siemens STEP 7, B&R, Micro800, Delta, Panasonic, Inovance, Honeywell ControlEdge, SEL RTAC | No | No | No | Search | |
 
-Project files of the makers are closed or not documented, so they are refused, with the export to use.
+**Search** tries every input in every state. **Look** finds known patterns of mistakes and proves nothing. **No** means that the form of the file is not known here. The reason and what to pull are in the list.
 
 ## Start
 
@@ -77,12 +75,12 @@ Until they exist, this skill looks only at the border: what arrives at the contr
 ## Limits
 
 - The list is as good as the people who were asked.
-- The search knows a part of Structured Text, and refuses the rest. It has no wiring, no device and no other program that writes the same tags. Numbers are tried around their limits, not all of them.
-- Ladder, FBD and SFC are looked through for patterns, not searched.
+- The search knows a part of each language. What it does not know is refused, or named as not understood. It has no wiring, no device and no other program that writes the same tags. Numbers are tried around their limits, not all of them.
+- Jumps, blocks of a maker, text and pointers are not searched.
 - Controllers differ, for example in how they treat an overflow in the middle of a calculation.
 - It is not a hazard analysis such as a HAZOP or LOPA, and not a safety validation. It gives them questions and evidence.
 - The conditions and the crosswalk were written for this catalog, and nobody outside has reviewed them yet.
-- Tested on Linux with invented plants. The reader of logic was compared with the open-source compiler matiec. Not yet used in a real project.
+- Tested on Linux with invented plants. The reader of each language was compared with the open-source compiler matiec, on random programs and drawings. Not yet used in a real project.
 
 ## Gaps and test kit
 

@@ -41,7 +41,9 @@ Only the last one, by somebody who did not build it, makes a condition `shown`.
 - **A search that shows nothing says so.** If one part of the condition was never true, or a signal never moved, the names may be wrong.
 - **For conditions that the plant decides,** such as a valve that does not answer, the question is the reaction. Give the signal `fault`. Then it searches for a case where the fault does not come in time.
 - Whole numbers wrap when they are stored. The middle of a calculation is not cut, and controllers differ there.
-- The reader was compared with the open-source compiler matiec: 300 random programs with timers, edges, latches and counters, 63,995 scans, no difference. The comparison is in the test kit.
+- The reader was compared with the open-source compiler matiec: 300 random programs in Structured Text, and 300 random drawings or lists for each of ladder, FBD, SFC and Instruction List, more than 280,000 scans together, no difference. The comparisons are in the test kit.
+- For charts, matiec does not follow the standard when several steps use the same variable, or for R on a named action. There, only the rules of the standard were used, and no second opinion was at hand.
+- Random ladder programs were written in the formats of Rockwell, Siemens, Arduino and AutomationDirect. They act the same.
 
 ## Interdependencies
 
