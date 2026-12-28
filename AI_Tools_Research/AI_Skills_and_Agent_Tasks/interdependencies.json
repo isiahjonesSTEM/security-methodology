@@ -1274,6 +1274,30 @@
    "because": "The benchmark says which setting. The skill of the system says what it does, and what breaks"
   },
   {
+   "from": "reference:controls-benchmarks",
+   "when": [
+    "setting of the system"
+   ],
+   "needs": "os-testing:freebsd",
+   "because": "The benchmark says which setting. The skill of the system says what it does, and what breaks"
+  },
+  {
+   "from": "reference:controls-benchmarks",
+   "when": [
+    "setting of the system"
+   ],
+   "needs": "os-testing:android",
+   "because": "The benchmark says which setting. The skill of the system says what it does, and what breaks"
+  },
+  {
+   "from": "reference:controls-benchmarks",
+   "when": [
+    "setting of the system"
+   ],
+   "needs": "os-testing:ios",
+   "because": "The benchmark says which setting. The skill of the system says what it does, and what breaks"
+  },
+  {
    "from": "quality-control:change",
    "when": [
     "setting"
@@ -1582,6 +1606,14 @@
    ],
    "needs": "os-testing:macos",
    "because": "How macOS signs, starts and isolates the program decides what the finding leads to"
+  },
+  {
+   "from": "defect-testing:c",
+   "when": [
+    "C-MAC"
+   ],
+   "needs": "os-testing:ios",
+   "because": "How iOS signs, starts and isolates the app decides what the finding leads to"
   },
   {
    "from": "defect-testing:c",
@@ -3227,7 +3259,10 @@
     "needs": [
      "os-testing:windows",
      "os-testing:linux",
-     "os-testing:macos"
+     "os-testing:macos",
+     "os-testing:freebsd",
+     "os-testing:android",
+     "os-testing:ios"
     ],
     "note": "After the languages, because most of a system is written in them. One skill for each system, old versions included"
    },
@@ -3491,7 +3526,8 @@
     "os-testing:linux",
     "rtos-testing:vxworks",
     "rtos-testing:qnx",
-    "rtos-testing:windows-ce"
+    "rtos-testing:windows-ce",
+    "os-testing:freebsd"
    ],
    "note": "Graphical"
   },
@@ -3508,7 +3544,8 @@
     "os-testing:linux",
     "rtos-testing:vxworks",
     "rtos-testing:qnx",
-    "rtos-testing:windows-ce"
+    "rtos-testing:windows-ce",
+    "os-testing:freebsd"
    ],
    "note": "Graphical"
   },
@@ -3525,7 +3562,8 @@
     "os-testing:linux",
     "rtos-testing:vxworks",
     "rtos-testing:qnx",
-    "rtos-testing:windows-ce"
+    "rtos-testing:windows-ce",
+    "os-testing:freebsd"
    ],
    "note": "Textual"
   },
@@ -3542,7 +3580,8 @@
     "os-testing:linux",
     "rtos-testing:vxworks",
     "rtos-testing:qnx",
-    "rtos-testing:windows-ce"
+    "rtos-testing:windows-ce",
+    "os-testing:freebsd"
    ],
    "note": "Structures the other languages into steps"
   },
@@ -3559,7 +3598,8 @@
     "os-testing:linux",
     "rtos-testing:vxworks",
     "rtos-testing:qnx",
-    "rtos-testing:windows-ce"
+    "rtos-testing:windows-ce",
+    "os-testing:freebsd"
    ],
    "note": "Textual, close to assembly. Removed from the 2025 edition of the standard, still running in older controllers"
   },
@@ -3649,6 +3689,47 @@
    "note": "Laptops of engineers and offices that reach the plant, and operator apps"
   },
   {
+   "layer": "Operating system",
+   "group": "General operating systems",
+   "name": "FreeBSD",
+   "capability": "os-testing:freebsd",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "defect-testing:assembly",
+    "defect-testing:shell"
+   ],
+   "note": "Industrial PCs with TwinCAT/BSD, and switches, routers and firewalls. Makers often give it their own name"
+  },
+  {
+   "layer": "Operating system",
+   "group": "Mobile operating systems",
+   "name": "Android",
+   "capability": "os-testing:android",
+   "depends_on": [
+    "os-testing:linux",
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "defect-testing:java",
+    "defect-testing:kotlin"
+   ],
+   "note": "Handhelds, operator panels and tablets, also for areas with explosion risk, and phones with commissioning apps. Built on the Linux kernel, and each maker changes it"
+  },
+  {
+   "layer": "Operating system",
+   "group": "Mobile operating systems",
+   "name": "iOS and iPadOS",
+   "capability": "os-testing:ios",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "defect-testing:assembly",
+    "defect-testing:objective-c",
+    "defect-testing:swift"
+   ],
+   "note": "Phones and tablets with operator and commissioning apps"
+  },
+  {
    "layer": "Real-time operating system",
    "group": "Commercial real-time systems",
    "name": "VxWorks",
@@ -3682,7 +3763,7 @@
     "defect-testing:cpp",
     "defect-testing:assembly"
    ],
-   "note": "Siemens, before that Mentor Graphics. Building controllers of several makers, and medical devices. Discontinued in November 2023, and devices still run it"
+   "note": "Siemens, before that Mentor Graphics. Building controllers, most of those found in public from Siemens itself, and medical devices. Discontinued in November 2023, and devices still run it"
   },
   {
    "layer": "Real-time operating system",
@@ -3900,7 +3981,9 @@
     "os-testing:windows",
     "os-testing:linux",
     "rtos-testing:windows-ce",
-    "rtos-testing:qnx"
+    "rtos-testing:qnx",
+    "os-testing:android",
+    "os-testing:ios"
    ]
   },
   {
@@ -4003,7 +4086,9 @@
     "defect-testing:cpp",
     "defect-testing:java",
     "os-testing:windows",
-    "rtos-testing:windows-ce"
+    "rtos-testing:windows-ce",
+    "os-testing:android",
+    "os-testing:ios"
    ]
   },
   {
@@ -4211,7 +4296,8 @@
     "logic-testing:fbd",
     "logic-testing:structured-text",
     "os-testing:windows",
-    "rtos-testing:windows-ce"
+    "rtos-testing:windows-ce",
+    "os-testing:freebsd"
    ]
   },
   {
@@ -5099,7 +5185,8 @@
     "conduit-testing:fiber",
     "conduit-testing:wifi",
     "conduit-testing:cellular",
-    "os-testing:linux"
+    "os-testing:linux",
+    "os-testing:freebsd"
    ]
   },
   {
@@ -5567,6 +5654,8 @@
  "systems_in_use": {
   "note": "What makers and advisories say in public, looked up in December 2026. Another version, module or order option can run something else, so ask the maker which system and version is inside. A maker or system that is not here is unknown, and not clean.",
   "together_note": "Some devices run two systems side by side. Then both skills are needed, and also a look at the way between them: shared memory, virtual network, shared drives, who can restart whom, and whether control goes on while the other one is updated, attacked or gone.",
+  "real_time_note": "Linux with the real-time patch does the job of a real-time operating system in many controllers. It keeps one skill, Linux. Where a device below uses it to run the control program, the checks for real-time systems apply as well: priorities, time limits, what else may take time from the control task, watchdog, and what the outputs do when that task stops.",
+  "own_note": "Many makers build their own system, or give a known one their own name, such as SEL Blueframe, SEL Linux, HiOS or Junos OS, and nobody has a full list of them. Find out what it is based on, and use the skill of that base. If it does the control work, the checks for real-time systems apply, whatever its name is. If nobody can say what it is based on, that is a finding, and the questions go to the maker.",
   "rows": [
    {
     "maker": "ABB",
@@ -5591,6 +5680,19 @@
     "detail": "Some versions",
     "sources": [
      "https://www.securityweek.com/industrial-giants-respond-urgent11-vulnerabilities/amp/"
+    ]
+   },
+   {
+    "maker": "ACD Elektronik",
+    "product": "M2Smart HMI5 and HMI10",
+    "runs": [
+     "os-testing:android"
+    ],
+    "together": false,
+    "detail": "Handheld operator panels for machines",
+    "sources": [
+     "https://directindustry.com/prod/acd-elektronik-gmbh/product-71150-2720266.html",
+     "https://directindustry.com/prod/acd-elektronik-gmbh/product-71150-2516509.html"
     ]
    },
    {
@@ -5625,10 +5727,11 @@
     "runs": [
      "os-testing:windows",
      "os-testing:linux",
+     "os-testing:freebsd",
      "rtos-testing:windows-ce"
     ],
     "together": false,
-    "detail": "One of them, as ordered. TwinCAT/BSD is based on FreeBSD, which has no skill on this list yet",
+    "detail": "One of them, as ordered. TwinCAT/BSD is based on FreeBSD",
     "sources": [
      "https://www.beckhoff.com/en-au/products/ipc/software-and-tools/operating-systems/tabular-product-overview/",
      "https://beckhoff.com/en-en/products/ipc/software-and-tools/twincat-bsd/"
@@ -5674,6 +5777,18 @@
     ]
    },
    {
+    "maker": "ecom",
+    "product": "Tab-Ex 01",
+    "runs": [
+     "os-testing:android"
+    ],
+    "together": false,
+    "detail": "Tablet for areas with explosion risk",
+    "sources": [
+     "https://www.ecom-ex.com/en-gb/products/discontinued/mobile-computing/tab-ex-zone-2/"
+    ]
+   },
+   {
     "maker": "Emerson",
     "product": "PACSystems RX3i CPE400 and CPL410",
     "runs": [
@@ -5700,6 +5815,18 @@
     ]
    },
    {
+    "maker": "Honeywell",
+    "product": "CT37, CT47 and RT10A",
+    "runs": [
+     "os-testing:android"
+    ],
+    "together": false,
+    "detail": "Handhelds and tablet for field work",
+    "sources": [
+     "https://connect.na.panasonic.com/android"
+    ]
+   },
+   {
     "maker": "Johnson Controls",
     "product": "Metasys SNE and NAE55-3",
     "runs": [
@@ -5723,6 +5850,18 @@
     "detail": "Windows CE 6.0 up to release 9.0.6, Linux from 9.0.7",
     "sources": [
      "https://docs.johnsoncontrols.com/bas/r/Metasys/en-US/Metasys-System-Configuration-Guide/13.0.50/Technical-specifications-and-requirements/Technical-specifications-NCE25-NAE35-and-NAE45-models"
+    ]
+   },
+   {
+    "maker": "Juniper",
+    "product": "Switches, routers and firewalls with Junos OS",
+    "runs": [
+     "os-testing:freebsd"
+    ],
+    "together": false,
+    "detail": "Junos OS is based on FreeBSD, on some devices on version 6",
+    "sources": [
+     "https://juniper.net/documentation/en_US/junos/topics/concept/understanding-system-snapshot-freebsd.html"
     ]
    },
    {
@@ -5773,7 +5912,8 @@
     "detail": "With real-time extensions",
     "sources": [
      "https://www.opto22.com/products/groov-epic-system/groov-epic-specs-and-features"
-    ]
+    ],
+    "real_time_linux": true
    },
    {
     "maker": "Phoenix Contact",
@@ -5785,7 +5925,8 @@
     "detail": "Yocto Linux, real-time",
     "sources": [
      "https://www.phoenixcontact.com/en-nz/products/plcnext-technology?p=3"
-    ]
+    ],
+    "real_time_linux": true
    },
    {
     "maker": "Rockwell",
@@ -5840,26 +5981,57 @@
    },
    {
     "maker": "SEL",
-    "product": "Real-Time Automation Controllers (RTAC)",
+    "product": "Real-Time Automation Controllers (RTAC), such as SEL-3530, SEL-3530-4 and SEL-3555",
     "runs": [
      "os-testing:linux"
     ],
     "together": false,
-    "detail": "SEL real-time Linux",
+    "detail": "SEL Linux, the maker's own, with real-time patches. Data sheets with a Linux 3.x kernel name the release Yellowstone",
     "sources": [
-     "https://selinc.com/products/3533/"
+     "https://selinc.com/api/download/107766/",
+     "https://selinc.com/api/download/8273/"
+    ],
+    "real_time_linux": true
+   },
+   {
+    "maker": "SEL",
+    "product": "Blueframe, on SEL-3350, SEL-3355 and SEL-3360 or as a virtual machine",
+    "runs": [
+     "os-testing:linux"
+    ],
+    "together": false,
+    "detail": "The maker's own system, based on Linux. Applications run in containers and have to be signed. It is another system than the one of the RTAC",
+    "sources": [
+     "https://selinc.com/software/wide-area-monitoring-system-wams/details/",
+     "https://selinc.com/api/download/132766/",
+     "https://manuals.plus/m/d8964e45aca1a3c8564ccea05db8ee26a82461f0651621edab5c8a3b0641c630.pdf"
+    ]
+   },
+   {
+    "maker": "SEL",
+    "product": "Computing platforms SEL-3350, SEL-3355 and SEL-3360 without a system of SEL",
+    "runs": [
+     "os-testing:linux",
+     "os-testing:windows"
+    ],
+    "together": false,
+    "detail": "As ordered",
+    "sources": [
+     "https://selinc.com/products/3355/specs/",
+     "https://selinc.com/api/download/133031/"
     ]
    },
    {
     "maker": "Siemens",
-    "product": "APOGEE PXC, TALON TC, Desigo PXC",
+    "product": "APOGEE PXC, MBC and MEC, TALON TC, and older Desigo PXC such as PXC50-E.D and PXC100-E.D",
     "runs": [
      "rtos-testing:nucleus"
     ],
     "together": false,
-    "detail": "Building controllers",
+    "detail": "Building controllers. APOGEE PXC and TALON TC were retired in March 2026, with support until February 2033",
     "sources": [
-     "https://cert-portal.siemens.com/productcert/html/ssa-114589.html"
+     "https://cert-portal.siemens.com/productcert/html/ssa-114589.html",
+     "https://assets.ctfassets.net/17si5cpawjzf/4KWF5Ndd8QL9KzPaczYi7N/7dfcbc5e1f944e6a0b4f7c6d063e0e1f/APOGEE-TALON-Retirement-to-Desigo-PXC-A-Brochure_original.pdf"
     ]
    },
    {
@@ -5904,6 +6076,33 @@
     ]
    },
    {
+    "maker": "Siemens",
+    "product": "Desigo PXC7.A and PXC5.A",
+    "runs": [
+     "os-testing:linux"
+    ],
+    "together": false,
+    "detail": "Building controllers that follow those on Nucleus. For PXC7.A the maker lists the Linux kernel, for PXC5.A tools of Linux",
+    "sources": [
+     "https://assets.new.siemens.com/siemens/assets/api/uuid:5826c3b6-396d-4e37-8d76-73b7eb632936/third-party-readme-oss-pxc7-e400-a-controller-mr1.pdf",
+     "https://assets.ctfassets.net/17si5cpawjzf/79TFrM6l6ITt2deuyBWrVS/95dd4dc86de93cc4043e864df6dbe884/Readme_OSS_NGAA_PXC5_Controller_MR5.pdf"
+    ]
+   },
+   {
+    "maker": "Siemens",
+    "product": "ABT Go, the commissioning app for Desigo controllers",
+    "runs": [
+     "os-testing:android",
+     "os-testing:ios"
+    ],
+    "together": false,
+    "detail": "On the phone or tablet of the technician",
+    "sources": [
+     "https://play.google.com/store/apps/details?id=com.siemens.abtgo&hl=en-us",
+     "https://apps.apple.com/us/app/abt-go/id1293043551"
+    ]
+   },
+   {
     "maker": "Tridium",
     "product": "Niagara on JACE 8000, also sold under other names",
     "runs": [
@@ -5922,11 +6121,13 @@
      "os-testing:linux"
     ],
     "together": false,
-    "detail": "With the real-time patch",
+    "detail": "With the real-time patch. WAGO names two systems for its devices, its own Linux and Debian, so ask which one is on the unit",
     "sources": [
      "https://wago.com/au/automation-technology/discover-plcs/pfc200",
-     "https://www.farnell.com/datasheets/3356525.pdf"
-    ]
+     "https://www.farnell.com/datasheets/3356525.pdf",
+     "https://cdck-file-uploads-us1.s3.dualstack.us-west-2.amazonaws.com/flex016/uploads/wago/original/1X/d8556dcc8e308246be0c2c0758abbeaa966ca82f.pdf"
+    ],
+    "real_time_linux": true
    },
    {
     "maker": "WAGO",

@@ -32,6 +32,10 @@
     {
      "skill": "os-testing:macos",
      "add": "How macOS signs, starts, isolates and updates programs, with a Mac as test place"
+    },
+    {
+     "skill": "os-testing:ios",
+     "add": "How iOS signs, starts, isolates and updates apps, with a device as test place"
     }
    ]
   },

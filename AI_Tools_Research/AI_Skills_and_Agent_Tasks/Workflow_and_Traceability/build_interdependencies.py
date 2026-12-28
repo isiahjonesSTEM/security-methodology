@@ -30,7 +30,7 @@ IT = "IT protocols that these systems use"
 SYSTEMS = ("Operating system", "Real-time operating system")
 problems += [f"{x['name']} is an IT protocol, and nothing on the map says where it is used" for x in stack.values() if x["group"] == IT and not (x.get("note") and any(x["capability"] in y["depends_on"] for y in stack.values() if y["group"] != IT))]
 used = data["systems_in_use"]
-problems += [f"{x['maker']} {x['product']}: " + why for x in used["rows"] for why, bad in (("runs something that is no system on this list", not x["runs"] or any(k not in stack or stack[k]["layer"] not in SYSTEMS for k in x["runs"])), ("has no source", not x["sources"] or any(not u.startswith("https://") for u in x["sources"])), ("two systems side by side need two names", x["together"] and len(x["runs"]) < 2)) if bad]
+problems += [f"{x['maker']} {x['product']}: " + why for x in used["rows"] for why, bad in (("runs something that is no system on this list", not x["runs"] or any(k not in stack or stack[k]["layer"] not in SYSTEMS for k in x["runs"])), ("has no source", not x["sources"] or any(not u.startswith("https://") for u in x["sources"])), ("two systems side by side need two names", x["together"] and len(x["runs"]) < 2), ("is marked as real-time Linux and does not run Linux", x.get("real_time_linux") and "os-testing:linux" not in x["runs"])) if bad]
 if problems:
     sys.exit("\n".join(problems))
 
@@ -189,8 +189,8 @@ for x in data["stack"]:
 layer = None
 for (lay, group), rows in groups.items():
     if layer == SYSTEMS[-1] and lay != layer:
-        out += ["", "### Who uses which system", "", used["note"], "", used["together_note"], "", "| Maker | Product | Runs | Side by side | More | Source |", "|---|---|---|---|---|---|"]
-        out += [f"| {x['maker']} | {x['product']} | {', '.join(map(name, x['runs']))} | {'**Yes**' if x['together'] else ''} | {x['detail']} | {', '.join(f'[{i}]({u})' for i, u in enumerate(x['sources'], 1))} |" for x in used["rows"]]
+        out += ["", "### Who uses which system", "", used["note"], "", used["together_note"], "", used["real_time_note"], "", used["own_note"], "", "| Maker | Product | Runs | Side by side | More | Source |", "|---|---|---|---|---|---|"]
+        out += [f"| {x['maker']} | {x['product']} | {', '.join('Linux, as a real-time system' if x.get('real_time_linux') and k == 'os-testing:linux' else name(k) for k in x['runs'])} | {'**Yes**' if x['together'] else ''} | {x['detail']} | {', '.join(f'[{i}]({u})' for i, u in enumerate(x['sources'], 1))} |" for x in used["rows"]]
     if lay != layer:
         out += ["", f"## {plural(lay)}"] + (["", data["layer_notes"][lay]] if lay in data["layer_notes"] else [])
         layer = lay

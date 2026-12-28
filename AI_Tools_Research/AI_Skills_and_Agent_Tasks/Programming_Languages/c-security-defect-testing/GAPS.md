@@ -37,6 +37,7 @@ What this skill does not do yet, or was never tried on.
 - **What to add to planned skills:**
   - Objective-C (`defect-testing:objective-c`): The Objective-C and Swift side of XPC, Keychain and app permissions, because most Mac code calls these from there
   - macOS (`os-testing:macos`): How macOS signs, starts, isolates and updates programs, with a Mac as test place
+  - iOS and iPadOS (`os-testing:ios`): How iOS signs, starts, isolates and updates apps, with a device as test place
 
 ## C-GAP-02
 

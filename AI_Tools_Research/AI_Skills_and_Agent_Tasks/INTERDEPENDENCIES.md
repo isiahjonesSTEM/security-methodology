@@ -2,7 +2,7 @@
 
 How everything in this catalog depends on everything else. Each language, logic language, operating system, peripheral, protocol and conduit has or will have its own skill. This page shows what is available, what is coming, and how a weakness in one can come from or spread to another.
 
-**162 parts of the stack, 4 available now.** Every part is or will be its own skill. The dependencies reflect what these products are commonly built with, so confirm them for the actual product.
+**165 parts of the stack, 4 available now.** Every part is or will be its own skill. The dependencies reflect what these products are commonly built with, so confirm them for the actual product.
 
 `interdependencies.json` is the source, and skills read it. This page is built from it.
 
@@ -13,7 +13,7 @@ How everything in this catalog depends on everything else. Each language, logic 
 | [Foundation skills](#foundation-skills) | 20 | 20 |
 | [Programming languages](#programming-languages) | 17 | 3 |
 | [Control logic](#control-logic) | 7 | 0 |
-| [Operating systems](#operating-systems) | 3 | 0 |
+| [Operating systems](#operating-systems) | 6 | 0 |
 | [Real-time operating systems](#real-time-operating-systems) | 11 | 0 |
 | [Peripherals](#peripherals) | 12 | 0 |
 | [Protocols](#protocols) | 87 | 0 |
@@ -173,11 +173,11 @@ To trace one part both ways: `python3 Workflow_and_Traceability/build_interdepen
 
 | Name | Where it is found | Depends on | Skill |
 |---|---|---|---|
-| Ladder Diagram (LD) | Graphical | C, C++, Assembly, Windows, Linux, VxWorks, QNX, Windows CE and Windows Embedded Compact | Coming |
-| Function Block Diagram (FBD) | Graphical | C, C++, Assembly, Windows, Linux, VxWorks, QNX, Windows CE and Windows Embedded Compact | Coming |
-| Structured Text (ST) | Textual | C, C++, Assembly, Windows, Linux, VxWorks, QNX, Windows CE and Windows Embedded Compact | Coming |
-| Sequential Function Chart (SFC) | Structures the other languages into steps | C, C++, Assembly, Windows, Linux, VxWorks, QNX, Windows CE and Windows Embedded Compact | Coming |
-| Instruction List (IL) | Textual, close to assembly. Removed from the 2025 edition of the standard, still running in older controllers | C, C++, Assembly, Windows, Linux, VxWorks, QNX, Windows CE and Windows Embedded Compact | Coming |
+| Ladder Diagram (LD) | Graphical | C, C++, Assembly, Windows, Linux, VxWorks, QNX, Windows CE and Windows Embedded Compact, FreeBSD | Coming |
+| Function Block Diagram (FBD) | Graphical | C, C++, Assembly, Windows, Linux, VxWorks, QNX, Windows CE and Windows Embedded Compact, FreeBSD | Coming |
+| Structured Text (ST) | Textual | C, C++, Assembly, Windows, Linux, VxWorks, QNX, Windows CE and Windows Embedded Compact, FreeBSD | Coming |
+| Sequential Function Chart (SFC) | Structures the other languages into steps | C, C++, Assembly, Windows, Linux, VxWorks, QNX, Windows CE and Windows Embedded Compact, FreeBSD | Coming |
+| Instruction List (IL) | Textual, close to assembly. Removed from the 2025 edition of the standard, still running in older controllers | C, C++, Assembly, Windows, Linux, VxWorks, QNX, Windows CE and Windows Embedded Compact, FreeBSD | Coming |
 
 ### Related logic
 
@@ -195,9 +195,17 @@ Most programs and many controller runtimes on this page run on one of these, and
 
 | Name | Where it is found | Built from | Runs on it, as far as listed here | Makers below | Skill |
 |---|---|---|---|---|---|
-| Windows (desktop, server and IoT) | HMI, SCADA and historian servers, engineering computers and panel PCs. Older versions, too. Windows IoT Enterprise is Windows with longer support, so it stands here and not with the real-time systems | C, C++, Assembly, C# and .NET, Shell and PowerShell | Visual Basic and VBA, Ladder Diagram, Function Block Diagram, Structured Text, Sequential Function Chart, Instruction List, IEC 61499 function blocks, HMI panels and operator tablets, USB devices and engineering laptops, Handheld communicators and calibrators, Beckhoff ADS and AMS, Yokogawa CENTUM and ProSafe-RS services, OPC DA and Classic, AVEVA SuiteLink, Rockwell FactoryTalk services, Ignition Gateway Network, File sharing, Remote desktop, Central login, Windows remote management, Database connections, Container control | B&R, Beckhoff, CODESYS, Mitsubishi Electric, Omron, Rockwell, Siemens | Coming |
-| Linux (embedded and real-time versions, too) | Gateways, edge computers, switches, soft PLCs, servers and containers. Each maker builds its own | C, Assembly, Rust, Shell and PowerShell | Ladder Diagram, Function Block Diagram, Structured Text, Sequential Function Chart, Instruction List, IEC 61499 function blocks, Safety logic, Drives and motor starters, Protective relays and meters, HMI panels and operator tablets, Gateways and protocol converters, Radios, modems and antennas, Cameras and access control, USB devices and engineering laptops, UPS, PDU and power supplies, Ignition Gateway Network, BACnet/IP and MS/TP, Metasys N2, SSH and SFTP, File sharing, Remote desktop, Central login, Syslog, Database connections, Container control | B&R, Beckhoff, Bosch Rexroth, CODESYS, Emerson, Johnson Controls, Moxa, Opto 22, Phoenix Contact, SEL, Siemens, WAGO | Coming |
+| Windows (desktop, server and IoT) | HMI, SCADA and historian servers, engineering computers and panel PCs. Older versions, too. Windows IoT Enterprise is Windows with longer support, so it stands here and not with the real-time systems | C, C++, Assembly, C# and .NET, Shell and PowerShell | Visual Basic and VBA, Ladder Diagram, Function Block Diagram, Structured Text, Sequential Function Chart, Instruction List, IEC 61499 function blocks, HMI panels and operator tablets, USB devices and engineering laptops, Handheld communicators and calibrators, Beckhoff ADS and AMS, Yokogawa CENTUM and ProSafe-RS services, OPC DA and Classic, AVEVA SuiteLink, Rockwell FactoryTalk services, Ignition Gateway Network, File sharing, Remote desktop, Central login, Windows remote management, Database connections, Container control | B&R, Beckhoff, CODESYS, Mitsubishi Electric, Omron, Rockwell, SEL, Siemens | Coming |
+| Linux (embedded and real-time versions, too) | Gateways, edge computers, switches, soft PLCs, servers and containers. Each maker builds its own | C, Assembly, Rust, Shell and PowerShell | Ladder Diagram, Function Block Diagram, Structured Text, Sequential Function Chart, Instruction List, IEC 61499 function blocks, Safety logic, Android, Drives and motor starters, Protective relays and meters, HMI panels and operator tablets, Gateways and protocol converters, Radios, modems and antennas, Cameras and access control, USB devices and engineering laptops, UPS, PDU and power supplies, Ignition Gateway Network, BACnet/IP and MS/TP, Metasys N2, SSH and SFTP, File sharing, Remote desktop, Central login, Syslog, Database connections, Container control | B&R, Beckhoff, Bosch Rexroth, CODESYS, Emerson, Johnson Controls, Moxa, Opto 22, Phoenix Contact, SEL, Siemens, WAGO | Coming |
 | macOS | Laptops of engineers and offices that reach the plant, and operator apps | C, C++, Assembly, Objective-C, Swift, Shell and PowerShell | USB devices and engineering laptops | None found yet | Coming |
+| FreeBSD | Industrial PCs with TwinCAT/BSD, and switches, routers and firewalls. Makers often give it their own name | C, C++, Assembly, Shell and PowerShell | Ladder Diagram, Function Block Diagram, Structured Text, Sequential Function Chart, Instruction List, Beckhoff ADS and AMS, SSH and SFTP | Beckhoff, Juniper | Coming |
+
+### Mobile operating systems
+
+| Name | Where it is found | Built from | Runs on it, as far as listed here | Makers below | Skill |
+|---|---|---|---|---|---|
+| Android | Handhelds, operator panels and tablets, also for areas with explosion risk, and phones with commissioning apps. Built on the Linux kernel, and each maker changes it | Linux, C, C++, Java, Kotlin | HMI panels and operator tablets, Handheld communicators and calibrators | ACD Elektronik, ecom, Honeywell, Siemens | Coming |
+| iOS and iPadOS | Phones and tablets with operator and commissioning apps | C, C++, Assembly, Objective-C, Swift | HMI panels and operator tablets, Handheld communicators and calibrators | Siemens | Coming |
 
 ## Real-time operating systems
 
@@ -209,7 +217,7 @@ They run inside of devices, often without a name on the label. Each skill covers
 |---|---|---|---|---|---|
 | VxWorks | Wind River. Controllers, I/O adapters, relays and network devices. Versions 5 and 6 still run | C, C++, Assembly | Ladder Diagram, Function Block Diagram, Structured Text, Sequential Function Chart, Instruction List, Safety logic, Drives and motor starters, Remote I/O modules, Protective relays and meters, Gateways and protocol converters, Radios, modems and antennas | ABB, B&R, Belden, CODESYS, Emerson, Mitsubishi Electric, Rockwell, Schneider Electric, Siemens | Coming |
 | QNX | BlackBerry. Building controllers of several makers, industrial controllers, HMI, vehicles and medical devices. QNX 4 and 6 still run | C, C++, Assembly | Ladder Diagram, Function Block Diagram, Structured Text, Sequential Function Chart, Instruction List, Safety logic, HMI panels and operator tablets, BACnet/IP and MS/TP, Niagara Fox, Foxs and oBIX | CODESYS, GE Vernova, Omron, Tridium | Coming |
-| Nucleus | Siemens, before that Mentor Graphics. Building controllers of several makers, and medical devices. Discontinued in November 2023, and devices still run it | C, C++, Assembly | BACnet/IP and MS/TP, Siemens APOGEE P2 and FLN | Siemens | Coming |
+| Nucleus | Siemens, before that Mentor Graphics. Building controllers, most of those found in public from Siemens itself, and medical devices. Discontinued in November 2023, and devices still run it | C, C++, Assembly | BACnet/IP and MS/TP, Siemens APOGEE P2 and FLN | Siemens | Coming |
 | Windows CE and Windows Embedded Compact | Microsoft. HMI panels, handhelds and smaller controllers. Support ended in October 2023, and devices still run it | C, C++, Assembly, C# and .NET | Ladder Diagram, Function Block Diagram, Structured Text, Sequential Function Chart, Instruction List, HMI panels and operator tablets, Handheld communicators and calibrators, Beckhoff ADS and AMS, BACnet/IP and MS/TP, Metasys N2 | Beckhoff, Johnson Controls, Rockwell, Siemens | Coming |
 | INTEGRITY | Green Hills Software. Aviation, vehicles, medical and industrial devices | C, C++, Assembly | None listed. Ask the maker of the device | None found yet | Coming |
 | PikeOS | SYSGO. Also a hypervisor. Aviation, space, rail, vehicles and industrial automation | C, C++, Assembly | None listed. Ask the maker of the device | None found yet | Coming |
@@ -230,36 +238,48 @@ What makers and advisories say in public, looked up in December 2026. Another ve
 
 Some devices run two systems side by side. Then both skills are needed, and also a look at the way between them: shared memory, virtual network, shared drives, who can restart whom, and whether control goes on while the other one is updated, attacked or gone.
 
+Linux with the real-time patch does the job of a real-time operating system in many controllers. It keeps one skill, Linux. Where a device below uses it to run the control program, the checks for real-time systems apply as well: priorities, time limits, what else may take time from the control task, watchdog, and what the outputs do when that task stops.
+
+Many makers build their own system, or give a known one their own name, such as SEL Blueframe, SEL Linux, HiOS or Junos OS, and nobody has a full list of them. Find out what it is based on, and use the skill of that base. If it does the control work, the checks for real-time systems apply, whatever its name is. If nobody can say what it is based on, that is a finding, and the questions go to the maker.
+
 | Maker | Product | Runs | Side by side | More | Source |
 |---|---|---|---|---|---|
 | ABB | AC 800M and AC 800M HI (safety), Melody PM 877 | VxWorks |  |  | [1](https://hvac.yodify.com/Documentation/Document/YjVeK/2PAA120481-A-en-SECURITY-WindRiver-VxWorks-IPNet-Vulnerabilities-impact-on-AC-800M.pdf), [2](https://library.e.abb.com/public/f626af884f204f74bd0e0cbc63e7cee6/7PAA000401_en_SECURITY_ADVISORY_Melody_Rack_PM877_Multiple_Vulnerabilities.pdf) |
 | ABB | Relion 670, RTU500, REB500 and other grid products | VxWorks |  | Some versions | [1](https://www.securityweek.com/industrial-giants-respond-urgent11-vulnerabilities/amp/) |
+| ACD Elektronik | M2Smart HMI5 and HMI10 | Android |  | Handheld operator panels for machines | [1](https://directindustry.com/prod/acd-elektronik-gmbh/product-71150-2720266.html), [2](https://directindustry.com/prod/acd-elektronik-gmbh/product-71150-2516509.html) |
 | B&R | Automation Runtime on X20 and Automation PC | VxWorks |  | The runtime has its own name, and is based on VxWorks | [1](https://community.br-automation.com/t/the-os-behind-ar/3303) |
 | B&R | Automation PC with B&R Hypervisor | VxWorks, Windows, Linux | **Yes** | Automation Runtime beside Windows or Linux | [1](https://www.br-automation.com/en/about-us/press-room/two-operating-systems-on-one-device-16-08-2017/) |
-| Beckhoff | CX controllers and industrial PCs | Windows, Linux, Windows CE and Windows Embedded Compact |  | One of them, as ordered. TwinCAT/BSD is based on FreeBSD, which has no skill on this list yet | [1](https://www.beckhoff.com/en-au/products/ipc/software-and-tools/operating-systems/tabular-product-overview/), [2](https://beckhoff.com/en-en/products/ipc/software-and-tools/twincat-bsd/) |
+| Beckhoff | CX controllers and industrial PCs | Windows, Linux, FreeBSD, Windows CE and Windows Embedded Compact |  | One of them, as ordered. TwinCAT/BSD is based on FreeBSD | [1](https://www.beckhoff.com/en-au/products/ipc/software-and-tools/operating-systems/tabular-product-overview/), [2](https://beckhoff.com/en-en/products/ipc/software-and-tools/twincat-bsd/) |
 | Belden | Hirschmann switches with HiOS, GarrettCom DX | VxWorks |  |  | [1](https://www.securityweek.com/industrial-giants-respond-urgent11-vulnerabilities/amp/) |
 | Bosch Rexroth | ctrlX CORE, and drives with ctrlX OS | Linux |  | ctrlX OS is based on Ubuntu Core. Other makers use it, too | [1](https://canonical.com/blog/bosch-rexroth-adopts-ubuntu-core-and-snaps-for-app-based-ctrlx-automation-platform) |
 | CODESYS | Control runtime inside of the controllers of many makers | Windows, Linux, VxWorks, QNX |  | The maker of the device chooses | [1](https://www.CODESYS.com/products/codesys-runtime/runtime-toolkit.html) |
+| ecom | Tab-Ex 01 | Android |  | Tablet for areas with explosion risk | [1](https://www.ecom-ex.com/en-gb/products/discontinued/mobile-computing/tab-ex-zone-2/) |
 | Emerson | PACSystems RX3i CPE400 and CPL410 | VxWorks, Linux | **Yes** | Control on VxWorks, PACEdge on Linux, with a hypervisor | [1](https://www.emerson.com/is/content/emerson/en/systems-and-software/programmable-logic-controllers/pacsystems-plcs/PACSystems-RX3i-CPE400-CPL410-Edge-Controller_Product_Data_Sheet.pdf) |
 | GE Vernova | Mark VIe and Mark VIeS (safety) | QNX |  |  | [1](https://www.manualslib.com/manual/1822350/Ge-Mark-Vies.html?page=18), [2](https://Manualslib.com/manual/1822350/Ge-Mark-Vies.html?page=19) |
+| Honeywell | CT37, CT47 and RT10A | Android |  | Handhelds and tablet for field work | [1](https://connect.na.panasonic.com/android) |
 | Johnson Controls | Metasys SNE and NAE55-3 | Linux |  | Wind River Linux | [1](https://docs.johnsoncontrols.com/bas/r/Metasys/en-US/Metasys-System-Configuration-Guide/12.0/Technical-specifications-and-requirements/SNE-technical-specifications), [2](https://docs.johnsoncontrols.com/bas/r/Metasys/en-US/Metasys-System-Configuration-Guide/13.0.50/Technical-specifications-and-requirements/Technical-specifications) |
 | Johnson Controls | Metasys NAE35, NAE45, NCE25 | Windows CE and Windows Embedded Compact, Linux |  | Windows CE 6.0 up to release 9.0.6, Linux from 9.0.7 | [1](https://docs.johnsoncontrols.com/bas/r/Metasys/en-US/Metasys-System-Configuration-Guide/13.0.50/Technical-specifications-and-requirements/Technical-specifications-NCE25-NAE35-and-NAE45-models) |
+| Juniper | Switches, routers and firewalls with Junos OS | FreeBSD |  | Junos OS is based on FreeBSD, on some devices on version 6 | [1](https://juniper.net/documentation/en_US/junos/topics/concept/understanding-system-snapshot-freebsd.html) |
 | Mitsubishi Electric | MELIPC MI5000 | VxWorks, Windows | **Yes** | Control on VxWorks, data on Windows | [1](https://www.mitsubishielectric.com/fa/products/edge/melipc/pmerit/mi5000/) |
 | Moxa | Industrial computers of the V, VM and DRP series, ioThinx 4530 | Linux |  | Debian or Moxa Industrial Linux | [1](https://moxa.com/en/support/product-support/security-advisory/mpsa-263140-cve-2026-31431,-cve-2026-43284,-cve-2026-43500-copy-fail-and-dirty-frag-vulnerabilities-in-linux-kernel) |
 | Omron | NY series IPC Machine Controller | QNX, Windows | **Yes** | Control on QNX, beside Windows | [1](https://assets.omron.com/m/199f1744447221b6/original/Case_Study_Omron_NY_Industrial_Computer_EN_201809_W5531-E01-pdf.pdf) |
-| Opto 22 | groov EPIC | Linux |  | With real-time extensions | [1](https://www.opto22.com/products/groov-epic-system/groov-epic-specs-and-features) |
-| Phoenix Contact | PLCnext Control, safety controllers included | Linux |  | Yocto Linux, real-time | [1](https://www.phoenixcontact.com/en-nz/products/plcnext-technology?p=3) |
+| Opto 22 | groov EPIC | Linux, as a real-time system |  | With real-time extensions | [1](https://www.opto22.com/products/groov-epic-system/groov-epic-specs-and-features) |
+| Phoenix Contact | PLCnext Control, safety controllers included | Linux, as a real-time system |  | Yocto Linux, real-time | [1](https://www.phoenixcontact.com/en-nz/products/plcnext-technology?p=3) |
 | Rockwell | ControlLogix 5580, GuardLogix, CompactLogix 5370 and 5380, many EtherNet/IP modules, Compact 5000 I/O adapter, Kinetix 6200 and 6500 | VxWorks |  | The advisory names versions and catalog numbers | [1](https://www.rockwellautomation.com/es-co/trust-center/security-advisories/advisory.PN1494.html) |
 | Rockwell | CompactLogix 5480 | VxWorks, Windows | **Yes** | Control on VxWorks, beside Windows 10 IoT Enterprise | [1](https://www.rockwellautomation.com/en-mde/products/hardware/programmable-controllers/compactlogix-5480-controllers.html), [2](https://www.rockwellautomation.com/es-co/trust-center/security-advisories/advisory.PN1494.html) |
 | Rockwell | PanelView Plus 7 | Windows CE and Windows Embedded Compact, Windows |  | Standard: Windows CE 6.0. Performance: Windows 10 IoT Core | [1](https://www.rockwellautomation.com/en-nz/products/hardware/hmi/2711p-panelview-plus-7.html) |
 | Schneider Electric | Communication modules of Modicon M580 and Quantum | VxWorks |  |  | [1](https://cisa.gov/news-events/ics-advisories/icsa-25-058-01) |
-| SEL | Real-Time Automation Controllers (RTAC) | Linux |  | SEL real-time Linux | [1](https://selinc.com/products/3533/) |
-| Siemens | APOGEE PXC, TALON TC, Desigo PXC | Nucleus |  | Building controllers | [1](https://cert-portal.siemens.com/productcert/html/ssa-114589.html) |
+| SEL | Real-Time Automation Controllers (RTAC), such as SEL-3530, SEL-3530-4 and SEL-3555 | Linux, as a real-time system |  | SEL Linux, the maker's own, with real-time patches. Data sheets with a Linux 3.x kernel name the release Yellowstone | [1](https://selinc.com/api/download/107766/), [2](https://selinc.com/api/download/8273/) |
+| SEL | Blueframe, on SEL-3350, SEL-3355 and SEL-3360 or as a virtual machine | Linux |  | The maker's own system, based on Linux. Applications run in containers and have to be signed. It is another system than the one of the RTAC | [1](https://selinc.com/software/wide-area-monitoring-system-wams/details/), [2](https://selinc.com/api/download/132766/), [3](https://manuals.plus/m/d8964e45aca1a3c8564ccea05db8ee26a82461f0651621edab5c8a3b0641c630.pdf) |
+| SEL | Computing platforms SEL-3350, SEL-3355 and SEL-3360 without a system of SEL | Linux, Windows |  | As ordered | [1](https://selinc.com/products/3355/specs/), [2](https://selinc.com/api/download/133031/) |
+| Siemens | APOGEE PXC, MBC and MEC, TALON TC, and older Desigo PXC such as PXC50-E.D and PXC100-E.D | Nucleus |  | Building controllers. APOGEE PXC and TALON TC were retired in March 2026, with support until February 2033 | [1](https://cert-portal.siemens.com/productcert/html/ssa-114589.html), [2](https://assets.ctfassets.net/17si5cpawjzf/4KWF5Ndd8QL9KzPaczYi7N/7dfcbc5e1f944e6a0b4f7c6d063e0e1f/APOGEE-TALON-Retirement-to-Desigo-PXC-A-Brochure_original.pdf) |
 | Siemens | SIPROTEC 5 Ethernet modules, Power Meter 9410 and 9810 | VxWorks |  | Some versions | [1](https://www.securityweek.com/industrial-giants-respond-urgent11-vulnerabilities/amp/), [2](https://www.securityweek.com/siemens-says-power-meters-affected-urgent11-vulnerabilities/) |
 | Siemens | S7-1500 Software Controller | Windows, Linux | **Yes** | Control beside Windows or Linux, on a real-time part of Siemens that is not on this list | [1](https://mall.industry.siemens.com/mall/en/in/Catalog/Products/10268311), [2](https://siemens.com/software-controller) |
 | Siemens | Comfort Panels, and Unified Comfort Panels | Windows CE and Windows Embedded Compact, Linux |  | Comfort: Windows CE. Unified: Linux, based on Debian | [1](https://support.industry.siemens.com/cs/attachments/49313233/HWComfortPanelsenUS_en-US.pdf), [2](https://support.industry.siemens.com/forum/CN/en/post/1232241) |
+| Siemens | Desigo PXC7.A and PXC5.A | Linux |  | Building controllers that follow those on Nucleus. For PXC7.A the maker lists the Linux kernel, for PXC5.A tools of Linux | [1](https://assets.new.siemens.com/siemens/assets/api/uuid:5826c3b6-396d-4e37-8d76-73b7eb632936/third-party-readme-oss-pxc7-e400-a-controller-mr1.pdf), [2](https://assets.ctfassets.net/17si5cpawjzf/79TFrM6l6ITt2deuyBWrVS/95dd4dc86de93cc4043e864df6dbe884/Readme_OSS_NGAA_PXC5_Controller_MR5.pdf) |
+| Siemens | ABT Go, the commissioning app for Desigo controllers | Android, iOS and iPadOS |  | On the phone or tablet of the technician | [1](https://play.google.com/store/apps/details?id=com.siemens.abtgo&hl=en-us), [2](https://apps.apple.com/us/app/abt-go/id1293043551) |
 | Tridium | Niagara on JACE 8000, also sold under other names | QNX |  |  | [1](https://community.se.com/t5/Building-Automation-Knowledge/Niagara-N4-15-does-not-support-JACE-8000-WiFi-radio/ta-p/506426) |
-| WAGO | PFC200, Edge Controller 752-8303 | Linux |  | With the real-time patch | [1](https://wago.com/au/automation-technology/discover-plcs/pfc200), [2](https://www.farnell.com/datasheets/3356525.pdf) |
+| WAGO | PFC200, Edge Controller 752-8303 | Linux, as a real-time system |  | With the real-time patch. WAGO names two systems for its devices, its own Linux and Debian, so ask which one is on the unit | [1](https://wago.com/au/automation-technology/discover-plcs/pfc200), [2](https://www.farnell.com/datasheets/3356525.pdf), [3](https://cdck-file-uploads-us1.s3.dualstack.us-west-2.amazonaws.com/flex016/uploads/wago/original/1X/d8556dcc8e308246be0c2c0758abbeaa966ca82f.pdf) |
 | WAGO | Edge Computer | Linux |  | Debian | [1](https://www.wago.com/gb/products/automation/edge-devices) |
 
 ## Peripherals
@@ -273,12 +293,12 @@ Some devices run two systems side by side. Then both skills are needed, and also
 | Drives and motor starters | C, VHDL and Verilog | Linux, FreeRTOS, VxWorks | None listed | Modbus TCP, PROFIBUS DP and PA, CAN and SAE J1939, EtherNet/IP and CIP, PROFINET, Modbus RTU and ASCII, FTP and TFTP | Coming |
 | Remote I/O modules | C, VHDL and Verilog | VxWorks, FreeRTOS | None listed | Modbus TCP, PROFIBUS DP and PA, IO-Link, EtherNet/IP and CIP, PROFINET, EtherCAT, Ladder Diagram | Coming |
 | Protective relays and meters | C, VHDL and Verilog | Linux, VxWorks, FreeRTOS | None listed | Modbus RTU and ASCII, Modbus TCP, Schneider ION, DNP3 and Secure Authentication, IEC 61850 MMS, IEC 61850 GOOSE and Sampled Values, SEL ASCII and RTAC, DLMS/COSEM metering, FTP and TFTP, Syslog | Coming |
-| HMI panels and operator tablets | C++, C# and .NET, Java | Windows, Linux, Windows CE and Windows Embedded Compact, QNX | USB, Wi-Fi, Bluetooth Low Energy | Modbus RTU and ASCII, Siemens S7comm and S7comm-Plus, BACnet/IP and MS/TP, OPC UA, EtherNet/IP and CIP, Modbus TCP, HTTP, REST and WebSocket, File sharing, Remote desktop, Windows remote management | Coming |
+| HMI panels and operator tablets | C++, C# and .NET, Java | Windows, Linux, Windows CE and Windows Embedded Compact, QNX, Android, iOS and iPadOS | USB, Wi-Fi, Bluetooth Low Energy | Modbus RTU and ASCII, Siemens S7comm and S7comm-Plus, BACnet/IP and MS/TP, OPC UA, EtherNet/IP and CIP, Modbus TCP, HTTP, REST and WebSocket, File sharing, Remote desktop, Windows remote management | Coming |
 | Gateways and protocol converters | C, Python, Go | Linux, VxWorks, FreeRTOS | RS-485, Cellular LTE, 5G and private cellular, Wi-Fi | Modbus RTU and ASCII, BACnet/IP and MS/TP, DNP3 and Secure Authentication, EtherNet/IP and CIP, Serial device servers and gateways, Modbus TCP, MQTT and MQTT-SN, OPC UA, HTTP, REST and WebSocket, SNMP, SSH and SFTP, DNS and DHCP, Syslog, VPN, Container control | Coming |
 | Radios, modems and antennas | C, Assembly | Linux, VxWorks | Cellular LTE, 5G and private cellular, Licensed VHF and UHF telemetry, Microwave point to point, Satellite, SMS | SNMP, VPN | Coming |
 | Cameras and access control | C, C++ | Linux | Copper Ethernet, Wi-Fi, RFID and NFC | HTTP, REST and WebSocket | Coming |
 | USB devices and engineering laptops | Shell and PowerShell, C# and .NET, Python | Windows, Linux, macOS | USB, RS-232 | SSH and SFTP, File sharing, Remote desktop, Windows remote management, Model Context Protocol | Coming |
-| Handheld communicators and calibrators | C++, Java | Windows, Windows CE and Windows Embedded Compact | Bluetooth Low Energy, USB | HART and HART-IP, FOUNDATION Fieldbus | Coming |
+| Handheld communicators and calibrators | C++, Java | Windows, Windows CE and Windows Embedded Compact, Android, iOS and iPadOS | Bluetooth Low Energy, USB | HART and HART-IP, FOUNDATION Fieldbus | Coming |
 | UPS, PDU and power supplies | C | Linux, FreeRTOS | USB, RS-232, Copper Ethernet | Modbus RTU and ASCII, Modbus TCP, BACnet/IP and MS/TP, HTTP, REST and WebSocket, SNMP, Server management | Coming |
 
 ## Protocols
@@ -298,7 +318,7 @@ Some devices run two systems side by side. Then both skills are needed, and also
 | Koyo K-sequence, DirectNET and ECOM | C, C++ | None listed | RS-232, RS-485, Copper Ethernet | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
 | Ethernet POWERLINK, openSAFETY and X2X | C, C++ | None listed | Copper Ethernet, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
 | Allen-Bradley CSP (PLC-5, SLC 500) | C, C++ | None listed | Copper Ethernet, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
-| Beckhoff ADS and AMS | C, C++ | Windows, Windows CE and Windows Embedded Compact | Copper Ethernet, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
+| Beckhoff ADS and AMS | C, C++ | Windows, Windows CE and Windows Embedded Compact, FreeBSD | Copper Ethernet, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
 | EtherCAT | C, C++ | None listed | Copper Ethernet, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
 | CC-Link IE | C, C++ | None listed | Copper Ethernet, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
 | Omron FINS | C, C++ | None listed | Copper Ethernet, Fiber optic, RS-232 | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
@@ -402,7 +422,7 @@ Only those that the parts on this page use. An IT protocol that no part uses doe
 |---|---|---|---|---|
 | HTTP, REST and WebSocket | Web pages and APIs of controllers, HMI, gateways, IO-Link masters, Ignition, oBIX and BACnet/SC | HMI panels and operator tablets, Gateways and protocol converters, Cameras and access control, UPS, PDU and power supplies, IO-Link, OPC UA, Ignition Gateway Network, SEL ASCII and RTAC, BACnet/SC, Niagara Fox, Foxs and oBIX, LoRaWAN, Server management, Windows remote management, Container control, Model Context Protocol | C, C++, Java, JavaScript, TypeScript and Node.js, Python, C# and .NET, TLS and DTLS, Copper Ethernet, Fiber optic, Wi-Fi, Cellular LTE, 5G and private cellular | Coming |
 | SNMP | Status and settings of industrial switches, gateways, radios and UPS | Gateways and protocol converters, Radios, modems and antennas, UPS, PDU and power supplies, B&R ANSL and INA, Media redundancy, Serial device servers and gateways | C, C++, Copper Ethernet, Fiber optic, Cellular LTE, 5G and private cellular, Microwave point to point | Coming |
-| SSH and SFTP | Service access and file transfer to controllers, gateways, switches and Linux devices | Gateways and protocol converters, USB devices and engineering laptops | C, Go, Shell and PowerShell, Copper Ethernet, Fiber optic, Wi-Fi, Cellular LTE, 5G and private cellular, Linux | Coming |
+| SSH and SFTP | Service access and file transfer to controllers, gateways, switches and Linux devices | Gateways and protocol converters, USB devices and engineering laptops | C, Go, Shell and PowerShell, Copper Ethernet, Fiber optic, Wi-Fi, Cellular LTE, 5G and private cellular, Linux, FreeBSD | Coming |
 | Telnet | Service access to older controllers, relays, switches and serial device servers | SEL ASCII and RTAC, Serial device servers and gateways | C, Copper Ethernet, Fiber optic | Coming |
 | FTP and TFTP | Firmware, logic, recipes and fault records of controllers, relays and drives | Drives and motor starters, Protective relays and meters | C, C++, Copper Ethernet, Fiber optic | Coming |
 | DNS and DHCP | Names and addresses of devices, OPC UA servers, Matter and Thread devices, and cloud connections | Gateways and protocol converters, OPC UA, Thread and Matter, Central login | C, Copper Ethernet, Fiber optic, Wi-Fi | Coming |
@@ -545,6 +565,9 @@ Only those that the parts on this page use. An IT protocol that no part uses doe
 | `reference:controls-benchmarks` | setting of the system | `os-testing:windows` | The benchmark says which setting. The skill of the system says what it does, and what breaks |
 | `reference:controls-benchmarks` | setting of the system | `os-testing:linux` | The benchmark says which setting. The skill of the system says what it does, and what breaks |
 | `reference:controls-benchmarks` | setting of the system | `os-testing:macos` | The benchmark says which setting. The skill of the system says what it does, and what breaks |
+| `reference:controls-benchmarks` | setting of the system | `os-testing:freebsd` | The benchmark says which setting. The skill of the system says what it does, and what breaks |
+| `reference:controls-benchmarks` | setting of the system | `os-testing:android` | The benchmark says which setting. The skill of the system says what it does, and what breaks |
+| `reference:controls-benchmarks` | setting of the system | `os-testing:ios` | The benchmark says which setting. The skill of the system says what it does, and what breaks |
 | `quality-control:change` | setting | `reference:controls-benchmarks` | The approved value is read from the system after the change |
 | `remediation:pull-request` | setting | `reference:controls-benchmarks` | A fix that changes a setting brings the shared checks |
 | `requirement-testing:iec-62443` | setting | `reference:controls-benchmarks` | The settings that carry out a requirement are read and tested |
@@ -784,6 +807,7 @@ Only those that the parts on this page use. An IT protocol that no part uses doe
 | `defect-testing:c` | control, interface | `engineering-check:plc-logic` | Which effect on a plant must never come out of the defect |
 | `defect-testing:c` | C-WIN | `os-testing:windows` | How Windows loads, runs and protects the program decides what the finding leads to |
 | `defect-testing:c` | C-MAC | `os-testing:macos` | How macOS signs, starts and isolates the program decides what the finding leads to |
+| `defect-testing:c` | C-MAC | `os-testing:ios` | How iOS signs, starts and isolates the app decides what the finding leads to |
 | `defect-testing:c` | C-KRN | `os-testing:linux` | A driver or kernel module works with the rights of the whole system |
 | `defect-testing:c` | C-EMB-06 | `rtos-testing:freertos` | Stack checks, priorities and interrupts are settings of the kernel |
 | `defect-testing:sql` | language:python | `defect-testing:python` | The program that builds the statement or uses the result needs its own test |
@@ -940,7 +964,7 @@ Every part of the stack is also shown in real use. The skill of the part finds d
 |---|---|---|
 | Programming language | 17 | What runs in the part does its job with real data and real load, also after a stop and a restart |
 | Control logic | 8 | The logic in the part does what the operators and the process need in every mode: automatic, manual, start, stop, hold and restart |
-| Operating system | 3 | The part carries its applications through real load, updates, restarts and lost connections, and the users can keep working |
+| Operating system | 6 | The part carries its applications through real load, updates, restarts and lost connections, and the users can keep working |
 | Real-time operating system | 11 | The part keeps its times under the worst real load, and the device ends in its safe state when a task stops, memory runs out or power goes away |
 | Peripheral | 12 | What is shown or done at the part is what is really happening, and the users see it when it is not |
 | Protocol | 87 | What goes over the part arrives with the right value, unit, time and quality, and the users see it when it does not |
@@ -971,7 +995,7 @@ Order of work. One skill at a time, each in its own pull request. The order can 
 | Test and acceptance skills | ISA/IEC 62443-3-3 and 4-2 technical testing, Acceptance testing: FAT, SAT and UAT, Operational test and evaluation, Dynamic testing, Intrusive test case V&V | 5 of 5 done |
 | Languages | SQL, C++, Rust, Java, JavaScript, TypeScript and Node.js, Objective-C, R | 1 of 7 done |
 | Control logic | Structured Text, Ladder Diagram, Function Block Diagram, Sequential Function Chart, Instruction List, Safety logic | 1 of 6 done |
-| Operating systems | Windows, Linux, macOS | 0 of 3 done |
+| Operating systems | Windows, Linux, macOS, FreeBSD, Android, iOS and iPadOS | 0 of 6 done |
 | Real-time operating systems | VxWorks, QNX, Nucleus, Windows CE and Windows Embedded Compact, INTEGRITY, PikeOS, LynxOS, FreeRTOS, Zephyr, ThreadX, RTEMS | 0 of 11 done |
 | Peripherals, one by one | Sensors and transmitters, Valves, actuators and positioners, Drives and motor starters, Remote I/O modules, Protective relays and meters, HMI panels and operator tablets, Gateways and protocol converters, Radios, modems and antennas, Cameras and access control, USB devices and engineering laptops, Handheld communicators and calibrators, UPS, PDU and power supplies | 0 of 12 done |
 | Protocols, one by one | Modbus TCP, Modbus RTU and ASCII, EtherNet/IP and CIP, Siemens S7comm and S7comm-Plus, DNP3 and Secure Authentication, BACnet/IP and MS/TP, OPC UA | 0 of 7 done |
@@ -1018,6 +1042,11 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | Linux (`os-testing:linux`) | Settings of Linux with what each one does, protects and breaks near a plant | [KB-GAP-01](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-01) More benchmarks |
 | Linux (`os-testing:linux`) | What to look for in the Linux image of a device: version, services, accounts, keys and update | [IOT-GAP-01](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-01) Firmware files |
 | macOS (`os-testing:macos`) | How macOS signs, starts, isolates and updates programs, with a Mac as test place | [C-GAP-01](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-01) macOS |
+| macOS (`os-testing:macos`) | Settings of macOS with what each one does, protects and breaks near a plant | [KB-GAP-01](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-01) More benchmarks |
+| FreeBSD (`os-testing:freebsd`) | Settings of FreeBSD with what each one does, protects and breaks near a plant | [KB-GAP-01](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-01) More benchmarks |
+| Android (`os-testing:android`) | Settings of Android with what each one does, protects and breaks near a plant | [KB-GAP-01](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-01) More benchmarks |
+| iOS and iPadOS (`os-testing:ios`) | How iOS signs, starts, isolates and updates apps, with a device as test place | [C-GAP-01](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-01) macOS |
+| iOS and iPadOS (`os-testing:ios`) | Settings of iOS and iPadOS with what each one does, protects and breaks near a plant | [KB-GAP-01](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-01) More benchmarks |
 | VxWorks (`rtos-testing:vxworks`) | Priorities, stack depth, interrupts and watchdog, measured on the board | [C-GAP-05](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-05) Behavior on the real board |
 | VxWorks (`rtos-testing:vxworks`) | How to tell the version from the image or the network, and what each version brings along | [IOT-GAP-01](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-01) Firmware files |
 | FreeRTOS (`rtos-testing:freertos`) | Priorities, stack depth, interrupts and watchdog, measured on the board | [C-GAP-05](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-05) Behavior on the real board |

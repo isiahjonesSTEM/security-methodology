@@ -30,6 +30,22 @@
         {
           "skill": "os-testing:linux",
           "add": "Settings of Linux with what each one does, protects and breaks near a plant"
+        },
+        {
+          "skill": "os-testing:macos",
+          "add": "Settings of macOS with what each one does, protects and breaks near a plant"
+        },
+        {
+          "skill": "os-testing:freebsd",
+          "add": "Settings of FreeBSD with what each one does, protects and breaks near a plant"
+        },
+        {
+          "skill": "os-testing:android",
+          "add": "Settings of Android with what each one does, protects and breaks near a plant"
+        },
+        {
+          "skill": "os-testing:ios",
+          "add": "Settings of iOS and iPadOS with what each one does, protects and breaks near a plant"
         }
       ]
     },
