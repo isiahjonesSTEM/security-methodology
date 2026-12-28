@@ -1,0 +1,7 @@
+id,what,kind,place,maker,product,order_no,approved_order,firmware,approved_firmware,safety_rated,needs,also_control,time_s,vote,lambda_du,beta,coverage,repair_h,installed,life_years,support_until,settings_locked,note
+PT-1,Pressure transmitter 1,sensor,R1 top,Invented Sensors,P100,P100-S,P100-S,2.1,2.1,yes,tap A; supply A,no,0.5,2oo3,2e-7,0.05,0.9,24,2024-03-01,15,,yes,
+PT-2,Pressure transmitter 2,sensor,R1 top,Invented Sensors,P100,P100-S,P100-S,2.1,2.1,yes,tap B; supply B,no,0.5,2oo3,2e-7,0.05,0.9,24,2024-03-01,15,,yes,
+PT-3,Pressure transmitter 3,sensor,R1 top,Invented Sensors,P100,P100-S,P100-S,2.1,2.1,yes,tap C; supply C,no,0.5,2oo3,2e-7,0.05,0.9,24,2024-03-01,15,,yes,
+LS-1,Safety controller,logic,Room 2,Invented Logic,L200 Safety,L200-F,L200-F,4.0,4.0,yes,supply A; supply B,no,0.2,,1e-9,,,24,2024-03-01,20,,yes,
+XV-1,Feed valve 1,element,R1 feed,Invented Valves,V50,V50-S,V50-S,,,yes,air 1,no,2,1oo2,1e-6,0.1,0.8,24,2024-03-01,20,,yes,
+XV-2,Feed valve 2,element,R1 feed,Invented Valves,V50,V50-S,V50-S,,,yes,air 2,no,2,1oo2,1e-6,0.1,0.8,24,2024-03-01,20,,yes,

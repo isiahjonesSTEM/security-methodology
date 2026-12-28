@@ -141,6 +141,7 @@
    "matters": "A trip that works once in SAT can still be wrong for its purpose.",
    "add": "The review of your functional safety person.",
    "how": [
+    "Load `test-cases-for-fat-and-sat.csv` of `safety-systems-testing` with `collect --cases`: votes, bypasses, resets, power loss and final elements.",
     "Let that person look at the cases of group SIF and at each `chain`.",
     "Compare the measured times with the safety requirements.",
     "Take the values into the proof test plan."
@@ -151,12 +152,7 @@
    "needs": "A functional safety person",
    "kit": "safety",
    "done_when": "The person confirmed cases, times and the return to normal",
-   "roadmap": [
-    {
-     "skill": "logic-testing:safety-logic",
-     "add": "Cases for votes, bypasses, resets and first-out in a safety program, in the form of `cases.csv`"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "ACC-GAP-08",

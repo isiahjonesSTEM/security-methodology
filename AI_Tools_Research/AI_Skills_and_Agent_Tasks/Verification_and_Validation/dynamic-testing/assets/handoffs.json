@@ -166,6 +166,28 @@
     "the released version, as in_use"
    ],
    "until_then": ""
+  },
+  {
+   "to": "logic-testing:safety-logic",
+   "what": "What really happened, for each case of a safety function",
+   "file": "results-for-safety-systems-testing.csv",
+   "sends": [
+    "id",
+    "part",
+    "result",
+    "seen",
+    "by",
+    "on",
+    "where",
+    "version",
+    "evidence",
+    "order",
+    "crosswalk"
+   ],
+   "takes_back": [
+    "cases-for-dynamic-testing.csv, over collect"
+   ],
+   "until_then": ""
   }
  ],
  "accepts": [
@@ -198,6 +220,11 @@
    "from": "defect-testing:sql",
    "what": "What a private copy of the database could not show: real clients, load, failure, ways out and the whole chain",
    "with": "collect --from cases-for-dynamic-testing.csv --skill sql-security-defect-testing"
+  },
+  {
+   "from": "logic-testing:safety-logic",
+   "what": "Cases for safety functions, in the mode that the functional safety person signs",
+   "with": "collect --from cases-for-dynamic-testing.csv --skill safety-systems-testing"
   }
  ]
 }

@@ -161,6 +161,7 @@
    "matters": "A forgotten route or a shared login to the safety engineering station is a way, too.",
    "add": "The functional safety person, and somebody who knows the network.",
    "how": [
+    "Load the agent as `writer` into `safety-systems-testing`, and try on a bench with `dynamic-testing` whether the safety controller refuses it while the key switch is off.",
     "Compare the list of parts with the network drawing and the firewall rules.",
     "Ask who can log in to the safety engineering station, and with which account the tool server runs.",
     "Take each way away, or use `decide`.",
@@ -172,12 +173,7 @@
    "needs": "The functional safety person, and the network drawing",
    "kit": "safety",
    "done_when": "Each way was taken away or decided in writing, and the network was compared",
-   "roadmap": [
-    {
-     "skill": "logic-testing:safety-logic",
-     "add": "Whether the safety controller refuses writing from outside while the key switch is off"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "AAG-GAP-08",

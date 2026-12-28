@@ -75,15 +75,14 @@ What this skill does not do yet, or was never tried on.
 - **Why it matters:** A verified safety function with the wrong integrity level can still hurt people.
 - **What to add:** Your safety plan's own steps as claims.
 - **How:**
-  1. Take the verification activities from your safety plan, and enter each one as a safety claim.
-  2. Use `other-person` or `other-organization`, as the plan says.
-  3. Attach the calculation as evidence of an `analysis` check, with its inputs.
-  4. Let the functional safety person approve the plan and accept each result.
-  5. Take the results of SAT with `chain` from `acceptance-testing` as evidence: real sensor, real final element, measured time.
+  1. Take `requirements.csv` and `work-for-verification.csv` of `safety-systems-testing`: trip point, vote, response time, bypass and restart of each function, with evidence.
+  2. Take the verification activities from your safety plan, and enter each one as a safety claim.
+  3. Use `other-person` or `other-organization`, as the plan says.
+  4. Attach the calculation as evidence of an `analysis` check, with its inputs.
+  5. Let the functional safety person approve the plan and accept each result.
+  6. Take the results of SAT with `chain` from `acceptance-testing` as evidence: real sensor, real final element, measured time.
 - **Where:** `references/plan-format.md`, `scripts/verify.py`
 - **Closed when:** Every verification activity of the safety plan is a claim with an accepted result
-- **What to add to planned skills:**
-  - Safety logic (SIS and safety PLC) (`logic-testing:safety-logic`): Tests of each safety function whose output this skill can take as evidence: trip point, voting, response time, bypass and restart
 
 ## VER-GAP-05
 

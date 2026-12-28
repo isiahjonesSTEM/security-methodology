@@ -74,6 +74,10 @@ PLCs, IoT devices, APIs and AI grow together, so five skills test them, each one
 
 For the others, this skill looks only at the border: what arrives at the controller, and what the controller checks. `assets/handoffs.json` says what goes to each and what comes back.
 
+## Together with the safety skill
+
+Safety functions need more than right logic: sensors, valves, votes, response time, proof tests, signatures and independence. [`safety-systems-testing`](../safety-systems-testing) asks that. It uses the search and the conditions of this skill, so a protection is always looked at by both.
+
 ## Limits
 
 - The list is as good as the people who were asked.

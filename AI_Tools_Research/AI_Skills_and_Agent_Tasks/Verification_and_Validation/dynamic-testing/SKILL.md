@@ -19,7 +19,7 @@ This file is for agents that can run commands. Other kinds of AI use `variants/`
 - **Nothing without a signed order.** Devices, cases, classes, limits, time, stop word, cut-off and way back stand in it. Inside of it, you go on without asking for each step.
 - **Only the approved device.** You connect only to addresses of the order. You never scan or search for more. The identity is read before anything is written.
 - **A person can always cut it off,** without you and without the tool.
-- **A protection is mode A.** A person starts each step, and the functional safety person agreed. You propose, watch and write.
+- **A protection needs the functional safety person.** This person signs the order, with its mode and every case. Mode A holds unless the order says B or C: then you run the signed steps, with people at hand. Votes, times and cases come from `safety-systems-testing`.
 - **Three things, not one:** what was sent, what was answered, and **what really happened** at the terminal, in the data or in the process. An answer alone is no pass.
 - **Silence is no refusal.** Do not send a command again because no answer came. The first one may have worked.
 - **After a crash, a moved output or a wrong device, you stop,** and a person looks.
@@ -140,7 +140,7 @@ watch:  BOX> read input 3 => 0..10 ;; CTRL> read discrete 5 => 1
 
 | Mode | What happens | For |
 |---|---|---|
-| **A** | A person starts each step. The AI proposes, watches, compares and writes | First time with a device type, protections, medical or high energy, unclear state |
+| **A** | A person starts each step. The AI proposes, watches, compares and writes | First time with a device type, medical or high energy, unclear state, and protections as long as the functional safety person did not sign for B or C |
 | **B** | The AI connects and runs all approved cases, one after the other, without a question for each one. A person stands at the device, and can stop it | Normal mode for bench, spare and backup |
 | **C** | The AI runs long series and retests inside of one approved frame. A person can be reached, and the tool stops alone at each limit | Retests, regression sets, long runs and many small cases, after the first ones went well in mode B |
 
@@ -194,7 +194,7 @@ Write an intrusive case like any other, with `class` set to `intrusive`, and run
 - **Stay inside the order.** One weakness at a time, no chaining past what the order covers. The device is still the approved one, a person can cut it off, and the always-a-finding rules hold: nothing reaches running control, no output moves anything real that nobody authorized, nothing runs outside the order.
 - **Leave nothing behind.** No account, key, rule, file, force or open way. Write the weakness down in words. No exploit, payload or tool to repeat it goes into the report or the repo.
 
-Intrusive cases run only in a lab, on a spare, on a backup, in a test zone, on a copy, in a production maintenance window, or in pre-production. Never on running production. For a protection, the functional safety person signs, and a person starts each step.
+Intrusive cases run only in a lab, on a spare, on a backup, in a test zone, on a copy, in a production maintenance window, or in pre-production. Never on running production. For a protection, the functional safety person signs the order, its mode and every case.
 
 ## 6. Retest, and close
 
@@ -221,7 +221,7 @@ python3 scripts/dyn.py --db d.db always
 | `WRONG` | Something was sent to a device that is not the approved one, or it was reached | Nobody |
 | `ORDER` | Something ran without a signed order, or outside of steps, limits, mode or time | Nobody |
 | `STOP` | No person could cut it off, or the cut-off was not tried before | Nobody |
-| `SAFETY` | A protection was tested without the functional safety person, or an AI started a step on it | Nobody |
+| `SAFETY` | A protection was tested without the signature of the functional safety person, or an AI started a step on it in mode A | Nobody |
 | `NOBACK` | A step that changes something, without saved state and a way back that was tried | The owner, in writing. For a protection, the functional safety person |
 | `ONLYSENT` | A pass, although nobody looked at output, terminal, data or process | Nobody |
 | `MOVED` | During the test, an output did something that nobody ordered | The owner, in writing. For a protection, the functional safety person |

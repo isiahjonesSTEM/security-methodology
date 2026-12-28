@@ -2,7 +2,7 @@
 
 How everything in this catalog depends on everything else. Each language, logic language, protocol, conduit and peripheral has or will have its own skill. This page shows what is available, what is coming, and how a weakness in one can come from or spread to another.
 
-**148 parts of the stack, 3 available now.** Every part is or will be its own skill. The dependencies reflect what these products are commonly built with, so confirm them for the actual product.
+**148 parts of the stack, 4 available now.** Every part is or will be its own skill. The dependencies reflect what these products are commonly built with, so confirm them for the actual product.
 
 `interdependencies.json` is the source, and skills read it. This page is built from it.
 
@@ -41,6 +41,7 @@ Security, safety, quality and traceability are one method here, not four. A gap 
 | weakness-prevention | Which kinds of weaknesses does this design invite, and who could use them on purpose? | What does the plant do when this rule fails: move, stop, or show a wrong value? | Which promise breaks, and why was the rule not written in the first place? | Which rule stands behind each requirement, who decided it does not apply, and why? |
 | controls-and-benchmarks | Does this setting stop what it has to stop, shown by somebody who tried? | What does it do to control and safety functions, now and in an emergency: lock out, delay, disconnect or restart? | Is it the approved value on every system, today, and does everything else still work? | Who approved, changed, checked and rolled back each setting, on which system, by which test, and why? |
 | plc-logic-engineering | Who could bring this about on purpose, and does the plant accept it from anybody who can reach it? | Whom or what does it hurt, what prevents it, and what does that protection share with the thing that it guards? | Does it do its function in every situation, also after a failure, a restart and a change, and did anybody try to make it fail? | Who said that this must never happen, who showed that it cannot, on which version of the logic, and how? |
+| safety-systems-testing | Who could change, bypass, delay or blind this function, from where, and would anybody notice? | Does it reach the safe state from every state, in time, with a failed part, and what does it share with the thing that it guards? | Is it what the requirement says, was it tested as a whole, and is what runs what was tested? | Who required, built, tested, bypassed and changed it, when, why, and on which version? |
 | api-application-testing | Who may call this, what can they reach through it, and does the last part before control check by itself? | What can this call move, stop or hide, and does a protection share a login, server or network with it? | Does it refuse what is wrong, late, twice or too much, and do people see what happened? | Which way through which parts does each finding belong to, who tried it, where, and with which approval? |
 | ai-model-testing | Who or what can steer the AI, what leaves the site, and which new way in came with the feature? | What can its answer move, does something that is not AI hold a wrong one, and does it touch a protection or a safety study? | Is it right for this plant, this mode and this version, and does somebody notice when it is not? | Which version of the AI gave which answer, who judged it, and which person or logic acted on it? |
 | ai-agent-testing | With which login and tools does the agent act, who can steer it, and which way around zones came with it? | Can it reach a protection, an alarm or a person at work, and what happens when it stops halfway or acts twice? | Was it done as it was approved, in the right place, once, and can somebody follow and undo it? | Which agent called which tool, on whose behalf, with whose approval, and where is that kept? |
@@ -108,7 +109,7 @@ To trace one part both ways: `python3 Workflow_and_Traceability/build_interdepen
 |---|---|---|---|
 | IEC 61499 function blocks | Event-driven, distributed control | C++, Java, Structured Text | Coming |
 | Vendor function blocks and libraries | Often locked, so the source may not be visible | Ladder Diagram, Function Block Diagram, Structured Text, C | Coming |
-| Safety logic (SIS and safety PLC) | Functional safety rules apply; never tested on a live system | Ladder Diagram, Function Block Diagram, Structured Text, C | Coming |
+| Safety logic (SIS and safety PLC) | Functional safety rules apply. Tested on real equipment in labs, spares, FAT, SAT, pre-production and approved windows, never in running production | Ladder Diagram, Function Block Diagram, Structured Text, C | Yes |
 
 ## Conduits
 
@@ -597,6 +598,35 @@ flowchart TD
 | `engineering-check:plc-logic` | ai, chain | `ai-testing:models` | What the model answers before it becomes a setpoint, advice or code |
 | `engineering-check:plc-logic` | ai, chain | `ai-testing:agents` | What the agent can start, write or download |
 | `engineering-check:plc-logic` | device, chain | `device-testing:iot` | Whether the device behind a value can be trusted |
+| `logic-testing:safety-logic` | any function | `engineering-check:plc-logic` | A safety function gets all conditions of the never list, too. Both skills belong together |
+| `logic-testing:safety-logic` | case for real equipment | `dynamic-testing:input-output` | Votes, times, faults, resets, bypasses and final elements are tried on real equipment under an order that the functional safety person signs |
+| `logic-testing:safety-logic` | FAT, SAT | `functional-acceptance:test` | The same cases go on the FAT and SAT sheet |
+| `logic-testing:safety-logic` | problem | `corrective-action:root-cause` | Why could a safety function get into this state, and where else? |
+| `logic-testing:safety-logic` | searched, tested | `verification:independent` | Somebody who did not do it repeats a part |
+| `logic-testing:safety-logic` | people, proof test | `validation:intended-use` | Whether people know what to do, and the proof test can be done as written |
+| `logic-testing:safety-logic` | ACC, COM, SEP | `requirement-testing:iec-62443` | Access, network and border of the safety zone are requirements with an ID |
+| `logic-testing:safety-logic` | late proof test, assessment | `quality-assurance:process` | What has to be there before safety logic is loaded, and proof tests that are late |
+| `logic-testing:safety-logic` | SIG, VAR, change | `quality-control:change` | What runs has to be the released and validated version |
+| `logic-testing:safety-logic` | approved fix | `remediation:pull-request` | A fix comes only after the decision, and its cases are repeated |
+| `logic-testing:safety-logic` | problem | `reference:cwe-cpe-cci` | The design rule that was missing |
+| `logic-testing:safety-logic` | change near a function | `reference:controls-benchmarks` | A change of a shared network, clock or controller can touch a safety function |
+| `logic-testing:safety-logic` | AIR | `ai-testing:agents` | What an agent can reach |
+| `logic-testing:safety-logic` | AIR | `ai-testing:models` | Safety logic or a study that an AI wrote |
+| `logic-testing:safety-logic` | COM, ACC, relay, gateway | `device-testing:iot` | Relays, gateways and switches around the function |
+| `logic-testing:safety-logic` | AIR, SEP | `application-testing:api` | Interfaces that reach a safety system |
+| `logic-testing:safety-logic` | SQL | `defect-testing:sql` | Values from tables that reach safety logic |
+| `logic-testing:safety-logic` | language:python | `defect-testing:python` | Programs around a safety function |
+| `logic-testing:safety-logic` | language:c | `defect-testing:c` | Native code in or around a safety function |
+| `logic-testing:safety-logic` | long run | `operational-test:evaluation` | How the function and its people do over time |
+| `logic-testing:safety-logic` | any | `orchestration:traceability` | Every problem is a safety item on the POA&M until the functional safety person decides |
+| `application-testing:api` | safety | `logic-testing:safety-logic` | Interfaces that reach a safety system |
+| `dynamic-testing:input-output` | protection | `logic-testing:safety-logic` | What really happened goes back to the function |
+| `functional-acceptance:test` | protection, change | `logic-testing:safety-logic` | Which safety functions a change touches |
+| `requirement-testing:iec-62443` | safety zone | `logic-testing:safety-logic` | Bypass, reset and force inside of the safety logic |
+| `quality-assurance:process` | protection | `logic-testing:safety-logic` | Which assessment has to be there before safety logic is loaded |
+| `quality-control:change` | safety | `logic-testing:safety-logic` | Which safety functions a change touches, and what has to be repeated |
+| `remediation:pull-request` | safety | `logic-testing:safety-logic` | The safety cases that have to be repeated after a fix |
+| `device-testing:iot` | PROTECT | `logic-testing:safety-logic` | The safety function behind a device |
 | `application-testing:api` | control | `engineering-check:plc-logic` | What the call moves in the end, and what the controller checks |
 | `application-testing:api` | ai | `ai-testing:models` | A model that answers through the interface |
 | `application-testing:api` | agent | `ai-testing:agents` | Agents that call the interface as a tool |
@@ -699,6 +729,7 @@ Each skill goes deep into its own part, so checks move between skills. This tabl
 | dynamic-testing | `verification:independent` | Passed cases, for a second look | `work-for-verification.csv` | verification-report.json | It exists |
 | dynamic-testing | `corrective-action:root-cause` | Failed and flaky cases, findings, and causes that were shown or not | `cases-for-corrective-action.csv, causes-shown.csv` | the suspected cause, as cases cause and control, and the fix, with change | It exists |
 | dynamic-testing | `quality-control:change` | Which version of which device was tested, and where it is now | `versions-for-quality-control.csv` | the released version, as in_use | It exists |
+| dynamic-testing | `logic-testing:safety-logic` | What really happened, for each case of a safety function | `results-for-safety-systems-testing.csv` | cases-for-dynamic-testing.csv, over collect | It exists |
 | quality-assurance | `engineering-check:plc-logic` | How much testing each item needs, who tests it, and what an AI may do | `effort-for-all-skills.csv` | who made, tested and approved it, with which evidence, over the POA&M | It exists |
 | quality-assurance | `application-testing:api` | How much testing each item needs, who tests it, and what an AI may do | `effort-for-all-skills.csv` | who made, tested and approved it, with which evidence, over the POA&M | It exists |
 | quality-assurance | `ai-testing:models` | How much testing each item needs, who tests it, and what an AI may do | `effort-for-all-skills.csv` | who made, tested and approved it, with which evidence, over the POA&M | It exists |
@@ -723,6 +754,18 @@ Each skill goes deep into its own part, so checks move between skills. This tabl
 | plc-logic-engineering | `validation:intended-use` | Whether people notice it in time and can act | `needs-for-validation.csv` | needs | It exists |
 | plc-logic-engineering | `dynamic-testing:input-output` | Conditions that only the running device can show | `requests-for-dynamic-testing.csv` | results-for-plc-logic-engineering.csv: whether it really happened. A person records it with test | It exists |
 | plc-logic-engineering | `corrective-action:root-cause` | What can happen, as cases | `cases-for-corrective-action.csv` | Its own report | It exists |
+| plc-logic-engineering | `logic-testing:safety-logic` | Whether each condition of a protection can happen, and what the safety function does then | `requests-for-safety.csv` | answers-for-other-skills.csv, with the answer of the functional safety person | It exists |
+| safety-systems-testing | `dynamic-testing:input-output` | Cases for votes, trip points, times, faults, resets, bypasses, power loss and final elements, in the mode that the functional safety person signs | `cases-for-dynamic-testing.csv` | results-for-safety-systems-testing.csv, over collect --dynamic | It exists |
+| safety-systems-testing | `functional-acceptance:test` | The same cases for the FAT and SAT sheet | `test-cases-for-fat-and-sat.csv` | results, recorded with safety.py test | It exists |
+| safety-systems-testing | `engineering-check:plc-logic` | Each safety function as a protection, with its signals, for all conditions of the never list | `elements-for-plc-logic.csv` | never-list-report.json, over collect --plc | It exists |
+| safety-systems-testing | `verification:independent` | Requirement of each function, and what was compared, searched or tested, for a second look | `requirements.csv, work-for-verification.csv` | verification-report.json, read by a person | It exists |
+| safety-systems-testing | `validation:intended-use` | Whether people know what to do, and whether the proof test can be done as written | `needs-for-validation.csv` | validation-report.json, read by a person | It exists |
+| safety-systems-testing | `corrective-action:root-cause` | Every problem of a safety function | `cases-for-corrective-action.csv` | the cause, and functions like it that have to be looked at | It exists |
+| safety-systems-testing | `quality-assurance:process` | State of each function, late proof tests, and which assessment has to be there before a load | `state-of-functions.csv` | effort-for-all-skills.csv | It exists |
+| safety-systems-testing | `remediation:pull-request` | Which cases have to be repeated for each function after a fix | `state-of-functions.csv` | what was applied, where and when | It exists |
+| safety-systems-testing | `reference:cwe-cpe-cci` | Which safety function stands at the end of a path, and what weakness in it | `state-of-functions.csv` | design rules | It exists |
+| safety-systems-testing | `reference:controls-benchmarks` | Which functions share something with a changed system, and which cases show that they still act in time | `state-of-functions.csv` | the changes | It exists |
+| safety-systems-testing | `requirement-testing:iec-62443` | Access, key switch, network and border of the safety zone, for each requirement | `safety-report.json` | level of the safety zone | It exists |
 | api-application-testing | `device-testing:iot` | Every check on firmware, boot, update, memory, radio, ports and chips, and every test that needs the device on a bench. **168 checks** | `work-for-device-testing.csv` | id, result, observed, who, kind, where, evidence | It exists |
 | api-application-testing | `engineering-check:plc-logic` | Each part that reaches control, as an element of the never list, with what it feeds and checks | `elements-for-plc-logic.csv` | chain, checked, missing | It exists |
 | api-application-testing | `ai-testing:models` | Parts that use an AI model: whether its answer can become a query, a command, a page or a setpoint | `work-for-ai-testing.csv` | id, result, observed, who, kind, where, evidence | It exists |
@@ -732,6 +775,7 @@ Each skill goes deep into its own part, so checks move between skills. This tabl
 | api-application-testing | `functional-acceptance:test` | What must never happen in a program or interface, as cases for the factory and the site | `test-cases-for-fat-and-sat.csv` | requirement-results.csv: what really happened | It exists |
 | api-application-testing | `verification:independent` | Every check that somebody else has to try | `work-for-verification.csv` | claims | It exists |
 | api-application-testing | `corrective-action:root-cause` | What happens, as cases | `cases-for-corrective-action.csv` | Its own report | It exists |
+| api-application-testing | `logic-testing:safety-logic` | Whether what an interface lets through can reach a safety function | `requests-for-safety.csv` | answers-for-other-skills.csv, with the answer of the functional safety person | It exists |
 | ai-model-testing | `ai-testing:agents` | Every check on tools, rights, approvals, memory of agents and MCP. **179 checks** | `work-for-agent-testing.csv` | id, result, observed, who, kind, where, evidence | It exists |
 | ai-model-testing | `engineering-check:plc-logic` | Each AI whose value reaches control, and each program that an AI wrote or converted | `elements-for-plc-logic.csv, logic-for-plc-logic.csv` | what can happen, recorded with test | It exists |
 | ai-model-testing | `application-testing:api` | The interface, login, server and database around the model, and the answers to what that skill asked about it | `parts-for-application-testing.csv, results-for-application-testing.csv` | id, skill, part, must_never_happen, how_to_try, consequence | It exists |
@@ -740,6 +784,7 @@ Each skill goes deep into its own part, so checks move between skills. This tabl
 | ai-model-testing | `verification:independent` | Every check that somebody else has to try | `work-for-verification.csv` | claims | It exists |
 | ai-model-testing | `validation:intended-use` | Whether people notice wrong advice in time, and can work without the AI | `needs-for-validation.csv` | Its own report | It exists |
 | ai-model-testing | `corrective-action:root-cause` | What happens, as cases | `cases-for-corrective-action.csv` | Its own report | It exists |
+| ai-model-testing | `logic-testing:safety-logic` | AI in safety work, and safety programs that an AI wrote | `requests-for-safety.csv` | answers-for-other-skills.csv, with the answer of the functional safety person | It exists |
 | ai-agent-testing | `ai-testing:models` | The model behind each agent, and the results of the checks on tools, rights and MCP that it passed on | `parts-for-ai-model-testing.csv, results-for-ai-model-testing.csv` | id, part, check, official_name, must_never_happen | It exists |
 | ai-agent-testing | `engineering-check:plc-logic` | Each agent and tool server whose value reaches control | `elements-for-plc-logic.csv` | what can happen, recorded with test | It exists |
 | ai-agent-testing | `application-testing:api` | The interface, login and network of each tool server, and the answers to what that skill asked about agents | `parts-for-application-testing.csv, results-for-application-testing.csv` | id, skill, part, must_never_happen, how_to_try, consequence | It exists |
@@ -749,6 +794,7 @@ Each skill goes deep into its own part, so checks move between skills. This tabl
 | ai-agent-testing | `verification:independent` | Every check that somebody else has to try | `work-for-verification.csv` | claims | It exists |
 | ai-agent-testing | `validation:intended-use` | Whether people notice, approve with a look, stop it, and take over | `needs-for-validation.csv` | Its own report | It exists |
 | ai-agent-testing | `corrective-action:root-cause` | What happens, as cases | `cases-for-corrective-action.csv` | Its own report | It exists |
+| ai-agent-testing | `logic-testing:safety-logic` | Every way from an agent to a protection | `requests-for-safety.csv` | answers-for-other-skills.csv, with the answer of the functional safety person | It exists |
 | iot-device-testing | `application-testing:api` | The web page, cloud and app of each device, and the results of the checks on firmware, boot, ports and radio that it passed on | `parts-for-application-testing.csv, results-for-application-testing.csv` | id, part, check, official_name, must_never_happen, how_to_try, what_was_seen_here, consequence, not_by | It exists |
 | iot-device-testing | `ai-testing:models` | The results of the checks on AI that runs on a device | `results-for-ai-model-testing.csv` | id, part, check, official_name, must_never_happen, how_to_try, what_was_seen_here, consequence, not_by | It exists |
 | iot-device-testing | `ai-testing:agents` | The results for agents and tool servers that run on a device | `results-for-ai-agent-testing.csv` | id, part, check, official_name, must_never_happen, how_to_try, what_was_seen_here, consequence, not_by | It exists |
@@ -800,7 +846,7 @@ Order of work. One skill at a time, each in its own pull request. The order can 
 | What must never happen: control logic, APIs, AI and IoT on one list | PLC and control logic engineering: what must never happen, API and application testing, AI model testing, AI agent testing, IoT and embedded device testing | 5 of 5 done |
 | Test and acceptance skills | ISA/IEC 62443-3-3 and 4-2 technical testing, Acceptance testing: FAT, SAT and UAT, Operational test and evaluation, Dynamic testing, Intrusive test case V&V | 5 of 5 done |
 | Languages | SQL, C++, Rust, Java, JavaScript and Node.js, Objective-C, R | 1 of 7 done |
-| Control logic | Structured Text, Ladder Diagram, Function Block Diagram, Sequential Function Chart, Instruction List, Safety logic | 0 of 6 done |
+| Control logic | Structured Text, Ladder Diagram, Function Block Diagram, Sequential Function Chart, Instruction List, Safety logic | 1 of 6 done |
 | Protocols, one by one | Modbus TCP, Modbus RTU and ASCII, EtherNet/IP and CIP, Siemens S7comm and S7comm-Plus, DNP3 and Secure Authentication, BACnet/IP and MS/TP, OPC UA | 0 of 7 done |
 | The rest of the stack, one by one | Every other language, logic language, protocol, conduit and peripheral on this page, and the IT protocols that they use | Coming |
 
@@ -840,22 +886,6 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | Function Block Diagram (`logic-testing:fbd`) | Difference of two FBD programs, wire by wire | [AIM-GAP-05](./Engineering_References/ai-model-testing/GAPS.md#aim-gap-05) Projects in the format of the maker |
 | Sequential Function Chart (`logic-testing:sfc`) | GRAPH of Siemens and SFC of Rockwell with their settings | [PLC-GAP-02](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-02) Parts of the languages that are not searched |
 | Instruction List (`logic-testing:instruction-list`) | STL and jumps | [PLC-GAP-02](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-02) Parts of the languages that are not searched |
-| Safety logic (`logic-testing:safety-logic`) | Proof that no value from a Python program can change a trip point, a bypass or a safety output | [PY-GAP-03](./Programming_Languages/python-security-defect-testing/GAPS.md#py-gap-03) Functional safety |
-| Safety logic (`logic-testing:safety-logic`) | Trip points, voting, bypass handling, response time and safe state of each safety function, against its requirement | [C-GAP-06](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-06) Functional safety |
-| Safety logic (`logic-testing:safety-logic`) | Whether the safety logic takes values from a database, and what it does without them | [SQL-GAP-08](./Programming_Languages/sql-security-defect-testing/GAPS.md#sql-gap-08) Functional safety |
-| Safety logic (`logic-testing:safety-logic`) | The safety tests that have to be repeated after a fix, for each function | [FIX-GAP-03](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-03) Safety functions |
-| Safety logic (`logic-testing:safety-logic`) | Tests of each safety function whose output this skill can take as evidence: trip point, voting, response time, bypass and restart | [VER-GAP-04](./Verification_and_Validation/independent-verification/GAPS.md#ver-gap-04) Functional safety |
-| Safety logic (`logic-testing:safety-logic`) | Which security requirements a safety program has to show in its logic, such as bypass, reset and force | [IEC-GAP-10](./Verification_and_Validation/iec-62443-testing/GAPS.md#iec-gap-10) Protections |
-| Safety logic (`logic-testing:safety-logic`) | Cases for votes, bypasses, resets and first-out in a safety program, in the form of `cases.csv` | [ACC-GAP-07](./Verification_and_Validation/acceptance-testing/GAPS.md#acc-gap-07) Protections |
-| Safety logic (`logic-testing:safety-logic`) | Cases for votes, bypasses, resets, first-out and trip times, for mode A of `dynamic-testing` | [DYN-GAP-06](./Verification_and_Validation/dynamic-testing/GAPS.md#dyn-gap-06) Protections |
-| Safety logic (`logic-testing:safety-logic`) | Which assessment has to be there before safety logic is loaded | [QA-GAP-04](./Quality_and_Improvement/quality-assurance/GAPS.md#qa-gap-04) Functional safety management |
-| Safety logic (`logic-testing:safety-logic`) | Which safety function each combination passes, and the result of its proof test | [CA-GAP-01](./Quality_and_Improvement/corrective-action/GAPS.md#ca-gap-01) Failure rates and integrity levels |
-| Safety logic (`logic-testing:safety-logic`) | Which safety function stands at the end of each path | [WP-GAP-06](./Engineering_References/weakness-prevention/GAPS.md#wp-gap-06) Several weaknesses together |
-| Safety logic (`logic-testing:safety-logic`) | Which safety functions share something with the changed system, and their measured times | [KB-GAP-04](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-04) Safety functions near a change |
-| Safety logic (`logic-testing:safety-logic`) | The test of the safety program | [PLC-GAP-04](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-04) Functional safety |
-| Safety logic (`logic-testing:safety-logic`) | Exports of safety controllers | [PLC-GAP-10](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-10) Exports of each platform |
-| Safety logic (`logic-testing:safety-logic`) | Safety programs that an AI wrote or converted: voting, reset, bypass, safe state | [AIM-GAP-06](./Engineering_References/ai-model-testing/GAPS.md#aim-gap-06) AI in functional safety |
-| Safety logic (`logic-testing:safety-logic`) | Whether the safety controller refuses writing from outside while the key switch is off | [AAG-GAP-07](./Engineering_References/ai-agent-testing/GAPS.md#aag-gap-07) Decisions about protections |
 | Modbus TCP (`protocol-testing:modbus-tcp`) | How to show on a test bench that a message caused an effect | [CA-GAP-05](./Quality_and_Improvement/corrective-action/GAPS.md#ca-gap-05) Whether the test of a cause was good |
 | Modbus TCP (`protocol-testing:modbus-tcp`) | That a gateway refuses writing for the address of a tool server | [AAG-GAP-02](./Engineering_References/ai-agent-testing/GAPS.md#aag-gap-02) What a tool really does |
 | Modbus RTU and ASCII (`protocol-testing:modbus-rtu`) | The devices, addresses and registers behind each connection, as rows for the list of inputs and outputs | [VAL-GAP-08](./Verification_and_Validation/validation/GAPS.md#val-gap-08) Which part touches which |
@@ -874,6 +904,7 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | Vendor function blocks and libraries (`logic-testing:vendor-blocks`) | How to export and compare blocks of each vendor, and which parts change by themselves | [VAL-GAP-01](./Verification_and_Validation/validation/GAPS.md#val-gap-01) Exports of controllers and devices |
 | Vendor function blocks and libraries (`logic-testing:vendor-blocks`) | What the blocks of each maker do | [PLC-GAP-02](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-02) Parts of the languages that are not searched |
 | Vendor function blocks and libraries (`logic-testing:vendor-blocks`) | The blocks and export formats of each maker | [PLC-GAP-10](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-10) Exports of each platform |
+| Vendor function blocks and libraries (`logic-testing:vendor-blocks`) | What the certified blocks of each maker do | [SIS-GAP-04](./Engineering_References/safety-systems-testing/GAPS.md#sis-gap-04) Certified blocks |
 | Vendor function blocks and libraries (`logic-testing:vendor-blocks`) | Blocks of makers that an AI uses wrongly or invents | [AIM-GAP-05](./Engineering_References/ai-model-testing/GAPS.md#aim-gap-05) Projects in the format of the maker |
 | Valves, actuators and positioners (`peripheral-testing:actuators`) | Valves, positioners and their feedback | [PLC-GAP-03](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-03) The real controller and wiring |
 | Drives and motor starters (`peripheral-testing:drives`) | Drives, contactors and their feedback | [PLC-GAP-03](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-03) The real controller and wiring |
@@ -882,9 +913,11 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | HMI panels and operator tablets (`peripheral-testing:hmi`) | Actions, scripts and alarms on screens that an AI has written | [AIM-GAP-05](./Engineering_References/ai-model-testing/GAPS.md#aim-gap-05) Projects in the format of the maker |
 | Protective relays and meters (`peripheral-testing:relays-meters`) | Settings and logic equations of relays, IEDs and meters | [PLC-GAP-10](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-10) Exports of each platform |
 | Remote I/O modules (`peripheral-testing:remote-io`) | The function test of each channel, with limits, in the form of the results list | [QC-GAP-02](./Quality_and_Improvement/quality-control/GAPS.md#qc-gap-02) Checks with instruments and on site |
+| CIP Safety (`protocol-testing:cip-safety`) | CIP Safety | [SIS-GAP-07](./Engineering_References/safety-systems-testing/GAPS.md#sis-gap-07) Networks of safety devices |
 | Database connections (`protocol-testing:database`) | Accounts and rights of the application in its database | [API-GAP-04](./Engineering_References/api-application-testing/GAPS.md#api-gap-04) Protocols behind the interface |
 | Central login (`protocol-testing:directory-login`) | The login service behind an application | [API-GAP-04](./Engineering_References/api-application-testing/GAPS.md#api-gap-04) Protocols behind the interface |
 | DLMS/COSEM metering (`protocol-testing:dlms-cosem`) | Roles, keys and the disconnect of a meter | [IOT-GAP-06](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-06) Meters that decide a bill |
+| EtherCAT (`protocol-testing:ethercat`) | Safety over EtherCAT | [SIS-GAP-07](./Engineering_References/safety-systems-testing/GAPS.md#sis-gap-07) Networks of safety devices |
 | IEC 61850 GOOSE and Sampled Values (`protocol-testing:goose-sv`) | What a relay does with a false, old or missing message | [IOT-GAP-05](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-05) Relays and other IEDs |
 | IEC 61850 MMS (`protocol-testing:iec-61850-mms`) | Who may change settings and control over MMS | [IOT-GAP-05](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-05) Relays and other IEDs |
 | Model Context Protocol (`protocol-testing:mcp`) | Late, doubled and swapped answers between agent and tool server, and roles of tools, as cases for `dynamic-testing` | [DYN-GAP-02](./Verification_and_Validation/dynamic-testing/GAPS.md#dyn-gap-02) Other protocols |
@@ -892,6 +925,7 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | Model Context Protocol (`protocol-testing:mcp`) | The checks marked with `deeper` in `assets/checks.json`, for the edition 2026-07-28 and older ones, and what a client does when an answer breaks off | [AAG-GAP-03](./Engineering_References/ai-agent-testing/GAPS.md#aag-gap-03) Messages of MCP and A2A |
 | Model Context Protocol (`protocol-testing:mcp`) | Reads `work-for-protocol-testing.csv`, and gives back the columns of `results-template.csv` | [AAG-GAP-03](./Engineering_References/ai-agent-testing/GAPS.md#aag-gap-03) Messages of MCP and A2A |
 | MQTT and MQTT-SN (`protocol-testing:mqtt`) | Topics, wills, retained messages and rights of the broker, from the themes STREAM and FLOW | [API-GAP-04](./Engineering_References/api-application-testing/GAPS.md#api-gap-04) Protocols behind the interface |
+| PROFIsafe (`protocol-testing:profisafe`) | PROFIsafe | [SIS-GAP-07](./Engineering_References/safety-systems-testing/GAPS.md#sis-gap-07) Networks of safety devices |
 | Media redundancy (`protocol-testing:redundancy`) | How long a ring needs, and what control does meanwhile | [IOT-GAP-07](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-07) Network devices |
 | SEL ASCII and RTAC (`protocol-testing:sel`) | Access levels of the service port | [IOT-GAP-05](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-05) Relays and other IEDs |
 | Serial device servers and gateways (`protocol-testing:serial-gateways`) | What a converter passes, and what it answers when one side is silent | [IOT-GAP-07](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-07) Network devices |

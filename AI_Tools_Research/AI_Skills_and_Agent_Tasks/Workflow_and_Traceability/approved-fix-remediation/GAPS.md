@@ -60,14 +60,13 @@ What this skill does not do yet, or was never tried with.
 - **Why it matters:** A security fix can change the timing or the safe state of a safety function.
 - **What to add:** A rule that these items stay manual until the safety person agrees.
 - **How:**
-  1. Run the `safety-review` step.
-  2. Extend the words in `LOOK` in `remediate.py` with the names of your safety functions.
-  3. When POAM-GAP-04 is closed, refuse a plan for a safety item without that approval, and add a test for it.
-  4. After a fix, record it in `acceptance-testing` with `change`. It names every check that has to be run again, also over `depends`.
+  1. Before and after a fix, run `safety.py compare OLD NEW` of `safety-systems-testing`. It names the functions that the fix touches, and the safety cases that must be repeated.
+  2. Run the `safety-review` step.
+  3. Extend the words in `LOOK` in `remediate.py` with the names of your safety functions.
+  4. When POAM-GAP-04 is closed, refuse a plan for a safety item without that approval, and add a test for it.
+  5. After a fix, record it in `acceptance-testing` with `change`. It names every check that has to be run again, also over `depends`.
 - **Where:** `scripts/remediate.py`
 - **Closed when:** A safety item without the safety approval cannot be planned for the AI
-- **What to add to planned skills:**
-  - Safety logic (SIS and safety PLC) (`logic-testing:safety-logic`): The safety tests that have to be repeated after a fix, for each function
 
 ## FIX-GAP-04
 

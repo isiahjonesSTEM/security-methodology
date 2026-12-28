@@ -212,6 +212,11 @@
    "from": "dynamic-testing:input-output",
    "what": "What a running target really did, for each point under its ID",
    "with": "results-for-iec-62443-testing.csv, as SL-C. A person adds interface and approver"
+  },
+  {
+   "from": "logic-testing:safety-logic",
+   "what": "Access, key switch, network and border of the safety zone",
+   "with": "read by a person, and recorded as evidence of the requirement"
   }
  ]
 }

@@ -1,0 +1,215 @@
+{
+ "about": "Makers and their safety products, as a start for the question which one is installed. It is not complete and no judgment. Names belong to their owners. A maker that is not here, or has no safety line here, is unknown and not without one: look it up, and ask the person.",
+ "makers": [
+  {
+   "maker": "Rockwell",
+   "controllers": "GuardLogix, Compact GuardLogix, Logix SIS, CR30",
+   "parts": "Guard I/O, POINT Guard I/O, FLEX 5000 safety, safe drives",
+   "checked": "in part, December 2026"
+  },
+  {
+   "maker": "Siemens",
+   "controllers": "S7-1200F, S7-1500F, S7-400FH, ET 200SP F-CPU",
+   "parts": "F modules of ET 200 and S7, SINAMICS with safety, 3SK relays",
+   "checked": "in part, December 2026"
+  },
+  {
+   "maker": "Schneider",
+   "controllers": "Modicon M580 Safety, Preventa, Triconex",
+   "parts": "Safety modules for X80, Preventa relays",
+   "checked": "no"
+  },
+  {
+   "maker": "ABB",
+   "controllers": "AC500-S, AC 800M High Integrity",
+   "parts": "S500 safety I/O, Jokab safety, drives with safety",
+   "checked": "in part, December 2026"
+  },
+  {
+   "maker": "Honeywell",
+   "controllers": "Safety Manager, burner controls, fire and gas",
+   "parts": "Safety I/O of these systems",
+   "checked": "no"
+  },
+  {
+   "maker": "Emerson",
+   "controllers": "DeltaV SIS",
+   "parts": "CHARMs for SIS, transmitters and valve controllers for safety",
+   "checked": "no"
+  },
+  {
+   "maker": "Yokogawa",
+   "controllers": "ProSafe-RS",
+   "parts": "Its own safety I/O",
+   "checked": "no"
+  },
+  {
+   "maker": "GE",
+   "controllers": "Mark VIeS",
+   "parts": "Its own safety I/O, protective relays",
+   "checked": "no"
+  },
+  {
+   "maker": "HIMA",
+   "controllers": "HIMax, HIMatrix, HIQuad",
+   "parts": "Remote safety I/O",
+   "checked": "no"
+  },
+  {
+   "maker": "Beckhoff",
+   "controllers": "TwinSAFE logic",
+   "parts": "EL and EP safety terminals, safe drives",
+   "checked": "no"
+  },
+  {
+   "maker": "Phoenix Contact",
+   "controllers": "AXC F XT SPLC 1000 and 3000, RFC 4072S",
+   "parts": "Axioline safety I/O for PROFIsafe and FSoE, PSR modules",
+   "checked": "in part, December 2026"
+  },
+  {
+   "maker": "WAGO",
+   "controllers": "PFC with safety logic modules",
+   "parts": "750 series safety modules, PROFIsafe",
+   "checked": "in part, December 2026"
+  },
+  {
+   "maker": "B&R",
+   "controllers": "SafeLOGIC",
+   "parts": "X20 safety I/O, openSAFETY",
+   "checked": "no"
+  },
+  {
+   "maker": "Omron",
+   "controllers": "NX safety controllers",
+   "parts": "NX safety I/O, light curtains, scanners",
+   "checked": "no"
+  },
+  {
+   "maker": "Mitsubishi",
+   "controllers": "MELSEC iQ-R Safety CPU, MELSEC-WS",
+   "parts": "Safety I/O, also NZ2FT",
+   "checked": "in part, December 2026"
+  },
+  {
+   "maker": "Yaskawa",
+   "controllers": "iC9226M-FSoE with built in safety PLC",
+   "parts": "SLIO safety modules, FSoE; safe drives and robots",
+   "checked": "in part, December 2026"
+  },
+  {
+   "maker": "CODESYS based",
+   "controllers": "CODESYS Safety, such as KEB C6 and Kendrion FIO",
+   "parts": "FSoE safety I/O",
+   "checked": "in part, December 2026"
+  },
+  {
+   "maker": "Bosch Rexroth, Lenze, Festo",
+   "controllers": "SafeLogic, safety modules",
+   "parts": "Safe drives and valve terminals",
+   "checked": "no"
+  },
+  {
+   "maker": "Panasonic",
+   "controllers": "SF-C21 safety control unit, SF-C10 series",
+   "parts": "Light curtains, scanners, switches",
+   "checked": "in part, December 2026"
+  },
+  {
+   "maker": "Delta",
+   "controllers": "AX-5 safety controller AX-500SC00-0S",
+   "parts": "AX-5 safety inputs and outputs, FSoE",
+   "checked": "in part, December 2026"
+  },
+  {
+   "maker": "Hitachi",
+   "controllers": "S-zero functional safety controller, safety DCS vSAFE",
+   "parts": "Logic, input and output modules of S-zero",
+   "checked": "in part, December 2026"
+  },
+  {
+   "maker": "Inovance, Unitronics",
+   "controllers": "Has safety solutions. Product names to confirm",
+   "parts": "To confirm",
+   "checked": "no"
+  },
+  {
+   "maker": "AutomationDirect, Koyo",
+   "controllers": "Sells safety controllers of Schmersal and ReeR beside its PLCs",
+   "parts": "Safety relays, light curtains",
+   "checked": "in part, December 2026"
+  },
+  {
+   "maker": "Eaton, Weidmuller, ifm",
+   "controllers": "easySafety, safety controllers and relays",
+   "parts": "AS-i safety, safety sensors",
+   "checked": "no"
+  },
+  {
+   "maker": "Turck, Pepperl+Fuchs, Murrelektronik",
+   "controllers": "Hybrid modules with local safe logic, by type",
+   "parts": "Block I/O with safe and standard channels, PROFIsafe or CIP Safety",
+   "checked": "in part, December 2026"
+  },
+  {
+   "maker": "SEL and other relay makers",
+   "controllers": "Protective relays",
+   "parts": "I/O and fast tripping links of the relays",
+   "checked": "no"
+  },
+  {
+   "maker": "Pilz, SICK, Schmersal, Keyence, Banner, Leuze, Euchner",
+   "controllers": "PNOZmulti, PSS 4000, Flexi Soft, PROTECT PSC1 and others",
+   "parts": "Safety sensors, switches, scanners, relays",
+   "checked": "no"
+  },
+  {
+   "maker": "Johnson Controls, Carrier, Trane, Tridium",
+   "controllers": "Building automation is mostly no safety system",
+   "parts": "Fire, smoke control, refrigerant and life safety parts around it",
+   "checked": "no"
+  },
+  {
+   "maker": "Arduino, Finder, open platforms",
+   "controllers": "No certified safety variant known",
+   "parts": "A safety function on it is a finding",
+   "checked": "no"
+  },
+  {
+   "maker": "Woodward",
+   "controllers": "Turbine controls and independent overspeed protection",
+   "parts": "Speed sensors, trip blocks",
+   "checked": "no"
+  },
+  {
+   "maker": "Bently Nevada (Baker Hughes)",
+   "controllers": "Machinery protection systems",
+   "parts": "Vibration, position and speed sensors",
+   "checked": "no"
+  },
+  {
+   "maker": "Det-Tronics",
+   "controllers": "Fire and gas systems",
+   "parts": "Flame and gas detectors",
+   "checked": "no"
+  },
+  {
+   "maker": "MSA, Notifier",
+   "controllers": "Gas detection, and fire alarm control units",
+   "parts": "Detectors, notification appliances",
+   "checked": "no"
+  },
+  {
+   "maker": "Fireye",
+   "controllers": "Burner management and flame safeguard controls",
+   "parts": "Flame scanners",
+   "checked": "no"
+  },
+  {
+   "maker": "FANUC, KUKA",
+   "controllers": "Safety functions of robot controllers",
+   "parts": "Safe speed, zone and position functions",
+   "checked": "no"
+  }
+ ]
+}

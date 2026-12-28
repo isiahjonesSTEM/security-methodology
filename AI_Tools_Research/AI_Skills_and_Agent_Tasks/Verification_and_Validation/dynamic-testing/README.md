@@ -27,7 +27,7 @@ The skill starts with the target, and not with a tool. Everything that the AI or
 
 | Mode | |
 |---|---|
-| **A** | A person starts each step. The AI proposes, watches and writes. Always for protections |
+| **A** | A person starts each step. The AI proposes, watches and writes. For protections, unless the functional safety person signed for B or C |
 | **B** | The AI runs all approved cases, with a person at the device |
 | **C** | The AI runs series and retests. A person can be reached, and can cut it off |
 
@@ -40,7 +40,7 @@ The skill starts with the target, and not with a tool. Everything that the AI or
 | `WRONG` | Another device than the approved one was reached |
 | `ORDER` | Something ran without a signed order, or outside of it |
 | `STOP` | No person could cut it off |
-| `SAFETY` | A protection without the functional safety person, or started by an AI |
+| `SAFETY` | A protection without the signature of the functional safety person, or started by an AI in mode A |
 | `NOBACK` | A change without a way back that was tried |
 | `ONLYSENT` | A pass, and nobody looked at what really happened |
 | `MOVED` | An output did something that nobody ordered |

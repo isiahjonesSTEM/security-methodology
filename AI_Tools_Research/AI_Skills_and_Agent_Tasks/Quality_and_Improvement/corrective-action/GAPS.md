@@ -23,14 +23,13 @@ What this skill does not do yet, or was never tried on.
 - **Why it matters:** A plan can break every combination, and the remaining risk can still be too high.
 - **What to add:** Your safety calculation beside the case.
 - **How:**
-  1. Give the combinations from `capa.py tree` to the functional safety person.
-  2. Add devices and failure rates in your own safety tool, with common causes.
-  3. Attach the result as evidence of the test of the cause or of the action.
-  4. If the calculation says that the risk is too high, add an action of type `engineer` or stronger.
+  1. Run `check` and `numbers` of `safety-systems-testing`, and give `cases-for-corrective-action.csv` its answers: which function each combination passes, and its last proof test.
+  2. Give the combinations from `capa.py tree` to the functional safety person.
+  3. Add devices and failure rates in your own safety tool, with common causes.
+  4. Attach the result as evidence of the test of the cause or of the action.
+  5. If the calculation says that the risk is too high, add an action of type `engineer` or stronger.
 - **Where:** `references/method.md`, `scripts/capa.py`
 - **Closed when:** One safety case has a calculation attached
-- **What to add to planned skills:**
-  - Safety logic (SIS and safety PLC) (`logic-testing:safety-logic`): Which safety function each combination passes, and the result of its proof test
 
 ## CA-GAP-02
 

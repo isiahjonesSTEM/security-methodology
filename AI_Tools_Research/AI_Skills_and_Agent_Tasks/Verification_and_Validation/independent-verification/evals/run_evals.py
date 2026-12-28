@@ -267,7 +267,7 @@ def second_look(d):
     code, out = c.do("collect", "--gaps-of", "c-security-defect-testing")
     expect("gaps that another skill left become claims", "C-GAP-06" in c.do("status")[1], out)
     code, out = c.do("next")
-    expect("each open gap names the skill or person that closes it", "logic-testing:safety-logic" in out and "a person" in out, out)
+    expect("each open gap names the skill or person that closes it", re.search(r"[a-z]+-testing:[a-z-]+", out) and "a person" in out, out)
     c.do("collect", "--requirements", os.path.join(d, "req.csv"))
     with open(os.path.join(SKILL, "assets", "plan-example.json")) as fh:
         form = json.load(fh)

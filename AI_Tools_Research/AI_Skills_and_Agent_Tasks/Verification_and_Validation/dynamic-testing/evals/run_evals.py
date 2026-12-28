@@ -469,8 +469,12 @@ def dangers(d):
     os.makedirs(x)
     p = Lab(x, safety="yes")
     try:
-        c, o = p.run("run", "O-1", "--case", "SETPOINT:normal", *DANA)
-        expect("a protection runs in mode A only", c == 1 and "Only mode A" in o, o)
+        p.good(*p.row("orders", "O-1", sends=2999))
+        p.run("sign", "O-1", "--role", "owner", "--reason", "Free this week only", *ANA), p.run("sign", "O-1", "--role", "leader", "--reason", "Bench is ready now", *DANA), p.good("present", "O-1", *DANA)
+        c, o = p.run("run", "O-1", "--case", "SETPOINT:normal", *ME)
+        expect("no AI runs on a protection without the functional safety person", c == 1 and "functional safety has not signed" in o and not p.bench.seen, o)
+        p.no("and it writes nothing down for it", "record", "SETPOINT:sp-01", "pass", "--order", "O-1", "--observed", "The valve closed at once", "--happened", "Closed", "--evidence", p.ev, *ME, says="functional safety person signed")
+        p.good("sign", "O-1", "--role", "functional-safety", "--reason", "Mode B on the bench is fine for these cases", *SAM)
         p.good(*p.row("orders", "O-1", mode="A"))
         p.run("sign", "O-1", "--role", "owner", "--reason", "Free this week only", *ANA), p.run("sign", "O-1", "--role", "leader", "--reason", "Bench is ready now", *DANA), p.good("present", "O-1", *DANA)
         c, o = p.run("run", "O-1", "--case", "SETPOINT:normal", *DANA)
@@ -481,6 +485,21 @@ def dangers(d):
         p.no("a person starts them one by one", "run", "O-1", *DANA, says="one case at a time")
         p.good("run", "O-1", "--case", "SETPOINT:normal", *DANA)
         p.no("an AI does not write it down for them", "record", "SETPOINT:sp-01", "pass", "--order", "O-1", "--observed", "The valve closed at once", "--evidence", p.ev, *ME)
+        w = p.world()
+        w.tries["SETPOINT:normal"][-1]["kind"] = "agent"
+        expect("an AI that started a step in mode A is always a finding", any(y["rule"] == "SAFETY" for y in D.findings(w)))
+        w = p.world()
+        before = D.order_print(w, "O-1")
+        w.cases["SETPOINT:normal"]["expect"] = "something else"
+        expect("for a protection, each case is signed, not only the risky ones", D.order_print(w, "O-1") != before)
+        p.good(*p.row("orders", "O-1", mode="C"))
+        c, o = p.run("run", "O-1", "--case", "SETPOINT:normal", *ME)
+        expect("another mode ends the signatures", c == 1 and "has not signed the order as it is now" in o, o)
+        p.sign()
+        seen = len(p.bench.seen)
+        c, o = p.run("run", "O-1", "--case", "SETPOINT:normal", *ME)
+        expect("with the signature for this mode, the AI runs the signed cases itself", c == 0 and len(p.bench.seen) > seen, o)
+        expect("and that is no finding", not [y for y in D.findings(p.world()) if y["rule"] == "SAFETY"])
     finally:
         p.stop()
     # a backup

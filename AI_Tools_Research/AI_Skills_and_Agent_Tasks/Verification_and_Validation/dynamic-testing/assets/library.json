@@ -1299,7 +1299,7 @@
  "modes": {
   "A": {
    "does": "A person starts each step. The AI proposes, watches, compares and writes",
-   "for": "First time with a device type, protections, medical or high energy, unclear state"
+   "for": "First time with a device type, medical or high energy, unclear state, and protections as long as the functional safety person did not sign for B or C"
   },
   "B": {
    "does": "The AI connects and runs all approved cases, one after the other, without a question for each one. A person stands at the device, and can stop it",

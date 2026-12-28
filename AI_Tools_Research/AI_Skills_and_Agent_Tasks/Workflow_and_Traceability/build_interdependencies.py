@@ -43,7 +43,7 @@ def contracts():
             wait, checks = {}, os.path.join(folder, "checks.json")
             if os.path.exists(checks):
                 with open(checks, encoding="utf-8") as fh:
-                    for c in (c for x in json.load(fh)["lists"] for c in x["items"] if c.get("deeper")):
+                    for c in (c for x in json.load(fh).get("lists", []) for c in x["items"] if c.get("deeper")):
                         wait[c["deeper"]] = wait.get(c["deeper"], 0) + 1
             found[s["name"]] = {"capability": s["capabilities"][0], "wait": wait, **h}
     by, linked = {x["capability"]: (n, x) for n, x in found.items()}, {(k["from"], k["needs"]) for k in data["links"]}

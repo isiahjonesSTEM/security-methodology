@@ -189,6 +189,7 @@
    "matters": "A wrong limit in a table can move a machine.",
    "add": "The names that your plant uses, and a review by a functional safety person.",
    "how": [
+    "Load the values that reach safety logic into `safety-systems-testing` as `writer` or `standard_signal`. A table that can change a trip value or bypass is always a finding there.",
     "Add your names to `CONTROL` in `project.py` and `SAFETY` in `checks_plant.py`.",
     "Show the list to your functional safety person with the step `safety`.",
     "Correct the list with what the person says."
@@ -200,12 +201,7 @@
    "needs": "A functional safety person",
    "kit": "safety",
    "done_when": "The person agrees with the findings",
-   "roadmap": [
-    {
-     "skill": "logic-testing:safety-logic",
-     "add": "Whether the safety logic takes values from a database, and what it does without them"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "SQL-GAP-09",

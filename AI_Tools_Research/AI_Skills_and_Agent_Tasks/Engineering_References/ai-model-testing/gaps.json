@@ -142,6 +142,7 @@
    "matters": "A study that looks complete ends the search for the hazard that is missing.",
    "add": "The functional safety person, and a study by people without the AI.",
    "how": [
+    "Compare and search a safety program that an AI wrote or converted with `compare` and `prove` of `safety-systems-testing`, and load `requests-for-safety.csv` there with `collect --requests`.",
     "Give `requests-for-safety.csv` to the functional safety person.",
     "Let a second group do one node without the AI, and compare both.",
     "Ask the maker for the qualification of the AI part, not only of the tool.",
@@ -154,12 +155,7 @@
    "needs": "A functional safety person, and time of a second group",
    "kit": "safety",
    "done_when": "The functional safety person decided about each AI that touches safety, in writing",
-   "roadmap": [
-    {
-     "skill": "logic-testing:safety-logic",
-     "add": "Safety programs that an AI wrote or converted: voting, reset, bypass, safe state"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "AIM-GAP-07",

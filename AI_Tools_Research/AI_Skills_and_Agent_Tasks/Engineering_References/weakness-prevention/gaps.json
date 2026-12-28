@@ -134,6 +134,7 @@
    "matters": "Three small gaps can lead to harm that none of them shows alone.",
    "add": "A risk assessment or cyber PHA that uses the open rules.",
    "how": [
+    "Take `state-of-functions.csv` of `safety-systems-testing`: which safety function stands at the end of the path, and what is open on it.",
     "Take the open and broken rules from the report.",
     "Bring them to the zone and conduit assessment, or the cyber PHA, as possible causes.",
     "Ask for each path to harm: which one rule breaks it?",
@@ -146,12 +147,7 @@
    "needs": "A team with security, safety and operation",
    "kit": "review",
    "done_when": "One path to harm was followed through all elements",
-   "roadmap": [
-    {
-     "skill": "logic-testing:safety-logic",
-     "add": "Which safety function stands at the end of each path"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "WP-GAP-07",

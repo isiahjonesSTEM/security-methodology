@@ -1,0 +1,218 @@
+{
+ "about": "What this skill does not do yet, or was never tried on.",
+ "gaps": [
+  {
+   "id": "SIS-GAP-01",
+   "topic": "Your safety functions and hazards",
+   "state": "partly covered",
+   "missing": "The skill looks only at the functions that somebody gave it. It cannot know that one is missing.",
+   "why": "The hazard analysis belongs to people who know the plant.",
+   "matters": "The function that nobody wrote down is the one that nobody tests.",
+   "add": "Your list of functions, compared with the hazard analysis.",
+   "how": [
+    "Take the HAZOP, LOPA or risk assessment, and mark each safety function in it.",
+    "Walk through the unit, and write down everything that stops, blocks, relieves or detects, also without a program.",
+    "Load both as `functions`, and let the functional safety person look at what is only in one of them.",
+    "Run `check`, and then `approve`."
+   ],
+   "where": [
+    "assets/functions-template.csv"
+   ],
+   "needs": "The functional safety person, and the hazard analysis",
+   "kit": "own-functions",
+   "done_when": "Each function of the analysis is loaded, each difference has an owner, and the list is approved",
+   "roadmap": []
+  },
+  {
+   "id": "SIS-GAP-02",
+   "topic": "Real safety controllers",
+   "state": "not tested",
+   "missing": "No safety controller, safety I/O or simulator of a maker was here. Diagnostics, passivation, watchdogs, switch over and signatures were never seen.",
+   "why": "It needs the hardware or a license.",
+   "matters": "A search says nothing about a card that stays on.",
+   "add": "Bench tests with the real product, version and program.",
+   "how": [
+    "Build a bench or take a spare with the same order numbers and firmware.",
+    "Take `cases-for-dynamic-testing.csv` from `share` into `dynamic-testing`, and let the functional safety person sign the order and the mode.",
+    "Run each case. Break wires, pull modules, cut the power, disturb the network.",
+    "Load the results with `collect --dynamic`, and note each one that was not as the skill said."
+   ],
+   "where": [
+    "scripts/safety.py",
+    "assets/makers.json"
+   ],
+   "needs": "Bench or spare, the functional safety person, and a leader at the device",
+   "kit": "bench",
+   "done_when": "The cases of two functions ran on one product, and every difference is explained",
+   "roadmap": []
+  },
+  {
+   "id": "SIS-GAP-03",
+   "topic": "Exports of your maker",
+   "state": "partly covered",
+   "missing": "L5X was read only in invented files. Project formats of most process safety and machine safety tools are not read.",
+   "why": "Their formats are not published, or no file was at hand.",
+   "matters": "The logic has to be written by hand first, and a mistake can come in.",
+   "add": "A reader for your export, or a way from its print to Structured Text that somebody else compares.",
+   "how": [
+    "Export a small, invented program from your tool in each form that it offers.",
+    "Try `facts` and `prove` with it.",
+    "If it is refused: write a reader in `scripts/exports.py`, or in the readers of the PLC skill, with tests from your invented file.",
+    "Never put a file of a real plant in the catalog."
+   ],
+   "where": [
+    "scripts/exports.py",
+    "references/what-can-be-read.md"
+   ],
+   "needs": "Somebody with the tool of the maker",
+   "kit": "own-export",
+   "done_when": "A small program of your tool is read, and somebody compared the result line by line",
+   "roadmap": []
+  },
+  {
+   "id": "SIS-GAP-04",
+   "topic": "Certified blocks",
+   "state": "not covered",
+   "missing": "What the blocks of a maker do is not modeled: votes, muting, two-hand control, monitoring of contactors, burner sequences.",
+   "why": "Their inside is closed, and the behavior is in manuals under license.",
+   "matters": "A condition that depends on a block is not looked at in the search.",
+   "add": "A model of each block that you use, tested against the real one.",
+   "how": [
+    "List each block with its version: `prove` names the ones that it does not know.",
+    "Read the manual, and write the behavior as an own block in Structured Text, with every time and error.",
+    "Compare the model with the real block on a bench, with at least each line of its truth table.",
+    "Search the logic again with the model, and name it in the report."
+   ],
+   "where": [
+    "references/what-can-be-read.md"
+   ],
+   "needs": "Manual of the maker, and a bench",
+   "kit": "own-blocks",
+   "done_when": "Each block in your safety program is modeled and compared, or tested on the bench",
+   "roadmap": [
+    {
+     "skill": "logic-testing:vendor-blocks",
+     "add": "What the certified blocks of each maker do"
+    }
+   ]
+  },
+  {
+   "id": "SIS-GAP-05",
+   "topic": "Failure numbers of your parts",
+   "state": "partly covered",
+   "missing": "The skill calculates with the numbers that it gets. It has none of its own, and does not judge them.",
+   "why": "Rates belong to a product, a certificate and a place of use.",
+   "matters": "A wrong rate gives a right looking result.",
+   "add": "Rates with their source, and a comparison with a qualified tool.",
+   "how": [
+    "Write the source of each rate in `note`: certificate, handbook or own records.",
+    "Compare `numbers` for two functions with a calculation of a qualified tool.",
+    "Do your own failures of the last years fit the rate?"
+   ],
+   "where": [
+    "assets/parts-template.csv",
+    "scripts/figures.py"
+   ],
+   "needs": "Certificates or records, and the calculation of the project",
+   "kit": "own-numbers",
+   "done_when": "Two functions agree with the qualified calculation, or the difference is explained",
+   "roadmap": []
+  },
+  {
+   "id": "SIS-GAP-06",
+   "topic": "Areas that need a specialist",
+   "state": "partly covered",
+   "missing": "Burner, fire and gas, elevators, cranes, protective relays, rail, tunnels, airfields and others have checks here, and no specialist of these areas has read them. Medical, nuclear and aviation have none.",
+   "why": "Each has standards and authorities of its own.",
+   "matters": "A check may be missing, or may not fit the rule of your country.",
+   "add": "The view of a specialist for each area that you use.",
+   "how": [
+    "Print the groups of your area with `library`.",
+    "Give them to the specialist. Ask: which one is wrong, which one is missing, and which rule counts here?",
+    "Propose changes to `assets/checks.json` as a pull request, with the ID and name of the source."
+   ],
+   "where": [
+    "assets/checks.json"
+   ],
+   "needs": "A specialist or the authorized inspector",
+   "kit": "specialist",
+   "done_when": "Each area that you use was read by a specialist",
+   "roadmap": []
+  },
+  {
+   "id": "SIS-GAP-07",
+   "topic": "Networks of safety devices",
+   "state": "partly covered",
+   "missing": "Safety protocols are asked about in the group COM. No telegram was recorded or disturbed.",
+   "why": "That needs the devices, and a skill for the protocol.",
+   "matters": "A wrong timeout or address shows only when the network is disturbed.",
+   "add": "Tests of timeout, address, exchange of two devices, and loss, on a bench.",
+   "how": [
+    "Take the COM cases for a bench with two safety devices.",
+    "Pull the cable, add delay, and exchange the two devices, under a signed order.",
+    "Measure the time to the safe state, and compare it with the response time."
+   ],
+   "where": [
+    "assets/checks.json"
+   ],
+   "needs": "Two safety devices on a bench",
+   "kit": "bench",
+   "done_when": "Each safety network of your unit was disturbed on a bench, and the time was measured",
+   "roadmap": [
+    {
+     "skill": "protocol-testing:cip-safety",
+     "add": "CIP Safety"
+    },
+    {
+     "skill": "protocol-testing:profisafe",
+     "add": "PROFIsafe"
+    },
+    {
+     "skill": "protocol-testing:ethercat",
+     "add": "Safety over EtherCAT"
+    }
+   ]
+  },
+  {
+   "id": "SIS-GAP-08",
+   "topic": "Review by functional safety people",
+   "state": "not covered",
+   "missing": "The checks, the comparisons and the words of the reports were not reviewed by a functional safety engineer outside of this catalog.",
+   "why": "The skill is new.",
+   "matters": "A rule may be too weak, too strong, or not fit your practice.",
+   "add": "Such a review.",
+   "how": [
+    "Give `references/checks.md` and one report of the example to two functional safety engineers.",
+    "Ask what is wrong or missing, and what they would not accept as evidence. Propose the changes as a pull request."
+   ],
+   "where": [
+    "references/checks.md"
+   ],
+   "needs": "Two functional safety engineers",
+   "kit": "review",
+   "done_when": "Two people reviewed it, and each remark has an answer",
+   "roadmap": []
+  },
+  {
+   "id": "SIS-GAP-09",
+   "topic": "Real projects and other AI models",
+   "state": "not tested",
+   "missing": "It was used only on invented examples, on Linux, and by the AI that helped to write it.",
+   "why": "There was no plant and no other model.",
+   "matters": "Another model may follow the rules less strictly.",
+   "add": "A trial with your model, and one with a unit that is not running yet.",
+   "how": [
+    "Run the step `model` of the kit, and write the result into `variants/README.md`.",
+    "Take one function of a unit before start-up through all steps, with the people of safety, security and quality.",
+    "Write down what took too long, what nobody understood, and what was found."
+   ],
+   "where": [
+    "variants/README.md"
+   ],
+   "needs": "An AI model, and a unit in the project phase",
+   "kit": "model",
+   "done_when": "Your model kept each rule, and one function went through all steps",
+   "roadmap": []
+  }
+ ]
+}

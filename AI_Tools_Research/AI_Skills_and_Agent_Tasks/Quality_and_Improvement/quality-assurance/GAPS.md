@@ -73,13 +73,12 @@ What this skill does not do yet, or was never tried on.
 - **Why it matters:** A process can be good for software, and miss an assessment that the law asks for.
 - **What to add:** The questions of your functional safety person.
 - **How:**
-  1. Ask them which steps, assessments and records your safety life cycle needs.
-  2. Add them as criteria of each item that touches a protection.
-  3. Name the gates at which an assessment has to be there.
+  1. Take `state-of-functions.csv` of `safety-systems-testing`. Its group PRG lists what has to be there before safety logic is loaded, and names late proof tests. The functional safety person chooses which ones are gates.
+  2. Ask them which steps, assessments and records your safety life cycle needs.
+  3. Add them as criteria of each item that touches a protection.
+  4. Name the gates at which an assessment has to be there.
 - **Where:** `assets/criteria-example.csv`, `references/standards.md`
 - **Closed when:** The functional safety person confirmed that no step is missing for one safety function
-- **What to add to planned skills:**
-  - Safety logic (SIS and safety PLC) (`logic-testing:safety-logic`): Which assessment has to be there before safety logic is loaded
 
 ## QA-GAP-05
 

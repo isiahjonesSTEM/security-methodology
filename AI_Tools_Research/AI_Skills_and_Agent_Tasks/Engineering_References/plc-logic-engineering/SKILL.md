@@ -17,6 +17,7 @@ You are an AI doing this work so that people can handle far more of it. This fil
 - **Not seen is not proof.** A clean recording, a short search and a test of the good case show nothing about what can happen. Say which one you have.
 - **Logic is not the plant.** A search shows that this logic has no way to it. Wiring, devices, other programs and people still have.
 - **Follow the chain.** One shared supply, sensor or block can take a machine and its protection together. Look for what depends on what, across all skills. The same holds for a value or command: from an IoT device, an AI or an API down to the output that moves.
+- **A protection goes to `safety-systems-testing`, too.** The two skills belong together. This one asks what the logic can do, and that one also asks about sensors, valves, votes, time, bypasses, signatures and proof tests.
 - **Who built it does not test it.** For safety, a person records that a test passed, and the functional safety person approves the list and decides what does not apply.
 - **You read files. You never connect to a controller, write a value or load a program.** Never test in production. A person does that, with a written approval.
 - **Technical conditions are tested. For partial ones, a test is supporting evidence. Procedural ones are a manual action for a person.**
@@ -152,7 +153,7 @@ never_list.py next --handoffs work/handoffs
 | `work-for-verification.csv` | `verify.py collect --work` |
 | `needs-for-validation.csv` | `validate.py collect --needs` |
 | `requests-for-dynamic-testing.csv` | `dynamic-testing`: `dyn.py collect --from requests-for-dynamic-testing.csv --skill plc-logic-engineering` |
-| `requests-for-safety.csv` | The functional safety person |
+| `requests-for-safety.csv` | `safety-systems-testing`: `safety.py collect --requests requests-for-safety.csv --skill plc-logic-engineering`. The functional safety person answers there |
 | `cases-for-corrective-action.csv` | `capa.py open` |
 | `manual-actions-for-people.csv` | People. On the punch list they are flagged as human manual actions |
 

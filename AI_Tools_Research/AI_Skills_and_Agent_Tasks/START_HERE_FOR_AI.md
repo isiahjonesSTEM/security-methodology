@@ -32,6 +32,8 @@ Follow the skill's steps in order. Record every finding with `poam-and-traceabil
 
 For anything that moves, controls or decides something, begin with `plc-logic-engineering`: what must never happen here, and can it? Do not begin with vulnerabilities, patches or networks, and do not skip the basics. If AI, an API, an IoT device or an edge program reaches the plant, follow the whole chain with `chain`, not only the part that you were asked about.
 
+If it protects people, the environment or equipment, such as an SIS, a safety PLC, a burner control, a protective relay, a guard, a relief device or a hardwired trip, use `safety-systems-testing` together with `plc-logic-engineering`. Ask for the functional safety person by name first. Only this person signs orders for real equipment and accepts what is always a finding.
+
 For an API, web page, HMI, portal, gateway, app, container or server, use `api-application-testing`. Begin with the ways from outside to control, not with a scan. When work belongs to another skill, pass it on with its file, and take the result back. If that skill is not there, name the person who does it. Never let a check disappear between two skills.
 
 For an AI feature in a product, or logic, settings or a safety study that an AI wrote, use `ai-model-testing`. Ask what its answer can move and what stops a wrong one. If you could be the AI under test, or one of its family, say so, and leave the judgment to a person.

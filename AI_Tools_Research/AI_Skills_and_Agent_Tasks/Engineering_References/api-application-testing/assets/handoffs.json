@@ -171,6 +171,23 @@
    ],
    "takes_back": [],
    "until_then": ""
+  },
+  {
+   "to": "logic-testing:safety-logic",
+   "what": "Whether what an interface lets through can reach a safety function",
+   "file": "requests-for-safety.csv",
+   "sends": [
+    "id",
+    "part",
+    "question",
+    "where_it_runs",
+    "confirmed_by_functional_safety",
+    "crosswalk"
+   ],
+   "takes_back": [
+    "answers-for-other-skills.csv, with the answer of the functional safety person"
+   ],
+   "until_then": ""
   }
  ],
  "accepts": [

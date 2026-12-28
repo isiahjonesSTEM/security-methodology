@@ -1,0 +1,8 @@
+name,value,about,since,until,by,note
+signature_validated,A1B2-C3D4,,,,,from the validation report
+signature_running,A1B2-C3D4,,,,,read at the display by the person who looked
+signature_offline,A1B2-C3D4,,,,,
+locked,yes,,,,,
+key,run,,,,,
+changes_from_network,no,,,,,
+border_managed_from,none,,,,,

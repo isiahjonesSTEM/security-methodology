@@ -80,6 +80,7 @@
    "matters": "A verified safety function with the wrong integrity level can still hurt people.",
    "add": "Your safety plan's own steps as claims.",
    "how": [
+    "Take `requirements.csv` and `work-for-verification.csv` of `safety-systems-testing`: trip point, vote, response time, bypass and restart of each function, with evidence.",
     "Take the verification activities from your safety plan, and enter each one as a safety claim.",
     "Use `other-person` or `other-organization`, as the plan says.",
     "Attach the calculation as evidence of an `analysis` check, with its inputs.",
@@ -93,12 +94,7 @@
    "needs": "A safety plan and a qualified functional safety person",
    "kit": "safety",
    "done_when": "Every verification activity of the safety plan is a claim with an accepted result",
-   "roadmap": [
-    {
-     "skill": "logic-testing:safety-logic",
-     "add": "Tests of each safety function whose output this skill can take as evidence: trip point, voting, response time, bypass and restart"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "VER-GAP-05",

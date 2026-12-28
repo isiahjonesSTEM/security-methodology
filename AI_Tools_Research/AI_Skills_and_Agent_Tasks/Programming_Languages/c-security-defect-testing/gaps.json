@@ -149,6 +149,7 @@
    "matters": "A wrong output or a missed fault can hurt people. A clean scan of a safety function proves very little.",
    "add": "The names your code uses, and a link from each safety function to its requirement and test.",
    "how": [
+    "Load each safety function into `safety-systems-testing`: trip point, vote, bypass, response time and safe state against its requirement. Name the program as `writer` if it can reach the function.",
     "Take the list of safety functions, safe states and response times from your safety requirements.",
     "Add your own names to `OUTPUT`, `SENSOR`, `FAULT` and `BYPASS` in `checks_safety.py`.",
     "For each safety function, add a proof that causes the fault and reads the safe state.",
@@ -165,12 +166,7 @@
    "needs": "Your safety requirements and a functional safety person",
    "kit": "platform-api",
    "done_when": "Each safety function of your project is named by a check or has its own test, and the safety person has signed that list",
-   "roadmap": [
-    {
-     "skill": "logic-testing:safety-logic",
-     "add": "Trip points, voting, bypass handling, response time and safe state of each safety function, against its requirement"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "C-GAP-07",

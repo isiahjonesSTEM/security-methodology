@@ -136,27 +136,22 @@
    "id": "DYN-GAP-06",
    "topic": "Protections",
    "state": "partly covered",
-   "missing": "For protections, the skill is a clerk: a person starts each step. It does not calculate trip times against the safety requirement, votes or proof tests.",
-   "why": "An AI does not act on a protection here, and the calculation belongs to functional safety.",
-   "matters": "The deepest tests of a protection still need a person for each step.",
-   "add": "The functional safety person, and later a skill for safety logic.",
+   "missing": "It runs the signed cases on a protection. Votes, trip times, proof tests and the requirement behind them belong to `safety-systems-testing`. Nobody has run both on a real protection yet.",
+   "why": "It needs a real or spare safety controller, and a functional safety person who signs.",
+   "matters": "A simulator does not show how a certified device reacts.",
+   "add": "One signed order for a spare protection, first in mode A, then in B.",
    "how": [
-    "Let the functional safety person choose the cases.",
-    "Run them in mode A on a spare or simulator.",
-    "Give the results to the safety calculation."
+    "Let `safety.py share` of `safety-systems-testing` write the cases, and the functional safety person choose from them.",
+    "Take them over with `dyn.py collect --from cases-for-dynamic-testing.csv --skill safety-systems-testing`, and run them on a spare or simulator.",
+    "Give `results-for-safety-systems-testing.csv` back with `safety.py collect --dynamic`."
    ],
    "where": [
     "references/method.md"
    ],
    "needs": "A functional safety person and a spare",
    "kit": "safety",
-   "done_when": "One protection went through its cases in mode A",
-   "roadmap": [
-    {
-     "skill": "logic-testing:safety-logic",
-     "add": "Cases for votes, bypasses, resets, first-out and trip times, for mode A of `dynamic-testing`"
-    }
-   ]
+   "done_when": "One protection went through its cases in mode A, and in B or C if the functional safety person allows it",
+   "roadmap": []
   },
   {
    "id": "DYN-GAP-07",

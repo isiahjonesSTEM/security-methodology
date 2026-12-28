@@ -507,6 +507,20 @@
    "weaknesses": []
   },
   {
+   "name": "safety-systems-testing",
+   "version": "1.0.0",
+   "topic": "Engineering_References",
+   "path": "Engineering_References/safety-systems-testing/SKILL.md",
+   "single_file": "Engineering_References/safety-systems-testing/variants/llm.md",
+   "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+   "user_guide": "Engineering_References/safety-systems-testing/User_Guide.pdf",
+   "summary": "Tests safety functions and safety systems of every kind: SIS, safety PLC and safety I/O, machines, burner management, fire and gas, shutdown and overspeed, protective relays, robots, cranes, elevators, relief devices and relay logic, old systems included. Asks whether each function reaches the safe state every time, in time, also with a failed part, a bypass, or a control system that is wrong or taken over. Compares requirement, chart, set values, versions, response time and failure numbers, searches the safety logic in every state, writes the cases, and works with safety, security and quality people on real equipment under an order that the functional safety person signs. Eleven things are always a finding.",
+   "capabilities": [
+    "logic-testing:safety-logic"
+   ],
+   "weaknesses": []
+  },
+  {
    "name": "api-application-testing",
    "version": "1.0.0",
    "topic": "Engineering_References",
