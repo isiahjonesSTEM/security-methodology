@@ -8,7 +8,7 @@ What this skill does not do yet, or was never tried on.
 |---|---|---|---|---|
 | [API-GAP-01](#api-gap-01) | Firmware, boot, memory, radio, ports and chips | Not covered | A device that may break, a bench, and a tester who did not build it | `device` |
 | [API-GAP-02](#api-gap-02) | The running interface | Partly covered | A copy outside production, and a named person who approves | `rights` |
-| [API-GAP-03](#api-gap-03) | Exports of HMI, SCADA, DCS, BMS and historian products | Not covered | An export without secrets of others, and the permission to use it | `files` |
+| [API-GAP-03](#api-gap-03) | Exports of HMI, SCADA, DCS, building automation and historian products | Not covered | An export without secrets of others, and the permission to use it | `files` |
 | [API-GAP-04](#api-gap-04) | Protocols behind the interface | Partly covered | A copy, and the list of open ports from the owner | `way` |
 | [API-GAP-05](#api-gap-05) | AI behind or in front of the interface | Partly covered | A copy of the model and the interface | `way` |
 | [API-GAP-06](#api-gap-06) | New editions of the lists | Partly covered | The released list and its license | `lists` |
@@ -29,10 +29,9 @@ What this skill does not do yet, or was never tried on.
   2. The tester writes one row for each check into `assets/results-template.csv`, with what was seen and where.
   3. Run `collect --device`. What failed comes onto the list of what happens.
   4. What the tester could not do stays `with another skill`. Say so in the report.
+  5. Test native parts of clients and servers with the C and C++ skills. `work-for-defect-testing.csv` lists them.
 - **Where:** `assets/results-template.csv`, `references/handoffs.md`
 - **Closed when:** Every row of the work file has a result, or a person who explains why not
-- **What to add to planned skills:**
-  - C++ defect testing (`defect-testing:cpp`): Memory and lifetime defects in native parts of clients and servers
 
 ## API-GAP-02
 
@@ -54,7 +53,7 @@ What this skill does not do yet, or was never tried on.
 
 ## API-GAP-03
 
-**Exports of HMI, SCADA, DCS, BMS and historian products.** Nothing checks it yet.
+**Exports of HMI, SCADA, DCS, building automation and historian products.** Nothing checks it yet.
 
 - **What is missing:** Projects of these products are not read: screens, scripts, tags, users, roles, alarms and reports. Neither are SOAP descriptions, Postman collections, Helm templates, Terraform and other brokers and web servers.
 - **Why it is not in the skill:** Each maker has its own format, and real files were not at hand. A guessed format gives wrong answers.
@@ -85,7 +84,7 @@ What this skill does not do yet, or was never tried on.
 - **What to add to planned skills:**
   - MQTT and MQTT-SN (`protocol-testing:mqtt`): Topics, wills, retained messages and rights of the broker, from the themes STREAM and FLOW
   - OPC UA (`protocol-testing:opc-ua`): Policies, users and writable nodes behind an API
-  - BACnet/IP and MS/TP (`protocol-testing:bacnet`): Priorities and writes behind a BMS portal
+  - BACnet/IP and MS/TP (`protocol-testing:bacnet`): Priorities and writes behind a building automation portal
   - Central login (LDAP, Kerberos and RADIUS) (`protocol-testing:directory-login`): The login service behind an application
   - Database connections (SQL Server, Oracle, PostgreSQL and MySQL) (`protocol-testing:database`): Accounts and rights of the application in its database
 

@@ -1,5 +1,5 @@
 id,kind,what,when,where,parts,lens,severity,count,period_days,worked_on,items
-CA-01,security-incident,The gateway was changed from outside and the line stopped,2026-12-01 02:40,production: Line 1,Python;Modbus TCP,security;quality,critical,1,,Name,PL-0004
-CA-02,change-violation,A setpoint was changed on site without an approval,2026-12-03 14:10,production: Line 2,Ladder,security;safety,high,1,,,
+CA-01,security-incident,The gateway was changed from outside and the line stopped,2026-12-01 02:40,production: Line 1,Python;Modbus TCP,quality;security,critical,1,,Name,PL-0004
+CA-02,change-violation,A setpoint was changed on site without an approval,2026-12-03 14:10,production: Line 2,Ladder,safety;security,high,1,,,
 CA-03,failure,The report service stops,2026-12-08 06:00,production,Python,quality,medium,6,180,,
 CA-04,safety-gap,The proof test of the level switch is overdue,2026-12-10,production: Tank 3,Safety logic,safety,critical,1,,,

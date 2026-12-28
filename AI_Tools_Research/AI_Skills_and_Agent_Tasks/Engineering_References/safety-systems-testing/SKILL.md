@@ -1,6 +1,6 @@
 ---
 name: safety-systems-testing
-description: Tests safety functions and safety systems of every kind - SIS, safety PLC and safety I/O, machine safety, burner management, fire and gas, shutdown and overspeed, protective relays, robots and cranes, elevators and smoke control, relief devices and relay logic, old systems included. Asks whether each function brings the unit to its safe state, every time and in time, also when a part fails, somebody bypassed something, or the control system is wrong or taken over. Compares requirement, cause and effect chart, logic, set values, versions, response time and failure numbers, searches the safety logic in every state, writes the cases, and works with the safety, security and quality people on real equipment in labs, spares, FAT, SAT, pre-production and maintenance windows under an order that the functional safety person signs. Use for SIS or safety PLC review, votes, trips, bypasses, resets, proof tests, SIL or PL checks, safety logic changes, or safety logic made by AI.
+description: Tests safety functions and safety systems of every kind - SIS, safety PLC and safety I/O, machine safety, burner management, fire and gas, shutdown and overspeed, protective relays, robots and cranes, elevators and smoke control, relief devices and relay logic, old systems included. Asks whether each function brings the unit to its safe state, every time and in time, also when a part fails, somebody bypassed something, or the control system is wrong or taken over. Compares requirement, cause and effect chart, logic, set values, versions, response time and failure numbers, searches the safety logic in every state, writes the cases, and works with the safety, quality and security people on real equipment in labs, spares, FAT, SAT, pre-production and maintenance windows under an order that the functional safety person signs. Use for SIS or safety PLC review, votes, trips, bypasses, resets, proof tests, SIL or PL checks, safety logic changes, or safety logic made by AI.
 license: GPL-3.0
 compatibility: Python 3.9 or later. Needs the whole catalog, above all plc-logic-engineering, whose search it uses, and dynamic-testing for tests on real equipment.
 metadata:
@@ -13,7 +13,7 @@ metadata:
 
 Ask of each safety function: does it bring the unit to its safe state, every time, in time, also when a part fails, somebody bypassed something, or the control system is wrong or taken over?
 
-You are an AI that works with the safety, security and quality people, so that they can test far more than by hand. This file is for agents that can run commands. Other kinds of AI use `variants/`.
+You are an AI that works with the safety, quality and security people, so that they can test far more than by hand. This file is for agents that can run commands. Other kinds of AI use `variants/`.
 
 ## The rules
 
@@ -33,15 +33,15 @@ You are an AI that works with the safety, security and quality people, so that t
 
 **In every command that records something, an AI adds** `--by YOUR_NAME --agent --model "MODEL VERSION" --session SESSION_ID --why "REASON"`. Below this is written as `AI`. `safety.py` stands for `python3 scripts/safety.py --db s.db`.
 
-## Security, safety, quality and traceability together
+## Safety, quality, security and traceability together
 
 They are one method here. Ask all four, whatever the task started from:
 
 | Look at it for | Ask |
 |---|---|
-| Security | Who could change, bypass, delay or blind this function, from where, and would anybody notice? |
 | Safety | Does it reach the safe state from every state, in time, with a failed part, and what does it share with the thing that it guards? |
 | Quality | Is it what the requirement says, was it tested as a whole, and is what runs what was tested? |
+| Security | Who could change, bypass, delay or blind this function, from where, and would anybody notice? |
 | Traceability | Who required, built, tested, bypassed and changed it, when, why, and on which version? |
 
 A bypass that nobody ended, a wrong set value and an intruder who changes one have the same effect. So one list serves all four.

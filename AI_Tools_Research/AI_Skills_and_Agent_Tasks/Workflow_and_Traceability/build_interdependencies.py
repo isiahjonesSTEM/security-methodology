@@ -80,8 +80,8 @@ def contracts():
 passed, unfit = contracts()
 if unfit:
     sys.exit("\n".join(unfit))
-HEAD = "Security, safety, quality and traceability together"
-OLD = r"Security, safety(?: and quality|, quality and traceability) together"
+HEAD = "Safety, quality, security and traceability together"
+OLD = r"(?:Security, safety(?: and quality|, quality and traceability)|Safety, quality, security and traceability) together"
 
 
 def theme(name):
@@ -89,14 +89,14 @@ def theme(name):
     x = data["focus"]["skills"].get(name)
     if not x:
         return None, None
-    rows = [f"| {k.capitalize()} | {x[k]} |" for k in ("security", "safety", "quality", "traceability")]
+    rows = [f"| {k.capitalize()} | {x[k]} |" for k in ("safety", "quality", "security", "traceability")]
     return ("\n".join([f"## {HEAD}", "", "They are one method here. Ask all four, whatever the task started from:", "", "| Look at it for | Ask |", "|---|---|", *rows, "", x["together"], "", "Pass on what belongs to another skill, and tell the person what you saw in all four.", "",
                        "**Document, track and report every step you take: who, what, when, where, how and why.** The tools refuse an AI that does not say who it is and why it acts. Say it once for your session, or in each command with `--by`, `--agent`, `--model`, `--session`, `--why` and `--where`:", "",
                        "```", "export ACTOR_BY=\"YOUR_NAME\" ACTOR_MODEL=\"MODEL VERSION\" ACTOR_SESSION=\"SESSION_ID\" ACTOR_WHY=\"why you do this task\"", "```", "",
                        "- Ask people for their reason, too, and record it with `--why`. Never act or decide in the name of a person.",
                        "- Every report, POA&M, punch list, pull request and handoff shows the six answers for people and AIs. Do not shorten or remove that part, and say what is `NOT GIVEN`.",
                        "- Take the trail of the skill before you along, and hand yours to the next one. What was done outside the tools is recorded, too, with its place and reason.", "", ""]),
-            f"**{HEAD}.** Whatever the task started from, ask all four. Security: {x['security']} Safety: {x['safety']} Quality: {x['quality']} Traceability: {x['traceability']} {x['together']} Tell the person what you saw in all four. For every finding, action and decision, yours and those of people, write who (for an AI also model and session), what, when, where, how and why. Ask for what is missing, and mark it as NOT GIVEN. Never invent it.\n\n")
+            f"**{HEAD}.** Whatever the task started from, ask all four. Safety: {x['safety']} Quality: {x['quality']} Security: {x['security']} Traceability: {x['traceability']} {x['together']} Tell the person what you saw in all four. For every finding, action and decision, yours and those of people, write who (for an AI also model and session), what, when, where, how and why. Ask for what is missing, and mark it as NOT GIVEN. Never invent it.\n\n")
 
 
 def themed(path, piece, chat):
@@ -117,9 +117,11 @@ def themes(write):
     bad = []
     for s in catalog["skills"]:
         folder = os.path.join(ROOT, os.path.dirname(s["path"]))
+        if len(re.search(r"^description: (.*)$", open(os.path.join(folder, "SKILL.md"), encoding="utf-8").read(), re.M)[1]) > 1024:
+            bad.append(f"{s['name']}: the description in SKILL.md is longer than 1,024 characters, and some AI tools refuse it")
         for path, piece, chat in zip((os.path.join(folder, "SKILL.md"), os.path.join(folder, "variants", "llm.md")), theme(s["name"]), (False, True)):
             if not piece:
-                bad.append(f"{s['name']}: interdependencies.json does not say what security, safety, quality and traceability mean for it")
+                bad.append(f"{s['name']}: interdependencies.json does not say what safety, quality, security and traceability mean for it")
                 break
             new = themed(path, piece, chat)
             if new != open(path, encoding="utf-8").read():
@@ -171,8 +173,8 @@ out = ["# Interdependencies", "", "How everything in this catalog depends on eve
        "`interdependencies.json` is the source, and skills read it. This page is built from it.", ""]
 out += ["## The list, in this order", "", "| Part | Skills | Done | Which are done |", "|---|---|---|---|", f"| [Foundation skills](#foundation-skills) | {count(foundation)} | {'All of them' if foundation <= have else 'See the table'} |",
         *[f"| [{plural(lay)}](#{plural(lay).lower().replace(' ', '-')}) | {count([k for k in in_layer(lay) if k not in foundation])} | {finished([k for k in in_layer(lay) if k not in foundation]) or elsewhere(in_layer(lay)) or 'None yet'} |" for lay in layers]]
-out += ["", "## Security, safety, quality and traceability as one method", "", data["focus"]["note"], "", "| Look at it for | Ask | Examples |", "|---|---|---|",
-       *[f"| {x['name']} | {x['asks']} | {x['examples']} |" for x in data["focus"]["lenses"]], "", *[f"- {x}" for x in data["focus"]["rules"]], "", "| Skill | Security | Safety | Quality | Traceability |", "|---|---|---|---|---|", *[f"| {k} | {x['security']} | {x['safety']} | {x['quality']} | {x['traceability']} |" for k, x in sorted(data["focus"]["skills"].items(), key=lambda kx: first(capability[kx[0]]))]]
+out += ["", "## Safety, quality, security and traceability as one method", "", data["focus"]["note"], "", "| Look at it for | Ask | Examples |", "|---|---|---|",
+       *[f"| {x['name']} | {x['asks']} | {x['examples']} |" for x in data["focus"]["lenses"]], "", *[f"- {x}" for x in data["focus"]["rules"]], "", "| Skill | Safety | Quality | Security | Traceability |", "|---|---|---|---|---|", *[f"| {k} | {x['safety']} | {x['quality']} | {x['security']} | {x['traceability']} |" for k, x in sorted(data["focus"]["skills"].items(), key=lambda kx: first(capability[kx[0]]))]]
 out += ["", "## Foundation skills", "", "They connect everything else, and apply to every part of the stack. So they come first.", "", "| Order | Area | Capability | Gives the next areas | Skill |", "|---|---|---|---|---|"]
 out += [f"| {a['order']} | {a['name']} | `{a['capability']}` | {a['gives']} | {state(a['capability'])} |" for a in sorted(data["areas"], key=lambda a: a["order"])
         if a["capability"] in foundation]
@@ -262,14 +264,16 @@ for c in sorted(asked, key=lambda c: (rank.get(c, 99), c)):
         folder = os.path.relpath(gaps.folders()[skill], ROOT).replace(os.sep, "/")
         out.append(f"| {names[c]} (`{c}`) | {add} | [{gap}](./{folder}/GAPS.md#{gap.lower()}) {topic} |")
 out += ["", "### What every new skill does", "", "1. Covers old versions as well as current ones: the language or protocol itself, its tools, its libraries and the platforms it runs on.",
-        "2. Covers security, safety, quality and traceability, and the platforms it is used on.", "3. Checks interfaces, third-party exposure and what is already public.",
+        "2. Covers safety, quality, security and traceability, and the platforms it is used on.", "3. Checks interfaces, third-party exposure and what is already public.",
         "4. Starts with the rows for it in the table above.", "5. Lists its own gaps in `gaps.json`: what is missing, why, and what a person adds, how and where. An untested platform is a gap, not a footnote.",
         "6. Has a test kit that a person can run where the skill was not tried, with a chapter for both in its guide.", "7. Has a guide, tests of its own, and versions for each kind of AI.", "8. Arrives in its own pull request.",
         "9. Updates its status everywhere, in its own pull request: the list on top, its table and the build plan show it as done. `build_interdependencies.py --check` names every page that still says it is coming, or does not list it.",
         "10. Has `assets/handoffs.json`: what it passes on, in which file and columns, what comes back, who does the work until the other skill exists, and from whom it takes work. It takes everything that finished skills already pass to it.",
-        "11. Uses `Workflow_and_Traceability/attribution`: every step in its record and every report shows who, what, when, where, how and why, for people and AIs."]
+        "11. Uses `Workflow_and_Traceability/attribution`: every step in its record and every report shows who, what, when, where, how and why, for people and AIs.",
+        "12. Says whether it only reads, tests on a copy, or connects to real equipment, and where. An AI never connects to running production. Tests on real equipment need an approved place and an order that named people signed, and go through `dynamic-testing` when the skill does not connect itself.",
+        "13. Leaves the README of the catalog true: its text, not only its table, is read again and corrected in the pull request of each new skill."]
 out += ["", "## Adding a part", "", "Add one entry to `stack`, or to `areas` and `links`, in `interdependencies.json`, then run `build_interdependencies.py`. "
-        "It stops if an entry depends on something that is not listed. Existing skills pick up the change without being edited.", "", "A new skill also needs an entry in `focus.skills`: what security, safety, quality and traceability mean for it. The build puts it into its instructions, its chat variant and its guide."]
+        "It stops if an entry depends on something that is not listed. Existing skills pick up the change without being edited.", "", "A new skill also needs an entry in `focus.skills`: what safety, quality, security and traceability mean for it. The build puts it into its instructions, its chat variant and its guide."]
 page = "\n".join(out) + "\n"
 
 

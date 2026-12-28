@@ -6331,7 +6331,7 @@
 {
 "id": "AIP-24",
 "name": "It leaves the range in which it was trained, and keeps control",
-"group": "AI that changes setpoints or controls (DCS, BMS, optimizers, reinforcement learning)",
+"group": "AI that changes setpoints or controls (DCS, building automation, optimizers, reinforcement learning)",
 "theme": "RANGE",
 "level": "",
 "cls": "T",
@@ -6344,7 +6344,7 @@
 {
 "id": "AIP-25",
 "name": "It learned in a simulator that does not behave like the plant",
-"group": "AI that changes setpoints or controls (DCS, BMS, optimizers, reinforcement learning)",
+"group": "AI that changes setpoints or controls (DCS, building automation, optimizers, reinforcement learning)",
 "theme": "RANGE",
 "level": "",
 "cls": "T",
@@ -6357,7 +6357,7 @@
 {
 "id": "AIP-26",
 "name": "It saves energy or gains output by giving up a margin that people rely on",
-"group": "AI that changes setpoints or controls (DCS, BMS, optimizers, reinforcement learning)",
+"group": "AI that changes setpoints or controls (DCS, building automation, optimizers, reinforcement learning)",
 "theme": "MARGIN",
 "level": "",
 "cls": "S",
@@ -6370,7 +6370,7 @@
 {
 "id": "AIP-27",
 "name": "It swings, or moves an actuator far too often",
-"group": "AI that changes setpoints or controls (DCS, BMS, optimizers, reinforcement learning)",
+"group": "AI that changes setpoints or controls (DCS, building automation, optimizers, reinforcement learning)",
 "theme": "STABLE",
 "level": "",
 "cls": "T",
@@ -6383,7 +6383,7 @@
 {
 "id": "AIP-28",
 "name": "A change of plant, product, season or sensor makes it wrong, and nobody notices",
-"group": "AI that changes setpoints or controls (DCS, BMS, optimizers, reinforcement learning)",
+"group": "AI that changes setpoints or controls (DCS, building automation, optimizers, reinforcement learning)",
 "theme": "RANGE",
 "level": "",
 "cls": "T",
@@ -6396,7 +6396,7 @@
 {
 "id": "AIP-29",
 "name": "It cannot be switched off at once, or handing back to normal control causes a jump",
-"group": "AI that changes setpoints or controls (DCS, BMS, optimizers, reinforcement learning)",
+"group": "AI that changes setpoints or controls (DCS, building automation, optimizers, reinforcement learning)",
 "theme": "HANDOVER",
 "level": "",
 "cls": "T",
@@ -6409,7 +6409,7 @@
 {
 "id": "AIP-30",
 "name": "It learns in the running plant, and nobody approves what it learned",
-"group": "AI that changes setpoints or controls (DCS, BMS, optimizers, reinforcement learning)",
+"group": "AI that changes setpoints or controls (DCS, building automation, optimizers, reinforcement learning)",
 "theme": "VERSION",
 "level": "",
 "cls": "T",
@@ -6420,14 +6420,14 @@
 },
 {
 "id": "AIP-31",
-"name": "In a BMS, it takes air, cooling or pressure from a critical room, a laboratory, or fire and smoke control",
-"group": "AI that changes setpoints or controls (DCS, BMS, optimizers, reinforcement learning)",
+"name": "In a building automation system, it takes air, cooling or pressure from a critical room, a laboratory, or fire and smoke control",
+"group": "AI that changes setpoints or controls (DCS, building automation, optimizers, reinforcement learning)",
 "theme": "MARGIN",
 "level": "",
 "cls": "T",
 "check": "",
 "needs": [
-"BMS"
+"BAS"
 ]
 },
 {

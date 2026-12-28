@@ -1639,7 +1639,7 @@ def share(v, out):
         put("test-sheet-for-acceptance.csv", "stage case result observed refused signals place where tested_by evidence on", rows)
     ran = {c: w.tries[c][-1] for c in w.cases if w.tries.get(c)}
     put("work-for-verification.csv", "id work who result priority crosswalk", [[c, f"Run again: {w.cases[c]['what'] or w.cases[c]['steps']}. Expected: {w.cases[c]['expect']}. Look at: {w.cases[c]['watch']}", x["by"], x["result"], "critical" if w.devices[x["device"]]["safety"] == "yes" else "high" if w.cases[c]["class"] in ("risky", "intrusive") or w.cases[c]["about"] == "fix" else "medium", cross_text(w, c)] for c, x in ran.items() if w.state(c)[0] == "pass"])
-    lens = lambda bad: "safety;security;quality" if bad else "security;quality"
+    lens = lambda bad: "safety;quality;security" if bad else "quality;security"
     put("cases-for-corrective-action.csv", "id kind what when where parts lens severity events poam crosswalk",
         [[safe_name(c), "failed-test", f"{w.cases[c]['what'] or c}: {x['why']}"[:400], x["on"], "test", "", lens(w.devices[x["device"]]["safety"] == "yes"), "critical" if w.devices[x["device"]]["safety"] == "yes" else "high", "", "", cross_text(w, c)] for c, x in ran.items() if w.state(c)[0] in ("fail", "flaky")]
         + [[f"{safe_name(x['about'])}-{x['rule']}-{digest([x['text']])[:6]}", "failed-test", f"{x['about']}: {x['text']}"[:400], T, "test", "", lens(x["level"] == "critical"), x["level"], "", "", cross_text(w, x["about"])] for x in fs if x["level"] in ("critical", "high") and x["rule"] not in ("ONLYSENT", "FLAKY", "NEIGHBOR", "REOPENED", "LASTONE")])

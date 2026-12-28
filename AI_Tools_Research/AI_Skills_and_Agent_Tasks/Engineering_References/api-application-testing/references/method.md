@@ -47,4 +47,4 @@ If the part changes, its results start again. If it was made to happen once, a l
 | Running plant | Only reading, by a person, with a written approval |
 | Safety system in use | Nothing |
 
-DCS, SCADA and BMS parts often stop when somebody sends them something unexpected. This is why nothing here sends anything, and why every test has a place.
+DCS, SCADA and building automation parts often stop when somebody sends them something unexpected. This is why nothing here sends anything, and why every test has a place.

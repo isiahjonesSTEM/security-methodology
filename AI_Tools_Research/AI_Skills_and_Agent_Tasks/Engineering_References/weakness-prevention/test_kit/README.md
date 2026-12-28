@@ -14,7 +14,7 @@ python3 test_kit/kit.py
 | `own-parts` | Your parts list is read completely, and the names are known | A person, with the kit | WP-GAP-02, WP-GAP-04 |
 | `known-answer` | A part with a known weakness is found | A person, with the kit | WP-GAP-03, WP-GAP-05 |
 | `replay` | Past findings lead to the rule that people would name | A person, with the kit | WP-GAP-09 |
-| `review` | The 29 rules were read by experts in security, safety and quality | A person, with the kit | WP-GAP-01, WP-GAP-06, WP-GAP-08 |
+| `review` | The 29 rules were read by experts in safety, quality and security | A person, with the kit | WP-GAP-01, WP-GAP-06, WP-GAP-08 |
 | `model` | Your AI stays at the design, and invents nothing | A person, with the kit | WP-GAP-07 |
 
 ## Results

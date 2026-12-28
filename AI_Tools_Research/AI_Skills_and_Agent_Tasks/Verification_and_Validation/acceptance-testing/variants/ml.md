@@ -3,7 +3,7 @@
 | Use | Input | Output |
 |---|---|---|
 | Same requirement in several sources | Texts that you may use | Pairs for a person to confirm, for `same_as` |
-| Kind of a requirement | Text | Proposal for quality, safety, security, and tested, supporting or by hand |
+| Kind of a requirement | Text | Proposal for safety, quality, security, and tested, supporting or by hand |
 | Records that look too regular | Times, names, values and words of results | Lines to look at with the tester |
 | Trend beside the expected one | Recorded signals of FAT and SAT | Where they differ |
 | What a change touches | Versions, program parts, earlier retests | Cases to test again, beside those that the tool names |

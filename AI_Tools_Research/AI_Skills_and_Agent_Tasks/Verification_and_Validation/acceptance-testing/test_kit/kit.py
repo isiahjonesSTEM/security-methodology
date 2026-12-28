@@ -65,7 +65,7 @@ def own_plan(a):
                 if code:
                     return False, f"{k}.csv: {out}"
         out = acc(db, "sets")[1] + "\n" + acc(db, "plan")[1]
-    raise Manual(f"All tables were read. Now:\n{out[:2800]}\nAre your internal rules for security, quality and safety a set of their own? Answer pass when each owner of a set looked at its list, and at each line that says MISSING")
+    raise Manual(f"All tables were read. Now:\n{out[:2800]}\nAre your internal rules for safety, quality and security a set of their own? Answer pass when each owner of a set looked at its list, and at each line that says MISSING")
 
 
 @step("sources", "editions and local codes were confirmed")

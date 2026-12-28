@@ -1,6 +1,6 @@
 # API and application testing
 
-Asks what an API or application must never let through, and tries it before somebody else does. For DCS, SCADA, BMS, SIS, historians, engineering stations, IoT, web, cloud, containers and virtual machines.
+Asks what an API or application must never let through, and tries it before somebody else does. For DCS, SCADA, building automation, SIS, historians, engineering stations, IoT, web, cloud, containers and virtual machines.
 
 ## What makes it different
 
@@ -16,7 +16,7 @@ Asks what an API or application must never let through, and tries it before some
 ## What it does
 
 - **Holds every check** of the OWASP Top 10, API Security, IoT, OT, Mobile, Desktop, Kubernetes, Docker, cloud native, CI/CD, non-human identities, low-code, client-side, embedded and Proactive Controls lists, and of ASVS, WSTG, MASVS, ISVS, SCVS and ISTG. `apptest.py lists` shows them.
-- **Adds 38 conditions** that OWASP does not have: what must never happen in SIS, DCS, SCADA, BMS, historians, engineering access, IoT, virtual controllers, and between the functions of one product.
+- **Adds 38 conditions** that OWASP does not have: what must never happen in SIS, DCS, SCADA, building automation, historians, engineering access, IoT, virtual controllers, and between the functions of one product.
 - **Finds what applies** from what each part is and is made of, and sorts it into 34 themes, so one good test answers many checks.
 - **Shows each way** from outside to control, what is checked on it, and what nobody checks.
 - **Looks into files:** API descriptions (OpenAPI, Swagger, GraphQL, gRPC, AsyncAPI), browser recordings, Dockerfile, Compose, Kubernetes, GitHub Actions, Mosquitto, nginx, SBOMs, Android manifests, settings and scripts. With a description and a recording, it names the calls that nobody described.
@@ -62,7 +62,7 @@ It reads files. It has no code to connect, scan, send or log in.
 
 - It finds questions in files. Whether something can be done is shown by a person or an approved test on a copy.
 - It reads patterns, not the whole program code. Code in C and Python has its own skills.
-- Exports of HMI, SCADA, DCS and BMS products are not read yet. Ask for the web interface, API description and settings instead.
+- Exports of HMI, SCADA, DCS and building automation products are not read yet. Ask for the web interface, API description and settings instead.
 - What applies is as good as the words in `has`.
 - The sorting into themes, our own words for checks and the crosswalk were made for this catalog. Nobody outside has reviewed them yet.
 - Tested on Linux with invented systems, and its readers with about 550 public files. Not yet used in a real project.

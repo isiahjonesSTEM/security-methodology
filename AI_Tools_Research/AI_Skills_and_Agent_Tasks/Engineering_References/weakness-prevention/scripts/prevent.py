@@ -53,7 +53,7 @@ with open(os.path.join(HERE, "..", "assets", "rules.json"), encoding="utf-8") as
 RULES, PHASES, DOES = {f["id"]: f for f in BOOK["families"]}, list(BOOK["phases"]), BOOK["does"]
 HOME = {c: f["id"] for f in RULES.values() for c in f["cwe"]} | {int(k): r for k, r in BOOK["old_groups"].items()}
 NEED = ("requirements", "design", "test")       # what has to be shown before a rule holds
-LENS = ("security", "safety", "quality")
+LENS = ("safety", "quality", "security")
 FOUND = PHASES
 EMPTY = re.compile(r"(?i)^\W*(yes|ok(ay)?|done|compliant|implemented|n/?a|see (above|document)|met|passed?|tested|as designed|standard)\W*$")
 BECAUSE = {     # the reasons of the VEX formats, in plain words
@@ -745,7 +745,7 @@ def pass_on(v, refs, out):
           [["WP-DATA", "data", "Weakness references", "design", "preventive", "Fetch the references again, and run match", "Every source is newer than its limit, and every new record has a decision", 30, "", "", 7, "", "Owner of the design", "major", "", ""]]
           + [[f"WP-{re.sub(r'[^A-Za-z0-9.-]+', '-', i)}", "asset", p["name"], "design", "preventive", f"Plan what replaces {p['name']}: {'; '.join(part_problems(p))}", "A replacement is chosen and was tested once", 180, "", "", 30, "", "Owner of the design", "major", "", ""] for i, p in late])
     cases = [[f"WP-{x['rule']}", "escape", f"{len(x['findings'])} findings share one missing design rule: {RULES[x['rule']]['name']}", today().isoformat(), "", ";".join(LENS[:1] + LENS[2:]), "high", len(x["findings"]), "", ""] for x in lessons(v) if len(x["findings"]) > 1]
-    cases += [[f"WP-{f['id']}-{r}", "escape", f"{f['id']} was found on {e} although rule {r} was {'tested' if was == 'held' else 'left out'}", today().isoformat(), "", "security;quality" + (";safety" if els[e]["safety"] else ""), "high", 1, "", f["id"] if f["id"].startswith("PL-") else ""] for f in v.all("finding").values() for e, r, was in f["surprise"]]
+    cases += [[f"WP-{f['id']}-{r}", "escape", f"{f['id']} was found on {e} although rule {r} was {'tested' if was == 'held' else 'left out'}", today().isoformat(), "", ("safety;" if els[e]["safety"] else "") + "quality;security", "high", 1, "", f["id"] if f["id"].startswith("PL-") else ""] for f in v.all("finding").values() for e, r, was in f["surprise"]]
     write("cases-for-corrective-action.csv", ["id", "kind", "what", "when", "where", "lens", "severity", "count", "period_days", "items"], cases)
     return n
 

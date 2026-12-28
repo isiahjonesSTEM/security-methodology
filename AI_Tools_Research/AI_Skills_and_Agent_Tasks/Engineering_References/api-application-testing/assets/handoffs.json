@@ -105,6 +105,19 @@
    "until_then": ""
   },
   {
+   "to": "defect-testing:cpp",
+   "what": "Memory and lifetime of C++ code in an application",
+   "file": "work-for-defect-testing.csv",
+   "sends": [
+    "id",
+    "part",
+    "check",
+    "must_never_happen"
+   ],
+   "takes_back": [],
+   "until_then": ""
+  },
+  {
    "to": "requirement-testing:iec-62443",
    "what": "What failed or was shown, for each requirement of 62443-4-2 behind it",
    "file": "checks.csv",

@@ -2,7 +2,7 @@
 
 Finds, proves and fixes defects in C code. C sits under most other languages, operating systems, protocol stacks, controllers and devices, so this skill covers the whole language, its old forms, and what the compiler does with it.
 
-It tests your code wherever it lives: a folder, an archive, a firmware project, a repository on any host, or code pasted into a chat.
+It tests your code wherever it lives: a folder, an archive, a firmware project, a repository on any host, or code pasted into a chat. Proofs run on a private copy. Tests on a real device, application or interface go to [`dynamic-testing`](../../Verification_and_Validation/dynamic-testing), in an approved place and under an order that people sign.
 
 ## What it covers
 
@@ -59,7 +59,7 @@ Results vary by weakness. About two thirds of the stack overflows, injected comm
 ## Limits
 
 - The scanner finds candidates. It misses values passed through structures, function pointers and complex macros, and defects that need knowledge of the design. The agent's own reading and your reviewers are still needed.
-- C++ files are listed as not read. They need their own skill.
+- C++ files are listed as not read. Use the [C++ skill](../cpp-security-defect-testing) for them, and join both results.
 - Proofs run on this machine, not on the target. A different processor, compiler or operating system can behave differently.
 - Proofs were tested with gcc on Linux. The checks for Windows, macOS and embedded compilers were written from documentation and tested on made-up samples only. `GAPS.md` says how to close each of these.
 - Safety and access checks go by names. They do not show that a safety function is right.

@@ -764,8 +764,8 @@
    "look": "Servers, HMI, web clients, RTU and IED, radio and cellular links, alarm server",
    "never": "A remote client commands a station, or the screen shows old values as new"
   },
-  "BMS": {
-   "name": "Building management",
+  "BAS": {
+   "name": "Building automation",
    "look": "Supervisors, web portals, BACnet and KNX, access control, fire and elevator links, tenants, cloud",
    "never": "A tenant, guest or vendor changes air, doors or cooling of a critical room"
   },

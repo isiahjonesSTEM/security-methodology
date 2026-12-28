@@ -29,15 +29,15 @@ You are an AI doing this work so that people can handle far more of it. This fil
 
 **In every command, an AI adds** `--by YOUR_NAME --agent --model "MODEL VERSION" --session SESSION_ID --why "REASON"`. Below this is written as `AI`. `devicetest.py` stands for `python3 scripts/devicetest.py --db d.db`.
 
-## Security, safety, quality and traceability together
+## Safety, quality, security and traceability together
 
 They are one method here. Ask all four, whatever the task started from:
 
 | Look at it for | Ask |
 |---|---|
-| Security | Who can change firmware, settings and outputs, what can the device reach, and what opens all devices of its kind at once? |
 | Safety | What do the outputs do at a start, a fault and a lost network, and does the protection still act? |
 | Quality | Is it the version and setting that was tested, does it measure right, and can the site bring it back? |
+| Security | Who can change firmware, settings and outputs, what can the device reach, and what opens all devices of its kind at once? |
 | Traceability | Which device, version and place does each answer belong to, who saw it, how, and who decided what follows? |
 
 A wrong setting, a failed update and a stranger lead to the same open breaker. The device does not know why it was changed. So each device is compared once with what was released, and all three ask at each difference.

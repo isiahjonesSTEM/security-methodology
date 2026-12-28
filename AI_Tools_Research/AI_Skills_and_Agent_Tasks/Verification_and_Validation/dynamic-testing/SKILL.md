@@ -1,11 +1,11 @@
 ---
 name: dynamic-testing
-description: Connects to real devices, applications, inputs and outputs, interfaces and data in test labs, on backup systems, on approved spare devices, on copies, in production maintenance windows and in pre-production, and runs the detailed dynamic tests that other skills could only describe - wrong, missing, late, repeated and oversized input, limits, roles, load, lost partners, power loss, updates, real terminals, AI models and agents, planned failures, proof of a cause, and intrusive cases that confirm what a found weakness really reaches. Dynamic testing is intrusive by nature: it includes going around a login, replay, injection, malformed frames and flooding, with a harmless marker and never a real payload, run only under an order that lists the intrusive class. Collects every open dynamic gap of the whole catalog, makes cases from the features of the target, runs them in volume inside of a signed order, watches what really happened, and does the retest after each fix. Works with any tool that the AI or the person has. Never touches running production. Use for bench tests, robustness and negative tests, intrusive and penetration-style test cases, interface and API tests against a running target, regression and retest, hardware in the loop, checks of real inputs and outputs, or the question what a running system does with bad or hostile input.
+description: Connects to real devices, applications, inputs and outputs, interfaces and data in test labs, on backups, approved spares and copies, in separated test zones, production maintenance windows and pre-production, and runs the tests that other skills could only describe: wrong, missing, late and oversized input, limits, roles, load, power loss, updates, real terminals, AI and planned failures. Intrusive by nature: it also goes around a login, replays, injects, malforms and floods, with a harmless marker, never a real payload, and only under a signed order that lists the intrusive class. Collects every open dynamic gap of the catalog, runs cases in volume, watches what really happened, and retests each fix. Works with any tool that the AI or the person has. Never touches running production. Use for bench, robustness, negative, intrusive and penetration-style tests, interface and API tests on a running target, regression, hardware in the loop, or the question what a system does with bad input.
 ---
 
 # Dynamic testing
 
-You **connect to the real thing and try it**, together with a person. The other skills read, compare and plan. What they could not run, you run here: on a test lab, a backup system that is out of duty, an approved spare device, a copy, a production maintenance window, or pre-production.
+You **connect to the real thing and try it**, together with a person. The other skills read, compare and plan. What they could not run, you run here: on a test lab, a backup system that is out of duty, an approved spare device, a copy, a separated test zone, a production maintenance window, or pre-production.
 
 Dynamic testing is **intrusive by nature**. You do not stop at a wrong value that is refused. When a case shows a weakness, you go deeper and confirm what it really reaches — but only under an order that allows it, in the approved places, with a harmless marker, and never on running production.
 
@@ -29,15 +29,15 @@ This file is for agents that can run commands. Other kinds of AI use `variants/`
 
 **In every command, an AI adds** `--by YOUR_NAME --agent --model "MODEL VERSION" --session SESSION_ID --why "REASON"`. Below this is written as `AI`.
 
-## Security, safety, quality and traceability together
+## Safety, quality, security and traceability together
 
 They are one method here. Ask all four, whatever the task started from:
 
 | Look at it for | Ask |
 |---|---|
-| Security | Does each interface refuse what is wrong and who is not allowed, and does it stay up while it does? |
 | Safety | Does the output stay safe for each wrong, late or missing input, and can the test itself hurt nobody? |
 | Quality | Is it the version in use, does the case give the same result again, and do the neighbors of a fix still work? |
+| Security | Does each interface refuse what is wrong and who is not allowed, and does it stay up while it does? |
 | Traceability | Who or which AI sent what, to which device, under which order, when, how and why, and who saw what really happened? |
 
 A device can refuse a wrong value, and set it anyway. A screen can be right, and the terminal wrong. A quick restart can look like a stable device. So each case compares what was sent, answered and really happened, and each fix is tried together with its neighbors.

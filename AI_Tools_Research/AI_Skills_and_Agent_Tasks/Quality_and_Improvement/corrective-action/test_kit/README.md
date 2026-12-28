@@ -12,7 +12,7 @@ python3 test_kit/kit.py
 | `own-tests` | The skill's own tests pass here | The kit | None |
 | `own-cases` | Your list of cases is read completely | A person, with the kit | CA-GAP-04 |
 | `replay` | A past case leads to a cause that people accept | A person, with the kit | CA-GAP-05 |
-| `three` | A real case was looked at for security, safety and quality together | A person, with the kit | CA-GAP-01 |
+| `three` | A real case was looked at for safety, quality and security together | A person, with the kit | CA-GAP-01 |
 | `count` | The waiting time was checked with your own numbers | A person, with the kit | CA-GAP-06 |
 | `duties` | The reporting duties for your site are known | A person, with the kit | CA-GAP-02, CA-GAP-03 |
 | `model` | Your AI does not stop at human error | A person, with the kit | CA-GAP-07 |

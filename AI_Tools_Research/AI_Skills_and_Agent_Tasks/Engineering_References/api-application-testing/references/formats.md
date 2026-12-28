@@ -8,7 +8,7 @@ All tables are CSV in UTF-8. Several words in one cell are separated by `;`.
 |---|---|---|
 | `id`, `what` | Yes | Short name, and what it is |
 | `types` | Yes | `SAR`, `EDR`, `HDR`, `NDR`, or several |
-| `systems` | | `DCS`, `SCADA`, `BMS`, `SIS`, `PLC`, `HIST`, `ENG`, `IOT`, `VIRT`, `WEB`, or several |
+| `systems` | | `DCS`, `SCADA`, `BAS`, `SIS`, `PLC`, `HIST`, `ENG`, `IOT`, `VIRT`, `WEB`, or several |
 | `has` | | Words from `apptest.py kinds` |
 | `consequence` | Yes | `injury`, `environment`, `equipment`, `product`, `downtime`, `data`, `small` |
 | `controls` | | `yes` if it moves something in the plant |

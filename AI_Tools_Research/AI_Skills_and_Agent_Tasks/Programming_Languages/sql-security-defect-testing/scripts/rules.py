@@ -12,10 +12,10 @@ import sys
 
 # key: (name, what it serves)
 GROUPS = {
-    "INJ": ("Statements built from text", "security, safety"),
-    "PRV": ("Accounts and rights", "security, safety"),
+    "INJ": ("Statements built from text", "safety, security"),
+    "PRV": ("Accounts and rights", "safety, security"),
     "DEF": ("Code that runs with the rights of somebody else", "security"),
-    "OUT": ("Ways out of the database", "security, safety"),
+    "OUT": ("Ways out of the database", "safety, security"),
     "SEC": ("Secrets", "security"),
     "CRY": ("Encryption and login", "security"),
     "TYP": ("Types, units and conversion", "safety, quality"),
@@ -26,18 +26,18 @@ GROUPS = {
     "ERR": ("Errors", "safety, quality"),
     "SCH": ("Tables, keys and rules", "safety, quality"),
     "TRG": ("Triggers, jobs and events", "safety, quality"),
-    "MIG": ("Changes to the database", "quality, safety"),
+    "MIG": ("Changes to the database", "safety, quality"),
     "RES": ("Load, size and speed", "safety, quality"),
     "SAF": ("Process and safety", "safety"),
-    "AUD": ("History and proof", "traceability, security"),
+    "AUD": ("History and proof", "security, traceability"),
     "BAK": ("Backup, copy and return", "safety, quality"),
-    "CFG": ("Settings that the code depends on", "security, quality"),
-    "EXT": ("SQL inside of other code and tools", "security, quality"),
-    "AIM": ("AI and the database", "security, safety"),
+    "CFG": ("Settings that the code depends on", "quality, security"),
+    "EXT": ("SQL inside of other code and tools", "quality, security"),
+    "AIM": ("AI and the database", "safety, security"),
     "QLT": ("Readable and testable", "quality"),
-    "OLD": ("Backlog of older versions", "security, quality"),
-    "IFC": ("Interfaces, inputs and outputs", "security, safety, quality"),
-    "DIA": ("Special to one database", "security, safety, quality")}
+    "OLD": ("Backlog of older versions", "quality, security"),
+    "IFC": ("Interfaces, inputs and outputs", "safety, quality, security"),
+    "DIA": ("Special to one database", "safety, quality, security")}
 
 ENGINES = {"all": "every database", "MS": "SQL Server", "OR": "Oracle", "PG": "PostgreSQL", "MY": "MySQL and MariaDB", "LT": "SQLite", "DB": "Db2", "IX": "Informix", "HA": "SAP HANA and MaxDB",
            "SY": "Sybase ASE, IQ and SQL Anywhere", "FB": "Firebird and InterBase", "ZE": "Actian Zen, Ingres, OpenEdge", "AC": "Access and Jet", "EM": "SQL Server Compact, LocalDB, dBase, FoxPro, Paradox, DuckDB, H2, HSQLDB, Derby",

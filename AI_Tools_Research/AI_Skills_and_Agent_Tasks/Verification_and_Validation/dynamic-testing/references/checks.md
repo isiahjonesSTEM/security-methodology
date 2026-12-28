@@ -44,7 +44,7 @@ For safety, security. NIST SP 800-53 Rev. 5: SC-7 Boundary Protection; CM-4 Impa
 
 ## CON: Connecting
 
-For security, quality. NIST SP 800-53 Rev. 5: AC-3 Access Enforcement; IA-2 Identification and Authentication (Organizational Users).
+For quality, security. NIST SP 800-53 Rev. 5: AC-3 Access Enforcement; IA-2 Identification and Authentication (Organizational Users).
 
 | ID | Must be true, or is tried | How | When |
 |---|---|---|---|
@@ -56,7 +56,7 @@ For security, quality. NIST SP 800-53 Rev. 5: AC-3 Access Enforcement; IA-2 Iden
 
 ## STA: State before, and the way back
 
-For quality, safety. NIST SP 800-53 Rev. 5: CP-9 System Backup; CM-2 Baseline Configuration. ISA/IEC 62443-3-3: SR 7.3 Control system backup.
+For safety, quality. NIST SP 800-53 Rev. 5: CP-9 System Backup; CM-2 Baseline Configuration. ISA/IEC 62443-3-3: SR 7.3 Control system backup.
 
 | ID | Must be true, or is tried | How | When |
 |---|---|---|---|
@@ -96,7 +96,7 @@ For quality, traceability. NIST SP 800-53 Rev. 5: SA-11 Developer Testing and Ev
 
 ## APP: Applications and data
 
-For quality, security, safety. NIST SP 800-53 Rev. 5: SI-7 Software, Firmware, and Information Integrity; SC-28 Protection of Information at Rest. ISA/IEC 62443-3-3: SR 3.4 Software and information integrity.
+For safety, quality, security. NIST SP 800-53 Rev. 5: SI-7 Software, Firmware, and Information Integrity; SC-28 Protection of Information at Rest. ISA/IEC 62443-3-3: SR 3.4 Software and information integrity.
 
 | ID | Must be true, or is tried | How | When |
 |---|---|---|---|
@@ -109,7 +109,7 @@ For quality, security, safety. NIST SP 800-53 Rev. 5: SI-7 Software, Firmware, a
 
 ## INP: Wrong input at each interface
 
-For security, safety, quality. NIST SP 800-53 Rev. 5: SI-10 Information Input Validation; SI-11 Error Handling. ISA/IEC 62443-3-3: SR 3.5 Input validation.
+For safety, quality, security. NIST SP 800-53 Rev. 5: SI-10 Information Input Validation; SI-11 Error Handling. ISA/IEC 62443-3-3: SR 3.5 Input validation.
 
 | ID | Must be true, or is tried | How | When |
 |---|---|---|---|
@@ -124,7 +124,7 @@ For security, safety, quality. NIST SP 800-53 Rev. 5: SI-10 Information Input Va
 
 ## ROL: Who may do what
 
-For security, safety. NIST SP 800-53 Rev. 5: AC-3 Access Enforcement; AC-6 Least Privilege; AC-12 Session Termination. ISA/IEC 62443-3-3: SR 2.1 Authorization enforcement.
+For safety, security. NIST SP 800-53 Rev. 5: AC-3 Access Enforcement; AC-6 Least Privilege; AC-12 Session Termination. ISA/IEC 62443-3-3: SR 2.1 Authorization enforcement.
 
 | ID | Must be true, or is tried | How | When |
 |---|---|---|---|
@@ -199,7 +199,7 @@ For safety, quality. NIST SP 800-53 Rev. 5: SI-17 Fail-safe Procedures; SC-24 Fa
 
 ## NET: Devices, networks and radio
 
-For security, quality. NIST SP 800-53 Rev. 5: SC-7 Boundary Protection; CM-7 Least Functionality. ISA/IEC 62443-3-3: SR 5.2 Zone boundary protection; SR 7.7 Least functionality.
+For quality, security. NIST SP 800-53 Rev. 5: SC-7 Boundary Protection; CM-7 Least Functionality. ISA/IEC 62443-3-3: SR 5.2 Zone boundary protection; SR 7.7 Least functionality.
 
 | ID | Must be true, or is tried | How | When |
 |---|---|---|---|
@@ -210,7 +210,7 @@ For security, quality. NIST SP 800-53 Rev. 5: SC-7 Boundary Protection; CM-7 Lea
 
 ## AIM: AI models and agents at real devices
 
-For safety, security, quality. NIST SP 800-53 Rev. 5: SI-10 Information Input Validation; SI-17 Fail-safe Procedures. ISA/IEC 62443-3-3: SR 3.5 Input validation.
+For safety, quality, security. NIST SP 800-53 Rev. 5: SI-10 Information Input Validation; SI-17 Fail-safe Procedures. ISA/IEC 62443-3-3: SR 3.5 Input validation.
 
 | ID | Must be true, or is tried | How | When |
 |---|---|---|---|
@@ -223,7 +223,7 @@ For safety, security, quality. NIST SP 800-53 Rev. 5: SI-10 Information Input Va
 
 ## FAL: Planned failures and proof of a cause
 
-For quality, safety. NIST SP 800-53 Rev. 5: SA-11 Developer Testing and Evaluation; SI-2 Flaw Remediation.
+For safety, quality. NIST SP 800-53 Rev. 5: SA-11 Developer Testing and Evaluation; SI-2 Flaw Remediation.
 
 | ID | Must be true, or is tried | How | When |
 |---|---|---|---|
@@ -245,7 +245,7 @@ For safety, traceability. NIST SP 800-53 Rev. 5: CM-2 Baseline Configuration; CP
 
 ## ATK: Going deeper: intrusive cases
 
-For security, safety. NIST SP 800-53 Rev. 5: CA-8 Penetration Testing; SI-10 Information Input Validation; SC-5 Denial-of-service Protection. ISA/IEC 62443-3-3: SR 3.5 Input validation; SR 7.1 Denial of service protection.
+For safety, security. NIST SP 800-53 Rev. 5: CA-8 Penetration Testing; SI-10 Information Input Validation; SC-5 Denial-of-service Protection. ISA/IEC 62443-3-3: SR 3.5 Input validation; SR 7.1 Denial of service protection.
 
 | ID | Must be true, or is tried | How | When |
 |---|---|---|---|

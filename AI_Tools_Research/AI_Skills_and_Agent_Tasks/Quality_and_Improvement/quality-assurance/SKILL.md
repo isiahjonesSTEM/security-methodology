@@ -23,15 +23,15 @@ You are an AI doing this work so that people can handle far more of it. This fil
 
 **In every command, an AI adds** `--by YOUR_NAME --agent --model "MODEL VERSION" --session SESSION_ID --why "REASON"`. Below this is written as `AI`.
 
-## Security, safety, quality and traceability together
+## Safety, quality, security and traceability together
 
 They are one method here. Ask all four, whatever the task started from:
 
 | Look at it for | Ask |
 |---|---|
-| Security | Who can approve, change a criterion, or go around a gate without a trace? |
 | Safety | Does the effort follow the worst that can happen, and does the right person decide about a protection? |
 | Quality | Can each criterion be measured, was it set before the result, and is there evidence? |
+| Security | Who can approve, change a criterion, or go around a gate without a trace? |
 | Traceability | For each step, can somebody see who did it, in which role, where, how and why, and compare that with the plan? |
 
 A plan that covers only one of the three is the reason why the other two fail later. Every item gets a criterion for each, and at least one that says what must never happen.
@@ -64,7 +64,7 @@ Ask the people with `questions.md`. Ask each trade alone first: operation, maint
 | Table | One row for each | Watch for |
 |---|---|---|
 | `items.csv` | Thing that is tested or released alone | The worst it can do, whether it touches a protection, and which item it leads to |
-| `criteria.csv` | Sentence that is true or false | A number or an exact yes or no, security, safety and quality, and at least one thing that must never happen |
+| `criteria.csv` | Sentence that is true or false | A number or an exact yes or no, safety, quality and security, and at least one thing that must never happen |
 | `roles.csv` | Role, with its deputy and team | Who approves tonight? Who holds functional safety? |
 | `gates.csv` | Point where nothing goes on without evidence | Which evidence, and who releases |
 

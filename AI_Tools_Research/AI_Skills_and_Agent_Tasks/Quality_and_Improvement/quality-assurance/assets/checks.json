@@ -1085,7 +1085,7 @@
      "topic": "PLAN",
      "how": "records",
      "rule": "lens",
-     "ask": "Which of security, safety and quality did nobody ask about?",
+     "ask": "Which of safety, quality and security did nobody ask about?",
      "look": "The criteria, sorted by the three",
      "near": [
       "SR-3",
@@ -1557,7 +1557,7 @@
     },
     {
      "id": "QAP-39",
-     "name": "Security, safety, process, electrical and software people each believe that somebody else checked it",
+     "name": "Safety, security, process, electrical and software people each believe that somebody else checked it",
      "topic": "HANDOVER",
      "how": "person",
      "rule": "",

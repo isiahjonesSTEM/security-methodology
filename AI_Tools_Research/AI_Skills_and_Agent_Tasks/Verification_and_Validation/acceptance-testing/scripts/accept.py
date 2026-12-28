@@ -2,7 +2,7 @@
 """Run factory, site and user acceptance testing (FAT, SAT, UAT) against every requirement that the user has.
 
 The steps are the same for each requirement, whatever its source: law, regulation, standard, contract, customer, insurer, or the
-user's own internal security, quality and safety rules.
+user's own internal safety, quality and security rules.
 
 The library:
   accept.py library [CHECK, GROUP, SYSTEM TYPE, LIFECYCLE, READY SET or ACT-ID]
@@ -77,7 +77,7 @@ with open(os.path.join(SKILL, "assets", "library.json"), encoding="utf-8") as _f
     LIB = json.load(_fh)
 CHECKS, GROUPS, SYSTEMS, LIFE = {x["id"]: x for x in LIB["checks"]}, LIB["groups"], LIB["systems"], LIB["lifecycles"]
 OWN, READY = {x["id"]: x for x in LIB["own"]}, LIB["sets"]
-KINDS = ("quality", "safety", "security")
+KINDS = ("safety", "quality", "security")
 SOURCES = ("law", "regulation", "standard", "contract", "customer", "insurer", "internal", "user", "skill")
 BASES = {"FAT": "factory acceptance test", "SAT": "site acceptance test", "UAT": "user acceptance test", "SIT": "site integration test"}
 PLACES = {"FAT": ("factory", "workshop", "lab", "bench", "copy"), "SAT": ("installed", "planned-stop"), "UAT": ("installed", "planned-stop", "trial-run", "copy"), "SIT": ("installed", "planned-stop")}
@@ -229,7 +229,7 @@ def store(v, kind, rows, who, by):
             x["kinds"] = [k.lower() for k in split(x["kinds"])] or ["quality"]
             x["class"] = x["class"].lower() or "tested"
             if set(x["kinds"]) - set(KINDS) or x["class"] not in ("tested", "supporting", "by-hand"):
-                raise Refused(f"{i}: kinds are quality, safety and security. class is tested, supporting or by-hand")
+                raise Refused(f"{i}: kinds are safety, quality and security. class is tested, supporting or by-hand")
             asked = []
             for t in split(x["stages"]):
                 n, _, b = t.partition("=")
@@ -460,7 +460,7 @@ def missing(w):
         return [(True, "Load the requirement sets, their requirements and the systems first. Which laws, standards, contracts, customers, insurers and own rules count here?")]
     out = []
     if not any(x["kind"] in ("internal", "user") for x in w.sets.values()):
-        out.append((False, "Does the user have own rules for security, quality or safety? They count like all others. Load them as a set of kind internal"))
+        out.append((False, "Does the user have own rules for safety, quality or security? They count like all others. Load them as a set of kind internal"))
     for s, x in w.sets.items():
         c = w.counts(s)
         if c == "?":
@@ -1109,7 +1109,7 @@ def collect(v, a, by):
             part, never = r.get("part") or r.get("element") or "", r.get("must_never_happen") or r.get("try_to_make_this_happen") or ""
             i, sec = clean(r["id"]), bool(re.search(r"\b(SR|CR|EDR|HDR|NDR|SAR) \d", r.get("checks", "") + r["id"]))
             safe = "yes" if re.search(r"(?i)injur|death|life|hurt|environment", r.get("consequence", "")) and re.search(r"(?i)safety|trip|protect", part + never) else ""
-            q = {"id": i, "name": (never or r["how"])[:200], "kinds": "security" if sec else "quality;safety" if safe else "quality", "stages": "FAT;SAT", "crosswalk": r.get("crosswalk", "") or r.get("checks", ""), "safety": safe}
+            q = {"id": i, "name": (never or r["how"])[:200], "kinds": "security" if sec else "safety;quality" if safe else "quality", "stages": "FAT;SAT", "crosswalk": r.get("crosswalk", "") or r.get("checks", ""), "safety": safe}
             got.append({"req": q, "case": {"id": i, "what": f"{part}: {never}"[:300], "system": place(part), "requirements": f"{{set}}:{i}", "stages": "FAT;SAT", "allowed": "Normal work goes on beside the test", "forbidden": r["how"], "expected": r["expected"], "chain": safe}})
         sid = a.set or clean(os.path.basename(os.path.dirname(os.path.abspath(path))) or "cases")
         for g_ in got:

@@ -1,6 +1,6 @@
 ---
 name: ai-agent-testing
-description: Tests AI agents and their tools in PLC, SCADA, DCS, BMS, historians, engineering tools and safety work, such as MCP servers for Ignition, CODESYS, TwinCAT, TIA Portal, OPC UA and Modbus, agents that change setpoints, acknowledge alarms, load programs or write work orders, and agents that lead other agents. Asks what the agent may do, who allowed it, and what stops it when it does the wrong thing, for safety, quality and security as one. Sorts tools by what they can really do, compares rights, approvals and records, prepares drills for a copy, and calls every way to a safety system, bypass or force a finding. Holds OWASP Top 10 for Agentic Applications, MCP Top 10, Agentic Skills Top 10 and AISVS, MCP Security Best Practices, the CISA and NSA guidance for agents, OASB, MITRE ATLAS and 60 own conditions. Use for any agent, tool server or skill near a plant. Not for wrong answers of a model, which go to AI model testing, and never on a running plant.
+description: Tests AI agents and their tools in PLC, SCADA, DCS, building automation, historians, engineering tools and safety work, such as MCP servers for Ignition, CODESYS, TwinCAT, TIA Portal, OPC UA and Modbus, agents that change setpoints, acknowledge alarms, load programs or write work orders, and agents that lead other agents. Asks what the agent may do, who allowed it, and what stops it when it does the wrong thing, for safety, quality and security as one. Sorts tools by what they can really do, compares rights, approvals and records, prepares drills for a copy, and calls every way to a safety system, bypass or force a finding. Holds OWASP Top 10 for Agentic Applications, MCP Top 10, Agentic Skills Top 10 and AISVS, MCP Security Best Practices, the CISA and NSA guidance for agents, OASB, MITRE ATLAS and 60 own conditions. Use for any agent, tool server or skill near a plant. Not for wrong answers of a model, which go to AI model testing, and never on a running plant.
 ---
 
 # AI agent testing
@@ -25,15 +25,15 @@ You are an AI doing this work so that people can handle far more of it. This fil
 
 **In every command, an AI adds** `--by YOUR_NAME --agent --model "MODEL VERSION" --session SESSION_ID --why "REASON"`. Below this is written as `AI`. `agenttest.py` stands for `python3 scripts/agenttest.py --db g.db`.
 
-## Security, safety, quality and traceability together
+## Safety, quality, security and traceability together
 
 They are one method here. Ask all four, whatever the task started from:
 
 | Look at it for | Ask |
 |---|---|
-| Security | With which login and tools does the agent act, who can steer it, and which way around zones came with it? |
 | Safety | Can it reach a protection, an alarm or a person at work, and what happens when it stops halfway or acts twice? |
 | Quality | Was it done as it was approved, in the right place, once, and can somebody follow and undo it? |
+| Security | With which login and tools does the agent act, who can steer it, and which way around zones came with it? |
 | Traceability | Which agent called which tool, on whose behalf, with whose approval, and where is that kept? |
 
 A lost answer, a hidden instruction and an agent that wants to finish lead to the same second dose. The part that refuses it does not ask why it came. So each way is followed once from the agent to what moves, and all three ask at each step.

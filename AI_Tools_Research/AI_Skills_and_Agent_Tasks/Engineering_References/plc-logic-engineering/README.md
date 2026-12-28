@@ -68,7 +68,7 @@ PLCs, IoT devices, APIs and AI grow together, so five skills test them, each one
 |---|---|
 | **This one** | Control logic, functions and the plant behind them |
 | [`api-application-testing`](../api-application-testing) | What an interface or application lets through. The full OWASP lists |
-| [`ai-model-testing`](../ai-model-testing) | AI in PLC, SCADA, DCS, BMS and safety products: what it answers, predicts, writes and moves |
+| [`ai-model-testing`](../ai-model-testing) | AI in PLC, SCADA, DCS, building automation and safety products: what it answers, predicts, writes and moves |
 | [`ai-agent-testing`](../ai-agent-testing) | What an agent may do, with which tools, rights and approvals |
 | [`iot-device-testing`](../iot-device-testing) | Devices, their components, settings, borders and outputs |
 

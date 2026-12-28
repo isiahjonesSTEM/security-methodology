@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests what an API or application must never let through, in DCS, SCADA, BMS, SIS and every other system, on the web, in the cloud and in virtual machines.
+"""Tests what an API or application must never let through, in DCS, SCADA, building automation, SIS and every other system, on the web, in the cloud and in virtual machines.
 
 It begins with what the call or click can move, and who gets hurt. It reads files. It never connects to anything, and sends nothing.
 
@@ -129,6 +129,8 @@ def parts(v, a, by):
     for r in table(a.file, "parts", "id", "what", "types", "consequence", "built_by"):
         types, systems, has, harm = [x.upper() for x in split(r["types"])], [x.upper() for x in split(r.get("systems"))], [x.lower() for x in split(r.get("has"))], r["consequence"].lower()
         for bad, known, w in ((set(types) - set(TYPES), TYPES, "types"), (set(systems) - set(SYSTEMS), SYSTEMS, "systems"), (set(has) - set(HAS), HAS, "has"), (set(split(r.get("checks", "").lower())) - set(GUARDS), GUARDS, "checks"), ({harm} - set(HARM), HARM, "consequence")):
+            if w == "systems" and "BMS" in bad:
+                raise Refused(f"{r['id']}: BMS has two meanings. Which one is it? For the building, write BAS (building automation). For burner management, which is a protection, write SIS")
             if bad:
                 raise Refused(f"{r['id']}: {', '.join(sorted(bad))} in {w} is not known. Known: {', '.join(known)}")
         if not ID.match(r["id"]):
@@ -544,7 +546,7 @@ def share(v, a, by):
     es, kinds = v.all("part"), {}
     for e in es.values():
         w = words(e)
-        kinds[e["id"]] = "ai" if "ai" in w else "controller" if e["controls"] else "iot" if "IOT" in e["systems"] else "runtime" if {"container", "hypervisor"} & w and "PLC" in e["systems"] else "hmi" if {"SCADA", "DCS", "BMS"} & set(e["systems"]) and {"web", "desktop", "mobile"} & w else "api"
+        kinds[e["id"]] = "ai" if "ai" in w else "controller" if e["controls"] else "iot" if "IOT" in e["systems"] else "runtime" if {"container", "hypervisor"} & w and "PLC" in e["systems"] else "hmi" if {"SCADA", "DCS", "BAS"} & set(e["systems"]) and {"web", "desktop", "mobile"} & w else "api"
     reach = {k for w in ways(v) for k in w["path"]}
     pick_ = {"who": "who", "may": "who", "range": "range", "rate": "rate", "age": "age", "person": "person"}
     out("elements-for-plc-logic.csv", ["id", "what", "kind", "consequence", "built_by", "owner", "where", "safety", "feeds", "checks"], [[e["id"], e["what"], kinds[e["id"]], e["harm"], e["built_by"], e["owner"], e["where"], "yes" if e["safety"] else "no", ";".join(f for f in e["feeds"] if f in reach), ";".join(dict.fromkeys(pick_[c] for c in e["checks"]))] for e in es.values() if e["id"] in reach])
@@ -562,7 +564,7 @@ def share(v, a, by):
     out("test-cases-for-fat-and-sat.csv", ["id", "part", "try_to_make_this_happen", "how", "expected", "checks", "consequence", "not_by", "where", "approved_by", "result", "seen", "by", "evidence"], [[f"{p}-{t}", f"{p} {g[0][0]['what']}", THEMES[t]["never"], THEMES[t]["test"], "It cannot be made to happen", "; ".join(i for _, i, _, _ in g), g[0][0]["harm"], g[0][0]["built_by"], "a copy, a bench or the factory", "", "", "", "", ""] for (p, t), g in by_theme.items()])
     out("requirements.csv", ["id", "text", "kind", "priority", "level", "crosswalk"], [[f"{p}-{t}", f"{p} ({es[p]['what']}): this shall never happen: {THEMES[t]['never']}.", "safety" if es[p]["safety"] else "requirement", pr(es[p]), "", near(t)] for p, t in dict.fromkeys((e["id"], CHECKS[i]["theme"]) for e, i, st, _ in all_ if st != "not applicable")])
     out("requests-for-safety.csv", ["id", "part", "question", "where_it_runs", "confirmed_by_functional_safety", "crosswalk"], [[f"{p}-{t}", f"{p} {g[0][0]['what']}", f"Can this happen, and what does the safety function do then? {THEMES[t]['never']}", g[0][0]["where"], "", near(t)] for (p, t), g in by_theme.items() if es[p]["safety"]])
-    out("cases-for-corrective-action.csv", ["id", "kind", "what", "when", "where", "lens", "severity", "parts", "items", "crosswalk"], [[f"{e['id']}-{th}-{digest([why])[:6]}", "safety-gap" if e["safety"] else "failed-test", fail_text(e, ids[0], why), today().isoformat(), e["where"], "security;quality" + (";safety" if e["safety"] or HARM[e["harm"]] < 2 else ""), pr(e), "", "", near(th, ids[:4])] for e, th, why, ids in grouped(v, ("happens",))])
+    out("cases-for-corrective-action.csv", ["id", "kind", "what", "when", "where", "lens", "severity", "parts", "items", "crosswalk"], [[f"{e['id']}-{th}-{digest([why])[:6]}", "safety-gap" if e["safety"] else "failed-test", fail_text(e, ids[0], why), today().isoformat(), e["where"], ("safety;" if e["safety"] or HARM[e["harm"]] < 2 else "") + "quality;security", pr(e), "", "", near(th, ids[:4])] for e, th, why, ids in grouped(v, ("happens",))])
     acts = manual_actions(v)
     out("manual-actions-for-people.csv", ["id", "class", "standard", "requirement", "what_a_person_does", "supporting_evidence", "owner", "crosswalk", "done_by", "done_on", "evidence"], [[x["id"], x["class"], x["standard"], x["requirement"], x["what"], x["supporting_evidence"], x["owner"], x["crosswalk"], "", "", ""] for x in acts])
     with open(os.path.join(a.out, "change-checks.json"), "w", encoding="utf-8") as fh:

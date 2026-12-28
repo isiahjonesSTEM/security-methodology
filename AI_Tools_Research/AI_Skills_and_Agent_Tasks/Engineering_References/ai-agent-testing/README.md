@@ -1,6 +1,6 @@
 # AI agent testing
 
-Tests what an AI agent and its tools must never do or allow in a plant: agents and tool servers that read, write, start or change something in PLC, SCADA, DCS, BMS, historians, engineering tools and safety work. For safety, quality and security as one method.
+Tests what an AI agent and its tools must never do or allow in a plant: agents and tool servers that read, write, start or change something in PLC, SCADA, DCS, building automation, historians, engineering tools and safety work. For safety, quality and security as one method.
 
 ## What makes it different
 

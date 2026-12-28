@@ -23,7 +23,7 @@
    "capability": "defect-testing:cpp",
    "name": "C++ defect testing",
    "order": 2,
-   "gives": "Proven defects in C++ libraries and tools"
+   "gives": "Proven defects in C++ programs, libraries, controllers and firmware"
   },
   {
    "capability": "defect-testing:rust",
@@ -77,7 +77,7 @@
    "capability": "ai-testing:models",
    "name": "AI model testing (LLM, multimodal, machine learning)",
    "order": 1,
-   "gives": "Where AI is in PLC, SCADA, DCS, BMS and safety products, what its answers can move and what holds a wrong one, projects before and after an AI, records of what it did, questions with known answers, and what the scores of AI safety benchmarks do not show"
+   "gives": "Where AI is in PLC, SCADA, DCS, building automation and safety products, what its answers can move and what holds a wrong one, projects before and after an AI, records of what it did, questions with known answers, and what the scores of AI safety benchmarks do not show"
   },
   {
    "capability": "ai-testing:agents",
@@ -95,7 +95,7 @@
    "capability": "corrective-action:root-cause",
    "name": "Corrective action",
    "order": 4,
-   "gives": "Tested root causes, looked at for security, safety and quality together, and actions that a person approved, that were carried out everywhere, and that hold"
+   "gives": "Tested root causes, looked at for safety, quality and security together, and actions that a person approved, that were carried out everywhere, and that hold"
   },
   {
    "capability": "remediation:pull-request",
@@ -113,7 +113,7 @@
    "capability": "quality-control:change",
    "name": "Quality control",
    "order": 6,
-   "gives": "Released changes, documents, AI work and hardware, a list of what was left out in a hurry, and tested maintenance for assets, people, data and operations"
+   "gives": "Released changes, documents, AI work and hardware, a list of checks that were skipped in a rush, and tested maintenance for assets, people, data and operations"
   },
   {
    "capability": "verification:independent",
@@ -125,7 +125,7 @@
    "capability": "functional-acceptance:test",
    "name": "Acceptance testing: FAT, SAT and UAT",
    "order": 8,
-   "gives": "Proof that every quality, safety and security function works as required, expected and designed, for each requirement source of the user"
+   "gives": "Proof that every safety, quality and security function works as required, expected and designed, for each requirement source of the user"
   },
   {
    "capability": "intrusive-testing:v-and-v",
@@ -1630,6 +1630,448 @@
    ],
    "needs": "rtos-testing:freertos",
    "because": "Stack checks, priorities and interrupts are settings of the kernel"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "language:c"
+   ],
+   "needs": "defect-testing:c",
+   "because": "C files in the same project, and what passes the border between both"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "CPP-SQL",
+    "C-SQL"
+   ],
+   "needs": "defect-testing:sql",
+   "because": "The statement, account privileges and schema need testing, not only the C++ line"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "CPP-FFI",
+    "language:python"
+   ],
+   "needs": "defect-testing:python",
+   "because": "The Python side of the boundary passes objects, lengths and threads that C++ trusts"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "CPP-FFI",
+    "language:java"
+   ],
+   "needs": "defect-testing:java",
+   "because": "The Java side of JNI keeps references and threads that C++ relies on"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "CPP-WIN-17",
+    "language:dotnet"
+   ],
+   "needs": "defect-testing:dotnet",
+   "because": "The .NET side of C++/CLI and COM interop decides when an object ends"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "CPP-FFI",
+    "language:javascript"
+   ],
+   "needs": "defect-testing:nodejs",
+   "because": "The JavaScript side of a native module decides when it is called and with what"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "shared-cause"
+   ],
+   "needs": "corrective-action:root-cause",
+   "because": "The same cause produced several findings, so the process that allowed it needs a corrective action"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "CPP-NET",
+    "CPP-SER",
+    "CPP-STR-07",
+    "CPP-UNI-05",
+    "CPP-NUM-02",
+    "CPP-NUM-03",
+    "CPP-WIN",
+    "CPP-FFI",
+    "C-MEM-30",
+    "C-INT-01",
+    "C-KRN",
+    "CPP-KRN",
+    "C-FFI",
+    "CPP-ACC"
+   ],
+   "needs": "dynamic-testing:input-output",
+   "because": "The source shows a check is missing; running the interface with real inputs shows what happens and proves the fix"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "CPP-OWN",
+    "CPP-LIF",
+    "CPP-ITR",
+    "CPP-LAM",
+    "CPP-COR",
+    "CPP-CMD",
+    "CPP-SQL",
+    "CPP-IOS-04",
+    "CPP-SEC-02",
+    "CPP-TLS",
+    "CPP-NET-06",
+    "CPP-SER",
+    "CPP-WIN",
+    "CPP-STR-09",
+    "C-MEM",
+    "C-FMT",
+    "C-PRV",
+    "CPP-DIS"
+   ],
+   "needs": "intrusive-testing:v-and-v",
+   "because": "Outside input can reach this, so it needs attack cases in an isolated environment"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "CPP-CON",
+    "CPP-EMB",
+    "CPP-CTL",
+    "CPP-SAF-09",
+    "CPP-WIN-18",
+    "CPP-NET-04",
+    "CPP-OWN-07",
+    "CPP-OWN-10",
+    "C-RES",
+    "C-MEM-29",
+    "C-MEM-15",
+    "CPP-COR"
+   ],
+   "needs": "operational-test:evaluation",
+   "because": "Races, leaks, a full heap and missed cycles show up under realistic load and run time"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "CPP-EXC",
+    "CPP-NUM",
+    "CPP-UND",
+    "CPP-CLS",
+    "CPP-TMP",
+    "CPP-ALG",
+    "C-ERR",
+    "C-LOG",
+    "C-UND"
+   ],
+   "needs": "functional-acceptance:test",
+   "because": "Changing error handling, arithmetic or the behavior of a class can change results users rely on"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "CPP-SEC",
+    "CPP-CRY",
+    "CPP-OLD",
+    "CPP-BLD",
+    "CPP-ABI",
+    "CPP-TCH",
+    "C-OLD",
+    "C-BLD",
+    "EXP"
+   ],
+   "needs": "remediation:pull-request",
+   "because": "Needs steps outside the code, such as replacing a key, a library, a compiler or a runtime, or building every part again"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "CPP-CTL",
+    "CPP-EMB",
+    "C-EMB"
+   ],
+   "needs": "logic-testing:structured-text",
+   "because": "The control logic around this module depends on the values and timing it gives"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "any"
+   ],
+   "needs": "verification:independent",
+   "because": "The skill that made the fix cannot be its independent verifier"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "any"
+   ],
+   "needs": "orchestration:traceability",
+   "because": "Every finding stays on the POA&M until it is approved, fixed, tested, and closed at a final review"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "CPP-SAF",
+    "C-SAF"
+   ],
+   "needs": "logic-testing:safety-logic",
+   "because": "The safety function around this code has to be checked too, with a functional safety person"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "CPP-SAF",
+    "C-SAF",
+    "CPP-CTL"
+   ],
+   "needs": "functional-acceptance:test",
+   "because": "The safe state after a fault or an exception has to be shown on the whole function"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "CPP-ACC",
+    "C-ACC"
+   ],
+   "needs": "requirement-testing:iec-62443",
+   "because": "Who may do what is a requirement, and each interface has to meet it"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "CPP-QLT",
+    "C-QLT"
+   ],
+   "needs": "quality-control:change",
+   "because": "Limits for complexity and test coverage belong to the inspection of each change"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "fixed",
+    "device"
+   ],
+   "needs": "validation:intended-use",
+   "because": "The finished device or program is shown in the setting it is meant for"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "fix ready"
+   ],
+   "needs": "quality-control:change",
+   "because": "A fix is inspected before it is released"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "shared-cause"
+   ],
+   "needs": "reference:cwe-cpe-cci",
+   "because": "The rule that was missing, and the phase that could have prevented the defect"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "control",
+    "interface"
+   ],
+   "needs": "engineering-check:plc-logic",
+   "because": "Which effect on a plant must never come out of the defect"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "CPP-AIR"
+   ],
+   "needs": "ai-testing:models",
+   "because": "The model behind the runtime needs its own test: shapes, limits, origin and what happens with a wrong answer"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "CPP-WIN",
+    "C-WIN"
+   ],
+   "needs": "os-testing:windows",
+   "because": "How Windows loads, runs and protects the program decides what the finding leads to"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "CPP-WIN",
+    "opc"
+   ],
+   "needs": "protocol-testing:opc-da",
+   "because": "OPC Classic from the outside: rights, wrong items, lost clients, and values without quality"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "CPP-MAC",
+    "C-MAC"
+   ],
+   "needs": "os-testing:macos",
+   "because": "How macOS signs, starts and isolates the program decides what the finding leads to"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "CPP-MAC",
+    "C-MAC"
+   ],
+   "needs": "os-testing:ios",
+   "because": "How iOS signs, starts and isolates the app decides what the finding leads to"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "CPP-MAC"
+   ],
+   "needs": "defect-testing:objective-c",
+   "because": "The Objective-C side of the same file keeps its own references and exceptions"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "CPP-KRN",
+    "C-KRN"
+   ],
+   "needs": "os-testing:linux",
+   "because": "A driver or kernel module works with the rights of the whole system"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "CPP-EMB",
+    "C-EMB-06"
+   ],
+   "needs": "rtos-testing:freertos",
+   "because": "Heap, stack checks, priorities and interrupts are settings of the kernel"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "CPP-QTF",
+    "hmi"
+   ],
+   "needs": "peripheral-testing:hmi",
+   "because": "The panel or station that runs the program: accounts, ports, updates and what the operator sees"
+  },
+  {
+   "from": "verification:independent",
+   "when": [
+    "failed",
+    "CPP-"
+   ],
+   "needs": "defect-testing:cpp",
+   "because": "A fix or finding that fails verification goes back to the skill it came from"
+  },
+  {
+   "from": "validation:intended-use",
+   "when": [
+    "failed",
+    "CPP-"
+   ],
+   "needs": "defect-testing:cpp",
+   "because": "It does not work in real use, so it goes back to the skill it came from"
+  },
+  {
+   "from": "quality-control:change",
+   "when": [
+    "defect",
+    "CPP-"
+   ],
+   "needs": "defect-testing:cpp",
+   "because": "Secrets, leftovers and rule violations go to the skill of the language"
+  },
+  {
+   "from": "corrective-action:root-cause",
+   "when": [
+    "test a cause",
+    "CPP-"
+   ],
+   "needs": "defect-testing:cpp",
+   "because": "The skill of the part tests a cause, and looks for the same defect elsewhere"
+  },
+  {
+   "from": "quality-assurance:process",
+   "when": [
+    "effort"
+   ],
+   "needs": "defect-testing:cpp",
+   "because": "The effort, the tester and what an AI may do are set before the test begins"
+  },
+  {
+   "from": "defect-testing:c",
+   "when": [
+    "language:cpp"
+   ],
+   "needs": "defect-testing:cpp",
+   "because": "C++ files and classes behind a C interface need their own ownership, lifetime and exception tests"
+  },
+  {
+   "from": "defect-testing:sql",
+   "when": [
+    "language:cpp"
+   ],
+   "needs": "defect-testing:cpp",
+   "because": "C++ around the statement, such as ODBC, OCI or a function of the server, needs its own test"
+  },
+  {
+   "from": "application-testing:api",
+   "when": [
+    "native"
+   ],
+   "needs": "defect-testing:cpp",
+   "because": "Memory and lifetime of native code in a client, server or driver"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "firmware"
+   ],
+   "needs": "defect-testing:cpp",
+   "because": "Firmware in C++"
+  },
+  {
+   "from": "logic-testing:safety-logic",
+   "when": [
+    "language:cpp"
+   ],
+   "needs": "defect-testing:cpp",
+   "because": "C++ in or around a safety function"
+  },
+  {
+   "from": "engineering-check:plc-logic",
+   "when": [
+    "language:cpp"
+   ],
+   "needs": "defect-testing:cpp",
+   "because": "C++ modules in a controller, and HMI or SCADA programs that write to it"
+  },
+  {
+   "from": "ai-testing:models",
+   "when": [
+    "runtime"
+   ],
+   "needs": "defect-testing:cpp",
+   "because": "The runtime that loads the model file and gives the answer to the plant"
+  },
+  {
+   "from": "dynamic-testing:input-output",
+   "when": [
+    "native"
+   ],
+   "needs": "defect-testing:cpp",
+   "because": "What really happened goes back to the finding in the code"
   },
   {
    "from": "defect-testing:sql",
@@ -3244,7 +3686,7 @@
      "defect-testing:objective-c",
      "defect-testing:r"
     ],
-    "note": "Python, C and SQL are done. Each further language gets the same depth as Python, C and SQL: its own scanner, proof by test, supported versions, interfaces and dependencies, safety checks, fixes as pull requests, tests of the skill, all AI variants, gaps, test kit and guide"
+    "note": "Python, C, SQL and C++ are done. Each further language gets the same depth as Python, C and SQL: its own scanner, proof by test, supported versions, interfaces and dependencies, safety checks, fixes as pull requests, tests of the skill, all AI variants, gaps, test kit and guide"
    },
    {
     "what": "Control logic",
@@ -3330,7 +3772,7 @@
     "until_then": "Skills list the interfaces that were not run, and a person arranges the tests"
    }
   ],
-  "required_rules": "Never in production, unless a person approves testing an existing production weakness. The AI asks first, and the approval is recorded with the finding."
+  "required_rules": "Never in running production. A weakness that exists only in production is tested in an approved production maintenance window, while the process is down. The AI asks a person first, and the approval is recorded with the finding."
  },
  "stack_note": "Every part is or will be its own skill. The dependencies reflect what these products are commonly built with, so confirm them for the actual product.",
  "layer_notes": {
@@ -6291,13 +6733,8 @@
   }
  },
  "focus": {
-  "note": "Security, safety, quality and traceability are one method here, not four. A gap in one opens the others: a rushed release leaves an open access, an open access can stop a safety function, a missed calibration makes a good product dangerous, and when nobody can see who did what, where, how and why, none of it can be found or corrected. Every skill in this catalog looks at its subject through all four, and passes on what it finds.",
+  "note": "Safety, quality, security and traceability are one method here, not four. A gap in one opens the others: a rushed release leaves access open, open access can stop a safety function, a missed calibration makes a good product dangerous, and when nobody can see who did what, where, how and why, none of it can be found or corrected. Every skill in this catalog looks at its subject through all four, and passes on what it finds.",
   "lenses": [
-   {
-    "name": "Security",
-    "asks": "Could somebody use this on purpose?",
-    "examples": "Open access, missing updates, unknown changes, secrets in code, weak interfaces"
-   },
    {
     "name": "Safety",
     "asks": "Could this hurt people, the environment or the plant?",
@@ -6307,6 +6744,11 @@
     "name": "Quality",
     "asks": "Does it do what was promised, every time?",
     "examples": "Defects, untested changes, missing maintenance, wrong documents, processes that drift"
+   },
+   {
+    "name": "Security",
+    "asks": "Could somebody use this on purpose?",
+    "examples": "Open access, missing updates, unknown changes, secrets in code, weak interfaces"
    },
    {
     "name": "Traceability",
@@ -6334,6 +6776,13 @@
     "quality": "Is the behavior defined, on every compiler and processor it is built for, and does it fit in time and memory?",
     "traceability": "Who scanned, proved and connected each finding, with which compiler and version of the code, and does that go with the fix?",
     "together": "The same overflow can crash a device, open it, or change a limit. Name all that apply in the finding. A fix that adds time or a restart can break a safety function, so say that in the pull request."
+   },
+   "cpp-security-defect-testing": {
+    "security": "Can somebody from outside control the length, the index, the type, or how long an object lives?",
+    "safety": "Does this code run in or beside a device that moves, heats, switches or protects something? Which state do the outputs keep when an exception ends the program?",
+    "quality": "Is the behavior defined, on every compiler, standard and processor it is built for, and does it fit in time and memory? Is it clear who owns each object?",
+    "traceability": "Who scanned, proved and connected each finding, with which compiler, standard and version of the code, and does that go with the fix?",
+    "together": "The same dead reference can crash a device, open it, or change a limit. An exception nobody catches ends the program, and the outputs stay where they were. Name all that apply in the finding. A fix that adds time or a restart can break a safety function, so say that in the pull request."
    },
    "sql-security-defect-testing": {
     "security": "Who can change what the database runs, reads or gives out, and with whose rights?",
@@ -6431,14 +6880,14 @@
     "safety": "What does it do to control and safety functions, now and in an emergency: lock out, delay, disconnect or restart?",
     "quality": "Is it the approved value on every system, today, and does everything else still work?",
     "traceability": "Who approved, changed, checked and rolled back each setting, on which system, by which test, and why?",
-    "together": "A good security setting can lock an operator out, and a good safety bypass can open an access. Nothing that can disturb control is approved before somebody tried it where it does no harm, and each change is checked by security, safety and quality from one shared list."
+    "together": "A good security setting can lock an operator out, and a good safety bypass can open an access. Nothing that can disturb control is approved before somebody tried it where it does no harm, and each change is checked by safety, quality and security from one shared list."
    },
    "plc-logic-engineering": {
     "security": "Who could bring this about on purpose, and does the plant accept it from anybody who can reach it?",
     "safety": "Whom or what does it hurt, what prevents it, and what does that protection share with the thing that it guards?",
     "quality": "Does it do its function in every situation, also after a failure, a restart and a change, and did anybody try to make it fail?",
     "traceability": "Who said that this must never happen, who showed that it cannot, on which version of the logic, and how?",
-    "together": "The same hole serves a mistake, a failure and an attack. A valve that takes both commands does not ask who sent them. So there is one list of what must never happen, and security, safety and quality test it together."
+    "together": "The same hole serves a mistake, a failure and an attack. A valve that takes both commands does not ask who sent them. So there is one list of what must never happen, and safety, quality and security test it together."
    },
    "safety-systems-testing": {
     "security": "Who could change, bypass, delay or blind this function, from where, and would anybody notice?",

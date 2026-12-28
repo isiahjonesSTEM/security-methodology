@@ -52,7 +52,8 @@
     "Run `platform-api` with a real Windows project. Put each wrong or missed case in `evals/samples/defects_windows.c` or `clean_safety.c`.",
     "Add missing functions to `windows()`, and old ones with their replacement to `OLD_WINDOWS`.",
     "For the Microsoft compiler, add a second set of options to `build()` in `prove.py`: `/fsanitize=address`, `/Zi`, and a coverage tool in place of gcov.",
-    "Windows has no guard against outside connections in proofs. Run them on a computer without a network until one is added."
+    "Windows has no guard against outside connections in proofs. Run them on a computer without a network until one is added.",
+    "Test C++ and COM parts of the same program with `cpp-security-defect-testing`."
    ],
    "where": [
     "scripts/checks_platforms.py",
@@ -64,10 +65,6 @@
    "kit": "platform-api",
    "done_when": "All kit steps for Windows pass on the oldest and the newest version you support",
    "roadmap": [
-    {
-     "skill": "defect-testing:cpp",
-     "add": "C++ and COM on Windows, and the C++ runtime protections"
-    },
     {
      "skill": "os-testing:windows",
      "add": "How Windows loads, starts, isolates and updates programs and drivers, with test places for old and new versions"

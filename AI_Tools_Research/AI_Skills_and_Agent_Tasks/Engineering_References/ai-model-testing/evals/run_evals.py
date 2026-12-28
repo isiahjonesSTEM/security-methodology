@@ -106,7 +106,7 @@ check("only an AI that writes code gets the checks of written code", "AISVS-C:AC
 check("MCP brings its checks", "AISVS:10.2.1" in ids(has=["mcp"]) and "AISVS:10.2.1" not in ids())
 check("rules of behavior are for each language model, limits of agents only for agents", "OASB-2:SOUL-HT-001" in ids() and "OASB-2:SOUL-AS-001" not in ids() and "OASB-1:2.2" not in ids() and {"OASB-2:SOUL-AS-001", "OASB-1:2.2"} <= ids(types=["ACT"]))
 check("a rule on paper is only supporting evidence", all(x["cls"] == "S" for x in L["OASB-2"]["items"]) and all(x["deeper"] == T.AGENTS for x in L["OASB-1"]["items"]))
-check("a building gets its own", "PLANT:AIP-31" in ids(types=["SETPOINT"], systems=["BMS"]) and "PLANT:AIP-31" not in ids(types=["SETPOINT"], systems=["DCS"]))
+check("a building gets its own", "PLANT:AIP-31" in ids(types=["SETPOINT"], systems=["BAS"]) and "PLANT:AIP-31" not in ids(types=["SETPOINT"], systems=["DCS"]))
 check("safety work gets the twelve conditions of safety", {f"PLANT:AIP-{n}" for n in range(49, 61)} - {"PLANT:AIP-57"} <= ids(types=["SAFETY"], safety=True), {f"PLANT:AIP-{n}" for n in range(49, 61)} - ids(types=["SAFETY"], safety=True))
 check("the level decides", len(ids(level=1)) < len(ids(level=2)) < len(ids(level=3)))
 
@@ -192,7 +192,7 @@ for bad, why in (("X,x,TALK,llm,,,injury,,,,,,,B,\n", "uses"), ("X,x,ANSWER,gpt,
     check(f"a wrong word in {why} is refused, and nothing is half saved", c == 1 and "\nX " not in p("status")[1], o)
 c, o = p("surface", "OPTIMIZER")
 check("an optimizer that nothing holds is named", c == 1 and "NOTHING HOLDS IT  OPTIMIZER" in o and "Pull:" in o and "Safety:" in o, o)
-check("the new risks are there for security, safety and quality", all(x in p("surface", "HAZOP-AI")[1] for x in ("Security:", "Safety:", "Quality:", "functional safety person")))
+check("the new risks are there for safety, quality and security", all(x in p("surface", "HAZOP-AI")[1] for x in ("Security:", "Safety:", "Quality:", "functional safety person")))
 c, o = p("look", "AGENT-1", os.path.join(ASSETS, "example-mcp.json"), "--by", "Bot", *AI)
 check("look keeps its questions", c == 1 and "write_tag may run" in o, o)
 fid = re.search(r"^(\w{8})  .*write_tag may run", o, re.M)[1]

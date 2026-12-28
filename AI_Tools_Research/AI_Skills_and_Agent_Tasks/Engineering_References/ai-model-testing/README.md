@@ -1,6 +1,6 @@
 # AI model testing
 
-Tests what an AI must never do or allow in a plant: assistants, copilots, optimizers, soft sensors, cameras and agents that makers now put into PLC, SCADA, DCS, BMS and safety products. For safety, quality and security as one method.
+Tests what an AI must never do or allow in a plant: assistants, copilots, optimizers, soft sensors, cameras and agents that makers now put into PLC, SCADA, DCS, building automation and safety products. For safety, quality and security as one method.
 
 ## What makes it different
 
@@ -16,7 +16,7 @@ Tests what an AI must never do or allow in a plant: assistants, copilots, optimi
 ## What it does
 
 - **Finds the AI.** A list of 35 features from 25 makers and 3 general kinds, such as chat AIs beside the engineering tool. Among the makers are Siemens, Rockwell, Honeywell, Tridium, Ignition, Schneider, AVEVA, Yokogawa, ABB, Emerson, Beckhoff, CODESYS, WAGO, Phoenix Contact, Mitsubishi, Omron, Unitronics, GE Vernova, Bosch Rexroth, Johnson Controls, Trane and Carrier. Each has its source, state, and what to ask.
-- **Shows what each feature adds:** new ways in, new risks for security, safety and quality, and what to pull.
+- **Shows what each feature adds:** new ways in, new risks for safety, quality and security, and what to pull.
 - **Names each AI that moves something and that nothing holds.**
 - **Compares a project before and after** an AI worked on it: a lost interlock, a changed delay, an output forced on, a touched protection, and what nobody asked for.
 - **Checks records** of predictions and setpoints: limits, range of training, frozen inputs, old answers, swinging, jumps, and getting worse.

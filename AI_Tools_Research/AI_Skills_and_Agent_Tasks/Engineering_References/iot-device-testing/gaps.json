@@ -10,6 +10,7 @@
    "matters": "A key or old library inside the file is not seen in any list.",
    "add": "A report of somebody who may look into the firmware, or of the maker.",
    "how": [
+    "Test firmware written in C or C++ with `c-security-defect-testing` and `cpp-security-defect-testing` when you have its source.",
     "Ask the maker for a list of parts (SBOM) of the version that runs.",
     "If the contract and the law allow it, give the file to a laboratory.",
     "Load a list of parts with `api-application-testing`, and record the rest with `test` or `confirm`."
@@ -21,10 +22,6 @@
    "kit": "firmware",
    "done_when": "Each check of the themes UPDATE, SECRET and SUPPLY has a result or a person who explains why not",
    "roadmap": [
-    {
-     "skill": "defect-testing:cpp",
-     "add": "Defects in firmware written in C++"
-    },
     {
      "skill": "defect-testing:assembly",
      "add": "Start code and drivers without source"

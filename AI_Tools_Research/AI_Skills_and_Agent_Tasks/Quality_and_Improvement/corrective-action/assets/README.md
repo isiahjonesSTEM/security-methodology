@@ -9,5 +9,5 @@ Templates to copy, filled in with one example: a gateway that was changed from o
 | `timeline-template.csv` | What happened, in order, and what was different |
 | `barriers-template.csv` | What should have stopped it |
 | `causes-template.csv` | The causes, each with the effect it leads to |
-| `actions-template.csv` | What is done against them, and what that does to security, safety and quality |
+| `actions-template.csv` | What is done against them, and what that does to safety, quality and security |
 | `elsewhere-template.csv` | Other places with the same cause |

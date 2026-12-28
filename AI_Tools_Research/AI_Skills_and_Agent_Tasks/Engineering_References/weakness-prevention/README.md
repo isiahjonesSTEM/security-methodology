@@ -1,6 +1,6 @@
 # Weakness prevention
 
-Turns what is known about weaknesses into design rules, requirements, tests and checks, before they become defects. For security, safety and quality as one method.
+Turns what is known about weaknesses into design rules, requirements, tests and checks, before they become defects. For safety, quality and security as one method.
 
 AIs can prepare, trace and test. A person approves the design.
 

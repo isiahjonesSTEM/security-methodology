@@ -203,7 +203,7 @@
    "add": "A trial with your model, and one with a unit that is not running yet.",
    "how": [
     "Run the step `model` of the kit, and write the result into `variants/README.md`.",
-    "Take one function of a unit before start-up through all steps, with the people of safety, security and quality.",
+    "Take one function of a unit before start-up through all steps, with the people of safety, quality and security.",
     "Write down what took too long, what nobody understood, and what was found."
    ],
    "where": [

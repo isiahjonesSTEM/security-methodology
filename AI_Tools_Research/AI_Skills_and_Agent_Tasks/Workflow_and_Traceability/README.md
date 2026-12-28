@@ -1,6 +1,6 @@
 # Workflow and Traceability
 
-Tools and skills that connect the other skills and keep people in control of each step.
+Tools and skills that connect the other skills for safety, quality and security testing, and keep people in control of each step.
 
 | Folder | What it is |
 |---|---|

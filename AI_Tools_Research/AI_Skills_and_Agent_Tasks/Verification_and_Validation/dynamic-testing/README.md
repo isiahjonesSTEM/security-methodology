@@ -2,7 +2,7 @@
 
 The AI and a person **connect to real devices, applications, inputs and outputs, interfaces and data**, and run what the other skills could only describe.
 
-The other skills read, compare and plan. This one sends, watches and compares: on a test lab, a backup system that is out of duty, an approved spare device, a copy, a production maintenance window, or pre-production. It is **intrusive by nature** — when a case shows a weakness, it goes deeper to confirm what the weakness really reaches. **Never on running production.**
+The other skills read, compare and plan. This one sends, watches and compares: on a test lab, a backup system that is out of duty, an approved spare device, a copy, a separated test zone, a production maintenance window, or pre-production. It is **intrusive by nature** — when a case shows a weakness, it goes deeper to confirm what the weakness really reaches. **Never on running production.**
 
 ## What it does
 

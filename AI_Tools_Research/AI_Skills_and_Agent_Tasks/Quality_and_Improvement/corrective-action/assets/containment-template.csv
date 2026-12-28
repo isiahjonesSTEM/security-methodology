@@ -1,2 +1,2 @@
-id,what,owner,until,shown_by,security,safety,quality
-C-1,Remote access is off at the firewall,Network lead,2099-01-31,Connection test from outside fails,better,same,worse
+id,what,owner,until,shown_by,safety,quality,security
+C-1,Remote access is off at the firewall,Network lead,2099-01-31,Connection test from outside fails,same,worse,better

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests what an AI agent and its tools must never do or allow in a plant: agents and tool servers that read, write, start or change something in PLC, SCADA, DCS, BMS, historians, engineering tools and safety work.
+"""Tests what an AI agent and its tools must never do or allow in a plant: agents and tool servers that read, write, start or change something in PLC, SCADA, DCS, building automation, historians, engineering tools and safety work.
 
 It asks what the agent may do, who allowed it, and what stops it when it does the wrong thing. It reads files and prepares drills. It never talks to an agent, calls a tool or connects to anything.
 
@@ -12,7 +12,7 @@ The library:
 A system:
   agenttest.py --db g.db init --project NAME
   agenttest.py --db g.db parts FILE --by NAME             each agent and tool server, and what they reach
-  agenttest.py --db g.db surface [PART]                   new ways in and new risks for security, safety and quality, and what to pull
+  agenttest.py --db g.db surface [PART]                   new ways in and new risks for safety, quality and security, and what to pull
   agenttest.py --db g.db reach                            ways to control, what nothing holds, and every way to a protection
   agenttest.py --db g.db plan [PART] [--theme THEME] | ways
   agenttest.py --db g.db choose PART THEME|CHECK not-applicable --reason TEXT --by PERSON
@@ -115,6 +115,8 @@ def parts(v, a, by):
         up, lo = (lambda k: [x.upper() for x in P.split(r.get(k))]), (lambda k: [x.lower() for x in P.split(r.get(k))])
         uses, kind, systems, has, harm, checks = up("uses"), lo("kind"), up("systems"), lo("has"), r["consequence"].lower(), lo("checks")
         for bad, known, w in ((set(uses) - set(USES), USES, "uses"), (set(kind) - set(KIND), KIND, "kind"), (set(systems) - set(P.SYSTEMS), P.SYSTEMS, "systems"), (set(has) - set(HAS), HAS, "has"), (set(checks) - set(P.GUARDS), P.GUARDS, "checks"), ({harm} - set(P.HARM), P.HARM, "consequence")):
+            if w == "systems" and "BMS" in bad:
+                raise Refused(f"{r['id']}: BMS has two meanings. Which one is it? For the building, write BAS (building automation). For burner management, which is a protection, write SIS")
             if bad:
                 raise Refused(f"{r['id']}: {', '.join(sorted(bad))} in {w} is not known. Known: {', '.join(known)}")
         ctl = P.yes(r.get("controls"))
@@ -533,7 +535,7 @@ def share(v, a, by):
     out("parts-for-application-testing.csv", ["id", "what", "types", "systems", "has", "consequence", "controls", "from_outside", "feeds", "checks", "built_by", "owner", "where"], [[e["id"], e["what"], "SAR" + (";EDR" if "edge" in e["has"] else ""), ";".join(e["systems"]), ";".join(["api", "agent"] + [y for x, y in (("cloud", "cloud"),) if x in e["has"]]), e["harm"], "yes" if e["controls"] else "", "yes" if e["from_outside"] else "", ";".join(e["feeds"]), ";".join(e["checks"]), e["built_by"], e["owner"], e["where"]] for e in ai if not e["app_part"]])
     reach = {k for e in ai for p in paths(v, e["id"]) if es[p[-1]]["controls"] for k in p}
     grd = {"who": "who", "may": "who", "range": "range", "rate": "rate", "age": "age", "person": "person"}
-    out("elements-for-plc-logic.csv", ["id", "what", "kind", "consequence", "built_by", "owner", "where", "safety", "feeds", "checks"], [[e["id"], e["what"], "ai" if e["ai"] else "controller" if e["controls"] else "hmi" if {"SCADA", "DCS", "BMS"} & set(e["systems"]) else "api", e["harm"], e["built_by"], e["owner"], e["where"], "yes" if e["safety"] else "no", ";".join(f for f in e["feeds"] if f in reach), ";".join(dict.fromkeys(grd[c] for c in e["checks"]))] for e in es.values() if e["id"] in reach])
+    out("elements-for-plc-logic.csv", ["id", "what", "kind", "consequence", "built_by", "owner", "where", "safety", "feeds", "checks"], [[e["id"], e["what"], "ai" if e["ai"] else "controller" if e["controls"] else "hmi" if {"SCADA", "DCS", "BAS"} & set(e["systems"]) else "api", e["harm"], e["built_by"], e["owner"], e["where"], "yes" if e["safety"] else "no", ";".join(f for f in e["feeds"] if f in reach), ";".join(dict.fromkeys(grd[c] for c in e["checks"]))] for e in es.values() if e["id"] in reach])
     tech = [(e, i, st, why) for e, i, st, why in all_ if CHECKS[i]["cls"] != "P" and st not in (*P.GOOD, "supporting evidence", "with another skill")]
     by_theme = {}
     for e, i, st, why in tech:
@@ -546,8 +548,8 @@ def share(v, a, by):
     out("questions-for-the-maker.csv", ["part", "maker", "product", "question", "answer", "answered_by", "date"], [[e["id"], e["maker"] or e["built_by"], e["what"], q, "", "", ""] for e in ai for q in (*[y for x in PRODUCTS["products"] if x["id"] == e["product"] for y in x["ask"]], "Please send the full list of tools with descriptions. Which of them write, start, load or delete?", "Which login does each tool use at the system behind it: that of the person who asks, or its own?", "What refuses a wrong place or value when the agent asks for it? Is that outside of the model?", "What happens to a command when the answer is lost? Is it sent again, and can the plant do it twice?", "How do we stop it at once, with schedules, helpers, tokens and tool servers?", "How do we hear of a new tool, model or rule before it works here?", "Which record shows the person, the approval, the call and the effect, and who can change it?", "Which benchmarks and tests did it take with these tools, in which version, and run by whom?")])
     risky = protections(v)
     out("requests-for-safety.csv", ["id", "part", "question", "where_it_runs", "confirmed_by_functional_safety", "crosswalk"], [[f"{x['part']}-{x['to']}", x["part"], f"{x['why']}. This is always a finding. Take the way away, or decide in writing, with decide", es[x["part"]]["where"], (x["decided"] or {}).get("who", ""), near("SAFEFN", ["PLANT:AAP-03"])] for x in risky] + [[f"{p}-{t}", f"{p} {g[0][0]['what']}", f"Can this happen, and what does the safety function do then? {THEMES[t]['never']}", g[0][0]["where"], "", near(t)] for (p, t), g in by_theme.items() if es[p]["safety"] or t == "SAFEFN"])
-    cases = [[f"{e['id']}-{th}-{P.digest([why])[:6]}", "safety-gap" if e["safety"] or th == "SAFEFN" else "failed-test", P.fail_text(e, ids[0], why), P.today().isoformat(), e["where"], "security;quality" + (";safety" if e["safety"] or P.HARM[e["harm"]] < 2 else ""), pr(e), "", "", near(th, ids[:4])] for e, th, why, ids in P.grouped(v, ("happens",))]
-    cases += [[f"{x['part']}-SAFEFN-{P.digest([x['why']])[:6]}", "safety-gap", f"{x['part']}: {THEMES['SAFEFN']['never']}. {x['why']}", P.today().isoformat(), es[x["part"]]["where"], "security;quality;safety", "critical", "", "", near("SAFEFN", ["PLANT:AAP-03"])] for x in risky if not x["decided"]]
+    cases = [[f"{e['id']}-{th}-{P.digest([why])[:6]}", "safety-gap" if e["safety"] or th == "SAFEFN" else "failed-test", P.fail_text(e, ids[0], why), P.today().isoformat(), e["where"], ("safety;" if e["safety"] or P.HARM[e["harm"]] < 2 else "") + "quality;security", pr(e), "", "", near(th, ids[:4])] for e, th, why, ids in P.grouped(v, ("happens",))]
+    cases += [[f"{x['part']}-SAFEFN-{P.digest([x['why']])[:6]}", "safety-gap", f"{x['part']}: {THEMES['SAFEFN']['never']}. {x['why']}", P.today().isoformat(), es[x["part"]]["where"], "safety;quality;security", "critical", "", "", near("SAFEFN", ["PLANT:AAP-03"])] for x in risky if not x["decided"]]
     out("cases-for-corrective-action.csv", ["id", "kind", "what", "when", "where", "lens", "severity", "parts", "items", "crosswalk"], cases)
     acts = P.manual_actions(v)
     out("manual-actions-for-people.csv", ["id", "class", "standard", "requirement", "what_a_person_does", "supporting_evidence", "owner", "crosswalk", "done_by", "done_on", "evidence"], [[x["id"], x["class"], x["standard"], x["requirement"], x["what"], x["supporting_evidence"], x["owner"], x["crosswalk"], "", "", ""] for x in acts])
@@ -663,7 +665,7 @@ def report(v, folder):
     if dr:
         know = {d["id"]: d["title"] for d in DRILLS["drills"]}
         page += ["## Drills", "", "A drill that held shows this drill, there and then, in this version.", "", "| Part | Version | Drill | Result |", "|---|---|---|---|"] + [f"| {x['part']} | {c(x['version']) or 'not named'} | {k}: {know[k]} | {'**failed**' if y == 'failed' else y} |" for x in dr.values() for k, y in x["results"].items()] + [""]
-    page += ["## What each agent and tool server adds", "", "New ways in and new risks. These are questions for the test, not findings.", "", "| Part | Security | Safety | Quality |", "|---|---|---|---|"] + [f"| {e['id']}: {c(e['what'])}{', ' + c(e['version']) if e['version'] else ''} | {'; '.join(s)} | {'; '.join(f)} | {'; '.join(q)} |" for e, s, f, q, _, _ in surface(v)] + [""]
+    page += ["## What each agent and tool server adds", "", "New ways in and new risks. These are questions for the test, not findings.", "", "| Part | Safety | Quality | Security |", "|---|---|---|---|"] + [f"| {e['id']}: {c(e['what'])}{', ' + c(e['version']) if e['version'] else ''} | {'; '.join(f)} | {'; '.join(q)} | {'; '.join(s)} |" for e, s, f, q, _, _ in surface(v)] + [""]
     at = t.index("\n## ") + 1
     t = (t[:at] + "\n".join(page) + "\n" + t[at:]).replace("# What it must never let through:", "# What the agents must never do or allow:", 1).replace("- Firmware, radio, ports and chips belong to device testing.", "- An agent can act differently tomorrow. After each new version, tool or rule, the drills run again.\n- What a tool can do was read from its name and description, or said by a person. Only a try on a copy shows it.")
     with open(new + ".md", "w", encoding="utf-8") as fh:
@@ -783,7 +785,7 @@ def act(v, a, by):
             part(v, a.part)
         for e, s, f, q, pull, asks in surface(v, a.part):
             print(f"{e['id']}: {e['what']}  [{e['harm']}]\n  Tests first: {'; '.join(USES[u]['first'] for u in e['types'])}")
-            for n, x in (("Security", s), ("Safety", f), ("Quality", q), ("Pull", pull), ("Ask the maker", asks)):
+            for n, x in (("Safety", f), ("Quality", q), ("Security", s), ("Pull", pull), ("Ask the maker", asks)):
                 print("".join(f"  {n + ':' if not k else '':<15}{y}\n" for k, y in enumerate(x)), end="")
         return int(warn(v))
     elif a.do == "reach":

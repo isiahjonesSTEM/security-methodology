@@ -1,6 +1,6 @@
 ---
 name: sql-security-defect-testing
-description: Finds, proves and fixes defects in SQL and in everything that touches a database, wherever it lives (folder, archive, dump, dacpac, any git host, or pasted), on every SQL database and also on old versions that have to stay - SQL Server, Oracle, PostgreSQL, MySQL, MariaDB, SQLite, Db2, Informix, HANA, Sybase, Firebird, Access, Snowflake, historians, time series and more. Covers statements built from text, rights, procedures and triggers, ways out of the database, types and units, missing values, time, transactions, changes and backups, setpoints and commands in tables, records, and SQL inside of programs, reports, HMI, gateways, ETL and AI tools. Proves findings on private copies, tests real non-production databases and approved maintenance windows after a person approved the order, shows how findings connect and which reach the plant, and opens one pull request per fix for a person to approve. Use for SQL review, database security testing, stored procedure or trigger review, historian or HMI database checks, or when another skill hands over a query, a table or its rights.
+description: Finds, proves and fixes defects in SQL and in everything that touches a database, wherever it lives, on every SQL database, old versions included - SQL Server, Oracle, PostgreSQL, MySQL, MariaDB, SQLite, Db2, Informix, HANA, Sybase, Firebird, Access, Snowflake, historians, time series and more. Covers statements built from text, rights, procedures and triggers, ways out of the database, types and units, missing values, time, transactions, changes and backups, setpoints and commands in tables, records, and SQL inside programs, reports, HMI, gateways, ETL and AI tools. Proves findings on private copies, tests real databases, after a person approved the order, outside running production, shows how findings connect and which reach the plant, and opens one pull request per fix for a person to approve. Use for SQL review, database security testing, stored procedure or trigger review, historian or HMI database checks, or when another skill hands over a query, a table or its rights.
 license: GPL-3.0
 compatibility: Python 3.9 or later and git. Proofs run on SQLite without anything else, and on PostgreSQL, MariaDB or MySQL, Firebird and DuckDB when they are installed. Tests on a real server need the command line tool of its maker, or a Python driver such as pyodbc. A GitHub token only to open pull requests.
 metadata:
@@ -30,15 +30,15 @@ This file is for agents that can run commands. Other kinds of AI use the files i
 - Never print or copy a secret. Refer to it by file and line. Never take rows of the plant into a report.
 - Findings are attack instructions until they are fixed. Keep them out of public places.
 
-## Security, safety, quality and traceability together
+## Safety, quality, security and traceability together
 
 They are one method here. Ask all four, whatever the task started from:
 
 | Look at it for | Ask |
 |---|---|
-| Security | Who can change what the database runs, reads or gives out, and with whose rights? |
 | Safety | Which value from a table reaches a controller, an operator or a protection? What do they see when it is wrong, old, missing or late? |
 | Quality | Is the result right with NULL, doubled rows, two users, another version, another session and the size of the real data? |
+| Security | Who can change what the database runs, reads or gives out, and with whose rights? |
 | Traceability | Does the record show who changed which value, when, from where and why, and can that person change the record? |
 
 The same missing range check can be an attack, an accident and a wrong report. Name all that apply in the finding. A fix that adds a lock or an error can hold up an interface that the plant needs, so say that in the pull request.

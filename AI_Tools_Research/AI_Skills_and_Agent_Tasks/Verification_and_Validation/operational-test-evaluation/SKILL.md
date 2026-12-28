@@ -25,15 +25,15 @@ You are an AI doing this work so that people can handle far more of it. This fil
 
 **In every command, an AI adds** `--by YOUR_NAME --agent --model "MODEL VERSION" --session SESSION_ID --why "REASON"`. Below this is written as `AI`.
 
-## Security, safety, quality and traceability together
+## Safety, quality, security and traceability together
 
 They are one method here. Ask all four, whatever the task started from:
 
 | Look at it for | Ask |
 |---|---|
-| Security | Does the shift notice an intruder, keep the mission going, and get back to a clean system in time? |
 | Safety | Do protections act in real use, and does the test itself bring nobody into danger? |
 | Quality | Does it hold over time, for each shift, with the normal people, tools and parts? |
+| Security | Does the shift notice an intruder, keep the mission going, and get back to a clean system in time? |
 | Traceability | Who or which AI ran, saw, scored, answered and decided what, when, where, how and why, and on which data? |
 
 A system can pass every acceptance test and still wear out its people, need a restart each night, or hide a failed reserve. A protection that was bypassed for a month looks very reliable. So reliability, people, threats and protections are looked at in the same events.

@@ -27,7 +27,7 @@ What this skill does not do yet, or was never tried on.
 - **Why it matters:** A set that nobody loads is not tested, however good the rest is.
 - **What to add:** Your sets, with ID, name, criterion and stage.
 - **How:**
-  1. Ask legal, quality, safety, security, purchasing and the plant for the rules that they use.
+  1. Ask legal, safety, quality, security, purchasing and the plant for the rules that they use.
   2. Write each set into `sets.csv`, and its requirements into `requirements.csv`. Take texts only as your license allows.
   3. Let the owner of each set look at the list and at `plan`.
 - **Where:** `assets/sets-example.csv`, `assets/requirements-example.csv`, `references/formats.md`

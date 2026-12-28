@@ -2280,7 +2280,7 @@
    "mistake": "The specification says only what it should do",
    "purpose": "",
    "prevent": "Write the never list with everybody before the design begins, and keep it with the specification",
-   "test": "Sit down with operation, maintenance, process, safety, security and quality for each unit. Ask each one: what must never happen here?",
+   "test": "Sit down with operation, maintenance, process, safety, quality and security for each unit. Ask each one: what must never happen here?",
    "rules": ["FLOW", "FAIL"],
    "sources": ["V12", "S-61511-8", "S-61511-10"]
   },

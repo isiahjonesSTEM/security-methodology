@@ -53,10 +53,10 @@ What this skill does not do yet, or was never tried on.
   3. Add missing functions to `windows()`, and old ones with their replacement to `OLD_WINDOWS`.
   4. For the Microsoft compiler, add a second set of options to `build()` in `prove.py`: `/fsanitize=address`, `/Zi`, and a coverage tool in place of gcov.
   5. Windows has no guard against outside connections in proofs. Run them on a computer without a network until one is added.
+  6. Test C++ and COM parts of the same program with `cpp-security-defect-testing`.
 - **Where:** `scripts/checks_platforms.py`, `scripts/prove.py`, `scripts/builds.py`, `evals/samples/defects_windows.c`
 - **Closed when:** All kit steps for Windows pass on the oldest and the newest version you support
 - **What to add to planned skills:**
-  - C++ defect testing (`defect-testing:cpp`): C++ and COM on Windows, and the C++ runtime protections
   - Windows (desktop, server and IoT) (`os-testing:windows`): How Windows loads, starts, isolates and updates programs and drivers, with test places for old and new versions
 
 ## C-GAP-03

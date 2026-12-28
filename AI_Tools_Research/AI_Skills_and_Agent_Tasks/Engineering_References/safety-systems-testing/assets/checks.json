@@ -177,7 +177,7 @@
   },
   "ACC": {
    "name": "Access and who may change",
-   "lens": "security, safety, traceability",
+   "lens": "safety, security, traceability",
    "level": "unit",
    "areas": [],
    "rules": [
@@ -194,7 +194,7 @@
   },
   "SIG": {
    "name": "Signature, version and compare",
-   "lens": "traceability, safety",
+   "lens": "safety, traceability",
    "level": "unit",
    "areas": [],
    "rules": [
@@ -366,7 +366,7 @@
   },
   "REC": {
    "name": "Records and events",
-   "lens": "traceability, security",
+   "lens": "security, traceability",
    "level": "unit",
    "areas": [],
    "rules": [
@@ -380,7 +380,7 @@
   },
   "CHG": {
    "name": "Changes and the end of life",
-   "lens": "traceability, safety",
+   "lens": "safety, traceability",
    "level": "unit",
    "areas": [],
    "rules": [
@@ -394,7 +394,7 @@
   },
   "OLD": {
    "name": "Backlog of older versions",
-   "lens": "security, safety, quality",
+   "lens": "safety, quality, security",
    "level": "unit",
    "areas": [],
    "rules": [
@@ -423,7 +423,7 @@
   },
   "AIR": {
    "name": "AI, API, IoT and edge at the border",
-   "lens": "security, safety",
+   "lens": "safety, security",
    "level": "unit",
    "areas": [],
    "rules": [
@@ -439,7 +439,7 @@
   },
   "VAR": {
    "name": "Safety variants of standard products",
-   "lens": "safety, security, quality",
+   "lens": "safety, quality, security",
    "level": "unit",
    "areas": [],
    "rules": [
@@ -452,7 +452,7 @@
   },
   "POW": {
    "name": "Electrical protection",
-   "lens": "safety, security, quality",
+   "lens": "safety, quality, security",
    "level": "function",
    "areas": [
     "power",

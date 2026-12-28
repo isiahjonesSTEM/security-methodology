@@ -26,18 +26,18 @@ You are an AI doing this work so that people can handle far more of it. This fil
 
 **In every command, an AI adds** `--by YOUR_NAME --agent --model "MODEL VERSION" --session SESSION_ID --why "REASON"`. Below this is written as `AI`. `never_list.py` stands for `python3 scripts/never_list.py --db p.db`.
 
-## Security, safety, quality and traceability together
+## Safety, quality, security and traceability together
 
 They are one method here. Ask all four, whatever the task started from:
 
 | Look at it for | Ask |
 |---|---|
-| Security | Who could bring this about on purpose, and does the plant accept it from anybody who can reach it? |
 | Safety | Whom or what does it hurt, what prevents it, and what does that protection share with the thing that it guards? |
 | Quality | Does it do its function in every situation, also after a failure, a restart and a change, and did anybody try to make it fail? |
+| Security | Who could bring this about on purpose, and does the plant accept it from anybody who can reach it? |
 | Traceability | Who said that this must never happen, who showed that it cannot, on which version of the logic, and how? |
 
-The same hole serves a mistake, a failure and an attack. A valve that takes both commands does not ask who sent them. So there is one list of what must never happen, and security, safety and quality test it together.
+The same hole serves a mistake, a failure and an attack. A valve that takes both commands does not ask who sent them. So there is one list of what must never happen, and safety, quality and security test it together.
 
 Pass on what belongs to another skill, and tell the person what you saw in all four.
 

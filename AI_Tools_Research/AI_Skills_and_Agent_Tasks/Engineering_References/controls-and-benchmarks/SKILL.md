@@ -1,6 +1,6 @@
 ---
 name: controls-and-benchmarks
-description: Tests whether security controls and benchmark settings are there and really protect, for security, safety and quality together. Works with CCI, NIST SP 800-53, ISA/IEC 62443-4-2 numbers, DISA STIGs, hardening guides and the user's own lists. Shows each requirement with its ID, official name and crosswalk, tests technical ones, treats tests of partial ones as supporting evidence, and flags procedural ones for people. Compares exported settings with the approved baseline, finds changes that nobody approved, and gives every change one list of checks that quality control, verification, validation, dynamic testing, safety, corrective action, the POA&M, punch list and dashboard share. Use for hardening, STIG or benchmark checks, configuration baselines, configuration drift, control mapping or crosswalks, planned setting changes, "is this control working", or checks before and after a change. Not for compliance percentages.
+description: Tests whether security controls and benchmark settings are there and really protect, for safety, quality and security together. Works with CCI, NIST SP 800-53, ISA/IEC 62443-4-2 numbers, DISA STIGs, hardening guides and the user's own lists. Shows each requirement with its ID, official name and crosswalk, tests technical ones, treats tests of partial ones as supporting evidence, and flags procedural ones for people. Compares exported settings with the approved baseline, finds changes that nobody approved, and gives every change one list of checks that quality control, verification, validation, dynamic testing, safety, corrective action, the POA&M, punch list and dashboard share. Use for hardening, STIG or benchmark checks, configuration baselines, configuration drift, control mapping or crosswalks, planned setting changes, "is this control working", or checks before and after a change. Not for compliance percentages.
 ---
 
 # Controls and benchmarks
@@ -24,18 +24,18 @@ You are an AI doing this work so that people can handle far more of it. This fil
 
 **In every command, an AI adds** `--by YOUR_NAME --agent --model "MODEL VERSION" --session SESSION_ID --why "REASON"`. Below this is written as `AI`. `controls.py` stands for `python3 scripts/controls.py --db k.db --refs refs`.
 
-## Security, safety, quality and traceability together
+## Safety, quality, security and traceability together
 
 They are one method here. Ask all four, whatever the task started from:
 
 | Look at it for | Ask |
 |---|---|
-| Security | Does this setting stop what it has to stop, shown by somebody who tried? |
 | Safety | What does it do to control and safety functions, now and in an emergency: lock out, delay, disconnect or restart? |
 | Quality | Is it the approved value on every system, today, and does everything else still work? |
+| Security | Does this setting stop what it has to stop, shown by somebody who tried? |
 | Traceability | Who approved, changed, checked and rolled back each setting, on which system, by which test, and why? |
 
-A good security setting can lock an operator out, and a good safety bypass can open an access. Nothing that can disturb control is approved before somebody tried it where it does no harm, and each change is checked by security, safety and quality from one shared list.
+A good security setting can lock an operator out, and a good safety bypass can open an access. Nothing that can disturb control is approved before somebody tried it where it does no harm, and each change is checked by safety, quality and security from one shared list.
 
 Pass on what belongs to another skill, and tell the person what you saw in all four.
 
@@ -162,7 +162,7 @@ controls.py next --handoffs work/handoffs
 `push` makes items of settings that differ and controls that do not protect. Then:
 
 1. Changes that nobody approved, and failed checks, first.
-2. What does not protect, and what differs. Say what it means for security, safety and quality.
+2. What does not protect, and what differs. Say what it means for safety, quality and security.
 3. What is only set. Say plainly that this is not shown to work.
 4. **The manual actions,** with ID, official name, class, who does each, and which supporting evidence is there already.
 5. Which checks are open, with whom, and what waits for them.

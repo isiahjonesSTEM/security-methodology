@@ -1,6 +1,6 @@
 # Safety systems testing
 
-Does each safety function bring the unit to its safe state, every time, in time, and also when a part fails, somebody bypassed something, or the control system is wrong or taken over? For SIS, safety PLC and every other safety function, as one method for safety, security and quality.
+Does each safety function bring the unit to its safe state, every time, in time, and also when a part fails, somebody bypassed something, or the control system is wrong or taken over? For SIS, safety PLC and every other safety function, as one method for safety, quality and security.
 
 ## What makes it different
 

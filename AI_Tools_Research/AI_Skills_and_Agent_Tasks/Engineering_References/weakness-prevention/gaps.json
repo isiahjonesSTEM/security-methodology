@@ -8,7 +8,7 @@
    "missing": "The 29 rules, their first phases, tests, and the crosswalk to NIST SP 800-53 and ISA/IEC 62443-2-1, 3-3, 4-1 and 4-2 were written for this catalog. No outside expert has reviewed them.",
    "why": "That needs people from several fields and sectors.",
    "matters": "A wrong phase or a weak test is repeated in every project.",
-   "add": "A review by experts in security, safety and quality.",
+   "add": "A review by experts in safety, quality and security.",
    "how": [
     "Run `prevent.py rules`, and `prevent.py rules ID` for the details.",
     "Let one expert each mark what is wrong, missing or cannot be tested.",
@@ -144,7 +144,7 @@
    "where": [
     "references/method.md"
    ],
-   "needs": "A team with security, safety and operation",
+   "needs": "A team with safety, security and operation",
    "kit": "review",
    "done_when": "One path to harm was followed through all elements",
    "roadmap": []
