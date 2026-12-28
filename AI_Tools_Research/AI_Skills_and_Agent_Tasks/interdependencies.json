@@ -3635,7 +3635,7 @@
   }
  ],
  "build_plan": {
-  "note": "Order of work. One skill at a time, each in its own pull request. The order can change; nothing is dropped from it. A skill is marked as done in its own pull request, so this page is right when that is merged. The build stops when a finished skill is missing here.",
+  "note": "Order of work. One skill at a time, each in its own pull request. What the common makers and sectors of ICS, OT, IoT and cyber-physical systems already use comes first, and the rest after it. The order can change; nothing is dropped from it. A skill is marked as done in its own pull request, so this page is right when that is merged. The build stops when a finished skill is missing here.",
   "steps": [
    {
     "what": "Shared verification, quality and tracking skills",
@@ -3680,11 +3680,19 @@
      "defect-testing:c",
      "defect-testing:sql",
      "defect-testing:cpp",
-     "defect-testing:rust",
      "defect-testing:java",
      "defect-testing:nodejs",
+     "defect-testing:dotnet",
+     "defect-testing:vba",
+     "defect-testing:shell",
+     "defect-testing:go",
+     "defect-testing:kotlin",
+     "defect-testing:rust",
+     "defect-testing:assembly",
      "defect-testing:objective-c",
-     "defect-testing:r"
+     "defect-testing:swift",
+     "defect-testing:r",
+     "defect-testing:hdl"
     ],
     "note": "Python, C, SQL and C++ are done. Each further language gets the same depth as Python, C and SQL: its own scanner, proof by test, supported versions, interfaces and dependencies, safety checks, fixes as pull requests, tests of the skill, all AI variants, gaps, test kit and guide"
    },
@@ -3703,12 +3711,12 @@
    {
     "what": "Operating systems",
     "needs": [
-     "os-testing:windows",
      "os-testing:linux",
-     "os-testing:macos",
-     "os-testing:freebsd",
+     "os-testing:windows",
      "os-testing:android",
-     "os-testing:ios"
+     "os-testing:freebsd",
+     "os-testing:ios",
+     "os-testing:macos"
     ],
     "note": "After the languages, because most of a system is written in them. One skill for each system, old versions included"
    },
@@ -3717,14 +3725,14 @@
     "needs": [
      "rtos-testing:vxworks",
      "rtos-testing:qnx",
-     "rtos-testing:nucleus",
      "rtos-testing:windows-ce",
+     "rtos-testing:nucleus",
+     "rtos-testing:freertos",
+     "rtos-testing:threadx",
+     "rtos-testing:zephyr",
      "rtos-testing:integrity",
      "rtos-testing:pikeos",
      "rtos-testing:lynxos",
-     "rtos-testing:freertos",
-     "rtos-testing:zephyr",
-     "rtos-testing:threadx",
      "rtos-testing:rtems"
     ],
     "note": "One skill for each system, old versions included"
@@ -3747,21 +3755,42 @@
     ]
    },
    {
-    "what": "Protocols, one by one",
+    "what": "Protocols that the common makers and sectors use, one by one",
     "needs": [
      "protocol-testing:modbus-tcp",
      "protocol-testing:modbus-rtu",
      "protocol-testing:ethernet-ip",
+     "protocol-testing:profinet",
      "protocol-testing:s7comm",
-     "protocol-testing:dnp3",
      "protocol-testing:bacnet",
-     "protocol-testing:opc-ua"
+     "protocol-testing:niagara-fox",
+     "protocol-testing:opc-ua",
+     "protocol-testing:dnp3",
+     "protocol-testing:iec-104",
+     "protocol-testing:iec-61850-mms",
+     "protocol-testing:goose-sv",
+     "protocol-testing:ethercat",
+     "protocol-testing:profibus",
+     "protocol-testing:opc-da",
+     "protocol-testing:mqtt",
+     "protocol-testing:hart",
+     "protocol-testing:cip-safety",
+     "protocol-testing:profisafe",
+     "protocol-testing:bacnet-sc",
+     "protocol-testing:umas",
+     "protocol-testing:slmp",
+     "protocol-testing:cc-link-ie",
+     "protocol-testing:fins",
+     "protocol-testing:knx",
+     "protocol-testing:lonworks",
+     "protocol-testing:foundation-fieldbus",
+     "protocol-testing:atg"
     ]
    },
    {
     "what": "The rest of the stack, one by one",
     "needs": [],
-    "note": "Every conduit, and every other language, logic language and protocol on this page, with the IT protocols that they use"
+    "note": "Every conduit, and every other logic language and protocol on this page, with the IT protocols that they use"
    }
   ],
   "required": [
