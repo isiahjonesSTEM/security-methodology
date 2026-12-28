@@ -65,7 +65,7 @@ The skills are for your AI to learn and apply to **your** code, devices and syst
 | [`Workflow_and_Traceability`](./Workflow_and_Traceability) | [`skill-chaining`](./Workflow_and_Traceability/skill-chaining) | Shared tool that passes findings between skills, with a human decision at every link |
 | [`Workflow_and_Traceability`](./Workflow_and_Traceability) | [`gap-closure`](./Workflow_and_Traceability/gap-closure) | Shared tool that lists every skill's gaps, runs its test kit, and records who closed a gap |
 
-A topic folder is added when its first skill is finished and tested. [`INTERDEPENDENCIES.md`](./INTERDEPENDENCIES.md) lists what is coming: more programming languages, the IEC 61131-3 logic languages, operating systems and real-time operating systems, peripheral devices, ICS, OT, IoT and CPS protocols and the IT protocols they use, and wired and radio conduits, each as its own skill.
+A topic folder is added when its first skill is finished and tested. [`INTERDEPENDENCIES.md`](./INTERDEPENDENCIES.md) lists what is coming: more programming languages, the IEC 61131-3 logic languages, operating systems and real-time operating systems, peripheral devices, ICS, OT, IoT and CPS protocols and the IT protocols they use, and wired and radio conduits, each as its own skill. What the common makers and sectors already use comes first.
 
 ## How every skill works
 
