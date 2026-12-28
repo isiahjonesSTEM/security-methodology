@@ -10,7 +10,7 @@ AIs can inspect, inspect a second time, and release. A person releases safety, p
 - **Documents:** reports, drawings, test records and guides.
 - **Work of AIs and other skills,** also measured with planted mistakes.
 - **Hardware and deliveries:** parts, builds and received goods.
-- **Every part of the stack:** extra checks for languages, control logic, protocols, conduits and peripherals.
+- **Every part of the stack:** extra checks for languages, control logic, operating systems, peripherals, protocols and conduits.
 
 ## How it decides
 

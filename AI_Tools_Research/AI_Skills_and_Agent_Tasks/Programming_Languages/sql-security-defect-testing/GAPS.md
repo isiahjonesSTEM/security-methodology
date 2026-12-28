@@ -130,7 +130,7 @@ What this skill does not do yet, or was never tried on.
 - **Closed when:** The missed cases are samples, and the scanner finds them
 - **What to add to planned skills:**
   - Java defect testing (`defect-testing:java`): What Hibernate and other mappers build
-  - JavaScript and Node.js (`defect-testing:nodejs`): What query builders of Node.js build
+  - JavaScript, TypeScript and Node.js (`defect-testing:nodejs`): What query builders of Node.js build
 
 ## SQL-GAP-08
 

@@ -7,7 +7,7 @@ Lists are CSV or JSON. More than one value in a cell is separated by `;`. Dates 
 | Column | Contents |
 |---|---|
 | `id`, `kind`, `what`, `when` | Required. `capa.py kinds` lists the kinds |
-| `where`, `parts` | Environment, and languages, logic, protocols, conduits and peripherals as named on `INTERDEPENDENCIES.md` |
+| `where`, `parts` | Environment, and languages, logic, operating systems, peripherals, protocols and conduits as named on `INTERDEPENDENCIES.md` |
 | `lens` | `security`, `safety`, `quality`, if you know already that it is more than one |
 | `severity` | `critical`, `high`, `medium` or `low` |
 | `count`, `period_days` | How often it happened, in how many days |

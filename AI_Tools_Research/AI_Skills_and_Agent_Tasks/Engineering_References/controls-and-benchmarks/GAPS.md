@@ -31,6 +31,9 @@ What this skill does not do yet, or was never tried on.
   4. Load it again under the same source name when a new version comes. Changed items are due again.
 - **Where:** `assets/items-template.csv`, `references/formats.md`
 - **Closed when:** Each system has a benchmark that fits its product and version
+- **What to add to planned skills:**
+  - Windows (desktop, server and IoT) (`os-testing:windows`): Settings of Windows with what each one does, protects and breaks near a plant
+  - Linux (embedded and real-time versions, too) (`os-testing:linux`): Settings of Linux with what each one does, protects and breaks near a plant
 
 ## KB-GAP-02
 

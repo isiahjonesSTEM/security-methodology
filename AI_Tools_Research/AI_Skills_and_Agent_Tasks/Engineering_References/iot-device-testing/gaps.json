@@ -28,6 +28,14 @@
     {
      "skill": "defect-testing:assembly",
      "add": "Start code and drivers without source"
+    },
+    {
+     "skill": "os-testing:linux",
+     "add": "What to look for in the Linux image of a device: version, services, accounts, keys and update"
+    },
+    {
+     "skill": "rtos-testing:vxworks",
+     "add": "How to tell the version from the image or the network, and what each version brings along"
     }
    ]
   },

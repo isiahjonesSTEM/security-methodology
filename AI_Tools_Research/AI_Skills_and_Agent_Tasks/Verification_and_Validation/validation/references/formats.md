@@ -10,7 +10,7 @@ All lists are CSV or JSON. Templates are in `assets`. More than one value in a c
 | `kind` | `need`, `scenario` (a way of working), `misuse` or `risk`, `safety`, `acceptance` |
 | `user`, `situation` | Who needs it, and when |
 | `covered_by` | IDs of the requirements that cover it |
-| `parts` | Languages, logic, protocols, conduits and peripherals it uses, as named on `INTERDEPENDENCIES.md` |
+| `parts` | Languages, logic, operating systems, peripherals, protocols and conduits it uses, as named on `INTERDEPENDENCIES.md` |
 | `stage` | For `acceptance`: `FAT`, `SAT` or `UAT` |
 
 ## Inputs and outputs
