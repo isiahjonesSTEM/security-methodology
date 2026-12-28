@@ -218,7 +218,7 @@
    "add": "The source, or an analysis by the maker.",
    "how": [
     "Ask the maker for the parts list, the manifest and the result of their own code test.",
-    "Give code in C and Python to its skill.",
+    "Give code in C, Python and SQL to its skill. The SQL skill also reads the statements inside of Java, C# and JavaScript code, and checks the rights in the database.",
     "Test the behavior on a copy with the themes SECRET, DATA and MEMORY."
    ],
    "where": [
@@ -235,10 +235,6 @@
     {
      "skill": "defect-testing:nodejs",
      "add": "Web servers and flows, such as Node-RED"
-    },
-    {
-     "skill": "defect-testing:sql",
-     "add": "Queries and rights in the database"
     }
    ]
   }

@@ -102,6 +102,8 @@ Always give a retest: the check of the skill that found the problem. For `python
 --retest "python3 PATH/python-security-defect-testing/scripts/fix_pr.py check --repo {repo} --base {base} --head {head} --fingerprint {ids} --fix {dir}/fix.json --out {out}"
 ```
 
+For `sql-security-defect-testing`, use its `fix_pr.py` in the same way, and add the database and version in use: `--engine 'SQL Server 2016'`. A merged script has not changed any database yet. Ask who brings it into which environment, when, and with which way back.
+
 It works in a separate copy and leaves the person's branch alone. You get one commit per fix, in fix order, on a new branch. Production fixes get their own branch. A fix that fails its retest is taken off the branch, and its items open again.
 
 | It says | Do this |

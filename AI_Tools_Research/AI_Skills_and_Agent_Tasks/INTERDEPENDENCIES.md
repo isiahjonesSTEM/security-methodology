@@ -2,7 +2,7 @@
 
 How everything in this catalog depends on everything else. Each language, logic language, protocol, conduit and peripheral has or will have its own skill. This page shows what is available, what is coming, and how a weakness in one can come from or spread to another.
 
-**148 parts of the stack, 2 available now.** Every part is or will be its own skill. The dependencies reflect what these products are commonly built with, so confirm them for the actual product.
+**148 parts of the stack, 3 available now.** Every part is or will be its own skill. The dependencies reflect what these products are commonly built with, so confirm them for the actual product.
 
 `interdependencies.json` is the source, and skills read it. This page is built from it.
 
@@ -26,6 +26,7 @@ Security, safety, quality and traceability are one method here, not four. A gap 
 |---|---|---|---|---|
 | python-security-defect-testing | Can somebody from outside reach this line, and what do they gain? | Does this code read, calculate, show or send a value that people or a controller act on? What happens when it is wrong, late or missing? | Does it do what it should with bad input, at a limit, after an error and under load? | Who scanned, proved and connected each finding, on which version of the code, with which test, and does that go with the fix? |
 | c-security-defect-testing | Can somebody from outside control the length, the index, the pointer or the format? | Does this code run in or beside a device that moves, heats, switches or protects something? Which state does it end in when it fails? | Is the behavior defined, on every compiler and processor it is built for, and does it fit in time and memory? | Who scanned, proved and connected each finding, with which compiler and version of the code, and does that go with the fix? |
+| sql-security-defect-testing | Who can change what the database runs, reads or gives out, and with whose rights? | Which value from a table reaches a controller, an operator or a protection? What do they see when it is wrong, old, missing or late? | Is the result right with NULL, doubled rows, two users, another version, another session and the size of the real data? | Does the record show who changed which value, when, from where and why, and can that person change the record? |
 | poam-and-traceability | Could somebody use this on purpose? | Could this hurt people, the environment or the plant while it stays open? | What was promised, and does not work because of this? | Can somebody follow each item from the first finding to its closure, with every person, AI, place, tool and reason on the way? |
 | approved-fix-remediation | Does the fix close the way in, and open no other one, also while it is being applied? | What does the system do during the change, the restart and the way back? Is anybody or anything relying on it then? | Does everything that worked before still work, and is it tested, documented and undone if needed? | Who approved each fix, which AI made it, in which environment, how was it tested again, and why there? |
 | independent-verification | Is there a claim for what an attacker would try, and not only for what a user does? | Is there a claim for the fault case, and does it end in the safe state? | Is there a claim for every requirement, with an exact result and its limits? | Who planned, approved, tested and reviewed each claim, and can somebody repeat it from the record alone? |
@@ -84,7 +85,7 @@ To trace one part both ways: `python3 Workflow_and_Traceability/build_interdepen
 | Swift | iOS and macOS operator apps | C, Objective-C | Coming |
 | Kotlin | Android operator apps | Java | Coming |
 | R | Process statistics and quality analysis | C, C++ | Coming |
-| SQL | Historians, recipes, alarms and batch records | C, C++ | Coming |
+| SQL | Historians, recipes, alarms and batch records | C, C++ | Yes |
 | Shell and PowerShell | Maintenance, install and startup scripts | C, C# and .NET | Coming |
 | Visual Basic and VBA | HMI scripts and engineering spreadsheets | C++ | Coming |
 | VHDL and Verilog | FPGA logic in relays, drives and controllers | Hardware | Coming |
@@ -519,6 +520,34 @@ flowchart TD
 | `logic-testing:sfc` | any | `engineering-check:plc-logic` | What this logic must never do |
 | `defect-testing:python` | control, interface | `engineering-check:plc-logic` | Which effect on a plant must never come out of the defect |
 | `defect-testing:c` | control, interface | `engineering-check:plc-logic` | Which effect on a plant must never come out of the defect |
+| `defect-testing:sql` | language:python | `defect-testing:python` | The program that builds the statement or uses the result needs its own test |
+| `defect-testing:sql` | language:c | `defect-testing:c` | Native code around the statement, such as ODBC, Pro*C or a function of the server, needs its own test |
+| `defect-testing:sql` | shared-cause | `corrective-action:root-cause` | The same cause produced several findings, so the process that allowed it needs a corrective action |
+| `defect-testing:sql` | shared-cause | `reference:cwe-cpe-cci` | The rule that was missing, and the phase that could have prevented the defect |
+| `defect-testing:sql` | SQL-IFC, SQL-TRN, SQL-RES, SQL-BAK, SQL-ERR, SQL-TRG, SQL-SAF, SQL-OUT, SQL-INJ | `dynamic-testing:input-output` | The whole chain with real clients, load, failure and lost partners shows what a private copy cannot |
+| `defect-testing:sql` | SQL-INJ, SQL-PRV, SQL-DEF, SQL-OUT, SQL-AIM, SQL-CRY | `intrusive-testing:v-and-v` | Somebody could use this to go further, so it needs attack cases in an isolated environment |
+| `defect-testing:sql` | SQL-TRN, SQL-RES, SQL-TIM, SQL-TRG | `operational-test:evaluation` | Locks, growth and lost values show up under realistic load and run time |
+| `defect-testing:sql` | SQL-LOG, SQL-NUL, SQL-TYP, SQL-SCH, SQL-ERR, SQL-SAF | `functional-acceptance:test` | Changing a rule, a type or a result can change values that people and programs rely on |
+| `defect-testing:sql` | SQL-SEC, SQL-CFG, SQL-OLD, SQL-BAK, SQL-PRV, EXP | `remediation:pull-request` | Needs steps outside of the code, such as replacing a password, a right, a setting or a version of the server |
+| `defect-testing:sql` | any | `verification:independent` | The skill that made the fix cannot be its independent verifier |
+| `defect-testing:sql` | any | `orchestration:traceability` | Every finding stays on the POA&M until it is approved, fixed, tested, and closed at a final review |
+| `defect-testing:sql` | SQL-SAF | `logic-testing:safety-logic` | The safety function around this table has to be checked too, with a functional safety person |
+| `defect-testing:sql` | control, SQL-SAF | `engineering-check:plc-logic` | Which effect on a plant must never come out of a wrong value in a table |
+| `defect-testing:sql` | SQL-PRV, SQL-AUD, SQL-CRY | `requirement-testing:iec-62443` | Who may do what, and what is recorded, are requirements, and the database has to meet them |
+| `defect-testing:sql` | SQL-CFG, SQL-CRY, SQL-PRV | `reference:controls-benchmarks` | The settings of the server are checked with the STIG or CIS Benchmark of its product and version |
+| `defect-testing:sql` | SQL-MIG, SQL-QLT, fix ready | `quality-control:change` | A change of the database is inspected with its way back before it is released |
+| `defect-testing:sql` | SQL-IFC, SQL-EXT | `application-testing:api` | The API or program in front of the database decides who reaches it |
+| `defect-testing:sql` | SQL-AIM | `ai-testing:agents` | What an AI agent may do with its connection to the database |
+| `defect-testing:sql` | fixed, interface | `validation:intended-use` | The people who use the values confirm that they are right for their work |
+| `verification:independent` | failed, SQL- | `defect-testing:sql` | A fix or finding that fails verification goes back to the skill it came from |
+| `validation:intended-use` | failed, SQL- | `defect-testing:sql` | It does not work in real use, so it goes back to the skill it came from |
+| `quality-control:change` | defect, SQL- | `defect-testing:sql` | Secrets, leftovers and rule violations go to the skill of the language |
+| `corrective-action:root-cause` | test a cause, SQL- | `defect-testing:sql` | The skill of the part tests a cause, and looks for the same defect elsewhere |
+| `quality-assurance:process` | effort | `defect-testing:sql` | The effort, the tester and what an AI may do are set before the test begins |
+| `application-testing:api` | database | `defect-testing:sql` | Queries of the application, and the rights of its account |
+| `engineering-check:plc-logic` | database | `defect-testing:sql` | Setpoints, recipes and commands that come out of a table |
+| `ai-testing:agents` | database | `defect-testing:sql` | Statements that an agent writes, and the rights of its account |
+| `dynamic-testing:input-output` | database | `defect-testing:sql` | What really happened goes back to the finding in the code |
 | `corrective-action:root-cause` | event | `engineering-check:plc-logic` | Which condition that must never happen was missing on the list |
 | `validation:intended-use` | turnover, change | `engineering-check:plc-logic` | What must never happen in real use |
 | `functional-acceptance:test` | any | `engineering-check:plc-logic` | Acceptance also tries what must never happen |
@@ -770,7 +799,7 @@ Order of work. One skill at a time, each in its own pull request. The order can 
 | Shared verification and quality skills | Quality assurance, Verification, Validation, Quality control, Corrective action, Weakness prevention, Controls and benchmarks | 7 of 7 done |
 | What must never happen: control logic, APIs, AI and IoT on one list | PLC and control logic engineering: what must never happen, API and application testing, AI model testing, AI agent testing, IoT and embedded device testing | 5 of 5 done |
 | Test and acceptance skills | ISA/IEC 62443-3-3 and 4-2 technical testing, Acceptance testing: FAT, SAT and UAT, Operational test and evaluation, Dynamic testing, Intrusive test case V&V | 5 of 5 done |
-| Languages | SQL, C++, Rust, Java, JavaScript and Node.js, Objective-C, R | 0 of 7 done |
+| Languages | SQL, C++, Rust, Java, JavaScript and Node.js, Objective-C, R | 1 of 7 done |
 | Control logic | Structured Text, Ladder Diagram, Function Block Diagram, Sequential Function Chart, Instruction List, Safety logic | 0 of 6 done |
 | Protocols, one by one | Modbus TCP, Modbus RTU and ASCII, EtherNet/IP and CIP, Siemens S7comm and S7comm-Plus, DNP3 and Secure Authentication, BACnet/IP and MS/TP, OPC UA | 0 of 7 done |
 | The rest of the stack, one by one | Every other language, logic language, protocol, conduit and peripheral on this page, and the IT protocols that they use | Coming |
@@ -789,15 +818,16 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 
 | Planned skill | What to add to it | Closes part of |
 |---|---|---|
-| SQL (`defect-testing:sql`) | A retest command that proves a fix on a copy of the schema | [FIX-GAP-01](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-01) Languages without a skill |
-| SQL (`defect-testing:sql`) | Queries and rights in the database | [API-GAP-09](./Engineering_References/api-application-testing/GAPS.md#api-gap-09) Programs and apps as built files |
 | C++ (`defect-testing:cpp`) | C++ and COM on Windows, and the C++ runtime protections | [C-GAP-02](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-02) Windows |
 | C++ (`defect-testing:cpp`) | A retest command with the same results as the C skill | [FIX-GAP-01](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-01) Languages without a skill |
 | C++ (`defect-testing:cpp`) | Memory and lifetime defects in native parts of clients and servers | [API-GAP-01](./Engineering_References/api-application-testing/GAPS.md#api-gap-01) Firmware, boot, memory, radio, ports and chips |
 | C++ (`defect-testing:cpp`) | Defects in firmware written in C++ | [IOT-GAP-01](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-01) Firmware files |
 | Rust (`defect-testing:rust`) | Crates, compared with OSV | [WP-GAP-04](./Engineering_References/weakness-prevention/GAPS.md#wp-gap-04) Open source packages |
+| Java (`defect-testing:java`) | Scripts inside of Java based HMI and gateway products | [SQL-GAP-04](./Programming_Languages/sql-security-defect-testing/GAPS.md#sql-gap-04) Historians and plant tools |
+| Java (`defect-testing:java`) | What Hibernate and other mappers build | [SQL-GAP-07](./Programming_Languages/sql-security-defect-testing/GAPS.md#sql-gap-07) Defects the scanner misses |
 | Java (`defect-testing:java`) | Packages of Maven, compared with OSV | [WP-GAP-04](./Engineering_References/weakness-prevention/GAPS.md#wp-gap-04) Open source packages |
 | Java (`defect-testing:java`) | Servers and Android apps: queries, files, objects from strangers, rights in each call | [API-GAP-09](./Engineering_References/api-application-testing/GAPS.md#api-gap-09) Programs and apps as built files |
+| JavaScript and Node.js (`defect-testing:nodejs`) | What query builders of Node.js build | [SQL-GAP-07](./Programming_Languages/sql-security-defect-testing/GAPS.md#sql-gap-07) Defects the scanner misses |
 | JavaScript and Node.js (`defect-testing:nodejs`) | Packages of npm, compared with OSV | [WP-GAP-04](./Engineering_References/weakness-prevention/GAPS.md#wp-gap-04) Open source packages |
 | JavaScript and Node.js (`defect-testing:nodejs`) | Web servers and flows, such as Node-RED | [API-GAP-09](./Engineering_References/api-application-testing/GAPS.md#api-gap-09) Programs and apps as built files |
 | JavaScript and Node.js (`defect-testing:nodejs`) | Tool servers in JavaScript and TypeScript: what each tool really calls | [AAG-GAP-02](./Engineering_References/ai-agent-testing/GAPS.md#aag-gap-02) What a tool really does |
@@ -812,6 +842,7 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | Instruction List (`logic-testing:instruction-list`) | STL and jumps | [PLC-GAP-02](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-02) Parts of the languages that are not searched |
 | Safety logic (`logic-testing:safety-logic`) | Proof that no value from a Python program can change a trip point, a bypass or a safety output | [PY-GAP-03](./Programming_Languages/python-security-defect-testing/GAPS.md#py-gap-03) Functional safety |
 | Safety logic (`logic-testing:safety-logic`) | Trip points, voting, bypass handling, response time and safe state of each safety function, against its requirement | [C-GAP-06](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-06) Functional safety |
+| Safety logic (`logic-testing:safety-logic`) | Whether the safety logic takes values from a database, and what it does without them | [SQL-GAP-08](./Programming_Languages/sql-security-defect-testing/GAPS.md#sql-gap-08) Functional safety |
 | Safety logic (`logic-testing:safety-logic`) | The safety tests that have to be repeated after a fix, for each function | [FIX-GAP-03](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-03) Safety functions |
 | Safety logic (`logic-testing:safety-logic`) | Tests of each safety function whose output this skill can take as evidence: trip point, voting, response time, bypass and restart | [VER-GAP-04](./Verification_and_Validation/independent-verification/GAPS.md#ver-gap-04) Functional safety |
 | Safety logic (`logic-testing:safety-logic`) | Which security requirements a safety program has to show in its logic, such as bypass, reset and force | [IEC-GAP-10](./Verification_and_Validation/iec-62443-testing/GAPS.md#iec-gap-10) Protections |

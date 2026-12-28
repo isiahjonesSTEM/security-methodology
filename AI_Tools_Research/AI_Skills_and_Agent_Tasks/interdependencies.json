@@ -41,7 +41,7 @@
    "capability": "defect-testing:sql",
    "name": "SQL defect testing",
    "order": 2,
-   "gives": "Proven defects in statements, privileges and schemas"
+   "gives": "Proven defects in statements, rights, tables, changes and interfaces of a database, on the version that is in use"
   },
   {
    "capability": "reference:cwe-cpe-cci",
@@ -1538,6 +1538,269 @@
    "because": "Which effect on a plant must never come out of the defect"
   },
   {
+   "from": "defect-testing:sql",
+   "when": [
+    "language:python"
+   ],
+   "needs": "defect-testing:python",
+   "because": "The program that builds the statement or uses the result needs its own test"
+  },
+  {
+   "from": "defect-testing:sql",
+   "when": [
+    "language:c"
+   ],
+   "needs": "defect-testing:c",
+   "because": "Native code around the statement, such as ODBC, Pro*C or a function of the server, needs its own test"
+  },
+  {
+   "from": "defect-testing:sql",
+   "when": [
+    "shared-cause"
+   ],
+   "needs": "corrective-action:root-cause",
+   "because": "The same cause produced several findings, so the process that allowed it needs a corrective action"
+  },
+  {
+   "from": "defect-testing:sql",
+   "when": [
+    "shared-cause"
+   ],
+   "needs": "reference:cwe-cpe-cci",
+   "because": "The rule that was missing, and the phase that could have prevented the defect"
+  },
+  {
+   "from": "defect-testing:sql",
+   "when": [
+    "SQL-IFC",
+    "SQL-TRN",
+    "SQL-RES",
+    "SQL-BAK",
+    "SQL-ERR",
+    "SQL-TRG",
+    "SQL-SAF",
+    "SQL-OUT",
+    "SQL-INJ"
+   ],
+   "needs": "dynamic-testing:input-output",
+   "because": "The whole chain with real clients, load, failure and lost partners shows what a private copy cannot"
+  },
+  {
+   "from": "defect-testing:sql",
+   "when": [
+    "SQL-INJ",
+    "SQL-PRV",
+    "SQL-DEF",
+    "SQL-OUT",
+    "SQL-AIM",
+    "SQL-CRY"
+   ],
+   "needs": "intrusive-testing:v-and-v",
+   "because": "Somebody could use this to go further, so it needs attack cases in an isolated environment"
+  },
+  {
+   "from": "defect-testing:sql",
+   "when": [
+    "SQL-TRN",
+    "SQL-RES",
+    "SQL-TIM",
+    "SQL-TRG"
+   ],
+   "needs": "operational-test:evaluation",
+   "because": "Locks, growth and lost values show up under realistic load and run time"
+  },
+  {
+   "from": "defect-testing:sql",
+   "when": [
+    "SQL-LOG",
+    "SQL-NUL",
+    "SQL-TYP",
+    "SQL-SCH",
+    "SQL-ERR",
+    "SQL-SAF"
+   ],
+   "needs": "functional-acceptance:test",
+   "because": "Changing a rule, a type or a result can change values that people and programs rely on"
+  },
+  {
+   "from": "defect-testing:sql",
+   "when": [
+    "SQL-SEC",
+    "SQL-CFG",
+    "SQL-OLD",
+    "SQL-BAK",
+    "SQL-PRV",
+    "EXP"
+   ],
+   "needs": "remediation:pull-request",
+   "because": "Needs steps outside of the code, such as replacing a password, a right, a setting or a version of the server"
+  },
+  {
+   "from": "defect-testing:sql",
+   "when": [
+    "any"
+   ],
+   "needs": "verification:independent",
+   "because": "The skill that made the fix cannot be its independent verifier"
+  },
+  {
+   "from": "defect-testing:sql",
+   "when": [
+    "any"
+   ],
+   "needs": "orchestration:traceability",
+   "because": "Every finding stays on the POA&M until it is approved, fixed, tested, and closed at a final review"
+  },
+  {
+   "from": "defect-testing:sql",
+   "when": [
+    "SQL-SAF"
+   ],
+   "needs": "logic-testing:safety-logic",
+   "because": "The safety function around this table has to be checked too, with a functional safety person"
+  },
+  {
+   "from": "defect-testing:sql",
+   "when": [
+    "control",
+    "SQL-SAF"
+   ],
+   "needs": "engineering-check:plc-logic",
+   "because": "Which effect on a plant must never come out of a wrong value in a table"
+  },
+  {
+   "from": "defect-testing:sql",
+   "when": [
+    "SQL-PRV",
+    "SQL-AUD",
+    "SQL-CRY"
+   ],
+   "needs": "requirement-testing:iec-62443",
+   "because": "Who may do what, and what is recorded, are requirements, and the database has to meet them"
+  },
+  {
+   "from": "defect-testing:sql",
+   "when": [
+    "SQL-CFG",
+    "SQL-CRY",
+    "SQL-PRV"
+   ],
+   "needs": "reference:controls-benchmarks",
+   "because": "The settings of the server are checked with the STIG or CIS Benchmark of its product and version"
+  },
+  {
+   "from": "defect-testing:sql",
+   "when": [
+    "SQL-MIG",
+    "SQL-QLT",
+    "fix ready"
+   ],
+   "needs": "quality-control:change",
+   "because": "A change of the database is inspected with its way back before it is released"
+  },
+  {
+   "from": "defect-testing:sql",
+   "when": [
+    "SQL-IFC",
+    "SQL-EXT"
+   ],
+   "needs": "application-testing:api",
+   "because": "The API or program in front of the database decides who reaches it"
+  },
+  {
+   "from": "defect-testing:sql",
+   "when": [
+    "SQL-AIM"
+   ],
+   "needs": "ai-testing:agents",
+   "because": "What an AI agent may do with its connection to the database"
+  },
+  {
+   "from": "defect-testing:sql",
+   "when": [
+    "fixed",
+    "interface"
+   ],
+   "needs": "validation:intended-use",
+   "because": "The people who use the values confirm that they are right for their work"
+  },
+  {
+   "from": "verification:independent",
+   "when": [
+    "failed",
+    "SQL-"
+   ],
+   "needs": "defect-testing:sql",
+   "because": "A fix or finding that fails verification goes back to the skill it came from"
+  },
+  {
+   "from": "validation:intended-use",
+   "when": [
+    "failed",
+    "SQL-"
+   ],
+   "needs": "defect-testing:sql",
+   "because": "It does not work in real use, so it goes back to the skill it came from"
+  },
+  {
+   "from": "quality-control:change",
+   "when": [
+    "defect",
+    "SQL-"
+   ],
+   "needs": "defect-testing:sql",
+   "because": "Secrets, leftovers and rule violations go to the skill of the language"
+  },
+  {
+   "from": "corrective-action:root-cause",
+   "when": [
+    "test a cause",
+    "SQL-"
+   ],
+   "needs": "defect-testing:sql",
+   "because": "The skill of the part tests a cause, and looks for the same defect elsewhere"
+  },
+  {
+   "from": "quality-assurance:process",
+   "when": [
+    "effort"
+   ],
+   "needs": "defect-testing:sql",
+   "because": "The effort, the tester and what an AI may do are set before the test begins"
+  },
+  {
+   "from": "application-testing:api",
+   "when": [
+    "database"
+   ],
+   "needs": "defect-testing:sql",
+   "because": "Queries of the application, and the rights of its account"
+  },
+  {
+   "from": "engineering-check:plc-logic",
+   "when": [
+    "database"
+   ],
+   "needs": "defect-testing:sql",
+   "because": "Setpoints, recipes and commands that come out of a table"
+  },
+  {
+   "from": "ai-testing:agents",
+   "when": [
+    "database"
+   ],
+   "needs": "defect-testing:sql",
+   "because": "Statements that an agent writes, and the rights of its account"
+  },
+  {
+   "from": "dynamic-testing:input-output",
+   "when": [
+    "database"
+   ],
+   "needs": "defect-testing:sql",
+   "because": "What really happened goes back to the finding in the code"
+  },
+  {
    "from": "corrective-action:root-cause",
    "when": [
     "event"
@@ -2478,7 +2741,7 @@
      "defect-testing:objective-c",
      "defect-testing:r"
     ],
-    "note": "SQL comes first. Each language gets the same depth as C and Python: its own scanner, proof by test, supported versions, interfaces and dependencies, safety checks, fixes as pull requests, tests of the skill, all AI variants, gaps, test kit and guide"
+    "note": "SQL is done. Each further language gets the same depth as Python, C and SQL: its own scanner, proof by test, supported versions, interfaces and dependencies, safety checks, fixes as pull requests, tests of the skill, all AI variants, gaps, test kit and guide"
    },
    {
     "what": "Control logic",
@@ -4668,6 +4931,13 @@
     "quality": "Is the behavior defined, on every compiler and processor it is built for, and does it fit in time and memory?",
     "traceability": "Who scanned, proved and connected each finding, with which compiler and version of the code, and does that go with the fix?",
     "together": "The same overflow can crash a device, open it, or change a limit. Name all that apply in the finding. A fix that adds time or a restart can break a safety function, so say that in the pull request."
+   },
+   "sql-security-defect-testing": {
+    "security": "Who can change what the database runs, reads or gives out, and with whose rights?",
+    "safety": "Which value from a table reaches a controller, an operator or a protection? What do they see when it is wrong, old, missing or late?",
+    "quality": "Is the result right with NULL, doubled rows, two users, another version, another session and the size of the real data?",
+    "traceability": "Does the record show who changed which value, when, from where and why, and can that person change the record?",
+    "together": "The same missing range check can be an attack, an accident and a wrong report. Name all that apply in the finding. A fix that adds a lock or an error can hold up an interface that the plant needs, so say that in the pull request."
    },
    "poam-and-traceability": {
     "security": "Could somebody use this on purpose?",

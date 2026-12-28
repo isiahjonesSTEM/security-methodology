@@ -1,0 +1,253 @@
+{
+ "about": "What this skill does not do yet, or was never tried on.",
+ "gaps": [
+  {
+   "id": "SQL-GAP-01",
+   "topic": "SQL Server and Oracle",
+   "state": "not tested",
+   "missing": "Proofs, server tests and query files on a real SQL Server or Oracle. The checks for both were written from documentation and tested on samples only.",
+   "why": "Neither could be run on the build machine. Both need a license or a container of the maker.",
+   "matters": "They stand behind most HMI, historian, MES and business systems in plants. A session setting or an error message can differ from what the tool expects.",
+   "add": "A passed run on each version that you use, and corrections for what it shows.",
+   "how": [
+    "Take a test server. Never the one in the plant.",
+    "Run the query file with `sqlcmd` or `sqlplus`, then the test kit step `facts`.",
+    "Fill in an order, let a person approve it, and run the step `engine` with one case for each kind.",
+    "If an error is not seen as one, extend `error` in `sqlcmd()` or `sqlplus()`. If rows are cut in a wrong way, correct `bar_rows()`.",
+    "For proofs on a container of your own, add a class beside `PostgresCopy`."
+   ],
+   "where": [
+    "scripts/engines.py",
+    "scripts/server.py",
+    "assets/server-facts/sqlserver.sql",
+    "assets/server-facts/oracle.sql"
+   ],
+   "needs": "A test server or container with the tool of its maker",
+   "kit": "engine",
+   "done_when": "`facts` and `engine` pass on the oldest and the newest version you use",
+   "roadmap": []
+  },
+  {
+   "id": "SQL-GAP-02",
+   "topic": "MySQL, Db2, Sybase and other servers",
+   "state": "not tested",
+   "missing": "Runs on MySQL itself (only MariaDB was used), Db2, Informix, HANA, Sybase, SQL Anywhere, Teradata, Zen, Snowflake and the cloud and distributed databases.",
+   "why": "They were not available on the build machine, and most need a license or an account.",
+   "matters": "The names of a feature can be the same, and its effect another one.",
+   "add": "One passed order for each database you use, over its own tool or an ODBC driver.",
+   "how": [
+    "For databases without a tool in `engines.py`, install their Python driver or `pyodbc`, and write `driver` and `connect` into the order.",
+    "Run `facts`, with a query file or with lines written by hand; see `references/facts.md`.",
+    "Run `engine`.",
+    "Add the question for name and version to `WHO_AM_I`, and the signs of use to `SIGNS`."
+   ],
+   "where": [
+    "scripts/server.py",
+    "scripts/engines.py",
+    "assets/server-facts"
+   ],
+   "needs": "A test system and its driver",
+   "kit": "engine",
+   "done_when": "`engine` passes, and the identity and the signs of use of your database are asked",
+   "roadmap": []
+  },
+  {
+   "id": "SQL-GAP-03",
+   "topic": "Old versions",
+   "state": "partly covered",
+   "missing": "Real runs on versions without support, such as SQL Server 2000, Oracle 9i or MySQL 5.0. Features, removals and dates come from documentation.",
+   "why": "No maker offers them for new installation, and none was at hand.",
+   "matters": "These are the versions that stay in plants the longest, and where a fix has to use old ways.",
+   "add": "Corrections in the list of versions, and samples from real old code.",
+   "how": [
+    "Use a copy of the old server on a separate network.",
+    "Run the step `project` on its scripts, with the version in `--engine`.",
+    "Try each replacement of `references/versions.md` that you use, and correct what does not work.",
+    "Add missing features to `FEATURES` and `REMOVED`, then run `legacy.py --write`."
+   ],
+   "where": [
+    "scripts/legacy.py",
+    "references/support-dates.json",
+    "evals/samples/server_2008.sql"
+   ],
+   "needs": "An old server on a separate network, or its scripts",
+   "kit": "project",
+   "done_when": "The findings and replacements are right on the oldest version you use",
+   "roadmap": []
+  },
+  {
+   "id": "SQL-GAP-04",
+   "topic": "Historians and plant tools",
+   "state": "partly covered",
+   "missing": "The special query modes of AVEVA Historian, PI and Proficy, and exports of real HMI, gateway and ETL projects. They were tested on small invented files.",
+   "why": "The products need licenses, and real projects are confidential.",
+   "matters": "A calculated value that is taken for a measured one is the most common mistake there, and it looks right.",
+   "add": "Samples in the form that your tool exports, and the words of your historian.",
+   "how": [
+    "Export a project without passwords.",
+    "Run the steps `tools` and `project`.",
+    "Add the form of the file to `markup()`, and the words to `SIGNS` in `sqlmodel.py`.",
+    "Add a small invented file of the same form to the samples."
+   ],
+   "where": [
+    "scripts/extract.py",
+    "scripts/sqlmodel.py",
+    "scripts/checks_words.py",
+    "evals/samples/historian.sql"
+   ],
+   "needs": "An export of your HMI, gateway, historian or ETL project",
+   "kit": "tools",
+   "done_when": "No statement of your export is missing, and the query modes are recognized",
+   "roadmap": [
+    {
+     "skill": "defect-testing:java",
+     "add": "Scripts inside of Java based HMI and gateway products"
+    }
+   ]
+  },
+  {
+   "id": "SQL-GAP-05",
+   "topic": "Dacpac and compiled files",
+   "state": "partly covered",
+   "missing": "Reading a real dacpac, and tables out of it. Procedures were taken out of an invented one. Wrapped or encrypted procedures and compiled Access files cannot be read.",
+   "why": "No real file was at hand, and wrapped code cannot be turned back.",
+   "matters": "What is not read is not tested, and it is easy to forget.",
+   "add": "The tables of `model.xml`, and corrections for real files.",
+   "how": [
+    "Run the step `dacpac` with a file of yours.",
+    "Extend `model()` in `intake.py` for tables.",
+    "For encrypted code, ask its maker for the source or for a test report."
+   ],
+   "where": [
+    "scripts/intake.py"
+   ],
+   "needs": "A dacpac of your own project",
+   "kit": "dacpac",
+   "done_when": "The number of procedures and tables is the same as in the project",
+   "roadmap": []
+  },
+  {
+   "id": "SQL-GAP-06",
+   "topic": "Whole chain, load and failure",
+   "state": "not covered",
+   "missing": "Real load, a full disk, failover, a lost network, drivers and the way from the sensor to the table and back to a controller.",
+   "why": "A private copy has no driver, no partner and no plant behind it, and such tests can stop a system.",
+   "matters": "Values are lost and doubled between the systems, not inside of one statement.",
+   "add": "Results from the skill for dynamic testing.",
+   "how": [
+    "Run `leftovers.py`.",
+    "In `dynamic-testing`, take the file over with `collect`, and plan the orders with the people of the plant.",
+    "Bring the results back to the finding, and close it only with them."
+   ],
+   "where": [
+    "scripts/leftovers.py"
+   ],
+   "needs": "A test zone, spare server or approved window",
+   "kit": "",
+   "done_when": "Every open point has a result from there",
+   "roadmap": []
+  },
+  {
+   "id": "SQL-GAP-07",
+   "topic": "Defects the scanner misses",
+   "state": "partly covered",
+   "missing": "Statements whose names are built while the program runs, code generated by an ORM, values that pass through several procedures or tables, and mistakes that need knowledge of the plant.",
+   "why": "It reads forms and names. It does not run the code, and it does not know what a tag means.",
+   "matters": "A clean result can look like a safe database.",
+   "add": "More samples from real mistakes, and the reading of a person or agent.",
+   "how": [
+    "Run the step `project` on code with known mistakes.",
+    "For each one that was missed, add a sample and a check in `rules.py` and the `checks_` files.",
+    "Log the statements of a test server for a day, and scan the log as an SQL file. It shows what the ORM really sends."
+   ],
+   "where": [
+    "scripts/rules.py",
+    "scripts/checks_build.py",
+    "scripts/checks_logic.py",
+    "evals/samples"
+   ],
+   "needs": "Code of your own with known mistakes",
+   "kit": "project",
+   "done_when": "The missed cases are samples, and the scanner finds them",
+   "roadmap": [
+    {
+     "skill": "defect-testing:java",
+     "add": "What Hibernate and other mappers build"
+    },
+    {
+     "skill": "defect-testing:nodejs",
+     "add": "What query builders of Node.js build"
+    }
+   ]
+  },
+  {
+   "id": "SQL-GAP-08",
+   "topic": "Functional safety",
+   "state": "partly covered",
+   "missing": "A judgment whether a protection that depends on a database is acceptable, and whether limits and units are the right ones.",
+   "why": "The checks go by names such as trip, interlock and setpoint. Only the safety requirements say what is right.",
+   "matters": "A wrong limit in a table can move a machine.",
+   "add": "The names that your plant uses, and a review by a functional safety person.",
+   "how": [
+    "Add your names to `CONTROL` in `project.py` and `SAFETY` in `checks_plant.py`.",
+    "Show the list to your functional safety person with the step `safety`.",
+    "Correct the list with what the person says."
+   ],
+   "where": [
+    "scripts/project.py",
+    "scripts/checks_plant.py"
+   ],
+   "needs": "A functional safety person",
+   "kit": "safety",
+   "done_when": "The person agrees with the findings",
+   "roadmap": [
+    {
+     "skill": "logic-testing:safety-logic",
+     "add": "Whether the safety logic takes values from a database, and what it does without them"
+    }
+   ]
+  },
+  {
+   "id": "SQL-GAP-09",
+   "topic": "Other AI models",
+   "state": "not tested",
+   "missing": "The prompts for chat and multimodal models, and the samples with a classifier.",
+   "why": "They were written and checked by one model only.",
+   "matters": "Another model can miss defects or invent them.",
+   "add": "Your model, its version and its score.",
+   "how": [
+    "Run the step `model`. It writes the questions.",
+    "Give them to your model with the single file, and save the answers.",
+    "Run the step again with `--answers`, and add the score to `variants/README.md`."
+   ],
+   "where": [
+    "variants/README.md",
+    "variants/llm.md"
+   ],
+   "needs": "Access to your model",
+   "kit": "model",
+   "done_when": "Your model finds 80% of the defects, and 80% of its reports are right",
+   "roadmap": []
+  },
+  {
+   "id": "SQL-GAP-10",
+   "topic": "Real pull requests",
+   "state": "not tested",
+   "missing": "A pull request on GitHub itself. It was tested against a stand-in.",
+   "why": "The build must not send anything.",
+   "matters": "Rights, branch rules and reviewers differ between organizations.",
+   "add": "One real pull request in a private repository.",
+   "how": [
+    "Run the step `github` in a private test repository.",
+    "Correct `open_pr()` if GitHub refuses something."
+   ],
+   "where": [
+    "scripts/fix_pr.py"
+   ],
+   "needs": "A private test repository and a token",
+   "kit": "github",
+   "done_when": "The pull request opens, a reviewer is asked, and nothing merges by itself",
+   "roadmap": []
+  }
+ ]
+}

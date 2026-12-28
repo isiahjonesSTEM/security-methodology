@@ -11,7 +11,7 @@ def gaps_of(name):
         return [g for g in json.load(fh)["gaps"] if not g.get("closed")]
 
 
-for name, language in (("python-security-defect-testing", "Python"), ("c-security-defect-testing", "C")):
+for name, language in (("python-security-defect-testing", "Python"), ("c-security-defect-testing", "C"), ("sql-security-defect-testing", "SQL")):
     def part(path, after=None, before=None):
         with open(os.path.join(HERE, "..", "Programming_Languages", name, path), encoding="utf-8") as fh:
             text = fh.read()

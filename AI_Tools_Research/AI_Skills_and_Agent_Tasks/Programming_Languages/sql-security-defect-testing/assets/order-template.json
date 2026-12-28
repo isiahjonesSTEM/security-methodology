@@ -1,0 +1,59 @@
+{
+  "order": "SQL-1",
+  "place": "test",
+  "purpose": "",
+  "server": {
+    "tool": "psql",
+    "args": [
+      "-h",
+      "HOST",
+      "-U",
+      "USER",
+      "-d",
+      "DATABASE"
+    ],
+    "password_from": "TEST_DB_PASSWORD",
+    "dialect": "postgres"
+  },
+  "roles": {},
+  "is": {
+    "name": "",
+    "database": "",
+    "version": "",
+    "mark": {
+      "query": "",
+      "answer": ""
+    }
+  },
+  "not_production": {
+    "said_by": "",
+    "connected_to": "What reads or writes this database, and what is behind it: programs, controllers, screens. Write nothing if it is nothing",
+    "signs_accepted": {}
+  },
+  "may_write": [],
+  "may_keep": false,
+  "limits": {
+    "seconds_per_statement": 5,
+    "minutes": 30,
+    "statements": 5000,
+    "per_second": 50,
+    "sessions": 5
+  },
+  "from": "",
+  "until": "",
+  "backup": {
+    "restored_on": "",
+    "by": ""
+  },
+  "way_back": "",
+  "stand_by": "",
+  "how_to_stop": "Ctrl+C, or the file named stop beside the order",
+  "cases": [
+    {
+      "file": "cases/find.sql",
+      "target": "db/find.sql:4",
+      "finding": "ID"
+    }
+  ],
+  "approval": null
+}

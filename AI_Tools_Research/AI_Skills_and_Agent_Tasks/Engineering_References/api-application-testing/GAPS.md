@@ -162,14 +162,13 @@ What this skill does not do yet, or was never tried on.
 - **What to add:** The source, or an analysis by the maker.
 - **How:**
   1. Ask the maker for the parts list, the manifest and the result of their own code test.
-  2. Give code in C and Python to its skill.
+  2. Give code in C, Python and SQL to its skill. The SQL skill also reads the statements inside of Java, C# and JavaScript code, and checks the rights in the database.
   3. Test the behavior on a copy with the themes SECRET, DATA and MEMORY.
 - **Where:** `assets/parts-template.csv`
 - **Closed when:** Each program that reaches control has a parts list and a code test by its maker or a skill
 - **What to add to planned skills:**
   - Java defect testing (`defect-testing:java`): Servers and Android apps: queries, files, objects from strangers, rights in each call
   - JavaScript and Node.js (`defect-testing:nodejs`): Web servers and flows, such as Node-RED
-  - SQL defect testing (`defect-testing:sql`): Queries and rights in the database
 
 ## Closing a gap
 

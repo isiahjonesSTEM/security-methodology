@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<!-- Samples with deliberate defects. Do not use any of this. -->
+<Report>
+  <ConnectString>Data Source=hist1;Initial Catalog=plant;User ID=viewer;Password=Meadow-Lark-2</ConnectString> <!-- EXPECT SQL-EXT-06 -->
+  <CommandText>="SELECT ts, value, quality FROM measurement WHERE ts &gt; @from AND tag = '" &amp; Parameters!tag.Value &amp; "'"</CommandText> <!-- EXPECT SQL-INJ-02 SQL-RES-07 -->
+</Report>
