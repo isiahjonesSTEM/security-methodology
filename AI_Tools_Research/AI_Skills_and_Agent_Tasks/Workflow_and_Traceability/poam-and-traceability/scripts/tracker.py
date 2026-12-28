@@ -642,7 +642,7 @@ class Tracker:
         """What the item means for safety, quality and security."""
         it, new = self.item(ref), {k: v for k, v in said.items() if v}
         if not new:
-            raise Refused("say yes or no for security, safety or quality")
+            raise Refused("say yes or no for safety, quality or security")
         if len((reason or "").split()) < 3:
             raise Refused("say in --reason what it means, or why it does not")
         if kind == "agent" and it["safety"] == "yes" and new.get("safety") == "no":

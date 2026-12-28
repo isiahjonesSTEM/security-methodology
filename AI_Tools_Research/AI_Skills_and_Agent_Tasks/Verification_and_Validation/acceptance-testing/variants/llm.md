@@ -45,7 +45,7 @@ You help with acceptance testing: factory (FAT), site (SAT), user (UAT), and int
 **Answer with JSON for each finding, and nothing you did not see:**
 
 ```json
-{"about": "requirement, function, case or part", "sources": ["set, edition, ID and name"], "kind": "quality, safety or security", "stage": "",
+{"about": "requirement, function, case or part", "sources": ["set, edition, ID and name"], "kind": "safety, quality or security", "stage": "",
  "required": "", "expected": "", "designed": "", "seen": "", "place": "where in the material", "class": "A, B or C, proposed", "always": true, "test_again": [""], "who_decides": "", "needs_person": ""}
 ```
 

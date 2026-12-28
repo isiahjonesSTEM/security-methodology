@@ -11,7 +11,7 @@ What this skill does not do yet, or was never tried on.
 | [WP-GAP-03](#wp-gap-03) | Advisories of makers | Partly covered | A list of makers, and access to their portals | `known-answer` |
 | [WP-GAP-04](#wp-gap-04) | Open source packages | Partly covered | The source or lock files of the project | `own-parts` |
 | [WP-GAP-05](#wp-gap-05) | Sources of other countries | Not covered | Knowledge of the language and the terms of use | `known-answer` |
-| [WP-GAP-06](#wp-gap-06) | Several weaknesses together | Not covered | A team with security, safety and operation | `review` |
+| [WP-GAP-06](#wp-gap-06) | Several weaknesses together | Not covered | A team with safety, security and operation | `review` |
 | [WP-GAP-07](#wp-gap-07) | Weaknesses of AI | Partly covered | A person who knows the model and its use | `model` |
 | [WP-GAP-08](#wp-gap-08) | Controls and configuration | Partly covered | The hardening guides of your products | `review` |
 | [WP-GAP-09](#wp-gap-09) | Real projects, computers and AI models | Not tested | A project, and people who know it | `replay` |

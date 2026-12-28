@@ -160,7 +160,7 @@ def sources(d):
     q = tempfile.mkdtemp(dir=d)
     e = Plant(q, approve=False)
     e.good("load", "sets", e.file("s.csv", "id,name,kind,edition\nURS,Needs,contract,1\nHOUSE,Rules,contract,1\n"), *ANA)
-    expect("the tool asks for the user's own rules", "own rules for security, quality or safety" in e.run("plan")[1])
+    expect("the tool asks for the user's own rules", "own rules for safety, quality or security" in e.run("plan")[1])
 
 
 def plan(d):

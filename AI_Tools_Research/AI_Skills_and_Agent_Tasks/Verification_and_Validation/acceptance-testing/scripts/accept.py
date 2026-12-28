@@ -460,7 +460,7 @@ def missing(w):
         return [(True, "Load the requirement sets, their requirements and the systems first. Which laws, standards, contracts, customers, insurers and own rules count here?")]
     out = []
     if not any(x["kind"] in ("internal", "user") for x in w.sets.values()):
-        out.append((False, "Does the user have own rules for security, quality or safety? They count like all others. Load them as a set of kind internal"))
+        out.append((False, "Does the user have own rules for safety, quality or security? They count like all others. Load them as a set of kind internal"))
     for s, x in w.sets.items():
         c = w.counts(s)
         if c == "?":
@@ -1109,7 +1109,7 @@ def collect(v, a, by):
             part, never = r.get("part") or r.get("element") or "", r.get("must_never_happen") or r.get("try_to_make_this_happen") or ""
             i, sec = clean(r["id"]), bool(re.search(r"\b(SR|CR|EDR|HDR|NDR|SAR) \d", r.get("checks", "") + r["id"]))
             safe = "yes" if re.search(r"(?i)injur|death|life|hurt|environment", r.get("consequence", "")) and re.search(r"(?i)safety|trip|protect", part + never) else ""
-            q = {"id": i, "name": (never or r["how"])[:200], "kinds": "security" if sec else "quality;safety" if safe else "quality", "stages": "FAT;SAT", "crosswalk": r.get("crosswalk", "") or r.get("checks", ""), "safety": safe}
+            q = {"id": i, "name": (never or r["how"])[:200], "kinds": "security" if sec else "safety;quality" if safe else "quality", "stages": "FAT;SAT", "crosswalk": r.get("crosswalk", "") or r.get("checks", ""), "safety": safe}
             got.append({"req": q, "case": {"id": i, "what": f"{part}: {never}"[:300], "system": place(part), "requirements": f"{{set}}:{i}", "stages": "FAT;SAT", "allowed": "Normal work goes on beside the test", "forbidden": r["how"], "expected": r["expected"], "chain": safe}})
         sid = a.set or clean(os.path.basename(os.path.dirname(os.path.abspath(path))) or "cases")
         for g_ in got:

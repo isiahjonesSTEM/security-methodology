@@ -194,7 +194,7 @@ For safety, security. Asked once, for the whole system. Other standards: IEC 615
 
 ## ACC: Access and who may change
 
-For security, safety, traceability. Asked once, for the whole system. Other standards: IEC 61511-1:2016 clause 11 SIS design and engineering; IEC 61511-1:2016 clause 17 SIS modification. MITRE ATT&CK for ICS: T0858 Change Operating Mode; T0843 Program Download; T0859 Valid Accounts
+For safety, security, traceability. Asked once, for the whole system. Other standards: IEC 61511-1:2016 clause 11 SIS design and engineering; IEC 61511-1:2016 clause 17 SIS modification. MITRE ATT&CK for ICS: T0858 Change Operating Mode; T0843 Program Download; T0859 Valid Accounts
 
 | ID | Must never be so | How it is tried or found | What prevents it | Way |
 |---|---|---|---|---|
@@ -209,7 +209,7 @@ For security, safety, traceability. Asked once, for the whole system. Other stan
 
 ## SIG: Signature, version and compare
 
-For traceability, safety. Asked once, for the whole system. Other standards: IEC 61511-1:2016 clause 12 SIS application program development; IEC 61511-1:2016 clause 17 SIS modification. PLC Security Top 20 V1.0: 5 Use cryptographic and / or checksum integrity checks for PLC code. MITRE ATT&CK for ICS: T0889 Modify Program
+For safety, traceability. Asked once, for the whole system. Other standards: IEC 61511-1:2016 clause 12 SIS application program development; IEC 61511-1:2016 clause 17 SIS modification. PLC Security Top 20 V1.0: 5 Use cryptographic and / or checksum integrity checks for PLC code. MITRE ATT&CK for ICS: T0889 Modify Program
 
 | ID | Must never be so | How it is tried or found | What prevents it | Way |
 |---|---|---|---|---|
@@ -374,7 +374,7 @@ For safety, quality. Asked once, for the whole system. Other standards: IEC 6151
 
 ## REC: Records and events
 
-For traceability, security. Asked once, for the whole system. Other standards: IEC 61511-1:2016 clause 16 SIS operation and maintenance; IEC 61511-1:2016 clause 19 Information and documentation requirements. MITRE ATT&CK for ICS: T0872 Indicator Removal on Host
+For security, traceability. Asked once, for the whole system. Other standards: IEC 61511-1:2016 clause 16 SIS operation and maintenance; IEC 61511-1:2016 clause 19 Information and documentation requirements. MITRE ATT&CK for ICS: T0872 Indicator Removal on Host
 
 | ID | Must never be so | How it is tried or found | What prevents it | Way |
 |---|---|---|---|---|
@@ -386,7 +386,7 @@ For traceability, security. Asked once, for the whole system. Other standards: I
 
 ## CHG: Changes and the end of life
 
-For traceability, safety. Asked once, for the whole system. Other standards: IEC 61511-1:2016 clause 5 Management of functional safety; IEC 61511-1:2016 clause 17 SIS modification; IEC 61511-1:2016 clause 18 SIS decommissioning
+For safety, traceability. Asked once, for the whole system. Other standards: IEC 61511-1:2016 clause 5 Management of functional safety; IEC 61511-1:2016 clause 17 SIS modification; IEC 61511-1:2016 clause 18 SIS decommissioning
 
 | ID | Must never be so | How it is tried or found | What prevents it | Way |
 |---|---|---|---|---|
@@ -428,7 +428,7 @@ For security, traceability. Asked once, for the whole system. Other standards: I
 
 ## AIR: AI, API, IoT and edge at the border
 
-For security, safety. Asked once, for the whole system. OWASP Top 10 for LLM Applications: LLM03:2026 Excessive Agency. OWASP Top 10 for Agentic Applications: ASI02 Tool Misuse and Exploitation. PLC Security Top 20 V1.0: 14 Restrict third-party data interfaces. Other standards: IEC 61511-1:2016 clause 9 Allocation of safety functions to protection layers
+For safety, security. Asked once, for the whole system. OWASP Top 10 for LLM Applications: LLM03:2026 Excessive Agency. OWASP Top 10 for Agentic Applications: ASI02 Tool Misuse and Exploitation. PLC Security Top 20 V1.0: 14 Restrict third-party data interfaces. Other standards: IEC 61511-1:2016 clause 9 Allocation of safety functions to protection layers
 
 | ID | Must never be so | How it is tried or found | What prevents it | Way |
 |---|---|---|---|---|

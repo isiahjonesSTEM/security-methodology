@@ -113,7 +113,7 @@ This page is built from `scripts/rules.py`. Change it there, then run `python3 s
 
 ## Statements built from text
 
-For security, safety.
+For safety, security.
 
 | Check | Defect | How to prove it | Repair direction |
 |---|---|---|---|
@@ -132,7 +132,7 @@ For security, safety.
 
 ## Accounts and rights
 
-For security, safety.
+For safety, security.
 
 | Check | Defect | How to prove it | Repair direction |
 |---|---|---|---|
@@ -163,7 +163,7 @@ For security.
 
 ## Ways out of the database
 
-For security, safety.
+For safety, security.
 
 | Check | Defect | How to prove it | Repair direction |
 |---|---|---|---|
@@ -334,7 +334,7 @@ For safety, quality.
 
 ## Changes to the database
 
-For quality, safety.
+For safety, quality.
 
 | Check | Defect | How to prove it | Repair direction |
 |---|---|---|---|
@@ -386,7 +386,7 @@ For safety.
 
 ## History and proof
 
-For traceability, security.
+For security, traceability.
 
 | Check | Defect | How to prove it | Repair direction |
 |---|---|---|---|
@@ -413,7 +413,7 @@ For safety, quality.
 
 ## Settings that the code depends on
 
-For security, quality.
+For quality, security.
 
 | Check | Defect | How to prove it | Repair direction |
 |---|---|---|---|
@@ -426,7 +426,7 @@ For security, quality.
 
 ## SQL inside of other code and tools
 
-For security, quality.
+For quality, security.
 
 | Check | Defect | How to prove it | Repair direction |
 |---|---|---|---|
@@ -440,7 +440,7 @@ For security, quality.
 
 ## AI and the database
 
-For security, safety.
+For safety, security.
 
 | Check | Defect | How to prove it | Repair direction |
 |---|---|---|---|
@@ -468,7 +468,7 @@ For quality.
 
 ## Backlog of older versions
 
-For security, quality.
+For quality, security.
 
 | Check | Defect | How to prove it | Repair direction |
 |---|---|---|---|

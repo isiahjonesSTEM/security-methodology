@@ -144,7 +144,7 @@
    "where": [
     "references/method.md"
    ],
-   "needs": "A team with security, safety and operation",
+   "needs": "A team with safety, security and operation",
    "kit": "review",
    "done_when": "One path to harm was followed through all elements",
    "roadmap": []
