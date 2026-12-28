@@ -1250,6 +1250,54 @@
    "because": "The requirement that the control belongs to is tested as a whole"
   },
   {
+   "from": "reference:controls-benchmarks",
+   "when": [
+    "setting of the system"
+   ],
+   "needs": "os-testing:windows",
+   "because": "The benchmark says which setting. The skill of the system says what it does, and what breaks"
+  },
+  {
+   "from": "reference:controls-benchmarks",
+   "when": [
+    "setting of the system"
+   ],
+   "needs": "os-testing:linux",
+   "because": "The benchmark says which setting. The skill of the system says what it does, and what breaks"
+  },
+  {
+   "from": "reference:controls-benchmarks",
+   "when": [
+    "setting of the system"
+   ],
+   "needs": "os-testing:macos",
+   "because": "The benchmark says which setting. The skill of the system says what it does, and what breaks"
+  },
+  {
+   "from": "reference:controls-benchmarks",
+   "when": [
+    "setting of the system"
+   ],
+   "needs": "os-testing:freebsd",
+   "because": "The benchmark says which setting. The skill of the system says what it does, and what breaks"
+  },
+  {
+   "from": "reference:controls-benchmarks",
+   "when": [
+    "setting of the system"
+   ],
+   "needs": "os-testing:android",
+   "because": "The benchmark says which setting. The skill of the system says what it does, and what breaks"
+  },
+  {
+   "from": "reference:controls-benchmarks",
+   "when": [
+    "setting of the system"
+   ],
+   "needs": "os-testing:ios",
+   "because": "The benchmark says which setting. The skill of the system says what it does, and what breaks"
+  },
+  {
    "from": "quality-control:change",
    "when": [
     "setting"
@@ -1542,6 +1590,46 @@
    ],
    "needs": "engineering-check:plc-logic",
    "because": "Which effect on a plant must never come out of the defect"
+  },
+  {
+   "from": "defect-testing:c",
+   "when": [
+    "C-WIN"
+   ],
+   "needs": "os-testing:windows",
+   "because": "How Windows loads, runs and protects the program decides what the finding leads to"
+  },
+  {
+   "from": "defect-testing:c",
+   "when": [
+    "C-MAC"
+   ],
+   "needs": "os-testing:macos",
+   "because": "How macOS signs, starts and isolates the program decides what the finding leads to"
+  },
+  {
+   "from": "defect-testing:c",
+   "when": [
+    "C-MAC"
+   ],
+   "needs": "os-testing:ios",
+   "because": "How iOS signs, starts and isolates the app decides what the finding leads to"
+  },
+  {
+   "from": "defect-testing:c",
+   "when": [
+    "C-KRN"
+   ],
+   "needs": "os-testing:linux",
+   "because": "A driver or kernel module works with the rights of the whole system"
+  },
+  {
+   "from": "defect-testing:c",
+   "when": [
+    "C-EMB-06"
+   ],
+   "needs": "rtos-testing:freertos",
+   "because": "Stack checks, priorities and interrupts are settings of the kernel"
   },
   {
    "from": "defect-testing:sql",
@@ -2233,6 +2321,38 @@
    "because": "Whether the device behind a value can be trusted"
   },
   {
+   "from": "engineering-check:plc-logic",
+   "when": [
+    "runtime"
+   ],
+   "needs": "os-testing:linux",
+   "because": "Task times, restart and memory of the system under the controller runtime"
+  },
+  {
+   "from": "engineering-check:plc-logic",
+   "when": [
+    "runtime"
+   ],
+   "needs": "rtos-testing:vxworks",
+   "because": "Task times, restart and memory of the system under the controller runtime"
+  },
+  {
+   "from": "engineering-check:plc-logic",
+   "when": [
+    "runtime"
+   ],
+   "needs": "rtos-testing:qnx",
+   "because": "Task times, restart and memory of the system under the controller runtime"
+  },
+  {
+   "from": "engineering-check:plc-logic",
+   "when": [
+    "runtime"
+   ],
+   "needs": "rtos-testing:windows-ce",
+   "because": "Task times, restart and memory of the system under the controller runtime"
+  },
+  {
    "from": "logic-testing:safety-logic",
    "when": [
     "any function"
@@ -2444,6 +2564,22 @@
    ],
    "needs": "logic-testing:safety-logic",
    "because": "Bypass, reset and force inside of the safety logic"
+  },
+  {
+   "from": "requirement-testing:iec-62443",
+   "when": [
+    "HDR"
+   ],
+   "needs": "os-testing:windows",
+   "because": "A host device is as strong as the system on it"
+  },
+  {
+   "from": "requirement-testing:iec-62443",
+   "when": [
+    "HDR"
+   ],
+   "needs": "os-testing:linux",
+   "because": "A host device is as strong as the system on it"
   },
   {
    "from": "quality-assurance:process",
@@ -2856,6 +2992,102 @@
    "because": "How control lives through a broken ring"
   },
   {
+   "from": "device-testing:iot",
+   "when": [
+    "system inside of the device"
+   ],
+   "needs": "os-testing:linux",
+   "because": "The device brings along the version, settings and weaknesses of its system"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "system inside of the device"
+   ],
+   "needs": "rtos-testing:vxworks",
+   "because": "The device brings along the version, settings and weaknesses of its system"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "system inside of the device"
+   ],
+   "needs": "rtos-testing:qnx",
+   "because": "The device brings along the version, settings and weaknesses of its system"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "system inside of the device"
+   ],
+   "needs": "rtos-testing:nucleus",
+   "because": "The device brings along the version, settings and weaknesses of its system"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "system inside of the device"
+   ],
+   "needs": "rtos-testing:windows-ce",
+   "because": "The device brings along the version, settings and weaknesses of its system"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "system inside of the device"
+   ],
+   "needs": "rtos-testing:integrity",
+   "because": "The device brings along the version, settings and weaknesses of its system"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "system inside of the device"
+   ],
+   "needs": "rtos-testing:pikeos",
+   "because": "The device brings along the version, settings and weaknesses of its system"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "system inside of the device"
+   ],
+   "needs": "rtos-testing:lynxos",
+   "because": "The device brings along the version, settings and weaknesses of its system"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "system inside of the device"
+   ],
+   "needs": "rtos-testing:freertos",
+   "because": "The device brings along the version, settings and weaknesses of its system"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "system inside of the device"
+   ],
+   "needs": "rtos-testing:zephyr",
+   "because": "The device brings along the version, settings and weaknesses of its system"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "system inside of the device"
+   ],
+   "needs": "rtos-testing:threadx",
+   "because": "The device brings along the version, settings and weaknesses of its system"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "system inside of the device"
+   ],
+   "needs": "rtos-testing:rtems",
+   "because": "The device brings along the version, settings and weaknesses of its system"
+  },
+  {
    "from": "application-testing:api",
    "when": [
     "native"
@@ -2886,6 +3118,22 @@
    ],
    "needs": "protocol-testing:directory-login",
    "because": "The login service behind the application"
+  },
+  {
+   "from": "application-testing:api",
+   "when": [
+    "host"
+   ],
+   "needs": "os-testing:windows",
+   "because": "Accounts, services and files of the host behind the application"
+  },
+  {
+   "from": "application-testing:api",
+   "when": [
+    "host"
+   ],
+   "needs": "os-testing:linux",
+   "because": "Accounts, services and files of the host behind the application"
   },
   {
    "from": "ai-testing:models",
@@ -2945,10 +3193,10 @@
   }
  ],
  "build_plan": {
-  "note": "Order of work. One skill at a time, each in its own pull request. The order can change; nothing is dropped from it.",
+  "note": "Order of work. One skill at a time, each in its own pull request. The order can change; nothing is dropped from it. A skill is marked as done in its own pull request, so this page is right when that is merged. The build stops when a finished skill is missing here.",
   "steps": [
    {
-    "what": "Shared verification and quality skills",
+    "what": "Shared verification, quality and tracking skills",
     "needs": [
      "quality-assurance:process",
      "verification:independent",
@@ -2956,7 +3204,9 @@
      "quality-control:change",
      "corrective-action:root-cause",
      "reference:cwe-cpe-cci",
-     "reference:controls-benchmarks"
+     "reference:controls-benchmarks",
+     "orchestration:traceability",
+     "remediation:pull-request"
     ]
    },
    {
@@ -2984,6 +3234,8 @@
    {
     "what": "Languages",
     "needs": [
+     "defect-testing:python",
+     "defect-testing:c",
      "defect-testing:sql",
      "defect-testing:cpp",
      "defect-testing:rust",
@@ -2992,7 +3244,7 @@
      "defect-testing:objective-c",
      "defect-testing:r"
     ],
-    "note": "SQL is done. Each further language gets the same depth as Python, C and SQL: its own scanner, proof by test, supported versions, interfaces and dependencies, safety checks, fixes as pull requests, tests of the skill, all AI variants, gaps, test kit and guide"
+    "note": "Python, C and SQL are done. Each further language gets the same depth as Python, C and SQL: its own scanner, proof by test, supported versions, interfaces and dependencies, safety checks, fixes as pull requests, tests of the skill, all AI variants, gaps, test kit and guide"
    },
    {
     "what": "Control logic",
@@ -3005,6 +3257,52 @@
      "logic-testing:safety-logic"
     ],
     "note": "SIS and safety PLC came first, together with the PLC skill. The others go deeper into each language"
+   },
+   {
+    "what": "Operating systems",
+    "needs": [
+     "os-testing:windows",
+     "os-testing:linux",
+     "os-testing:macos",
+     "os-testing:freebsd",
+     "os-testing:android",
+     "os-testing:ios"
+    ],
+    "note": "After the languages, because most of a system is written in them. One skill for each system, old versions included"
+   },
+   {
+    "what": "Real-time operating systems",
+    "needs": [
+     "rtos-testing:vxworks",
+     "rtos-testing:qnx",
+     "rtos-testing:nucleus",
+     "rtos-testing:windows-ce",
+     "rtos-testing:integrity",
+     "rtos-testing:pikeos",
+     "rtos-testing:lynxos",
+     "rtos-testing:freertos",
+     "rtos-testing:zephyr",
+     "rtos-testing:threadx",
+     "rtos-testing:rtems"
+    ],
+    "note": "One skill for each system, old versions included"
+   },
+   {
+    "what": "Peripherals, one by one",
+    "needs": [
+     "peripheral-testing:sensors",
+     "peripheral-testing:actuators",
+     "peripheral-testing:drives",
+     "peripheral-testing:remote-io",
+     "peripheral-testing:relays-meters",
+     "peripheral-testing:hmi",
+     "peripheral-testing:gateways",
+     "peripheral-testing:radios",
+     "peripheral-testing:cameras-access",
+     "peripheral-testing:usb-laptops",
+     "peripheral-testing:handhelds",
+     "peripheral-testing:ups-power"
+    ]
    },
    {
     "what": "Protocols, one by one",
@@ -3021,7 +3319,7 @@
    {
     "what": "The rest of the stack, one by one",
     "needs": [],
-    "note": "Every other language, logic language, protocol, conduit and peripheral on this page, and the IT protocols that they use"
+    "note": "Every conduit, and every other language, logic language and protocol on this page, with the IT protocols that they use"
    }
   ],
   "required": [
@@ -3035,6 +3333,10 @@
   "required_rules": "Never in production, unless a person approves testing an existing production weakness. The AI asks first, and the approval is recorded with the finding."
  },
  "stack_note": "Every part is or will be its own skill. The dependencies reflect what these products are commonly built with, so confirm them for the actual product.",
+ "layer_notes": {
+  "Operating system": "Most programs and many controller runtimes on this page run on one of these, and take over its weaknesses. Each skill covers old versions as well as current ones: start and signature of the system, accounts and rights, services and open ports, drivers, updates and the way back, logs, clock, remote access, storage, and what happens when it restarts, fills up or loses the network.",
+  "Real-time operating system": "They run inside of devices, often without a name on the label. Each skill covers old versions as well as current ones: tasks and priorities, interrupts, time limits, stack and memory protection, watchdog, network stack, debug access, start and update of the image, and what the outputs do when a task stops. Ask the maker which system and version is inside."
+ },
  "stack": [
   {
    "layer": "Programming language",
@@ -3123,13 +3425,13 @@
   {
    "layer": "Programming language",
    "group": "General and firmware languages",
-   "name": "JavaScript and Node.js",
+   "name": "JavaScript, TypeScript and Node.js",
    "capability": "defect-testing:nodejs",
    "depends_on": [
     "defect-testing:cpp",
     "defect-testing:c"
    ],
-   "note": "Web HMI, Node-RED flows and cloud functions"
+   "note": "Web HMI, Node-RED flows, cloud functions and tool servers of AI agents. TypeScript becomes JavaScript before it runs, so one skill covers both"
   },
   {
    "layer": "Programming language",
@@ -3202,7 +3504,8 @@
    "name": "Visual Basic and VBA",
    "capability": "defect-testing:vba",
    "depends_on": [
-    "defect-testing:cpp"
+    "defect-testing:cpp",
+    "os-testing:windows"
    ],
    "note": "HMI scripts and engineering spreadsheets"
   },
@@ -3222,7 +3525,13 @@
    "depends_on": [
     "defect-testing:c",
     "defect-testing:cpp",
-    "defect-testing:assembly"
+    "defect-testing:assembly",
+    "os-testing:windows",
+    "os-testing:linux",
+    "rtos-testing:vxworks",
+    "rtos-testing:qnx",
+    "rtos-testing:windows-ce",
+    "os-testing:freebsd"
    ],
    "note": "Graphical"
   },
@@ -3234,7 +3543,13 @@
    "depends_on": [
     "defect-testing:c",
     "defect-testing:cpp",
-    "defect-testing:assembly"
+    "defect-testing:assembly",
+    "os-testing:windows",
+    "os-testing:linux",
+    "rtos-testing:vxworks",
+    "rtos-testing:qnx",
+    "rtos-testing:windows-ce",
+    "os-testing:freebsd"
    ],
    "note": "Graphical"
   },
@@ -3246,7 +3561,13 @@
    "depends_on": [
     "defect-testing:c",
     "defect-testing:cpp",
-    "defect-testing:assembly"
+    "defect-testing:assembly",
+    "os-testing:windows",
+    "os-testing:linux",
+    "rtos-testing:vxworks",
+    "rtos-testing:qnx",
+    "rtos-testing:windows-ce",
+    "os-testing:freebsd"
    ],
    "note": "Textual"
   },
@@ -3258,7 +3579,13 @@
    "depends_on": [
     "defect-testing:c",
     "defect-testing:cpp",
-    "defect-testing:assembly"
+    "defect-testing:assembly",
+    "os-testing:windows",
+    "os-testing:linux",
+    "rtos-testing:vxworks",
+    "rtos-testing:qnx",
+    "rtos-testing:windows-ce",
+    "os-testing:freebsd"
    ],
    "note": "Structures the other languages into steps"
   },
@@ -3270,7 +3597,13 @@
    "depends_on": [
     "defect-testing:c",
     "defect-testing:cpp",
-    "defect-testing:assembly"
+    "defect-testing:assembly",
+    "os-testing:windows",
+    "os-testing:linux",
+    "rtos-testing:vxworks",
+    "rtos-testing:qnx",
+    "rtos-testing:windows-ce",
+    "os-testing:freebsd"
    ],
    "note": "Textual, close to assembly. Removed from the 2025 edition of the standard, still running in older controllers"
   },
@@ -3282,7 +3615,9 @@
    "depends_on": [
     "defect-testing:cpp",
     "defect-testing:java",
-    "logic-testing:structured-text"
+    "logic-testing:structured-text",
+    "os-testing:windows",
+    "os-testing:linux"
    ],
    "note": "Event-driven, distributed control"
   },
@@ -3308,9 +3643,1752 @@
     "logic-testing:ladder",
     "logic-testing:fbd",
     "logic-testing:structured-text",
-    "defect-testing:c"
+    "defect-testing:c",
+    "os-testing:linux",
+    "rtos-testing:vxworks",
+    "rtos-testing:qnx"
    ],
    "note": "Functional safety rules apply. Tested on real equipment in labs, spares, FAT, SAT, pre-production and approved windows, never in running production"
+  },
+  {
+   "layer": "Operating system",
+   "group": "General operating systems",
+   "name": "Windows (desktop, server and IoT)",
+   "capability": "os-testing:windows",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "defect-testing:assembly",
+    "defect-testing:dotnet",
+    "defect-testing:shell"
+   ],
+   "note": "HMI, SCADA and historian servers, engineering computers and panel PCs. Older versions, too. Windows IoT Enterprise is Windows with longer support, so it stands here and not with the real-time systems"
+  },
+  {
+   "layer": "Operating system",
+   "group": "General operating systems",
+   "name": "Linux (embedded and real-time versions, too)",
+   "capability": "os-testing:linux",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:assembly",
+    "defect-testing:rust",
+    "defect-testing:shell"
+   ],
+   "note": "Gateways, edge computers, switches, soft PLCs, servers and containers. Each maker builds its own"
+  },
+  {
+   "layer": "Operating system",
+   "group": "General operating systems",
+   "name": "macOS",
+   "capability": "os-testing:macos",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "defect-testing:assembly",
+    "defect-testing:objective-c",
+    "defect-testing:swift",
+    "defect-testing:shell"
+   ],
+   "note": "Laptops of engineers and offices that reach the plant, and operator apps"
+  },
+  {
+   "layer": "Operating system",
+   "group": "General operating systems",
+   "name": "FreeBSD",
+   "capability": "os-testing:freebsd",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "defect-testing:assembly",
+    "defect-testing:shell"
+   ],
+   "note": "Industrial PCs with TwinCAT/BSD, and switches, routers and firewalls. Makers often give it their own name"
+  },
+  {
+   "layer": "Operating system",
+   "group": "Mobile operating systems",
+   "name": "Android",
+   "capability": "os-testing:android",
+   "depends_on": [
+    "os-testing:linux",
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "defect-testing:java",
+    "defect-testing:kotlin"
+   ],
+   "note": "Handhelds, operator panels and tablets, also for areas with explosion risk, and phones with commissioning apps. Built on the Linux kernel, and each maker changes it"
+  },
+  {
+   "layer": "Operating system",
+   "group": "Mobile operating systems",
+   "name": "iOS and iPadOS",
+   "capability": "os-testing:ios",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "defect-testing:assembly",
+    "defect-testing:objective-c",
+    "defect-testing:swift"
+   ],
+   "note": "Phones and tablets with operator and commissioning apps"
+  },
+  {
+   "layer": "Real-time operating system",
+   "group": "Commercial real-time systems",
+   "name": "VxWorks",
+   "capability": "rtos-testing:vxworks",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "defect-testing:assembly"
+   ],
+   "note": "Wind River. Controllers, I/O adapters, relays and network devices. Versions 5 and 6 still run"
+  },
+  {
+   "layer": "Real-time operating system",
+   "group": "Commercial real-time systems",
+   "name": "QNX",
+   "capability": "rtos-testing:qnx",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "defect-testing:assembly"
+   ],
+   "note": "BlackBerry. Building controllers of several makers, industrial controllers, HMI, vehicles and medical devices. QNX 4 and 6 still run"
+  },
+  {
+   "layer": "Real-time operating system",
+   "group": "Commercial real-time systems",
+   "name": "Nucleus",
+   "capability": "rtos-testing:nucleus",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "defect-testing:assembly"
+   ],
+   "note": "Siemens, before that Mentor Graphics. Building controllers, most of those found in public from Siemens itself, and medical devices. Discontinued in November 2023, and devices still run it"
+  },
+  {
+   "layer": "Real-time operating system",
+   "group": "Commercial real-time systems",
+   "name": "Windows CE and Windows Embedded Compact",
+   "capability": "rtos-testing:windows-ce",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "defect-testing:assembly",
+    "defect-testing:dotnet"
+   ],
+   "note": "Microsoft. HMI panels, handhelds and smaller controllers. Support ended in October 2023, and devices still run it"
+  },
+  {
+   "layer": "Real-time operating system",
+   "group": "Commercial real-time systems",
+   "name": "INTEGRITY",
+   "capability": "rtos-testing:integrity",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "defect-testing:assembly"
+   ],
+   "note": "Green Hills Software. Aviation, vehicles, medical and industrial devices"
+  },
+  {
+   "layer": "Real-time operating system",
+   "group": "Commercial real-time systems",
+   "name": "PikeOS",
+   "capability": "rtos-testing:pikeos",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "defect-testing:assembly"
+   ],
+   "note": "SYSGO. Also a hypervisor. Aviation, space, rail, vehicles and industrial automation"
+  },
+  {
+   "layer": "Real-time operating system",
+   "group": "Commercial real-time systems",
+   "name": "LynxOS",
+   "capability": "rtos-testing:lynxos",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "defect-testing:assembly"
+   ],
+   "note": "Lynx Software Technologies. Aviation, defense, industrial control and communication"
+  },
+  {
+   "layer": "Real-time operating system",
+   "group": "Open source real-time systems",
+   "name": "FreeRTOS",
+   "capability": "rtos-testing:freertos",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:assembly"
+   ],
+   "note": "Sensors, small controllers and IoT devices. Each maker has its own copy, often an old one"
+  },
+  {
+   "layer": "Real-time operating system",
+   "group": "Open source real-time systems",
+   "name": "Zephyr",
+   "capability": "rtos-testing:zephyr",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:assembly"
+   ],
+   "note": "Sensors, radio modules and IoT devices"
+  },
+  {
+   "layer": "Real-time operating system",
+   "group": "Open source real-time systems",
+   "name": "ThreadX",
+   "capability": "rtos-testing:threadx",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:assembly"
+   ],
+   "note": "Eclipse Foundation, before that Microsoft Azure RTOS and Express Logic. Sensors, radio modules and IoT devices"
+  },
+  {
+   "layer": "Real-time operating system",
+   "group": "Open source real-time systems",
+   "name": "RTEMS",
+   "capability": "rtos-testing:rtems",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "defect-testing:assembly"
+   ],
+   "note": "Space, research and industrial controllers"
+  },
+  {
+   "layer": "Peripheral",
+   "group": "Devices at the edge",
+   "name": "Sensors and transmitters",
+   "capability": "peripheral-testing:sensors",
+   "depends_on": [
+    "protocol-testing:foundation-fieldbus",
+    "protocol-testing:lorawan",
+    "protocol-testing:zigbee",
+    "protocol-testing:hart",
+    "protocol-testing:io-link",
+    "protocol-testing:wirelesshart",
+    "protocol-testing:modbus-rtu",
+    "conduit-testing:current-loop",
+    "defect-testing:c",
+    "defect-testing:assembly",
+    "rtos-testing:freertos",
+    "rtos-testing:zephyr",
+    "rtos-testing:threadx"
+   ]
+  },
+  {
+   "layer": "Peripheral",
+   "group": "Devices at the edge",
+   "name": "Valves, actuators and positioners",
+   "capability": "peripheral-testing:actuators",
+   "depends_on": [
+    "protocol-testing:hart",
+    "protocol-testing:profibus",
+    "protocol-testing:foundation-fieldbus",
+    "logic-testing:ladder",
+    "defect-testing:c",
+    "rtos-testing:freertos"
+   ]
+  },
+  {
+   "layer": "Peripheral",
+   "group": "Devices at the edge",
+   "name": "Drives and motor starters",
+   "capability": "peripheral-testing:drives",
+   "depends_on": [
+    "protocol-testing:modbus-tcp",
+    "protocol-testing:profibus",
+    "protocol-testing:can-j1939",
+    "protocol-testing:ethernet-ip",
+    "protocol-testing:profinet",
+    "protocol-testing:modbus-rtu",
+    "defect-testing:c",
+    "defect-testing:hdl",
+    "protocol-testing:ftp-tftp",
+    "os-testing:linux",
+    "rtos-testing:freertos",
+    "rtos-testing:vxworks"
+   ]
+  },
+  {
+   "layer": "Peripheral",
+   "group": "Devices at the edge",
+   "name": "Remote I/O modules",
+   "capability": "peripheral-testing:remote-io",
+   "depends_on": [
+    "protocol-testing:modbus-tcp",
+    "protocol-testing:profibus",
+    "protocol-testing:io-link",
+    "protocol-testing:ethernet-ip",
+    "protocol-testing:profinet",
+    "protocol-testing:ethercat",
+    "logic-testing:ladder",
+    "defect-testing:c",
+    "defect-testing:hdl",
+    "rtos-testing:vxworks",
+    "rtos-testing:freertos"
+   ]
+  },
+  {
+   "layer": "Peripheral",
+   "group": "Devices at the edge",
+   "name": "Protective relays and meters",
+   "capability": "peripheral-testing:relays-meters",
+   "depends_on": [
+    "protocol-testing:modbus-rtu",
+    "protocol-testing:modbus-tcp",
+    "protocol-testing:ion",
+    "protocol-testing:dnp3",
+    "protocol-testing:iec-61850-mms",
+    "protocol-testing:goose-sv",
+    "protocol-testing:sel",
+    "protocol-testing:dlms-cosem",
+    "defect-testing:c",
+    "defect-testing:hdl",
+    "protocol-testing:ftp-tftp",
+    "protocol-testing:syslog",
+    "os-testing:linux",
+    "rtos-testing:vxworks",
+    "rtos-testing:freertos"
+   ]
+  },
+  {
+   "layer": "Peripheral",
+   "group": "Devices at the edge",
+   "name": "HMI panels and operator tablets",
+   "capability": "peripheral-testing:hmi",
+   "depends_on": [
+    "protocol-testing:modbus-rtu",
+    "protocol-testing:s7comm",
+    "protocol-testing:bacnet",
+    "protocol-testing:opc-ua",
+    "protocol-testing:ethernet-ip",
+    "protocol-testing:modbus-tcp",
+    "conduit-testing:usb",
+    "conduit-testing:wifi",
+    "conduit-testing:ble",
+    "defect-testing:cpp",
+    "defect-testing:dotnet",
+    "defect-testing:java",
+    "protocol-testing:http",
+    "protocol-testing:file-sharing",
+    "protocol-testing:remote-desktop",
+    "protocol-testing:windows-management",
+    "os-testing:windows",
+    "os-testing:linux",
+    "rtos-testing:windows-ce",
+    "rtos-testing:qnx",
+    "os-testing:android",
+    "os-testing:ios"
+   ]
+  },
+  {
+   "layer": "Peripheral",
+   "group": "Devices at the edge",
+   "name": "Gateways and protocol converters",
+   "capability": "peripheral-testing:gateways",
+   "depends_on": [
+    "protocol-testing:modbus-rtu",
+    "protocol-testing:bacnet",
+    "protocol-testing:dnp3",
+    "protocol-testing:ethernet-ip",
+    "protocol-testing:serial-gateways",
+    "protocol-testing:modbus-tcp",
+    "protocol-testing:mqtt",
+    "protocol-testing:opc-ua",
+    "conduit-testing:rs-485",
+    "conduit-testing:cellular",
+    "conduit-testing:wifi",
+    "defect-testing:c",
+    "defect-testing:python",
+    "defect-testing:go",
+    "protocol-testing:http",
+    "protocol-testing:snmp",
+    "protocol-testing:ssh",
+    "protocol-testing:dns-dhcp",
+    "protocol-testing:syslog",
+    "protocol-testing:vpn",
+    "protocol-testing:containers",
+    "os-testing:linux",
+    "rtos-testing:vxworks",
+    "rtos-testing:freertos"
+   ]
+  },
+  {
+   "layer": "Peripheral",
+   "group": "Devices at the edge",
+   "name": "Radios, modems and antennas",
+   "capability": "peripheral-testing:radios",
+   "depends_on": [
+    "conduit-testing:cellular",
+    "conduit-testing:vhf-uhf",
+    "conduit-testing:microwave",
+    "conduit-testing:satellite",
+    "conduit-testing:sms",
+    "defect-testing:c",
+    "defect-testing:assembly",
+    "protocol-testing:snmp",
+    "protocol-testing:vpn",
+    "os-testing:linux",
+    "rtos-testing:vxworks"
+   ]
+  },
+  {
+   "layer": "Peripheral",
+   "group": "Devices at the edge",
+   "name": "Cameras and access control",
+   "capability": "peripheral-testing:cameras-access",
+   "depends_on": [
+    "conduit-testing:ethernet",
+    "conduit-testing:wifi",
+    "conduit-testing:rfid-nfc",
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "protocol-testing:http",
+    "os-testing:linux"
+   ]
+  },
+  {
+   "layer": "Peripheral",
+   "group": "Devices at the edge",
+   "name": "USB devices and engineering laptops",
+   "capability": "peripheral-testing:usb-laptops",
+   "depends_on": [
+    "conduit-testing:usb",
+    "conduit-testing:rs-232",
+    "defect-testing:shell",
+    "defect-testing:dotnet",
+    "defect-testing:python",
+    "protocol-testing:ssh",
+    "protocol-testing:file-sharing",
+    "protocol-testing:remote-desktop",
+    "protocol-testing:windows-management",
+    "protocol-testing:mcp",
+    "os-testing:windows",
+    "os-testing:linux",
+    "os-testing:macos"
+   ]
+  },
+  {
+   "layer": "Peripheral",
+   "group": "Devices at the edge",
+   "name": "Handheld communicators and calibrators",
+   "capability": "peripheral-testing:handhelds",
+   "depends_on": [
+    "protocol-testing:hart",
+    "protocol-testing:foundation-fieldbus",
+    "conduit-testing:ble",
+    "conduit-testing:usb",
+    "defect-testing:cpp",
+    "defect-testing:java",
+    "os-testing:windows",
+    "rtos-testing:windows-ce",
+    "os-testing:android",
+    "os-testing:ios"
+   ]
+  },
+  {
+   "layer": "Peripheral",
+   "group": "Devices at the edge",
+   "name": "UPS, PDU and power supplies",
+   "capability": "peripheral-testing:ups-power",
+   "depends_on": [
+    "protocol-testing:modbus-rtu",
+    "protocol-testing:modbus-tcp",
+    "protocol-testing:bacnet",
+    "conduit-testing:usb",
+    "conduit-testing:rs-232",
+    "conduit-testing:ethernet",
+    "defect-testing:c",
+    "protocol-testing:http",
+    "protocol-testing:snmp",
+    "protocol-testing:remote-management",
+    "os-testing:linux",
+    "rtos-testing:freertos"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Industrial automation and control",
+   "name": "Modbus RTU and ASCII",
+   "capability": "protocol-testing:modbus-rtu",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:rs-485",
+    "conduit-testing:rs-232",
+    "conduit-testing:vhf-uhf",
+    "logic-testing:ladder",
+    "logic-testing:fbd",
+    "logic-testing:structured-text"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Industrial automation and control",
+   "name": "Modbus TCP",
+   "capability": "protocol-testing:modbus-tcp",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "conduit-testing:cellular",
+    "conduit-testing:wifi",
+    "logic-testing:ladder",
+    "logic-testing:fbd",
+    "logic-testing:structured-text"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Industrial automation and control",
+   "name": "EtherNet/IP and CIP",
+   "capability": "protocol-testing:ethernet-ip",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "conduit-testing:wifi",
+    "logic-testing:ladder",
+    "logic-testing:fbd",
+    "logic-testing:structured-text"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Industrial automation and control",
+   "name": "PROFINET",
+   "capability": "protocol-testing:profinet",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "logic-testing:ladder",
+    "logic-testing:fbd",
+    "logic-testing:structured-text"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Industrial automation and control",
+   "name": "PROFIBUS DP and PA",
+   "capability": "protocol-testing:profibus",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:rs-485",
+    "conduit-testing:fiber",
+    "logic-testing:ladder",
+    "logic-testing:fbd",
+    "logic-testing:structured-text"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Industrial automation and control",
+   "name": "Siemens S7comm and S7comm-Plus",
+   "capability": "protocol-testing:s7comm",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "logic-testing:ladder",
+    "logic-testing:fbd",
+    "logic-testing:structured-text"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Industrial automation and control",
+   "name": "Emerson SRTP and EGD",
+   "capability": "protocol-testing:srtp-egd",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "logic-testing:ladder",
+    "logic-testing:fbd",
+    "logic-testing:structured-text"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Industrial automation and control",
+   "name": "B&R ANSL and INA",
+   "capability": "protocol-testing:br-ansl",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "logic-testing:ladder",
+    "logic-testing:fbd",
+    "logic-testing:structured-text",
+    "protocol-testing:snmp"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Industrial automation and control",
+   "name": "Koyo K-sequence, DirectNET and ECOM",
+   "capability": "protocol-testing:koyo",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:rs-232",
+    "conduit-testing:rs-485",
+    "conduit-testing:ethernet",
+    "logic-testing:ladder",
+    "logic-testing:fbd",
+    "logic-testing:structured-text"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Industrial automation and control",
+   "name": "Ethernet POWERLINK, openSAFETY and X2X",
+   "capability": "protocol-testing:powerlink",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "logic-testing:ladder",
+    "logic-testing:fbd",
+    "logic-testing:structured-text"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Industrial automation and control",
+   "name": "Allen-Bradley CSP (PLC-5, SLC 500)",
+   "capability": "protocol-testing:ab-csp",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "logic-testing:ladder",
+    "logic-testing:fbd",
+    "logic-testing:structured-text"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Industrial automation and control",
+   "name": "Beckhoff ADS and AMS",
+   "capability": "protocol-testing:ads",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "logic-testing:ladder",
+    "logic-testing:fbd",
+    "logic-testing:structured-text",
+    "os-testing:windows",
+    "rtos-testing:windows-ce",
+    "os-testing:freebsd"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Industrial automation and control",
+   "name": "EtherCAT",
+   "capability": "protocol-testing:ethercat",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "logic-testing:ladder",
+    "logic-testing:fbd",
+    "logic-testing:structured-text"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Industrial automation and control",
+   "name": "CC-Link IE",
+   "capability": "protocol-testing:cc-link-ie",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "logic-testing:ladder",
+    "logic-testing:fbd",
+    "logic-testing:structured-text"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Industrial automation and control",
+   "name": "Omron FINS",
+   "capability": "protocol-testing:fins",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "conduit-testing:rs-232",
+    "logic-testing:ladder",
+    "logic-testing:fbd",
+    "logic-testing:structured-text"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Industrial automation and control",
+   "name": "Mitsubishi SLMP and MELSEC",
+   "capability": "protocol-testing:slmp",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "logic-testing:ladder",
+    "logic-testing:fbd",
+    "logic-testing:structured-text"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Industrial automation and control",
+   "name": "FOUNDATION Fieldbus",
+   "capability": "protocol-testing:foundation-fieldbus",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:current-loop",
+    "logic-testing:ladder",
+    "logic-testing:fbd",
+    "logic-testing:structured-text"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Industrial automation and control",
+   "name": "CANopen",
+   "capability": "protocol-testing:canopen",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:can-physical",
+    "logic-testing:ladder",
+    "logic-testing:fbd",
+    "logic-testing:structured-text"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Industrial automation and control",
+   "name": "IO-Link",
+   "capability": "protocol-testing:io-link",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "logic-testing:ladder",
+    "logic-testing:fbd",
+    "logic-testing:structured-text",
+    "protocol-testing:http"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Industrial automation and control",
+   "name": "ProConOS runtime",
+   "capability": "protocol-testing:proconos",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "logic-testing:ladder",
+    "logic-testing:fbd",
+    "logic-testing:structured-text"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Industrial automation and control",
+   "name": "Red Lion Crimson",
+   "capability": "protocol-testing:crimson",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "logic-testing:ladder",
+    "logic-testing:fbd",
+    "logic-testing:structured-text"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Industrial automation and control",
+   "name": "Yokogawa CENTUM and ProSafe-RS services",
+   "capability": "protocol-testing:yokogawa",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "logic-testing:ladder",
+    "logic-testing:fbd",
+    "logic-testing:structured-text",
+    "os-testing:windows"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Industrial automation and control",
+   "name": "CIP Security",
+   "capability": "protocol-testing:cip-security",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "protocol-testing:ethernet-ip",
+    "protocol-testing:tls",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Industrial automation and control",
+   "name": "Schneider UMAS",
+   "capability": "protocol-testing:umas",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "protocol-testing:modbus-tcp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "logic-testing:ladder",
+    "logic-testing:fbd",
+    "logic-testing:structured-text"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Functional safety",
+   "name": "CIP Safety",
+   "capability": "protocol-testing:cip-safety",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "protocol-testing:ethernet-ip",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "logic-testing:safety-logic"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Functional safety",
+   "name": "PROFIsafe",
+   "capability": "protocol-testing:profisafe",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "protocol-testing:profinet",
+    "protocol-testing:profibus",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "conduit-testing:rs-485",
+    "logic-testing:safety-logic"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Functional safety",
+   "name": "TriStation",
+   "capability": "protocol-testing:tristation",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "logic-testing:safety-logic"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Supervisory and IIoT",
+   "name": "OPC UA",
+   "capability": "protocol-testing:opc-ua",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "defect-testing:java",
+    "defect-testing:dotnet",
+    "protocol-testing:tls",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "conduit-testing:wifi",
+    "conduit-testing:cellular",
+    "protocol-testing:http",
+    "protocol-testing:dns-dhcp"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Supervisory and IIoT",
+   "name": "OPC DA and Classic (DCOM)",
+   "capability": "protocol-testing:opc-da",
+   "depends_on": [
+    "defect-testing:cpp",
+    "defect-testing:dotnet",
+    "defect-testing:vba",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "protocol-testing:directory-login",
+    "os-testing:windows"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Supervisory and IIoT",
+   "name": "MQTT and MQTT-SN",
+   "capability": "protocol-testing:mqtt",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:java",
+    "defect-testing:python",
+    "protocol-testing:tls",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "conduit-testing:wifi",
+    "conduit-testing:cellular",
+    "conduit-testing:satellite"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Supervisory and IIoT",
+   "name": "Sparkplug B",
+   "capability": "protocol-testing:sparkplug-b",
+   "depends_on": [
+    "defect-testing:java",
+    "defect-testing:python",
+    "defect-testing:cpp",
+    "protocol-testing:mqtt",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "conduit-testing:cellular"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Supervisory and IIoT",
+   "name": "AVEVA SuiteLink",
+   "capability": "protocol-testing:suitelink",
+   "depends_on": [
+    "defect-testing:cpp",
+    "defect-testing:dotnet",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "protocol-testing:database",
+    "os-testing:windows"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Supervisory and IIoT",
+   "name": "Rockwell FactoryTalk services",
+   "capability": "protocol-testing:factorytalk",
+   "depends_on": [
+    "defect-testing:cpp",
+    "defect-testing:dotnet",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "protocol-testing:directory-login",
+    "protocol-testing:database",
+    "os-testing:windows"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Supervisory and IIoT",
+   "name": "Ignition Gateway Network",
+   "capability": "protocol-testing:ignition",
+   "depends_on": [
+    "defect-testing:java",
+    "defect-testing:python",
+    "defect-testing:sql",
+    "protocol-testing:tls",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "protocol-testing:http",
+    "protocol-testing:directory-login",
+    "protocol-testing:database",
+    "os-testing:windows",
+    "os-testing:linux"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Supervisory and IIoT",
+   "name": "AMQP",
+   "capability": "protocol-testing:amqp",
+   "depends_on": [
+    "defect-testing:java",
+    "defect-testing:c",
+    "protocol-testing:tls",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Supervisory and IIoT",
+   "name": "CoAP and LwM2M",
+   "capability": "protocol-testing:coap-lwm2m",
+   "depends_on": [
+    "defect-testing:c",
+    "protocol-testing:tls",
+    "conduit-testing:cellular",
+    "conduit-testing:ieee-802-15-4",
+    "conduit-testing:ethernet"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Power and substation",
+   "name": "DNP3 and Secure Authentication",
+   "capability": "protocol-testing:dnp3",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "conduit-testing:rs-232",
+    "conduit-testing:rs-485",
+    "conduit-testing:vhf-uhf",
+    "conduit-testing:cellular",
+    "conduit-testing:microwave"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Power and substation",
+   "name": "IEC 60870-5-101",
+   "capability": "protocol-testing:iec-101",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:rs-232",
+    "conduit-testing:rs-485",
+    "conduit-testing:leased-line",
+    "conduit-testing:vhf-uhf"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Power and substation",
+   "name": "IEC 60870-5-104",
+   "capability": "protocol-testing:iec-104",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "conduit-testing:cellular"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Power and substation",
+   "name": "IEC 61850 MMS",
+   "capability": "protocol-testing:iec-61850-mms",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Power and substation",
+   "name": "IEC 61850 GOOSE and Sampled Values",
+   "capability": "protocol-testing:goose-sv",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Power and substation",
+   "name": "ICCP and TASE.2",
+   "capability": "protocol-testing:iccp",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "protocol-testing:iec-61850-mms",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "conduit-testing:leased-line"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Power and substation",
+   "name": "IEC 62351",
+   "capability": "protocol-testing:iec-62351",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "protocol-testing:tls",
+    "protocol-testing:dnp3",
+    "protocol-testing:iec-104",
+    "protocol-testing:iec-61850-mms",
+    "protocol-testing:goose-sv",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Power and substation",
+   "name": "DLMS/COSEM metering",
+   "capability": "protocol-testing:dlms-cosem",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:rs-485",
+    "conduit-testing:power-line",
+    "conduit-testing:cellular",
+    "conduit-testing:ethernet"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Power and substation",
+   "name": "Schneider ION",
+   "capability": "protocol-testing:ion",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:rs-485"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Power and substation",
+   "name": "SEL ASCII and RTAC",
+   "capability": "protocol-testing:sel",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:rs-232",
+    "conduit-testing:ethernet",
+    "protocol-testing:http",
+    "protocol-testing:telnet"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Building automation",
+   "name": "BACnet/IP and MS/TP",
+   "capability": "protocol-testing:bacnet",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "defect-testing:java",
+    "conduit-testing:ethernet",
+    "conduit-testing:rs-485",
+    "logic-testing:ladder",
+    "logic-testing:fbd",
+    "logic-testing:structured-text",
+    "rtos-testing:nucleus",
+    "rtos-testing:qnx",
+    "os-testing:linux",
+    "rtos-testing:windows-ce"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Building automation",
+   "name": "BACnet/SC",
+   "capability": "protocol-testing:bacnet-sc",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "defect-testing:java",
+    "protocol-testing:tls",
+    "protocol-testing:bacnet",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "protocol-testing:http"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Building automation",
+   "name": "LonWorks",
+   "capability": "protocol-testing:lonworks",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:rs-485",
+    "conduit-testing:power-line",
+    "conduit-testing:ethernet"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Building automation",
+   "name": "KNX",
+   "capability": "protocol-testing:knx",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:rs-485",
+    "conduit-testing:ethernet",
+    "conduit-testing:sub-ghz-lora",
+    "conduit-testing:power-line"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Building automation",
+   "name": "Metasys N2",
+   "capability": "protocol-testing:n2",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:rs-485",
+    "os-testing:linux",
+    "rtos-testing:windows-ce"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Building automation",
+   "name": "Siemens APOGEE P2 and FLN",
+   "capability": "protocol-testing:p2-fln",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:rs-485",
+    "conduit-testing:ethernet",
+    "rtos-testing:nucleus"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Building automation",
+   "name": "Niagara Fox, Foxs and oBIX",
+   "capability": "protocol-testing:niagara-fox",
+   "depends_on": [
+    "defect-testing:java",
+    "protocol-testing:tls",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "protocol-testing:http",
+    "rtos-testing:qnx"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Field, process and machine",
+   "name": "HART and HART-IP",
+   "capability": "protocol-testing:hart",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:current-loop",
+    "conduit-testing:ethernet"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Field, process and machine",
+   "name": "WirelessHART",
+   "capability": "protocol-testing:wirelesshart",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "protocol-testing:hart",
+    "conduit-testing:ieee-802-15-4"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Field, process and machine",
+   "name": "ISA100.11a",
+   "capability": "protocol-testing:isa100",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ieee-802-15-4"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Field, process and machine",
+   "name": "CAN and SAE J1939",
+   "capability": "protocol-testing:can-j1939",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:can-physical"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Field, process and machine",
+   "name": "Genset serial (PCCNet, MDEC)",
+   "capability": "protocol-testing:genset-serial",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:rs-485",
+    "conduit-testing:can-physical"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Field, process and machine",
+   "name": "SY/MAX and monitor buses",
+   "capability": "protocol-testing:sy-max",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:rs-422",
+    "conduit-testing:rs-485"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Field, process and machine",
+   "name": "Automatic tank gauges",
+   "capability": "protocol-testing:atg",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:rs-232",
+    "conduit-testing:ethernet",
+    "conduit-testing:cellular"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Field, process and machine",
+   "name": "Emerson ROC Plus",
+   "capability": "protocol-testing:roc",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:rs-232",
+    "conduit-testing:rs-485",
+    "conduit-testing:cellular",
+    "conduit-testing:vhf-uhf",
+    "conduit-testing:ethernet"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "IoT radio protocols",
+   "name": "Zigbee",
+   "capability": "protocol-testing:zigbee",
+   "depends_on": [
+    "defect-testing:c",
+    "conduit-testing:ieee-802-15-4"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "IoT radio protocols",
+   "name": "Thread and Matter",
+   "capability": "protocol-testing:thread-matter",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ieee-802-15-4",
+    "conduit-testing:wifi",
+    "conduit-testing:ethernet",
+    "protocol-testing:dns-dhcp",
+    "rtos-testing:zephyr",
+    "rtos-testing:freertos"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "IoT radio protocols",
+   "name": "Z-Wave",
+   "capability": "protocol-testing:z-wave",
+   "depends_on": [
+    "defect-testing:c",
+    "conduit-testing:sub-ghz-lora"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "IoT radio protocols",
+   "name": "LoRaWAN",
+   "capability": "protocol-testing:lorawan",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:go",
+    "conduit-testing:sub-ghz-lora",
+    "protocol-testing:http",
+    "rtos-testing:zephyr",
+    "rtos-testing:freertos"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "IoT radio protocols",
+   "name": "Bluetooth GATT profiles",
+   "capability": "protocol-testing:gatt",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:java",
+    "defect-testing:swift",
+    "conduit-testing:ble",
+    "rtos-testing:zephyr",
+    "rtos-testing:freertos"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Network and shared",
+   "name": "TLS and DTLS",
+   "capability": "protocol-testing:tls",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:assembly",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "conduit-testing:wifi",
+    "conduit-testing:cellular"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Network and shared",
+   "name": "Media redundancy (DLR, MRP, PRP, HSR, RSTP)",
+   "capability": "protocol-testing:redundancy",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "protocol-testing:snmp"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Network and shared",
+   "name": "Time (NTP, PTP, IRIG-B)",
+   "capability": "protocol-testing:time-sync",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "conduit-testing:gnss",
+    "conduit-testing:rs-485"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Network and shared",
+   "name": "Discovery and addressing (LLDP, HiDiscovery, BOOTP, DCP)",
+   "capability": "protocol-testing:discovery",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Network and shared",
+   "name": "Serial device servers and gateways",
+   "capability": "protocol-testing:serial-gateways",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:rs-232",
+    "conduit-testing:rs-485",
+    "conduit-testing:ethernet",
+    "protocol-testing:snmp",
+    "protocol-testing:telnet"
+   ]
+  },
+  {
+   "capability": "protocol-testing:http",
+   "name": "HTTP, REST and WebSocket",
+   "layer": "Protocol",
+   "group": "IT protocols that these systems use",
+   "note": "Web pages and APIs of controllers, HMI, gateways, IO-Link masters, Ignition, oBIX and BACnet/SC",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "defect-testing:java",
+    "defect-testing:nodejs",
+    "defect-testing:python",
+    "defect-testing:dotnet",
+    "protocol-testing:tls",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "conduit-testing:wifi",
+    "conduit-testing:cellular"
+   ]
+  },
+  {
+   "capability": "protocol-testing:snmp",
+   "name": "SNMP",
+   "layer": "Protocol",
+   "group": "IT protocols that these systems use",
+   "note": "Status and settings of industrial switches, gateways, radios and UPS",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "conduit-testing:cellular",
+    "conduit-testing:microwave"
+   ]
+  },
+  {
+   "capability": "protocol-testing:ssh",
+   "name": "SSH and SFTP",
+   "layer": "Protocol",
+   "group": "IT protocols that these systems use",
+   "note": "Service access and file transfer to controllers, gateways, switches and Linux devices",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:go",
+    "defect-testing:shell",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "conduit-testing:wifi",
+    "conduit-testing:cellular",
+    "os-testing:linux",
+    "os-testing:freebsd"
+   ]
+  },
+  {
+   "capability": "protocol-testing:telnet",
+   "name": "Telnet",
+   "layer": "Protocol",
+   "group": "IT protocols that these systems use",
+   "note": "Service access to older controllers, relays, switches and serial device servers",
+   "depends_on": [
+    "defect-testing:c",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber"
+   ]
+  },
+  {
+   "capability": "protocol-testing:ftp-tftp",
+   "name": "FTP and TFTP",
+   "layer": "Protocol",
+   "group": "IT protocols that these systems use",
+   "note": "Firmware, logic, recipes and fault records of controllers, relays and drives",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber"
+   ]
+  },
+  {
+   "capability": "protocol-testing:dns-dhcp",
+   "name": "DNS and DHCP",
+   "layer": "Protocol",
+   "group": "IT protocols that these systems use",
+   "note": "Names and addresses of devices, OPC UA servers, Matter and Thread devices, and cloud connections",
+   "depends_on": [
+    "defect-testing:c",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "conduit-testing:wifi"
+   ]
+  },
+  {
+   "capability": "protocol-testing:file-sharing",
+   "name": "File sharing (SMB and NFS)",
+   "layer": "Protocol",
+   "group": "IT protocols that these systems use",
+   "note": "Projects, historian exports and batch files on Windows and Linux, and the boot files of some controllers",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:dotnet",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "os-testing:windows",
+    "os-testing:linux"
+   ]
+  },
+  {
+   "capability": "protocol-testing:remote-desktop",
+   "name": "Remote desktop (RDP and VNC)",
+   "layer": "Protocol",
+   "group": "IT protocols that these systems use",
+   "note": "Remote operation and support of HMI panels and engineering stations",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "protocol-testing:tls",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "os-testing:windows",
+    "os-testing:linux"
+   ]
+  },
+  {
+   "capability": "protocol-testing:directory-login",
+   "name": "Central login (LDAP, Kerberos and RADIUS)",
+   "layer": "Protocol",
+   "group": "IT protocols that these systems use",
+   "note": "Accounts and roles for HMI, SCADA, OPC, switches and remote access",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "defect-testing:java",
+    "protocol-testing:tls",
+    "protocol-testing:dns-dhcp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "os-testing:windows",
+    "os-testing:linux"
+   ]
+  },
+  {
+   "capability": "protocol-testing:syslog",
+   "name": "Syslog",
+   "layer": "Protocol",
+   "group": "IT protocols that these systems use",
+   "note": "Security and fault records of controllers, relays, gateways and switches",
+   "depends_on": [
+    "defect-testing:c",
+    "protocol-testing:tls",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "os-testing:linux"
+   ]
+  },
+  {
+   "capability": "protocol-testing:remote-management",
+   "name": "Server management (IPMI and Redfish)",
+   "layer": "Protocol",
+   "group": "IT protocols that these systems use",
+   "note": "SCADA servers, historians, edge computers and data center equipment",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:python",
+    "protocol-testing:http",
+    "protocol-testing:tls",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber"
+   ]
+  },
+  {
+   "capability": "protocol-testing:windows-management",
+   "name": "Windows remote management (WinRM and WMI)",
+   "layer": "Protocol",
+   "group": "IT protocols that these systems use",
+   "note": "Settings and checks of HMI, historian and engineering computers",
+   "depends_on": [
+    "defect-testing:cpp",
+    "defect-testing:dotnet",
+    "defect-testing:shell",
+    "protocol-testing:http",
+    "protocol-testing:directory-login",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "os-testing:windows"
+   ]
+  },
+  {
+   "capability": "protocol-testing:database",
+   "name": "Database connections (SQL Server, Oracle, PostgreSQL and MySQL)",
+   "layer": "Protocol",
+   "group": "IT protocols that these systems use",
+   "note": "Historians, recipes, alarms and batch records",
+   "depends_on": [
+    "defect-testing:sql",
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "defect-testing:java",
+    "defect-testing:dotnet",
+    "protocol-testing:tls",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "os-testing:windows",
+    "os-testing:linux"
+   ]
+  },
+  {
+   "capability": "protocol-testing:vpn",
+   "name": "VPN (IPsec, OpenVPN and WireGuard)",
+   "layer": "Protocol",
+   "group": "IT protocols that these systems use",
+   "note": "Remote support, and links between sites, substations and cellular gateways",
+   "depends_on": [
+    "defect-testing:c",
+    "protocol-testing:tls",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "conduit-testing:wifi",
+    "conduit-testing:cellular"
+   ]
+  },
+  {
+   "capability": "protocol-testing:containers",
+   "name": "Container control (Docker and Kubernetes)",
+   "layer": "Protocol",
+   "group": "IT protocols that these systems use",
+   "note": "Virtual controllers, edge gateways and OT applications that run in containers",
+   "depends_on": [
+    "defect-testing:go",
+    "protocol-testing:http",
+    "protocol-testing:tls",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "os-testing:windows",
+    "os-testing:linux"
+   ]
+  },
+  {
+   "capability": "protocol-testing:mcp",
+   "name": "Model Context Protocol (MCP)",
+   "layer": "Protocol",
+   "group": "IT protocols that these systems use",
+   "note": "AI agents that read from or act on engineering tools, data and devices",
+   "depends_on": [
+    "defect-testing:python",
+    "defect-testing:nodejs",
+    "protocol-testing:http",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber"
+   ]
   },
   {
    "layer": "Conduit",
@@ -3575,1473 +5653,510 @@
     "defect-testing:c",
     "defect-testing:assembly"
    ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Industrial automation and control",
-   "name": "Modbus RTU and ASCII",
-   "capability": "protocol-testing:modbus-rtu",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:rs-485",
-    "conduit-testing:rs-232",
-    "conduit-testing:vhf-uhf",
-    "logic-testing:ladder",
-    "logic-testing:fbd",
-    "logic-testing:structured-text"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Industrial automation and control",
-   "name": "Modbus TCP",
-   "capability": "protocol-testing:modbus-tcp",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "conduit-testing:cellular",
-    "conduit-testing:wifi",
-    "logic-testing:ladder",
-    "logic-testing:fbd",
-    "logic-testing:structured-text"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Industrial automation and control",
-   "name": "EtherNet/IP and CIP",
-   "capability": "protocol-testing:ethernet-ip",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "conduit-testing:wifi",
-    "logic-testing:ladder",
-    "logic-testing:fbd",
-    "logic-testing:structured-text"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Industrial automation and control",
-   "name": "PROFINET",
-   "capability": "protocol-testing:profinet",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "logic-testing:ladder",
-    "logic-testing:fbd",
-    "logic-testing:structured-text"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Industrial automation and control",
-   "name": "PROFIBUS DP and PA",
-   "capability": "protocol-testing:profibus",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:rs-485",
-    "conduit-testing:fiber",
-    "logic-testing:ladder",
-    "logic-testing:fbd",
-    "logic-testing:structured-text"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Industrial automation and control",
-   "name": "Siemens S7comm and S7comm-Plus",
-   "capability": "protocol-testing:s7comm",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "logic-testing:ladder",
-    "logic-testing:fbd",
-    "logic-testing:structured-text"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Industrial automation and control",
-   "name": "Emerson SRTP and EGD",
-   "capability": "protocol-testing:srtp-egd",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "logic-testing:ladder",
-    "logic-testing:fbd",
-    "logic-testing:structured-text"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Industrial automation and control",
-   "name": "B&R ANSL and INA",
-   "capability": "protocol-testing:br-ansl",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "logic-testing:ladder",
-    "logic-testing:fbd",
-    "logic-testing:structured-text",
-    "protocol-testing:snmp"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Industrial automation and control",
-   "name": "Koyo K-sequence, DirectNET and ECOM",
-   "capability": "protocol-testing:koyo",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:rs-232",
-    "conduit-testing:rs-485",
-    "conduit-testing:ethernet",
-    "logic-testing:ladder",
-    "logic-testing:fbd",
-    "logic-testing:structured-text"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Industrial automation and control",
-   "name": "Ethernet POWERLINK, openSAFETY and X2X",
-   "capability": "protocol-testing:powerlink",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "logic-testing:ladder",
-    "logic-testing:fbd",
-    "logic-testing:structured-text"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Industrial automation and control",
-   "name": "Allen-Bradley CSP (PLC-5, SLC 500)",
-   "capability": "protocol-testing:ab-csp",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "logic-testing:ladder",
-    "logic-testing:fbd",
-    "logic-testing:structured-text"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Industrial automation and control",
-   "name": "Beckhoff ADS and AMS",
-   "capability": "protocol-testing:ads",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "logic-testing:ladder",
-    "logic-testing:fbd",
-    "logic-testing:structured-text"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Industrial automation and control",
-   "name": "EtherCAT",
-   "capability": "protocol-testing:ethercat",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "logic-testing:ladder",
-    "logic-testing:fbd",
-    "logic-testing:structured-text"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Industrial automation and control",
-   "name": "CC-Link IE",
-   "capability": "protocol-testing:cc-link-ie",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "logic-testing:ladder",
-    "logic-testing:fbd",
-    "logic-testing:structured-text"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Industrial automation and control",
-   "name": "Omron FINS",
-   "capability": "protocol-testing:fins",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "conduit-testing:rs-232",
-    "logic-testing:ladder",
-    "logic-testing:fbd",
-    "logic-testing:structured-text"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Industrial automation and control",
-   "name": "Mitsubishi SLMP and MELSEC",
-   "capability": "protocol-testing:slmp",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "logic-testing:ladder",
-    "logic-testing:fbd",
-    "logic-testing:structured-text"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Industrial automation and control",
-   "name": "FOUNDATION Fieldbus",
-   "capability": "protocol-testing:foundation-fieldbus",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ethernet",
-    "conduit-testing:current-loop",
-    "logic-testing:ladder",
-    "logic-testing:fbd",
-    "logic-testing:structured-text"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Industrial automation and control",
-   "name": "CANopen",
-   "capability": "protocol-testing:canopen",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:can-physical",
-    "logic-testing:ladder",
-    "logic-testing:fbd",
-    "logic-testing:structured-text"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Industrial automation and control",
-   "name": "IO-Link",
-   "capability": "protocol-testing:io-link",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ethernet",
-    "logic-testing:ladder",
-    "logic-testing:fbd",
-    "logic-testing:structured-text",
-    "protocol-testing:http"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Industrial automation and control",
-   "name": "ProConOS runtime",
-   "capability": "protocol-testing:proconos",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "logic-testing:ladder",
-    "logic-testing:fbd",
-    "logic-testing:structured-text"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Industrial automation and control",
-   "name": "Red Lion Crimson",
-   "capability": "protocol-testing:crimson",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "logic-testing:ladder",
-    "logic-testing:fbd",
-    "logic-testing:structured-text"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Industrial automation and control",
-   "name": "Yokogawa CENTUM and ProSafe-RS services",
-   "capability": "protocol-testing:yokogawa",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "logic-testing:ladder",
-    "logic-testing:fbd",
-    "logic-testing:structured-text"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Industrial automation and control",
-   "name": "CIP Security",
-   "capability": "protocol-testing:cip-security",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "protocol-testing:ethernet-ip",
-    "protocol-testing:tls",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Industrial automation and control",
-   "name": "Schneider UMAS",
-   "capability": "protocol-testing:umas",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "protocol-testing:modbus-tcp",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "logic-testing:ladder",
-    "logic-testing:fbd",
-    "logic-testing:structured-text"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Functional safety",
-   "name": "CIP Safety",
-   "capability": "protocol-testing:cip-safety",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "protocol-testing:ethernet-ip",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "logic-testing:safety-logic"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Functional safety",
-   "name": "PROFIsafe",
-   "capability": "protocol-testing:profisafe",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "protocol-testing:profinet",
-    "protocol-testing:profibus",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "conduit-testing:rs-485",
-    "logic-testing:safety-logic"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Functional safety",
-   "name": "TriStation",
-   "capability": "protocol-testing:tristation",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "logic-testing:safety-logic"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Supervisory and IIoT",
-   "name": "OPC UA",
-   "capability": "protocol-testing:opc-ua",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "defect-testing:java",
-    "defect-testing:dotnet",
-    "protocol-testing:tls",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "conduit-testing:wifi",
-    "conduit-testing:cellular",
-    "protocol-testing:http",
-    "protocol-testing:dns-dhcp"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Supervisory and IIoT",
-   "name": "OPC DA and Classic (DCOM)",
-   "capability": "protocol-testing:opc-da",
-   "depends_on": [
-    "defect-testing:cpp",
-    "defect-testing:dotnet",
-    "defect-testing:vba",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "protocol-testing:directory-login"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Supervisory and IIoT",
-   "name": "MQTT and MQTT-SN",
-   "capability": "protocol-testing:mqtt",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:java",
-    "defect-testing:python",
-    "protocol-testing:tls",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "conduit-testing:wifi",
-    "conduit-testing:cellular",
-    "conduit-testing:satellite"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Supervisory and IIoT",
-   "name": "Sparkplug B",
-   "capability": "protocol-testing:sparkplug-b",
-   "depends_on": [
-    "defect-testing:java",
-    "defect-testing:python",
-    "defect-testing:cpp",
-    "protocol-testing:mqtt",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "conduit-testing:cellular"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Supervisory and IIoT",
-   "name": "AVEVA SuiteLink",
-   "capability": "protocol-testing:suitelink",
-   "depends_on": [
-    "defect-testing:cpp",
-    "defect-testing:dotnet",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "protocol-testing:database"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Supervisory and IIoT",
-   "name": "Rockwell FactoryTalk services",
-   "capability": "protocol-testing:factorytalk",
-   "depends_on": [
-    "defect-testing:cpp",
-    "defect-testing:dotnet",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "protocol-testing:directory-login",
-    "protocol-testing:database"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Supervisory and IIoT",
-   "name": "Ignition Gateway Network",
-   "capability": "protocol-testing:ignition",
-   "depends_on": [
-    "defect-testing:java",
-    "defect-testing:python",
-    "defect-testing:sql",
-    "protocol-testing:tls",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "protocol-testing:http",
-    "protocol-testing:directory-login",
-    "protocol-testing:database"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Supervisory and IIoT",
-   "name": "AMQP",
-   "capability": "protocol-testing:amqp",
-   "depends_on": [
-    "defect-testing:java",
-    "defect-testing:c",
-    "protocol-testing:tls",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Supervisory and IIoT",
-   "name": "CoAP and LwM2M",
-   "capability": "protocol-testing:coap-lwm2m",
-   "depends_on": [
-    "defect-testing:c",
-    "protocol-testing:tls",
-    "conduit-testing:cellular",
-    "conduit-testing:ieee-802-15-4",
-    "conduit-testing:ethernet"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Power and substation",
-   "name": "DNP3 and Secure Authentication",
-   "capability": "protocol-testing:dnp3",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "conduit-testing:rs-232",
-    "conduit-testing:rs-485",
-    "conduit-testing:vhf-uhf",
-    "conduit-testing:cellular",
-    "conduit-testing:microwave"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Power and substation",
-   "name": "IEC 60870-5-101",
-   "capability": "protocol-testing:iec-101",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:rs-232",
-    "conduit-testing:rs-485",
-    "conduit-testing:leased-line",
-    "conduit-testing:vhf-uhf"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Power and substation",
-   "name": "IEC 60870-5-104",
-   "capability": "protocol-testing:iec-104",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "conduit-testing:cellular"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Power and substation",
-   "name": "IEC 61850 MMS",
-   "capability": "protocol-testing:iec-61850-mms",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Power and substation",
-   "name": "IEC 61850 GOOSE and Sampled Values",
-   "capability": "protocol-testing:goose-sv",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Power and substation",
-   "name": "ICCP and TASE.2",
-   "capability": "protocol-testing:iccp",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "protocol-testing:iec-61850-mms",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "conduit-testing:leased-line"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Power and substation",
-   "name": "IEC 62351",
-   "capability": "protocol-testing:iec-62351",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "protocol-testing:tls",
-    "protocol-testing:dnp3",
-    "protocol-testing:iec-104",
-    "protocol-testing:iec-61850-mms",
-    "protocol-testing:goose-sv",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Power and substation",
-   "name": "DLMS/COSEM metering",
-   "capability": "protocol-testing:dlms-cosem",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:rs-485",
-    "conduit-testing:power-line",
-    "conduit-testing:cellular",
-    "conduit-testing:ethernet"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Power and substation",
-   "name": "Schneider ION",
-   "capability": "protocol-testing:ion",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ethernet",
-    "conduit-testing:rs-485"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Power and substation",
-   "name": "SEL ASCII and RTAC",
-   "capability": "protocol-testing:sel",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:rs-232",
-    "conduit-testing:ethernet",
-    "protocol-testing:http",
-    "protocol-testing:telnet"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Building automation",
-   "name": "BACnet/IP and MS/TP",
-   "capability": "protocol-testing:bacnet",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "defect-testing:java",
-    "conduit-testing:ethernet",
-    "conduit-testing:rs-485",
-    "logic-testing:ladder",
-    "logic-testing:fbd",
-    "logic-testing:structured-text"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Building automation",
-   "name": "BACnet/SC",
-   "capability": "protocol-testing:bacnet-sc",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "defect-testing:java",
-    "protocol-testing:tls",
-    "protocol-testing:bacnet",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "protocol-testing:http"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Building automation",
-   "name": "LonWorks",
-   "capability": "protocol-testing:lonworks",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:rs-485",
-    "conduit-testing:power-line",
-    "conduit-testing:ethernet"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Building automation",
-   "name": "KNX",
-   "capability": "protocol-testing:knx",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:rs-485",
-    "conduit-testing:ethernet",
-    "conduit-testing:sub-ghz-lora",
-    "conduit-testing:power-line"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Building automation",
-   "name": "Metasys N2",
-   "capability": "protocol-testing:n2",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:rs-485"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Building automation",
-   "name": "Siemens APOGEE P2 and FLN",
-   "capability": "protocol-testing:p2-fln",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:rs-485",
-    "conduit-testing:ethernet"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Building automation",
-   "name": "Niagara Fox, Foxs and oBIX",
-   "capability": "protocol-testing:niagara-fox",
-   "depends_on": [
-    "defect-testing:java",
-    "protocol-testing:tls",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "protocol-testing:http"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Field, process and machine",
-   "name": "HART and HART-IP",
-   "capability": "protocol-testing:hart",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:current-loop",
-    "conduit-testing:ethernet"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Field, process and machine",
-   "name": "WirelessHART",
-   "capability": "protocol-testing:wirelesshart",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "protocol-testing:hart",
-    "conduit-testing:ieee-802-15-4"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Field, process and machine",
-   "name": "ISA100.11a",
-   "capability": "protocol-testing:isa100",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ieee-802-15-4"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Field, process and machine",
-   "name": "CAN and SAE J1939",
-   "capability": "protocol-testing:can-j1939",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:can-physical"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Field, process and machine",
-   "name": "Genset serial (PCCNet, MDEC)",
-   "capability": "protocol-testing:genset-serial",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:rs-485",
-    "conduit-testing:can-physical"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Field, process and machine",
-   "name": "SY/MAX and monitor buses",
-   "capability": "protocol-testing:sy-max",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:rs-422",
-    "conduit-testing:rs-485"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Field, process and machine",
-   "name": "Automatic tank gauges",
-   "capability": "protocol-testing:atg",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:rs-232",
-    "conduit-testing:ethernet",
-    "conduit-testing:cellular"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Field, process and machine",
-   "name": "Emerson ROC Plus",
-   "capability": "protocol-testing:roc",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:rs-232",
-    "conduit-testing:rs-485",
-    "conduit-testing:cellular",
-    "conduit-testing:vhf-uhf",
-    "conduit-testing:ethernet"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "IoT radio protocols",
-   "name": "Zigbee",
-   "capability": "protocol-testing:zigbee",
-   "depends_on": [
-    "defect-testing:c",
-    "conduit-testing:ieee-802-15-4"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "IoT radio protocols",
-   "name": "Thread and Matter",
-   "capability": "protocol-testing:thread-matter",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ieee-802-15-4",
-    "conduit-testing:wifi",
-    "conduit-testing:ethernet",
-    "protocol-testing:dns-dhcp"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "IoT radio protocols",
-   "name": "Z-Wave",
-   "capability": "protocol-testing:z-wave",
-   "depends_on": [
-    "defect-testing:c",
-    "conduit-testing:sub-ghz-lora"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "IoT radio protocols",
-   "name": "LoRaWAN",
-   "capability": "protocol-testing:lorawan",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:go",
-    "conduit-testing:sub-ghz-lora",
-    "protocol-testing:http"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "IoT radio protocols",
-   "name": "Bluetooth GATT profiles",
-   "capability": "protocol-testing:gatt",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:java",
-    "defect-testing:swift",
-    "conduit-testing:ble"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Network and shared",
-   "name": "TLS and DTLS",
-   "capability": "protocol-testing:tls",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:assembly",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "conduit-testing:wifi",
-    "conduit-testing:cellular"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Network and shared",
-   "name": "Media redundancy (DLR, MRP, PRP, HSR, RSTP)",
-   "capability": "protocol-testing:redundancy",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "protocol-testing:snmp"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Network and shared",
-   "name": "Time (NTP, PTP, IRIG-B)",
-   "capability": "protocol-testing:time-sync",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "conduit-testing:gnss",
-    "conduit-testing:rs-485"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Network and shared",
-   "name": "Discovery and addressing (LLDP, HiDiscovery, BOOTP, DCP)",
-   "capability": "protocol-testing:discovery",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Network and shared",
-   "name": "Serial device servers and gateways",
-   "capability": "protocol-testing:serial-gateways",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:rs-232",
-    "conduit-testing:rs-485",
-    "conduit-testing:ethernet",
-    "protocol-testing:snmp",
-    "protocol-testing:telnet"
-   ]
-  },
-  {
-   "capability": "protocol-testing:http",
-   "name": "HTTP, REST and WebSocket",
-   "layer": "Protocol",
-   "group": "IT protocols that these systems use",
-   "note": "Web pages and APIs of controllers, HMI, gateways, IO-Link masters, Ignition, oBIX and BACnet/SC",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "defect-testing:java",
-    "defect-testing:nodejs",
-    "defect-testing:python",
-    "defect-testing:dotnet",
-    "protocol-testing:tls",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "conduit-testing:wifi",
-    "conduit-testing:cellular"
-   ]
-  },
-  {
-   "capability": "protocol-testing:snmp",
-   "name": "SNMP",
-   "layer": "Protocol",
-   "group": "IT protocols that these systems use",
-   "note": "Status and settings of industrial switches, gateways, radios and UPS",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "conduit-testing:cellular",
-    "conduit-testing:microwave"
-   ]
-  },
-  {
-   "capability": "protocol-testing:ssh",
-   "name": "SSH and SFTP",
-   "layer": "Protocol",
-   "group": "IT protocols that these systems use",
-   "note": "Service access and file transfer to controllers, gateways, switches and Linux devices",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:go",
-    "defect-testing:shell",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "conduit-testing:wifi",
-    "conduit-testing:cellular"
-   ]
-  },
-  {
-   "capability": "protocol-testing:telnet",
-   "name": "Telnet",
-   "layer": "Protocol",
-   "group": "IT protocols that these systems use",
-   "note": "Service access to older controllers, relays, switches and serial device servers",
-   "depends_on": [
-    "defect-testing:c",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber"
-   ]
-  },
-  {
-   "capability": "protocol-testing:ftp-tftp",
-   "name": "FTP and TFTP",
-   "layer": "Protocol",
-   "group": "IT protocols that these systems use",
-   "note": "Firmware, logic, recipes and fault records of controllers, relays and drives",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber"
-   ]
-  },
-  {
-   "capability": "protocol-testing:dns-dhcp",
-   "name": "DNS and DHCP",
-   "layer": "Protocol",
-   "group": "IT protocols that these systems use",
-   "note": "Names and addresses of devices, OPC UA servers, Matter and Thread devices, and cloud connections",
-   "depends_on": [
-    "defect-testing:c",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "conduit-testing:wifi"
-   ]
-  },
-  {
-   "capability": "protocol-testing:file-sharing",
-   "name": "File sharing (SMB and NFS)",
-   "layer": "Protocol",
-   "group": "IT protocols that these systems use",
-   "note": "Projects, historian exports and batch files on Windows and Linux, and the boot files of some controllers",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:dotnet",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber"
-   ]
-  },
-  {
-   "capability": "protocol-testing:remote-desktop",
-   "name": "Remote desktop (RDP and VNC)",
-   "layer": "Protocol",
-   "group": "IT protocols that these systems use",
-   "note": "Remote operation and support of HMI panels and engineering stations",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "protocol-testing:tls",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber"
-   ]
-  },
-  {
-   "capability": "protocol-testing:directory-login",
-   "name": "Central login (LDAP, Kerberos and RADIUS)",
-   "layer": "Protocol",
-   "group": "IT protocols that these systems use",
-   "note": "Accounts and roles for HMI, SCADA, OPC, switches and remote access",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "defect-testing:java",
-    "protocol-testing:tls",
-    "protocol-testing:dns-dhcp",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber"
-   ]
-  },
-  {
-   "capability": "protocol-testing:syslog",
-   "name": "Syslog",
-   "layer": "Protocol",
-   "group": "IT protocols that these systems use",
-   "note": "Security and fault records of controllers, relays, gateways and switches",
-   "depends_on": [
-    "defect-testing:c",
-    "protocol-testing:tls",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber"
-   ]
-  },
-  {
-   "capability": "protocol-testing:remote-management",
-   "name": "Server management (IPMI and Redfish)",
-   "layer": "Protocol",
-   "group": "IT protocols that these systems use",
-   "note": "SCADA servers, historians, edge computers and data center equipment",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:python",
-    "protocol-testing:http",
-    "protocol-testing:tls",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber"
-   ]
-  },
-  {
-   "capability": "protocol-testing:windows-management",
-   "name": "Windows remote management (WinRM and WMI)",
-   "layer": "Protocol",
-   "group": "IT protocols that these systems use",
-   "note": "Settings and checks of HMI, historian and engineering computers",
-   "depends_on": [
-    "defect-testing:cpp",
-    "defect-testing:dotnet",
-    "defect-testing:shell",
-    "protocol-testing:http",
-    "protocol-testing:directory-login",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber"
-   ]
-  },
-  {
-   "capability": "protocol-testing:database",
-   "name": "Database connections (SQL Server, Oracle, PostgreSQL and MySQL)",
-   "layer": "Protocol",
-   "group": "IT protocols that these systems use",
-   "note": "Historians, recipes, alarms and batch records",
-   "depends_on": [
-    "defect-testing:sql",
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "defect-testing:java",
-    "defect-testing:dotnet",
-    "protocol-testing:tls",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber"
-   ]
-  },
-  {
-   "capability": "protocol-testing:vpn",
-   "name": "VPN (IPsec, OpenVPN and WireGuard)",
-   "layer": "Protocol",
-   "group": "IT protocols that these systems use",
-   "note": "Remote support, and links between sites, substations and cellular gateways",
-   "depends_on": [
-    "defect-testing:c",
-    "protocol-testing:tls",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "conduit-testing:wifi",
-    "conduit-testing:cellular"
-   ]
-  },
-  {
-   "capability": "protocol-testing:containers",
-   "name": "Container control (Docker and Kubernetes)",
-   "layer": "Protocol",
-   "group": "IT protocols that these systems use",
-   "note": "Virtual controllers, edge gateways and OT applications that run in containers",
-   "depends_on": [
-    "defect-testing:go",
-    "protocol-testing:http",
-    "protocol-testing:tls",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber"
-   ]
-  },
-  {
-   "capability": "protocol-testing:mcp",
-   "name": "Model Context Protocol (MCP)",
-   "layer": "Protocol",
-   "group": "IT protocols that these systems use",
-   "note": "AI agents that read from or act on engineering tools, data and devices",
-   "depends_on": [
-    "defect-testing:python",
-    "defect-testing:nodejs",
-    "protocol-testing:http",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber"
-   ]
-  },
-  {
-   "layer": "Peripheral",
-   "group": "Devices at the edge",
-   "name": "Sensors and transmitters",
-   "capability": "peripheral-testing:sensors",
-   "depends_on": [
-    "protocol-testing:foundation-fieldbus",
-    "protocol-testing:lorawan",
-    "protocol-testing:zigbee",
-    "protocol-testing:hart",
-    "protocol-testing:io-link",
-    "protocol-testing:wirelesshart",
-    "protocol-testing:modbus-rtu",
-    "conduit-testing:current-loop",
-    "defect-testing:c",
-    "defect-testing:assembly"
-   ]
-  },
-  {
-   "layer": "Peripheral",
-   "group": "Devices at the edge",
-   "name": "Valves, actuators and positioners",
-   "capability": "peripheral-testing:actuators",
-   "depends_on": [
-    "protocol-testing:hart",
-    "protocol-testing:profibus",
-    "protocol-testing:foundation-fieldbus",
-    "logic-testing:ladder",
-    "defect-testing:c"
-   ]
-  },
-  {
-   "layer": "Peripheral",
-   "group": "Devices at the edge",
-   "name": "Drives and motor starters",
-   "capability": "peripheral-testing:drives",
-   "depends_on": [
-    "protocol-testing:modbus-tcp",
-    "protocol-testing:profibus",
-    "protocol-testing:can-j1939",
-    "protocol-testing:ethernet-ip",
-    "protocol-testing:profinet",
-    "protocol-testing:modbus-rtu",
-    "defect-testing:c",
-    "defect-testing:hdl",
-    "protocol-testing:ftp-tftp"
-   ]
-  },
-  {
-   "layer": "Peripheral",
-   "group": "Devices at the edge",
-   "name": "Remote I/O modules",
-   "capability": "peripheral-testing:remote-io",
-   "depends_on": [
-    "protocol-testing:modbus-tcp",
-    "protocol-testing:profibus",
-    "protocol-testing:io-link",
-    "protocol-testing:ethernet-ip",
-    "protocol-testing:profinet",
-    "protocol-testing:ethercat",
-    "logic-testing:ladder",
-    "defect-testing:c",
-    "defect-testing:hdl"
-   ]
-  },
-  {
-   "layer": "Peripheral",
-   "group": "Devices at the edge",
-   "name": "Protective relays and meters",
-   "capability": "peripheral-testing:relays-meters",
-   "depends_on": [
-    "protocol-testing:modbus-rtu",
-    "protocol-testing:modbus-tcp",
-    "protocol-testing:ion",
-    "protocol-testing:dnp3",
-    "protocol-testing:iec-61850-mms",
-    "protocol-testing:goose-sv",
-    "protocol-testing:sel",
-    "protocol-testing:dlms-cosem",
-    "defect-testing:c",
-    "defect-testing:hdl",
-    "protocol-testing:ftp-tftp",
-    "protocol-testing:syslog"
-   ]
-  },
-  {
-   "layer": "Peripheral",
-   "group": "Devices at the edge",
-   "name": "HMI panels and operator tablets",
-   "capability": "peripheral-testing:hmi",
-   "depends_on": [
-    "protocol-testing:modbus-rtu",
-    "protocol-testing:s7comm",
-    "protocol-testing:bacnet",
-    "protocol-testing:opc-ua",
-    "protocol-testing:ethernet-ip",
-    "protocol-testing:modbus-tcp",
-    "conduit-testing:usb",
-    "conduit-testing:wifi",
-    "conduit-testing:ble",
-    "defect-testing:cpp",
-    "defect-testing:dotnet",
-    "defect-testing:java",
-    "protocol-testing:http",
-    "protocol-testing:file-sharing",
-    "protocol-testing:remote-desktop",
-    "protocol-testing:windows-management"
-   ]
-  },
-  {
-   "layer": "Peripheral",
-   "group": "Devices at the edge",
-   "name": "Gateways and protocol converters",
-   "capability": "peripheral-testing:gateways",
-   "depends_on": [
-    "protocol-testing:modbus-rtu",
-    "protocol-testing:bacnet",
-    "protocol-testing:dnp3",
-    "protocol-testing:ethernet-ip",
-    "protocol-testing:serial-gateways",
-    "protocol-testing:modbus-tcp",
-    "protocol-testing:mqtt",
-    "protocol-testing:opc-ua",
-    "conduit-testing:rs-485",
-    "conduit-testing:cellular",
-    "conduit-testing:wifi",
-    "defect-testing:c",
-    "defect-testing:python",
-    "defect-testing:go",
-    "protocol-testing:http",
-    "protocol-testing:snmp",
-    "protocol-testing:ssh",
-    "protocol-testing:dns-dhcp",
-    "protocol-testing:syslog",
-    "protocol-testing:vpn",
-    "protocol-testing:containers"
-   ]
-  },
-  {
-   "layer": "Peripheral",
-   "group": "Devices at the edge",
-   "name": "Radios, modems and antennas",
-   "capability": "peripheral-testing:radios",
-   "depends_on": [
-    "conduit-testing:cellular",
-    "conduit-testing:vhf-uhf",
-    "conduit-testing:microwave",
-    "conduit-testing:satellite",
-    "conduit-testing:sms",
-    "defect-testing:c",
-    "defect-testing:assembly",
-    "protocol-testing:snmp",
-    "protocol-testing:vpn"
-   ]
-  },
-  {
-   "layer": "Peripheral",
-   "group": "Devices at the edge",
-   "name": "Cameras and access control",
-   "capability": "peripheral-testing:cameras-access",
-   "depends_on": [
-    "conduit-testing:ethernet",
-    "conduit-testing:wifi",
-    "conduit-testing:rfid-nfc",
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "protocol-testing:http"
-   ]
-  },
-  {
-   "layer": "Peripheral",
-   "group": "Devices at the edge",
-   "name": "USB devices and engineering laptops",
-   "capability": "peripheral-testing:usb-laptops",
-   "depends_on": [
-    "conduit-testing:usb",
-    "conduit-testing:rs-232",
-    "defect-testing:shell",
-    "defect-testing:dotnet",
-    "defect-testing:python",
-    "protocol-testing:ssh",
-    "protocol-testing:file-sharing",
-    "protocol-testing:remote-desktop",
-    "protocol-testing:windows-management",
-    "protocol-testing:mcp"
-   ]
-  },
-  {
-   "layer": "Peripheral",
-   "group": "Devices at the edge",
-   "name": "Handheld communicators and calibrators",
-   "capability": "peripheral-testing:handhelds",
-   "depends_on": [
-    "protocol-testing:hart",
-    "protocol-testing:foundation-fieldbus",
-    "conduit-testing:ble",
-    "conduit-testing:usb",
-    "defect-testing:cpp",
-    "defect-testing:java"
-   ]
-  },
-  {
-   "layer": "Peripheral",
-   "group": "Devices at the edge",
-   "name": "UPS, PDU and power supplies",
-   "capability": "peripheral-testing:ups-power",
-   "depends_on": [
-    "protocol-testing:modbus-rtu",
-    "protocol-testing:modbus-tcp",
-    "protocol-testing:bacnet",
-    "conduit-testing:usb",
-    "conduit-testing:rs-232",
-    "conduit-testing:ethernet",
-    "defect-testing:c",
-    "protocol-testing:http",
-    "protocol-testing:snmp",
-    "protocol-testing:remote-management"
-   ]
   }
  ],
+ "systems_in_use": {
+  "note": "What makers and advisories say in public, looked up in December 2026. Another version, module or order option can run something else, so ask the maker which system and version is inside. A maker or system that is not here is unknown, and not clean.",
+  "together_note": "Some devices run two systems side by side. Then both skills are needed, and also a look at the way between them: shared memory, virtual network, shared drives, who can restart whom, and whether control goes on while the other one is updated, attacked or gone.",
+  "real_time_note": "Linux with the real-time patch does the job of a real-time operating system in many controllers. It keeps one skill, Linux. Where a device below uses it to run the control program, the checks for real-time systems apply as well: priorities, time limits, what else may take time from the control task, watchdog, and what the outputs do when that task stops.",
+  "own_note": "Many makers build their own system, or give a known one their own name, such as SEL Blueframe, SEL Linux, HiOS or Junos OS, and nobody has a full list of them. Find out what it is based on, and use the skill of that base. If it does the control work, the checks for real-time systems apply, whatever its name is. If nobody can say what it is based on, that is a finding, and the questions go to the maker.",
+  "rows": [
+   {
+    "maker": "ABB",
+    "product": "AC 800M and AC 800M HI (safety), Melody PM 877",
+    "runs": [
+     "rtos-testing:vxworks"
+    ],
+    "together": false,
+    "detail": "",
+    "sources": [
+     "https://hvac.yodify.com/Documentation/Document/YjVeK/2PAA120481-A-en-SECURITY-WindRiver-VxWorks-IPNet-Vulnerabilities-impact-on-AC-800M.pdf",
+     "https://library.e.abb.com/public/f626af884f204f74bd0e0cbc63e7cee6/7PAA000401_en_SECURITY_ADVISORY_Melody_Rack_PM877_Multiple_Vulnerabilities.pdf"
+    ]
+   },
+   {
+    "maker": "ABB",
+    "product": "Relion 670, RTU500, REB500 and other grid products",
+    "runs": [
+     "rtos-testing:vxworks"
+    ],
+    "together": false,
+    "detail": "Some versions",
+    "sources": [
+     "https://www.securityweek.com/industrial-giants-respond-urgent11-vulnerabilities/amp/"
+    ]
+   },
+   {
+    "maker": "ACD Elektronik",
+    "product": "M2Smart HMI5 and HMI10",
+    "runs": [
+     "os-testing:android"
+    ],
+    "together": false,
+    "detail": "Handheld operator panels for machines",
+    "sources": [
+     "https://directindustry.com/prod/acd-elektronik-gmbh/product-71150-2720266.html",
+     "https://directindustry.com/prod/acd-elektronik-gmbh/product-71150-2516509.html"
+    ]
+   },
+   {
+    "maker": "B&R",
+    "product": "Automation Runtime on X20 and Automation PC",
+    "runs": [
+     "rtos-testing:vxworks"
+    ],
+    "together": false,
+    "detail": "The runtime has its own name, and is based on VxWorks",
+    "sources": [
+     "https://community.br-automation.com/t/the-os-behind-ar/3303"
+    ]
+   },
+   {
+    "maker": "B&R",
+    "product": "Automation PC with B&R Hypervisor",
+    "runs": [
+     "rtos-testing:vxworks",
+     "os-testing:windows",
+     "os-testing:linux"
+    ],
+    "together": true,
+    "detail": "Automation Runtime beside Windows or Linux",
+    "sources": [
+     "https://www.br-automation.com/en/about-us/press-room/two-operating-systems-on-one-device-16-08-2017/"
+    ]
+   },
+   {
+    "maker": "Beckhoff",
+    "product": "CX controllers and industrial PCs",
+    "runs": [
+     "os-testing:windows",
+     "os-testing:linux",
+     "os-testing:freebsd",
+     "rtos-testing:windows-ce"
+    ],
+    "together": false,
+    "detail": "One of them, as ordered. TwinCAT/BSD is based on FreeBSD",
+    "sources": [
+     "https://www.beckhoff.com/en-au/products/ipc/software-and-tools/operating-systems/tabular-product-overview/",
+     "https://beckhoff.com/en-en/products/ipc/software-and-tools/twincat-bsd/"
+    ]
+   },
+   {
+    "maker": "Belden",
+    "product": "Hirschmann switches with HiOS, GarrettCom DX",
+    "runs": [
+     "rtos-testing:vxworks"
+    ],
+    "together": false,
+    "detail": "",
+    "sources": [
+     "https://www.securityweek.com/industrial-giants-respond-urgent11-vulnerabilities/amp/"
+    ]
+   },
+   {
+    "maker": "Bosch Rexroth",
+    "product": "ctrlX CORE, and drives with ctrlX OS",
+    "runs": [
+     "os-testing:linux"
+    ],
+    "together": false,
+    "detail": "ctrlX OS is based on Ubuntu Core. Other makers use it, too",
+    "sources": [
+     "https://canonical.com/blog/bosch-rexroth-adopts-ubuntu-core-and-snaps-for-app-based-ctrlx-automation-platform"
+    ]
+   },
+   {
+    "maker": "CODESYS",
+    "product": "Control runtime inside of the controllers of many makers",
+    "runs": [
+     "os-testing:windows",
+     "os-testing:linux",
+     "rtos-testing:vxworks",
+     "rtos-testing:qnx"
+    ],
+    "together": false,
+    "detail": "The maker of the device chooses",
+    "sources": [
+     "https://www.CODESYS.com/products/codesys-runtime/runtime-toolkit.html"
+    ]
+   },
+   {
+    "maker": "ecom",
+    "product": "Tab-Ex 01",
+    "runs": [
+     "os-testing:android"
+    ],
+    "together": false,
+    "detail": "Tablet for areas with explosion risk",
+    "sources": [
+     "https://www.ecom-ex.com/en-gb/products/discontinued/mobile-computing/tab-ex-zone-2/"
+    ]
+   },
+   {
+    "maker": "Emerson",
+    "product": "PACSystems RX3i CPE400 and CPL410",
+    "runs": [
+     "rtos-testing:vxworks",
+     "os-testing:linux"
+    ],
+    "together": true,
+    "detail": "Control on VxWorks, PACEdge on Linux, with a hypervisor",
+    "sources": [
+     "https://www.emerson.com/is/content/emerson/en/systems-and-software/programmable-logic-controllers/pacsystems-plcs/PACSystems-RX3i-CPE400-CPL410-Edge-Controller_Product_Data_Sheet.pdf"
+    ]
+   },
+   {
+    "maker": "GE Vernova",
+    "product": "Mark VIe and Mark VIeS (safety)",
+    "runs": [
+     "rtos-testing:qnx"
+    ],
+    "together": false,
+    "detail": "",
+    "sources": [
+     "https://www.manualslib.com/manual/1822350/Ge-Mark-Vies.html?page=18",
+     "https://Manualslib.com/manual/1822350/Ge-Mark-Vies.html?page=19"
+    ]
+   },
+   {
+    "maker": "Honeywell",
+    "product": "CT37, CT47 and RT10A",
+    "runs": [
+     "os-testing:android"
+    ],
+    "together": false,
+    "detail": "Handhelds and tablet for field work",
+    "sources": [
+     "https://connect.na.panasonic.com/android"
+    ]
+   },
+   {
+    "maker": "Johnson Controls",
+    "product": "Metasys SNE and NAE55-3",
+    "runs": [
+     "os-testing:linux"
+    ],
+    "together": false,
+    "detail": "Wind River Linux",
+    "sources": [
+     "https://docs.johnsoncontrols.com/bas/r/Metasys/en-US/Metasys-System-Configuration-Guide/12.0/Technical-specifications-and-requirements/SNE-technical-specifications",
+     "https://docs.johnsoncontrols.com/bas/r/Metasys/en-US/Metasys-System-Configuration-Guide/13.0.50/Technical-specifications-and-requirements/Technical-specifications"
+    ]
+   },
+   {
+    "maker": "Johnson Controls",
+    "product": "Metasys NAE35, NAE45, NCE25",
+    "runs": [
+     "rtos-testing:windows-ce",
+     "os-testing:linux"
+    ],
+    "together": false,
+    "detail": "Windows CE 6.0 up to release 9.0.6, Linux from 9.0.7",
+    "sources": [
+     "https://docs.johnsoncontrols.com/bas/r/Metasys/en-US/Metasys-System-Configuration-Guide/13.0.50/Technical-specifications-and-requirements/Technical-specifications-NCE25-NAE35-and-NAE45-models"
+    ]
+   },
+   {
+    "maker": "Juniper",
+    "product": "Switches, routers and firewalls with Junos OS",
+    "runs": [
+     "os-testing:freebsd"
+    ],
+    "together": false,
+    "detail": "Junos OS is based on FreeBSD, on some devices on version 6",
+    "sources": [
+     "https://juniper.net/documentation/en_US/junos/topics/concept/understanding-system-snapshot-freebsd.html"
+    ]
+   },
+   {
+    "maker": "Mitsubishi Electric",
+    "product": "MELIPC MI5000",
+    "runs": [
+     "rtos-testing:vxworks",
+     "os-testing:windows"
+    ],
+    "together": true,
+    "detail": "Control on VxWorks, data on Windows",
+    "sources": [
+     "https://www.mitsubishielectric.com/fa/products/edge/melipc/pmerit/mi5000/"
+    ]
+   },
+   {
+    "maker": "Moxa",
+    "product": "Industrial computers of the V, VM and DRP series, ioThinx 4530",
+    "runs": [
+     "os-testing:linux"
+    ],
+    "together": false,
+    "detail": "Debian or Moxa Industrial Linux",
+    "sources": [
+     "https://moxa.com/en/support/product-support/security-advisory/mpsa-263140-cve-2026-31431,-cve-2026-43284,-cve-2026-43500-copy-fail-and-dirty-frag-vulnerabilities-in-linux-kernel"
+    ]
+   },
+   {
+    "maker": "Omron",
+    "product": "NY series IPC Machine Controller",
+    "runs": [
+     "rtos-testing:qnx",
+     "os-testing:windows"
+    ],
+    "together": true,
+    "detail": "Control on QNX, beside Windows",
+    "sources": [
+     "https://assets.omron.com/m/199f1744447221b6/original/Case_Study_Omron_NY_Industrial_Computer_EN_201809_W5531-E01-pdf.pdf"
+    ]
+   },
+   {
+    "maker": "Opto 22",
+    "product": "groov EPIC",
+    "runs": [
+     "os-testing:linux"
+    ],
+    "together": false,
+    "detail": "With real-time extensions",
+    "sources": [
+     "https://www.opto22.com/products/groov-epic-system/groov-epic-specs-and-features"
+    ],
+    "real_time_linux": true
+   },
+   {
+    "maker": "Phoenix Contact",
+    "product": "PLCnext Control, safety controllers included",
+    "runs": [
+     "os-testing:linux"
+    ],
+    "together": false,
+    "detail": "Yocto Linux, real-time",
+    "sources": [
+     "https://www.phoenixcontact.com/en-nz/products/plcnext-technology?p=3"
+    ],
+    "real_time_linux": true
+   },
+   {
+    "maker": "Rockwell",
+    "product": "ControlLogix 5580, GuardLogix, CompactLogix 5370 and 5380, many EtherNet/IP modules, Compact 5000 I/O adapter, Kinetix 6200 and 6500",
+    "runs": [
+     "rtos-testing:vxworks"
+    ],
+    "together": false,
+    "detail": "The advisory names versions and catalog numbers",
+    "sources": [
+     "https://www.rockwellautomation.com/es-co/trust-center/security-advisories/advisory.PN1494.html"
+    ]
+   },
+   {
+    "maker": "Rockwell",
+    "product": "CompactLogix 5480",
+    "runs": [
+     "rtos-testing:vxworks",
+     "os-testing:windows"
+    ],
+    "together": true,
+    "detail": "Control on VxWorks, beside Windows 10 IoT Enterprise",
+    "sources": [
+     "https://www.rockwellautomation.com/en-mde/products/hardware/programmable-controllers/compactlogix-5480-controllers.html",
+     "https://www.rockwellautomation.com/es-co/trust-center/security-advisories/advisory.PN1494.html"
+    ]
+   },
+   {
+    "maker": "Rockwell",
+    "product": "PanelView Plus 7",
+    "runs": [
+     "rtos-testing:windows-ce",
+     "os-testing:windows"
+    ],
+    "together": false,
+    "detail": "Standard: Windows CE 6.0. Performance: Windows 10 IoT Core",
+    "sources": [
+     "https://www.rockwellautomation.com/en-nz/products/hardware/hmi/2711p-panelview-plus-7.html"
+    ]
+   },
+   {
+    "maker": "Schneider Electric",
+    "product": "Communication modules of Modicon M580 and Quantum",
+    "runs": [
+     "rtos-testing:vxworks"
+    ],
+    "together": false,
+    "detail": "",
+    "sources": [
+     "https://cisa.gov/news-events/ics-advisories/icsa-25-058-01"
+    ]
+   },
+   {
+    "maker": "SEL",
+    "product": "Real-Time Automation Controllers (RTAC), such as SEL-3530, SEL-3530-4 and SEL-3555",
+    "runs": [
+     "os-testing:linux"
+    ],
+    "together": false,
+    "detail": "SEL Linux, the maker's own, with real-time patches. Data sheets with a Linux 3.x kernel name the release Yellowstone",
+    "sources": [
+     "https://selinc.com/api/download/107766/",
+     "https://selinc.com/api/download/8273/"
+    ],
+    "real_time_linux": true
+   },
+   {
+    "maker": "SEL",
+    "product": "Blueframe, on SEL-3350, SEL-3355 and SEL-3360 or as a virtual machine",
+    "runs": [
+     "os-testing:linux"
+    ],
+    "together": false,
+    "detail": "The maker's own system, based on Linux. Applications run in containers and have to be signed. It is another system than the one of the RTAC",
+    "sources": [
+     "https://selinc.com/software/wide-area-monitoring-system-wams/details/",
+     "https://selinc.com/api/download/132766/",
+     "https://manuals.plus/m/d8964e45aca1a3c8564ccea05db8ee26a82461f0651621edab5c8a3b0641c630.pdf"
+    ]
+   },
+   {
+    "maker": "SEL",
+    "product": "Computing platforms SEL-3350, SEL-3355 and SEL-3360 without a system of SEL",
+    "runs": [
+     "os-testing:linux",
+     "os-testing:windows"
+    ],
+    "together": false,
+    "detail": "As ordered",
+    "sources": [
+     "https://selinc.com/products/3355/specs/",
+     "https://selinc.com/api/download/133031/"
+    ]
+   },
+   {
+    "maker": "Siemens",
+    "product": "APOGEE PXC, MBC and MEC, TALON TC, and older Desigo PXC such as PXC50-E.D and PXC100-E.D",
+    "runs": [
+     "rtos-testing:nucleus"
+    ],
+    "together": false,
+    "detail": "Building controllers. APOGEE PXC and TALON TC were retired in March 2026, with support until February 2033",
+    "sources": [
+     "https://cert-portal.siemens.com/productcert/html/ssa-114589.html",
+     "https://assets.ctfassets.net/17si5cpawjzf/4KWF5Ndd8QL9KzPaczYi7N/7dfcbc5e1f944e6a0b4f7c6d063e0e1f/APOGEE-TALON-Retirement-to-Desigo-PXC-A-Brochure_original.pdf"
+    ]
+   },
+   {
+    "maker": "Siemens",
+    "product": "SIPROTEC 5 Ethernet modules, Power Meter 9410 and 9810",
+    "runs": [
+     "rtos-testing:vxworks"
+    ],
+    "together": false,
+    "detail": "Some versions",
+    "sources": [
+     "https://www.securityweek.com/industrial-giants-respond-urgent11-vulnerabilities/amp/",
+     "https://www.securityweek.com/siemens-says-power-meters-affected-urgent11-vulnerabilities/"
+    ]
+   },
+   {
+    "maker": "Siemens",
+    "product": "S7-1500 Software Controller",
+    "runs": [
+     "os-testing:windows",
+     "os-testing:linux"
+    ],
+    "together": true,
+    "detail": "Control beside Windows or Linux, on a real-time part of Siemens that is not on this list",
+    "sources": [
+     "https://mall.industry.siemens.com/mall/en/in/Catalog/Products/10268311",
+     "https://siemens.com/software-controller"
+    ]
+   },
+   {
+    "maker": "Siemens",
+    "product": "Comfort Panels, and Unified Comfort Panels",
+    "runs": [
+     "rtos-testing:windows-ce",
+     "os-testing:linux"
+    ],
+    "together": false,
+    "detail": "Comfort: Windows CE. Unified: Linux, based on Debian",
+    "sources": [
+     "https://support.industry.siemens.com/cs/attachments/49313233/HWComfortPanelsenUS_en-US.pdf",
+     "https://support.industry.siemens.com/forum/CN/en/post/1232241"
+    ]
+   },
+   {
+    "maker": "Siemens",
+    "product": "Desigo PXC7.A and PXC5.A",
+    "runs": [
+     "os-testing:linux"
+    ],
+    "together": false,
+    "detail": "Building controllers that follow those on Nucleus. For PXC7.A the maker lists the Linux kernel, for PXC5.A tools of Linux",
+    "sources": [
+     "https://assets.new.siemens.com/siemens/assets/api/uuid:5826c3b6-396d-4e37-8d76-73b7eb632936/third-party-readme-oss-pxc7-e400-a-controller-mr1.pdf",
+     "https://assets.ctfassets.net/17si5cpawjzf/79TFrM6l6ITt2deuyBWrVS/95dd4dc86de93cc4043e864df6dbe884/Readme_OSS_NGAA_PXC5_Controller_MR5.pdf"
+    ]
+   },
+   {
+    "maker": "Siemens",
+    "product": "ABT Go, the commissioning app for Desigo controllers",
+    "runs": [
+     "os-testing:android",
+     "os-testing:ios"
+    ],
+    "together": false,
+    "detail": "On the phone or tablet of the technician",
+    "sources": [
+     "https://play.google.com/store/apps/details?id=com.siemens.abtgo&hl=en-us",
+     "https://apps.apple.com/us/app/abt-go/id1293043551"
+    ]
+   },
+   {
+    "maker": "Tridium",
+    "product": "Niagara on JACE 8000, also sold under other names",
+    "runs": [
+     "rtos-testing:qnx"
+    ],
+    "together": false,
+    "detail": "",
+    "sources": [
+     "https://community.se.com/t5/Building-Automation-Knowledge/Niagara-N4-15-does-not-support-JACE-8000-WiFi-radio/ta-p/506426"
+    ]
+   },
+   {
+    "maker": "WAGO",
+    "product": "PFC200, Edge Controller 752-8303",
+    "runs": [
+     "os-testing:linux"
+    ],
+    "together": false,
+    "detail": "With the real-time patch. WAGO names two systems for its devices, its own Linux and Debian, so ask which one is on the unit",
+    "sources": [
+     "https://wago.com/au/automation-technology/discover-plcs/pfc200",
+     "https://www.farnell.com/datasheets/3356525.pdf",
+     "https://cdck-file-uploads-us1.s3.dualstack.us-west-2.amazonaws.com/flex016/uploads/wago/original/1X/d8556dcc8e308246be0c2c0758abbeaa966ca82f.pdf"
+    ],
+    "real_time_linux": true
+   },
+   {
+    "maker": "WAGO",
+    "product": "Edge Computer",
+    "runs": [
+     "os-testing:linux"
+    ],
+    "together": false,
+    "detail": "Debian",
+    "sources": [
+     "https://www.wago.com/gb/products/automation/edge-devices"
+    ]
+   }
+  ]
+ },
  "validation": {
   "note": "Every part of the stack is also shown in real use. The skill of the part finds defects; validation shows that what the part carries or does is right for the people who use it. When a part changes, everything that is built on it and used in the system is looked at again.",
   "by_layer": {
    "Programming language": "What runs in {name} does its job with real data and real load, also after a stop and a restart",
    "Control logic": "The logic in {name} does what the operators and the process need in every mode: automatic, manual, start, stop, hold and restart",
+   "Operating system": "{name} carries its applications through real load, updates, restarts and lost connections, and the users can keep working",
+   "Real-time operating system": "{name} keeps its times under the worst real load, and the device ends in its safe state when a task stops, memory runs out or power goes away",
+   "Peripheral": "What is shown or done at {name} is what is really happening, and the users see it when it is not",
    "Protocol": "What goes over {name} arrives with the right value, unit, time and quality, and the users see it when it does not",
-   "Conduit": "{name} works in the real place, with its distances, noise, weather and other equipment, and the users see it when it fails",
-   "Peripheral": "What is shown or done at {name} is what is really happening, and the users see it when it is not"
+   "Conduit": "{name} works in the real place, with its distances, noise, weather and other equipment, and the users see it when it fails"
   }
  },
  "quality_control": {
@@ -5083,6 +6198,60 @@
      "evidence": "The comparison"
     }
    ],
+   "Operating system": [
+    {
+     "id": "ST-OS-1",
+     "check": "{name}: version, updates, services, accounts and drivers are the approved ones, and the version is still supported",
+     "class": "critical",
+     "limit": "0 differences. Without support, a person decided how it is protected",
+     "how": "Compare the export with the approved list",
+     "evidence": "The export, and the decision"
+    },
+    {
+     "id": "ST-OS-2",
+     "check": "{name}: a restart and the way back from an update were tried on a copy or test system, and everything that has to run came up by itself",
+     "class": "major",
+     "limit": "Both",
+     "how": "Read the test",
+     "evidence": "Test record"
+    }
+   ],
+   "Real-time operating system": [
+    {
+     "id": "ST-RT-1",
+     "check": "{name}: version, kernel settings and board package are the approved ones, and the maker said in writing how long they get fixes",
+     "class": "critical",
+     "limit": "0 unknown",
+     "how": "Compare the build or the answer of the maker with the approved list",
+     "evidence": "The list, and the answer of the maker"
+    },
+    {
+     "id": "ST-RT-2",
+     "check": "{name}: priorities, stack limits, memory protection and watchdog were tried under the worst load on a bench or spare, and every time limit held",
+     "class": "critical",
+     "limit": "0 missed limits",
+     "how": "Read the test",
+     "evidence": "Test record with the measured times"
+    }
+   ],
+   "Peripheral": [
+    {
+     "id": "ST-PER-1",
+     "check": "{name}: firmware, settings and calibration are the approved and valid ones",
+     "class": "critical",
+     "limit": "0 differences",
+     "how": "Compare with the approved list",
+     "evidence": "Export or photo, and certificate"
+    },
+    {
+     "id": "ST-PER-2",
+     "check": "{name}: what is shown or done was compared with an independent reading",
+     "class": "major",
+     "limit": "Within the limit of the device",
+     "how": "Measure in another way",
+     "evidence": "Both readings"
+    }
+   ],
    "Protocol": [
     {
      "id": "ST-PRO-1",
@@ -5117,24 +6286,6 @@
      "limit": "0 unknown",
      "how": "Walk along it, and compare",
      "evidence": "Photo and marked drawing"
-    }
-   ],
-   "Peripheral": [
-    {
-     "id": "ST-PER-1",
-     "check": "{name}: firmware, settings and calibration are the approved and valid ones",
-     "class": "critical",
-     "limit": "0 differences",
-     "how": "Compare with the approved list",
-     "evidence": "Export or photo, and certificate"
-    },
-    {
-     "id": "ST-PER-2",
-     "check": "{name}: what is shown or done was compared with an independent reading",
-     "class": "major",
-     "limit": "Within the limit of the device",
-     "how": "Measure in another way",
-     "evidence": "Both readings"
     }
    ]
   }

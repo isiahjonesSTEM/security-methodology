@@ -80,7 +80,7 @@ What this skill does not do yet, or was never tried on.
 - **Where:** `scripts/prevent.py`
 - **Closed when:** Every package of one project was compared by its package name
 - **What to add to planned skills:**
-  - JavaScript and Node.js (`defect-testing:nodejs`): Packages of npm, compared with OSV
+  - JavaScript, TypeScript and Node.js (`defect-testing:nodejs`): Packages of npm, compared with OSV
   - Java defect testing (`defect-testing:java`): Packages of Maven, compared with OSV
   - Rust defect testing (`defect-testing:rust`): Crates, compared with OSV
 

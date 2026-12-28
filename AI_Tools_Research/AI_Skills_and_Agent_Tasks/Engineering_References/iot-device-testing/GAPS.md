@@ -33,6 +33,8 @@ What this skill does not do yet, or was never tried on.
 - **What to add to planned skills:**
   - C++ defect testing (`defect-testing:cpp`): Defects in firmware written in C++
   - Assembly (`defect-testing:assembly`): Start code and drivers without source
+  - Linux (embedded and real-time versions, too) (`os-testing:linux`): What to look for in the Linux image of a device: version, services, accounts, keys and update
+  - VxWorks (`rtos-testing:vxworks`): How to tell the version from the image or the network, and what each version brings along
 
 ## IOT-GAP-02
 

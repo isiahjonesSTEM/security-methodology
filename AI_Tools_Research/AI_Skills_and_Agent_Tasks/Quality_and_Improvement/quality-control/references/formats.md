@@ -11,7 +11,7 @@ Lists are CSV or JSON. More than one value in a cell is separated by `;`. Dates 
 | `made_by_model` | The AI model, if an AI made it |
 | `approved_by`, `approved_on` | Required before a change or hardware is released |
 | `where` | Environment, such as `production: Line 1`. `unknown` counts as production |
-| `parts` | Languages, logic, protocols, conduits and peripherals, as named on `INTERDEPENDENCIES.md` |
+| `parts` | Languages, logic, operating systems, peripherals, protocols and conduits, as named on `INTERDEPENDENCIES.md` |
 | `needed_by` | Date. Fewer than `rush_days` from now counts as rushed |
 | `because` | `planned`, `schedule`, `security event`, `incident` or `failure`. Everything but `planned` counts as rushed |
 | `safety` | `yes` or `no`. A safety part always counts |

@@ -31,6 +31,13 @@ What this skill does not do yet, or was never tried on.
   4. Load it again under the same source name when a new version comes. Changed items are due again.
 - **Where:** `assets/items-template.csv`, `references/formats.md`
 - **Closed when:** Each system has a benchmark that fits its product and version
+- **What to add to planned skills:**
+  - Windows (desktop, server and IoT) (`os-testing:windows`): Settings of Windows with what each one does, protects and breaks near a plant
+  - Linux (embedded and real-time versions, too) (`os-testing:linux`): Settings of Linux with what each one does, protects and breaks near a plant
+  - macOS (`os-testing:macos`): Settings of macOS with what each one does, protects and breaks near a plant
+  - FreeBSD (`os-testing:freebsd`): Settings of FreeBSD with what each one does, protects and breaks near a plant
+  - Android (`os-testing:android`): Settings of Android with what each one does, protects and breaks near a plant
+  - iOS and iPadOS (`os-testing:ios`): Settings of iOS and iPadOS with what each one does, protects and breaks near a plant
 
 ## KB-GAP-02
 

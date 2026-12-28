@@ -36,6 +36,8 @@ What this skill does not do yet, or was never tried on.
 - **Closed when:** All kit steps for the Mac pass on Apple silicon, and on Intel if you still support it
 - **What to add to planned skills:**
   - Objective-C (`defect-testing:objective-c`): The Objective-C and Swift side of XPC, Keychain and app permissions, because most Mac code calls these from there
+  - macOS (`os-testing:macos`): How macOS signs, starts, isolates and updates programs, with a Mac as test place
+  - iOS and iPadOS (`os-testing:ios`): How iOS signs, starts, isolates and updates apps, with a device as test place
 
 ## C-GAP-02
 
@@ -55,6 +57,7 @@ What this skill does not do yet, or was never tried on.
 - **Closed when:** All kit steps for Windows pass on the oldest and the newest version you support
 - **What to add to planned skills:**
   - C++ defect testing (`defect-testing:cpp`): C++ and COM on Windows, and the C++ runtime protections
+  - Windows (desktop, server and IoT) (`os-testing:windows`): How Windows loads, starts, isolates and updates programs and drivers, with test places for old and new versions
 
 ## C-GAP-03
 
@@ -107,6 +110,9 @@ What this skill does not do yet, or was never tried on.
   6. For a long run on the target, write timing, stack depth, memory use and restarts as measures into `operational-test-evaluation`, with limits agreed before the test.
 - **Where:** `scripts/prove.py`, `SKILL.md`
 - **Closed when:** One confirmed finding gives the same result on the board and here
+- **What to add to planned skills:**
+  - FreeRTOS (`rtos-testing:freertos`): Priorities, stack depth, interrupts and watchdog, measured on the board
+  - VxWorks (`rtos-testing:vxworks`): Priorities, stack depth, interrupts and watchdog, measured on the board
 
 ## C-GAP-06
 

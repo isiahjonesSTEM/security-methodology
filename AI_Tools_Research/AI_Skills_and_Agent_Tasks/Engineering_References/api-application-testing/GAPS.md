@@ -168,7 +168,7 @@ What this skill does not do yet, or was never tried on.
 - **Closed when:** Each program that reaches control has a parts list and a code test by its maker or a skill
 - **What to add to planned skills:**
   - Java defect testing (`defect-testing:java`): Servers and Android apps: queries, files, objects from strangers, rights in each call
-  - JavaScript and Node.js (`defect-testing:nodejs`): Web servers and flows, such as Node-RED
+  - JavaScript, TypeScript and Node.js (`defect-testing:nodejs`): Web servers and flows, such as Node-RED
 
 ## Closing a gap
 

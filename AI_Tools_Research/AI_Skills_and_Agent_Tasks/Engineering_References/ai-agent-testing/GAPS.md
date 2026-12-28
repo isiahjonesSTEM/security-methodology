@@ -47,7 +47,7 @@ What this skill does not do yet, or was never tried on.
 - **Where:** `scripts/agent_readers.py`
 - **Closed when:** Each tool that can move something was tried or read by a person
 - **What to add to planned skills:**
-  - JavaScript and Node.js (`defect-testing:nodejs`): Tool servers in JavaScript and TypeScript: what each tool really calls
+  - JavaScript, TypeScript and Node.js (`defect-testing:nodejs`): Tool servers in JavaScript and TypeScript: what each tool really calls
   - OPC UA (`protocol-testing:opc-ua`): What the login of a tool server may write and call in the OPC UA server
   - Modbus TCP (`protocol-testing:modbus-tcp`): That a gateway refuses writing for the address of a tool server
 

@@ -26,8 +26,14 @@ plan = data["build_plan"]
 problems += [f"validation or quality control says nothing about the layer {x}" for x in sorted({x["layer"] for x in data["stack"]} - set(data["validation"]["by_layer"]) | {x["layer"] for x in data["stack"]} - set(data["quality_control"]["by_layer"]))]
 planned = [c for s in plan["steps"] for c in s["needs"]] + [x["capability"] for x in plan["required"]]
 problems += [f"the build plan names unknown {c}" for c in planned if c not in known]
+problems += [f"{x['name']} is finished, and no step of the build plan shows {c} as done" for x in catalog["skills"] for c in x["capabilities"] if c not in planned]
+listed = {os.path.normpath(os.path.dirname(x["path"])) for x in catalog["skills"]}
+problems += [f"{os.path.relpath(p, ROOT)} has a SKILL.md, and catalog.json does not list it" for p, _, files in os.walk(ROOT) if "SKILL.md" in files and not any((os.path.normpath(os.path.relpath(p, ROOT)) + os.sep).startswith(x + os.sep) for x in listed)]
 IT = "IT protocols that these systems use"
+SYSTEMS = ("Operating system", "Real-time operating system")
 problems += [f"{x['name']} is an IT protocol, and nothing on the map says where it is used" for x in stack.values() if x["group"] == IT and not (x.get("note") and any(x["capability"] in y["depends_on"] for y in stack.values() if y["group"] != IT))]
+used = data["systems_in_use"]
+problems += [f"{x['maker']} {x['product']}: " + why for x in used["rows"] for why, bad in (("runs something that is no system on this list", not x["runs"] or any(k not in stack or stack[k]["layer"] not in SYSTEMS for k in x["runs"])), ("has no source", not x["sources"] or any(not u.startswith("https://") for u in x["sources"])), ("two systems side by side need two names", x["together"] and len(x["runs"]) < 2), ("is marked as real-time Linux and does not run Linux", x.get("real_time_linux") and "os-testing:linux" not in x["runs"])) if bad]
 if problems:
     sys.exit("\n".join(problems))
 
@@ -148,14 +154,38 @@ if len(sys.argv) == 3 and sys.argv[1] == "--trace":
     sys.exit()
 
 name = lambda k: stack[k]["name"].split(" (")[0]
-state = lambda k: "Yes" if k in have else "Coming"
-out = ["# Interdependencies", "", "How everything in this catalog depends on everything else. Each language, logic language, protocol, conduit and "
-       "peripheral has or will have its own skill. This page shows what is available, what is coming, and how a weakness in one can come from or "
+folder_of = {c: os.path.dirname(x["path"]) for x in catalog["skills"] for c in x["capabilities"]}
+state = lambda k: f"[**Done**](./{folder_of[k]})" if k in have else "Coming"
+foundation = {a["capability"] for a in data["areas"] if a["capability"] not in stack or stack[a["capability"]]["layer"] != "Programming language"}
+finished = lambda keys: ", ".join(f"[{name(k)}](./{folder_of[k]})" for k in keys if k in have)
+count = lambda keys: f"{len(keys)} | {sum(k in have for k in keys)}"
+elsewhere = lambda keys: ", ".join(f"{name(k)} is done, and counted with the foundation skills" for k in keys if k in foundation and k in have)
+in_layer = lambda lay: [k for k, x in stack.items() if x["layer"] == lay]
+layers = list(dict.fromkeys(x["layer"] for x in data["stack"]))
+plural = lambda lay: lay if lay == "Control logic" else lay + "s"
+first = lambda c: 0 if c in foundation else 1       # foundation skills before the languages
+capability = {x["name"]: x["capabilities"][0] for x in catalog["skills"]}
+out = ["# Interdependencies", "", "How everything in this catalog depends on everything else. Each language, logic language, operating "
+       "system, peripheral, protocol and conduit has or will have its own skill. This page shows what is available, what is coming, and how a weakness in one can come from or "
        "spread to another.", "", f"**{len(stack)} parts of the stack, {sum(k in have for k in stack)} available now.** " + data["stack_note"], "",
-       "`interdependencies.json` is the source, and skills read it. This page is built from it.", "", "## Security, safety, quality and traceability as one method", "", data["focus"]["note"], "", "| Look at it for | Ask | Examples |", "|---|---|---|",
-       *[f"| {x['name']} | {x['asks']} | {x['examples']} |" for x in data["focus"]["lenses"]], "", *[f"- {x}" for x in data["focus"]["rules"]], "", "| Skill | Security | Safety | Quality | Traceability |", "|---|---|---|---|---|", *[f"| {k} | {x['security']} | {x['safety']} | {x['quality']} | {x['traceability']} |" for k, x in data["focus"]["skills"].items()], "", "## The stack", "", "```mermaid", "flowchart BT",
+       "`interdependencies.json` is the source, and skills read it. This page is built from it.", ""]
+out += ["## The list, in this order", "", "| Part | Skills | Done | Which are done |", "|---|---|---|---|", f"| [Foundation skills](#foundation-skills) | {count(foundation)} | {'All of them' if foundation <= have else 'See the table'} |",
+        *[f"| [{plural(lay)}](#{plural(lay).lower().replace(' ', '-')}) | {count([k for k in in_layer(lay) if k not in foundation])} | {finished([k for k in in_layer(lay) if k not in foundation]) or elsewhere(in_layer(lay)) or 'None yet'} |" for lay in layers]]
+out += ["", "## Security, safety, quality and traceability as one method", "", data["focus"]["note"], "", "| Look at it for | Ask | Examples |", "|---|---|---|",
+       *[f"| {x['name']} | {x['asks']} | {x['examples']} |" for x in data["focus"]["lenses"]], "", *[f"- {x}" for x in data["focus"]["rules"]], "", "| Skill | Security | Safety | Quality | Traceability |", "|---|---|---|---|---|", *[f"| {k} | {x['security']} | {x['safety']} | {x['quality']} | {x['traceability']} |" for k, x in sorted(data["focus"]["skills"].items(), key=lambda kx: first(capability[kx[0]]))]]
+out += ["", "## Foundation skills", "", "They connect everything else, and apply to every part of the stack. So they come first.", "", "| Order | Area | Capability | Gives the next areas | Skill |", "|---|---|---|---|---|"]
+out += [f"| {a['order']} | {a['name']} | `{a['capability']}` | {a['gives']} | {state(a['capability'])} |" for a in sorted(data["areas"], key=lambda a: a["order"])
+        if a["capability"] in foundation]
+out += ["", "Areas with the same order can run side by side. When a skill is not available yet, the finding goes to a person.", "", "```mermaid", "flowchart TD",
+        "  QA[Quality assurance] --> DT[Defect testing by language, logic, system, peripheral, protocol and conduit]", "  DT --> REF[References: weakness prevention, controls, practices]",
+        "  REF -- design rules before the work begins --> QA", "  REF --> CA[Corrective action]", "  DT --> CA", "  CA --> REM[Remediation]", "  REM --> H{Human decision}", "  H -- approved --> QC[Quality control]",
+        "  H -- rejected --> CA", "  QC --> VER[Verification]", "  QC --> DYN[Dynamic input and output testing]", "  DT -- interface gaps --> DYN",
+        "  DYN -- new defect --> DT", "  VER --> FAT[Functional acceptance]", "  FAT --> INT[Intrusive test case V&V]", "  INT --> VAL[Validation]",
+        "  VAL --> OTE[Operational test and evaluation]", "  VER -- fails --> CA", "  VAL -- fails, or it came back --> CA", "  QC -- event, moved process or failed maintenance --> CA", "  MT[Maintenance: assets, people, data, operations] -- overdue or about to fail --> QC", "  TRIG[Incident, change, release, corrective action or date] -- look again --> VAL", "  FAT -- fails --> CA", "  INT -- new defect --> DT", "  OTE -- new defect --> DT",
+        "  ORC[Orchestrator] -. tracks .- H", "```"]
+out += ["", "## The stack", "", "```mermaid", "flowchart BT",
        "  HW[Conduits: wired and radio] --> PR[ICS, OT, IoT and CPS protocols]", "  LANG[Languages: assembly, C, C++, Rust, Java, Python and more] --> PR",
-       "  LANG --> LOGIC[Control logic: IEC 61131-3 and related]", "  LANG --> HW", "  PR --> PER[Peripherals: sensors, drives, relays, HMI, gateways]",
+       "  LANG --> LOGIC[Control logic: IEC 61131-3 and related]", "  LANG --> SYS[Operating systems and real-time operating systems]", "  SYS --> LOGIC", "  SYS --> PER", "  SYS --> PR", "  LANG --> HW", "  PR --> PER[Peripherals: sensors, drives, relays, HMI, gateways]",
        "  LOGIC --> PER", "  HW --> PER", "  PR <--> LOGIC", "  PER --> PROC[Physical process]", "  LOGIC --> PROC", "```", "",
        "A finding can travel in either direction. For example, a Modbus RTU weakness can come from the C code in a gateway, pass over an RS-485 or radio "
        "link, and end in ladder logic that acts on a false value.", "",
@@ -165,8 +195,11 @@ for x in data["stack"]:
     groups.setdefault((x["layer"], x["group"]), []).append(x)
 layer = None
 for (lay, group), rows in groups.items():
+    if layer == SYSTEMS[-1] and lay != layer:
+        out += ["", "### Who uses which system", "", used["note"], "", used["together_note"], "", used["real_time_note"], "", used["own_note"], "", "| Maker | Product | Runs | Side by side | More | Source |", "|---|---|---|---|---|---|"]
+        out += [f"| {x['maker']} | {x['product']} | {', '.join('Linux, as a real-time system' if x.get('real_time_linux') and k == 'os-testing:linux' else name(k) for k in x['runs'])} | {'**Yes**' if x['together'] else ''} | {x['detail']} | {', '.join(f'[{i}]({u})' for i, u in enumerate(x['sources'], 1))} |" for x in used["rows"]]
     if lay != layer:
-        out += ["", f"## {lay}s" if lay != "Control logic" else "## Control logic"]
+        out += ["", f"## {plural(lay)}"] + (["", data["layer_notes"][lay]] if lay in data["layer_notes"] else [])
         layer = lay
     out += ["", f"### {group}", ""]
     if lay == "Conduit":
@@ -180,25 +213,19 @@ for (lay, group), rows in groups.items():
     elif lay in ("Programming language", "Control logic"):
         out += ["| Name | Where it is found | Depends on | Skill |", "|---|---|---|---|"]
         out += [f"| {x['name']} | {x.get('note', '')} | {', '.join(map(name, x['depends_on'])) or 'Hardware'} | {state(x['capability'])} |" for x in rows]
+    elif lay in SYSTEMS:
+        out += ["| Name | Where it is found | Built from | Runs on it, as far as listed here | Makers below | Skill |", "|---|---|---|---|---|---|"]
+        out += [f"| {x['name']} | {x['note']} | {', '.join(map(name, x['depends_on']))} | {', '.join(map(name, used_by[x['capability']])) or 'None listed. Ask the maker of the device'} | {', '.join(dict.fromkeys(u['maker'] for u in used['rows'] if x['capability'] in u['runs'])) or 'None found yet'} | {state(x['capability'])} |" for x in rows]
     else:
-        out += ["| Name | Code it is commonly built from | Runs over | Works with | Skill |", "|---|---|---|---|---|"]
+        out += ["| Name | Code it is commonly built from | Commonly runs on | Runs over | Works with | Skill |", "|---|---|---|---|---|---|"]
         for x in rows:
             part = lambda *k: ", ".join(name(d) for d in x["depends_on"] if stack[d]["layer"] in k) or "None listed"
-            out.append(f"| {x['name']} | {part('Programming language')} | {part('Conduit')} | {part('Protocol', 'Control logic')} | {state(x['capability'])} |")
-out += ["", "## Test and quality areas, in order", "", "These apply to every part of the stack.", "", "| Order | Area | Capability | Gives the next areas | Skill |", "|---|---|---|---|---|"]
-out += [f"| {a['order']} | {a['name']} | `{a['capability']}` | {a['gives']} | {state(a['capability'])} |" for a in sorted(data["areas"], key=lambda a: a["order"])
-        if a["capability"] not in stack]
-out += ["", "Areas with the same order can run side by side. When a skill is not available yet, the finding goes to a person.", "", "```mermaid", "flowchart TD",
-        "  QA[Quality assurance] --> DT[Defect testing by language, logic, protocol, conduit and peripheral]", "  DT --> REF[References: weakness prevention, controls, practices]",
-        "  REF -- design rules before the work begins --> QA", "  REF --> CA[Corrective action]", "  DT --> CA", "  CA --> REM[Remediation]", "  REM --> H{Human decision}", "  H -- approved --> QC[Quality control]",
-        "  H -- rejected --> CA", "  QC --> VER[Verification]", "  QC --> DYN[Dynamic input and output testing]", "  DT -- interface gaps --> DYN",
-        "  DYN -- new defect --> DT", "  VER --> FAT[Functional acceptance]", "  FAT --> INT[Intrusive test case V&V]", "  INT --> VAL[Validation]",
-        "  VAL --> OTE[Operational test and evaluation]", "  VER -- fails --> CA", "  VAL -- fails, or it came back --> CA", "  QC -- event, moved process or failed maintenance --> CA", "  MT[Maintenance: assets, people, data, operations] -- overdue or about to fail --> QC", "  TRIG[Incident, change, release, corrective action or date] -- look again --> VAL", "  FAT -- fails --> CA", "  INT -- new defect --> DT", "  OTE -- new defect --> DT",
-        "  ORC[Orchestrator] -. tracks .- H", "```", "", "## Handoffs in use", "", "| From | When | To | Because |", "|---|---|---|---|"]
-out += [f"| `{k['from']}` | {', '.join(k['when'])} | `{k['needs']}` | {k['because']} |" for k in data["links"]]
+            out.append(f"| {x['name']} | {part('Programming language')} | {part(*SYSTEMS)} | {part('Conduit')} | {part('Protocol', 'Control logic')} | {state(x['capability'])} |")
+out += ["", "## Handoffs in use", "", "| From | When | To | Because |", "|---|---|---|---|"]
+out += [f"| `{k['from']}` | {', '.join(k['when'])} | `{k['needs']}` | {k['because']} |" for k in sorted(data["links"], key=lambda k: first(k["from"]))]
 out += ["", "## Work that skills pass on", "", "Each skill goes deep into its own part, so checks move between skills. This table is built from `assets/handoffs.json` of each skill. The build stops if one side passes on something that the other side does not take, or if nobody is named who does the work until a planned skill exists.", "",
         "| From | To | What | File | Comes back | Until it exists |", "|---|---|---|---|---|---|"]
-for n, x in passed.items():
+for n, x in sorted(passed.items(), key=lambda nx: first(nx[1]["capability"])):
     for g in x["gives"]:
         k = x["wait"].get(g["to"])
         out.append(f"| {n} | `{g['to']}` | {g['what']}{f'. **{k} checks**' if k else ''} | `{g['file']}` | {', '.join(g['takes_back']) or 'Its own report'} | {'It exists' if g['to'] in have else g['until_then']} |")
@@ -217,12 +244,12 @@ out += [f"| {lay} | {sum(x['layer'] == lay for x in data['stack'])} | {say.forma
 rules = data["quality_control"]
 out += ["", "## Every part, checked before release", "", rules["note"], "", "| Layer | Checks |", "|---|---|"]
 out += [f"| {lay} | {'<br>'.join(c['check'].format(name='the part')[0].upper() + c['check'].format(name='the part')[1:] for c in rows)} |" for lay, rows in rules["by_layer"].items()]
-out += ["", "## Build plan", "", plan["note"], "", "| Step | Skills, in order | Status |", "|---|---|---|"]
+out += ["", "## Build plan", "", plan["note"], "", "| Step | Done | Still to come, in order | Status |", "|---|---|---|---|"]
 names = {x["capability"]: x["name"].split(" (")[0] for x in data["areas"] + data["stack"]}
 for x in plan["steps"]:
     left = [c for c in x["needs"] if c not in have]
     done = len(x["needs"]) - len(left)
-    out.append(f"| {x['what']} | {', '.join(names[c] for c in x['needs']) or x['note']} | {f'{done} of ' + str(len(x['needs'])) + ' done' if x['needs'] else 'Coming'} |")
+    out.append(f"| {x['what']} | {', '.join(names[c] for c in x['needs'] if c in have) or 'None yet'} | {', '.join(names[c] for c in left) or ('None left' if x['needs'] else x['note'])} | {f'{done} of ' + str(len(x['needs'])) + ' done' if x['needs'] else 'Coming'} |")
 out += ["", "### Required, and not finished until they exist", "", plan["required_rules"], "", "| Skill | Why it is needed | What it covers | Until it exists | Status |", "|---|---|---|---|---|"]
 out += [f"| {names[x['capability']]} (`{x['capability']}`) | {x['why']} | {x['scope']} | {'Not needed any more' if x['capability'] in have else x['until_then']} | {'Available' if x['capability'] in have else 'Not built yet'} |" for x in plan["required"]]
 asked = gaps.roadmap()
@@ -238,7 +265,7 @@ out += ["", "### What every new skill does", "", "1. Covers old versions as well
         "2. Covers security, safety, quality and traceability, and the platforms it is used on.", "3. Checks interfaces, third-party exposure and what is already public.",
         "4. Starts with the rows for it in the table above.", "5. Lists its own gaps in `gaps.json`: what is missing, why, and what a person adds, how and where. An untested platform is a gap, not a footnote.",
         "6. Has a test kit that a person can run where the skill was not tried, with a chapter for both in its guide.", "7. Has a guide, tests of its own, and versions for each kind of AI.", "8. Arrives in its own pull request.",
-        "9. Updates its status everywhere. `build_interdependencies.py --check` names every page that still says it is coming, or does not list it.",
+        "9. Updates its status everywhere, in its own pull request: the list on top, its table and the build plan show it as done. `build_interdependencies.py --check` names every page that still says it is coming, or does not list it.",
         "10. Has `assets/handoffs.json`: what it passes on, in which file and columns, what comes back, who does the work until the other skill exists, and from whom it takes work. It takes everything that finished skills already pass to it.",
         "11. Uses `Workflow_and_Traceability/attribution`: every step in its record and every report shows who, what, when, where, how and why, for people and AIs."]
 out += ["", "## Adding a part", "", "Add one entry to `stack`, or to `areas` and `links`, in `interdependencies.json`, then run `build_interdependencies.py`. "

@@ -28,6 +28,14 @@
     {
      "skill": "defect-testing:objective-c",
      "add": "The Objective-C and Swift side of XPC, Keychain and app permissions, because most Mac code calls these from there"
+    },
+    {
+     "skill": "os-testing:macos",
+     "add": "How macOS signs, starts, isolates and updates programs, with a Mac as test place"
+    },
+    {
+     "skill": "os-testing:ios",
+     "add": "How iOS signs, starts, isolates and updates apps, with a device as test place"
     }
    ]
   },
@@ -59,6 +67,10 @@
     {
      "skill": "defect-testing:cpp",
      "add": "C++ and COM on Windows, and the C++ runtime protections"
+    },
+    {
+     "skill": "os-testing:windows",
+     "add": "How Windows loads, starts, isolates and updates programs and drivers, with test places for old and new versions"
     }
    ]
   },
@@ -138,7 +150,16 @@
    "needs": "A test board that controls nothing, or a simulator",
    "kit": "hardware",
    "done_when": "One confirmed finding gives the same result on the board and here",
-   "roadmap": []
+   "roadmap": [
+    {
+     "skill": "rtos-testing:freertos",
+     "add": "Priorities, stack depth, interrupts and watchdog, measured on the board"
+    },
+    {
+     "skill": "rtos-testing:vxworks",
+     "add": "Priorities, stack depth, interrupts and watchdog, measured on the board"
+    }
+   ]
   },
   {
    "id": "C-GAP-06",
