@@ -111,7 +111,7 @@ class Plant:
 def library(_):
     B = A.LIB
     expect("70 checks, each with a way to try it, a stage and a group", len(A.CHECKS) == 70 and all(x["works"] and x["try"] and x["stages"] and x["group"] in A.GROUPS for x in A.CHECKS.values()))
-    expect("each stage has checks for quality, safety and security", all({k for x in A.CHECKS.values() if s in x["stages"] for k in A.GROUPS[x["group"]]["lens"]} >= {"quality", "safety", "security"} for s in ("FAT", "SAT", "UAT")))
+    expect("each stage has checks for safety, quality and security", all({k for x in A.CHECKS.values() if s in x["stages"] for k in A.GROUPS[x["group"]]["lens"]} >= {"quality", "safety", "security"} for s in ("FAT", "SAT", "UAT")))
     expect("15 lifecycles, and one of them is for the user's own rules", len(A.LIFE) == 15 and "own" in A.LIFE and all(b in A.BASES for x in A.LIFE.values() for b in x["map"].values()))
     expect("the FRCS checklist has its 13 areas and 50 measures", len(A.READY["frcs-2016"]["requirements"]) == 50 and len({r["id"].split(".")[0] for r in A.READY["frcs-2016"]["requirements"]}) == 13)
     expect("the GMP points cover URS, DQ, IQ, OQ and PQ", {s for r in A.READY["gmp-security"]["requirements"] for s in r["stages"]} == {"URS", "DQ", "IQ", "OQ", "PQ"})

@@ -51,7 +51,7 @@
   },
   {
    "id": "API-GAP-03",
-   "topic": "Exports of HMI, SCADA, DCS, BMS and historian products",
+   "topic": "Exports of HMI, SCADA, DCS, building automation and historian products",
    "state": "not covered",
    "missing": "Projects of these products are not read: screens, scripts, tags, users, roles, alarms and reports. Neither are SOAP descriptions, Postman collections, Helm templates, Terraform and other brokers and web servers.",
    "why": "Each maker has its own format, and real files were not at hand. A guessed format gives wrong answers.",
@@ -102,7 +102,7 @@
     },
     {
      "skill": "protocol-testing:bacnet",
-     "add": "Priorities and writes behind a BMS portal"
+     "add": "Priorities and writes behind a building automation portal"
     },
     {
      "skill": "protocol-testing:directory-login",

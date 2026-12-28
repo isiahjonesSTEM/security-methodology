@@ -24,7 +24,7 @@ chapter("1. What this skill does",
         ["Language model without tools", "The single file from `downloads`"], ["Multimodal model (images, video, voice, binary files)", "The same single file"],
         ["Machine learning model", "`variants/ml/`"]], [2.9, 3.6]))
 chapter("2. Install and first run",
-        h2("You need"), bullets("Python 3.9 or later and git. The tools are written in Python; your code stays C.", "For proofs: gcc with its sanitizer libraries, or clang with its own. On Debian or Ubuntu, `build-essential` has what gcc needs.", "The code to test, wherever it lives. Never point it at a live control system.",
+        h2("You need"), bullets("Python 3.9 or later and git. The tools are written in Python; your code stays C.", "For proofs: gcc with its sanitizer libraries, or clang with its own. On Debian or Ubuntu, `build-essential` has what gcc needs.", "The code to test, wherever it lives. Never point it at running production. Tests on a real device go to `dynamic-testing`.",
         "Only for pull requests: a private GitHub repository and a token in `GH_TOKEN`."),
         h2("Download"), code("git clone https://github.com/isiahjonesSTEM/security-methodology\ncd security-methodology/AI_Tools_Research/AI_Skills_and_Agent_Tasks\ncd Programming_Languages/c-security-defect-testing"),
         p("Or download the zip file from the `downloads` folder. Keep the folder structure, because the skill uses the shared tools beside it."),

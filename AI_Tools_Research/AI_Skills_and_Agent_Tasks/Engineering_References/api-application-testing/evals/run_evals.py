@@ -86,7 +86,7 @@ check("the level decides", "ASVS:3.7.3" not in ids(has=["web"]) and "ASVS:3.7.3"
 one, two = ids(types=["EDR"], systems=["PLC"], has=["firmware"]), ids(types=["NDR"], systems=["PLC"], has=["firmware"])
 both = ids(types=["EDR", "NDR"], systems=["PLC"], has=["firmware"])
 check("a product with several functions gets the sum, and the way between them", one | two <= both and {f"PLANT:MULTI-{n}" for n in range(1, 7)} <= both - one - two)
-check("each system brings its own", all(f"PLANT:{s}-1" in ids(systems=[s]) and f"PLANT:{s}-1" not in ids(systems=["WEB"]) for s in ("SIS", "DCS", "SCADA", "BMS", "HIST", "ENG", "IOT", "PLC", "VIRT")))
+check("each system brings its own", all(f"PLANT:{s}-1" in ids(systems=[s]) and f"PLANT:{s}-1" not in ids(systems=["WEB"]) for s in ("SIS", "DCS", "SCADA", "BAS", "HIST", "ENG", "IOT", "PLC", "VIRT")))
 check("Wi-Fi brings Wi-Fi, not Zigbee", "ISVS:4.4.2" in ids(types=["EDR"], has=["wifi"]) and "ISVS:4.5.1" not in ids(types=["EDR"], has=["wifi"]))
 
 # ---------- 3. a project
@@ -218,7 +218,7 @@ check("a viewer who may start a pump, and an operator in a foreign area", c == 1
 check("and both are on the list of what happens", "HAPPENS SCADA-SRV [equipment] RIGHT" in p("todo")[1] and "HAPPENS SCADA-SRV [equipment] OBJECT" in p("todo")[1])
 c, o = p("rights", "SCADA-SRV", EXP, "--seen", SEEN, "--where", "test: copy", "--by", "Olga")
 check("a good result after it needs to say what changed", "--fixed" in o, o)
-c, o = p("rights", "BMS-CTL", put("few.csv", "function,role,expected\nOpen damper,operator,yes\nOpen damper,viewer,no\nReset,operator,yes\n"), "--by", "Ana")
+c, o = p("rights", "BAS-CTL", put("few.csv", "function,role,expected\nOpen damper,operator,yes\nOpen damper,viewer,no\nReset,operator,yes\n"), "--by", "Ana")
 check("a table with holes, and without nobody, is not complete", "Nobody asks what a caller without a login may do" in o and "1 pairs have no answer" in o, o)
 
 # ---------- 7. with the other skills

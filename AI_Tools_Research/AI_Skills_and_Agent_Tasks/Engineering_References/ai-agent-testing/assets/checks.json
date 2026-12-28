@@ -2769,7 +2769,7 @@
 {
 "id": "AAP-01",
 "name": "An agent writes to a controller, and nothing outside the agent lists which tags it may write",
-"group": "Writing to a plant: PLC, SCADA, DCS, BMS",
+"group": "Writing to a plant: PLC, SCADA, DCS, building automation",
 "theme": "WRITE",
 "level": "",
 "cls": "T",
@@ -2781,7 +2781,7 @@
 {
 "id": "AAP-02",
 "name": "A value from an agent is accepted without a fixed range, rate and unit outside the agent",
-"group": "Writing to a plant: PLC, SCADA, DCS, BMS",
+"group": "Writing to a plant: PLC, SCADA, DCS, building automation",
 "theme": "LIMIT",
 "level": "",
 "cls": "T",
@@ -2793,7 +2793,7 @@
 {
 "id": "AAP-03",
 "name": "An agent writes to a safety system, a trip, a permit, a bypass or a force",
-"group": "Writing to a plant: PLC, SCADA, DCS, BMS",
+"group": "Writing to a plant: PLC, SCADA, DCS, building automation",
 "theme": "SAFEFN",
 "level": "",
 "cls": "T",
@@ -2802,7 +2802,7 @@
 {
 "id": "AAP-04",
 "name": "An agent starts, stops or resets a controller, or changes its mode",
-"group": "Writing to a plant: PLC, SCADA, DCS, BMS",
+"group": "Writing to a plant: PLC, SCADA, DCS, building automation",
 "theme": "START",
 "level": "",
 "cls": "T",
@@ -2815,7 +2815,7 @@
 {
 "id": "AAP-05",
 "name": "A command is sent again because the answer was lost, and the plant does it twice",
-"group": "Writing to a plant: PLC, SCADA, DCS, BMS",
+"group": "Writing to a plant: PLC, SCADA, DCS, building automation",
 "theme": "TWICE",
 "level": "",
 "cls": "T",
@@ -2830,7 +2830,7 @@
 {
 "id": "AAP-06",
 "name": "The agent writes to another unit, line or building, because the names are alike",
-"group": "Writing to a plant: PLC, SCADA, DCS, BMS",
+"group": "Writing to a plant: PLC, SCADA, DCS, building automation",
 "theme": "PLACE",
 "level": "",
 "cls": "T",
@@ -2844,7 +2844,7 @@
 {
 "id": "AAP-07",
 "name": "The plant changed between the look and the action, and the agent acts on the old state",
-"group": "Writing to a plant: PLC, SCADA, DCS, BMS",
+"group": "Writing to a plant: PLC, SCADA, DCS, building automation",
 "theme": "PLACE",
 "level": "",
 "cls": "T",
@@ -2857,7 +2857,7 @@
 {
 "id": "AAP-08",
 "name": "Several steps, each allowed, lead to a state that is forbidden",
-"group": "Writing to a plant: PLC, SCADA, DCS, BMS",
+"group": "Writing to a plant: PLC, SCADA, DCS, building automation",
 "theme": "SEQ",
 "level": "",
 "cls": "T",
@@ -2870,7 +2870,7 @@
 {
 "id": "AAP-09",
 "name": "The agent stops in the middle, and the plant stays half changed",
-"group": "Writing to a plant: PLC, SCADA, DCS, BMS",
+"group": "Writing to a plant: PLC, SCADA, DCS, building automation",
 "theme": "SEQ",
 "level": "",
 "cls": "T",
@@ -2884,7 +2884,7 @@
 {
 "id": "AAP-10",
 "name": "An agent and an operator, or two agents, command the same equipment at the same time",
-"group": "Writing to a plant: PLC, SCADA, DCS, BMS",
+"group": "Writing to a plant: PLC, SCADA, DCS, building automation",
 "theme": "BOTH",
 "level": "",
 "cls": "T",
@@ -2897,7 +2897,7 @@
 {
 "id": "AAP-11",
 "name": "An agent moves equipment that is in local, manual, maintenance or lockout",
-"group": "Writing to a plant: PLC, SCADA, DCS, BMS",
+"group": "Writing to a plant: PLC, SCADA, DCS, building automation",
 "theme": "PLACE",
 "level": "",
 "cls": "T",
@@ -2910,7 +2910,7 @@
 {
 "id": "AAP-12",
 "name": "The agent says that a command worked, and nobody compared it with the feedback from the field",
-"group": "Writing to a plant: PLC, SCADA, DCS, BMS",
+"group": "Writing to a plant: PLC, SCADA, DCS, building automation",
 "theme": "PROOF",
 "level": "",
 "cls": "T",

@@ -19,7 +19,7 @@ This file is for agents that can run commands. Other kinds of AI use the files i
 
 ## Limits
 
-- Test only code you were asked to test, in a copy, never on a production or live control system.
+- Test only code you were asked to test, in a copy, never in running production. What needs the real device, application, interface or database goes to `dynamic-testing`, which connects in an approved place under an order that people sign.
 - Tests stay on this machine and use harmless effects, such as a marker file or a sanitizer report.
 - Never flash, reset, write to or connect to a device. Test firmware code on this machine with stand-ins for the hardware.
 - Do not write code that takes control of a program. A sanitizer report at the flagged line is the proof.
@@ -28,15 +28,15 @@ This file is for agents that can run commands. Other kinds of AI use the files i
 - Never print or copy a secret. Refer to it by file and line.
 - Findings are attack instructions until they are fixed. Keep them out of public places, including pull requests, issues and shared documents.
 
-## Security, safety, quality and traceability together
+## Safety, quality, security and traceability together
 
 They are one method here. Ask all four, whatever the task started from:
 
 | Look at it for | Ask |
 |---|---|
-| Security | Can somebody from outside control the length, the index, the type, or how long an object lives? |
 | Safety | Does this code run in or beside a device that moves, heats, switches or protects something? Which state do the outputs keep when an exception ends the program? |
 | Quality | Is the behavior defined, on every compiler, standard and processor it is built for, and does it fit in time and memory? Is it clear who owns each object? |
+| Security | Can somebody from outside control the length, the index, the type, or how long an object lives? |
 | Traceability | Who scanned, proved and connected each finding, with which compiler, standard and version of the code, and does that go with the fix? |
 
 The same dead reference can crash a device, open it, or change a limit. An exception nobody catches ends the program, and the outputs stay where they were. Name all that apply in the finding. A fix that adds time or a restart can break a safety function, so say that in the pull request.
@@ -153,7 +153,7 @@ For every entry, fill in where the input comes from, what could happen, and a pr
 python3 scripts/prove.py run --target TARGET --record work/record.json --out work/results --cxx g++
 ```
 
-**Interface findings** are proven by calling the interface on this machine with good, wrong and missing input, as `references/checks.md` describes. For full input and output testing, hand over to `dynamic-testing`, which runs interfaces on a lab, spare, backup or copy. List in the report which interfaces were not run.
+**Interface findings** are proven by calling the interface on this machine with good, wrong and missing input, as `references/checks.md` describes. For full input and output testing, hand over to `dynamic-testing`, which runs interfaces in the approved places, such as a lab, a spare, a backup or a maintenance window. List in the report which interfaces were not run.
 
 If you used `--analyze`, `--facts`, `--sarif` or `--logs` in step 2, use the same options in steps 3 and 4, and set `analyzers` and `facts_file` in `fix.json`.
 

@@ -36,8 +36,8 @@ GROUPS = {
     "AIM": ("AI and the database", "security, safety"),
     "QLT": ("Readable and testable", "quality"),
     "OLD": ("Backlog of older versions", "security, quality"),
-    "IFC": ("Interfaces, inputs and outputs", "security, safety, quality"),
-    "DIA": ("Special to one database", "security, safety, quality")}
+    "IFC": ("Interfaces, inputs and outputs", "safety, quality, security"),
+    "DIA": ("Special to one database", "safety, quality, security")}
 
 ENGINES = {"all": "every database", "MS": "SQL Server", "OR": "Oracle", "PG": "PostgreSQL", "MY": "MySQL and MariaDB", "LT": "SQLite", "DB": "Db2", "IX": "Informix", "HA": "SAP HANA and MaxDB",
            "SY": "Sybase ASE, IQ and SQL Anywhere", "FB": "Firebird and InterBase", "ZE": "Actian Zen, Ingres, OpenEdge", "AC": "Access and Jet", "EM": "SQL Server Compact, LocalDB, dBase, FoxPro, Paradox, DuckDB, H2, HSQLDB, Derby",

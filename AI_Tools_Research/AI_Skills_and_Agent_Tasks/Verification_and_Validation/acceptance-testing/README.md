@@ -1,6 +1,6 @@
 # Acceptance testing: FAT, SAT and UAT
 
-Tests every quality, safety and security function at the factory, on site and with the users, against **every requirement that you have**.
+Tests every safety, quality and security function at the factory, on site and with the users, against **every requirement that you have**.
 
 ## The same steps for every source
 
@@ -9,7 +9,7 @@ Tests every quality, safety and security function at the factory, on site and wi
 | Laws and regulations | Food and medicines law, machinery, environment, critical infrastructure |
 | Standards and lifecycles | GMP with IQ, OQ and PQ, FRCS and RMF, ISA/IEC 62443, IEC 61511, commissioning, NFPA 4 |
 | Contracts and customers | Purchase order, technical annex, procurement language, insurer |
-| **Your own rules** | Internal security, quality and safety requirements, site rules, lessons from the last project |
+| **Your own rules** | Internal safety, quality and security requirements, site rules, lessons from the last project |
 | Users | What everybody expects, and nobody wrote down |
 
 Each requirement is loaded, tested, shown by evidence, put on the punch list when it fails, tested again and accepted in the same way. One test can count for several sources, and each source keeps its own result.

@@ -37,7 +37,7 @@ ROLE = "id,who,role,for,team,deputy,until,account,skill,skill_until\n"
 WORK = "id,item,what,made_by,version,made_with,made_on,tested_by,tested_with,tested_on,tested_version,place,result,approved_by,approved_on,released_by,released_with,released_on,evidence,gate,gate_evidence,open_point,owner,until,closed,because,instructions,sessions\n"
 MODEL = "id,model,maker,work,planted,found,on,measured_by,evidence,critical_missed,instructions\n"
 BASE = (ITEMS + f"HI,Dry-run stop,logic,injury,Dana Lee,yes,Ladder,,{D(-9)},\nMID,Gateway,code,equipment,Dana Lee,no,Python,,{D(-9)},QC-GW-*\nLOW,Report,document,data,Dana Lee,no,,,,\n",
-        CRIT + "C-1,*,Every change is on the list with a number,security;safety;quality,Compare the lists,The list,,Contract,\nC-2,HI;MID,The output never moves without a command,safety,Try it on the bench,Log,yes,Risk assessment,\n",
+        CRIT + "C-1,*,Every change is on the list with a number,safety;quality;security,Compare the lists,The list,,Contract,\nC-2,HI;MID,The output never moves without a command,safety,Try it on the bench,Log,yes,Risk assessment,\n",
         ROLE + "R-1,Dana Lee,owner;releaser,*,plant,Rob Hill,,person,Letter,\nR-2,Sam Ortiz,functional-safety;approver,*,safety,Ana Ruiz,,person,Certificate,\nR-3,Pat Maker,maker,*,controls,,,person,Course,\nR-4,Kim Novak,tester,*,test,,,person,Course,\nR-5,Ana Ruiz,process-owner,*,quality,Rob Hill,,person,Course,\nR-6,build-bot,maker,*,controls,,,script,,\nR-7,Lee Park,tester,*,controls,,,person,Course,\n",
         "id,what,for,evidence,released_by\nG-1,Before loading,*,A result for each criterion,Dana Lee\n")
 GOOD = dict(item="MID", what="A change", made_by="Pat Maker", version="1.1", made_on=D(-3), tested_by="Kim Novak", tested_on=D(-2), tested_version="1.1", place="bench", result="pass", approved_by="Sam Ortiz", approved_on=D(-2), released_by="Dana Lee", released_on=D(-1), evidence="log 1.1", gate="G-1", gate_evidence="results 1.1", because="planned")
@@ -124,7 +124,7 @@ def plan(d):
     expect("unknown columns are refused", "unknown columns" in c.load("gates", "id,what,for,evidence,color\nG,x,*,y,red\n")[1])
     c.load("criteria", CRIT + "C-1,HI,The pump stops fast,safety,Look,Log,,,\n")
     out = c.do("plan")[1]
-    for name, text in (("a vague criterion", "cannot be measured (fast)"), ("an item without a criterion", "MID: nobody wrote down"), ("a missing view", "HI: no criterion about security, quality"), ("that nobody said what must never happen", "HI: no criterion says what must never happen"),
+    for name, text in (("a vague criterion", "cannot be measured (fast)"), ("an item without a criterion", "MID: nobody wrote down"), ("a missing view", "HI: no criterion about quality, security"), ("that nobody said what must never happen", "HI: no criterion says what must never happen"),
                        ("a missing gate", "no gate"), ("a missing role", "nobody has the role functional-safety"), ("a missing source", "C-1: where does it come from"), ("lists without an owner", "Duties to report")):
         expect(f"the plan names {name}", text in out, out)
     c.load("criteria", CRIT + "C-1,HI,The pump stops nicely,safety,Look,Log,,,\n")

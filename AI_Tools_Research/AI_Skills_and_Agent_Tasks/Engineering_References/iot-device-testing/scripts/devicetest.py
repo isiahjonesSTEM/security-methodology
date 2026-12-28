@@ -127,6 +127,8 @@ def parts(v, a, by):
         up, lo = (lambda k: [x.upper() for x in P.split(r.get(k))]), (lambda k: [x.lower() for x in P.split(r.get(k))])
         dev, types, systems, has, harm, checks, change, mount = up("device"), up("types"), up("systems"), lo("has"), r["consequence"].lower(), lo("checks"), lo("network_change"), r.get("mounted", "").lower()
         for bad, known, w in ((set(dev) - set(DEVICES), DEVICES, "device"), (set(types) - set(P.TYPES), P.TYPES, "types"), (set(systems) - set(P.SYSTEMS), P.SYSTEMS, "systems"), (set(has) - set(HAS), HAS, "has"), (set(checks) - set(P.GUARDS), P.GUARDS, "checks"), ({harm} - set(P.HARM), P.HARM, "consequence"), (set(change) - set(CHANGES) - {"?"}, CHANGES, "network_change"), ({mount} - set(MOUNTED) - {""}, MOUNTED, "mounted")):
+            if w == "systems" and "BMS" in bad:
+                raise Refused(f"{r['id']}: BMS has two meanings. Which one is it? For the building, write BAS (building automation). For burner management, which is a protection, write SIS")
             if bad:
                 raise Refused(f"{r['id']}: {', '.join(sorted(bad))} in {w} is not known. Known: {', '.join(known)}")
         if not P.ID.match(r["id"]):
@@ -600,7 +602,7 @@ def share(v, a, by):
     out("requests-for-responsible-people.csv", ["id", "part", "who_decides", "question", "where_it_runs", "decided_by", "crosswalk"], [[f"{x['part']}-{x['rule']}", x["part"], " or ".join(ROLES[r] for r in role_for(es[x["part"]], x["rule"])), f"{x['why']}." + (" This is always a finding. Change it, or decide in writing, with decide" if x["known"] else ""), es[x["part"]]["where"], (x["decided"] or {}).get("who", ""), near(RULE[x["rule"]][0])] for x in risky])
     out("threats-without-a-known-mitigation.csv", ["part", "threat", "official_name", "mitigations_to_look_for", "release", "looked_up_on"], [[e["id"], t, nm, ";".join(ms), v.get("threats", e["id"])["release"], v.get("threats", e["id"])["on"]] for e in dev for t, nm, ms in bare(v, e)])
     cases = [[f"{e['id']}-{th}-{P.digest([why])[:6]}", "safety-gap" if e["safety"] else "failed-test", P.fail_text(e, ids[0], why), P.today().isoformat(), e["where"], "security;quality" + (";safety" if e["safety"] or P.HARM[e["harm"]] < 2 else ""), pr(e), "", "", near(th, ids[:4])] for e, th, why, ids in P.grouped(v, ("happens",))]
-    cases += [[f"{x['part']}-{x['rule']}-{P.digest([x['why']])[:6]}", "safety-gap" if es[x["part"]]["safety"] else "failed-test", f"{x['part']}: {x['why']}", P.today().isoformat(), es[x["part"]]["where"], "security;quality;safety", pr(es[x["part"]]), "", "", near(RULE[x["rule"]][0])] for x in risky if x["known"] and not x["decided"]]
+    cases += [[f"{x['part']}-{x['rule']}-{P.digest([x['why']])[:6]}", "safety-gap" if es[x["part"]]["safety"] else "failed-test", f"{x['part']}: {x['why']}", P.today().isoformat(), es[x["part"]]["where"], "safety;quality;security", pr(es[x["part"]]), "", "", near(RULE[x["rule"]][0])] for x in risky if x["known"] and not x["decided"]]
     out("cases-for-corrective-action.csv", ["id", "kind", "what", "when", "where", "lens", "severity", "parts", "items", "crosswalk"], cases)
     acts = P.manual_actions(v)
     out("manual-actions-for-people.csv", ["id", "class", "standard", "requirement", "what_a_person_does", "supporting_evidence", "owner", "crosswalk", "done_by", "done_on", "evidence"], [[x["id"], x["class"], x["standard"], x["requirement"], x["what"], x["supporting_evidence"], x["owner"], x["crosswalk"], "", "", ""] for x in acts])

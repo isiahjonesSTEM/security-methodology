@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests what an API or application must never let through, in DCS, SCADA, BMS, SIS and every other system, on the web, in the cloud and in virtual machines.
+"""Tests what an API or application must never let through, in DCS, SCADA, building automation, SIS and every other system, on the web, in the cloud and in virtual machines.
 
 It begins with what the call or click can move, and who gets hurt. It reads files. It never connects to anything, and sends nothing.
 
@@ -129,6 +129,8 @@ def parts(v, a, by):
     for r in table(a.file, "parts", "id", "what", "types", "consequence", "built_by"):
         types, systems, has, harm = [x.upper() for x in split(r["types"])], [x.upper() for x in split(r.get("systems"))], [x.lower() for x in split(r.get("has"))], r["consequence"].lower()
         for bad, known, w in ((set(types) - set(TYPES), TYPES, "types"), (set(systems) - set(SYSTEMS), SYSTEMS, "systems"), (set(has) - set(HAS), HAS, "has"), (set(split(r.get("checks", "").lower())) - set(GUARDS), GUARDS, "checks"), ({harm} - set(HARM), HARM, "consequence")):
+            if w == "systems" and "BMS" in bad:
+                raise Refused(f"{r['id']}: BMS has two meanings. Which one is it? For the building, write BAS (building automation). For burner management, which is a protection, write SIS")
             if bad:
                 raise Refused(f"{r['id']}: {', '.join(sorted(bad))} in {w} is not known. Known: {', '.join(known)}")
         if not ID.match(r["id"]):
@@ -544,7 +546,7 @@ def share(v, a, by):
     es, kinds = v.all("part"), {}
     for e in es.values():
         w = words(e)
-        kinds[e["id"]] = "ai" if "ai" in w else "controller" if e["controls"] else "iot" if "IOT" in e["systems"] else "runtime" if {"container", "hypervisor"} & w and "PLC" in e["systems"] else "hmi" if {"SCADA", "DCS", "BMS"} & set(e["systems"]) and {"web", "desktop", "mobile"} & w else "api"
+        kinds[e["id"]] = "ai" if "ai" in w else "controller" if e["controls"] else "iot" if "IOT" in e["systems"] else "runtime" if {"container", "hypervisor"} & w and "PLC" in e["systems"] else "hmi" if {"SCADA", "DCS", "BAS"} & set(e["systems"]) and {"web", "desktop", "mobile"} & w else "api"
     reach = {k for w in ways(v) for k in w["path"]}
     pick_ = {"who": "who", "may": "who", "range": "range", "rate": "rate", "age": "age", "person": "person"}
     out("elements-for-plc-logic.csv", ["id", "what", "kind", "consequence", "built_by", "owner", "where", "safety", "feeds", "checks"], [[e["id"], e["what"], kinds[e["id"]], e["harm"], e["built_by"], e["owner"], e["where"], "yes" if e["safety"] else "no", ";".join(f for f in e["feeds"] if f in reach), ";".join(dict.fromkeys(pick_[c] for c in e["checks"]))] for e in es.values() if e["id"] in reach])

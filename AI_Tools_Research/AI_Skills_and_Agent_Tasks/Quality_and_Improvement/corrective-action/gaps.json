@@ -159,7 +159,7 @@
    "add": "Past cases, and a measurement of each model.",
    "how": [
     "Run the `own-tests` step on each system.",
-    "Replay three closed cases, one each from security, safety and quality.",
+    "Replay three closed cases, one each from safety, quality and security.",
     "Give each model the `model` step.",
     "Write model, version, role, date and result in `variants/README.md`.",
     "Load the result into `quality-assurance` with `load models`, and ask `may` before the model gets a role."

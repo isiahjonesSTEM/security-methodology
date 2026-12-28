@@ -140,9 +140,9 @@ def main(d):
     expect("a failed test opens it again", re.search(r"PL-0001\s+\w+\s+open", t("list")[1]))
     expect("accepting a risk needs a future end date", t("decide", 2, "accept-risk", "--reason", "isolated", "--by", "Ana")[0] == 1)
     out = t("decide", 2, "accept-risk", "--reason", "isolated", "--by", "Ana", "--until", "2999-01-01")[1]
-    expect("it warns when a risk is accepted that nobody looked at for security, safety and quality", "NOBODY LOOKED at this for security, safety, quality" in out, out)
+    expect("it warns when a risk is accepted that nobody looked at for safety, quality and security", "NOBODY LOOKED at this for safety, quality, security" in out, out)
     code, out = t("impact", 2, "--security", "yes", "--safety", "yes", "--reason", "can change the pressure limit", "--by", "skill", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")
-    expect("an item says what it means for each of the three", code == 0 and "security: yes, safety: yes, quality: not looked at" in out, out)
+    expect("an item says what it means for each of the three", code == 0 and "safety: yes, quality: not looked at, security: yes" in out, out)
     expect("an agent cannot take back that it touches safety", t("impact", 2, "--safety", "no", "--reason", "I think it does not", "--by", "skill", "--agent", "--why", "It is my part of the plan", "--model", "Model A 1", "--session", "s1")[0] == 1 and t("impact", 2, "--safety", "no", "--quality", "no", "--reason", "seen with the safety engineer", "--by", "Ana")[0] == 0)
     c = sqlite3.connect(db)
     c.execute("UPDATE items SET until='2001-01-01' WHERE id=2")

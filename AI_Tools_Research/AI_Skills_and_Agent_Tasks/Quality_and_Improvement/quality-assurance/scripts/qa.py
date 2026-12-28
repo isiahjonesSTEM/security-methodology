@@ -74,7 +74,7 @@ EFFORT = {
 KINDS = ("change", "document", "ai-work", "hardware", "code", "logic", "device", "service", "verification", "validation")
 ROLES = ("maker", "tester", "approver", "releaser", "owner", "process-owner", "functional-safety", "protection-engineer")
 STEPS = ("made", "tested", "approved", "released")
-LENSES = ("security", "safety", "quality")
+LENSES = ("safety", "quality", "security")
 PHASES = ("plan", "design", "build", "test", "install", "accept", "operate")
 OWNED = {"process": "This plan itself", "connections": "The list of what is connected with what", "maintenance": "Maintenance plans", "duty": "Duties to report", "source": "Which system counts for which record",
          "interface": "Lines between two suppliers or trades", "exceptions": "Exceptions from gates", "records": "How long records are kept"}
@@ -1211,7 +1211,7 @@ def share(v, out):
     put("criteria-for-verification.csv", ["id", "text", "kind", "priority", "level"], [[c["id"], must(c["criterion"]), "safety" if "safety" in c["lens"] else "security" if "security" in c["lens"] else "requirement", prio(c), ""] for c in v.all("criterion").values()])
     put("maintenance-for-quality-control.csv", ["id", "about", "subject", "phase", "type", "task", "test", "every_days", "low", "high", "lead_days", "last_done", "owner", "class", "parts"],
         [[f"QA-{i}", "operation", o["what"], "operate", "preventive", f"Look at it again: {o['what']}", "Compared with what is really there, and each difference has an owner", int(o["every_days"]), "", "", "7", o["last"], o["owner"], "critical" if o["kind"] in ("duty", "connections") else "major", ""] for i, o in v.all("owner").items() if o["every_days"] and o["owner"]])
-    cases = [[f"QA-{i}", "audit", f"{p['text']}. The change of the process did not hold", today().isoformat(), "", "", "security;safety;quality", "high"] for i, p in v.all("pattern").items() if p["held"] == "no"]
+    cases = [[f"QA-{i}", "audit", f"{p['text']}. The change of the process did not hold", today().isoformat(), "", "", "safety;quality;security", "high"] for i, p in v.all("pattern").items() if p["held"] == "no"]
     cases += [[f"QA-{i}", "escape", f"An AI ({m['model']}) missed something critical in real work: {m['what']}", m["on"], "", "", "quality", "high"] for i, m in v.all("miss").items() if m["critical"]]
     cases += [[f"QA-{i}", "defect-trend", f"A goal was missed: {g['measure']} is {g['value']:g}, the goal is {g['goal']:g}", g["on"] or today().isoformat(), "", "", "quality", "medium"] for i, g in v.all("goal").items() if missed(g)]
     put("cases-for-corrective-action.csv", ["id", "kind", "what", "when", "where", "parts", "lens", "severity"], cases)

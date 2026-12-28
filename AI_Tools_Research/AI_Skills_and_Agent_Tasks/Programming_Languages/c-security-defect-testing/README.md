@@ -2,7 +2,7 @@
 
 Finds, proves and fixes defects in C code. C sits under most other languages, operating systems, protocol stacks, controllers and devices, so this skill covers the whole language, its old forms, and what the compiler does with it.
 
-It tests your code wherever it lives: a folder, an archive, a firmware project, a repository on any host, or code pasted into a chat.
+It tests your code wherever it lives: a folder, an archive, a firmware project, a repository on any host, or code pasted into a chat. Proofs run on a private copy. Tests on a real device, application or interface go to [`dynamic-testing`](../../Verification_and_Validation/dynamic-testing), in an approved place and under an order that people sign.
 
 ## What it covers
 

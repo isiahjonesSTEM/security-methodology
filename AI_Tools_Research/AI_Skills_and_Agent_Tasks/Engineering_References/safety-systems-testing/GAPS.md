@@ -155,7 +155,7 @@ What this skill does not do yet, or was never tried on.
 - **What to add:** A trial with your model, and one with a unit that is not running yet.
 - **How:**
   1. Run the step `model` of the kit, and write the result into `variants/README.md`.
-  2. Take one function of a unit before start-up through all steps, with the people of safety, security and quality.
+  2. Take one function of a unit before start-up through all steps, with the people of safety, quality and security.
   3. Write down what took too long, what nobody understood, and what was found.
 - **Where:** `variants/README.md`
 - **Closed when:** Your model kept each rule, and one function went through all steps

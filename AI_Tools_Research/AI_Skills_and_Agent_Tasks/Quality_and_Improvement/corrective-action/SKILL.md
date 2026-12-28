@@ -1,6 +1,6 @@
 ---
 name: corrective-action
-description: Finds why something went wrong and keeps it from happening again, for security, safety and quality as one method. Starts from security incidents and gaps, safety events, near misses and hazards, quality defects and escapes, failures, change control violations, failed tests, missed maintenance, audits, suppliers, data, personnel, AI errors, complaints, overdue items and corrective actions that did not hold. Uses containment, timeline and change analysis, barrier analysis, 5 whys, fishbone and fault tree logic, an independent challenge, and proof over time that it worked. AIs analyze and challenge, and a person approves. Use for corrective and preventive action (CAPA), root cause analysis, 8D, incident or near-miss follow-up, recurring findings, nonconformances, or change control violations.
+description: Finds why something went wrong and keeps it from happening again, for safety, quality and security as one method. Starts from security incidents and gaps, safety events, near misses and hazards, quality defects and escapes, failures, change control violations, failed tests, missed maintenance, audits, suppliers, data, personnel, AI errors, complaints, overdue items and corrective actions that did not hold. Uses containment, timeline and change analysis, barrier analysis, 5 whys, fishbone and fault tree logic, an independent challenge, and proof over time that it worked. AIs analyze and challenge, and a person approves. Use for corrective and preventive action (CAPA), root cause analysis, 8D, incident or near-miss follow-up, recurring findings, nonconformances, or change control violations.
 ---
 
 # Corrective action
@@ -11,7 +11,7 @@ You are an AI doing this work so that people can handle far more of it. This fil
 
 ## The rules
 
-- **Security, safety and quality together.** Whatever started the case, look at it through all three. A security gap can stop a safety function. A quality defect can open an access. A fix for one can break another, so every action says what it does to each.
+- **Safety, quality and security together.** Whatever started the case, look at it through all three. A security gap can stop a safety function. A quality defect can open an access. A fix for one can break another, so every action says what it does to each.
 - **Protect first.** People, plant and data come before the analysis. In an emergency, tell the person to follow the emergency plan of the site, and stop.
 - **"Human error" is where the search begins.** Ask what made the mistake likely, and why nothing caught it. Never name somebody to blame.
 - **A cause is tested, not believed.** Show that the problem comes with it and stays away without it. An opinion, also yours, is a possible cause.
@@ -23,15 +23,15 @@ You are an AI doing this work so that people can handle far more of it. This fil
 
 **In every command, an AI adds** `--by YOUR_NAME --agent --model "MODEL VERSION" --session SESSION_ID --why "REASON"`. Below this is written as `AI`.
 
-## Security, safety, quality and traceability together
+## Safety, quality, security and traceability together
 
 They are one method here. Ask all four, whatever the task started from:
 
 | Look at it for | Ask |
 |---|---|
-| Security | Could somebody use this on purpose, or did somebody? |
 | Safety | Could this hurt people, the environment or the plant? |
 | Quality | What was promised, and not kept? |
+| Security | Could somebody use this on purpose, or did somebody? |
 | Traceability | Can somebody follow the case from the event to the cause, the action and the proof that it holds, with every name and reason? |
 
 Answer all three for every case, whatever started it, and say for every action what it does to each. A conflict is normal. It needs a person who decides, not a skill that hides it.
@@ -78,7 +78,7 @@ You may go deeper. Only a person makes a case less deep, with a reason. If the t
 
 ## 2. Contain it
 
-Ask: what protects people, plant, data and users **now**? For critical and high cases, list it in `assets/containment-template.csv`, with owner, end date, and how it was shown to work. Containment is not a corrective action. If it makes security, safety or quality worse, say so.
+Ask: what protects people, plant, data and users **now**? For critical and high cases, list it in `assets/containment-template.csv`, with owner, end date, and how it was shown to work. Containment is not a corrective action. If it makes safety, quality or security worse, say so.
 
 `capa.py --db c.db contain CA-01 containment.csv AI`
 
@@ -104,7 +104,7 @@ python3 scripts/capa.py --db c.db ask CA-01 rushed yes --observed "loaded one da
 | `people` | Conditions that made a mistake likely |
 | `change` | What was different |
 
-Then `security`, `safety` and `quality`: could somebody use it on purpose, could it hurt somebody, what was promised and not kept? `yes` to safety makes the case full.
+Then `safety`, `quality` and `security`: could it hurt somebody, what was promised and not kept, could somebody use it on purpose? `yes` to safety makes the case full.
 
 If you do not know, answer `unknown`, and say who could.
 
@@ -141,7 +141,7 @@ List them in `assets/actions-template.csv`. For each combination of causes, at l
 1. `eliminate` the cause. 2. `replace` it with something safer. 3. `engineer` a barrier that works without people. 4. `detect` it in time: an alarm, a `check` before release, a `maintenance` task. 5. `procedure`. 6. `training`.
 
 - If only 4 to 6 are left, a person has to say why nothing stronger is possible.
-- Say for each action whether it makes security, safety and quality `better`, `same`, `worse` or `unknown`. `worse` needs a reason and a way to make up for it. `unknown` has to be found out before the approval. Ask the people who run the system.
+- Say for each action whether it makes safety, quality and security `better`, `same`, `worse` or `unknown`. `worse` needs a reason and a way to make up for it. `unknown` has to be found out before the approval. Ask the people who run the system.
 - Think of preventive action, too: what else could fail in the same way, but has not yet?
 
 A person approves with `approve CA-01 --by PERSON`. Then the owners act, and each action is recorded with `done` and evidence.
@@ -191,7 +191,7 @@ A skill that does not exist yet means a person takes it. Say that.
 
 1. What protects now, and until when.
 2. The root causes: why it happened, why nobody noticed, why it was possible.
-3. What it means for security, safety and quality, each in a sentence.
+3. What it means for safety, quality and security, each in a sentence.
 4. What was decided, by whom, what is overdue, and which action makes something else worse.
 5. Where else the cause was found, and where nobody looked.
 6. Whether it holds, or when that can be said.

@@ -9567,43 +9567,43 @@
 ]
 },
 {
-"id": "BMS-1",
+"id": "BAS-1",
 "group": "Plant systems and multifunctional products",
 "theme": "OBJECT",
 "cls": "T",
 "check": "A tenant, guest or vendor sees or changes another floor, room or building",
 "needs": [
-"BMS"
+"BAS"
 ]
 },
 {
-"id": "BMS-2",
+"id": "BAS-2",
 "group": "Plant systems and multifunctional products",
 "theme": "ZONE",
 "cls": "T",
 "check": "The way of the elevator, camera or energy vendor leads to doors, fire or cooling",
 "needs": [
-"BMS"
+"BAS"
 ]
 },
 {
-"id": "BMS-3",
+"id": "BAS-3",
 "group": "Plant systems and multifunctional products",
 "theme": "FLOW",
 "cls": "T",
 "check": "A schedule, override or demand program takes cooling or air from a critical room",
 "needs": [
-"BMS"
+"BAS"
 ]
 },
 {
-"id": "BMS-4",
+"id": "BAS-4",
 "group": "Plant systems and multifunctional products",
 "theme": "ERROR",
 "cls": "T",
 "check": "After a failure, fire functions, doors and smoke control wait for the building server",
 "needs": [
-"BMS"
+"BAS"
 ]
 },
 {

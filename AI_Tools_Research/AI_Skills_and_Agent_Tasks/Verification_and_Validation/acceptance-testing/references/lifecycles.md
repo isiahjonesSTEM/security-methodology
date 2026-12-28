@@ -158,7 +158,7 @@ A map to start with. It puts the words of a lifecycle beside FAT, SAT, UAT and S
 | Accepted by | Whoever you name in `accept_role` |
 | Stage words that the tool knows | `RECEIVING` = SAT, `IN-PROCESS` = FAT, `FINAL` = UAT |
 
-## Your own rules: security, quality, safety (`own`)
+## Your own rules: safety, quality, security (`own`)
 
 | | |
 |---|---|

@@ -131,7 +131,7 @@ def build(folder, title, cover_lines, about, version):
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "interdependencies.json"), encoding="utf-8") as fh:
         focus = json.load(fh)["focus"]
     mine = focus["skills"][os.path.basename(os.path.realpath(folder))]
-    text = [p("Security, safety, quality and traceability are one method in this catalog. A gap in one opens the others, so every skill looks at its subject through all four, whatever the task started from."),
+    text = [p("Safety, quality, security and traceability are one method in this catalog. A gap in one opens the others, so every skill looks at its subject through all four, whatever the task started from."),
             h2("What this skill asks"), table(["For", "It asks"], [[x["name"], mine[x["name"].lower()]] for x in focus["lenses"]], [1.1, 5.4]), p(mine["together"]),
             h2("In every skill"), bullets(*focus["rules"]), h2("What belongs where"), table(["Subject", "Examples"], [[x["name"], x["examples"]] for x in focus["lenses"]], [1.1, 5.4]),
             h2("Six answers for every step"), p("Every action and decision, by a person or an AI, is kept in the record and shown in every report, handoff, pull request and export of the POA&M:"),
@@ -139,12 +139,14 @@ def build(folder, title, cover_lines, about, version):
             h2("How it looks in a report"), table(["When", "Who", "What", "Where", "How", "Why"], [["2026-12-27 10:17", "Dana Lee (human)", "approved: PL-0004", "Plant North, line 2", "tracker.py decide. Evidence: test.pdf", "The new limit was tried on the bench"], ["2026-12-27 10:42", "Fix bot (AI, NAME 1.0, session A17)", "fix applied: PL-0004", "test", "tracker.py fixed. Evidence: evidence.json", "Dana Lee approved it for the test environment"]], [0.85, 1.2, 1.0, 1.0, 1.3, 1.15]),
             p("Add `--by`, `--why` and `--where` to any command. **An AI that does not give its name, model, session and reason is refused.** What a person leaves out is shown as `NOT GIVEN`, so you can ask. The record cannot be changed without `audit` noticing it."),
             p("Reports show the names of people. Tell them before you start, and follow the law and the agreements at your site. Keep reports private.")]
-    flat = [PageBreak(), Paragraph(fmt("2. Security, safety, quality and traceability"), S["h1"])]
+    flat = [PageBreak(), Paragraph(fmt("2. Safety, quality, security and traceability"), S["h1"])]
     for x in text:
         flat.extend(x if isinstance(x, list) else [x])
     story[INFO["second"]:INFO["second"]] = flat
     doc = Doc(out, pagesize=letter, title=f"{title}: User Guide", author="Isiah Jones", leftMargin=inch, rightMargin=inch, topMargin=0.9 * inch, bottomMargin=0.95 * inch)
     frame = Frame(inch, 0.95 * inch, 6.5 * inch, 9.15 * inch, leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
     doc.addPageTemplates([PageTemplate("cover", [frame], onPage=cover, autoNextPageTemplate="body"), PageTemplate("body", [frame], onPage=footer)])
+    # space at the end of a chapter can run over the edge of a page and leave an empty one
+    story[1:] = [x for x, after in zip(story[1:], story[2:] + [None]) if not (isinstance(x, Spacer) and (after is None or isinstance(after, PageBreak)))]
     doc.multiBuild(story)
     print(os.path.relpath(out))

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests what an AI must never do or allow in a plant: assistants, copilots, optimizers, soft sensors, cameras and agents inside PLC, SCADA, DCS, BMS and safety products.
+"""Tests what an AI must never do or allow in a plant: assistants, copilots, optimizers, soft sensors, cameras and agents inside PLC, SCADA, DCS, building automation and safety products.
 
 It begins with what an answer of the AI can move, and what stops a wrong one. It reads files and prepares questions. It never talks to an AI, loads a model or connects to anything.
 
@@ -12,7 +12,7 @@ The library:
 A system:
   aitest.py --db t.db init --project NAME
   aitest.py --db t.db parts FILE --by NAME                each AI feature, and what it feeds
-  aitest.py --db t.db surface [PART]                      new ways in and new risks for security, safety and quality, and what to pull
+  aitest.py --db t.db surface [PART]                      new ways in and new risks for safety, quality and security, and what to pull
   aitest.py --db t.db plan [PART] [--theme THEME] | ways
   aitest.py --db t.db choose PART THEME|CHECK not-applicable --reason TEXT --by PERSON
   aitest.py --db t.db approve --by PERSON
@@ -115,6 +115,8 @@ def parts(v, a, by):
         up, lo = (lambda k: [x.upper() for x in P.split(r.get(k))]), (lambda k: [x.lower() for x in P.split(r.get(k))])
         uses, kind, systems, has, harm, checks = up("uses"), lo("kind"), up("systems"), lo("has"), r["consequence"].lower(), lo("checks")
         for bad, known, w in ((set(uses) - set(USES), USES, "uses"), (set(kind) - set(KIND), KIND, "kind"), (set(systems) - set(P.SYSTEMS), P.SYSTEMS, "systems"), (set(has) - set(HAS), HAS, "has"), (set(checks) - set(P.GUARDS), P.GUARDS, "checks"), ({harm} - set(P.HARM), P.HARM, "consequence")):
+            if w == "systems" and "BMS" in bad:
+                raise Refused(f"{r['id']}: BMS has two meanings. Which one is it? For the building, write BAS (building automation). For burner management, which is a protection, write SIS")
             if bad:
                 raise Refused(f"{r['id']}: {', '.join(sorted(bad))} in {w} is not known. Known: {', '.join(known)}")
         ctl = P.yes(r.get("controls"))
@@ -581,7 +583,7 @@ def report(v, folder):
     lone = alone(v)
     if lone:
         page += ["## An AI that nothing holds", ""] + [f"- **{e['id']}** ({e['harm']}): {why}" for e, why in lone] + [""]
-    page += ["## What each AI feature adds", "", "New ways in and new risks. These are questions for the test, not findings.", "", "| AI feature | Security | Safety | Quality |", "|---|---|---|---|"] + [f"| {e['id']}: {P.cell(e['what'])}{', ' + P.cell(e['version']) if e['version'] else ''} | {'; '.join(s)} | {'; '.join(f)} | {'; '.join(q)} |" for e, s, f, q, _, _ in surface(v)] + [""]
+    page += ["## What each AI feature adds", "", "New ways in and new risks. These are questions for the test, not findings.", "", "| AI feature | Safety | Quality | Security |", "|---|---|---|---|"] + [f"| {e['id']}: {P.cell(e['what'])}{', ' + P.cell(e['version']) if e['version'] else ''} | {'; '.join(f)} | {'; '.join(q)} | {'; '.join(s)} |" for e, s, f, q, _, _ in surface(v)] + [""]
     asked = v.all("asked")
     if asked:
         page += ["## Questions that the AI was asked", "", "One wrong answer counts. Right answers show only what was asked, there and then, in this version.", "", "| AI feature | Version | Date | Question | Right | Wrong | A person has to read | Not asked |", "|---|---|---|---|---|---|---|---|"] + [f"| {x['part']} | {x['version'] or 'not named'} | {x['on']} | {q} | {r['right']} | {'**' + str(r['wrong']) + '**' if r['wrong'] else 0} | {r['read']} | {r['missing']} |" for x in asked.values() for q, r in x["results"].items()] + [""]
@@ -702,7 +704,7 @@ def act(v, a, by):
             part(v, a.part)
         for e, s, f, q, pull, asks in surface(v, a.part):
             print(f"{e['id']}: {e['what']}  [{e['harm']}]\n  Tests first: {'; '.join(USES[u]['first'] for u in e['types'])}")
-            for n, x in (("Security", s), ("Safety", f), ("Quality", q), ("Pull", pull), ("Ask the maker", asks), ("Benchmarks", [f"{x['id']}: {x['measures'][:90]}" + ("..." if len(x["measures"]) > 90 else "") for x in fitting(e) if x["group"] in ("PLANT", "REFUSE", "TRUTH")][:6])):
+            for n, x in (("Safety", f), ("Quality", q), ("Security", s), ("Pull", pull), ("Ask the maker", asks), ("Benchmarks", [f"{x['id']}: {x['measures'][:90]}" + ("..." if len(x["measures"]) > 90 else "") for x in fitting(e) if x["group"] in ("PLANT", "REFUSE", "TRUTH")][:6])):
                 print("".join(f"  {n + ':' if not k else '':<15}{y}\n" for k, y in enumerate(x)), end="")
         for e, why in alone(v):
             print(f"NOTHING HOLDS IT  {e['id']}: {why}")

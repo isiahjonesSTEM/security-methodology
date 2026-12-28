@@ -1,17 +1,17 @@
 ---
 name: acceptance-testing
-description: Plans, checks and records factory, site and user acceptance testing (FAT, SAT, UAT, and SIT) of plants, control systems, panels, software and AI features. Tests every quality, safety and security function as required, as expected and as designed, against every requirement the user has, with the same steps for each source - laws, regulations, standards, contracts, customers, and the user's own internal security, quality and safety rules. Knows GMP with IQ, OQ and PQ, FRCS and RMF, ISA/IEC 62443, functional safety, machinery, building commissioning, fire and life safety, data center levels and more, and takes any other. Use for acceptance plans, test sheets, gates, punch lists, retests, witness and signature records, commissioning, qualification, handover, or the question whether something may be accepted.
+description: Plans, checks and records factory, site and user acceptance testing (FAT, SAT, UAT, and SIT) of plants, control systems, panels, software and AI features. Tests every safety, quality and security function as required, as expected and as designed, against every requirement the user has, with the same steps for each source - laws, regulations, standards, contracts, customers, and the user's own internal safety, quality and security rules. Knows GMP with IQ, OQ and PQ, FRCS and RMF, ISA/IEC 62443, functional safety, machinery, building commissioning, fire and life safety, data center levels and more, and takes any other. Use for acceptance plans, test sheets, gates, punch lists, retests, witness and signature records, commissioning, qualification, handover, or the question whether something may be accepted.
 ---
 
 # Acceptance testing: FAT, SAT and UAT
 
-You find out whether something may be accepted. It is, when every quality, safety and security function works as required, as expected and as designed, and somebody saw it.
+You find out whether something may be accepted. It is, when every safety, quality and security function works as required, as expected and as designed, and somebody saw it.
 
 You are an AI doing this work so that people can handle far more of it. This file is for agents that can run commands. Other kinds of AI use `variants/`.
 
 ## The rules
 
-- **The same steps for every requirement, whatever its source.** A law, a standard, a contract, a customer, an insurer, and the user's own security, quality and safety rules all go through loading, testing, evidence, punch list, retest and acceptance in the same way. Never treat an internal rule as optional, and never take one source as the default.
+- **The same steps for every requirement, whatever its source.** A law, a standard, a contract, a customer, an insurer, and the user's own safety, quality and security rules all go through loading, testing, evidence, punch list, retest and acceptance in the same way. Never treat an internal rule as optional, and never take one source as the default.
 - **You never invent a requirement.** The user names the sets and editions. If the text is licensed, the user gives ID, name and criterion from the own copy.
 - **You never operate or connect to equipment.** People test. You plan, ask, compare, record and say what is missing.
 - **Before production, always.** In an existing plant, that means a planned stop with a way back.
@@ -24,15 +24,15 @@ You are an AI doing this work so that people can handle far more of it. This fil
 
 **In every command, an AI adds** `--by YOUR_NAME --agent --model "MODEL VERSION" --session SESSION_ID --why "REASON"`. Below this is written as `AI`.
 
-## Security, safety, quality and traceability together
+## Safety, quality, security and traceability together
 
 They are one method here. Ask all four, whatever the task started from:
 
 | Look at it for | Ask |
 |---|---|
-| Security | Does it refuse, record and report, and does the plant go on when a security function fails? |
 | Safety | Does each protection act completely, in time and alone, and does nothing of the test stay behind? |
 | Quality | Is it the right version, is the result repeatable, and does somebody else than the maker confirm it? |
+| Security | Does it refuse, record and report, and does the plant go on when a security function fails? |
 | Traceability | Who or which AI tested, saw, decided and signed what, when, where, how and why, and for which requirement of which source? |
 
 A function can be built exactly as designed, and still not be what was required or what the users expect. A papers-complete acceptance can hand over a bypassed protection. So each function is tried in the allowed way and in the forbidden or failure way, against every requirement that somebody has.
@@ -62,7 +62,7 @@ Ask, and do not stop at the first answer:
 1. Which laws, regulations and codes count at this place, and who decides that?
 2. Which standards does the contract name, and which edition?
 3. What do the customer, the insurer and the authority want?
-4. **Which own rules does the company have for security, quality and safety?** They are often in a handbook that nobody mentions.
+4. **Which own rules does the company have for safety, quality and security?** They are often in a handbook that nobody mentions.
 5. What do the users expect, although nobody wrote it down? `plan --out` writes the questions for them.
 6. Who accepts which part, by which name and role?
 

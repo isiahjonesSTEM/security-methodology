@@ -47,7 +47,7 @@ Two readings of the same system are compared line by line. For each difference, 
 
 ## The shared checks
 
-A change is one thing, but security, safety, quality, users and maintenance each look at another side of it. When each keeps its own list, two do the same check, nobody does the third, and a failure in one does not reach the others. So there is one list, with one ID for each check, kept in the POA&M tracker:
+A change is one thing, but safety, quality, security, users and maintenance each look at another side of it. When each keeps its own list, two do the same check, nobody does the third, and a failure in one does not reach the others. So there is one list, with one ID for each check, kept in the POA&M tracker:
 
 1. `change` writes the list. The kind of system and setting decides which checks belong to it.
 2. `share` gives each skill its part, in its own format, with the same IDs.

@@ -23,7 +23,7 @@ What this skill does not do yet, or was never tried on.
 - **What is missing:** The 29 rules, their first phases, tests, and the crosswalk to NIST SP 800-53 and ISA/IEC 62443-2-1, 3-3, 4-1 and 4-2 were written for this catalog. No outside expert has reviewed them.
 - **Why it is not in the skill:** That needs people from several fields and sectors.
 - **Why it matters:** A wrong phase or a weak test is repeated in every project.
-- **What to add:** A review by experts in security, safety and quality.
+- **What to add:** A review by experts in safety, quality and security.
 - **How:**
   1. Run `prevent.py rules`, and `prevent.py rules ID` for the details.
   2. Let one expert each mark what is wrong, missing or cannot be tested.

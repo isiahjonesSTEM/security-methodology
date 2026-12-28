@@ -3,7 +3,7 @@
 | File | Use |
 |---|---|
 | `checks.json` | The library: 258 checks of 11 public lists, and 60 of our own. Under CC BY-SA 4.0, see [`../references/standards.md`](../references/standards.md) |
-| `scope.json` | The 32 themes, the ten uses, and what each of them adds for security, safety and quality |
+| `scope.json` | The 32 themes, the ten uses, and what each of them adds for safety, quality and security |
 | `products.json` | Agents and tool servers near a plant, with source, state, date, and what to ask |
 | `drills.json` | 26 drills in words, with what has to happen and what is wrong |
 | `handoffs.json` | What goes to each other skill, what comes back, and who does it until that skill exists |

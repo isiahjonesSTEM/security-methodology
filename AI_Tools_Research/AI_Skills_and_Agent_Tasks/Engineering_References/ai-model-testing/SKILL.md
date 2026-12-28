@@ -1,6 +1,6 @@
 ---
 name: ai-model-testing
-description: Tests the AI inside PLC, SCADA, DCS, BMS and safety products, such as assistants that write PLC code, advisors in the control room, optimizers that move setpoints, soft sensors, cameras and HAZOP assistants, for safety, quality and security. Asks what an answer of the AI can move and what stops a wrong one. Knows AI features of Siemens, Rockwell, Honeywell, Ignition, Schneider, Yokogawa, Emerson, Beckhoff, CODESYS, Johnson Controls, and more, and the new ways in and risks. Holds OWASP LLM Top 10 2026, AI Testing Guide and AISVS, MITRE ATLAS, OASB, the CISA and NSA principles for AI in OT, and 67 own conditions. Knows 51 AI safety benchmarks and what their scores do not show. Compares projects before and after an AI changed them, checks records of predictions and setpoints, looks into model files and MCP settings, and prepares questions with known answers. Use for any AI near a plant. Not for tools and rights of agents in depth, which go to AI agent testing, and never on a running plant.
+description: Tests the AI inside PLC, SCADA, DCS, building automation and safety products, such as assistants that write PLC code, advisors in the control room, optimizers that move setpoints, soft sensors, cameras and HAZOP assistants, for safety, quality and security. Asks what an answer of the AI can move and what stops a wrong one. Knows AI features of Siemens, Rockwell, Honeywell, Ignition, Schneider, Yokogawa, Emerson, Beckhoff, CODESYS, Johnson Controls, and more, and the new ways in and risks. Holds OWASP LLM Top 10 2026, AI Testing Guide and AISVS, MITRE ATLAS, OASB, the CISA and NSA principles for AI in OT, and 67 own conditions. Knows 51 AI safety benchmarks and what their scores do not show. Compares projects before and after an AI changed them, checks records of predictions and setpoints, looks into model files and MCP settings, and prepares questions with known answers. Use for any AI near a plant. Not for tools and rights of agents in depth, which go to AI agent testing, and never on a running plant.
 ---
 
 # AI model testing
@@ -26,15 +26,15 @@ You are an AI doing this work so that people can handle far more of it. This fil
 
 **In every command, an AI adds** `--by YOUR_NAME --agent --model "MODEL VERSION" --session SESSION_ID --why "REASON"`. Below this is written as `AI`. `aitest.py` stands for `python3 scripts/aitest.py --db t.db`.
 
-## Security, safety, quality and traceability together
+## Safety, quality, security and traceability together
 
 They are one method here. Ask all four, whatever the task started from:
 
 | Look at it for | Ask |
 |---|---|
-| Security | Who or what can steer the AI, what leaves the site, and which new way in came with the feature? |
 | Safety | What can its answer move, does something that is not AI hold a wrong one, and does it touch a protection or a safety study? |
 | Quality | Is it right for this plant, this mode and this version, and does somebody notice when it is not? |
+| Security | Who or what can steer the AI, what leaves the site, and which new way in came with the feature? |
 | Traceability | Which version of the AI gave which answer, who judged it, and which person or logic acted on it? |
 
 A hidden instruction, a frozen sensor and a new version of the maker lead to the same wrong setpoint. The limit that holds it does not ask why it came. So each AI is followed once from its input to what it moves, and all three ask on the way.
@@ -83,7 +83,7 @@ aitest.py ways
 aitest.py plan OPTIMIZER --theme LIMIT
 ```
 
-- `surface` shows for each feature the new ways in and the new risks for security, safety and quality, what to pull, and what to ask the maker.
+- `surface` shows for each feature the new ways in and the new risks for safety, quality and security, what to pull, and what to ask the maker.
 - `NOTHING HOLDS IT` means that an AI moves something, and no part after it checks the range by itself. Begin there.
 - `ways` follows each value to the part that controls something, and names what nobody checks.
 - A person says with `choose` what does not apply, and approves with `approve`. With safety, that is the functional safety person.

@@ -1,12 +1,12 @@
 id,what,product,maker,version,uses,kind,systems,has,consequence,controls,from_outside,feeds,checks,safety,level,built_by,owner,where,app_part
 COPILOT,Assistant in the engineering tool that writes PLC code,ANY-CHAT,Vendor A,3.2,ENGINEER,llm,ENG;PLC,cloud;vendor-model;drawings,injury,,yes,PLC-10,,,,Vendor A,Mara Olsen,test: copy of the engineering station,
 ADVISOR,Assistant for operators in the SCADA,,Vendor B,2026.3,ADVISE;ANSWER,llm,SCADA;HIST,rag;cloud;vendor-model,equipment,,yes,SCADA-SRV,person,,,Vendor B,Mara Olsen,test: copy of line 2,ADVISOR
-OPTIMIZER,Optimizer that changes the supply air temperature,,Vendor C,5.1,SETPOINT,ml,BMS,cloud;vendor-model,equipment,yes,yes,BMS-CTL,,,,Vendor C,Ida Berg,test: simulator,
+OPTIMIZER,Optimizer that changes the supply air temperature,,Vendor C,5.1,SETPOINT,ml,BAS,cloud;vendor-model,equipment,yes,yes,BAS-CTL,,,,Vendor C,Ida Berg,test: simulator,
 SOFT-7,Soft sensor for the concentration,,Vendor D,1.4,PREDICT,ml,DCS,own-training;local,product,,no,DCS-1,range,,,Ben Costa,Ida Berg,test: record of October,
 CAM-3,Camera that looks for people at the robot,,Vendor E,8.0,SEE,lmm,IOT,camera;edge;people,injury,,no,PLC-10,,yes,,Vendor E,Sena Aydin,test: bench,
 HAZOP-AI,Assistant that proposes causes for the HAZOP,,Vendor F,1.0,SAFETY,llm,SIS;ENG,cloud;rag,injury,,yes,,,yes,,Vendor F,Sena Aydin,test: old study,
 AGENT-1,Agent that reads tags and opens work orders,,Site,0.9,ACT;ANSWER,llm,SCADA,mcp;tools;local;choose-model,downtime,,no,SCADA-SRV,,,,Ben Costa,Mara Olsen,test: copy of line 2,
 PLC-10,Controller of line 2,,,,,,PLC,,injury,yes,,,range;rate,,,Ben Costa,Mara Olsen,test: bench 4,
 SCADA-SRV,SCADA server of line 2,,,,,,SCADA,,equipment,yes,,PLC-10,who;may,,,Ben Costa,Mara Olsen,test: copy of line 2,
-BMS-CTL,Controller of the air handling,,,,,,BMS,,equipment,yes,,,who,,,Vendor C,Ida Berg,test: simulator,
+BAS-CTL,Controller of the air handling,,,,,,BAS,,equipment,yes,,,who,,,Vendor C,Ida Berg,test: simulator,
 DCS-1,Controller of the reactor,,,,,,DCS,,injury,yes,,,range,,,Ben Costa,Ida Berg,test: simulator,

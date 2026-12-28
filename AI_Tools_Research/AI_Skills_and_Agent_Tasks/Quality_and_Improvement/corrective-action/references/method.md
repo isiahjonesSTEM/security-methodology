@@ -1,6 +1,6 @@
 # Method
 
-## Security, safety and quality as one
+## Safety, quality and security as one
 
 | It starts as | And becomes |
 |---|---|

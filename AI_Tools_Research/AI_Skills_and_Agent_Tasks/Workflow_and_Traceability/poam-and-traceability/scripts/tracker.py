@@ -25,7 +25,7 @@
 Every change is saved at once to one SQLite file, with who, when, what and why. The history can be added to
 but not edited; `audit` shows whether anyone changed it outside this tool.
 
-A person approves every fix, and chooses which fixes the AI makes and which stay manual. Each item is looked at for security, safety and quality, whatever it was found as.
+A person approves every fix, and chooses which fixes the AI makes and which stay manual. Each item is looked at for safety, quality and security, whatever it was found as.
 ENV is development, test, staging, production or unknown, with a detail if useful, such as "production: Line 2". Unknown counts as production.
 The AI may touch production only for an item where a person allowed it, and only after the fix passed its test.
 After the fix passed its test, the final review closes the item, asks for another
@@ -78,7 +78,7 @@ CREATE TABLE IF NOT EXISTS checks(id TEXT PRIMARY KEY, change TEXT NOT NULL, que
 CREATE TABLE IF NOT EXISTS targets(name TEXT PRIMARY KEY, kind TEXT, place TEXT, allowed_by TEXT, allowed_on TEXT, last_history INTEGER DEFAULT 0);
 """
 CHECK = {"open": "Nobody has done it yet", "pass": "Passed", "fail": "Failed", "not-needed": "A person said that it is not needed"}
-LENS = ("security", "safety", "quality")
+LENS = ("safety", "quality", "security")
 FIELDS = ("item", "at", "who", "kind", "source", "action", "before", "after", "reason", "evidence", "evidence_sha256", "previous")
 
 
@@ -639,7 +639,7 @@ class Tracker:
         return self.change(it, who, kind, "stated", "assigned", **new)
 
     def impact(self, ref, who, kind, reason, **said):
-        """What the item means for security, safety and quality."""
+        """What the item means for safety, quality and security."""
         it, new = self.item(ref), {k: v for k, v in said.items() if v}
         if not new:
             raise Refused("say yes or no for security, safety or quality")

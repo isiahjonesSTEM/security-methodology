@@ -1,6 +1,6 @@
 ---
 name: weakness-prevention
-description: Turns what is known about weaknesses (CWE, CAPEC, CVE, CPE, CVSS, KEV, EPSS and ICS advisories) into design rules, requirements, tests and checks for security, safety and quality, before they become defects. Use when somebody plans, orders, designs or reviews software, control logic, devices or a system and asks which weaknesses to design out, what to demand from a supplier, or which test proves that a weakness is absent. Also use for a CVE, CWE or CPE lookup, an SBOM or parts list, an "are we affected" question, or a list of findings, to find the rule that was missing and the phase that should have caught it. Keeps a dated offline copy of the official sources. Not for patch lists, threat hunting or ranking by score.
+description: Turns what is known about weaknesses (CWE, CAPEC, CVE, CPE, CVSS, KEV, EPSS and ICS advisories) into design rules, requirements, tests and checks for safety, quality and security, before they become defects. Use when somebody plans, orders, designs or reviews software, control logic, devices or a system and asks which weaknesses to design out, what to demand from a supplier, or which test proves that a weakness is absent. Also use for a CVE, CWE or CPE lookup, an SBOM or parts list, an "are we affected" question, or a list of findings, to find the rule that was missing and the phase that should have caught it. Keeps a dated offline copy of the official sources. Not for patch lists, threat hunting or ranking by score.
 ---
 
 # Weakness prevention
@@ -24,15 +24,15 @@ You are an AI doing this work so that people can handle far more of it. This fil
 
 **In every command, an AI adds** `--by YOUR_NAME --agent --model "MODEL VERSION" --session SESSION_ID --why "REASON"`. Below this is written as `AI`.
 
-## Security, safety, quality and traceability together
+## Safety, quality, security and traceability together
 
 They are one method here. Ask all four, whatever the task started from:
 
 | Look at it for | Ask |
 |---|---|
-| Security | Which kinds of weaknesses does this design invite, and who could use them on purpose? |
 | Safety | What does the plant do when this rule fails: move, stop, or show a wrong value? |
 | Quality | Which promise breaks, and why was the rule not written in the first place? |
+| Security | Which kinds of weaknesses does this design invite, and who could use them on purpose? |
 | Traceability | Which rule stands behind each requirement, who decided it does not apply, and why? |
 
 One missing rule often causes all three: a value without a range opens an attack, trips a pump and spoils a batch. Write one requirement and one test that cover all three, and let the functional safety person decide when a protection could stop a safety function.
@@ -117,7 +117,7 @@ Read the record itself, and check that the rule fits; the weakness type in it ca
 1. What was missing, in one sentence without jargon.
 2. Which phase could have caught it first, and who owns that phase.
 3. The requirement for the next version or order, and the test.
-4. What it means for security, safety and quality.
+4. What it means for safety, quality and security.
 5. Where else the same function exists, in this and other products.
 6. What protects now, if it runs already. If the maker has no corrected version, only the design around it can hold the rule.
 
@@ -153,7 +153,7 @@ A skill that does not exist yet means a person takes it. Say that.
 ## Report back
 
 1. Which rules hold, which are open or broken, and who has to act in which phase.
-2. What it means for security, safety and quality, each in a sentence.
+2. What it means for safety, quality and security, each in a sentence.
 3. Requirements and tests that are new, in words the person can paste.
 4. Parts without a name match, version, support date or replacement.
 5. The dates of the data, and the years that were not searched.

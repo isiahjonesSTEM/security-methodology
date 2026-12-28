@@ -2,7 +2,7 @@
  "about": "Design rules that prevent whole families of weaknesses. The rules, tests and checks are written for this catalog. `cwe` lists where a family starts in the CWE tree; everything below belongs to it, unless a closer family claims it. `iec` names component requirements of ISA/IEC 62443-4-2 for lookup in your own copy.",
  "phases": {
   "requirements": {
-   "who": "Requirements engineer, with security, safety and quality",
+   "who": "Requirements engineer, with safety, quality and security",
    "does": "Writes the rule as a requirement with an exact result"
   },
   "design": {

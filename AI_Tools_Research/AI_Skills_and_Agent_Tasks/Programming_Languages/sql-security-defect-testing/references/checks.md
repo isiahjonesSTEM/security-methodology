@@ -382,7 +382,7 @@ For security, quality.
 
 ## Interfaces, inputs and outputs
 
-For security, safety, quality.
+For safety, quality, security.
 
 | Check | Defect | How to prove it | Repair direction |
 |---|---|---|---|
@@ -403,7 +403,7 @@ For security, safety, quality.
 
 ## Special to one database
 
-For security, safety, quality.
+For safety, quality, security.
 
 | Check | Defect | How to prove it | Repair direction |
 |---|---|---|---|

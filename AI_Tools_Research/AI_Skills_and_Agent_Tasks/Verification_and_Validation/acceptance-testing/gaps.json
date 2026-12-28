@@ -10,7 +10,7 @@
    "matters": "A set that nobody loads is not tested, however good the rest is.",
    "add": "Your sets, with ID, name, criterion and stage.",
    "how": [
-    "Ask legal, quality, safety, security, purchasing and the plant for the rules that they use.",
+    "Ask legal, safety, quality, security, purchasing and the plant for the rules that they use.",
     "Write each set into `sets.csv`, and its requirements into `requirements.csv`. Take texts only as your license allows.",
     "Let the owner of each set look at the list and at `plan`."
    ],

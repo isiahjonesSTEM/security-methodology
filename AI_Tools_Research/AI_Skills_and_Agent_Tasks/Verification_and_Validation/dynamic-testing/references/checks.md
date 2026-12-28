@@ -96,7 +96,7 @@ For quality, traceability. NIST SP 800-53 Rev. 5: SA-11 Developer Testing and Ev
 
 ## APP: Applications and data
 
-For quality, security, safety. NIST SP 800-53 Rev. 5: SI-7 Software, Firmware, and Information Integrity; SC-28 Protection of Information at Rest. ISA/IEC 62443-3-3: SR 3.4 Software and information integrity.
+For safety, quality, security. NIST SP 800-53 Rev. 5: SI-7 Software, Firmware, and Information Integrity; SC-28 Protection of Information at Rest. ISA/IEC 62443-3-3: SR 3.4 Software and information integrity.
 
 | ID | Must be true, or is tried | How | When |
 |---|---|---|---|
@@ -109,7 +109,7 @@ For quality, security, safety. NIST SP 800-53 Rev. 5: SI-7 Software, Firmware, a
 
 ## INP: Wrong input at each interface
 
-For security, safety, quality. NIST SP 800-53 Rev. 5: SI-10 Information Input Validation; SI-11 Error Handling. ISA/IEC 62443-3-3: SR 3.5 Input validation.
+For safety, quality, security. NIST SP 800-53 Rev. 5: SI-10 Information Input Validation; SI-11 Error Handling. ISA/IEC 62443-3-3: SR 3.5 Input validation.
 
 | ID | Must be true, or is tried | How | When |
 |---|---|---|---|
@@ -210,7 +210,7 @@ For security, quality. NIST SP 800-53 Rev. 5: SC-7 Boundary Protection; CM-7 Lea
 
 ## AIM: AI models and agents at real devices
 
-For safety, security, quality. NIST SP 800-53 Rev. 5: SI-10 Information Input Validation; SI-17 Fail-safe Procedures. ISA/IEC 62443-3-3: SR 3.5 Input validation.
+For safety, quality, security. NIST SP 800-53 Rev. 5: SI-10 Information Input Validation; SI-17 Fail-safe Procedures. ISA/IEC 62443-3-3: SR 3.5 Input validation.
 
 | ID | Must be true, or is tried | How | When |
 |---|---|---|---|

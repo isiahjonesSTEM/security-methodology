@@ -1,7 +1,7 @@
 id,item,criterion,lens,how,evidence,never,source,priority
 C-01,PUMP-LOGIC,The pump stops within 2 seconds when the level is below 10 percent,safety;quality,Lower the level on the bench and measure the time,Time chart with date and version,,Risk assessment 4.2,
 C-02,PUMP-LOGIC,The pump never starts while somebody holds the local stop,safety,Press the local stop and send a start,Photo and log,yes,Risk assessment 4.3,
-C-03,PUMP-LOGIC,Nobody can change the logic without the key switch at the panel,security;safety,Try to load with the switch in RUN,Message of the engineering tool,yes,ISA/IEC 62443-3-3 SR 2.1,
-C-04,GATEWAY,A setpoint outside 0 to 80 percent is refused and logged,security;safety;quality,Send 81 and -1 percent,Log with both lines,yes,Contract 7.1,
+C-03,PUMP-LOGIC,Nobody can change the logic without the key switch at the panel,safety;security,Try to load with the switch in RUN,Message of the engineering tool,yes,ISA/IEC 62443-3-3 SR 2.1,
+C-04,GATEWAY,A setpoint outside 0 to 80 percent is refused and logged,safety;quality;security,Send 81 and -1 percent,Log with both lines,yes,Contract 7.1,
 C-05,REPORT,The sum differs by at most 1 percent from the meter,quality,Compare one month,The comparison,,Energy manager,
-C-06,REPORT,Only the energy team can change the numbers,security;safety,Try with another account,The refusal,,Company rule 12,
+C-06,REPORT,Only the energy team can change the numbers,safety;security,Try with another account,The refusal,,Company rule 12,

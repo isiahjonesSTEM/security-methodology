@@ -394,7 +394,7 @@
   },
   "OLD": {
    "name": "Backlog of older versions",
-   "lens": "security, safety, quality",
+   "lens": "safety, quality, security",
    "level": "unit",
    "areas": [],
    "rules": [
@@ -439,7 +439,7 @@
   },
   "VAR": {
    "name": "Safety variants of standard products",
-   "lens": "safety, security, quality",
+   "lens": "safety, quality, security",
    "level": "unit",
    "areas": [],
    "rules": [
@@ -452,7 +452,7 @@
   },
   "POW": {
    "name": "Electrical protection",
-   "lens": "safety, security, quality",
+   "lens": "safety, quality, security",
    "level": "function",
    "areas": [
     "power",

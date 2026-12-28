@@ -1,6 +1,6 @@
 # Controls and benchmarks
 
-Tests whether controls and settings are there and really protect, and makes sure that every change to them is checked by everybody it concerns. For security, safety and quality as one method.
+Tests whether controls and settings are there and really protect, and makes sure that every change to them is checked by everybody it concerns. For safety, quality and security as one method.
 
 AIs can read, compare, test and share. A person chooses what applies, and approves the baseline.
 

@@ -39,7 +39,7 @@ COLUMNS = [("ID", lambda r: label(r["id"])), ("Finding", lambda r: r["title"]), 
            ("Approved by", lambda r: r["approver"]), ("Tested by", lambda r: r["tester"]), ("Final review by", lambda r: r["final_review"]),
            ("Fix by", lambda r: {"ai": "AI", "person": "A person"}.get(r["fix_by"])), ("Problem is in", lambda r: r["found_in"]), ("Fix goes to", lambda r: r["fix_in"]), ("Fix is in place in", lambda r: r["applied_in"]), ("Evidence", lambda r: r["evidence"]),
            ("Pull request", lambda r: r["pull_request"]), ("Deeper testing", lambda r: r["next_skills"]), ("Found", lambda r: (r["found_on"] or "")[:10]),
-           ("Closed", lambda r: (r["closed_on"] or "")[:10]), ("Times reopened", lambda r: r["reopened"]), ("Security, safety, quality", lambda r: ", ".join(f"{k}: {r[k] or 'not looked at'}" for k in tracker.LENS)), ("Change checks", lambda r: r["change_checks"]), ("Needs a person", lambda r: f"Human manual action ({r['manual']} requirement)" if r["manual"] else ""), ("Crosswalk: requirement IDs and official names", lambda r: r["crosswalk"]), ("Finding ID", lambda r: r["fingerprint"]),
+           ("Closed", lambda r: (r["closed_on"] or "")[:10]), ("Times reopened", lambda r: r["reopened"]), ("Safety, quality, security", lambda r: ", ".join(f"{k}: {r[k] or 'not looked at'}" for k in tracker.LENS)), ("Change checks", lambda r: r["change_checks"]), ("Needs a person", lambda r: f"Human manual action ({r['manual']} requirement)" if r["manual"] else ""), ("Crosswalk: requirement IDs and official names", lambda r: r["crosswalk"]), ("Finding ID", lambda r: r["fingerprint"]),
            ("Traceability: who, what, when, where, how and why", lambda r: r["trail"])]
 MATCH = {"ID": ("id", "poam id", "poa&m id", "item", "item id", "item #", "#"), "Finding": ("finding", "weakness name", "title", "issue", "description", "weakness", "weakness description"),
          "Location": ("location", "file", "asset", "asset identifier", "where"), "Severity": ("severity", "risk", "priority", "risk rating", "original risk rating", "criticality"),
@@ -163,7 +163,7 @@ def summary(m):
            f"{m['by_status']['fixed']} waiting for a test, "
            f"{m['by_status']['final_review']} waiting for the final review."]
     gaps = [f"{m[k]} {text}" for k, text in (("manual_actions", "manual actions that only a person can do"), ("no_owner", "without an owner"), ("no_due_date", "without a due date"), ("severity_not_confirmed", "with a severity no person has confirmed"),
-                                             ("rejected_without_reason", "rejected without a reason"), ("checks_failed", "failed change checks"), ("checks_open", "change checks that nobody has done yet"), ("not_looked_at", "not looked at for security, safety and quality together")) if m[k]]
+                                             ("rejected_without_reason", "rejected without a reason"), ("checks_failed", "failed change checks"), ("checks_open", "change checks that nobody has done yet"), ("not_looked_at", "not looked at for safety, quality and security together")) if m[k]]
     return out + ([f"Needs attention: {', '.join(gaps)}."] if gaps else [])
 
 

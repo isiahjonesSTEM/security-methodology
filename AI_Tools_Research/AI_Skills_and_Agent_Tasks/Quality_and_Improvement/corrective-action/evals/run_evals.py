@@ -101,7 +101,7 @@ def kinds(d):
     code, out = c.open(*[f"K-{k},{k},Something of this kind was seen here,{D(-3)},,,,,,,," for k in capa.KINDS])
     expect("every kind of trigger opens a case", code == 0 and all(c.get(f"K-{k}") for k in capa.KINDS), out)
     need = {"security": "security-incident security-gap change-violation data", "safety": "safety-incident safety-near-miss safety-gap personnel", "quality": "defect defect-trend escape failed-test maintenance audit supplier failure ai complaint overdue action-failed"}
-    expect("security, safety and quality each have theirs", all(capa.KINDS[k][2] == lens for lens, ks in need.items() for k in ks.split()) and sum(len(x.split()) for x in need.values()) == len(capa.KINDS))
+    expect("safety, quality and security each have theirs", all(capa.KINDS[k][2] == lens for lens, ks in need.items() for k in ks.split()) and sum(len(x.split()) for x in need.values()) == len(capa.KINDS))
     expect("incidents, near misses and failed actions go deepest", all(c.get(f"K-{k}")["depth"] == "full" for k in ("security-incident", "safety-incident", "safety-near-miss", "action-failed")))
     expect("a single defect can be corrected simply", c.get("K-defect")["depth"] == "correct")
     c.open(f"D-1,defect,Wrong label on a part,{D(-1)},,,quality;safety,,,,,", f"D-2,defect,Wrong label again and again,{D(-1)},,,,,5,30,,", f"D-3,security-gap,An old library is in use,{D(-1)},,Safety logic,,critical,,,,")
@@ -119,7 +119,7 @@ def analysis(d):
     row = f"CA-1,security-incident,The gateway was changed from outside,{D(-20)},production: Line 1,Python;Modbus TCP,security,critical,1,,Pat Maker,"
     c.open(row)
     expect("todo asks the most important questions first", "ask leftover" in c.do("todo")[1].split("\n      ask ")[1] or "leftover" in c.do("todo")[1].split("not answered: ")[1][:20], c.do("todo")[1][:500])
-    expect("every case is looked at for security, safety and quality", "not looked at for security, safety, quality" in c.do("todo")[1])
+    expect("every case is looked at for safety, quality and security", "not looked at for safety, quality, security" in c.do("todo")[1])
     expect("yes or no needs evidence", c.do("ask", "CA-1", "known", "no", "--observed", "nobody knew about it before", *ANA)[0] == 1)
     code, out = c.do("causes", "CA-1", KIT("causes-template.csv"), *ANA)
     expect("several causes need a word on how they work together", code == 1 and "all were needed or any" in out, out)
@@ -193,9 +193,9 @@ def acting(d):
     c.do("challenge", "CA-1", "stands", *WHY, *DEVIL)
     rows = open(KIT("actions-template.csv")).read().splitlines()
     act = lambda keep, sub=lambda s: s: c.do("actions", "CA-1", c.write("a.csv", "\n".join([rows[0], *[sub(x) for x in rows[1:] if x[:2] in keep]]) + "\n"), *ANA)
-    code, out = act(("A1", "A2", "A3", "A4", "A5"), lambda s: s.replace("better,same,same", ",same,same", 1))
-    expect("an action has to say what it does to security, safety and quality", code == 1 and "security, safety and quality" in out, out)
-    code, out = act(("A1", "A3"), lambda s: s.replace("better,same,same", "better,worse,same", 1))
+    code, out = act(("A1", "A2", "A3", "A4", "A5"), lambda s: s.replace("same,same,better", ",same,better", 1))
+    expect("an action has to say what it does to safety, quality and security", code == 1 and "safety, quality and security" in out, out)
+    code, out = act(("A1", "A3"), lambda s: s.replace("same,same,better", "worse,same,better", 1))
     expect("an action that makes safety worse needs an answer to that", code == 1 and "makes safety worse" in out, out)
     act(("A3", "A4"))
     code, out = c.do("approve", "CA-1", "--by", "Dana Lee")
@@ -216,7 +216,7 @@ def acting(d):
     c.do("elsewhere", "CA-1", KIT("elsewhere-template.csv"), "--by", "Olga Berg")
     c.do("report", "--out", os.path.join(d, "r0"))
     line = next(x for x in open(os.path.join(d, "r0", "corrective-action-report.md")) if x.startswith("| A4:"))
-    expect("the report puts better and worse under the right subject", "| better, better, same |" in line, line)
+    expect("the report puts better and worse under the right subject", "| better, same, better |" in line, line)
     expect("a place that was not looked at keeps it open", "not looked at yet: Other supplier connections" in c.do("close", "CA-1", "--by", "Olga Berg")[1], c.do("close", "CA-1", "--by", "Olga Berg"))
     c.do("elsewhere", "CA-1", c.write("e.csv", open(KIT("elsewhere-template.csv")).read().replace("not looked", "no")), "--by", "Olga Berg")
     c.do("elsewhere", "CA-1", c.write("e.csv", "place,same_cause,observed,looked_by,dealt_with\nLine 2,yes,Open there too,Olga Berg,Closed on the same day\nSuppliers,no,All closed,Olga Berg,\n"), "--by", "Olga Berg")
@@ -263,11 +263,11 @@ def often(d):
     head = "id,effect,cause,path,category,gate,answers\n"
     c.do("causes", "F-1", c.write("k.csv", head + "A,TOP,The service keeps every report in memory until it is full,occur,design,,\nB,TOP,No alarm watches the memory of the report service,escape,measurement,,predict\nC,TOP,New services go live without a plan for watching them,system,management,,\n"), "--gate", "any", *ANA)
     c.confirm("F-1")
-    ah = "id,action,type,causes,owner,due,security,safety,quality,test,every_days,limit\n"
-    c.do("actions", "F-1", c.write("a.csv", ah + f"X1,Write each report to disk at once,eliminate,A,Dev Lead,{D(5)},same,same,better,,,\n"), *ANA)
+    ah = "id,action,type,causes,owner,due,safety,quality,security,test,every_days,limit\n"
+    c.do("actions", "F-1", c.write("a.csv", ah + f"X1,Write each report to disk at once,eliminate,A,Dev Lead,{D(5)},same,better,same,,,\n"), *ANA)
     out = c.do("approve", "F-1", "--by", "Dana Lee")[1]
     expect("any is enough: every single cause needs an action", "B is still enough" in out and "C is still enough" in out, out)
-    c.do("actions", "F-1", c.write("a.csv", ah + f"X1,Write each report to disk at once,eliminate,A,Dev Lead,{D(5)},same,same,better,,,\nX2,Alarm when memory is above 80 percent,detect,B,Dev Lead,{D(5)},same,same,better,,,\nX3,Every new service has a watch plan before release,check,C,Quality Lead,{D(5)},same,same,better,,,1 plan for each service\n"), *ANA)
+    c.do("actions", "F-1", c.write("a.csv", ah + f"X1,Write each report to disk at once,eliminate,A,Dev Lead,{D(5)},same,better,same,,,\nX2,Alarm when memory is above 80 percent,detect,B,Dev Lead,{D(5)},same,better,same,,,\nX3,Every new service has a watch plan before release,check,C,Quality Lead,{D(5)},same,better,same,,,1 plan for each service\n"), *ANA)
     expect("a simpler case needs no challenge", c.do("approve", "F-1", "--by", "Dana Lee")[0] == 0, c.do("todo"))
     for i in ("X1", "X2", "X3"):
         c.do("done", "F-1", i, "--observed", "seen in place on the system", "--evidence", c.log, "--on", D(-125), "--by", "Dev Lead")
@@ -307,13 +307,13 @@ def others(d):
     c.run(VALIDATE, "u.db", "report", "--out", os.path.join(d, "vr"))
     code, out = c.do("collect", "--quality", os.path.join(d, "qr", "quality-report.json"), "--validation", os.path.join(d, "vr", "validation-report.json"), "--poam", poam, "--by", "Planner")
     expect("events, late maintenance, violations, late items and repeated weaknesses become cases", code == 0 and [c.get(i) and c.get(i)["kind"] for i in ("CA-E-1", "CA-MT-1", "CA-EV-9", "CA-PL-0001-LATE", "CA-C-MEM-06")] == ["security-incident", "maintenance", "change-violation", "overdue", "defect-trend"], out)
-    expect("what the POA&M says about safety comes along, and makes the case deeper", c.get("CA-PL-0001-LATE")["lens"] == ["security", "safety"] and c.get("CA-PL-0001-LATE")["depth"] == "full", c.get("CA-PL-0001-LATE"))
+    expect("what the POA&M says about safety comes along, and makes the case deeper", c.get("CA-PL-0001-LATE")["lens"] == ["safety", "security"] and c.get("CA-PL-0001-LATE")["depth"] == "full", c.get("CA-PL-0001-LATE"))
     c.do("ask", "CA-E-1", "quality", "yes", "--observed", "one shift report was lost", "--evidence", c.log, *ANA)
     expect("collecting again opens nothing twice", "nothing new" in c.do("collect", "--quality", os.path.join(d, "qr", "quality-report.json"), "--poam", poam, "--by", "Planner")[1])
     c.do("report", "--out", os.path.join(d, "cr"))
     code, out = c.do("push", "--poam", poam, "--report", os.path.join(d, "cr", "corrective-action-report.json"), *ANA)
     expect("each open case is an item on the POA&M", code == 0 and out.count(": new, CA-") == 5, out)
-    expect("and carries what was seen for security, safety and quality", "one shift report was lost" in t("history")[1], t("history")[1][-600:])
+    expect("and carries what was seen for safety, quality and security", "one shift report was lost" in t("history")[1], t("history")[1][-600:])
     expect("the items it came from say so", "corrective action open" in t("history", "1")[1], t("history", "1"))
     out = c.do("next", "--handoffs", os.path.join(d, "h"))[1]
     expect("cases go to the skills of their parts", "CA-C-MEM-06  ->  defect-testing:c" in out and os.listdir(os.path.join(d, "h")), out)

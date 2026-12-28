@@ -128,7 +128,7 @@ What this skill does not do yet, or was never tried on.
 - **What to add:** Past cases, and a measurement of each model.
 - **How:**
   1. Run the `own-tests` step on each system.
-  2. Replay three closed cases, one each from security, safety and quality.
+  2. Replay three closed cases, one each from safety, quality and security.
   3. Give each model the `model` step.
   4. Write model, version, role, date and result in `variants/README.md`.
   5. Load the result into `quality-assurance` with `load models`, and ask `may` before the model gets a role.

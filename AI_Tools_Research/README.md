@@ -5,7 +5,7 @@ AI-related tools, research, templates and training material.
 ## Folders
 
 - [`AI ICS OT IoT Threat Modeler`](./AI%20ICS%20OT%20IoT%20Threat%20Modeler) — `ics_threat_modeler.py`, an AI-assisted threat modeling tool for ICS, OT and IoT targets, with its user manual, sample threat model reports, prompts, agents and agent run logs.
-- [`AI_Skills_and_Agent_Tasks`](./AI_Skills_and_Agent_Tasks) — focused, testable skills that AI models and agents can download and use for quality, security and test work, with a person approving every fix. Starts with Python security defect testing.
+- [`AI_Skills_and_Agent_Tasks`](./AI_Skills_and_Agent_Tasks) — focused skills that AI models and agents can download and use for safety, quality and security testing of code, control logic, databases, applications, AI features, devices, interfaces and systems. They work together with the people who approve, test and review, and some connect to approved real equipment, never in running production. See that folder's README for the finished skills.
 - [`Design Requirements Templates`](./Design%20Requirements%20Templates) — ISA/IEC 62443 SL-T 3 URS, FRS, SDS and HDS templates (Word and PDF) for a modular cooling plant integrated with a building management system.
 - [`Training and Awareness`](./Training%20and%20Awareness) — the ICS/OT/IoT cyber-physical "Spot the Issue" catalog and protocol training slides. See that folder's README.
 

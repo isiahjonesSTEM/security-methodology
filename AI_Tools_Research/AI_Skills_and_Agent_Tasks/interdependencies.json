@@ -77,7 +77,7 @@
    "capability": "ai-testing:models",
    "name": "AI model testing (LLM, multimodal, machine learning)",
    "order": 1,
-   "gives": "Where AI is in PLC, SCADA, DCS, BMS and safety products, what its answers can move and what holds a wrong one, projects before and after an AI, records of what it did, questions with known answers, and what the scores of AI safety benchmarks do not show"
+   "gives": "Where AI is in PLC, SCADA, DCS, building automation and safety products, what its answers can move and what holds a wrong one, projects before and after an AI, records of what it did, questions with known answers, and what the scores of AI safety benchmarks do not show"
   },
   {
    "capability": "ai-testing:agents",
@@ -95,7 +95,7 @@
    "capability": "corrective-action:root-cause",
    "name": "Corrective action",
    "order": 4,
-   "gives": "Tested root causes, looked at for security, safety and quality together, and actions that a person approved, that were carried out everywhere, and that hold"
+   "gives": "Tested root causes, looked at for safety, quality and security together, and actions that a person approved, that were carried out everywhere, and that hold"
   },
   {
    "capability": "remediation:pull-request",
@@ -113,7 +113,7 @@
    "capability": "quality-control:change",
    "name": "Quality control",
    "order": 6,
-   "gives": "Released changes, documents, AI work and hardware, a list of what was left out in a hurry, and tested maintenance for assets, people, data and operations"
+   "gives": "Released changes, documents, AI work and hardware, a list of checks that were skipped in a rush, and tested maintenance for assets, people, data and operations"
   },
   {
    "capability": "verification:independent",
@@ -125,7 +125,7 @@
    "capability": "functional-acceptance:test",
    "name": "Acceptance testing: FAT, SAT and UAT",
    "order": 8,
-   "gives": "Proof that every quality, safety and security function works as required, expected and designed, for each requirement source of the user"
+   "gives": "Proof that every safety, quality and security function works as required, expected and designed, for each requirement source of the user"
   },
   {
    "capability": "intrusive-testing:v-and-v",
@@ -3772,7 +3772,7 @@
     "until_then": "Skills list the interfaces that were not run, and a person arranges the tests"
    }
   ],
-  "required_rules": "Never in production, unless a person approves testing an existing production weakness. The AI asks first, and the approval is recorded with the finding."
+  "required_rules": "Never in running production. A weakness that exists only in production is tested in an approved production maintenance window, while the process is down. The AI asks a person first, and the approval is recorded with the finding."
  },
  "stack_note": "Every part is or will be its own skill. The dependencies reflect what these products are commonly built with, so confirm them for the actual product.",
  "layer_notes": {
@@ -6733,13 +6733,8 @@
   }
  },
  "focus": {
-  "note": "Security, safety, quality and traceability are one method here, not four. A gap in one opens the others: a rushed release leaves an open access, an open access can stop a safety function, a missed calibration makes a good product dangerous, and when nobody can see who did what, where, how and why, none of it can be found or corrected. Every skill in this catalog looks at its subject through all four, and passes on what it finds.",
+  "note": "Safety, quality, security and traceability are one method here, not four. A gap in one opens the others: a rushed release leaves access open, open access can stop a safety function, a missed calibration makes a good product dangerous, and when nobody can see who did what, where, how and why, none of it can be found or corrected. Every skill in this catalog looks at its subject through all four, and passes on what it finds.",
   "lenses": [
-   {
-    "name": "Security",
-    "asks": "Could somebody use this on purpose?",
-    "examples": "Open access, missing updates, unknown changes, secrets in code, weak interfaces"
-   },
    {
     "name": "Safety",
     "asks": "Could this hurt people, the environment or the plant?",
@@ -6749,6 +6744,11 @@
     "name": "Quality",
     "asks": "Does it do what was promised, every time?",
     "examples": "Defects, untested changes, missing maintenance, wrong documents, processes that drift"
+   },
+   {
+    "name": "Security",
+    "asks": "Could somebody use this on purpose?",
+    "examples": "Open access, missing updates, unknown changes, secrets in code, weak interfaces"
    },
    {
     "name": "Traceability",
@@ -6880,14 +6880,14 @@
     "safety": "What does it do to control and safety functions, now and in an emergency: lock out, delay, disconnect or restart?",
     "quality": "Is it the approved value on every system, today, and does everything else still work?",
     "traceability": "Who approved, changed, checked and rolled back each setting, on which system, by which test, and why?",
-    "together": "A good security setting can lock an operator out, and a good safety bypass can open an access. Nothing that can disturb control is approved before somebody tried it where it does no harm, and each change is checked by security, safety and quality from one shared list."
+    "together": "A good security setting can lock an operator out, and a good safety bypass can open an access. Nothing that can disturb control is approved before somebody tried it where it does no harm, and each change is checked by safety, quality and security from one shared list."
    },
    "plc-logic-engineering": {
     "security": "Who could bring this about on purpose, and does the plant accept it from anybody who can reach it?",
     "safety": "Whom or what does it hurt, what prevents it, and what does that protection share with the thing that it guards?",
     "quality": "Does it do its function in every situation, also after a failure, a restart and a change, and did anybody try to make it fail?",
     "traceability": "Who said that this must never happen, who showed that it cannot, on which version of the logic, and how?",
-    "together": "The same hole serves a mistake, a failure and an attack. A valve that takes both commands does not ask who sent them. So there is one list of what must never happen, and security, safety and quality test it together."
+    "together": "The same hole serves a mistake, a failure and an attack. A valve that takes both commands does not ask who sent them. So there is one list of what must never happen, and safety, quality and security test it together."
    },
    "safety-systems-testing": {
     "security": "Who could change, bypass, delay or blind this function, from where, and would anybody notice?",

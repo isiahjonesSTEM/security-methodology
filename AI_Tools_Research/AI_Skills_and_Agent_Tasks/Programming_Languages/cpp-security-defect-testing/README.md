@@ -2,7 +2,7 @@
 
 Finds, proves and fixes defects in C++ code. Most HMI and SCADA programs, OPC servers, engineering tools, soft controllers, protection relays, robots and AI runtimes are written in it, and much of that code is 20 years old. This skill covers the whole language, its old forms, its class libraries, and what compilers and build settings do with it.
 
-It tests your code wherever it lives: a folder, an archive, a firmware or plant project, a repository on any host, or code pasted into a chat.
+It tests your code wherever it lives: a folder, an archive, a firmware or plant project, a repository on any host, or code pasted into a chat. Proofs run on a private copy. Tests on a real device, application or interface go to [`dynamic-testing`](../../Verification_and_Validation/dynamic-testing), in an approved place and under an order that people sign.
 
 ## What it covers
 

@@ -1,6 +1,6 @@
 # Corrective action
 
-Finds why something went wrong, changes that everywhere, and shows that it holds. For security, safety and quality as one method.
+Finds why something went wrong, changes that everywhere, and shows that it holds. For safety, quality and security as one method.
 
 AIs can collect, analyze and challenge. A person approves the actions.
 
@@ -23,7 +23,7 @@ Many of them come by themselves from the reports of the other skills and from th
 
 ## What makes it rigorous
 
-- Every case is looked at for security, safety and quality, and every action has to say what it does to each.
+- Every case is looked at for safety, quality and security, and every action has to say what it does to each.
 - Ten questions are always asked, among them: was it rushed, what was skipped, what did an earlier event leave open, and which maintenance would have prevented or predicted it?
 - "Human error" and other thin causes are refused as root causes.
 - Three answers are needed: why it happened, why nobody noticed, and why it was possible.

@@ -1,4 +1,4 @@
 id,what,made_in,found_in,could_in,lens,item
-F-1,Limit of the setpoint was missing,design,operate,design,security;safety,GATEWAY
+F-1,Limit of the setpoint was missing,design,operate,design,safety;security,GATEWAY
 F-2,Unit was mixed up,build,test,build,quality,GATEWAY
 F-3,Stop did not work after a restart,build,operate,test,safety,PUMP-LOGIC

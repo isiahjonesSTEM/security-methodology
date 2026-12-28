@@ -11,7 +11,7 @@ All tables are CSV or JSON. Several values in one cell are separated with `;`. D
 | | `named_by` | Who asks for it. Then it counts without a further question |
 | | `accept_role` | Who accepts it, such as `plant manager`. Empty: the role of the lifecycle, if there is one |
 | `requirements` | `id`, `set`, `name` | The tool calls it `SET:ID` |
-| | `kinds` | quality, safety, security |
+| | `kinds` | safety, quality, security |
 | | `class` | tested, supporting, by-hand. Empty means tested |
 | | `stages` | FAT, SAT, UAT, SIT, a word of the lifecycle, or `Your word=SAT` |
 | | `checks` | Checks of the library that show it, such as `SEC-02;SEC-03` |

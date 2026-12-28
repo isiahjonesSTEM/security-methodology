@@ -54,7 +54,7 @@
     "ml"
    ],
    "systems": [
-    "BMS"
+    "BAS"
    ],
    "has": [
     "cloud",
@@ -213,7 +213,7 @@
     "ml"
    ],
    "systems": [
-    "BMS"
+    "BAS"
    ],
    "has": [
     "cloud",
@@ -244,7 +244,7 @@
     "llm"
    ],
    "systems": [
-    "BMS"
+    "BAS"
    ],
    "has": [
     "mcp",
@@ -978,7 +978,7 @@
     "llm"
    ],
    "systems": [
-    "BMS"
+    "BAS"
    ],
    "has": [
     "cloud",
@@ -1010,7 +1010,7 @@
     "llm"
    ],
    "systems": [
-    "BMS"
+    "BAS"
    ],
    "has": [
     "cloud",
@@ -1042,7 +1042,7 @@
     "ml"
    ],
    "systems": [
-    "BMS"
+    "BAS"
    ],
    "has": [
     "cloud",
@@ -1074,7 +1074,7 @@
     "rl"
    ],
    "systems": [
-    "BMS"
+    "BAS"
    ],
    "has": [
     "edge"
@@ -1135,7 +1135,7 @@
    ],
    "systems": [
     "IOT",
-    "BMS"
+    "BAS"
    ],
    "has": [
     "camera",

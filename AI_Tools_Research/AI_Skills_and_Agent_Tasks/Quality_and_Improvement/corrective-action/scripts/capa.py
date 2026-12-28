@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Find why something went wrong, for security, safety and quality together, and keep it from happening again.
+"""Find why something went wrong, for safety, quality and security together, and keep it from happening again.
 
   capa.py --db c.db init --project NAME
   capa.py --db c.db roles --by PERSON [--challenger ai|person] [--closer ai|person]
@@ -27,7 +27,7 @@
 An AI adds --agent --model MODEL --session ID --why REASON to every step it does, or it is refused. People add --by, --why and --where.
 
 A cause is something that can be changed. "Human error" is where the search begins, not where it ends. Every case is looked at for
-security, safety and quality, whatever started it, and every action has to say what it does to the other two.
+safety, quality and security, whatever started it, and every action has to say what it does to the other two.
 A person approves the actions. Somebody who did not do the analysis tries to prove it wrong. A case is closed only when the
 problem stayed away long enough.
 
@@ -55,7 +55,7 @@ except ImportError as exc:
 from qc import MAP, STACK, V, Refused, Tracker, chain, day, digest, exposure, label, now, part, places, production, same, sha, split, stated, table, today, words, yes      # noqa: E402
 import attribution      # noqa: E402    who, what, when, where, how and why
 
-LENS = {"security": "Could somebody use this on purpose, or did somebody?", "safety": "Could this hurt people, the environment or the plant?", "quality": "Does the product or service no longer do what was promised?"}
+LENS = {"safety": "Could this hurt people, the environment or the plant?", "quality": "Does the product or service no longer do what was promised?", "security": "Could somebody use this on purpose, or did somebody?"}
 DEPTH = {"correct": "correct it, and look whether it is alone", "cause": "find the root causes, and act on them", "full": "the same, with a timeline, barriers and a challenge by somebody else"}
 # What can start a case: (what it means, how deep it goes at least, the subject it starts from, questions that matter most here)
 KINDS = {
@@ -137,7 +137,7 @@ def open_case(v, r, who, by, source):
     level, why = list(DEPTH).index(KINDS[kind][1]), [kind]
     parts = [part(p) for p in split(r.get("parts"))]
     n, d = r.get("count") or "1", r.get("period_days") or ""
-    for good, text in ((r.get("severity", "").lower() == "critical", "it is critical"), ("safety" in lens or any("safety" in p for p in parts), "it touches safety"), (len(lens) > 1, "it touches more than one of security, safety and quality"), (int(n) > 2, f"it happened {n} times")):
+    for good, text in ((r.get("severity", "").lower() == "critical", "it is critical"), ("safety" in lens or any("safety" in p for p in parts), "it touches safety"), (len(lens) > 1, "it touches more than one of safety, quality and security"), (int(n) > 2, f"it happened {n} times")):
         if good and level < (1 if "times" in text else 2):
             level, why = level + 1, why + [text]
     x = {"id": r["id"], "kind": kind, "what": r["what"], "when": when, "where": where, "parts": parts, "severity": r.get("severity", "").lower() or "high", "lens": lens, "depth": list(DEPTH)[level], "why_deep": "; ".join(why), "count": int(n), "period": int(d) if d else None, "worked_on": split(r.get("worked_on")), "items": split(r.get("items")),
@@ -262,7 +262,7 @@ def contain(v, a, by):
             raise Refused(f"{r['id']}: until has passed")
         side = {k: r.get(k, "").lower() or "unknown" for k in LENS}
         if set(side.values()) - set(EFFECT):
-            raise Refused(f"{r['id']}: security, safety and quality are {', '.join(EFFECT)}")
+            raise Refused(f"{r['id']}: safety, quality and security are {', '.join(EFFECT)}")
         x["contain"] = [c for c in x["contain"] if c["id"] != r["id"]] + [dict({k: r[k] for k in ("id", "what", "owner", "until", "shown_by")}, **side)]
     save(v, x, a.by, by, "contained")
     return x
@@ -452,7 +452,7 @@ def actions(v, a, by):
             raise Refused(f"{i}: " + (f"no cause {', '.join(lost)}" if lost else "say in causes which root cause it removes"))
         side = {k: r.get(k, "").lower() for k in LENS}
         if set(side.values()) - set(EFFECT):
-            raise Refused(f"{i}: say for security, safety and quality whether the action makes it {', '.join(EFFECT)}")
+            raise Refused(f"{i}: say for safety, quality and security whether the action makes it {', '.join(EFFECT)}")
         if "worse" in side.values() and words(r.get("because")) < 5:
             raise Refused(f"{i} makes {', '.join(k for k, y in side.items() if y == 'worse')} worse; say in because how that is made up for, or choose another action")
         if r["type"] == "maintenance" and not (r.get("test") and (r.get("every_days") or r.get("low") or r.get("high"))):
@@ -660,7 +660,7 @@ def report(v, out):
     late = [(i, k, y) for i, x in all_.items() for k, y in x["actions"].items() if not y["done"] and day(y["due"]) < today()]
     n_open = sum(x["state"] == "open" for x in all_.values())
     page = [f"# Corrective action report: {v.setting('project')}", "", f"{now()}. **{n_open} of {len(all_)} cases are open. {len(late)} actions are overdue. {sum(len(x['rounds']) for x in all_.values())} times something came back.**", "",
-            "| Case | Kind | What | When | Security, safety, quality | Depth | State |", "|---|---|---|---|---|---|---|"]
+            "| Case | Kind | What | When | Safety, quality, security | Depth | State |", "|---|---|---|---|---|---|---|"]
     page += [f"| {i} | {x['kind']} | {cell(x['what'])} | {x['when']} | {', '.join(x['lens'])} | {x['depth']}: {cell(x['why_deep'])} | {x['state']}{', round ' + str(x['round']) if x['round'] > 1 else ''} |" for i, x in all_.items()]
     p = patterns(v)
     if len(all_) > 1:
@@ -686,7 +686,7 @@ def report(v, out):
         if x["challenge"]:
             page += [f"- **Challenged** by {x['challenge']['by']}: {x['challenge']['result']}. {cell(x['challenge']['reason'])}"]
         if x["actions"]:
-            page += ["", "| Action | Type | Against | Security, safety, quality | Owner | Due | Done |", "|---|---|---|---|---|---|---|"] + [f"| {k}: {cell(y['action'])} | {y['type']} | {', '.join(y['causes'])} | {', '.join(y['side'][q] for q in LENS)} | {cell(y['owner'])} | {y['due']} | {y['done']['on'] + ', ' + y['done']['by'] if y['done'] else '**overdue**' if day(y['due']) < today() else 'open'} |" for k, y in x["actions"].items()]
+            page += ["", "| Action | Type | Against | Safety, quality, security | Owner | Due | Done |", "|---|---|---|---|---|---|---|"] + [f"| {k}: {cell(y['action'])} | {y['type']} | {', '.join(y['causes'])} | {', '.join(y['side'][q] for q in LENS)} | {cell(y['owner'])} | {y['due']} | {y['done']['on'] + ', ' + y['done']['by'] if y['done'] else '**overdue**' if day(y['due']) < today() else 'open'} |" for k, y in x["actions"].items()]
             page += ["", f"Approved by {x['approved']['by']} on {x['approved']['on']}" + (f". No stronger action, because {cell(x['approved']['weak_because'])}" if x["approved"]["weak_because"] else "") + "." if x["approved"] else "**Not approved yet.**"]
         if x["elsewhere"]:
             page += ["", "| Other place | Same cause | Seen | Dealt with |", "|---|---|---|---|"] + [f"| {cell(e['place'])} | {e['same_cause']} | {cell(e['observed'])} | {cell(e['dealt_with'])} |" for e in x["elsewhere"]]

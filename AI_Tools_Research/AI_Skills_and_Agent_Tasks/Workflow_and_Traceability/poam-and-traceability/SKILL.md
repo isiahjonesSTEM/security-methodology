@@ -22,15 +22,15 @@ You record and report. People decide. This file is for agents that can run comma
 - Never edit the database or an exported file to change a result.
 - The record describes weaknesses. Keep it out of public places. Do not store it in the code repository unless the person asks and the repository is private.
 
-## Security, safety, quality and traceability together
+## Safety, quality, security and traceability together
 
 They are one method here. Ask all four, whatever the task started from:
 
 | Look at it for | Ask |
 |---|---|
-| Security | Could somebody use this on purpose? |
 | Safety | Could this hurt people, the environment or the plant while it stays open? |
 | Quality | What was promised, and does not work because of this? |
+| Security | Could somebody use this on purpose? |
 | Traceability | Can somebody follow each item from the first finding to its closure, with every person, AI, place, tool and reason on the way? |
 
 Record the answer for each item with `tracker.py impact`. An item that nobody looked at for all three is not understood yet, and accepting its risk is a guess. Ask before a risk is accepted or a fix is postponed.
@@ -75,7 +75,7 @@ tracker.py list
 tracker.py assign ID --owner NAME --due DATE --severity LEVEL --by PERSON
 ```
 
-Then look at each item for security, safety and quality, whatever it was found as. You can record what you see; a person takes back that something touches safety:
+Then look at each item for safety, quality and security, whatever it was found as. You can record what you see; a person takes back that something touches safety:
 
 ```
 tracker.py impact ID --security yes --safety no --quality yes --reason "opens the report server, no link to the controller" --by YOUR_NAME --agent --model "MODEL VERSION" --session SESSION_ID --why "REASON"

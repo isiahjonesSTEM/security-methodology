@@ -8,7 +8,7 @@ Lists are CSV or JSON. More than one value in a cell is separated by `;`. Dates 
 |---|---|
 | `id`, `kind`, `what`, `when` | Required. `capa.py kinds` lists the kinds |
 | `where`, `parts` | Environment, and languages, logic, operating systems, peripherals, protocols and conduits as named on `INTERDEPENDENCIES.md` |
-| `lens` | `security`, `safety`, `quality`, if you know already that it is more than one |
+| `lens` | `safety`, `quality`, `security`, if you know already that it is more than one |
 | `severity` | `critical`, `high`, `medium` or `low` |
 | `count`, `period_days` | How often it happened, in how many days |
 | `worked_on` | Who made or changed it. They cannot challenge the analysis |
@@ -16,7 +16,7 @@ Lists are CSV or JSON. More than one value in a cell is separated by `;`. Dates 
 
 ## Containment
 
-`id`, `what`, `owner`, `until`, `shown_by`, and `security`, `safety`, `quality` with `better`, `same`, `worse` or `unknown`.
+`id`, `what`, `owner`, `until`, `shown_by`, and `safety`, `quality`, `security` with `better`, `same`, `worse` or `unknown`.
 
 ## Timeline and barriers
 
@@ -41,7 +41,7 @@ Lists are CSV or JSON. More than one value in a cell is separated by `;`. Dates 
 | `id`, `action`, `owner`, `due` | Required |
 | `type` | `eliminate`, `replace`, `engineer`, `detect`, `maintenance`, `check`, `procedure`, `training` |
 | `causes` | The causes it removes or blocks |
-| `security`, `safety`, `quality` | `better`, `same`, `worse` or `unknown` |
+| `safety`, `quality`, `security` | `better`, `same`, `worse` or `unknown` |
 | `because` | Needed for `worse`: how it is made up for |
 | `test`, `every_days`, `low`, `high`, `lead_days`, `about`, `subject`, `phase` | For `maintenance`, as in quality control |
 | `limit`, `how`, `checklist` | For `check` |

@@ -27,15 +27,15 @@ You are an AI doing this work so that people can handle far more of it. You can 
 
 The tool refuses most breaches. What you say about your own model and session cannot be checked, so say it truthfully.
 
-## Security, safety, quality and traceability together
+## Safety, quality, security and traceability together
 
 They are one method here. Ask all four, whatever the task started from:
 
 | Look at it for | Ask |
 |---|---|
-| Security | Is there a claim for what an attacker would try, and not only for what a user does? |
 | Safety | Is there a claim for the fault case, and does it end in the safe state? |
 | Quality | Is there a claim for every requirement, with an exact result and its limits? |
+| Security | Is there a claim for what an attacker would try, and not only for what a user does? |
 | Traceability | Who planned, approved, tested and reviewed each claim, and can somebody repeat it from the record alone? |
 
 A claim that is true for one can be false for another: a login that locks after three attempts is secure, and dangerous in an emergency. Look for such pairs, and give each side its own claim.

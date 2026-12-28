@@ -1,6 +1,6 @@
 ---
 name: api-application-testing
-description: Finds what an API or application must never let through, such as a viewer who starts a pump, a cloud value that becomes a setpoint or a file that runs, and shows whether it can, in DCS, SCADA, BMS, SIS, historians, engineering stations, IoT gateways, web, cloud, containers and virtual machines. Holds the full OWASP lists, 974 checks from 21 lists including Top 10, API, IoT, OT, ASVS, WSTG, MASVS, ISVS and ISTG, with a crosswalk to ISA/IEC 62443, NIST SP 800-53 and CWE. Reads OpenAPI, GraphQL, gRPC, AsyncAPI, browser recordings, Docker, Kubernetes, pipelines, brokers, web server settings, SBOMs and Android manifests, tests rights by role, and follows every way from outside to control. Handles products that are embedded device, software, network device and host in one. Use for API and application security testing, HMI and web client review, role tests, and FAT and SAT planning. Not for intrusive device, firmware or radio tests, which go to IoT and embedded device testing, and not for running plants.
+description: Finds what an API or application must never let through, such as a viewer who starts a pump, a cloud value that becomes a setpoint or a file that runs, and shows whether it can, in DCS, SCADA, building automation, SIS, historians, engineering stations, IoT gateways, web, cloud, containers and virtual machines. Holds the full OWASP lists, 974 checks from 21 lists including Top 10, API, IoT, OT, ASVS, WSTG, MASVS, ISVS and ISTG, with a crosswalk to ISA/IEC 62443, NIST SP 800-53 and CWE. Reads OpenAPI, GraphQL, gRPC, AsyncAPI, browser recordings, Docker, Kubernetes, pipelines, brokers, web server settings, SBOMs and Android manifests, tests rights by role, and follows every way from outside to control. Handles products that are embedded device, software, network device and host in one. Use for API and application security testing, HMI and web client review, role tests, and FAT and SAT planning. Intrusive tests go to dynamic-testing, and firmware and radio to iot-device-testing. Never for running plants.
 ---
 
 # API and application testing
@@ -25,15 +25,15 @@ You are an AI doing this work so that people can handle far more of it. This fil
 
 **In every command, an AI adds** `--by YOUR_NAME --agent --model "MODEL VERSION" --session SESSION_ID --why "REASON"`. Below this is written as `AI`. `apptest.py` stands for `python3 scripts/apptest.py --db a.db`.
 
-## Security, safety, quality and traceability together
+## Safety, quality, security and traceability together
 
 They are one method here. Ask all four, whatever the task started from:
 
 | Look at it for | Ask |
 |---|---|
-| Security | Who may call this, what can they reach through it, and does the last part before control check by itself? |
 | Safety | What can this call move, stop or hide, and does a protection share a login, server or network with it? |
 | Quality | Does it refuse what is wrong, late, twice or too much, and do people see what happened? |
+| Security | Who may call this, what can they reach through it, and does the last part before control check by itself? |
 | Traceability | Which way through which parts does each finding belong to, who tried it, where, and with which approval? |
 
 A viewer who can start a pump, a setpoint in the wrong unit and an alarm list that a report has cleared come through the same hole: a check that nobody wrote. So each way from outside to control is followed once, and all three ask on it.
@@ -62,7 +62,7 @@ apptest.py parts parts.csv AI
 Use `assets/parts-template.csv`. `kinds` lists every word. For each part give:
 
 - `types`: `SAR` software application, `EDR` embedded device, `HDR` host device, `NDR` network device, as in ISA/IEC 62443-4-2. **Give all that it is.** A gateway with a web page, a radio and a broker is all four. It gets the checks of each one, and six more for the way between its functions.
-- `systems`: DCS, SCADA, BMS, SIS, PLC, HIST, ENG, IOT, VIRT, WEB. Several are normal.
+- `systems`: DCS, SCADA, BAS (building automation), SIS, PLC, HIST, ENG, IOT, VIRT, WEB. Several are normal.
 - `has`: what it is made of, such as `web;api;token;upload;container;firmware;wifi`. This decides what applies. Ask. Do not guess.
 - `consequence`: the worst that can really happen through it: injury, environment, equipment, product, downtime, data or small.
 - `controls`, `from_outside`, `feeds`, `checks`: whether it moves something, whether somebody from outside reaches it, what it feeds, and what it checks of what it receives: `who`, `may`, `range`, `rate`, `age`, `person`. Write a check only if it is really there.

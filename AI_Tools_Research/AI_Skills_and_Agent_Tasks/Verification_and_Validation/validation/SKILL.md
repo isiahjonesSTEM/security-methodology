@@ -23,15 +23,15 @@ You are an AI doing this work so that people can handle far more of it. This fil
 
 **In every command, an AI adds** `--by YOUR_NAME --agent --model "MODEL VERSION" --session SESSION_ID --why "REASON"`. Below this is written as `AI`.
 
-## Security, safety, quality and traceability together
+## Safety, quality, security and traceability together
 
 They are one method here. Ask all four, whatever the task started from:
 
 | Look at it for | Ask |
 |---|---|
-| Security | Does it stay protected the way people really use it, with shared screens, supplier access and workarounds? |
 | Safety | Can the users keep the process safe on a bad day, also when this fails? |
 | Quality | Can the users do their work with it, and is what runs what was approved? |
+| Security | Does it stay protected the way people really use it, with shared screens, supplier access and workarounds? |
 | Traceability | Who decided for the users, in which place and situation, from which evidence, and what did they accept? |
 
 Users find a way around protection that is in their way. Watch for that, and bring the conflict to the owner before the decision. Every change in one is a reason to look at the other two again.

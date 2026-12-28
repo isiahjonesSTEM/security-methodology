@@ -3,7 +3,7 @@
 | File | Use |
 |---|---|
 | `checks.json` | The library: 509 checks of 9 public lists, and 67 of our own. Under CC BY-SA 4.0, see [`../references/standards.md`](../references/standards.md) |
-| `scope.json` | The 35 themes, the nine uses, and what each of them adds for security, safety and quality |
+| `scope.json` | The 35 themes, the nine uses, and what each of them adds for safety, quality and security |
 | `products.json` | AI in products of the makers, with source, state, date, and what to ask |
 | `benchmarks.json` | 51 public benchmarks for the safety and security of AI, with source, what each one measures, and what it does not tell. None of their questions is here |
 | `questions.json` | 27 invented questions with a known answer, each in three forms |

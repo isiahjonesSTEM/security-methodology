@@ -2,7 +2,7 @@
 
 Finds, proves and fixes defects in Python code. It covers the whole language, not a short list of known weaknesses.
 
-It tests your code wherever it lives: a folder, an archive, a notebook, a repository on any host, or code pasted into a chat.
+It tests your code wherever it lives: a folder, an archive, a notebook, a repository on any host, or code pasted into a chat. Proofs run on a private copy. Tests on a real device, application or interface go to [`dynamic-testing`](../../Verification_and_Validation/dynamic-testing), in an approved place and under an order that people sign.
 
 ## What it covers
 

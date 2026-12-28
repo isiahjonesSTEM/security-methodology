@@ -2,7 +2,7 @@
 """Run factory, site and user acceptance testing (FAT, SAT, UAT) against every requirement that the user has.
 
 The steps are the same for each requirement, whatever its source: law, regulation, standard, contract, customer, insurer, or the
-user's own internal security, quality and safety rules.
+user's own internal safety, quality and security rules.
 
 The library:
   accept.py library [CHECK, GROUP, SYSTEM TYPE, LIFECYCLE, READY SET or ACT-ID]
@@ -77,7 +77,7 @@ with open(os.path.join(SKILL, "assets", "library.json"), encoding="utf-8") as _f
     LIB = json.load(_fh)
 CHECKS, GROUPS, SYSTEMS, LIFE = {x["id"]: x for x in LIB["checks"]}, LIB["groups"], LIB["systems"], LIB["lifecycles"]
 OWN, READY = {x["id"]: x for x in LIB["own"]}, LIB["sets"]
-KINDS = ("quality", "safety", "security")
+KINDS = ("safety", "quality", "security")
 SOURCES = ("law", "regulation", "standard", "contract", "customer", "insurer", "internal", "user", "skill")
 BASES = {"FAT": "factory acceptance test", "SAT": "site acceptance test", "UAT": "user acceptance test", "SIT": "site integration test"}
 PLACES = {"FAT": ("factory", "workshop", "lab", "bench", "copy"), "SAT": ("installed", "planned-stop"), "UAT": ("installed", "planned-stop", "trial-run", "copy"), "SIT": ("installed", "planned-stop")}
@@ -229,7 +229,7 @@ def store(v, kind, rows, who, by):
             x["kinds"] = [k.lower() for k in split(x["kinds"])] or ["quality"]
             x["class"] = x["class"].lower() or "tested"
             if set(x["kinds"]) - set(KINDS) or x["class"] not in ("tested", "supporting", "by-hand"):
-                raise Refused(f"{i}: kinds are quality, safety and security. class is tested, supporting or by-hand")
+                raise Refused(f"{i}: kinds are safety, quality and security. class is tested, supporting or by-hand")
             asked = []
             for t in split(x["stages"]):
                 n, _, b = t.partition("=")

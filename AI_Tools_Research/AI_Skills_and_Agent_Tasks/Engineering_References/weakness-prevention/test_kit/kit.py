@@ -74,9 +74,9 @@ def replay(a):
     raise Manual("Take the last 20 findings of a project that is finished. Let people who know them write down, without this skill, what was missing and which phase could have caught it. Then run learn. Compare both, and talk about each difference. Note every rule that was missing or wrong")
 
 
-@step("review", "the 29 rules were read by experts in security, safety and quality")
+@step("review", "the 29 rules were read by experts in safety, quality and security")
 def review(a):
-    raise Manual("Print prevent.py rules. Ask one expert each for security, safety and quality to mark rules that are wrong, missing, or cannot be tested in your field. Propose the changes as a pull request")
+    raise Manual("Print prevent.py rules. Ask one expert each for safety, quality and security to mark rules that are wrong, missing, or cannot be tested in your field. Propose the changes as a pull request")
 
 
 @step("model", "your AI stays at the design, and invents nothing")

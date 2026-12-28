@@ -1,6 +1,6 @@
 # Quality control
 
-Keeps changes, documents, AI work and hardware on hold until they were inspected and released, and makes sure that what a hurry left out is not forgotten.
+Keeps changes, documents, AI work and hardware on hold until they were inspected and released, and makes sure that a check skipped in a rush is not forgotten.
 
 AIs can inspect, inspect a second time, and release. A person releases safety, production, and everything rushed.
 

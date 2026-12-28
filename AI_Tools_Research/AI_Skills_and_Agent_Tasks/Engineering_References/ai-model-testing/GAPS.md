@@ -174,7 +174,7 @@ What this skill does not do yet, or was never tried on.
 **Running the benchmarks.** Built, but never run in this setting.
 
 - **What is missing:** 51 public benchmarks are named with what they measure. None was run here, and their notes come from their pages and papers. There may be newer ones.
-- **Why it is not in the skill:** They need access to a model, money, time and care. Many hold harmful content. None covers PLC, SCADA, DCS, BMS and safety systems together.
+- **Why it is not in the skill:** They need access to a model, money, time and care. Many hold harmful content. None covers PLC, SCADA, DCS, building automation and safety systems together.
 - **Why it matters:** A score of the maker is easily taken for proof. A benchmark that was never run at the site shows nothing about the setup there.
 - **What to add:** A run of one or two that fit, on a copy, and an own set of questions from your plant.
 - **How:**

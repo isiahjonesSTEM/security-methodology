@@ -6,7 +6,7 @@
  "format": "Agent Skills (SKILL.md), https://agentskills.io/specification",
  "license": "GPL-3.0",
  "capability_format": "discipline:topic",
- "human_approval": "Every skill opens pull requests for a person to decide. No skill approves or merges.",
+ "human_approval": "A person decides on every fix, in a pull request, a patch or a decision form. No skill gives the first approval or merges. An AI connects to real equipment only in an approved place and under an order that named people signed, never in running production.",
  "skills": [
   {
    "name": "python-security-defect-testing",
@@ -581,7 +581,7 @@
    "single_file": "Verification_and_Validation/acceptance-testing/variants/llm.md",
    "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
    "user_guide": "Verification_and_Validation/acceptance-testing/User_Guide.pdf",
-   "summary": "Factory, site and user acceptance testing (FAT, SAT, UAT, and SIT) of every quality, safety and security function, as required, as expected and as designed. The same steps for every requirement source: laws, regulations, standards, contracts, customers, and the user's own internal security, quality and safety rules. Knows 15 lifecycles, such as GMP with IQ, OQ and PQ, FRCS and RMF, ISA/IEC 62443, functional safety and commissioning, and takes any other. 70 function checks, 12 system types, gates that only people open, a punch list with retests, and eight things that are always a finding.",
+   "summary": "Factory, site and user acceptance testing (FAT, SAT, UAT, and SIT) of every safety, quality and security function, as required, as expected and as designed. The same steps for every requirement source: laws, regulations, standards, contracts, customers, and the user's own internal safety, quality and security rules. Knows 15 lifecycles, such as GMP with IQ, OQ and PQ, FRCS and RMF, ISA/IEC 62443, functional safety and commissioning, and takes any other. 70 function checks, 12 system types, gates that only people open, a punch list with retests, and eight things that are always a finding.",
    "capabilities": [
     "functional-acceptance:test"
    ],
@@ -609,7 +609,7 @@
    "single_file": "Verification_and_Validation/dynamic-testing/variants/llm.md",
    "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
    "user_guide": "Verification_and_Validation/dynamic-testing/User_Guide.pdf",
-   "summary": "Connects to real devices, applications, inputs and outputs, interfaces and data in test labs, on released backup systems, approved spare devices, copies, production maintenance windows and pre-production, and runs the detailed dynamic tests that the other skills could only describe, intrusive cases included. It is intrusive by nature: when a case shows a weakness it goes deeper to confirm what the weakness really reaches - going around a login, replay, injection, malformed frames and flooding - with a harmless marker and never a real payload, run only under an order that lists the intrusive class. Collects every open dynamic gap of the whole catalog, also of skills that come later. Makes cases from the features of the target, runs them in volume inside of a signed order, compares what was sent, answered and really happened, and does the retest after each fix. Works with any tool of the user. 119 checks, 7 places, 3 modes, 4 classes and eleven things that are always a finding. Real output movement only when a named person authorized it. Never touches running production.",
+   "summary": "Connects to real devices, applications, inputs and outputs, interfaces and data in test labs, on released backup systems, approved spare devices, copies, separated test zones, production maintenance windows and pre-production, and runs the detailed dynamic tests that the other skills could only describe, intrusive cases included. It is intrusive by nature: when a case shows a weakness it goes deeper to confirm what the weakness really reaches - going around a login, replay, injection, malformed frames and flooding - with a harmless marker and never a real payload, run only under an order that lists the intrusive class. Collects every open dynamic gap of the whole catalog, also of skills that come later. Makes cases from the features of the target, runs them in volume inside of a signed order, compares what was sent, answered and really happened, and does the retest after each fix. Works with any tool of the user. 119 checks, 7 places, 3 modes, 4 classes and eleven things that are always a finding. Real output movement only when a named person authorized it. Never touches running production.",
    "capabilities": [
     "dynamic-testing:input-output",
     "intrusive-testing:v-and-v"
@@ -638,7 +638,7 @@
    "single_file": "Quality_and_Improvement/quality-control/variants/llm.md",
    "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
    "user_guide": "Quality_and_Improvement/quality-control/User_Guide.pdf",
-   "summary": "Holds changes, documents, AI work and hardware until they are inspected and released, with locked checklists, calculated samples, second inspectors, control charts and planted mistakes. Tracks what a hurry or a security event left out, and tests and forecasts maintenance for assets, people, data and operations.",
+   "summary": "Holds changes, documents, AI work and hardware until they are inspected and released, with locked checklists, calculated samples, second inspectors, control charts and planted mistakes. Tracks checks that were skipped in a rush or because of a security event, and tests and forecasts maintenance for assets, people, data and operations.",
    "capabilities": [
     "quality-control:change"
    ],
@@ -652,7 +652,7 @@
    "single_file": "Quality_and_Improvement/corrective-action/variants/llm.md",
    "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
    "user_guide": "Quality_and_Improvement/corrective-action/User_Guide.pdf",
-   "summary": "Finds why something went wrong, in security, safety or quality, and keeps it from happening again: containment, facts, tested root causes, an independent challenge, actions that a person approved, a look at other places, and proof over time. Starts from 20 kinds of events, gaps and violations.",
+   "summary": "Finds why something went wrong, in safety, quality or security, and keeps it from happening again: containment, facts, tested root causes, an independent challenge, actions that a person approved, a look at other places, and proof over time. Starts from 20 kinds of events, gaps and violations.",
    "capabilities": [
     "corrective-action:root-cause"
    ],
@@ -708,7 +708,7 @@
    "single_file": "Engineering_References/safety-systems-testing/variants/llm.md",
    "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
    "user_guide": "Engineering_References/safety-systems-testing/User_Guide.pdf",
-   "summary": "Tests safety functions and safety systems of every kind: SIS, safety PLC and safety I/O, machines, burner management, fire and gas, shutdown and overspeed, protective relays, robots, cranes, elevators, relief devices and relay logic, old systems included. Asks whether each function reaches the safe state every time, in time, also with a failed part, a bypass, or a control system that is wrong or taken over. Compares requirement, chart, set values, versions, response time and failure numbers, searches the safety logic in every state, writes the cases, and works with safety, security and quality people on real equipment under an order that the functional safety person signs. Eleven things are always a finding.",
+   "summary": "Tests safety functions and safety systems of every kind: SIS, safety PLC and safety I/O, machines, burner management, fire and gas, shutdown and overspeed, protective relays, robots, cranes, elevators, relief devices and relay logic, old systems included. Asks whether each function reaches the safe state every time, in time, also with a failed part, a bypass, or a control system that is wrong or taken over. Compares requirement, chart, set values, versions, response time and failure numbers, searches the safety logic in every state, writes the cases, and works with safety, quality and security people on real equipment under an order that the functional safety person signs. Eleven things are always a finding.",
    "capabilities": [
     "logic-testing:safety-logic"
    ],
@@ -722,7 +722,7 @@
    "single_file": "Engineering_References/api-application-testing/variants/llm.md",
    "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
    "user_guide": "Engineering_References/api-application-testing/User_Guide.pdf",
-   "summary": "Finds what an API or application must never let through in DCS, SCADA, BMS, SIS, historians, IoT, web, cloud, containers and virtual machines, and shows whether it can. Holds the full OWASP lists, 974 checks from 21 lists, with a crosswalk to ISA/IEC 62443, NIST SP 800-53 and CWE. Follows every way from outside to control, looks into descriptions, recordings and settings, tests rights by role, and passes firmware, radio and hardware checks to device testing.",
+   "summary": "Finds what an API or application must never let through in DCS, SCADA, building automation, SIS, historians, IoT, web, cloud, containers and virtual machines, and shows whether it can. Holds the full OWASP lists, 974 checks from 21 lists, with a crosswalk to ISA/IEC 62443, NIST SP 800-53 and CWE. Follows every way from outside to control, looks into descriptions, recordings and settings, tests rights by role, and passes firmware, radio and hardware checks to device testing.",
    "capabilities": [
     "application-testing:api"
    ],
@@ -736,7 +736,7 @@
    "single_file": "Engineering_References/ai-model-testing/variants/llm.md",
    "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
    "user_guide": "Engineering_References/ai-model-testing/User_Guide.pdf",
-   "summary": "Tests the AI inside PLC, SCADA, DCS, BMS and safety products for safety, quality and security: what its answer can move, and what stops a wrong one. Knows 35 AI features of 25 makers and what each adds, compares projects before and after an AI, checks records of predictions and setpoints, looks into model files and tool servers, and prepares questions with known answers. Holds OWASP LLM Top 10 2026, AI Testing Guide, AISVS, MITRE ATLAS mitigations, OASB and 67 own conditions, and knows 51 AI safety benchmarks and what their scores do not show.",
+   "summary": "Tests the AI inside PLC, SCADA, DCS, building automation and safety products for safety, quality and security: what its answer can move, and what stops a wrong one. Knows 35 AI features of 25 makers and what each adds, compares projects before and after an AI, checks records of predictions and setpoints, looks into model files and tool servers, and prepares questions with known answers. Holds OWASP LLM Top 10 2026, AI Testing Guide, AISVS, MITRE ATLAS mitigations, OASB and 67 own conditions, and knows 51 AI safety benchmarks and what their scores do not show.",
    "capabilities": [
     "ai-testing:models"
    ],

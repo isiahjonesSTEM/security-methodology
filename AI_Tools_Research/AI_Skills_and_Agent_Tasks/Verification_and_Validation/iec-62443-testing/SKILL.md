@@ -25,15 +25,15 @@ You are an AI doing this work so that people can handle far more of it. This fil
 
 **In every command, an AI adds** `--by YOUR_NAME --agent --model "MODEL VERSION" --session SESSION_ID --why "REASON"`. Below this is written as `AI`.
 
-## Security, safety, quality and traceability together
+## Safety, quality, security and traceability together
 
 They are one method here. Ask all four, whatever the task started from:
 
 | Look at it for | Ask |
 |---|---|
-| Security | Does the function refuse, record and report, on each interface and not only on the screen? |
 | Safety | Does the function leave control, alarms, the view and protections alone, also when it fails? |
 | Quality | Is the result from the right version and setting, can it be repeated, and is there evidence? |
+| Security | Does the function refuse, record and report, on each interface and not only on the screen? |
 | Traceability | Who or which AI tested what, when, where, how and why, and which requirement, zone, finding, fix and retest belong together? |
 
 A lockout that stops an attacker can also stop the operator, and a passed test of last year says nothing about the version of today. Each requirement is tested for what it refuses, for what it must not disturb, and for what shows it.

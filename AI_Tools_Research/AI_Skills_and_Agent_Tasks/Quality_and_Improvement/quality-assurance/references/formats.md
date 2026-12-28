@@ -16,7 +16,7 @@ All tables are CSV or JSON. Several values in one cell are separated with `;`. D
 | | `works` | IDs of work in other skills, such as `QC-GW-*` |
 | `criteria` | `id`, `criterion`, `how`, `evidence` | One sentence that is true or false, how it is tested, and what shows it |
 | | `item` | Items, or `*` for all |
-| | `lens` | security, safety, quality |
+| | `lens` | safety, quality, security |
 | | `never` | yes, if it is something that must never happen |
 | | `source` | Law, contract, user or risk |
 | `roles` | `id`, `who`, `team`, `deputy`, `until` | |

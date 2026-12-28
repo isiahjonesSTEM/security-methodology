@@ -400,7 +400,7 @@ For traceability, safety. Asked once, for the whole system. Other standards: IEC
 
 ## OLD: Backlog of older versions
 
-For security, safety, quality. Asked once, for the whole system. Other standards: IEC 61511-1:2016 clause 5 Management of functional safety; IEC 61511-1:2016 clause 17 SIS modification. PLC Security Top 20 V1.0: 13 Disable unneeded / unused communication ports and protocols
+For safety, quality, security. Asked once, for the whole system. Other standards: IEC 61511-1:2016 clause 5 Management of functional safety; IEC 61511-1:2016 clause 17 SIS modification. PLC Security Top 20 V1.0: 13 Disable unneeded / unused communication ports and protocols
 
 | ID | Must never be so | How it is tried or found | What prevents it | Way |
 |---|---|---|---|---|
@@ -442,7 +442,7 @@ For security, safety. Asked once, for the whole system. OWASP Top 10 for LLM App
 
 ## VAR: Safety variants of standard products
 
-For safety, security, quality. Asked once, for the whole system. Other standards: IEC 61511-1:2016 clause 11 SIS design and engineering
+For safety, quality, security. Asked once, for the whole system. Other standards: IEC 61511-1:2016 clause 11 SIS design and engineering
 
 | ID | Must never be so | How it is tried or found | What prevents it | Way |
 |---|---|---|---|---|
@@ -455,7 +455,7 @@ For safety, security, quality. Asked once, for the whole system. Other standards
 
 ## POW: Electrical protection
 
-For safety, security, quality. Asked for each function in these areas: power, rotating. MITRE ATT&CK for ICS: T0837 Loss of Protection; T0838 Modify Alarm Settings
+For safety, quality, security. Asked for each function in these areas: power, rotating. MITRE ATT&CK for ICS: T0837 Loss of Protection; T0838 Modify Alarm Settings
 
 | ID | Must never be so | How it is tried or found | What prevents it | Way |
 |---|---|---|---|---|
