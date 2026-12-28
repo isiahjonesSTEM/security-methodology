@@ -3193,10 +3193,10 @@
   }
  ],
  "build_plan": {
-  "note": "Order of work. One skill at a time, each in its own pull request. The order can change; nothing is dropped from it.",
+  "note": "Order of work. One skill at a time, each in its own pull request. The order can change; nothing is dropped from it. A skill is marked as done in its own pull request, so this page is right when that is merged. The build stops when a finished skill is missing here.",
   "steps": [
    {
-    "what": "Shared verification and quality skills",
+    "what": "Shared verification, quality and tracking skills",
     "needs": [
      "quality-assurance:process",
      "verification:independent",
@@ -3204,7 +3204,9 @@
      "quality-control:change",
      "corrective-action:root-cause",
      "reference:cwe-cpe-cci",
-     "reference:controls-benchmarks"
+     "reference:controls-benchmarks",
+     "orchestration:traceability",
+     "remediation:pull-request"
     ]
    },
    {
@@ -3232,6 +3234,8 @@
    {
     "what": "Languages",
     "needs": [
+     "defect-testing:python",
+     "defect-testing:c",
      "defect-testing:sql",
      "defect-testing:cpp",
      "defect-testing:rust",
@@ -3240,7 +3244,7 @@
      "defect-testing:objective-c",
      "defect-testing:r"
     ],
-    "note": "SQL is done. Each further language gets the same depth as Python, C and SQL: its own scanner, proof by test, supported versions, interfaces and dependencies, safety checks, fixes as pull requests, tests of the skill, all AI variants, gaps, test kit and guide"
+    "note": "Python, C and SQL are done. Each further language gets the same depth as Python, C and SQL: its own scanner, proof by test, supported versions, interfaces and dependencies, safety checks, fixes as pull requests, tests of the skill, all AI variants, gaps, test kit and guide"
    },
    {
     "what": "Control logic",

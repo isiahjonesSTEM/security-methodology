@@ -26,6 +26,9 @@ plan = data["build_plan"]
 problems += [f"validation or quality control says nothing about the layer {x}" for x in sorted({x["layer"] for x in data["stack"]} - set(data["validation"]["by_layer"]) | {x["layer"] for x in data["stack"]} - set(data["quality_control"]["by_layer"]))]
 planned = [c for s in plan["steps"] for c in s["needs"]] + [x["capability"] for x in plan["required"]]
 problems += [f"the build plan names unknown {c}" for c in planned if c not in known]
+problems += [f"{x['name']} is finished, and no step of the build plan shows {c} as done" for x in catalog["skills"] for c in x["capabilities"] if c not in planned]
+listed = {os.path.normpath(os.path.dirname(x["path"])) for x in catalog["skills"]}
+problems += [f"{os.path.relpath(p, ROOT)} has a SKILL.md, and catalog.json does not list it" for p, _, files in os.walk(ROOT) if "SKILL.md" in files and not any((os.path.normpath(os.path.relpath(p, ROOT)) + os.sep).startswith(x + os.sep) for x in listed)]
 IT = "IT protocols that these systems use"
 SYSTEMS = ("Operating system", "Real-time operating system")
 problems += [f"{x['name']} is an IT protocol, and nothing on the map says where it is used" for x in stack.values() if x["group"] == IT and not (x.get("note") and any(x["capability"] in y["depends_on"] for y in stack.values() if y["group"] != IT))]
@@ -151,9 +154,13 @@ if len(sys.argv) == 3 and sys.argv[1] == "--trace":
     sys.exit()
 
 name = lambda k: stack[k]["name"].split(" (")[0]
-state = lambda k: "Yes" if k in have else "Coming"
+folder_of = {c: os.path.dirname(x["path"]) for x in catalog["skills"] for c in x["capabilities"]}
+state = lambda k: f"[**Done**](./{folder_of[k]})" if k in have else "Coming"
 foundation = {a["capability"] for a in data["areas"] if a["capability"] not in stack or stack[a["capability"]]["layer"] != "Programming language"}
+finished = lambda keys: ", ".join(f"[{name(k)}](./{folder_of[k]})" for k in keys if k in have)
 count = lambda keys: f"{len(keys)} | {sum(k in have for k in keys)}"
+elsewhere = lambda keys: ", ".join(f"{name(k)} is done, and counted with the foundation skills" for k in keys if k in foundation and k in have)
+in_layer = lambda lay: [k for k, x in stack.items() if x["layer"] == lay]
 layers = list(dict.fromkeys(x["layer"] for x in data["stack"]))
 plural = lambda lay: lay if lay == "Control logic" else lay + "s"
 first = lambda c: 0 if c in foundation else 1       # foundation skills before the languages
@@ -162,8 +169,8 @@ out = ["# Interdependencies", "", "How everything in this catalog depends on eve
        "system, peripheral, protocol and conduit has or will have its own skill. This page shows what is available, what is coming, and how a weakness in one can come from or "
        "spread to another.", "", f"**{len(stack)} parts of the stack, {sum(k in have for k in stack)} available now.** " + data["stack_note"], "",
        "`interdependencies.json` is the source, and skills read it. This page is built from it.", ""]
-out += ["## The list, in this order", "", "| Part | Skills | Available |", "|---|---|---|", f"| [Foundation skills](#foundation-skills) | {count(foundation)} |",
-        *[f"| [{plural(lay)}](#{plural(lay).lower().replace(' ', '-')}) | {count([k for k, x in stack.items() if x['layer'] == lay and k not in foundation])} |" for lay in layers]]
+out += ["## The list, in this order", "", "| Part | Skills | Done | Which are done |", "|---|---|---|---|", f"| [Foundation skills](#foundation-skills) | {count(foundation)} | {'All of them' if foundation <= have else 'See the table'} |",
+        *[f"| [{plural(lay)}](#{plural(lay).lower().replace(' ', '-')}) | {count([k for k in in_layer(lay) if k not in foundation])} | {finished([k for k in in_layer(lay) if k not in foundation]) or elsewhere(in_layer(lay)) or 'None yet'} |" for lay in layers]]
 out += ["", "## Security, safety, quality and traceability as one method", "", data["focus"]["note"], "", "| Look at it for | Ask | Examples |", "|---|---|---|",
        *[f"| {x['name']} | {x['asks']} | {x['examples']} |" for x in data["focus"]["lenses"]], "", *[f"- {x}" for x in data["focus"]["rules"]], "", "| Skill | Security | Safety | Quality | Traceability |", "|---|---|---|---|---|", *[f"| {k} | {x['security']} | {x['safety']} | {x['quality']} | {x['traceability']} |" for k, x in sorted(data["focus"]["skills"].items(), key=lambda kx: first(capability[kx[0]]))]]
 out += ["", "## Foundation skills", "", "They connect everything else, and apply to every part of the stack. So they come first.", "", "| Order | Area | Capability | Gives the next areas | Skill |", "|---|---|---|---|---|"]
@@ -237,12 +244,12 @@ out += [f"| {lay} | {sum(x['layer'] == lay for x in data['stack'])} | {say.forma
 rules = data["quality_control"]
 out += ["", "## Every part, checked before release", "", rules["note"], "", "| Layer | Checks |", "|---|---|"]
 out += [f"| {lay} | {'<br>'.join(c['check'].format(name='the part')[0].upper() + c['check'].format(name='the part')[1:] for c in rows)} |" for lay, rows in rules["by_layer"].items()]
-out += ["", "## Build plan", "", plan["note"], "", "| Step | Skills, in order | Status |", "|---|---|---|"]
+out += ["", "## Build plan", "", plan["note"], "", "| Step | Done | Still to come, in order | Status |", "|---|---|---|---|"]
 names = {x["capability"]: x["name"].split(" (")[0] for x in data["areas"] + data["stack"]}
 for x in plan["steps"]:
     left = [c for c in x["needs"] if c not in have]
     done = len(x["needs"]) - len(left)
-    out.append(f"| {x['what']} | {', '.join(names[c] for c in x['needs']) or x['note']} | {f'{done} of ' + str(len(x['needs'])) + ' done' if x['needs'] else 'Coming'} |")
+    out.append(f"| {x['what']} | {', '.join(names[c] for c in x['needs'] if c in have) or 'None yet'} | {', '.join(names[c] for c in left) or ('None left' if x['needs'] else x['note'])} | {f'{done} of ' + str(len(x['needs'])) + ' done' if x['needs'] else 'Coming'} |")
 out += ["", "### Required, and not finished until they exist", "", plan["required_rules"], "", "| Skill | Why it is needed | What it covers | Until it exists | Status |", "|---|---|---|---|---|"]
 out += [f"| {names[x['capability']]} (`{x['capability']}`) | {x['why']} | {x['scope']} | {'Not needed any more' if x['capability'] in have else x['until_then']} | {'Available' if x['capability'] in have else 'Not built yet'} |" for x in plan["required"]]
 asked = gaps.roadmap()
@@ -258,7 +265,7 @@ out += ["", "### What every new skill does", "", "1. Covers old versions as well
         "2. Covers security, safety, quality and traceability, and the platforms it is used on.", "3. Checks interfaces, third-party exposure and what is already public.",
         "4. Starts with the rows for it in the table above.", "5. Lists its own gaps in `gaps.json`: what is missing, why, and what a person adds, how and where. An untested platform is a gap, not a footnote.",
         "6. Has a test kit that a person can run where the skill was not tried, with a chapter for both in its guide.", "7. Has a guide, tests of its own, and versions for each kind of AI.", "8. Arrives in its own pull request.",
-        "9. Updates its status everywhere. `build_interdependencies.py --check` names every page that still says it is coming, or does not list it.",
+        "9. Updates its status everywhere, in its own pull request: the list on top, its table and the build plan show it as done. `build_interdependencies.py --check` names every page that still says it is coming, or does not list it.",
         "10. Has `assets/handoffs.json`: what it passes on, in which file and columns, what comes back, who does the work until the other skill exists, and from whom it takes work. It takes everything that finished skills already pass to it.",
         "11. Uses `Workflow_and_Traceability/attribution`: every step in its record and every report shows who, what, when, where, how and why, for people and AIs."]
 out += ["", "## Adding a part", "", "Add one entry to `stack`, or to `areas` and `links`, in `interdependencies.json`, then run `build_interdependencies.py`. "

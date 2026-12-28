@@ -8,16 +8,16 @@ How everything in this catalog depends on everything else. Each language, logic 
 
 ## The list, in this order
 
-| Part | Skills | Available |
-|---|---|---|
-| [Foundation skills](#foundation-skills) | 20 | 20 |
-| [Programming languages](#programming-languages) | 17 | 3 |
-| [Control logic](#control-logic) | 7 | 0 |
-| [Operating systems](#operating-systems) | 6 | 0 |
-| [Real-time operating systems](#real-time-operating-systems) | 11 | 0 |
-| [Peripherals](#peripherals) | 12 | 0 |
-| [Protocols](#protocols) | 87 | 0 |
-| [Conduits](#conduits) | 24 | 0 |
+| Part | Skills | Done | Which are done |
+|---|---|---|---|
+| [Foundation skills](#foundation-skills) | 20 | 20 | All of them |
+| [Programming languages](#programming-languages) | 17 | 3 | [C](./Programming_Languages/c-security-defect-testing), [Python](./Programming_Languages/python-security-defect-testing), [SQL](./Programming_Languages/sql-security-defect-testing) |
+| [Control logic](#control-logic) | 7 | 0 | Safety logic is done, and counted with the foundation skills |
+| [Operating systems](#operating-systems) | 6 | 0 | None yet |
+| [Real-time operating systems](#real-time-operating-systems) | 11 | 0 | None yet |
+| [Peripherals](#peripherals) | 12 | 0 | None yet |
+| [Protocols](#protocols) | 87 | 0 | None yet |
+| [Conduits](#conduits) | 24 | 0 | None yet |
 
 ## Security, safety, quality and traceability as one method
 
@@ -66,26 +66,26 @@ They connect everything else, and apply to every part of the stack. So they come
 
 | Order | Area | Capability | Gives the next areas | Skill |
 |---|---|---|---|---|
-| 1 | Quality assurance | `quality-assurance:process` | The process, criteria and required evidence agreed before testing starts | Yes |
-| 1 | Weakness prevention (CWE, CVE, CPE) | `reference:cwe-cpe-cci` | Design rules, requirements, tests and checks that keep known kinds of weaknesses out, and the way from a record or finding back to the missing rule | Yes |
-| 1 | Controls and benchmarks (CCI, NIST, STIG, ISA/IEC 62443) | `reference:controls-benchmarks` | Tested controls and settings, and one list of checks for each change that every skill shares | Yes |
-| 1 | PLC and control logic engineering: what must never happen | `engineering-check:plc-logic` | Conditions that must never happen in control logic and the plant, a search for a way to each, FAT and SAT tests, and every chain from AI, APIs, IoT and edge programs to an output | Yes |
-| 1 | Safety systems: SIS, safety PLC and every other safety function | `logic-testing:safety-logic` | For each safety function: requirement, logic, parts, time, numbers, bypasses, versions and proof test compared, the safety logic searched in every state, and cases that people and AI run on real equipment under a signed order | Yes |
-| 1 | API and application testing | `application-testing:api` | Every way from outside to control and what is checked on it, the full OWASP lists for each application, rights by role, and the checks that a device test, AI test or control logic review has to take | Yes |
-| 1 | AI model testing (LLM, multimodal, machine learning) | `ai-testing:models` | Where AI is in PLC, SCADA, DCS, BMS and safety products, what its answers can move and what holds a wrong one, projects before and after an AI, records of what it did, questions with known answers, and what the scores of AI safety benchmarks do not show | Yes |
-| 1 | AI agent testing | `ai-testing:agents` | What agents and tool servers can reach and do in a plant, what refuses a wrong command outside of them, rights and approvals, records of actions, drills for a copy, and every way to a protection | Yes |
-| 1 | IoT and embedded device testing | `device-testing:iot` | A review of devices, components, settings, zone borders and reach, with ISA/IEC 62443-4-2, ETSI EN 303 645, OWASP ISVS and ISTG, WELMEC 7.2 and the properties of MITRE EMB3D. Takes the firmware, boot, radio, port and chip checks of the application and AI skills, records what people tried on a bench, and gives the results back | Yes |
-| 4 | Corrective action | `corrective-action:root-cause` | Tested root causes, looked at for security, safety and quality together, and actions that a person approved, that were carried out everywhere, and that hold | Yes |
-| 5 | Remediation | `remediation:pull-request` | One reviewed change per cause | Yes |
-| 6 | Quality control | `quality-control:change` | Released changes, documents, AI work and hardware, a list of what was left out in a hurry, and tested maintenance for assets, people, data and operations | Yes |
-| 7 | Dynamic testing | `dynamic-testing:input-output` | Real devices, applications, inputs and outputs, interfaces and data, run with wrong, missing, late and repeated input, load, lost partners and failures, and what really happened | Yes |
-| 7 | Verification | `verification:independent` | Independent proof that the change meets the requirement | Yes |
-| 8 | Acceptance testing: FAT, SAT and UAT | `functional-acceptance:test` | Proof that every quality, safety and security function works as required, expected and designed, for each requirement source of the user | Yes |
-| 8 | ISA/IEC 62443-3-3 and 4-2 technical testing | `requirement-testing:iec-62443` | Proof by test for each technical security requirement | Yes |
-| 9 | Intrusive test case V&V | `intrusive-testing:v-and-v` | Attack cases run in an isolated environment | Yes |
-| 10 | Validation | `validation:intended-use` | Proof that it does what its users need in real use, that what is handed over and running is what was approved, and that corrective actions last | Yes |
-| 11 | Operational test and evaluation (OT&E) | `operational-test:evaluation` | Whether real users achieve the mission with it, in real conditions and over time: effective, suitable, survivable and safe | Yes |
-| 12 | POA&M, punch list, workflow and traceability | `orchestration:traceability` | Tracks every item above from finding to closed decision | Yes |
+| 1 | Quality assurance | `quality-assurance:process` | The process, criteria and required evidence agreed before testing starts | [**Done**](./Quality_and_Improvement/quality-assurance) |
+| 1 | Weakness prevention (CWE, CVE, CPE) | `reference:cwe-cpe-cci` | Design rules, requirements, tests and checks that keep known kinds of weaknesses out, and the way from a record or finding back to the missing rule | [**Done**](./Engineering_References/weakness-prevention) |
+| 1 | Controls and benchmarks (CCI, NIST, STIG, ISA/IEC 62443) | `reference:controls-benchmarks` | Tested controls and settings, and one list of checks for each change that every skill shares | [**Done**](./Engineering_References/controls-and-benchmarks) |
+| 1 | PLC and control logic engineering: what must never happen | `engineering-check:plc-logic` | Conditions that must never happen in control logic and the plant, a search for a way to each, FAT and SAT tests, and every chain from AI, APIs, IoT and edge programs to an output | [**Done**](./Engineering_References/plc-logic-engineering) |
+| 1 | Safety systems: SIS, safety PLC and every other safety function | `logic-testing:safety-logic` | For each safety function: requirement, logic, parts, time, numbers, bypasses, versions and proof test compared, the safety logic searched in every state, and cases that people and AI run on real equipment under a signed order | [**Done**](./Engineering_References/safety-systems-testing) |
+| 1 | API and application testing | `application-testing:api` | Every way from outside to control and what is checked on it, the full OWASP lists for each application, rights by role, and the checks that a device test, AI test or control logic review has to take | [**Done**](./Engineering_References/api-application-testing) |
+| 1 | AI model testing (LLM, multimodal, machine learning) | `ai-testing:models` | Where AI is in PLC, SCADA, DCS, BMS and safety products, what its answers can move and what holds a wrong one, projects before and after an AI, records of what it did, questions with known answers, and what the scores of AI safety benchmarks do not show | [**Done**](./Engineering_References/ai-model-testing) |
+| 1 | AI agent testing | `ai-testing:agents` | What agents and tool servers can reach and do in a plant, what refuses a wrong command outside of them, rights and approvals, records of actions, drills for a copy, and every way to a protection | [**Done**](./Engineering_References/ai-agent-testing) |
+| 1 | IoT and embedded device testing | `device-testing:iot` | A review of devices, components, settings, zone borders and reach, with ISA/IEC 62443-4-2, ETSI EN 303 645, OWASP ISVS and ISTG, WELMEC 7.2 and the properties of MITRE EMB3D. Takes the firmware, boot, radio, port and chip checks of the application and AI skills, records what people tried on a bench, and gives the results back | [**Done**](./Engineering_References/iot-device-testing) |
+| 4 | Corrective action | `corrective-action:root-cause` | Tested root causes, looked at for security, safety and quality together, and actions that a person approved, that were carried out everywhere, and that hold | [**Done**](./Quality_and_Improvement/corrective-action) |
+| 5 | Remediation | `remediation:pull-request` | One reviewed change per cause | [**Done**](./Workflow_and_Traceability/approved-fix-remediation) |
+| 6 | Quality control | `quality-control:change` | Released changes, documents, AI work and hardware, a list of what was left out in a hurry, and tested maintenance for assets, people, data and operations | [**Done**](./Quality_and_Improvement/quality-control) |
+| 7 | Dynamic testing | `dynamic-testing:input-output` | Real devices, applications, inputs and outputs, interfaces and data, run with wrong, missing, late and repeated input, load, lost partners and failures, and what really happened | [**Done**](./Verification_and_Validation/dynamic-testing) |
+| 7 | Verification | `verification:independent` | Independent proof that the change meets the requirement | [**Done**](./Verification_and_Validation/independent-verification) |
+| 8 | Acceptance testing: FAT, SAT and UAT | `functional-acceptance:test` | Proof that every quality, safety and security function works as required, expected and designed, for each requirement source of the user | [**Done**](./Verification_and_Validation/acceptance-testing) |
+| 8 | ISA/IEC 62443-3-3 and 4-2 technical testing | `requirement-testing:iec-62443` | Proof by test for each technical security requirement | [**Done**](./Verification_and_Validation/iec-62443-testing) |
+| 9 | Intrusive test case V&V | `intrusive-testing:v-and-v` | Attack cases run in an isolated environment | [**Done**](./Verification_and_Validation/dynamic-testing) |
+| 10 | Validation | `validation:intended-use` | Proof that it does what its users need in real use, that what is handed over and running is what was approved, and that corrective actions last | [**Done**](./Verification_and_Validation/validation) |
+| 11 | Operational test and evaluation (OT&E) | `operational-test:evaluation` | Whether real users achieve the mission with it, in real conditions and over time: effective, suitable, survivable and safe | [**Done**](./Verification_and_Validation/operational-test-evaluation) |
+| 12 | POA&M, punch list, workflow and traceability | `orchestration:traceability` | Tracks every item above from finding to closed decision | [**Done**](./Workflow_and_Traceability/poam-and-traceability) |
 
 Areas with the same order can run side by side. When a skill is not available yet, the finding goes to a person.
 
@@ -150,19 +150,19 @@ To trace one part both ways: `python3 Workflow_and_Traceability/build_interdepen
 | Name | Where it is found | Depends on | Skill |
 |---|---|---|---|
 | Assembly | Boot code, drivers, interrupt handlers and firmware | Hardware | Coming |
-| C | Protocol stacks, controller runtimes, operating systems and the Python interpreter | Assembly | Yes |
+| C | Protocol stacks, controller runtimes, operating systems and the Python interpreter | Assembly | [**Done**](./Programming_Languages/c-security-defect-testing) |
 | C++ | HMI, engineering tools, protocol libraries and AI runtimes | C, Assembly | Coming |
 | Rust | Newer drivers, gateways and Python extensions | C, Assembly | Coming |
 | Go | Cloud agents, brokers and gateways | C, Assembly | Coming |
 | Java | SCADA servers, gateways, building systems and Android tools | C, C++ | Coming |
 | C# and .NET | HMI, historians, OPC and Windows engineering tools | C++ | Coming |
-| Python | Tools, gateways, data and AI | C, C++, Rust | Yes |
+| Python | Tools, gateways, data and AI | C, C++, Rust | [**Done**](./Programming_Languages/python-security-defect-testing) |
 | JavaScript, TypeScript and Node.js | Web HMI, Node-RED flows, cloud functions and tool servers of AI agents. TypeScript becomes JavaScript before it runs, so one skill covers both | C++, C | Coming |
 | Objective-C | Older iOS and macOS operator apps | C, Assembly | Coming |
 | Swift | iOS and macOS operator apps | C, Objective-C | Coming |
 | Kotlin | Android operator apps | Java | Coming |
 | R | Process statistics and quality analysis | C, C++ | Coming |
-| SQL | Historians, recipes, alarms and batch records | C, C++ | Yes |
+| SQL | Historians, recipes, alarms and batch records | C, C++ | [**Done**](./Programming_Languages/sql-security-defect-testing) |
 | Shell and PowerShell | Maintenance, install and startup scripts | C, C# and .NET | Coming |
 | Visual Basic and VBA | HMI scripts and engineering spreadsheets | C++, Windows | Coming |
 | VHDL and Verilog | FPGA logic in relays, drives and controllers | Hardware | Coming |
@@ -185,7 +185,7 @@ To trace one part both ways: `python3 Workflow_and_Traceability/build_interdepen
 |---|---|---|---|
 | IEC 61499 function blocks | Event-driven, distributed control | C++, Java, Structured Text, Windows, Linux | Coming |
 | Vendor function blocks and libraries | Often locked, so the source may not be visible | Ladder Diagram, Function Block Diagram, Structured Text, C | Coming |
-| Safety logic (SIS and safety PLC) | Functional safety rules apply. Tested on real equipment in labs, spares, FAT, SAT, pre-production and approved windows, never in running production | Ladder Diagram, Function Block Diagram, Structured Text, C, Linux, VxWorks, QNX | Yes |
+| Safety logic (SIS and safety PLC) | Functional safety rules apply. Tested on real equipment in labs, spares, FAT, SAT, pre-production and approved windows, never in running production | Ladder Diagram, Function Block Diagram, Structured Text, C, Linux, VxWorks, QNX | [**Done**](./Engineering_References/safety-systems-testing) |
 
 ## Operating systems
 
@@ -986,20 +986,20 @@ Checks that quality control adds when a change or delivery touches a part of the
 
 ## Build plan
 
-Order of work. One skill at a time, each in its own pull request. The order can change; nothing is dropped from it.
+Order of work. One skill at a time, each in its own pull request. The order can change; nothing is dropped from it. A skill is marked as done in its own pull request, so this page is right when that is merged. The build stops when a finished skill is missing here.
 
-| Step | Skills, in order | Status |
-|---|---|---|
-| Shared verification and quality skills | Quality assurance, Verification, Validation, Quality control, Corrective action, Weakness prevention, Controls and benchmarks | 7 of 7 done |
-| What must never happen: control logic, APIs, AI and IoT on one list | PLC and control logic engineering: what must never happen, API and application testing, AI model testing, AI agent testing, IoT and embedded device testing | 5 of 5 done |
-| Test and acceptance skills | ISA/IEC 62443-3-3 and 4-2 technical testing, Acceptance testing: FAT, SAT and UAT, Operational test and evaluation, Dynamic testing, Intrusive test case V&V | 5 of 5 done |
-| Languages | SQL, C++, Rust, Java, JavaScript, TypeScript and Node.js, Objective-C, R | 1 of 7 done |
-| Control logic | Structured Text, Ladder Diagram, Function Block Diagram, Sequential Function Chart, Instruction List, Safety logic | 1 of 6 done |
-| Operating systems | Windows, Linux, macOS, FreeBSD, Android, iOS and iPadOS | 0 of 6 done |
-| Real-time operating systems | VxWorks, QNX, Nucleus, Windows CE and Windows Embedded Compact, INTEGRITY, PikeOS, LynxOS, FreeRTOS, Zephyr, ThreadX, RTEMS | 0 of 11 done |
-| Peripherals, one by one | Sensors and transmitters, Valves, actuators and positioners, Drives and motor starters, Remote I/O modules, Protective relays and meters, HMI panels and operator tablets, Gateways and protocol converters, Radios, modems and antennas, Cameras and access control, USB devices and engineering laptops, Handheld communicators and calibrators, UPS, PDU and power supplies | 0 of 12 done |
-| Protocols, one by one | Modbus TCP, Modbus RTU and ASCII, EtherNet/IP and CIP, Siemens S7comm and S7comm-Plus, DNP3 and Secure Authentication, BACnet/IP and MS/TP, OPC UA | 0 of 7 done |
-| The rest of the stack, one by one | Every conduit, and every other language, logic language and protocol on this page, with the IT protocols that they use | Coming |
+| Step | Done | Still to come, in order | Status |
+|---|---|---|---|
+| Shared verification, quality and tracking skills | Quality assurance, Verification, Validation, Quality control, Corrective action, Weakness prevention, Controls and benchmarks, POA&M, punch list, workflow and traceability, Remediation | None left | 9 of 9 done |
+| What must never happen: control logic, APIs, AI and IoT on one list | PLC and control logic engineering: what must never happen, API and application testing, AI model testing, AI agent testing, IoT and embedded device testing | None left | 5 of 5 done |
+| Test and acceptance skills | ISA/IEC 62443-3-3 and 4-2 technical testing, Acceptance testing: FAT, SAT and UAT, Operational test and evaluation, Dynamic testing, Intrusive test case V&V | None left | 5 of 5 done |
+| Languages | Python, C, SQL | C++, Rust, Java, JavaScript, TypeScript and Node.js, Objective-C, R | 3 of 9 done |
+| Control logic | Safety logic | Structured Text, Ladder Diagram, Function Block Diagram, Sequential Function Chart, Instruction List | 1 of 6 done |
+| Operating systems | None yet | Windows, Linux, macOS, FreeBSD, Android, iOS and iPadOS | 0 of 6 done |
+| Real-time operating systems | None yet | VxWorks, QNX, Nucleus, Windows CE and Windows Embedded Compact, INTEGRITY, PikeOS, LynxOS, FreeRTOS, Zephyr, ThreadX, RTEMS | 0 of 11 done |
+| Peripherals, one by one | None yet | Sensors and transmitters, Valves, actuators and positioners, Drives and motor starters, Remote I/O modules, Protective relays and meters, HMI panels and operator tablets, Gateways and protocol converters, Radios, modems and antennas, Cameras and access control, USB devices and engineering laptops, Handheld communicators and calibrators, UPS, PDU and power supplies | 0 of 12 done |
+| Protocols, one by one | None yet | Modbus TCP, Modbus RTU and ASCII, EtherNet/IP and CIP, Siemens S7comm and S7comm-Plus, DNP3 and Secure Authentication, BACnet/IP and MS/TP, OPC UA | 0 of 7 done |
+| The rest of the stack, one by one | None yet | Every conduit, and every other language, logic language and protocol on this page, with the IT protocols that they use | Coming |
 
 ### Required, and not finished until they exist
 
@@ -1105,7 +1105,7 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 6. Has a test kit that a person can run where the skill was not tried, with a chapter for both in its guide.
 7. Has a guide, tests of its own, and versions for each kind of AI.
 8. Arrives in its own pull request.
-9. Updates its status everywhere. `build_interdependencies.py --check` names every page that still says it is coming, or does not list it.
+9. Updates its status everywhere, in its own pull request: the list on top, its table and the build plan show it as done. `build_interdependencies.py --check` names every page that still says it is coming, or does not list it.
 10. Has `assets/handoffs.json`: what it passes on, in which file and columns, what comes back, who does the work until the other skill exists, and from whom it takes work. It takes everything that finished skills already pass to it.
 11. Uses `Workflow_and_Traceability/attribution`: every step in its record and every report shows who, what, when, where, how and why, for people and AIs.
 
