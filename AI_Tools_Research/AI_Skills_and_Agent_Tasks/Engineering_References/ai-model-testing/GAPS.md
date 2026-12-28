@@ -113,15 +113,14 @@ What this skill does not do yet, or was never tried on.
 - **Why it matters:** A study that looks complete ends the search for the hazard that is missing.
 - **What to add:** The functional safety person, and a study by people without the AI.
 - **How:**
-  1. Give `requests-for-safety.csv` to the functional safety person.
-  2. Let a second group do one node without the AI, and compare both.
-  3. Ask the maker for the qualification of the AI part, not only of the tool.
-  4. Compare the safety program with the approved requirements, line by line.
-  5. Load the AI feature as an asset of its own into `iec-62443-testing`, with its zone. It then gets the target of that zone, and its paths are compared with the conduits.
+  1. Compare and search a safety program that an AI wrote or converted with `compare` and `prove` of `safety-systems-testing`, and load `requests-for-safety.csv` there with `collect --requests`.
+  2. Give `requests-for-safety.csv` to the functional safety person.
+  3. Let a second group do one node without the AI, and compare both.
+  4. Ask the maker for the qualification of the AI part, not only of the tool.
+  5. Compare the safety program with the approved requirements, line by line.
+  6. Load the AI feature as an asset of its own into `iec-62443-testing`, with its zone. It then gets the target of that zone, and its paths are compared with the conduits.
 - **Where:** `references/method.md`
 - **Closed when:** The functional safety person decided about each AI that touches safety, in writing
-- **What to add to planned skills:**
-  - Safety logic (SIS and safety PLC) (`logic-testing:safety-logic`): Safety programs that an AI wrote or converted: voting, reset, bypass, safe state
 
 ## AIM-GAP-07
 

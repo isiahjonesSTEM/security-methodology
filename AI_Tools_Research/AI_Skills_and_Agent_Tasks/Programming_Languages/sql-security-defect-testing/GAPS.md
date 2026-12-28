@@ -141,13 +141,12 @@ What this skill does not do yet, or was never tried on.
 - **Why it matters:** A wrong limit in a table can move a machine.
 - **What to add:** The names that your plant uses, and a review by a functional safety person.
 - **How:**
-  1. Add your names to `CONTROL` in `project.py` and `SAFETY` in `checks_plant.py`.
-  2. Show the list to your functional safety person with the step `safety`.
-  3. Correct the list with what the person says.
+  1. Load the values that reach safety logic into `safety-systems-testing` as `writer` or `standard_signal`. A table that can change a trip value or bypass is always a finding there.
+  2. Add your names to `CONTROL` in `project.py` and `SAFETY` in `checks_plant.py`.
+  3. Show the list to your functional safety person with the step `safety`.
+  4. Correct the list with what the person says.
 - **Where:** `scripts/project.py`, `scripts/checks_plant.py`
 - **Closed when:** The person agrees with the findings
-- **What to add to planned skills:**
-  - Safety logic (SIS and safety PLC) (`logic-testing:safety-logic`): Whether the safety logic takes values from a database, and what it does without them
 
 ## SQL-GAP-09
 

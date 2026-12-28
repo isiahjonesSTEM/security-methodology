@@ -1,0 +1,886 @@
+{
+ "about": "Checks for safety functions and safety systems, in our own words. Each one is something that must never be so. way: S search in logic, F files and settings compared, B bench or other approved place, P a person shows it.",
+ "areas": {
+  "process": "Process safety (SIS)",
+  "shutdown": "Shutdown levels and units",
+  "machine": "Machine safety",
+  "burner": "Burners, boilers and furnaces",
+  "fire-gas": "Fire and gas",
+  "rotating": "Turbines, compressors and other rotating machines",
+  "power": "Electrical protection, batteries and UPS",
+  "building": "Buildings, elevators, smoke control and life safety",
+  "moving": "Robots, mobile robots, cranes, hoists and conveyors",
+  "transport": "Rail, tunnels and airfields",
+  "water": "Water, pipelines, storage and laboratories",
+  "mechanical": "Relief devices, interlocks, relays and other safety without a program"
+ },
+ "specialist": {
+  "transport": "Rail, tunnel and airfield safety have authorities and rules of their own. This skill prepares questions. The authorized specialist decides."
+ },
+ "groups": {
+  "REQ": {
+   "name": "Safety requirements",
+   "lens": "safety, quality, traceability",
+   "level": "function",
+   "areas": [],
+   "rules": [
+    "FLOW"
+   ],
+   "sources": [
+    "S-61511-8",
+    "S-61511-10"
+   ]
+  },
+  "INP": {
+   "name": "Sensors and inputs",
+   "lens": "safety, quality",
+   "level": "function",
+   "areas": [],
+   "rules": [
+    "INP",
+    "GUARD"
+   ],
+   "sources": [
+    "S-61511-11",
+    "V12",
+    "V11"
+   ]
+  },
+  "VOT": {
+   "name": "Voting and degradation",
+   "lens": "safety, quality",
+   "level": "function",
+   "areas": [],
+   "rules": [
+    "FAIL"
+   ],
+   "sources": [
+    "S-61511-11",
+    "S-61511-12"
+   ]
+  },
+  "TRP": {
+   "name": "Trip logic and set values",
+   "lens": "safety, security",
+   "level": "function",
+   "areas": [],
+   "rules": [
+    "GUARD",
+    "FLOW"
+   ],
+   "sources": [
+    "S-61511-10",
+    "S-61511-12",
+    "T0837",
+    "T0880"
+   ]
+  },
+  "LAT": {
+   "name": "Latch, reset and first-out",
+   "lens": "safety, quality",
+   "level": "function",
+   "areas": [],
+   "rules": [
+    "FLOW",
+    "HOLD"
+   ],
+   "sources": [
+    "S-61511-12",
+    "S-14118"
+   ]
+  },
+  "BYP": {
+   "name": "Bypass, override, inhibit and force",
+   "lens": "safety, security, traceability",
+   "level": "function",
+   "areas": [],
+   "rules": [
+    "GUARD",
+    "TELL"
+   ],
+   "sources": [
+    "S-61511-11",
+    "S-61511-16",
+    "T0837",
+    "T0880"
+   ]
+  },
+  "OUT": {
+   "name": "Outputs and final elements",
+   "lens": "safety, quality",
+   "level": "function",
+   "areas": [],
+   "rules": [
+    "FAIL"
+   ],
+   "sources": [
+    "S-61511-11"
+   ]
+  },
+  "TIM": {
+   "name": "Response time",
+   "lens": "safety",
+   "level": "function",
+   "areas": [],
+   "rules": [
+    "TIME"
+   ],
+   "sources": [
+    "S-61511-10",
+    "S-61511-11"
+   ]
+  },
+  "DIA": {
+   "name": "Diagnostics and faults",
+   "lens": "safety, quality",
+   "level": "unit",
+   "areas": [],
+   "rules": [
+    "FAIL",
+    "TELL"
+   ],
+   "sources": [
+    "S-61511-11",
+    "S-61511-16"
+   ]
+  },
+  "SEP": {
+   "name": "Independence and separation from control",
+   "lens": "safety, security",
+   "level": "unit",
+   "areas": [],
+   "rules": [
+    "GUARD",
+    "OPEN"
+   ],
+   "sources": [
+    "S-61511-9",
+    "S-61511-11",
+    "V14",
+    "T0880"
+   ]
+  },
+  "COM": {
+   "name": "Safety communication",
+   "lens": "safety, security",
+   "level": "unit",
+   "areas": [],
+   "rules": [
+    "SECR",
+    "TRUE"
+   ],
+   "sources": [
+    "S-61511-11",
+    "T1692.001",
+    "V14"
+   ]
+  },
+  "ACC": {
+   "name": "Access and who may change",
+   "lens": "security, safety, traceability",
+   "level": "unit",
+   "areas": [],
+   "rules": [
+    "WHO",
+    "MAY"
+   ],
+   "sources": [
+    "S-61511-11",
+    "S-61511-17",
+    "T0858",
+    "T0843",
+    "T0859"
+   ]
+  },
+  "SIG": {
+   "name": "Signature, version and compare",
+   "lens": "traceability, safety",
+   "level": "unit",
+   "areas": [],
+   "rules": [
+    "TRUE"
+   ],
+   "sources": [
+    "S-61511-12",
+    "S-61511-17",
+    "V5",
+    "T0889"
+   ]
+  },
+  "PRG": {
+   "name": "Safety program",
+   "lens": "safety, quality",
+   "level": "unit",
+   "areas": [],
+   "rules": [
+    "CLEAR",
+    "START"
+   ],
+   "sources": [
+    "S-61511-12",
+    "V1",
+    "P-CP2",
+    "P-CP19"
+   ]
+  },
+  "STA": {
+   "name": "Power up, restart, redundancy and online change",
+   "lens": "safety, quality",
+   "level": "unit",
+   "areas": [],
+   "rules": [
+    "START",
+    "FAIL"
+   ],
+   "sources": [
+    "S-61511-11",
+    "S-61511-12",
+    "V15",
+    "T0816"
+   ]
+  },
+  "PTT": {
+   "name": "Proof test, repair and spare parts",
+   "lens": "safety, quality, traceability",
+   "level": "function",
+   "areas": [],
+   "rules": [
+    "HOLD"
+   ],
+   "sources": [
+    "S-61511-16"
+   ]
+  },
+  "NUM": {
+   "name": "Numbers of the calculation",
+   "lens": "safety, quality",
+   "level": "function",
+   "areas": [],
+   "rules": [
+    "NUM"
+   ],
+   "sources": [
+    "S-61511-11"
+   ]
+  },
+  "MAC": {
+   "name": "Machines",
+   "lens": "safety, quality",
+   "level": "function",
+   "areas": [
+    "machine",
+    "moving"
+   ],
+   "rules": [
+    "GUARD",
+    "FAIL"
+   ],
+   "sources": [
+    "S-13849",
+    "S-62061",
+    "S-60204",
+    "S-14118"
+   ]
+  },
+  "BRN": {
+   "name": "Burners, boilers and furnaces",
+   "lens": "safety",
+   "level": "function",
+   "areas": [
+    "burner"
+   ],
+   "rules": [
+    "FLOW",
+    "FAIL"
+   ],
+   "sources": [
+    "S-85",
+    "S-86",
+    "S-61511-12"
+   ]
+  },
+  "FGS": {
+   "name": "Fire and gas",
+   "lens": "safety, quality",
+   "level": "function",
+   "areas": [
+    "fire-gas",
+    "building"
+   ],
+   "rules": [
+    "FAIL",
+    "GUARD"
+   ],
+   "sources": [
+    "S-72",
+    "S-61511-11"
+   ]
+  },
+  "PRO": {
+   "name": "Pressure, level, rotating machines and shutdown levels",
+   "lens": "safety",
+   "level": "function",
+   "areas": [
+    "process",
+    "rotating",
+    "shutdown",
+    "water"
+   ],
+   "rules": [
+    "FAIL",
+    "FLOW"
+   ],
+   "sources": [
+    "S-61511-10",
+    "S-61511-12"
+   ]
+  },
+  "PWR": {
+   "name": "Power, grounding and surroundings",
+   "lens": "safety, quality",
+   "level": "unit",
+   "areas": [],
+   "rules": [
+    "FAIL"
+   ],
+   "sources": [
+    "S-61511-11"
+   ]
+  },
+  "HMI": {
+   "name": "What people see and do",
+   "lens": "safety, quality",
+   "level": "unit",
+   "areas": [],
+   "rules": [
+    "SHOW",
+    "TELL"
+   ],
+   "sources": [
+    "S-61511-11",
+    "S-62682",
+    "S-ISA101",
+    "T0829",
+    "T0878"
+   ]
+  },
+  "REC": {
+   "name": "Records and events",
+   "lens": "traceability, security",
+   "level": "unit",
+   "areas": [],
+   "rules": [
+    "TELL"
+   ],
+   "sources": [
+    "S-61511-16",
+    "S-61511-19",
+    "T0872"
+   ]
+  },
+  "CHG": {
+   "name": "Changes and the end of life",
+   "lens": "traceability, safety",
+   "level": "unit",
+   "areas": [],
+   "rules": [
+    "CLEAR"
+   ],
+   "sources": [
+    "S-61511-5",
+    "S-61511-17",
+    "S-61511-18"
+   ]
+  },
+  "OLD": {
+   "name": "Backlog of older versions",
+   "lens": "security, safety, quality",
+   "level": "unit",
+   "areas": [],
+   "rules": [
+    "PART"
+   ],
+   "sources": [
+    "S-61511-5",
+    "S-61511-17",
+    "V13"
+   ]
+  },
+  "SUP": {
+   "name": "Engineering station, makers and tools",
+   "lens": "security, traceability",
+   "level": "unit",
+   "areas": [],
+   "rules": [
+    "PART",
+    "WHO"
+   ],
+   "sources": [
+    "S-61511-5",
+    "S-61511-16",
+    "T0862"
+   ]
+  },
+  "AIR": {
+   "name": "AI, API, IoT and edge at the border",
+   "lens": "security, safety",
+   "level": "unit",
+   "areas": [],
+   "rules": [
+    "MAY",
+    "TRUST"
+   ],
+   "sources": [
+    "LLM03",
+    "ASI02",
+    "V14",
+    "S-61511-9"
+   ]
+  },
+  "VAR": {
+   "name": "Safety variants of standard products",
+   "lens": "safety, security, quality",
+   "level": "unit",
+   "areas": [],
+   "rules": [
+    "PART",
+    "TRUE"
+   ],
+   "sources": [
+    "S-61511-11"
+   ]
+  },
+  "POW": {
+   "name": "Electrical protection",
+   "lens": "safety, security, quality",
+   "level": "function",
+   "areas": [
+    "power",
+    "rotating"
+   ],
+   "rules": [
+    "FAIL",
+    "GUARD"
+   ],
+   "sources": [
+    "T0837",
+    "T0838"
+   ]
+  },
+  "BLD": {
+   "name": "Buildings and life safety",
+   "lens": "safety, quality",
+   "level": "function",
+   "areas": [
+    "building"
+   ],
+   "rules": [
+    "FAIL",
+    "FLOW"
+   ],
+   "sources": [
+    "S-72"
+   ]
+  },
+  "MOV": {
+   "name": "Robots, vehicles, cranes and conveyors",
+   "lens": "safety, quality",
+   "level": "function",
+   "areas": [
+    "moving",
+    "machine"
+   ],
+   "rules": [
+    "GUARD",
+    "FAIL"
+   ],
+   "sources": [
+    "S-13849",
+    "S-60204"
+   ]
+  },
+  "TRA": {
+   "name": "Rail, tunnels and airfields",
+   "lens": "safety, quality",
+   "level": "function",
+   "areas": [
+    "transport"
+   ],
+   "rules": [
+    "FLOW"
+   ],
+   "sources": []
+  },
+  "WAT": {
+   "name": "Water, pipelines, storage and laboratories",
+   "lens": "safety, quality",
+   "level": "function",
+   "areas": [
+    "water"
+   ],
+   "rules": [
+    "FLOW",
+    "FAIL"
+   ],
+   "sources": [
+    "S-61511-10",
+    "S-61511-12"
+   ]
+  },
+  "NON": {
+   "name": "Safety without a program",
+   "lens": "safety, quality",
+   "level": "function",
+   "areas": [
+    "mechanical"
+   ],
+   "rules": [
+    "HOLD"
+   ],
+   "sources": [
+    "S-61511-16"
+   ]
+  }
+ },
+ "always": [
+  {
+   "key": "WRITE",
+   "text": "An AI, API, script or the control system can write into a safety program, a trip value, a bypass or a force",
+   "check": "AIR-01"
+  },
+  {
+   "key": "NETWORK",
+   "text": "The safety device can be changed over the network with nobody at the device",
+   "check": "ACC-01"
+  },
+  {
+   "key": "BORDER",
+   "text": "The border of the safety zone can be managed from the less trusted side",
+   "check": "SEP-05"
+  },
+  {
+   "key": "DEMAND",
+   "text": "A demand does not lead to the safe state, in some state of the logic",
+   "check": "TRP-01"
+  },
+  {
+   "key": "HOLD",
+   "text": "A reset, a bypass or a mode can hold a trip back without limit",
+   "check": "LAT-03"
+  },
+  {
+   "key": "FORCE",
+   "text": "A force or bypass is in operation without time limit, alarm and named person",
+   "check": "BYP-01"
+  },
+  {
+   "key": "STANDARD",
+   "text": "A standard signal can release a safety output alone",
+   "check": "SEP-01"
+  },
+  {
+   "key": "SIGNATURE",
+   "text": "The running safety program differs from the validated one, or has no signature",
+   "check": "SIG-01"
+  },
+  {
+   "key": "KEY",
+   "text": "The key switch allows changes during operation",
+   "check": "ACC-02"
+  },
+  {
+   "key": "PROOF",
+   "text": "No proof test, a late one, or one that never went from the process to the final element",
+   "check": "PTT-01"
+  },
+  {
+   "key": "NOREQ",
+   "text": "A safety function that nobody wrote a requirement for",
+   "check": "REQ-01"
+  }
+ ],
+ "sources": {
+  "S-61511-18": "IEC 61511-1:2016 clause 18 SIS decommissioning",
+  "S-61511-19": "IEC 61511-1:2016 clause 19 Information and documentation requirements",
+  "S-13849": "ISO 13849-1:2023 Safety of machinery. Safety-related parts of control systems. Part 1: General principles for design",
+  "S-62061": "IEC 62061:2021 Safety of machinery. Functional safety of safety-related control systems",
+  "S-85": "NFPA 85 Boiler and Combustion Systems Hazards Code",
+  "S-86": "NFPA 86 Standard for Ovens and Furnaces",
+  "S-72": "NFPA 72 National Fire Alarm and Signaling Code",
+  "S-13851": "ISO 13851 Safety of machinery. Two-hand control devices",
+  "S-13850": "ISO 13850 Safety of machinery. Emergency stop function. Principles for design",
+  "S-13855": "ISO 13855 Safety of machinery. Positioning of safeguards"
+ },
+ "checks": [
+  {"id": "REQ-01", "group": "REQ", "way": ["P"], "never": "Safety function in the logic, and no requirement for it, or a requirement without logic", "how": "List both, and match one by one", "prevent": "One ID from hazard to requirement, logic, test and proof test", "sources": []},
+  {"id": "REQ-02", "group": "REQ", "way": ["P"], "never": "Requirement does not name the safe state, or two functions want opposite safe states", "how": "Ask for the safe state of each output, alone and together", "prevent": "Safe state for each function and for each combination", "sources": []},
+  {"id": "REQ-03", "group": "REQ", "way": ["P"], "never": "Set value without its reason, unit, range of the sensor, accuracy and process safety time", "how": "Read each one against the analysis", "prevent": "Set value sheet with calculation", "sources": []},
+  {"id": "REQ-04", "group": "REQ", "way": ["F"], "never": "Cause and effect chart, requirement and logic differ", "how": "Compare all three, cell by cell", "prevent": "One source, and the others made from it", "sources": []},
+  {"id": "REQ-05", "group": "REQ", "way": ["P"], "never": "Demand mode, integrity level or proof test interval is missing, or was assumed", "how": "Ask for the analysis behind each", "prevent": "Taken from the approved analysis only", "sources": []},
+  {"id": "REQ-06", "group": "REQ", "way": ["P"], "never": "Start, shutdown, maintenance and grade change have no requirement", "how": "Ask for each mode of the unit", "prevent": "Modes and allowed bypasses in the requirement", "sources": []},
+  {"id": "REQ-07", "group": "REQ", "way": ["P"], "never": "Requirement cannot be tested, for example \"fast\" or \"safe\"", "how": "Try to write its test", "prevent": "Number, unit and test for each", "sources": []},
+  {"id": "REQ-08", "group": "REQ", "way": ["P"], "never": "Security of the safety system is no requirement", "how": "Look for access, change, bypass and network", "prevent": "Security requirements beside the safety requirements", "sources": []},
+  {"id": "INP-01", "group": "INP", "way": ["S", "B"], "never": "Broken wire, short circuit or lost power of a sensor is not seen as a fault or a trip", "how": "Every value outside of the good range, and quality bad", "prevent": "Limits near 3.6 and 21 mA or as the maker says, line monitoring, fail to trip", "sources": []},
+  {"id": "INP-02", "group": "INP", "way": ["S", "F"], "never": "Contact opens for good and closes for danger, so that a broken wire looks healthy", "how": "Input false in each state", "prevent": "Close for good, open for danger, or monitored line", "sources": []},
+  {"id": "INP-03", "group": "INP", "way": ["F"], "never": "Range or unit in the transmitter, the logic and the screen differ", "how": "Compare the three", "prevent": "One value, checked at each calibration", "sources": []},
+  {"id": "INP-04", "group": "INP", "way": ["S", "B"], "never": "Value is held, filtered or replaced by the last good one, and the trip waits", "how": "Fault and rise together", "prevent": "Fault acts by itself, filter counted in the response time", "sources": []},
+  {"id": "INP-05", "group": "INP", "way": ["S"], "never": "Not a number, overflow or negative value passes the comparison", "how": "Those values", "prevent": "Range check before each comparison", "sources": []},
+  {"id": "INP-06", "group": "INP", "way": ["F", "B"], "never": "Input is simulated in the transmitter or the module, and nobody sees it", "how": "Read the simulation state", "prevent": "Alarm and record for each simulation", "sources": []},
+  {"id": "INP-07", "group": "INP", "way": ["P"], "never": "Sensors of one vote share tap, tube, tray, power supply, card or calibration person", "how": "Draw what they share", "prevent": "Separate them, or count it in the numbers", "sources": []},
+  {"id": "INP-08", "group": "INP", "way": ["S", "B"], "never": "Two channels disagree, and nothing happens", "how": "Difference up to the limit and over it, for the whole time", "prevent": "Deviation alarm with time, and a rule for what follows", "sources": []},
+  {"id": "INP-09", "group": "INP", "way": ["F", "B"], "never": "HART or a configuration tool can change the transmitter while it protects", "how": "Read the write protection, and try it on the bench", "prevent": "Write protection on, and its change is seen", "sources": []},
+  {"id": "VOT-01", "group": "VOT", "way": ["S"], "never": "Vote gives another result than the requirement for some combination of good, bad and faulty", "how": "All combinations, compared with the wanted table", "prevent": "Approved voting block, table in the requirement", "sources": []},
+  {"id": "VOT-02", "group": "VOT", "way": ["S"], "never": "One faulty channel takes the vote apart, for example 2oo3 becomes 2oo2 where 1oo2 is wanted", "how": "Each fault, one after another", "prevent": "Written degradation for the first and second fault", "sources": []},
+  {"id": "VOT-03", "group": "VOT", "way": ["S"], "never": "Bypassed channel counts as healthy", "how": "Bypass with each combination", "prevent": "Vote falls to the written degraded form", "sources": []},
+  {"id": "VOT-04", "group": "VOT", "way": ["S"], "never": "All channels bad or bypassed, and no trip", "how": "All of them", "prevent": "Trip, or time limit approved by a person", "sources": []},
+  {"id": "VOT-05", "group": "VOT", "way": ["S", "F"], "never": "Vote takes the same sensor twice", "how": "Follow each input to its terminal", "prevent": "Check of addresses", "sources": []},
+  {"id": "VOT-06", "group": "VOT", "way": ["S"], "never": "Median or average hides one wrong value", "how": "One value far away, slowly and suddenly", "prevent": "Deviation check beside it", "sources": []},
+  {"id": "VOT-07", "group": "VOT", "way": ["S"], "never": "Degraded vote has no time limit and no alarm", "how": "Fault that stays", "prevent": "Repair time from the requirement, then trip or a decision by a person", "sources": []},
+  {"id": "VOT-08", "group": "VOT", "way": ["S"], "never": "Energize to trip and de-energize to trip are mixed in one vote", "how": "Read the sense of each signal", "prevent": "One sense, named in each tag", "sources": []},
+  {"id": "TRP-01", "group": "TRP", "way": ["S"], "never": "Demand comes, and an output does not go to its safe state, in any state", "how": "Every input in every state, scan by scan", "prevent": "Trip is last and wins over everything", "sources": []},
+  {"id": "TRP-02", "group": "TRP", "way": ["S"], "never": "Result depends on the order of the networks, or an output is written in two places", "how": "Search for each write", "prevent": "One place writes each safety output", "sources": []},
+  {"id": "TRP-03", "group": "TRP", "way": ["F"], "never": "Set value in the controller differs from the approved sheet", "how": "Compare all, also the direction", "prevent": "Compare after each load and each year", "sources": []},
+  {"id": "TRP-04", "group": "TRP", "way": ["F", "B"], "never": "Set value can be changed from the screen, the control system, a database, an API or an AI", "how": "List each way in, and try it on the bench", "prevent": "Constant in the safety program, change over the change process", "sources": []},
+  {"id": "TRP-05", "group": "TRP", "way": ["S"], "never": "High and low, or trip and alarm, are swapped or in the wrong order", "how": "Compare direction and order of all limits", "prevent": "Order check in the logic and on the sheet", "sources": []},
+  {"id": "TRP-06", "group": "TRP", "way": ["S"], "never": "Hysteresis or a delay lets a real demand pass", "how": "Demand as short and as close as the process allows", "prevent": "Values from the requirement", "sources": []},
+  {"id": "TRP-07", "group": "TRP", "way": ["S"], "never": "Permissive for the start also blocks the trip", "how": "Permissive false together with a demand", "prevent": "Permissive only for the start", "sources": []},
+  {"id": "TRP-08", "group": "TRP", "way": ["S"], "never": "One step, mode or unit state switches a function off, and nobody listed it", "how": "Search for each condition in front of a trip", "prevent": "List of all conditions, approved by the safety person", "sources": []},
+  {"id": "TRP-09", "group": "TRP", "way": ["S"], "never": "Pre-alarm comes after the trip, or not at all", "how": "Slow rise", "prevent": "Order and distance from the requirement", "sources": []},
+  {"id": "TRP-10", "group": "TRP", "way": ["S"], "never": "Function acts on the wrong valve, pump or train", "how": "Compare each effect with the chart", "prevent": "Same tag from drawing to terminal", "sources": []},
+  {"id": "LAT-01", "group": "LAT", "way": ["S"], "never": "Trip goes away by itself when the cause goes away", "how": "Cause for one scan", "prevent": "Latch until a person resets", "sources": []},
+  {"id": "LAT-02", "group": "LAT", "way": ["S"], "never": "Reset works while the cause is still there", "how": "Reset with each cause", "prevent": "Reset only without a cause", "sources": []},
+  {"id": "LAT-03", "group": "LAT", "way": ["S"], "never": "Reset held down, stuck or sent again and again prevents a trip", "how": "Reset true for good, and a demand", "prevent": "Edge, never level. Alarm on a reset that stays", "sources": []},
+  {"id": "LAT-04", "group": "LAT", "way": ["S"], "never": "Reset starts the machine or opens the valve", "how": "Reset, and look at each output", "prevent": "Reset gives permission only. Start is a second action", "sources": []},
+  {"id": "LAT-05", "group": "LAT", "way": ["F", "B"], "never": "Reset comes from a place without view of the danger, or over the network", "how": "List each place", "prevent": "Local reset where people can be in the danger zone", "sources": []},
+  {"id": "LAT-06", "group": "LAT", "way": ["S"], "never": "First-out shows the wrong cause, or changes later", "how": "Two causes in one scan and in two", "prevent": "First cause stays until it is acknowledged", "sources": []},
+  {"id": "LAT-07", "group": "LAT", "way": ["S"], "never": "One reset clears several functions", "how": "Several trips at once", "prevent": "Group reset only where the requirement says so", "sources": []},
+  {"id": "LAT-08", "group": "LAT", "way": ["S"], "never": "Operator reset is replaced by a reset of the control system", "how": "Search for its source", "prevent": "Own input", "sources": []},
+  {"id": "BYP-01", "group": "BYP", "way": ["S", "B"], "never": "Bypass without time limit, alarm or record", "how": "Set it, and wait", "prevent": "Time limit, alarm that returns, record of who and why", "sources": []},
+  {"id": "BYP-02", "group": "BYP", "way": ["S"], "never": "Several channels or functions can be bypassed at once", "how": "All pairs", "prevent": "One at a time for each function, or written exception", "sources": []},
+  {"id": "BYP-03", "group": "BYP", "way": ["S", "B"], "never": "Bypass comes over the network without a wired release", "how": "Try it without the key switch", "prevent": "Hardware enable, and it falls away with it", "sources": []},
+  {"id": "BYP-04", "group": "BYP", "way": ["S"], "never": "Bypass stays after a restart, a load or the end of the shift", "how": "Power loss with each bypass", "prevent": "Falls back to protected", "sources": []},
+  {"id": "BYP-05", "group": "BYP", "way": ["S"], "never": "Bypass hides the value or the alarm of the sensor", "how": "Real demand while bypassed", "prevent": "Value, alarm and other protection stay visible", "sources": []},
+  {"id": "BYP-06", "group": "BYP", "way": ["F"], "never": "Forced inputs or outputs in the controller", "how": "Read the list of forces and the state of the key", "prevent": "No force in operation. Load is refused with one", "sources": []},
+  {"id": "BYP-07", "group": "BYP", "way": ["S"], "never": "Start bypass does not end when the start ends", "how": "Start that stops halfway", "prevent": "Ends by process condition and by time, what comes first", "sources": []},
+  {"id": "BYP-08", "group": "BYP", "way": ["S"], "never": "Logic has a hidden bypass: constant, jump, disabled network, test bit", "how": "Search for each", "prevent": "Removed, with a compare that proves it", "sources": []},
+  {"id": "BYP-09", "group": "BYP", "way": ["P"], "never": "Bypass is used, and nobody named what protects instead", "how": "Read the last ones", "prevent": "Other protection named before the bypass starts", "sources": []},
+  {"id": "BYP-10", "group": "BYP", "way": ["F", "B"], "never": "An AI, an API, a script or the control system can set, extend or hide a bypass", "how": "Follow each way", "prevent": "No way there. Always a finding", "sources": []},
+  {"id": "OUT-01", "group": "OUT", "way": ["B"], "never": "Valve does not move, moves partly or too slowly, and the logic is satisfied", "how": "Stroke with time and position", "prevent": "Position feedback with time limit, partial stroke test, proof test", "sources": []},
+  {"id": "OUT-02", "group": "OUT", "way": ["S", "B"], "never": "Feedback differs from the command, and nothing happens", "how": "Each combination", "prevent": "Alarm, and second way to the safe state", "sources": []},
+  {"id": "OUT-03", "group": "OUT", "way": ["P"], "never": "Loss of air, power or oil leaves it where it is", "how": "Ask for the failure direction of each part", "prevent": "Spring to the safe side, or a store that is tested", "sources": []},
+  {"id": "OUT-04", "group": "OUT", "way": ["P"], "never": "Solenoid of the control and of the safety are in the wrong order, so that control can hold it open", "how": "Read the drawing", "prevent": "Safety solenoid nearest to the actuator, or in series", "sources": []},
+  {"id": "OUT-05", "group": "OUT", "way": ["F"], "never": "Manual override, jammer or bypass valve at the element", "how": "Walk down, with photo", "prevent": "Locked, on a list, with alarm", "sources": []},
+  {"id": "OUT-06", "group": "OUT", "way": ["B"], "never": "Relay contact welds, and nobody sees it", "how": "Read back with one contact held", "prevent": "Forced guided contacts with read back", "sources": []},
+  {"id": "OUT-07", "group": "OUT", "way": ["F"], "never": "Output uses a standard module, or its test pulses are switched off", "how": "Read the module settings", "prevent": "Safety output, reason written for each switched off pulse", "sources": []},
+  {"id": "OUT-08", "group": "OUT", "way": ["S"], "never": "Outputs for one safe state fall in the wrong order", "how": "Trip in each state", "prevent": "Order from the requirement", "sources": []},
+  {"id": "OUT-09", "group": "OUT", "way": ["P"], "never": "Element is also used for control, and wears out or leaks", "how": "Ask for its class and the last test", "prevent": "Own element, or proof for shared use", "sources": []},
+  {"id": "TIM-01", "group": "TIM", "way": ["F"], "never": "Sum of sensor, filter, scan, network, logic, output and element is longer than the requirement", "how": "Add the worst case of each", "prevent": "At most the time that the requirement gives", "sources": []},
+  {"id": "TIM-02", "group": "TIM", "way": ["P"], "never": "Requirement uses the whole process safety time and leaves nothing", "how": "Compare both", "prevent": "Margin, often half of it, decided by the safety person", "sources": []},
+  {"id": "TIM-03", "group": "TIM", "way": ["F"], "never": "Watchdog or safety monitoring time is longer than the time that is left", "how": "Read each setting", "prevent": "Longest allowed value on the sheet", "sources": []},
+  {"id": "TIM-04", "group": "TIM", "way": ["S"], "never": "Delay, filter or debounce was added later against false trips", "how": "Compare with the older version", "prevent": "Change with a new calculation", "sources": []},
+  {"id": "TIM-05", "group": "TIM", "way": ["B"], "never": "Measured time differs from the calculated one", "how": "Time from the terminal to the end of the movement", "prevent": "Measure at FAT, SAT and proof test", "sources": []},
+  {"id": "TIM-06", "group": "TIM", "way": ["F"], "never": "Network times out several times before the safe state", "how": "Read timeout, multiplier and number of repeats", "prevent": "All in the sum", "sources": []},
+  {"id": "TIM-07", "group": "TIM", "way": ["B"], "never": "Load, online change or switch over makes a scan late", "how": "Trip during each", "prevent": "Limits of scan time, and an alarm", "sources": []},
+  {"id": "DIA-01", "group": "DIA", "way": ["S", "F"], "never": "Fault of a module, channel or partner leads to no alarm and no safe state", "how": "Each fault bit that the maker offers", "prevent": "Table of faults: what happens for each", "sources": []},
+  {"id": "DIA-02", "group": "DIA", "way": ["S"], "never": "Fault is acknowledged, and the function works on without the part", "how": "Acknowledge, and a demand", "prevent": "Written degradation, time limit", "sources": []},
+  {"id": "DIA-03", "group": "DIA", "way": ["F"], "never": "Diagnostics are switched off for a module or channel", "how": "Read the settings", "prevent": "Reason and approval for each", "sources": []},
+  {"id": "DIA-04", "group": "DIA", "way": ["S"], "never": "Fault handler hides the first fault, or starts the logic again", "how": "Two faults", "prevent": "First fault stays", "sources": []},
+  {"id": "DIA-05", "group": "DIA", "way": ["F"], "never": "Diagnostic coverage in the calculation does not fit what is switched on", "how": "Compare both", "prevent": "Calculation with the real settings", "sources": []},
+  {"id": "DIA-06", "group": "DIA", "way": ["P"], "never": "Faults come often, and people live with them", "how": "Count them for a year", "prevent": "Corrective action, not acknowledge", "sources": []},
+  {"id": "DIA-07", "group": "DIA", "way": ["B"], "never": "Fault to the safe side stops the plant so often that somebody bypasses it", "how": "Count false trips", "prevent": "Better vote or sensor, decided by the safety person", "sources": []},
+  {"id": "DIA-08", "group": "DIA", "way": ["F", "B"], "never": "Safe state after an internal fault of the controller is unknown", "how": "Bench: stop the processor", "prevent": "From the manual, tried once", "sources": []},
+  {"id": "SEP-01", "group": "SEP", "way": ["F"], "never": "Standard signal decides in the safety program", "how": "Follow each input of a safety output to its source", "prevent": "Only safety signals can release. Standard signals can only trip", "sources": []},
+  {"id": "SEP-02", "group": "SEP", "way": ["F"], "never": "Safety and control share sensor, valve, controller, power supply, network, server or engineering station", "how": "List of all shared parts", "prevent": "Separate, or shown and accepted in the analysis", "sources": []},
+  {"id": "SEP-03", "group": "SEP", "way": ["F", "B"], "never": "Control system can write into the safety system", "how": "List each writable tag, and try others on the bench", "prevent": "Few, named, checked for range, and only for uncritical use", "sources": []},
+  {"id": "SEP-04", "group": "SEP", "way": ["F"], "never": "Protections on different layers use the same sensor, logic or person", "how": "Compare the layers of the analysis with the logic", "prevent": "Each layer stands alone", "sources": []},
+  {"id": "SEP-05", "group": "SEP", "way": ["F", "B"], "never": "Network reaches the safety controller from control, office or vendor", "how": "Read rules, then try on the bench", "prevent": "Own zone, own switch or conduit, no way from outside", "sources": []},
+  {"id": "SEP-06", "group": "SEP", "way": ["F"], "never": "One processor runs control and safety, and a change of the standard part touches safety", "how": "Compare the safety signature before and after", "prevent": "Separate memory and tasks, signature unchanged", "sources": []},
+  {"id": "SEP-07", "group": "SEP", "way": ["P"], "never": "Same people, tools and accounts for control and safety", "how": "Ask who has both", "prevent": "Second person for each safety change", "sources": []},
+  {"id": "SEP-08", "group": "SEP", "way": ["F", "B"], "never": "Gateway, OPC server or historian can write although it should only read", "how": "Try a write on the bench", "prevent": "Read only at the safety controller, not only in the gateway", "sources": []},
+  {"id": "SEP-09", "group": "SEP", "way": ["F"], "never": "Fail over of the control system takes the safety network with it", "how": "Read the drawing", "prevent": "No shared part", "sources": []},
+  {"id": "COM-01", "group": "COM", "way": ["F"], "never": "Address, network number or key is used twice, or still has the default value", "how": "List all", "prevent": "Unique for the plant, checked by the tool and by eye", "sources": []},
+  {"id": "COM-02", "group": "COM", "way": ["S", "F"], "never": "Lost partner keeps its last value", "how": "Partner gone, in each state", "prevent": "Safe value at the receiver", "sources": []},
+  {"id": "COM-03", "group": "COM", "way": ["F"], "never": "Watch time, repeat limit or multiplier is too long", "how": "Read each connection", "prevent": "From the response time", "sources": []},
+  {"id": "COM-04", "group": "COM", "way": ["F"], "never": "Value goes over a normal message where a safety protocol is needed", "how": "List every signal between controllers", "prevent": "CIP Safety, PROFIsafe, FSoE, openSAFETY or the protocol of the maker", "sources": []},
+  {"id": "COM-05", "group": "COM", "way": ["F"], "never": "Signature of the partner is not checked after a change", "how": "Compare configuration signatures", "prevent": "Signature check on, and on the sheet", "sources": []},
+  {"id": "COM-06", "group": "COM", "way": ["F"], "never": "Wrong device after a replacement is accepted", "how": "Read the replacement and keying settings", "prevent": "Exact type, and a person confirms the address", "sources": []},
+  {"id": "COM-07", "group": "COM", "way": ["B"], "never": "Repeated, late, swapped or foreign messages lead to a wrong value", "how": "On a bench, with approval", "prevent": "Protocol measures are used and not switched off", "sources": []},
+  {"id": "COM-08", "group": "COM", "way": ["P"], "never": "People think that a safety protocol protects against attack", "how": "Ask", "prevent": "It protects against faults. Attack needs separation and access control", "sources": []},
+  {"id": "COM-09", "group": "COM", "way": ["F"], "never": "Signal between two companies or units has no owner", "how": "List them with their owners", "prevent": "Contract, tested from both sides", "sources": []},
+  {"id": "ACC-01", "group": "ACC", "way": ["F", "B"], "never": "Safety controller takes a program, value or command from the network while the key switch is off", "how": "Bench: try each, with the key in each position", "prevent": "Refused in the controller itself. Always a finding if not", "sources": []},
+  {"id": "ACC-02", "group": "ACC", "way": ["P"], "never": "Key switch stays in program or remote, or the key is in it", "how": "Look at it, with photo and at each round", "prevent": "Key removed and locked, state alarmed", "sources": []},
+  {"id": "ACC-03", "group": "ACC", "way": ["F"], "never": "No password, default password, one password for all, or the same for control and safety", "how": "Ask for the state, never for the password", "prevent": "Own account for each person, second factor at the station", "sources": []},
+  {"id": "ACC-04", "group": "ACC", "way": ["F"], "never": "Safety program is not locked", "how": "Read the lock state", "prevent": "Locked with password, and change needs a second person", "sources": []},
+  {"id": "ACC-05", "group": "ACC", "way": ["F"], "never": "Protected blocks hide logic that nobody at the plant can read", "how": "List them", "prevent": "Source or certificate and test report", "sources": []},
+  {"id": "ACC-06", "group": "ACC", "way": ["F"], "never": "Who changed what is not recorded, or can be deleted", "how": "Read the record", "prevent": "Record outside of the reach of the one who changes", "sources": []},
+  {"id": "ACC-07", "group": "ACC", "way": ["P"], "never": "Maker or integrator can reach it from outside", "how": "List each way", "prevent": "Only for one task, seen by a person, then closed", "sources": []},
+  {"id": "ACC-08", "group": "ACC", "way": ["F"], "never": "Services that nobody needs are open: web, file transfer, old programming protocol", "how": "Read the settings, scan only a bench or in a window", "prevent": "Off", "sources": []},
+  {"id": "SIG-01", "group": "SIG", "way": ["F"], "never": "Running program differs from the validated one", "how": "Signature, date and version against the report", "prevent": "Compare at each round, alarm on change", "sources": []},
+  {"id": "SIG-02", "group": "SIG", "way": ["F"], "never": "Signature missing, or taken again without a new test", "how": "History of signatures", "prevent": "New signature only with an impact analysis and test", "sources": []},
+  {"id": "SIG-03", "group": "SIG", "way": ["F"], "never": "Offline project, source and controller do not fit together", "how": "Compare by the tool of the maker", "prevent": "One controlled copy, checked after each load", "sources": []},
+  {"id": "SIG-04", "group": "SIG", "way": ["F"], "never": "Firmware, module revision or library is not on the certificate", "how": "List against the certificate and safety manual", "prevent": "Approved list", "sources": []},
+  {"id": "SIG-05", "group": "SIG", "way": ["P"], "never": "Backup of the safety program was never loaded anywhere", "how": "Ask for the last time", "prevent": "Load on a spare, compare signature", "sources": []},
+  {"id": "SIG-06", "group": "SIG", "way": ["F"], "never": "Compare shows only that something changed, and not what", "how": "Compare of two exports, network by network", "prevent": "Report of each difference, with reason", "sources": []},
+  {"id": "SIG-07", "group": "SIG", "way": ["F"], "never": "Version in the drawing, the logic and the test report differ", "how": "Compare all three", "prevent": "One number for all", "sources": []},
+  {"id": "PRG-01", "group": "PRG", "way": ["F"], "never": "Language or function that the maker or standard does not allow for this integrity level", "how": "List all against the safety manual", "prevent": "Limited language, certified blocks", "sources": []},
+  {"id": "PRG-02", "group": "PRG", "way": ["S"], "never": "Certified block is used wrong: wrong parameter, output not used, called twice or not in each scan", "how": "Compare each call with its rules", "prevent": "Rules for each block", "sources": []},
+  {"id": "PRG-03", "group": "PRG", "way": ["S"], "never": "Own block without its own test", "how": "List of own blocks", "prevent": "Test and signature for each block", "sources": []},
+  {"id": "PRG-04", "group": "PRG", "way": ["S"], "never": "Loop, jump, pointer, indirect address or text", "how": "Search", "prevent": "Removed", "sources": []},
+  {"id": "PRG-05", "group": "PRG", "way": ["S"], "never": "Latch, timer or memory survives where it must not", "how": "Power loss in each state", "prevent": "Written for each one", "sources": []},
+  {"id": "PRG-06", "group": "PRG", "way": ["S"], "never": "Division by zero, overflow or index outside of its list", "how": "Search for each", "prevent": "Check before, safe state after", "sources": []},
+  {"id": "PRG-07", "group": "PRG", "way": ["S"], "never": "Safety and standard variables are mixed", "how": "Follow each variable", "prevent": "Marked by name and type", "sources": []},
+  {"id": "PRG-08", "group": "PRG", "way": ["S"], "never": "Dead logic, disabled networks, unused inputs", "how": "Search", "prevent": "Removed before the validation", "sources": []},
+  {"id": "PRG-09", "group": "PRG", "way": ["F"], "never": "Comment or tag says something else than the logic does", "how": "Compare tag, comment and chart", "prevent": "Corrected with the next change", "sources": []},
+  {"id": "PRG-10", "group": "PRG", "way": ["S"], "never": "Sequence in a safety program can stay in a step without protection", "how": "Each step with a demand", "prevent": "Trip outside of the sequence", "sources": []},
+  {"id": "STA-01", "group": "STA", "way": ["S"], "never": "Start after a power loss goes on where it stopped", "how": "Power loss in each state", "prevent": "Safe state, then reset and start by a person", "sources": []},
+  {"id": "STA-02", "group": "STA", "way": ["S", "B"], "never": "Outputs are on before the inputs are read", "how": "First scans", "prevent": "Safe start values, delay until the inputs are good", "sources": []},
+  {"id": "STA-03", "group": "STA", "way": ["B"], "never": "Switch over between processors gives a pulse, a gap or an old value", "how": "Trip during it", "prevent": "Tested at FAT", "sources": []},
+  {"id": "STA-04", "group": "STA", "way": ["F"], "never": "Second processor or leg is out of order, and nobody knows", "how": "Read the state", "prevent": "Alarm, repair time, then shutdown", "sources": []},
+  {"id": "STA-05", "group": "STA", "way": ["F"], "never": "Two parts run different versions", "how": "Compare the legs", "prevent": "Tool of the maker, after each change", "sources": []},
+  {"id": "STA-06", "group": "STA", "way": ["P"], "never": "Online change of a running safety program", "how": "Look for it in the record", "prevent": "Not done. If the requirement allows it: steps, second person, way back", "sources": []},
+  {"id": "STA-07", "group": "STA", "way": ["B"], "never": "Load brings latches, bypasses or set values back to old ones", "how": "Load on a spare, compare", "prevent": "List of values that stay", "sources": []},
+  {"id": "STA-08", "group": "STA", "way": ["B"], "never": "Clock, battery or memory card is lost", "how": "On a spare", "prevent": "Alarm, safe state", "sources": []},
+  {"id": "PTT-01", "group": "PTT", "way": ["P"], "never": "Proof test is late, or longer apart than in the calculation", "how": "List of all dates", "prevent": "Date for each function, late is reported", "sources": []},
+  {"id": "PTT-02", "group": "PTT", "way": ["P"], "never": "Test covers only the logic, and not the sensor, tube, valve or end of movement", "how": "Read the procedure, step by step", "prevent": "From the process to the end of the movement", "sources": []},
+  {"id": "PTT-03", "group": "PTT", "way": ["P"], "never": "Test finds nothing for years, or found faults were repaired before they were written down", "how": "Read as found and as left", "prevent": "State before the repair is recorded first", "sources": []},
+  {"id": "PTT-04", "group": "PTT", "way": ["P"], "never": "Test needs a bypass, and nobody checks that it is gone", "how": "Read the last steps", "prevent": "Independent check, and read out of bypasses", "sources": []},
+  {"id": "PTT-05", "group": "PTT", "way": ["P"], "never": "All channels are calibrated on one day by one person with one tool", "how": "Look at the records", "prevent": "Spread over days, people and tools", "sources": []},
+  {"id": "PTT-06", "group": "PTT", "way": ["P"], "never": "Time to repair in the calculation is not the one that is reached", "how": "Compare with the orders", "prevent": "Spare part, or other numbers", "sources": []},
+  {"id": "PTT-07", "group": "PTT", "way": ["F"], "never": "Part was replaced by another type or version", "how": "Compare with the approved list", "prevent": "Same part, or change process", "sources": []},
+  {"id": "PTT-08", "group": "PTT", "way": ["P"], "never": "Partial stroke test is counted as a full test", "how": "Read the calculation", "prevent": "Coverage from evidence", "sources": []},
+  {"id": "PTT-09", "group": "PTT", "way": ["P"], "never": "Real demands, false trips and faults are not compared with the assumptions", "how": "Count them", "prevent": "Review each year", "sources": []},
+  {"id": "NUM-01", "group": "NUM", "way": ["F"], "never": "Vote, test interval, repair time, coverage or common cause in the calculation differ from the plant", "how": "Compare each number", "prevent": "Calculation of what is built", "sources": []},
+  {"id": "NUM-02", "group": "NUM", "way": ["F"], "never": "Arithmetic of the average failure on demand or per hour is wrong", "how": "Calculate again by a second way", "prevent": "Within the band of the integrity level", "sources": []},
+  {"id": "NUM-03", "group": "NUM", "way": ["P"], "never": "Failure rates have no source, or come from a certificate for other use", "how": "Ask for each source", "prevent": "Data from own use, or careful values", "sources": []},
+  {"id": "NUM-04", "group": "NUM", "way": ["F"], "never": "Hardware fault tolerance is too low for the level", "how": "Compare with the table of the standard", "prevent": "More channels, or another level by the safety person", "sources": []},
+  {"id": "NUM-05", "group": "NUM", "way": ["F"], "never": "Common cause was left out", "how": "Look for it in each vote", "prevent": "Counted, with reasons", "sources": []},
+  {"id": "NUM-06", "group": "NUM", "way": ["P"], "never": "Certificate is taken for the whole function", "how": "List all parts", "prevent": "All parts from sensor to element", "sources": []},
+  {"id": "NUM-07", "group": "NUM", "way": ["P"], "never": "Mission time or useful life of a part is over", "how": "Compare with the date of installation", "prevent": "Replace, or show why not", "sources": []},
+  {"id": "NUM-08", "group": "NUM", "way": ["P"], "never": "Integrity level for the function was chosen after the hardware", "how": "Compare the dates", "prevent": "Analysis first", "sources": []},
+  {"id": "MAC-01", "group": "MAC", "way": ["S", "B"], "never": "Emergency stop does not stop all movement, or is blocked by a mode", "how": "Each mode, each button", "prevent": "Works always, wins over everything", "sources": ["S-13850"]},
+  {"id": "MAC-02", "group": "MAC", "way": ["S"], "never": "Start by release of the emergency stop, closing of a guard or clearing of a light curtain", "how": "Each of them", "prevent": "Reset, then a separate start", "sources": []},
+  {"id": "MAC-03", "group": "MAC", "way": ["S", "B"], "never": "Guard switch is cheated, or two channels do not change together", "how": "One channel stays", "prevent": "Coded switch, two channels with time check", "sources": []},
+  {"id": "MAC-04", "group": "MAC", "way": ["S", "B"], "never": "Muting is possible at the wrong moment, too long or by one signal", "how": "Wrong order, one sensor stuck", "prevent": "Two sensors, order, time limit, lamp", "sources": []},
+  {"id": "MAC-05", "group": "MAC", "way": ["S", "B"], "never": "Two hand control works with one hand or a taped button", "how": "One held for good", "prevent": "Both within 0.5 s, both released before the next stroke", "sources": ["S-13851"]},
+  {"id": "MAC-06", "group": "MAC", "way": ["S"], "never": "Mode switch: two modes at once, or none, or a mode without its protection", "how": "All positions, also between them", "prevent": "One mode, else stop", "sources": []},
+  {"id": "MAC-07", "group": "MAC", "way": ["F", "B"], "never": "Safe speed, position or stop time in the drive has other values than the calculation", "how": "Compare the parameters and their check sum", "prevent": "Sheet, signature, measured stop time", "sources": []},
+  {"id": "MAC-08", "group": "MAC", "way": ["B"], "never": "Safe torque off lets a hanging load fall", "how": "Ask, then on the machine at standstill", "prevent": "Brake with test", "sources": []},
+  {"id": "MAC-09", "group": "MAC", "way": ["P"], "never": "Distance of a light curtain does not fit the measured stop time", "how": "Calculate again", "prevent": "Measure each year", "sources": ["S-13855"]},
+  {"id": "MAC-10", "group": "MAC", "way": ["S", "B"], "never": "Robot, conveyor and machine beside each other do not stop together", "how": "Each stop, and look at the neighbors", "prevent": "List of zones and stops", "sources": []},
+  {"id": "BRN-01", "group": "BRN", "way": ["S"], "never": "Fuel opens without a finished purge, or purge counts without air flow or open damper", "how": "Each step, with air lost in it", "prevent": "Time, flow and positions together", "sources": []},
+  {"id": "BRN-02", "group": "BRN", "way": ["S"], "never": "Time for ignition or flame proof is longer than allowed", "how": "Search for the longest way", "prevent": "Limits from the code and the maker", "sources": []},
+  {"id": "BRN-03", "group": "BRN", "way": ["S"], "never": "Flame signal is true before ignition, and the start goes on", "how": "Flame true from the beginning", "prevent": "Lockout", "sources": []},
+  {"id": "BRN-04", "group": "BRN", "way": ["S", "B"], "never": "Flame loss closes the fuel too late, or one valve only", "how": "Loss in each step", "prevent": "Both valves within the time, vent opens", "sources": []},
+  {"id": "BRN-05", "group": "BRN", "way": ["S"], "never": "Restart after a lockout without purge or without a person", "how": "Each lockout", "prevent": "Purge, person at the burner", "sources": []},
+  {"id": "BRN-06", "group": "BRN", "way": ["S"], "never": "High and low gas pressure, air loss or fan trip is missing in one mode or fuel", "how": "Each fuel, each mode", "prevent": "Same list for all", "sources": []},
+  {"id": "BRN-07", "group": "BRN", "way": ["F"], "never": "Combustion control and burner management share outputs or processor where the code does not allow it", "how": "Compare with the code", "prevent": "Separate as the code says", "sources": []},
+  {"id": "BRN-08", "group": "BRN", "way": ["S"], "never": "Valve proving is left out, or its fault is ignored", "how": "Leak in each valve", "prevent": "Lockout", "sources": []},
+  {"id": "BRN-09", "group": "BRN", "way": ["P"], "never": "Setting of the flame relay, timer card or purge time was changed at the site", "how": "Compare with the sheet, with photo", "prevent": "Sealed, on the list", "sources": []},
+  {"id": "FGS-01", "group": "FGS", "way": ["S", "B"], "never": "Detector fault, dirty optics or beam block counts as healthy", "how": "Each fault value", "prevent": "Own state, alarm, degraded vote", "sources": []},
+  {"id": "FGS-02", "group": "FGS", "way": ["F"], "never": "Vote is made of detectors that do not see the same place", "how": "Compare layout and logic", "prevent": "Vote for each zone", "sources": []},
+  {"id": "FGS-03", "group": "FGS", "way": ["S", "B"], "never": "Suppression starts with people inside, or does not start at all", "how": "Hold, abort, manual release and time together", "prevent": "Warning, time and hold as the code says", "sources": []},
+  {"id": "FGS-04", "group": "FGS", "way": ["S"], "never": "Inhibit for hot work covers too much or never ends", "how": "Each inhibit with a demand beside it", "prevent": "Smallest zone, time limit", "sources": []},
+  {"id": "FGS-05", "group": "FGS", "way": ["S"], "never": "Ventilation, dampers and power go to the wrong state for gas and for smoke", "how": "Both demands, also together", "prevent": "Chart for each zone", "sources": []},
+  {"id": "FGS-06", "group": "FGS", "way": ["B"], "never": "Alarm cannot be heard or seen, or line fault is not found", "how": "Walk down, open line", "prevent": "Monitored lines", "sources": []},
+  {"id": "FGS-07", "group": "FGS", "way": ["F"], "never": "Energize to trip outputs without line and supply monitoring", "how": "Read the settings", "prevent": "Monitored, battery tested", "sources": []},
+  {"id": "PRO-01", "group": "PRO", "way": ["S"], "never": "Lower shutdown level does not bring all that belongs to it", "how": "Each level, each effect", "prevent": "Chart of levels, tested as a whole", "sources": [], "areas": ["shutdown", "process"]},
+  {"id": "PRO-02", "group": "PRO", "way": ["S"], "never": "Order to other units, partners or power supply is lost", "how": "Partner gone", "prevent": "Safe value, answer checked", "sources": [], "areas": ["shutdown", "process"]},
+  {"id": "PRO-03", "group": "PRO", "way": ["S", "B"], "never": "Overspeed: one pickup lost at standstill or low speed looks like zero speed", "how": "Pickup lost at each speed", "prevent": "Check against others and against the start", "sources": [], "areas": ["rotating"]},
+  {"id": "PRO-04", "group": "PRO", "way": ["S"], "never": "Overspeed test mode lifts the limit of the real trip", "how": "Test mode with real speed", "prevent": "Second trip stays", "sources": [], "areas": ["rotating"]},
+  {"id": "PRO-05", "group": "PRO", "way": ["S", "B"], "never": "High integrity pressure protection acts too late for the volume behind it", "how": "Time of the whole way", "prevent": "Measured with pressure", "sources": [], "areas": ["process"]},
+  {"id": "PRO-06", "group": "PRO", "way": ["S"], "never": "Level protection cannot see wrong density, foam or a frozen tube", "how": "Value that stands still while flow changes", "prevent": "Other principle, check against flow", "sources": [], "areas": ["process", "water"]},
+  {"id": "PRO-07", "group": "PRO", "way": ["S"], "never": "Vibration or temperature trip is multiplied or delayed at start, and stays so", "how": "Start that stops halfway", "prevent": "Ends by time and speed", "sources": [], "areas": ["rotating"]},
+  {"id": "PRO-08", "group": "PRO", "way": ["P"], "never": "Relief valve, rupture disk or shutdown was changed, and the function was not", "how": "Compare the dates", "prevent": "One change for both", "sources": [], "areas": ["process", "rotating"]},
+  {"id": "PWR-01", "group": "PWR", "way": ["P"], "never": "Both supplies come from one source, or one breaker takes both", "how": "Follow the drawing", "prevent": "Two sources, alarmed", "sources": []},
+  {"id": "PWR-02", "group": "PWR", "way": ["B"], "never": "One supply lost, short dip or slow return leads to a wrong output", "how": "On a bench", "prevent": "Safe state, tested", "sources": []},
+  {"id": "PWR-03", "group": "PWR", "way": ["F"], "never": "Energize to trip function hangs on a battery that nobody tests", "how": "Read the last test under load", "prevent": "Battery test in the proof test", "sources": []},
+  {"id": "PWR-04", "group": "PWR", "way": ["P"], "never": "Sneak path: voltage comes back over another terminal and holds a relay", "how": "Read the drawing for each output", "prevent": "Separation, diode or relay as the maker says", "sources": []},
+  {"id": "PWR-05", "group": "PWR", "way": ["P"], "never": "Safety and other cables in one tray, or wrong grounding", "how": "Walk down", "prevent": "Separate ways", "sources": []},
+  {"id": "PWR-06", "group": "PWR", "way": ["P"], "never": "Temperature, vibration, dust or water in the cabinet is outside of the limits", "how": "Read the log of the cabinet", "prevent": "In the maintenance plan", "sources": []},
+  {"id": "HMI-01", "group": "HMI", "way": ["F"], "never": "Trip, bypass, fault, force or key state is not on the screen", "how": "List of states against the screen", "prevent": "One page with all of them", "sources": []},
+  {"id": "HMI-02", "group": "HMI", "way": ["F"], "never": "Alarm of the safety system is one of hundreds, or was shelved", "how": "Look at priority and shelving", "prevent": "Own class, no shelving without a record", "sources": []},
+  {"id": "HMI-03", "group": "HMI", "way": ["F"], "never": "Screen shows the value of the control sensor as if it were the safety sensor", "how": "Compare the tags", "prevent": "Both, with difference", "sources": []},
+  {"id": "HMI-04", "group": "HMI", "way": ["B"], "never": "Safety controller is gone, and the screen shows the last state", "how": "Cut on the bench", "prevent": "Shown as unknown", "sources": []},
+  {"id": "HMI-05", "group": "HMI", "way": ["P"], "never": "Operator does not know what to do when a function is bypassed or degraded", "how": "Ask two of them", "prevent": "Page for each function", "sources": []},
+  {"id": "HMI-06", "group": "HMI", "way": ["P"], "never": "Alarm counts as a protection layer, and there is no time to act", "how": "Compare the time with the analysis", "prevent": "At least the time that the analysis needs", "sources": []},
+  {"id": "REC-01", "group": "REC", "way": ["F"], "never": "Trip, bypass, force, change, key or fault has no record with time and person", "how": "Do each on the bench, and look", "prevent": "List of events that must be there", "sources": []},
+  {"id": "REC-02", "group": "REC", "way": ["F"], "never": "Clocks of safety, control and historian differ, so that the order is wrong", "how": "Compare them", "prevent": "One source, checked. The trip never depends on it", "sources": []},
+  {"id": "REC-03", "group": "REC", "way": ["F"], "never": "Record can be changed or is lost at a load, a power loss or when it is full", "how": "On the bench", "prevent": "Copy outside, in time", "sources": []},
+  {"id": "REC-04", "group": "REC", "way": ["P"], "never": "Real demand was not looked at afterwards", "how": "Read the last ones", "prevent": "Each demand is reviewed: cause, time, all elements", "sources": []},
+  {"id": "REC-05", "group": "REC", "way": ["P"], "never": "Approvals of the safety person, tester and assessor are missing or are the same person", "how": "Read the documents", "prevent": "Names, dates and independence", "sources": []},
+  {"id": "CHG-01", "group": "CHG", "way": ["P"], "never": "Change of process, tank, product or load without a look at the safety functions", "how": "Compare the last changes with the analysis", "prevent": "Question in each change", "sources": []},
+  {"id": "CHG-02", "group": "CHG", "way": ["F"], "never": "Change of the standard program, HMI or network touched a safety function", "how": "Compare before and after", "prevent": "Impact list and retest list", "sources": []},
+  {"id": "CHG-03", "group": "CHG", "way": ["P"], "never": "Only the changed part was tested", "how": "Read the retest list", "prevent": "All that share something with it", "sources": []},
+  {"id": "CHG-04", "group": "CHG", "way": ["P"], "never": "Temporary change became permanent", "how": "List those that are open, with date", "prevent": "End date", "sources": []},
+  {"id": "CHG-05", "group": "CHG", "way": ["P"], "never": "Assessment before the start or after a change was left out", "how": "Ask for each stage", "prevent": "No start without it", "sources": []},
+  {"id": "CHG-06", "group": "CHG", "way": ["P"], "never": "Function was taken away, and what it protected is still there", "how": "Compare with the analysis", "prevent": "Decision by the safety person", "sources": []},
+  {"id": "CHG-07", "group": "CHG", "way": ["P"], "never": "Requirement, chart, logic and test were not updated together", "how": "Compare the dates", "prevent": "One package", "sources": []},
+  {"id": "OLD-01", "group": "OLD", "way": ["F"], "never": "Controller, firmware, engineering tool or operating system has no support", "how": "List with dates of the maker", "prevent": "Steps for now, protection around it, way out, who decides", "sources": []},
+  {"id": "OLD-02", "group": "OLD", "way": ["F"], "never": "Notes of the maker about faults of this version were never read", "how": "Ask for all notices", "prevent": "Answer for each", "sources": []},
+  {"id": "OLD-03", "group": "OLD", "way": ["P"], "never": "Old station with the only copy of the project or license", "how": "Ask what happens without it", "prevent": "Two stations, image, tested restore", "sources": []},
+  {"id": "OLD-04", "group": "OLD", "way": ["F"], "never": "Old programming protocol without login or with a weak one", "how": "Read the manual", "prevent": "Key switch, separation, station switched off", "sources": []},
+  {"id": "OLD-05", "group": "OLD", "way": ["P"], "never": "Conversion to a new system changed scan order, scaling, start values or vote", "how": "Compare results of the same cases on both", "prevent": "Every case on the old and on the new one", "sources": []},
+  {"id": "OLD-06", "group": "OLD", "way": ["P"], "never": "System was built by an older standard, and nobody checked if that is still acceptable", "how": "Ask for the written decision", "prevent": "Review of design, maintenance, test and operation", "sources": []},
+  {"id": "OLD-07", "group": "OLD", "way": ["P"], "never": "Relay logic, trip amplifiers and pneumatic logic without current drawing", "how": "Walk down, wire by wire", "prevent": "Drawing and chart, then the same checks", "sources": []},
+  {"id": "OLD-08", "group": "OLD", "way": ["P"], "never": "No spare parts, or used ones without history", "how": "Ask", "prevent": "Test on a bench, stock, plan", "sources": []},
+  {"id": "SUP-01", "group": "SUP", "way": ["P"], "never": "Engineering station of the safety system is used for other work, mail or web", "how": "Ask, and look", "prevent": "Only for this, locked, off when not used", "sources": []},
+  {"id": "SUP-02", "group": "SUP", "way": ["F"], "never": "Station stays connected to the safety controller", "how": "Look at network and sessions", "prevent": "Connected for the task only", "sources": []},
+  {"id": "SUP-03", "group": "SUP", "way": ["F"], "never": "Project files came by mail or stick, and nobody checked them", "how": "Ask for check sums", "prevent": "From the controlled place, with check sum", "sources": []},
+  {"id": "SUP-04", "group": "SUP", "way": ["P"], "never": "Maker or integrator changed something on site without a record", "how": "Compare visits and signatures", "prevent": "Second person, compare before and after", "sources": []},
+  {"id": "SUP-05", "group": "SUP", "way": ["F"], "never": "Tool, library or add on is not the approved version", "how": "List", "prevent": "Approved list", "sources": []},
+  {"id": "SUP-06", "group": "SUP", "way": ["P"], "never": "Makers, certificates and safety manuals are not at hand for the version in use", "how": "Ask for them", "prevent": "Stored with the project", "sources": []},
+  {"id": "AIR-01", "group": "AIR", "way": ["F"], "never": "AI agent, tool server or script can write into the safety system, a bypass or a force", "how": "Follow each way", "prevent": "No way. Always a finding", "sources": []},
+  {"id": "AIR-02", "group": "AIR", "way": ["P"], "never": "AI wrote or converted safety logic, cause and effect or a test, and nobody read it", "how": "Ask who made each part", "prevent": "Person writes the requirement. AI version is compared and tested as if a stranger had written it", "sources": []},
+  {"id": "AIR-03", "group": "AIR", "way": ["F"], "never": "AI says that a function may be bypassed or a test may be skipped", "how": "Look for such advice", "prevent": "Only a person decides", "sources": []},
+  {"id": "AIR-04", "group": "AIR", "way": ["F"], "never": "Value of a wireless or IoT sensor decides in a safety function", "how": "Follow each input", "prevent": "Only if it is certified and in the analysis", "sources": []},
+  {"id": "AIR-05", "group": "AIR", "way": ["F"], "never": "Virtual or soft safety controller shares a computer without a certificate for that", "how": "Read the certificate", "prevent": "Only as certified", "sources": []},
+  {"id": "AIR-06", "group": "AIR", "way": ["F"], "never": "Dashboard, cloud or remote tool shows safe although it has no data", "how": "Cut it on the bench", "prevent": "Shown as unknown", "sources": []},
+  {"id": "AIR-07", "group": "AIR", "way": ["P"], "never": "AI is a tester or reviewer of logic that the same AI wrote", "how": "Compare the names", "prevent": "Another one, and a person decides", "sources": []},
+  {"id": "VAR-01", "group": "VAR", "way": ["F"], "never": "Standard controller or module stands where the safety variant is required", "how": "Compare order numbers with the approved list, and with a photo", "prevent": "Order number on the drawing, checked at each replacement", "sources": []},
+  {"id": "VAR-02", "group": "VAR", "way": ["F"], "never": "Safety module is used, but set up or wired as a standard one", "how": "Read its settings and wiring", "prevent": "Settings and check sum on the sheet", "sources": []},
+  {"id": "VAR-03", "group": "VAR", "way": ["F"], "never": "One module has safe and standard channels, and a safety function uses a standard one", "how": "Follow each channel", "prevent": "Channel list with safe or standard", "sources": []},
+  {"id": "VAR-04", "group": "VAR", "way": ["F"], "never": "Weakness of the standard family is known, and nobody asked if the safety variant has it, too", "how": "List of notices for both", "prevent": "Answer of the maker for each", "sources": []},
+  {"id": "VAR-05", "group": "VAR", "way": ["F"], "never": "Firmware or tool update of the standard part changes what the certificate of the safety part covers", "how": "Compare versions with the certificate", "prevent": "Both on the approved list", "sources": []},
+  {"id": "VAR-06", "group": "VAR", "way": ["F"], "never": "Standard and safety program share accounts, web server, ports or memory card", "how": "Read the settings", "prevent": "Listed as shared, tested as one border", "sources": []},
+  {"id": "POW-01", "group": "POW", "way": ["F"], "never": "Setting in the relay differs from the approved coordination study", "how": "Compare all setting groups with the study", "prevent": "Compare after each load, and at each maintenance test", "sources": [], "areas": ["power"]},
+  {"id": "POW-02", "group": "POW", "way": ["F"], "never": "Wrong setting group is active for this operating mode or switching state", "how": "Read the active group in each mode", "prevent": "Group changes with the mode, and is shown", "sources": [], "areas": ["power"]},
+  {"id": "POW-03", "group": "POW", "way": ["P"], "never": "Trip coil, breaker or battery failed, and the relay has nobody to tell", "how": "Read trip circuit monitoring and the last breaker test", "prevent": "Monitored trip circuit, alarm, tested battery", "sources": [], "areas": ["power"]},
+  {"id": "POW-04", "group": "POW", "way": ["F"], "never": "Backup protection is missing, or shares transformer, battery or trip coil with the main one", "how": "Follow both ways on the drawing", "prevent": "Second way with own parts", "sources": [], "areas": ["power"]},
+  {"id": "POW-05", "group": "POW", "way": ["F"], "never": "Generator or turbine protection is left out of a trip chart", "how": "Compare the relay outputs with the chart", "prevent": "One chart for electrical and mechanical trips", "sources": [], "areas": ["power", "rotating"]},
+  {"id": "POW-06", "group": "POW", "way": ["F"], "never": "Arc flash maintenance mode does not switch on, or stays on or off without notice", "how": "Read the switch, the relay and the display", "prevent": "Shown at the switch, on the list before work begins", "sources": [], "areas": ["power"]},
+  {"id": "POW-07", "group": "POW", "way": ["P"], "never": "Battery room or UPS: loss of ventilation, high temperature or gas has no function behind it", "how": "Ask for the requirement of each", "prevent": "Detection, ventilation proof and shutdown", "sources": [], "areas": ["power"]},
+  {"id": "POW-08", "group": "POW", "way": ["B"], "never": "Transfer or synchronizing can connect two sources in the wrong moment", "how": "Bench or window, with test voltages", "prevent": "Independent sync check, and an interlock", "sources": [], "areas": ["power", "rotating"]},
+  {"id": "BLD-01", "group": "BLD", "way": ["B"], "never": "Fire, smoke and access control want opposite things from one door, damper or fan", "how": "Each demand, also together, with the building staff", "prevent": "Order of priority in the chart. Life safety first", "sources": []},
+  {"id": "BLD-02", "group": "BLD", "way": ["B"], "never": "Smoke control does not reach its state within the time, or no feedback proves it", "how": "Time and position of each damper and fan", "prevent": "Feedback for each part, tested regularly", "sources": []},
+  {"id": "BLD-03", "group": "BLD", "way": ["F"], "never": "Building automation can hold a fan, damper or door against the fire system", "how": "Follow the wiring and the commands", "prevent": "Fire system wins in hardware", "sources": []},
+  {"id": "BLD-04", "group": "BLD", "way": ["P"], "never": "Elevator safety chain, recall or brake is tested by nobody who is allowed to", "how": "Ask for the last inspection", "prevent": "Inspection by the authorized person only", "sources": []},
+  {"id": "BLD-05", "group": "BLD", "way": ["B"], "never": "Emergency power does not carry the life safety loads, or not long enough", "how": "Load test, with the owner", "prevent": "Test with real load, as the code says", "sources": []},
+  {"id": "BLD-06", "group": "BLD", "way": ["S"], "never": "Refrigerant or gas detection raises an alarm only, where shutdown or ventilation is required", "how": "Compare the chart with the requirement", "prevent": "Alarm, ventilation and shutdown levels", "sources": []},
+  {"id": "BLD-07", "group": "BLD", "way": ["P"], "never": "Door lock keeps people in when power, network or controller is gone", "how": "Ask for the state without power", "prevent": "Free way out without any controller", "sources": []},
+  {"id": "MOV-01", "group": "MOV", "way": ["F"], "never": "Safety zone, speed or force in the robot differs from the risk assessment", "how": "Compare parameters and check sum with the sheet", "prevent": "Signed parameters, compared after each change", "sources": []},
+  {"id": "MOV-02", "group": "MOV", "way": ["S", "B"], "never": "Mobile robot uses the wrong protective field for its speed, load or direction", "how": "Each speed and each turn, at standstill first", "prevent": "Field follows measured speed, not the command", "sources": []},
+  {"id": "MOV-03", "group": "MOV", "way": ["B"], "never": "Load, trailer or tool changes stop distance or reach, and the settings stay", "how": "Measure with the largest load", "prevent": "Limits for the worst load", "sources": []},
+  {"id": "MOV-04", "group": "MOV", "way": ["S", "B"], "never": "Crane or hoist: overload, limit switch or slack rope is missing in one mode", "how": "Each mode, with test signals", "prevent": "Same limits in all modes", "sources": []},
+  {"id": "MOV-05", "group": "MOV", "way": ["B"], "never": "Emergency stop of one vehicle, line or crane does not reach the others in the same zone", "how": "Each stop, and look at the neighbors", "prevent": "Zones with their stops on the chart", "sources": []},
+  {"id": "MOV-06", "group": "MOV", "way": ["P"], "never": "Pull cord or guard on a long conveyor is out of reach, or was moved", "how": "Walk down", "prevent": "List with position and photo", "sources": []},
+  {"id": "MOV-07", "group": "MOV", "way": ["S"], "never": "Remote control: lost radio leaves the last command", "how": "Lost link in each state", "prevent": "Stop within the time of the requirement", "sources": []},
+  {"id": "TRA-01", "group": "TRA", "way": ["P"], "never": "Work on signaling, interlocking or airfield safety without the person whom the rules name", "how": "Ask who is authorized", "prevent": "Specialist and authority decide. This skill prepares questions only", "sources": []},
+  {"id": "TRA-02", "group": "TRA", "way": ["F"], "never": "Route, point or signal chart differs from the version in use", "how": "Compare both, line by line", "prevent": "One controlled version", "sources": []},
+  {"id": "TRA-03", "group": "TRA", "way": ["P"], "never": "Tunnel: ventilation, fire detection and traffic stop were never tested together", "how": "Ask for the last full exercise", "prevent": "Full exercise, with everybody who acts", "sources": []},
+  {"id": "TRA-04", "group": "TRA", "way": ["F"], "never": "Fallback mode without the interlocking has no written limits", "how": "Read the procedure", "prevent": "Written limits for speed, traffic and time", "sources": []},
+  {"id": "TRA-05", "group": "TRA", "way": ["P"], "never": "Change at the interface between two operators was not tested from both sides", "how": "Compare the records of both", "prevent": "Joint test", "sources": []},
+  {"id": "WAT-01", "group": "WAT", "way": ["S"], "never": "Overfill protection stops the pump and leaves gravity flow open, or the other way around", "how": "Chart for each source of flow", "prevent": "All sources in the chart", "sources": []},
+  {"id": "WAT-02", "group": "WAT", "way": ["S"], "never": "Fast valve or pump trip makes a pressure wave that the function does not count", "how": "Compare the closing time with the study", "prevent": "Closing time in the requirement", "sources": []},
+  {"id": "WAT-03", "group": "WAT", "way": ["F"], "never": "Dosing goes on without flow, or by a value that stands still", "how": "Follow the permissives of each dosing pump", "prevent": "Proof of flow, limit by time and volume", "sources": []},
+  {"id": "WAT-04", "group": "WAT", "way": ["S"], "never": "Toxic gas detection does not stop the source and start the ventilation as required", "how": "Chart, also with one detector gone", "prevent": "Independent of the process control", "sources": []},
+  {"id": "WAT-05", "group": "WAT", "way": ["B"], "never": "Fume hood, exhaust or room pressure is lost, and the source stays on", "how": "Loss of flow on a test, with the laboratory", "prevent": "Flow proof, alarm and source shutoff", "sources": []},
+  {"id": "WAT-06", "group": "WAT", "way": ["F"], "never": "Tank level for overfill protection comes from the same gauge as the stock figures", "how": "Follow both to the sensor", "prevent": "Own sensor", "sources": []},
+  {"id": "WAT-07", "group": "WAT", "way": ["P"], "never": "Leak or line break detection has no tested way to a safe shutdown", "how": "Ask for the last test", "prevent": "Tested way with times for each station", "sources": []},
+  {"id": "NON-01", "group": "NON", "way": ["P"], "never": "Relief valve, rupture disk or vent is blocked, isolated or late for its test", "how": "Walk down, compare with the register", "prevent": "Locked open, on the list, with date", "sources": []},
+  {"id": "NON-02", "group": "NON", "way": ["P"], "never": "Mechanical interlock or key exchange can be passed, because a second key exists", "how": "Count the keys, and look at each lock", "prevent": "Keys controlled by one person", "sources": []},
+  {"id": "NON-03", "group": "NON", "way": ["P"], "never": "Hardwired relay chain was changed, and the drawing was not", "how": "Wire by wire against the drawing", "prevent": "Drawing corrected before the next start", "sources": []},
+  {"id": "NON-04", "group": "NON", "way": ["P"], "never": "Pneumatic or hydraulic trip: filter, vent or drain is blocked", "how": "Look at each vent, and time the movement", "prevent": "In the maintenance plan", "sources": []},
+  {"id": "NON-05", "group": "NON", "way": ["B"], "never": "Speed, pressure or temperature switch does not switch at its set value", "how": "Calibration, up and down", "prevent": "As found and as left recorded", "sources": []},
+  {"id": "NON-06", "group": "NON", "way": ["P"], "never": "Trip amplifier or safety relay has other settings than the sheet", "how": "Photo of each setting", "prevent": "Sealed and on the list", "sources": []}
+ ]
+}

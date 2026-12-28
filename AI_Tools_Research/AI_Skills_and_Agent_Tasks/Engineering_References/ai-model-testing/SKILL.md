@@ -167,7 +167,7 @@ Take these to the functional safety person, whatever else you found:
 - AI that is counted as a protection, or that finds people, fire or gas in place of a certified device.
 - Safeguards, rounds or proof tests that were reduced because the AI watches now.
 
-`share` writes `requests-for-safety.csv` for them. You prepare. They decide.
+`share` writes `requests-for-safety.csv` for them. `safety-systems-testing` takes it with `safety.py collect --requests`, and compares and searches safety programs that an AI wrote or converted. You prepare. They decide.
 
 ## 5. With the other skills
 

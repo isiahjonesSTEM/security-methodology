@@ -1,0 +1,4 @@
+cause,NOT Feed_Valve,NOT Pump
+PT1 >= 90 AND PT2 >= 90,X,X
+PT1 >= 90 AND PT3 >= 90,X,X
+PT2 >= 90 AND PT3 >= 90,X,X

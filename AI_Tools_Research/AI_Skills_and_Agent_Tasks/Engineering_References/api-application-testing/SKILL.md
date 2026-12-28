@@ -140,6 +140,7 @@ apptest.py next --handoffs work/handoffs
 | `test-cases-for-fat-and-sat.csv`, `requirements.csv`, `requests-for-safety.csv`, `manual-actions-for-people.csv` | `acceptance-testing` with `accept.py collect --cases`, the specification, the functional safety person, people | Results, with `test` and `confirm` |
 
 - A check that was passed on stays on the list as `with another skill` until its result is back. It is never counted as shown, and never tested twice.
+- `safety-systems-testing` takes `requests-for-safety.csv` with `safety.py collect --requests`. The functional safety person answers there.
 - `assets/handoffs.json` says for each skill what it gets, what it gives back, and who does the work until that skill exists. Tell the person when a person has to do it.
 - `push` makes one item for each thing that happens, with every requirement behind it. The planned fix holds the design rule. A person approves it.
 - A fix is a change. Plan it with `controls-and-benchmarks`, so everybody checks it once.

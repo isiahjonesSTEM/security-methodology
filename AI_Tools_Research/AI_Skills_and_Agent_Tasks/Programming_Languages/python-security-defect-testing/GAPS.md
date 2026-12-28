@@ -57,15 +57,14 @@ What this skill does not do yet, or was never tried on.
 - **Why it matters:** Python runs in HMI, gateways, test benches and optimizers that can move equipment, even when it is not meant to be a safety system.
 - **What to add:** The names your code uses, and a clear answer to whether Python may be part of a safety function at all.
 - **How:**
-  1. Ask your functional safety person which Python programs can affect a safety function.
-  2. Add your names to `OUTPUT`, `SENSOR`, `FRESH` and `BYPASS` in `checks_safety.py`.
-  3. For each output, add a proof with a stand-in device that causes the fault and reads the safe value.
-  4. Add one sample with the defect, marked `EXPECT`, and one correct look-alike.
-  5. Write each output as a case into `acceptance-testing`, with the lost connection, the wrong value and the stopped program as the failure way.
+  1. Load each Python program that can reach a safety function into `safety-systems-testing` as `writer`. If it can change a trip point, bypass or output, it is always a finding there.
+  2. Ask your functional safety person which Python programs can affect a safety function.
+  3. Add your names to `OUTPUT`, `SENSOR`, `FRESH` and `BYPASS` in `checks_safety.py`.
+  4. For each output, add a proof with a stand-in device that causes the fault and reads the safe value.
+  5. Add one sample with the defect, marked `EXPECT`, and one correct look-alike.
+  6. Write each output as a case into `acceptance-testing`, with the lost connection, the wrong value and the stopped program as the failure way.
 - **Where:** `scripts/checks_safety.py`, `evals/samples/defects_safety.py`, `evals/samples/clean_safety.py`
 - **Closed when:** Each output your Python code can move has a check or a test, and the safety person has signed that list
-- **What to add to planned skills:**
-  - Safety logic (SIS and safety PLC) (`logic-testing:safety-logic`): Proof that no value from a Python program can change a trip point, a bypass or a safety output
 
 ## PY-GAP-04
 

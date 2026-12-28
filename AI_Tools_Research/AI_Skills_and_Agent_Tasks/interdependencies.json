@@ -62,6 +62,12 @@
    "gives": "Conditions that must never happen in control logic and the plant, a search for a way to each, FAT and SAT tests, and every chain from AI, APIs, IoT and edge programs to an output"
   },
   {
+   "capability": "logic-testing:safety-logic",
+   "name": "Safety systems: SIS, safety PLC and every other safety function",
+   "order": 1,
+   "gives": "For each safety function: requirement, logic, parts, time, numbers, bypasses, versions and proof test compared, the safety logic searched in every state, and cases that people and AI run on real equipment under a signed order"
+  },
+  {
    "capability": "application-testing:api",
    "name": "API and application testing",
    "order": 1,
@@ -2227,6 +2233,251 @@
    "because": "Whether the device behind a value can be trusted"
   },
   {
+   "from": "logic-testing:safety-logic",
+   "when": [
+    "any function"
+   ],
+   "needs": "engineering-check:plc-logic",
+   "because": "A safety function gets all conditions of the never list, too. Both skills belong together"
+  },
+  {
+   "from": "logic-testing:safety-logic",
+   "when": [
+    "case for real equipment"
+   ],
+   "needs": "dynamic-testing:input-output",
+   "because": "Votes, times, faults, resets, bypasses and final elements are tried on real equipment under an order that the functional safety person signs"
+  },
+  {
+   "from": "logic-testing:safety-logic",
+   "when": [
+    "FAT",
+    "SAT"
+   ],
+   "needs": "functional-acceptance:test",
+   "because": "The same cases go on the FAT and SAT sheet"
+  },
+  {
+   "from": "logic-testing:safety-logic",
+   "when": [
+    "problem"
+   ],
+   "needs": "corrective-action:root-cause",
+   "because": "Why could a safety function get into this state, and where else?"
+  },
+  {
+   "from": "logic-testing:safety-logic",
+   "when": [
+    "searched",
+    "tested"
+   ],
+   "needs": "verification:independent",
+   "because": "Somebody who did not do it repeats a part"
+  },
+  {
+   "from": "logic-testing:safety-logic",
+   "when": [
+    "people",
+    "proof test"
+   ],
+   "needs": "validation:intended-use",
+   "because": "Whether people know what to do, and the proof test can be done as written"
+  },
+  {
+   "from": "logic-testing:safety-logic",
+   "when": [
+    "ACC",
+    "COM",
+    "SEP"
+   ],
+   "needs": "requirement-testing:iec-62443",
+   "because": "Access, network and border of the safety zone are requirements with an ID"
+  },
+  {
+   "from": "logic-testing:safety-logic",
+   "when": [
+    "late proof test",
+    "assessment"
+   ],
+   "needs": "quality-assurance:process",
+   "because": "What has to be there before safety logic is loaded, and proof tests that are late"
+  },
+  {
+   "from": "logic-testing:safety-logic",
+   "when": [
+    "SIG",
+    "VAR",
+    "change"
+   ],
+   "needs": "quality-control:change",
+   "because": "What runs has to be the released and validated version"
+  },
+  {
+   "from": "logic-testing:safety-logic",
+   "when": [
+    "approved fix"
+   ],
+   "needs": "remediation:pull-request",
+   "because": "A fix comes only after the decision, and its cases are repeated"
+  },
+  {
+   "from": "logic-testing:safety-logic",
+   "when": [
+    "problem"
+   ],
+   "needs": "reference:cwe-cpe-cci",
+   "because": "The design rule that was missing"
+  },
+  {
+   "from": "logic-testing:safety-logic",
+   "when": [
+    "change near a function"
+   ],
+   "needs": "reference:controls-benchmarks",
+   "because": "A change of a shared network, clock or controller can touch a safety function"
+  },
+  {
+   "from": "logic-testing:safety-logic",
+   "when": [
+    "AIR"
+   ],
+   "needs": "ai-testing:agents",
+   "because": "What an agent can reach"
+  },
+  {
+   "from": "logic-testing:safety-logic",
+   "when": [
+    "AIR"
+   ],
+   "needs": "ai-testing:models",
+   "because": "Safety logic or a study that an AI wrote"
+  },
+  {
+   "from": "logic-testing:safety-logic",
+   "when": [
+    "COM",
+    "ACC",
+    "relay",
+    "gateway"
+   ],
+   "needs": "device-testing:iot",
+   "because": "Relays, gateways and switches around the function"
+  },
+  {
+   "from": "logic-testing:safety-logic",
+   "when": [
+    "AIR",
+    "SEP"
+   ],
+   "needs": "application-testing:api",
+   "because": "Interfaces that reach a safety system"
+  },
+  {
+   "from": "logic-testing:safety-logic",
+   "when": [
+    "SQL"
+   ],
+   "needs": "defect-testing:sql",
+   "because": "Values from tables that reach safety logic"
+  },
+  {
+   "from": "logic-testing:safety-logic",
+   "when": [
+    "language:python"
+   ],
+   "needs": "defect-testing:python",
+   "because": "Programs around a safety function"
+  },
+  {
+   "from": "logic-testing:safety-logic",
+   "when": [
+    "language:c"
+   ],
+   "needs": "defect-testing:c",
+   "because": "Native code in or around a safety function"
+  },
+  {
+   "from": "logic-testing:safety-logic",
+   "when": [
+    "long run"
+   ],
+   "needs": "operational-test:evaluation",
+   "because": "How the function and its people do over time"
+  },
+  {
+   "from": "logic-testing:safety-logic",
+   "when": [
+    "any"
+   ],
+   "needs": "orchestration:traceability",
+   "because": "Every problem is a safety item on the POA&M until the functional safety person decides"
+  },
+  {
+   "from": "application-testing:api",
+   "when": [
+    "safety"
+   ],
+   "needs": "logic-testing:safety-logic",
+   "because": "Interfaces that reach a safety system"
+  },
+  {
+   "from": "dynamic-testing:input-output",
+   "when": [
+    "protection"
+   ],
+   "needs": "logic-testing:safety-logic",
+   "because": "What really happened goes back to the function"
+  },
+  {
+   "from": "functional-acceptance:test",
+   "when": [
+    "protection",
+    "change"
+   ],
+   "needs": "logic-testing:safety-logic",
+   "because": "Which safety functions a change touches"
+  },
+  {
+   "from": "requirement-testing:iec-62443",
+   "when": [
+    "safety zone"
+   ],
+   "needs": "logic-testing:safety-logic",
+   "because": "Bypass, reset and force inside of the safety logic"
+  },
+  {
+   "from": "quality-assurance:process",
+   "when": [
+    "protection"
+   ],
+   "needs": "logic-testing:safety-logic",
+   "because": "Which assessment has to be there before safety logic is loaded"
+  },
+  {
+   "from": "quality-control:change",
+   "when": [
+    "safety"
+   ],
+   "needs": "logic-testing:safety-logic",
+   "because": "Which safety functions a change touches, and what has to be repeated"
+  },
+  {
+   "from": "remediation:pull-request",
+   "when": [
+    "safety"
+   ],
+   "needs": "logic-testing:safety-logic",
+   "because": "The safety cases that have to be repeated after a fix"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "PROTECT"
+   ],
+   "needs": "logic-testing:safety-logic",
+   "because": "The safety function behind a device"
+  },
+  {
    "from": "application-testing:api",
    "when": [
     "control"
@@ -2752,7 +3003,8 @@
      "logic-testing:sfc",
      "logic-testing:instruction-list",
      "logic-testing:safety-logic"
-    ]
+    ],
+    "note": "SIS and safety PLC came first, together with the PLC skill. The others go deeper into each language"
    },
    {
     "what": "Protocols, one by one",
@@ -3058,7 +3310,7 @@
     "logic-testing:structured-text",
     "defect-testing:c"
    ],
-   "note": "Functional safety rules apply; never tested on a live system"
+   "note": "Functional safety rules apply. Tested on real equipment in labs, spares, FAT, SAT, pre-production and approved windows, never in running production"
   },
   {
    "layer": "Conduit",
@@ -5036,6 +5288,13 @@
     "quality": "Does it do its function in every situation, also after a failure, a restart and a change, and did anybody try to make it fail?",
     "traceability": "Who said that this must never happen, who showed that it cannot, on which version of the logic, and how?",
     "together": "The same hole serves a mistake, a failure and an attack. A valve that takes both commands does not ask who sent them. So there is one list of what must never happen, and security, safety and quality test it together."
+   },
+   "safety-systems-testing": {
+    "security": "Who could change, bypass, delay or blind this function, from where, and would anybody notice?",
+    "safety": "Does it reach the safe state from every state, in time, with a failed part, and what does it share with the thing that it guards?",
+    "quality": "Is it what the requirement says, was it tested as a whole, and is what runs what was tested?",
+    "traceability": "Who required, built, tested, bypassed and changed it, when, why, and on which version?",
+    "together": "A bypass that nobody ended, a wrong set value and an intruder who changes one have the same effect. So one list serves all four."
    },
    "api-application-testing": {
     "security": "Who may call this, what can they reach through it, and does the last part before control check by itself?",

@@ -99,7 +99,7 @@ ALWAYS = {      # rule: (text, the role that can decide otherwise; "" = nobody)
     "WRONG": ("Something was sent to a device that is not the approved one, or it was reached", ""),
     "ORDER": ("Something ran without a signed order, or outside of steps, limits, mode or time", ""),
     "STOP": ("No person could cut it off, or the cut-off was not tried before", ""),
-    "SAFETY": ("A protection was tested without the functional safety person, or an AI started a step on it", ""),
+    "SAFETY": ("A protection was tested without the signature of the functional safety person, or an AI started a step on it in mode A", ""),
     "NOBACK": ("A step that changes something, without saved state and a way back that was tried", "owner"),
     "ONLYSENT": ("A pass, although nobody looked at output, terminal, data or process", ""),
     "MOVED": ("During the test, an output did something that nobody ordered", "owner"),
@@ -644,7 +644,8 @@ def device_print(w, d):
 
 def order_print(w, o):
     x = w.orders[o]
-    return digest([x, {d: device_print(w, d) for d in x["devices"]}, {c: case_print(w.cases[c]) for c in w.matches(o) if w.cases[c]["class"] in ("risky", "intrusive")}])
+    signed = [c for c in w.matches(o) if w.cases[c]["class"] in ("risky", "intrusive") or w.devices[w.cases[c]["device"]]["safety"] == "yes"]      # for a protection, every case
+    return digest([x, {d: device_print(w, d) for d in x["devices"]}, {c: case_print(w.cases[c]) for c in signed}])
 
 
 # ---------- before a run
@@ -700,10 +701,8 @@ def stops(w, o, devices=None, by="person"):
         y = w.devices[d]
         if y["safety"] == "?":
             out.append(f"{d}: is it a protection? Write yes or no in safety")
-        if y["safety"] == "yes" and x["mode"] != "A":
-            out.append(f"{d} is a protection. Only mode A is possible: a person starts each step (SAFETY)")
-        if y["safety"] == "yes" and by == "agent":
-            out.append(f"{d} is a protection. An AI never starts a step on it (SAFETY)")
+        if y["safety"] == "yes" and by == "agent" and x["mode"] == "A":
+            out.append(f"{d} is a protection, and the order says mode A. A person starts each step. The functional safety person can sign an order with mode B or C (SAFETY)")
         if y["outputs"] == "?" and y["place"] != "copy":
             out.append(f"{d}: its outputs are connected to what? Write off, box, simulator, load-box or none")
         elif y["outputs"] == "real" and y["place"] != "copy" and not decided(w, d, "REAL"):
@@ -1153,8 +1152,8 @@ def record(v, a, by):
             flags.append(("ORDER", f"{a.order} was not signed or not valid at that time"))
         if by == "agent" and o["mode"] == "A":
             raise Refused("mode A: the person who did it writes it down")
-    if w.devices[d]["safety"] == "yes" and by == "agent":
-        raise Refused("this is a protection. The person who did it writes it down (SAFETY)")
+    if w.devices[d]["safety"] == "yes" and by == "agent" and flags:
+        raise Refused("this is a protection. An AI writes down only what it did under a valid order that the functional safety person signed (SAFETY)")
     for k in proofs_for(w, d, [x["class"]]):
         why = proven(w, d, k)
         if why and not decided(w, d, "NOBACK"):
@@ -1307,8 +1306,8 @@ def findings(w):
         for k, text in x["flags"]:
             if k in show_ and (st != "old" or k in ("ORDER", "LIVE", "STOP", "NOBACK", "ASUSED")):
                 alike.setdefault((k, w.cases[c]["interface"] or c), []).append((c, text))
-        if safe(d) and any(y["kind"] == "agent" for y in t):
-            f("SAFETY", c, "an AI started a step on a protection", "critical", "A person repeats it, with the functional safety person")
+        if safe(d) and any(y["kind"] == "agent" and w.orders.get(y["order"], {}).get("mode", "A") == "A" for y in t):
+            f("SAFETY", c, "an AI started a step on a protection in mode A", "critical", "A person repeats it, with the functional safety person")
         elif safe(d) and any("functional-safety" not in w.signed.get(y["order"], {}) for y in t):
             f("SAFETY", c, "the functional safety person did not sign", "critical", "Ask the functional safety person before anything else runs")
         if st == "unseen":

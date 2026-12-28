@@ -119,13 +119,12 @@ What this skill does not do yet, or was never tried on.
 - **Why it matters:** A trip that works once in SAT can still be wrong for its purpose.
 - **What to add:** The review of your functional safety person.
 - **How:**
-  1. Let that person look at the cases of group SIF and at each `chain`.
-  2. Compare the measured times with the safety requirements.
-  3. Take the values into the proof test plan.
+  1. Load `test-cases-for-fat-and-sat.csv` of `safety-systems-testing` with `collect --cases`: votes, bypasses, resets, power loss and final elements.
+  2. Let that person look at the cases of group SIF and at each `chain`.
+  3. Compare the measured times with the safety requirements.
+  4. Take the values into the proof test plan.
 - **Where:** `assets/library.json`
 - **Closed when:** The person confirmed cases, times and the return to normal
-- **What to add to planned skills:**
-  - Safety logic (SIS and safety PLC) (`logic-testing:safety-logic`): Cases for votes, bypasses, resets and first-out in a safety program, in the form of `cases.csv`
 
 ## ACC-GAP-08
 

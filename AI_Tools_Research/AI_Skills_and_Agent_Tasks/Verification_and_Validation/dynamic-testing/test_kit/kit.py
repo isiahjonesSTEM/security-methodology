@@ -97,7 +97,7 @@ def power(a):
 
 @step("safety", "one protection went through its cases with a person at each step")
 def safety(a):
-    raise Manual("Let the functional safety person choose five cases for a spare protection. Run them in mode A. What did the sheet not say?")
+    raise Manual("Let the functional safety person choose five cases for a spare protection, and sign the order. Run them in mode A first. What did the sheet not say?")
 
 
 @step("intrusive", "one intrusive case was run on real hardware under a signed order")

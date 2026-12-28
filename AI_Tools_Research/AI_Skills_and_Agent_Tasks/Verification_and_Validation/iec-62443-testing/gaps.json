@@ -205,6 +205,7 @@
    "matters": "A security test can harm a protection, and a protection can hide a security gap.",
    "add": "The review of your functional safety person.",
    "how": [
+    "Load the safety system into `safety-systems-testing`. Its groups ACC, SIG, BYP, SEP and COM show what the safety program and its controller do for bypass, reset, force, access and border, each with its requirement.",
     "Show the zones, paths and measures of one protection to that person.",
     "Let them choose which tests may touch the logic solver, and when it is validated again.",
     "Add their questions to the walk."
@@ -215,12 +216,7 @@
    "needs": "A functional safety person",
    "kit": "safety",
    "done_when": "The person confirmed that no test and no measure weakens the protection",
-   "roadmap": [
-    {
-     "skill": "logic-testing:safety-logic",
-     "add": "Which security requirements a safety program has to show in its logic, such as bypass, reset and force"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "IEC-GAP-11",

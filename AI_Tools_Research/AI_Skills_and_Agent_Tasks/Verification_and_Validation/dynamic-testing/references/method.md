@@ -48,7 +48,7 @@ A proof counts when it was tried or seen. Paper is recorded, does not count, and
 
 ## The order
 
-Owner and leader sign. With a protection, the functional safety person signs, too. It takes different people. The signature stands on the order, its devices, their addresses, and each risky and intrusive case. If one of them changes, it is signed again. A new case of the class read or write does not need a new signature, because its limits are already in the order. This is what makes volume and retests fast.
+Owner and leader sign. With a protection, the functional safety person signs, too, for the mode and for every case. It takes different people. The signature stands on the order, its devices, their addresses, and each risky and intrusive case. If one of them changes, it is signed again. A new case of the class read or write does not need a new signature, because its limits are already in the order. This is what makes volume and retests fast.
 
 The order names which classes may run: `read`, `write`, `risky`, and `intrusive`. **Intrusive cases run only when the order lists `intrusive`,** and only in a lab, on a spare, on a backup, in a test zone, on a copy, in a production maintenance window, or in pre-production. A maintenance window is the real production device while the process is down, in a safe state, with energy and moving parts under control and people protected. Its outputs move something real only after a named person authorized it with `decide REAL`, and somebody else compares the device before it goes back into service. Running production is never a place.
 

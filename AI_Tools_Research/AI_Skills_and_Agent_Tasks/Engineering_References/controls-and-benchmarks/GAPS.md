@@ -74,14 +74,13 @@ What this skill does not do yet, or was never tried on.
 - **Why it matters:** A longer cycle time or a blocked message can delay a trip.
 - **What to add:** The list of safety functions for each system.
 - **How:**
-  1. Take the safety functions and their allowed times from your safety requirements.
-  2. For each system, note which of them share a network, controller, power supply or clock with it.
-  3. Give this list with `requests-for-safety.csv` to the functional safety person.
-  4. Attach the measured time as evidence.
+  1. Load the functions and their parts into `safety-systems-testing`, with the shared network, clock and supply in `needs`. `collect --requests requests-for-safety.csv --skill controls-and-benchmarks` brings the change there, and its cases measure the time.
+  2. Take the safety functions and their allowed times from your safety requirements.
+  3. For each system, note which of them share a network, controller, power supply or clock with it.
+  4. Give this list with `requests-for-safety.csv` to the functional safety person.
+  5. Attach the measured time as evidence.
 - **Where:** `scripts/controls.py`
 - **Closed when:** One change near a safety function has measured times
-- **What to add to planned skills:**
-  - Safety logic (SIS and safety PLC) (`logic-testing:safety-logic`): Which safety functions share something with the changed system, and their measured times
 
 ## KB-GAP-05
 

@@ -154,7 +154,8 @@ s = F.Store(R)
 check("a child belongs to the nearest rule above", P.rule_of(s, 123) == "MEM" and P.rule_of(s, 9001) == "WHO" and P.rule_of(s, 118) == "HOLD")
 check("rules for a phase", "WHO" in run("prevent.py", "rules", "--for", "requirements")[1] and "MEM " not in run("prevent.py", "rules", "--for", "requirements")[1])
 c, o = run("prevent.py", "rules", "FAIL")
-check("one rule shows who, when, test and all three subjects", all(x in o for x in ("first chance", "Requirements engineer", "Safety:", "Quality:", "62443", "planned, a person until then")), o)
+check("one rule shows who, when, test and all three subjects", all(x in o for x in ("first chance", "Requirements engineer", "Safety:", "Quality:", "62443", "(safety-systems-testing)")), o)
+check("a skill that does not exist yet is named as planned", "planned, a person until then" in run("prevent.py", "rules", "HARD")[1])
 
 # ---------- 4. from a record back to the design
 tr = lambda x: run("prevent.py", "--refs", R, "trace", x)

@@ -79,6 +79,7 @@
       "matters": "A longer cycle time or a blocked message can delay a trip.",
       "add": "The list of safety functions for each system.",
       "how": [
+        "Load the functions and their parts into `safety-systems-testing`, with the shared network, clock and supply in `needs`. `collect --requests requests-for-safety.csv --skill controls-and-benchmarks` brings the change there, and its cases measure the time.",
         "Take the safety functions and their allowed times from your safety requirements.",
         "For each system, note which of them share a network, controller, power supply or clock with it.",
         "Give this list with `requests-for-safety.csv` to the functional safety person.",
@@ -90,12 +91,7 @@
       "needs": "A functional safety person, and the safety requirements",
       "kit": "trial",
       "done_when": "One change near a safety function has measured times",
-      "roadmap": [
-        {
-          "skill": "logic-testing:safety-logic",
-          "add": "Which safety functions share something with the changed system, and their measured times"
-        }
-      ]
+      "roadmap": []
     },
     {
       "id": "KB-GAP-05",

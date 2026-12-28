@@ -339,6 +339,11 @@
    "from": "operational-test:evaluation",
    "what": "A result over time for each criterion, and limits that moved",
    "with": "results-for-quality-assurance.csv, as the evidence of the criterion"
+  },
+  {
+   "from": "logic-testing:safety-logic",
+   "what": "State of each safety function, and late proof tests",
+   "with": "read by a person as evidence of a criterion"
   }
  ]
 }

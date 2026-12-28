@@ -84,13 +84,12 @@ What this skill does not do yet, or was never tried on.
 - **Why it matters:** A protection can hold in the logic and still not be good enough.
 - **What to add:** The hazard analysis and the safety requirements of the unit, and the person who answers for them.
 - **How:**
-  1. Compare the never list with the HAZOP, LOPA or machine risk assessment. What is only in one of them?
-  2. Load what is missing with `add`.
-  3. Give `requests-for-safety.csv` and the result of `shared` to the functional safety person.
+  1. Give `share` to `safety-systems-testing`: `collect --requests requests-for-safety.csv --skill plc-logic-engineering`. It tests the safety program, and `answers-for-other-skills.csv` comes back.
+  2. Compare the never list with the HAZOP, LOPA or machine risk assessment. What is only in one of them?
+  3. Load what is missing with `add`.
+  4. Give `requests-for-safety.csv` and the result of `shared` to the functional safety person.
 - **Where:** `references/standards.md`
 - **Closed when:** The never list and the hazard analysis were compared, and each difference has an owner
-- **What to add to planned skills:**
-  - Safety logic (SIS and safety PLC) (`logic-testing:safety-logic`): The test of the safety program
 
 ## PLC-GAP-05
 
@@ -179,18 +178,18 @@ What this skill does not do yet, or was never tried on.
 - **Why it matters:** A part that is not read looks the same as a part without mistakes, if nobody says so.
 - **What to add:** A real export from each platform that you use, and somebody who knows the program.
 - **How:**
-  1. Run `never_list.py platforms NAME`, and make the export that it names.
-  2. Export a small program with a double coil, a latch without reset and a conditional call.
-  3. Run `look`. Compare what it finds with what is in the program.
-  4. If something is missing, add it to `scripts/platforms.py`, with the file as a sample in the evals.
-  5. Change `tested` in `assets/platforms.json`.
+  1. For a safety controller, read `references/what-can-be-read.md` of `safety-systems-testing`. It names what each maker lets you export, and what to do if nothing can be read.
+  2. Run `never_list.py platforms NAME`, and make the export that it names.
+  3. Export a small program with a double coil, a latch without reset and a conditional call.
+  4. Run `look`. Compare what it finds with what is in the program.
+  5. If something is missing, add it to `scripts/platforms.py`, with the file as a sample in the evals.
+  6. Change `tested` in `assets/platforms.json`.
 - **Where:** `scripts/platforms.py`, `assets/platforms.json`
 - **Closed when:** Each platform that you use has a real export in the evals
 - **What to add to planned skills:**
   - Vendor function blocks and libraries (`logic-testing:vendor-blocks`): The blocks and export formats of each maker
   - Drives and motor starters (`peripheral-testing:drives`): Logic in the parameters of drives
   - Protective relays and meters (`peripheral-testing:relays-meters`): Settings and logic equations of relays, IEDs and meters
-  - Safety logic (SIS and safety PLC) (`logic-testing:safety-logic`): Exports of safety controllers
 
 ## Closing a gap
 

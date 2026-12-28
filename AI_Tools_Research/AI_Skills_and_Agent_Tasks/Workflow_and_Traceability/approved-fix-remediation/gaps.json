@@ -70,6 +70,7 @@
    "matters": "A security fix can change the timing or the safe state of a safety function.",
    "add": "A rule that these items stay manual until the safety person agrees.",
    "how": [
+    "Before and after a fix, run `safety.py compare OLD NEW` of `safety-systems-testing`. It names the functions that the fix touches, and the safety cases that must be repeated.",
     "Run the `safety-review` step.",
     "Extend the words in `LOOK` in `remediate.py` with the names of your safety functions.",
     "When POAM-GAP-04 is closed, refuse a plan for a safety item without that approval, and add a test for it.",
@@ -81,12 +82,7 @@
    "needs": "A functional safety person",
    "kit": "safety-review",
    "done_when": "A safety item without the safety approval cannot be planned for the AI",
-   "roadmap": [
-    {
-     "skill": "logic-testing:safety-logic",
-     "add": "The safety tests that have to be repeated after a fix, for each function"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "FIX-GAP-04",

@@ -57,6 +57,7 @@
    "matters": "Python runs in HMI, gateways, test benches and optimizers that can move equipment, even when it is not meant to be a safety system.",
    "add": "The names your code uses, and a clear answer to whether Python may be part of a safety function at all.",
    "how": [
+    "Load each Python program that can reach a safety function into `safety-systems-testing` as `writer`. If it can change a trip point, bypass or output, it is always a finding there.",
     "Ask your functional safety person which Python programs can affect a safety function.",
     "Add your names to `OUTPUT`, `SENSOR`, `FRESH` and `BYPASS` in `checks_safety.py`.",
     "For each output, add a proof with a stand-in device that causes the fault and reads the safe value.",
@@ -71,12 +72,7 @@
    "needs": "Your safety requirements and a functional safety person",
    "kit": "platform-api",
    "done_when": "Each output your Python code can move has a check or a test, and the safety person has signed that list",
-   "roadmap": [
-    {
-     "skill": "logic-testing:safety-logic",
-     "add": "Proof that no value from a Python program can change a trip point, a bypass or a safety output"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "PY-GAP-04",

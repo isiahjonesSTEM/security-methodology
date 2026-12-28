@@ -117,17 +117,16 @@ What this skill does not do yet, or was never tried on.
 - **Why it matters:** A wrong output or a missed fault can hurt people. A clean scan of a safety function proves very little.
 - **What to add:** The names your code uses, and a link from each safety function to its requirement and test.
 - **How:**
-  1. Take the list of safety functions, safe states and response times from your safety requirements.
-  2. Add your own names to `OUTPUT`, `SENSOR`, `FAULT` and `BYPASS` in `checks_safety.py`.
-  3. For each safety function, add a proof that causes the fault and reads the safe state.
-  4. Add one sample with the defect, marked `EXPECT`, and one correct look-alike.
-  5. Send every `C-SAF` finding to your functional safety person before a fix is approved.
-  6. In `quality-assurance`, write each safety function as an item with `protection` yes. The functional safety person then approves the plan, and somebody from another team tests it.
-  7. Write the safety function as a case with `chain` yes into `acceptance-testing`. It asks for the fault, the measured time and the real final element.
+  1. Load each safety function into `safety-systems-testing`: trip point, vote, bypass, response time and safe state against its requirement. Name the program as `writer` if it can reach the function.
+  2. Take the list of safety functions, safe states and response times from your safety requirements.
+  3. Add your own names to `OUTPUT`, `SENSOR`, `FAULT` and `BYPASS` in `checks_safety.py`.
+  4. For each safety function, add a proof that causes the fault and reads the safe state.
+  5. Add one sample with the defect, marked `EXPECT`, and one correct look-alike.
+  6. Send every `C-SAF` finding to your functional safety person before a fix is approved.
+  7. In `quality-assurance`, write each safety function as an item with `protection` yes. The functional safety person then approves the plan, and somebody from another team tests it.
+  8. Write the safety function as a case with `chain` yes into `acceptance-testing`. It asks for the fault, the measured time and the real final element.
 - **Where:** `scripts/checks_safety.py`, `evals/samples/defects_safety.c`, `evals/samples/clean_safety.c`
 - **Closed when:** Each safety function of your project is named by a check or has its own test, and the safety person has signed that list
-- **What to add to planned skills:**
-  - Safety logic (SIS and safety PLC) (`logic-testing:safety-logic`): Trip points, voting, bypass handling, response time and safe state of each safety function, against its requirement
 
 ## C-GAP-07
 

@@ -125,14 +125,13 @@ What this skill does not do yet, or was never tried on.
 - **Why it matters:** A forgotten route or a shared login to the safety engineering station is a way, too.
 - **What to add:** The functional safety person, and somebody who knows the network.
 - **How:**
-  1. Compare the list of parts with the network drawing and the firewall rules.
-  2. Ask who can log in to the safety engineering station, and with which account the tool server runs.
-  3. Take each way away, or use `decide`.
-  4. Load the agent as SAR, its computer as HDR, and each tool server as conduit or asset into `iec-62443-testing`. A path into a safety zone without an approved conduit is always a finding there.
+  1. Load the agent as `writer` into `safety-systems-testing`, and try on a bench with `dynamic-testing` whether the safety controller refuses it while the key switch is off.
+  2. Compare the list of parts with the network drawing and the firewall rules.
+  3. Ask who can log in to the safety engineering station, and with which account the tool server runs.
+  4. Take each way away, or use `decide`.
+  5. Load the agent as SAR, its computer as HDR, and each tool server as conduit or asset into `iec-62443-testing`. A path into a safety zone without an approved conduit is always a finding there.
 - **Where:** `references/method.md`
 - **Closed when:** Each way was taken away or decided in writing, and the network was compared
-- **What to add to planned skills:**
-  - Safety logic (SIS and safety PLC) (`logic-testing:safety-logic`): Whether the safety controller refuses writing from outside while the key switch is off
 
 ## AAG-GAP-08
 

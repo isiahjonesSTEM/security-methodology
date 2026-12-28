@@ -104,18 +104,16 @@ What this skill does not do yet, or was never tried on.
 
 **Protections.** Some of it is checked.
 
-- **What is missing:** For protections, the skill is a clerk: a person starts each step. It does not calculate trip times against the safety requirement, votes or proof tests.
-- **Why it is not in the skill:** An AI does not act on a protection here, and the calculation belongs to functional safety.
-- **Why it matters:** The deepest tests of a protection still need a person for each step.
-- **What to add:** The functional safety person, and later a skill for safety logic.
+- **What is missing:** It runs the signed cases on a protection. Votes, trip times, proof tests and the requirement behind them belong to `safety-systems-testing`. Nobody has run both on a real protection yet.
+- **Why it is not in the skill:** It needs a real or spare safety controller, and a functional safety person who signs.
+- **Why it matters:** A simulator does not show how a certified device reacts.
+- **What to add:** One signed order for a spare protection, first in mode A, then in B.
 - **How:**
-  1. Let the functional safety person choose the cases.
-  2. Run them in mode A on a spare or simulator.
-  3. Give the results to the safety calculation.
+  1. Let `safety.py share` of `safety-systems-testing` write the cases, and the functional safety person choose from them.
+  2. Take them over with `dyn.py collect --from cases-for-dynamic-testing.csv --skill safety-systems-testing`, and run them on a spare or simulator.
+  3. Give `results-for-safety-systems-testing.csv` back with `safety.py collect --dynamic`.
 - **Where:** `references/method.md`
-- **Closed when:** One protection went through its cases in mode A
-- **What to add to planned skills:**
-  - Safety logic (SIS and safety PLC) (`logic-testing:safety-logic`): Cases for votes, bypasses, resets, first-out and trip times, for mode A of `dynamic-testing`
+- **Closed when:** One protection went through its cases in mode A, and in B or C if the functional safety person allows it
 
 ## DYN-GAP-07
 

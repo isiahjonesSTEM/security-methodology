@@ -168,13 +168,12 @@ What this skill does not do yet, or was never tried on.
 - **Why it matters:** A security test can harm a protection, and a protection can hide a security gap.
 - **What to add:** The review of your functional safety person.
 - **How:**
-  1. Show the zones, paths and measures of one protection to that person.
-  2. Let them choose which tests may touch the logic solver, and when it is validated again.
-  3. Add their questions to the walk.
+  1. Load the safety system into `safety-systems-testing`. Its groups ACC, SIG, BYP, SEP and COM show what the safety program and its controller do for bypass, reset, force, access and border, each with its requirement.
+  2. Show the zones, paths and measures of one protection to that person.
+  3. Let them choose which tests may touch the logic solver, and when it is validated again.
+  4. Add their questions to the walk.
 - **Where:** `references/method.md`
 - **Closed when:** The person confirmed that no test and no measure weakens the protection
-- **What to add to planned skills:**
-  - Safety logic (SIS and safety PLC) (`logic-testing:safety-logic`): Which security requirements a safety program has to show in its logic, such as bypass, reset and force
 
 ## IEC-GAP-11
 

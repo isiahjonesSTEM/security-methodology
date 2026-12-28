@@ -109,6 +109,7 @@
       "matters": "A protection can hold in the logic and still not be good enough.",
       "add": "The hazard analysis and the safety requirements of the unit, and the person who answers for them.",
       "how": [
+        "Give `share` to `safety-systems-testing`: `collect --requests requests-for-safety.csv --skill plc-logic-engineering`. It tests the safety program, and `answers-for-other-skills.csv` comes back.",
         "Compare the never list with the HAZOP, LOPA or machine risk assessment. What is only in one of them?",
         "Load what is missing with `add`.",
         "Give `requests-for-safety.csv` and the result of `shared` to the functional safety person."
@@ -119,12 +120,7 @@
       "needs": "A functional safety person, and the analysis",
       "kit": "safety-review",
       "done_when": "The never list and the hazard analysis were compared, and each difference has an owner",
-      "roadmap": [
-        {
-          "skill": "logic-testing:safety-logic",
-          "add": "The test of the safety program"
-        }
-      ]
+      "roadmap": []
     },
     {
       "id": "PLC-GAP-05",
@@ -245,6 +241,7 @@
       "matters": "A part that is not read looks the same as a part without mistakes, if nobody says so.",
       "add": "A real export from each platform that you use, and somebody who knows the program.",
       "how": [
+        "For a safety controller, read `references/what-can-be-read.md` of `safety-systems-testing`. It names what each maker lets you export, and what to do if nothing can be read.",
         "Run `never_list.py platforms NAME`, and make the export that it names.",
         "Export a small program with a double coil, a latch without reset and a conditional call.",
         "Run `look`. Compare what it finds with what is in the program.",
@@ -270,10 +267,6 @@
         {
           "skill": "peripheral-testing:relays-meters",
           "add": "Settings and logic equations of relays, IEDs and meters"
-        },
-        {
-          "skill": "logic-testing:safety-logic",
-          "add": "Exports of safety controllers"
         }
       ]
     }

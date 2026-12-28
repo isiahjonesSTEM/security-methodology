@@ -108,15 +108,14 @@ What this skill does not do yet, or was never tried on.
 - **Why it matters:** Three small gaps can lead to harm that none of them shows alone.
 - **What to add:** A risk assessment or cyber PHA that uses the open rules.
 - **How:**
-  1. Take the open and broken rules from the report.
-  2. Bring them to the zone and conduit assessment, or the cyber PHA, as possible causes.
-  3. Ask for each path to harm: which one rule breaks it?
-  4. Record that rule first.
-  5. Run the intrusive cases with `dynamic-testing`, under an order that lists the intrusive class: Paths through several weaknesses, tried in an isolated environment
+  1. Take `state-of-functions.csv` of `safety-systems-testing`: which safety function stands at the end of the path, and what is open on it.
+  2. Take the open and broken rules from the report.
+  3. Bring them to the zone and conduit assessment, or the cyber PHA, as possible causes.
+  4. Ask for each path to harm: which one rule breaks it?
+  5. Record that rule first.
+  6. Run the intrusive cases with `dynamic-testing`, under an order that lists the intrusive class: Paths through several weaknesses, tried in an isolated environment
 - **Where:** `references/method.md`
 - **Closed when:** One path to harm was followed through all elements
-- **What to add to planned skills:**
-  - Safety logic (SIS and safety PLC) (`logic-testing:safety-logic`): Which safety function stands at the end of each path
 
 ## WP-GAP-07
 

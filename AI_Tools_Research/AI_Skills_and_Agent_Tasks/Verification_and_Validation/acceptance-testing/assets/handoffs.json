@@ -199,6 +199,11 @@
    "from": "dynamic-testing:input-output",
    "what": "What a running target really did, for each point under its ID",
    "with": "test-sheet-for-acceptance.csv, for load results"
+  },
+  {
+   "from": "logic-testing:safety-logic",
+   "what": "Cases for votes, trip points, times, resets, bypasses and power loss",
+   "with": "collect --cases test-cases-for-fat-and-sat.csv"
   }
  ]
 }

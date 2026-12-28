@@ -152,7 +152,7 @@ agenttest.py next --handoffs work/handoffs
 | `work-for-device-testing.csv` | `iot-device-testing`: `devicetest.py collect --agents`. Agents on edge devices | `collect --device` |
 | `needs-for-validation.csv` | `validate.py collect --needs`: do people look, notice, stop it, take over? | Its report |
 | `work-for-verification.csv` | `verify.py collect --work` | `collect --verification` |
-| `requests-for-safety.csv` | The functional safety person | A way that is gone, or `decide` |
+| `requests-for-safety.csv` | `safety-systems-testing`: `safety.py collect --requests requests-for-safety.csv --skill ai-agent-testing`. The functional safety person answers there | A way that is gone, or `decide` |
 | `questions-for-the-maker.csv` | The maker, in writing | Answers, as evidence for `confirm` |
 | `cases-for-corrective-action.csv` | `capa.py open` | The cause, and where else it is |
 

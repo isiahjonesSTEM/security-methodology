@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<RSLogix5000Content SchemaRevision="1.0" SoftwareRevision="36.00" TargetName="Demo_Cell" TargetType="Controller" ContainsContext="false" ExportDate="Mon Nov 02 10:00:00 2026">
+<Controller Use="Target" Name="Demo_Cell" ProcessorType="1756-L82ES" MajorRev="36" MinorRev="11">
+<SafetyInfo SafetySignature="16#1a2b_3c4d" SafetyLocked="false" SignatureRunModeProtect="false" ConfigureSafetyIOAlways="false" SafetyLevel="SIL2/PLd"><SafetyTagMap>S_HMI_Reset=HMI_Reset, S_Unused=Old_Tag</SafetyTagMap></SafetyInfo>
+<Modules><Module Name="Local" Inhibited="false"/><Module Name="Guard_IO_2" Inhibited="true"/></Modules>
+<Tags>
+<Tag Name="S_HMI_Reset" Class="Safety" TagType="Base" DataType="BOOL"/>
+<Tag Name="HMI_Reset" Class="Standard" TagType="Base" DataType="BOOL"/>
+<Tag Name="Gate_A" Class="Safety" TagType="Base" DataType="BOOL"/>
+<Tag Name="Gate_B" Class="Safety" TagType="Base" DataType="BOOL"/>
+<Tag Name="Motor_OK" Class="Safety" TagType="Base" DataType="BOOL"/>
+<Tag Name="Gate_Trip" Class="Safety" TagType="Base" DataType="BOOL"/>
+</Tags>
+<Programs>
+<Program Name="Safety_Main" Class="Safety" MainRoutineName="Main"><Tags/><Routines><Routine Name="Main" Type="RLL"><RLLContent>
+<Rung Number="0" Type="N"><Text><![CDATA[XIO(Gate_A)OTL(Gate_Trip);]]></Text></Rung>
+<Rung Number="1" Type="N"><Text><![CDATA[XIO(Gate_B)OTL(Gate_Trip);]]></Text></Rung>
+<Rung Number="2" Type="N"><Text><![CDATA[XIC(S_HMI_Reset)OTU(Gate_Trip);]]></Text></Rung>
+<Rung Number="3" Type="N"><Text><![CDATA[XIO(Gate_Trip)OTE(Motor_OK);]]></Text></Rung>
+</RLLContent></Routine></Routines></Program>
+<Program Name="Line_Control" MainRoutineName="Main"><Tags/><Routines><Routine Name="Main" Type="RLL"><RLLContent><Rung Number="0" Type="N"><Text><![CDATA[XIC(HMI_Reset)NOP();]]></Text></Rung></RLLContent></Routine></Routines></Program>
+</Programs></Controller></RSLogix5000Content>

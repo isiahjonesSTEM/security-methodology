@@ -1,0 +1,237 @@
+{
+ "about": "What this skill passes on, what it takes back, and what holds until the other skill exists",
+ "gives": [
+  {
+   "to": "dynamic-testing:input-output",
+   "what": "Cases for votes, trip points, times, faults, resets, bypasses, power loss and final elements, in the mode that the functional safety person signs",
+   "file": "cases-for-dynamic-testing.csv",
+   "sends": [
+    "id",
+    "what",
+    "how_to_try",
+    "watch",
+    "part",
+    "place",
+    "crosswalk"
+   ],
+   "takes_back": [
+    "results-for-safety-systems-testing.csv, over collect --dynamic"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "functional-acceptance:test",
+   "what": "The same cases for the FAT and SAT sheet",
+   "file": "test-cases-for-fat-and-sat.csv",
+   "sends": [
+    "id",
+    "element",
+    "try_to_make_this_happen",
+    "how",
+    "expected",
+    "consequence",
+    "not_by",
+    "where",
+    "result",
+    "seen",
+    "by",
+    "evidence"
+   ],
+   "takes_back": [
+    "results, recorded with safety.py test"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "engineering-check:plc-logic",
+   "what": "Each safety function as a protection, with its signals, for all conditions of the never list",
+   "file": "elements-for-plc-logic.csv",
+   "sends": [
+    "id",
+    "what",
+    "kind",
+    "consequence",
+    "built_by",
+    "safety",
+    "owner",
+    "where",
+    "signals"
+   ],
+   "takes_back": [
+    "never-list-report.json, over collect --plc"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "verification:independent",
+   "what": "Requirement of each function, and what was compared, searched or tested, for a second look",
+   "file": "requirements.csv, work-for-verification.csv",
+   "sends": [
+    "id",
+    "text",
+    "kind",
+    "priority",
+    "level",
+    "crosswalk"
+   ],
+   "takes_back": [
+    "verification-report.json, read by a person"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "validation:intended-use",
+   "what": "Whether people know what to do, and whether the proof test can be done as written",
+   "file": "needs-for-validation.csv",
+   "sends": [
+    "id",
+    "kind",
+    "need",
+    "user",
+    "situation",
+    "priority",
+    "crosswalk"
+   ],
+   "takes_back": [
+    "validation-report.json, read by a person"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "corrective-action:root-cause",
+   "what": "Every problem of a safety function",
+   "file": "cases-for-corrective-action.csv",
+   "sends": [
+    "id",
+    "kind",
+    "what",
+    "when",
+    "where",
+    "lens",
+    "severity",
+    "crosswalk"
+   ],
+   "takes_back": [
+    "the cause, and functions like it that have to be looked at"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "quality-assurance:process",
+   "what": "State of each function, late proof tests, and which assessment has to be there before a load",
+   "file": "state-of-functions.csv",
+   "sends": [
+    "id",
+    "what",
+    "area",
+    "consequence",
+    "target",
+    "state",
+    "open_problems",
+    "late_or_unknown_proof_test",
+    "repeat_after_change"
+   ],
+   "takes_back": [
+    "effort-for-all-skills.csv"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "remediation:pull-request",
+   "what": "Which cases have to be repeated for each function after a fix",
+   "file": "state-of-functions.csv",
+   "sends": [
+    "id",
+    "repeat_after_change"
+   ],
+   "takes_back": [
+    "what was applied, where and when"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "reference:cwe-cpe-cci",
+   "what": "Which safety function stands at the end of a path, and what weakness in it",
+   "file": "state-of-functions.csv",
+   "sends": [
+    "id",
+    "what",
+    "consequence",
+    "open_problems"
+   ],
+   "takes_back": [
+    "design rules"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "reference:controls-benchmarks",
+   "what": "Which functions share something with a changed system, and which cases show that they still act in time",
+   "file": "state-of-functions.csv",
+   "sends": [
+    "id",
+    "repeat_after_change"
+   ],
+   "takes_back": [
+    "the changes"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "requirement-testing:iec-62443",
+   "what": "Access, key switch, network and border of the safety zone, for each requirement",
+   "file": "safety-report.json",
+   "sends": [
+    "checks",
+    "state",
+    "crosswalk"
+   ],
+   "takes_back": [
+    "level of the safety zone"
+   ],
+   "until_then": ""
+  }
+ ],
+ "accepts": [
+  {
+   "from": "dynamic-testing:input-output",
+   "what": "What really happened, for each case",
+   "with": "collect --dynamic results-for-safety-systems-testing.csv"
+  },
+  {
+   "from": "engineering-check:plc-logic",
+   "what": "The state of each condition for a protection",
+   "with": "collect --plc never-list-report.json, and collect --requests requests-for-safety.csv"
+  },
+  {
+   "from": "defect-testing:c",
+   "what": "Code that touches a safety function",
+   "with": "load state, as writer, and worklist"
+  },
+  {
+   "from": "defect-testing:python",
+   "what": "Programs that could change a trip point, bypass or output",
+   "with": "load state, as writer, and worklist"
+  },
+  {
+   "from": "defect-testing:sql",
+   "what": "Tables whose values reach safety logic",
+   "with": "load state, as writer or standard_signal, and worklist"
+  },
+  {
+   "from": "ai-testing:models",
+   "what": "Safety logic that an AI wrote or converted",
+   "with": "collect --requests requests-for-safety.csv, and compare and prove"
+  },
+  {
+   "from": "ai-testing:agents",
+   "what": "What an agent can reach",
+   "with": "collect --requests requests-for-safety.csv, and load state, as writer"
+  },
+  {
+   "from": "application-testing:api",
+   "what": "What an interface lets through to a safety function",
+   "with": "collect --requests requests-for-safety.csv"
+  }
+ ]
+}

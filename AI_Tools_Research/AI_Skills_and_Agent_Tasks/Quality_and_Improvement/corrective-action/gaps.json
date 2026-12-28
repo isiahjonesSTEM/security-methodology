@@ -10,6 +10,7 @@
    "matters": "A plan can break every combination, and the remaining risk can still be too high.",
    "add": "Your safety calculation beside the case.",
    "how": [
+    "Run `check` and `numbers` of `safety-systems-testing`, and give `cases-for-corrective-action.csv` its answers: which function each combination passes, and its last proof test.",
     "Give the combinations from `capa.py tree` to the functional safety person.",
     "Add devices and failure rates in your own safety tool, with common causes.",
     "Attach the result as evidence of the test of the cause or of the action.",
@@ -22,12 +23,7 @@
    "needs": "A qualified functional safety person and device data",
    "kit": "three",
    "done_when": "One safety case has a calculation attached",
-   "roadmap": [
-    {
-     "skill": "logic-testing:safety-logic",
-     "add": "Which safety function each combination passes, and the result of its proof test"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "CA-GAP-02",

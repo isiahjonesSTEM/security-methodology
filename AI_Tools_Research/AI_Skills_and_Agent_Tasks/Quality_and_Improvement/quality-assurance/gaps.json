@@ -78,6 +78,7 @@
    "matters": "A process can be good for software, and miss an assessment that the law asks for.",
    "add": "The questions of your functional safety person.",
    "how": [
+    "Take `state-of-functions.csv` of `safety-systems-testing`. Its group PRG lists what has to be there before safety logic is loaded, and names late proof tests. The functional safety person chooses which ones are gates.",
     "Ask them which steps, assessments and records your safety life cycle needs.",
     "Add them as criteria of each item that touches a protection.",
     "Name the gates at which an assessment has to be there."
@@ -89,12 +90,7 @@
    "needs": "A functional safety person",
    "kit": "safety",
    "done_when": "The functional safety person confirmed that no step is missing for one safety function",
-   "roadmap": [
-    {
-     "skill": "logic-testing:safety-logic",
-     "add": "Which assessment has to be there before safety logic is loaded"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "QA-GAP-05",
