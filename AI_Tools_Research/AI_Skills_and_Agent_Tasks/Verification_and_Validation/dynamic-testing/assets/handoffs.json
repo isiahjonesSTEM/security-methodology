@@ -193,6 +193,11 @@
    "from": "device-testing:iot",
    "what": "Outputs, load and recovery that only a running device can show",
    "with": "collect --from test-cases-for-fat-and-sat.csv --skill iot-device-testing"
+  },
+  {
+   "from": "defect-testing:sql",
+   "what": "What a private copy of the database could not show: real clients, load, failure, ways out and the whole chain",
+   "with": "collect --from cases-for-dynamic-testing.csv --skill sql-security-defect-testing"
   }
  ]
 }

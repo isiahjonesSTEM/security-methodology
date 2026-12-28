@@ -18,18 +18,18 @@ What this skill does not do yet, or was never tried with.
 
 **Languages without a skill.** Some of it is checked.
 
-- **What is missing:** Tested end to end with Python and C. Other languages rely on your own test command.
+- **What is missing:** Tested end to end with Python and C. SQL has its own retest command, which was not run through this skill yet. Other languages rely on your own test command.
 - **Why it is not in the skill:** The retest belongs to the skill of each language, and those are still being built.
 - **Why it matters:** A weak test command can let a wrong fix through.
 - **What to add:** The retest command of each new language skill.
 - **How:**
-  1. Run the `other-language` step with your project.
-  2. Use a command that shows the defect before the fix and its absence after it.
-  3. When a language skill is finished, add its `fix_pr.py` command to `SKILL.md`.
+  1. For SQL, use `fix_pr.py check` of `sql-security-defect-testing`. It runs the proof on the old and new code on new copies of the schema, and tries the way back.
+  2. Run the `other-language` step with your project.
+  3. Use a command that shows the defect before the fix and its absence after it.
+  4. When a language skill is finished, add its `fix_pr.py` command to `SKILL.md`.
 - **Where:** `SKILL.md`, `scripts/remediate.py`
 - **Closed when:** A fix that does not work is taken off the branch by your command
 - **What to add to planned skills:**
-  - SQL defect testing (`defect-testing:sql`): A retest command that proves a fix on a copy of the schema
   - C++ defect testing (`defect-testing:cpp`): A retest command with the same results as the C skill
   - Structured Text (ST) (`logic-testing:structured-text`): A retest command that runs in a simulator, because controller logic has no other safe way
 

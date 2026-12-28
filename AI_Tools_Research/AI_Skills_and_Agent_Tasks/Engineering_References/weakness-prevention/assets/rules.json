@@ -88,7 +88,7 @@
    "safety": "A missing value can be taken as zero, and zero can look like a safe level.",
    "quality": "The program stops instead of saying what is wrong.",
    "iec": ["CR 3.6", "CR 3.7"],
-   "skills": ["defect-testing:c", "defect-testing:python"],
+   "skills": ["defect-testing:c", "defect-testing:python", "defect-testing:sql"],
    "cwe": [476, 690, 252, 253]
   },
   {
@@ -103,7 +103,7 @@
    "safety": "A level or temperature that wraps around shows normal when it is dangerous.",
    "quality": "Totals and reports are wrong without an error.",
    "iec": ["CR 3.5", "CR 3.6"],
-   "skills": ["defect-testing:c", "logic-testing:structured-text"],
+   "skills": ["defect-testing:c", "logic-testing:structured-text", "defect-testing:sql"],
    "cwe": [682, 190, 191, 681, 369, 704, 843, 839, 1335, 192, 195]
   },
   {
@@ -208,7 +208,7 @@
    "safety": "Somebody with a read-only task can change a limit or bypass.",
    "quality": "People get more rights because the right ones do not exist.",
    "iec": ["CR 2.1", "CR 2.12"],
-   "skills": ["requirement-testing:iec-62443"],
+   "skills": ["requirement-testing:iec-62443", "defect-testing:sql"],
    "cwe": [284, 285, 862, 863, 639, 269, 250, 266, 732, 276, 281, 1220, 425, 286]
   },
   {
@@ -283,7 +283,7 @@
    "safety": "Two commands at once can leave a valve or drive in a state that nobody planned.",
    "quality": "It fails once a month, never in the test.",
    "iec": ["CR 3.6"],
-   "skills": ["defect-testing:c", "logic-testing:structured-text"],
+   "skills": ["defect-testing:c", "logic-testing:structured-text", "defect-testing:sql"],
    "cwe": [362, 367, 366, 364, 662, 667, 820, 821, 833, 421, 663, 1223, 609]
   },
   {

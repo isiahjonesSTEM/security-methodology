@@ -1,0 +1,11 @@
+-- database: MySQL 8.0
+DELIMITER //
+CREATE PROCEDURE find_pump(IN p_name VARCHAR(80))
+SQL SECURITY INVOKER
+BEGIN
+    SET @s = CONCAT('SELECT COUNT(*) INTO @n FROM pump WHERE name = ''', p_name, '''');
+    PREPARE st FROM @s;
+    EXECUTE st;
+    DEALLOCATE PREPARE st;
+END //
+DELIMITER ;

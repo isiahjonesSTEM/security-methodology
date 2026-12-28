@@ -78,7 +78,7 @@ CREATE TABLE IF NOT EXISTS history(n INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT,
 CREATE TRIGGER IF NOT EXISTS history_no_edit BEFORE UPDATE ON history BEGIN SELECT RAISE(ABORT, 'history cannot be edited'); END;
 CREATE TRIGGER IF NOT EXISTS history_no_delete BEFORE DELETE ON history BEGIN SELECT RAISE(ABORT, 'history cannot be deleted'); END;
 """
-SKILL_OF = (("C-", "defect-testing:c"), ("PY-", "defect-testing:python"))
+SKILL_OF = (("C-", "defect-testing:c"), ("PY-", "defect-testing:python"), ("SQL-", "defect-testing:sql"))
 digest = lambda x: hashlib.sha256(json.dumps(x, sort_keys=True).encode()).hexdigest()
 words = lambda t: len(str(t or "").split())
 

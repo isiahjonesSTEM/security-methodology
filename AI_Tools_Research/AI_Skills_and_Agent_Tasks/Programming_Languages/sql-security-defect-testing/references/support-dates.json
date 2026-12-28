@@ -1,0 +1,16 @@
+{
+ "as_of": "2026-12-27",
+ "note": "Last day of security support by release line. Empty = still supported on that day. ended = ended, day not collected. unknown = ask the maker. Refresh what endoflife.date covers with: python3 scripts/facts.py refresh-dates. Confirm a date with the maker before you decide with it.",
+ "sources": ["https://endoflife.date", "https://learn.microsoft.com/lifecycle/", "https://www.postgresql.org/support/versioning/", "https://mariadb.org/about/#maintenance-policy", "https://www.mysql.com/support/", "https://firebirdsql.org/en/downloads/", "https://www.ibm.com/support/pages/db2-distributed-end-support-eos-dates", "https://support.sap.com (Product Availability Matrix, read second hand)"],
+ "endoflife": {"tsql": "mssqlserver", "postgres": "postgresql", "mysql": "mysql", "mariadb": "mariadb", "oracle": "oracle-database", "db2": "ibm-db2"},
+ "tsql": {"6.5": "ended", "7.0": "ended", "2000": "2013-04-09", "2005": "2016-04-12", "2008": "2019-07-09", "2008 R2": "2019-07-09", "2012": "2022-07-12", "2014": "2024-07-09", "2016": "2026-07-14", "2017": "2027-10-12", "2019": "2030-01-08", "2022": "2033-01-11", "2025": "2036-01-06"},
+ "postgres": {"6": "ended", "7": "ended", "8": "ended", "9": "2021-11-11", "10": "2022-11-10", "11": "2023-11-09", "12": "2024-11-21", "13": "2025-11-13", "14": "2026-11-12", "15": "2027-11-11", "16": "2028-11-09", "17": "2029-11-08", "18": "2030-11-14"},
+ "mysql": {"3": "ended", "4": "ended", "5.0": "ended", "5.1": "ended", "5.5": "2018-12-31", "5.6": "2021-02-28", "5.7": "2023-10-31", "8.0": "2026-04-30", "8.4": "2032-04-30", "9.7": ""},
+ "mariadb": {"5": "ended", "10.0": "ended", "10.1": "ended", "10.2": "ended", "10.3": "ended", "10.4": "2024-06-18", "10.5": "2025-06-24", "10.6": "2026-07-06", "10.11": "2028-02-16", "11.4": "2029-05-29", "11.8": "2028-06-04", "12.3": "2029-06-30"},
+ "oracle": {"7": "ended", "8": "ended", "8i": "ended", "9i": "ended", "10g": "ended", "11g": "2020-12-31", "11.2": "2020-12-31", "12.1": "2022-07-31", "12c": "2022-07-31", "12.2": "2022-03-31", "18c": "2021-06-30", "18": "2021-06-30", "19c": "2032-12-31", "19": "2032-12-31", "21c": "2027-07-31", "21": "2027-07-31", "23ai": "", "23": "", "26ai": "", "26": ""},
+ "db2": {"8": "ended", "9": "ended", "10.1": "ended", "10.5": "ended", "11.1": "2022-04-30", "11.5": "2027-04-30", "12.1": ""},
+ "firebird": {"1": "ended", "1.5": "ended", "2.0": "ended", "2.1": "ended", "2.5": "ended", "3.0": "", "4.0": "", "5.0": ""},
+ "sybase": {"11": "ended", "12": "ended", "15": "ended", "15.7": "ended", "16.0": "2027-12-31", "16.1": "2030-12-31"},
+ "sqlanywhere": {"9": "ended", "10": "ended", "11": "ended", "12": "ended", "16": "2018-12-31", "17": "2028-12-31"},
+ "sqlite": {"2": "ended"}
+}
