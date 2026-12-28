@@ -2,7 +2,7 @@
 
 How everything in this catalog depends on everything else. Each language, logic language, operating system, peripheral, protocol and conduit has or will have its own skill. This page shows what is available, what is coming, and how a weakness in one can come from or spread to another.
 
-**165 parts of the stack, 4 available now.** Every part is or will be its own skill. The dependencies reflect what these products are commonly built with, so confirm them for the actual product.
+**165 parts of the stack, 5 available now.** Every part is or will be its own skill. The dependencies reflect what these products are commonly built with, so confirm them for the actual product.
 
 `interdependencies.json` is the source, and skills read it. This page is built from it.
 
@@ -11,7 +11,7 @@ How everything in this catalog depends on everything else. Each language, logic 
 | Part | Skills | Done | Which are done |
 |---|---|---|---|
 | [Foundation skills](#foundation-skills) | 20 | 20 | All of them |
-| [Programming languages](#programming-languages) | 17 | 3 | [C](./Programming_Languages/c-security-defect-testing), [Python](./Programming_Languages/python-security-defect-testing), [SQL](./Programming_Languages/sql-security-defect-testing) |
+| [Programming languages](#programming-languages) | 17 | 4 | [C](./Programming_Languages/c-security-defect-testing), [C++](./Programming_Languages/cpp-security-defect-testing), [Python](./Programming_Languages/python-security-defect-testing), [SQL](./Programming_Languages/sql-security-defect-testing) |
 | [Control logic](#control-logic) | 7 | 0 | Safety logic is done, and counted with the foundation skills |
 | [Operating systems](#operating-systems) | 6 | 0 | None yet |
 | [Real-time operating systems](#real-time-operating-systems) | 11 | 0 | None yet |
@@ -58,6 +58,7 @@ Security, safety, quality and traceability are one method here, not four. A gap 
 | iot-device-testing | Who can change firmware, settings and outputs, what can the device reach, and what opens all devices of its kind at once? | What do the outputs do at a start, a fault and a lost network, and does the protection still act? | Is it the version and setting that was tested, does it measure right, and can the site bring it back? | Which device, version and place does each answer belong to, who saw it, how, and who decided what follows? |
 | python-security-defect-testing | Can somebody from outside reach this line, and what do they gain? | Does this code read, calculate, show or send a value that people or a controller act on? What happens when it is wrong, late or missing? | Does it do what it should with bad input, at a limit, after an error and under load? | Who scanned, proved and connected each finding, on which version of the code, with which test, and does that go with the fix? |
 | c-security-defect-testing | Can somebody from outside control the length, the index, the pointer or the format? | Does this code run in or beside a device that moves, heats, switches or protects something? Which state does it end in when it fails? | Is the behavior defined, on every compiler and processor it is built for, and does it fit in time and memory? | Who scanned, proved and connected each finding, with which compiler and version of the code, and does that go with the fix? |
+| cpp-security-defect-testing | Can somebody from outside control the length, the index, the type, or how long an object lives? | Does this code run in or beside a device that moves, heats, switches or protects something? Which state do the outputs keep when an exception ends the program? | Is the behavior defined, on every compiler, standard and processor it is built for, and does it fit in time and memory? Is it clear who owns each object? | Who scanned, proved and connected each finding, with which compiler, standard and version of the code, and does that go with the fix? |
 | sql-security-defect-testing | Who can change what the database runs, reads or gives out, and with whose rights? | Which value from a table reaches a controller, an operator or a protection? What do they see when it is wrong, old, missing or late? | Is the result right with NULL, doubled rows, two users, another version, another session and the size of the real data? | Does the record show who changed which value, when, from where and why, and can that person change the record? |
 
 ## Foundation skills
@@ -151,7 +152,7 @@ To trace one part both ways: `python3 Workflow_and_Traceability/build_interdepen
 |---|---|---|---|
 | Assembly | Boot code, drivers, interrupt handlers and firmware | Hardware | Coming |
 | C | Protocol stacks, controller runtimes, operating systems and the Python interpreter | Assembly | [**Done**](./Programming_Languages/c-security-defect-testing) |
-| C++ | HMI, engineering tools, protocol libraries and AI runtimes | C, Assembly | Coming |
+| C++ | HMI, engineering tools, protocol libraries and AI runtimes | C, Assembly | [**Done**](./Programming_Languages/cpp-security-defect-testing) |
 | Rust | Newer drivers, gateways and Python extensions | C, Assembly | Coming |
 | Go | Cloud agents, brokers and gateways | C, Assembly | Coming |
 | Java | SCADA servers, gateways, building systems and Android tools | C, C++ | Coming |
@@ -596,6 +597,17 @@ Only those that the parts on this page use. An IT protocol that no part uses doe
 | `engineering-check:plc-logic` | safety | `logic-testing:safety-logic` | Protections are tested with their safety program |
 | `engineering-check:plc-logic` | interface, device | `dynamic-testing:input-output` | Each condition is tried on the running device, outside production |
 | `engineering-check:plc-logic` | requirement | `requirement-testing:iec-62443` | The requirements behind the conditions are tested as a whole |
+| `verification:independent` | failed, CPP- | `defect-testing:cpp` | A fix or finding that fails verification goes back to the skill it came from |
+| `validation:intended-use` | failed, CPP- | `defect-testing:cpp` | It does not work in real use, so it goes back to the skill it came from |
+| `quality-control:change` | defect, CPP- | `defect-testing:cpp` | Secrets, leftovers and rule violations go to the skill of the language |
+| `corrective-action:root-cause` | test a cause, CPP- | `defect-testing:cpp` | The skill of the part tests a cause, and looks for the same defect elsewhere |
+| `quality-assurance:process` | effort | `defect-testing:cpp` | The effort, the tester and what an AI may do are set before the test begins |
+| `application-testing:api` | native | `defect-testing:cpp` | Memory and lifetime of native code in a client, server or driver |
+| `device-testing:iot` | firmware | `defect-testing:cpp` | Firmware in C++ |
+| `logic-testing:safety-logic` | language:cpp | `defect-testing:cpp` | C++ in or around a safety function |
+| `engineering-check:plc-logic` | language:cpp | `defect-testing:cpp` | C++ modules in a controller, and HMI or SCADA programs that write to it |
+| `ai-testing:models` | runtime | `defect-testing:cpp` | The runtime that loads the model file and gives the answer to the plant |
+| `dynamic-testing:input-output` | native | `defect-testing:cpp` | What really happened goes back to the finding in the code |
 | `verification:independent` | failed, SQL- | `defect-testing:sql` | A fix or finding that fails verification goes back to the skill it came from |
 | `validation:intended-use` | failed, SQL- | `defect-testing:sql` | It does not work in real use, so it goes back to the skill it came from |
 | `quality-control:change` | defect, SQL- | `defect-testing:sql` | Secrets, leftovers and rule violations go to the skill of the language |
@@ -810,6 +822,40 @@ Only those that the parts on this page use. An IT protocol that no part uses doe
 | `defect-testing:c` | C-MAC | `os-testing:ios` | How iOS signs, starts and isolates the app decides what the finding leads to |
 | `defect-testing:c` | C-KRN | `os-testing:linux` | A driver or kernel module works with the rights of the whole system |
 | `defect-testing:c` | C-EMB-06 | `rtos-testing:freertos` | Stack checks, priorities and interrupts are settings of the kernel |
+| `defect-testing:cpp` | language:c | `defect-testing:c` | C files in the same project, and what passes the border between both |
+| `defect-testing:cpp` | CPP-SQL, C-SQL | `defect-testing:sql` | The statement, account privileges and schema need testing, not only the C++ line |
+| `defect-testing:cpp` | CPP-FFI, language:python | `defect-testing:python` | The Python side of the boundary passes objects, lengths and threads that C++ trusts |
+| `defect-testing:cpp` | CPP-FFI, language:java | `defect-testing:java` | The Java side of JNI keeps references and threads that C++ relies on |
+| `defect-testing:cpp` | CPP-WIN-17, language:dotnet | `defect-testing:dotnet` | The .NET side of C++/CLI and COM interop decides when an object ends |
+| `defect-testing:cpp` | CPP-FFI, language:javascript | `defect-testing:nodejs` | The JavaScript side of a native module decides when it is called and with what |
+| `defect-testing:cpp` | shared-cause | `corrective-action:root-cause` | The same cause produced several findings, so the process that allowed it needs a corrective action |
+| `defect-testing:cpp` | CPP-NET, CPP-SER, CPP-STR-07, CPP-UNI-05, CPP-NUM-02, CPP-NUM-03, CPP-WIN, CPP-FFI, C-MEM-30, C-INT-01, C-KRN, CPP-KRN, C-FFI, CPP-ACC | `dynamic-testing:input-output` | The source shows a check is missing; running the interface with real inputs shows what happens and proves the fix |
+| `defect-testing:cpp` | CPP-OWN, CPP-LIF, CPP-ITR, CPP-LAM, CPP-COR, CPP-CMD, CPP-SQL, CPP-IOS-04, CPP-SEC-02, CPP-TLS, CPP-NET-06, CPP-SER, CPP-WIN, CPP-STR-09, C-MEM, C-FMT, C-PRV, CPP-DIS | `intrusive-testing:v-and-v` | Outside input can reach this, so it needs attack cases in an isolated environment |
+| `defect-testing:cpp` | CPP-CON, CPP-EMB, CPP-CTL, CPP-SAF-09, CPP-WIN-18, CPP-NET-04, CPP-OWN-07, CPP-OWN-10, C-RES, C-MEM-29, C-MEM-15, CPP-COR | `operational-test:evaluation` | Races, leaks, a full heap and missed cycles show up under realistic load and run time |
+| `defect-testing:cpp` | CPP-EXC, CPP-NUM, CPP-UND, CPP-CLS, CPP-TMP, CPP-ALG, C-ERR, C-LOG, C-UND | `functional-acceptance:test` | Changing error handling, arithmetic or the behavior of a class can change results users rely on |
+| `defect-testing:cpp` | CPP-SEC, CPP-CRY, CPP-OLD, CPP-BLD, CPP-ABI, CPP-TCH, C-OLD, C-BLD, EXP | `remediation:pull-request` | Needs steps outside the code, such as replacing a key, a library, a compiler or a runtime, or building every part again |
+| `defect-testing:cpp` | CPP-CTL, CPP-EMB, C-EMB | `logic-testing:structured-text` | The control logic around this module depends on the values and timing it gives |
+| `defect-testing:cpp` | any | `verification:independent` | The skill that made the fix cannot be its independent verifier |
+| `defect-testing:cpp` | any | `orchestration:traceability` | Every finding stays on the POA&M until it is approved, fixed, tested, and closed at a final review |
+| `defect-testing:cpp` | CPP-SAF, C-SAF | `logic-testing:safety-logic` | The safety function around this code has to be checked too, with a functional safety person |
+| `defect-testing:cpp` | CPP-SAF, C-SAF, CPP-CTL | `functional-acceptance:test` | The safe state after a fault or an exception has to be shown on the whole function |
+| `defect-testing:cpp` | CPP-ACC, C-ACC | `requirement-testing:iec-62443` | Who may do what is a requirement, and each interface has to meet it |
+| `defect-testing:cpp` | CPP-QLT, C-QLT | `quality-control:change` | Limits for complexity and test coverage belong to the inspection of each change |
+| `defect-testing:cpp` | fixed, device | `validation:intended-use` | The finished device or program is shown in the setting it is meant for |
+| `defect-testing:cpp` | fix ready | `quality-control:change` | A fix is inspected before it is released |
+| `defect-testing:cpp` | shared-cause | `reference:cwe-cpe-cci` | The rule that was missing, and the phase that could have prevented the defect |
+| `defect-testing:cpp` | control, interface | `engineering-check:plc-logic` | Which effect on a plant must never come out of the defect |
+| `defect-testing:cpp` | CPP-AIR | `ai-testing:models` | The model behind the runtime needs its own test: shapes, limits, origin and what happens with a wrong answer |
+| `defect-testing:cpp` | CPP-WIN, C-WIN | `os-testing:windows` | How Windows loads, runs and protects the program decides what the finding leads to |
+| `defect-testing:cpp` | CPP-WIN, opc | `protocol-testing:opc-da` | OPC Classic from the outside: rights, wrong items, lost clients, and values without quality |
+| `defect-testing:cpp` | CPP-MAC, C-MAC | `os-testing:macos` | How macOS signs, starts and isolates the program decides what the finding leads to |
+| `defect-testing:cpp` | CPP-MAC, C-MAC | `os-testing:ios` | How iOS signs, starts and isolates the app decides what the finding leads to |
+| `defect-testing:cpp` | CPP-MAC | `defect-testing:objective-c` | The Objective-C side of the same file keeps its own references and exceptions |
+| `defect-testing:cpp` | CPP-KRN, C-KRN | `os-testing:linux` | A driver or kernel module works with the rights of the whole system |
+| `defect-testing:cpp` | CPP-EMB, C-EMB-06 | `rtos-testing:freertos` | Heap, stack checks, priorities and interrupts are settings of the kernel |
+| `defect-testing:cpp` | CPP-QTF, hmi | `peripheral-testing:hmi` | The panel or station that runs the program: accounts, ports, updates and what the operator sees |
+| `defect-testing:c` | language:cpp | `defect-testing:cpp` | C++ files and classes behind a C interface need their own ownership, lifetime and exception tests |
+| `defect-testing:sql` | language:cpp | `defect-testing:cpp` | C++ around the statement, such as ODBC, OCI or a function of the server, needs its own test |
 | `defect-testing:sql` | language:python | `defect-testing:python` | The program that builds the statement or uses the result needs its own test |
 | `defect-testing:sql` | language:c | `defect-testing:c` | Native code around the statement, such as ODBC, Pro*C or a function of the server, needs its own test |
 | `defect-testing:sql` | shared-cause | `corrective-action:root-cause` | The same cause produced several findings, so the process that allowed it needs a corrective action |
@@ -881,6 +927,7 @@ Each skill goes deep into its own part, so checks move between skills. This tabl
 | quality-assurance | `device-testing:iot` | How much testing each item needs, who tests it, and what an AI may do | `effort-for-all-skills.csv` | who made, tested and approved it, with which evidence, over the POA&M | It exists |
 | quality-assurance | `defect-testing:python` | How much testing each program needs, and who tests it | `effort-for-all-skills.csv` | Its own report | It exists |
 | quality-assurance | `defect-testing:c` | How much testing each program needs, and who tests it | `effort-for-all-skills.csv` | Its own report | It exists |
+| quality-assurance | `defect-testing:cpp` | How much testing each program needs, and who tests it | `effort-for-all-skills.csv` | Its own report | It exists |
 | quality-assurance | `verification:independent` | Each criterion as a claim to verify, and the independence it needs | `criteria-for-verification.csv, effort-for-all-skills.csv` | verification-report.json | It exists |
 | quality-assurance | `validation:intended-use` | The effort, and who may decide for the users | `effort-for-all-skills.csv` | validation-report.json, and handoffs about use and people | It exists |
 | quality-assurance | `quality-control:change` | Limits for inspectors, and the dates on which lists and duties are looked at again | `limits-for-quality-control.txt, maintenance-for-quality-control.csv` | quality-report.json, with the results of planted mistakes | It exists |
@@ -915,6 +962,7 @@ Each skill goes deep into its own part, so checks move between skills. This tabl
 | api-application-testing | `ai-testing:models` | Parts that use an AI model: whether its answer can become a query, a command, a page or a setpoint | `work-for-ai-testing.csv` | id, result, observed, who, kind, where, evidence | It exists |
 | api-application-testing | `ai-testing:agents` | Parts that an AI agent can use as a tool, with the rights it has there | `work-for-ai-testing.csv` | id, result, observed, who, kind, where, evidence | It exists |
 | api-application-testing | `defect-testing:c` | Memory of native code in an application | `work-for-defect-testing.csv` | Its own report | It exists |
+| api-application-testing | `defect-testing:cpp` | Memory and lifetime of C++ code in an application | `work-for-defect-testing.csv` | Its own report | It exists |
 | api-application-testing | `requirement-testing:iec-62443` | What failed or was shown, for each requirement of 62443-4-2 behind it | `checks.csv` | iec62443-report.json: the level of the part, its system and zone | It exists |
 | api-application-testing | `functional-acceptance:test` | What must never happen in a program or interface, as cases for the factory and the site | `test-cases-for-fat-and-sat.csv` | requirement-results.csv: what really happened | It exists |
 | api-application-testing | `verification:independent` | Every check that somebody else has to try | `work-for-verification.csv` | claims | It exists |
@@ -993,7 +1041,7 @@ Order of work. One skill at a time, each in its own pull request. The order can 
 | Shared verification, quality and tracking skills | Quality assurance, Verification, Validation, Quality control, Corrective action, Weakness prevention, Controls and benchmarks, POA&M, punch list, workflow and traceability, Remediation | None left | 9 of 9 done |
 | What must never happen: control logic, APIs, AI and IoT on one list | PLC and control logic engineering: what must never happen, API and application testing, AI model testing, AI agent testing, IoT and embedded device testing | None left | 5 of 5 done |
 | Test and acceptance skills | ISA/IEC 62443-3-3 and 4-2 technical testing, Acceptance testing: FAT, SAT and UAT, Operational test and evaluation, Dynamic testing, Intrusive test case V&V | None left | 5 of 5 done |
-| Languages | Python, C, SQL | C++, Rust, Java, JavaScript, TypeScript and Node.js, Objective-C, R | 3 of 9 done |
+| Languages | Python, C, SQL, C++ | Rust, Java, JavaScript, TypeScript and Node.js, Objective-C, R | 4 of 9 done |
 | Control logic | Safety logic | Structured Text, Ladder Diagram, Function Block Diagram, Sequential Function Chart, Instruction List | 1 of 6 done |
 | Operating systems | None yet | Windows, Linux, macOS, FreeBSD, Android, iOS and iPadOS | 0 of 6 done |
 | Real-time operating systems | None yet | VxWorks, QNX, Nucleus, Windows CE and Windows Embedded Compact, INTEGRITY, PikeOS, LynxOS, FreeRTOS, Zephyr, ThreadX, RTEMS | 0 of 11 done |
@@ -1015,10 +1063,6 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 
 | Planned skill | What to add to it | Closes part of |
 |---|---|---|
-| C++ (`defect-testing:cpp`) | C++ and COM on Windows, and the C++ runtime protections | [C-GAP-02](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-02) Windows |
-| C++ (`defect-testing:cpp`) | A retest command with the same results as the C skill | [FIX-GAP-01](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-01) Languages without a skill |
-| C++ (`defect-testing:cpp`) | Memory and lifetime defects in native parts of clients and servers | [API-GAP-01](./Engineering_References/api-application-testing/GAPS.md#api-gap-01) Firmware, boot, memory, radio, ports and chips |
-| C++ (`defect-testing:cpp`) | Defects in firmware written in C++ | [IOT-GAP-01](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-01) Firmware files |
 | Rust (`defect-testing:rust`) | Crates, compared with OSV | [WP-GAP-04](./Engineering_References/weakness-prevention/GAPS.md#wp-gap-04) Open source packages |
 | Java (`defect-testing:java`) | Scripts inside of Java based HMI and gateway products | [SQL-GAP-04](./Programming_Languages/sql-security-defect-testing/GAPS.md#sql-gap-04) Historians and plant tools |
 | Java (`defect-testing:java`) | What Hibernate and other mappers build | [SQL-GAP-07](./Programming_Languages/sql-security-defect-testing/GAPS.md#sql-gap-07) Defects the scanner misses |
@@ -1029,6 +1073,7 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | JavaScript, TypeScript and Node.js (`defect-testing:nodejs`) | Web servers and flows, such as Node-RED | [API-GAP-09](./Engineering_References/api-application-testing/GAPS.md#api-gap-09) Programs and apps as built files |
 | JavaScript, TypeScript and Node.js (`defect-testing:nodejs`) | Tool servers in JavaScript and TypeScript: what each tool really calls | [AAG-GAP-02](./Engineering_References/ai-agent-testing/GAPS.md#aag-gap-02) What a tool really does |
 | Objective-C (`defect-testing:objective-c`) | The Objective-C and Swift side of XPC, Keychain and app permissions, because most Mac code calls these from there | [C-GAP-01](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-01) macOS |
+| Objective-C (`defect-testing:objective-c`) | The Objective-C side of XPC, Keychain and app permissions | [CPP-GAP-02](./Programming_Languages/cpp-security-defect-testing/GAPS.md#cpp-gap-02) macOS, iOS and Objective-C++ |
 | Structured Text (`logic-testing:structured-text`) | A retest command that runs in a simulator, because controller logic has no other safe way | [FIX-GAP-01](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-01) Languages without a skill |
 | Ladder Diagram (`logic-testing:ladder`) | A form of a rung that can be compared, so a changed contact is shown as such | [VAL-GAP-01](./Verification_and_Validation/validation/GAPS.md#val-gap-01) Exports of controllers and devices |
 | Ladder Diagram (`logic-testing:ladder`) | Jumps, and the instructions of each maker | [PLC-GAP-02](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-02) Parts of the languages that are not searched |
@@ -1038,23 +1083,31 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | Sequential Function Chart (`logic-testing:sfc`) | GRAPH of Siemens and SFC of Rockwell with their settings | [PLC-GAP-02](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-02) Parts of the languages that are not searched |
 | Instruction List (`logic-testing:instruction-list`) | STL and jumps | [PLC-GAP-02](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-02) Parts of the languages that are not searched |
 | Windows (`os-testing:windows`) | How Windows loads, starts, isolates and updates programs and drivers, with test places for old and new versions | [C-GAP-02](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-02) Windows |
+| Windows (`os-testing:windows`) | How Windows loads, starts, isolates and updates programs and drivers, with test places for old and new versions | [CPP-GAP-01](./Programming_Languages/cpp-security-defect-testing/GAPS.md#cpp-gap-01) Windows, COM and the Microsoft compiler |
 | Windows (`os-testing:windows`) | Settings of Windows with what each one does, protects and breaks near a plant | [KB-GAP-01](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-01) More benchmarks |
+| Linux (`os-testing:linux`) | How Linux loads, starts and isolates programs and drivers | [CPP-GAP-12](./Programming_Languages/cpp-security-defect-testing/GAPS.md#cpp-gap-12) Libraries, robots, kernels and GPUs |
 | Linux (`os-testing:linux`) | Settings of Linux with what each one does, protects and breaks near a plant | [KB-GAP-01](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-01) More benchmarks |
 | Linux (`os-testing:linux`) | What to look for in the Linux image of a device: version, services, accounts, keys and update | [IOT-GAP-01](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-01) Firmware files |
 | macOS (`os-testing:macos`) | How macOS signs, starts, isolates and updates programs, with a Mac as test place | [C-GAP-01](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-01) macOS |
+| macOS (`os-testing:macos`) | How macOS signs, starts, isolates and updates programs | [CPP-GAP-02](./Programming_Languages/cpp-security-defect-testing/GAPS.md#cpp-gap-02) macOS, iOS and Objective-C++ |
 | macOS (`os-testing:macos`) | Settings of macOS with what each one does, protects and breaks near a plant | [KB-GAP-01](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-01) More benchmarks |
 | FreeBSD (`os-testing:freebsd`) | Settings of FreeBSD with what each one does, protects and breaks near a plant | [KB-GAP-01](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-01) More benchmarks |
 | Android (`os-testing:android`) | Settings of Android with what each one does, protects and breaks near a plant | [KB-GAP-01](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-01) More benchmarks |
 | iOS and iPadOS (`os-testing:ios`) | How iOS signs, starts, isolates and updates apps, with a device as test place | [C-GAP-01](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-01) macOS |
+| iOS and iPadOS (`os-testing:ios`) | How iOS signs, starts, isolates and updates apps | [CPP-GAP-02](./Programming_Languages/cpp-security-defect-testing/GAPS.md#cpp-gap-02) macOS, iOS and Objective-C++ |
 | iOS and iPadOS (`os-testing:ios`) | Settings of iOS and iPadOS with what each one does, protects and breaks near a plant | [KB-GAP-01](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-01) More benchmarks |
 | VxWorks (`rtos-testing:vxworks`) | Priorities, stack depth, interrupts and watchdog, measured on the board | [C-GAP-05](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-05) Behavior on the real board |
+| VxWorks (`rtos-testing:vxworks`) | The same for VxWorks, with C++ exceptions and real time processes | [CPP-GAP-05](./Programming_Languages/cpp-security-defect-testing/GAPS.md#cpp-gap-05) Behavior on the real target |
 | VxWorks (`rtos-testing:vxworks`) | How to tell the version from the image or the network, and what each version brings along | [IOT-GAP-01](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-01) Firmware files |
+| QNX (`rtos-testing:qnx`) | The same for QNX, with its message passing and C++ resource managers | [CPP-GAP-05](./Programming_Languages/cpp-security-defect-testing/GAPS.md#cpp-gap-05) Behavior on the real target |
 | FreeRTOS (`rtos-testing:freertos`) | Priorities, stack depth, interrupts and watchdog, measured on the board | [C-GAP-05](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-05) Behavior on the real board |
+| FreeRTOS (`rtos-testing:freertos`) | Priorities, stack depth, interrupts and watchdog, measured on the board | [CPP-GAP-05](./Programming_Languages/cpp-security-defect-testing/GAPS.md#cpp-gap-05) Behavior on the real target |
 | Valves, actuators and positioners (`peripheral-testing:actuators`) | Valves, positioners and their feedback | [PLC-GAP-03](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-03) The real controller and wiring |
 | Drives and motor starters (`peripheral-testing:drives`) | Drives, contactors and their feedback | [PLC-GAP-03](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-03) The real controller and wiring |
 | Drives and motor starters (`peripheral-testing:drives`) | Logic in the parameters of drives | [PLC-GAP-10](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-10) Exports of each platform |
 | Remote I/O modules (`peripheral-testing:remote-io`) | The function test of each channel, with limits, in the form of the results list | [QC-GAP-02](./Quality_and_Improvement/quality-control/GAPS.md#qc-gap-02) Checks with instruments and on site |
 | Protective relays and meters (`peripheral-testing:relays-meters`) | Settings and logic equations of relays, IEDs and meters | [PLC-GAP-10](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-10) Exports of each platform |
+| HMI panels and operator tablets (`peripheral-testing:hmi`) | Panels and operator stations as devices, most of which run Qt or MFC programs | [CPP-GAP-12](./Programming_Languages/cpp-security-defect-testing/GAPS.md#cpp-gap-12) Libraries, robots, kernels and GPUs |
 | HMI panels and operator tablets (`peripheral-testing:hmi`) | Actions, scripts and alarms on screens that an AI has written | [AIM-GAP-05](./Engineering_References/ai-model-testing/GAPS.md#aim-gap-05) Projects in the format of the maker |
 | Gateways and protocol converters (`peripheral-testing:gateways`) | What a gateway or converter keeps that its export does not show | [VAL-GAP-02](./Verification_and_Validation/validation/GAPS.md#val-gap-02) What an export leaves out |
 | Modbus TCP (`protocol-testing:modbus-tcp`) | How to show on a test bench that a message caused an effect | [CA-GAP-05](./Quality_and_Improvement/corrective-action/GAPS.md#ca-gap-05) Whether the test of a cause was good |
@@ -1070,7 +1123,9 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | OPC UA (`protocol-testing:opc-ua`) | What the login of a tool server may write and call in the OPC UA server | [AAG-GAP-02](./Engineering_References/ai-agent-testing/GAPS.md#aag-gap-02) What a tool really does |
 | RS-485 (`conduit-testing:rs-485`) | Limits for route, shield, termination and signal, measured on site | [QC-GAP-02](./Quality_and_Improvement/quality-control/GAPS.md#qc-gap-02) Checks with instruments and on site |
 | Assembly (`defect-testing:assembly`) | Startup code and interrupt entry of each processor, which these compilers leave to assembly | [C-GAP-04](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-04) Commercial and small embedded compilers |
+| Assembly (`defect-testing:assembly`) | Startup code and interrupt entry of each processor, which these compilers leave to assembly | [CPP-GAP-04](./Programming_Languages/cpp-security-defect-testing/GAPS.md#cpp-gap-04) Embedded and plant toolchains |
 | Assembly (`defect-testing:assembly`) | Start code and drivers without source | [IOT-GAP-01](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-01) Firmware files |
+| C# and .NET (`defect-testing:dotnet`) | The .NET side of C++/CLI and COM interop | [CPP-GAP-01](./Programming_Languages/cpp-security-defect-testing/GAPS.md#cpp-gap-01) Windows, COM and the Microsoft compiler |
 | Vendor function blocks and libraries (`logic-testing:vendor-blocks`) | How to export and compare locked blocks of each vendor | [FIX-GAP-02](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-02) Controllers and devices |
 | Vendor function blocks and libraries (`logic-testing:vendor-blocks`) | How to export and compare blocks of each vendor, and which parts change by themselves | [VAL-GAP-01](./Verification_and_Validation/validation/GAPS.md#val-gap-01) Exports of controllers and devices |
 | Vendor function blocks and libraries (`logic-testing:vendor-blocks`) | What the blocks of each maker do | [PLC-GAP-02](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-02) Parts of the languages that are not searched |
@@ -1089,6 +1144,7 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | Model Context Protocol (`protocol-testing:mcp`) | The checks marked with `deeper` in `assets/checks.json`, for the edition 2026-07-28 and older ones, and what a client does when an answer breaks off | [AAG-GAP-03](./Engineering_References/ai-agent-testing/GAPS.md#aag-gap-03) Messages of MCP and A2A |
 | Model Context Protocol (`protocol-testing:mcp`) | Reads `work-for-protocol-testing.csv`, and gives back the columns of `results-template.csv` | [AAG-GAP-03](./Engineering_References/ai-agent-testing/GAPS.md#aag-gap-03) Messages of MCP and A2A |
 | MQTT and MQTT-SN (`protocol-testing:mqtt`) | Topics, wills, retained messages and rights of the broker, from the themes STREAM and FLOW | [API-GAP-04](./Engineering_References/api-application-testing/GAPS.md#api-gap-04) Protocols behind the interface |
+| OPC DA and Classic (`protocol-testing:opc-da`) | OPC Classic from the outside: rights, wrong items, lost clients, and values without quality | [CPP-GAP-01](./Programming_Languages/cpp-security-defect-testing/GAPS.md#cpp-gap-01) Windows, COM and the Microsoft compiler |
 | PROFIsafe (`protocol-testing:profisafe`) | PROFIsafe | [SIS-GAP-07](./Engineering_References/safety-systems-testing/GAPS.md#sis-gap-07) Networks of safety devices |
 | Media redundancy (`protocol-testing:redundancy`) | How long a ring needs, and what control does meanwhile | [IOT-GAP-07](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-07) Network devices |
 | SEL ASCII and RTAC (`protocol-testing:sel`) | Access levels of the service port | [IOT-GAP-05](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-05) Relays and other IEDs |

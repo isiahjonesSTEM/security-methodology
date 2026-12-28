@@ -25,13 +25,13 @@ What this skill does not do yet, or was never tried on.
 - **Why it matters:** A key or old library inside the file is not seen in any list.
 - **What to add:** A report of somebody who may look into the firmware, or of the maker.
 - **How:**
-  1. Ask the maker for a list of parts (SBOM) of the version that runs.
-  2. If the contract and the law allow it, give the file to a laboratory.
-  3. Load a list of parts with `api-application-testing`, and record the rest with `test` or `confirm`.
+  1. Test firmware written in C or C++ with `c-security-defect-testing` and `cpp-security-defect-testing` when you have its source.
+  2. Ask the maker for a list of parts (SBOM) of the version that runs.
+  3. If the contract and the law allow it, give the file to a laboratory.
+  4. Load a list of parts with `api-application-testing`, and record the rest with `test` or `confirm`.
 - **Where:** `assets/results-template.csv`
 - **Closed when:** Each check of the themes UPDATE, SECRET and SUPPLY has a result or a person who explains why not
 - **What to add to planned skills:**
-  - C++ defect testing (`defect-testing:cpp`): Defects in firmware written in C++
   - Assembly (`defect-testing:assembly`): Start code and drivers without source
   - Linux (embedded and real-time versions, too) (`os-testing:linux`): What to look for in the Linux image of a device: version, services, accounts, keys and update
   - VxWorks (`rtos-testing:vxworks`): How to tell the version from the image or the network, and what each version brings along

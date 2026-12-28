@@ -88,7 +88,7 @@
    "safety": "A missing value can be taken as zero, and zero can look like a safe level.",
    "quality": "The program stops instead of saying what is wrong.",
    "iec": ["CR 3.6", "CR 3.7"],
-   "skills": ["defect-testing:c", "defect-testing:python", "defect-testing:sql"],
+   "skills": ["defect-testing:c", "defect-testing:cpp", "defect-testing:python", "defect-testing:sql"],
    "cwe": [476, 690, 252, 253]
   },
   {
@@ -103,7 +103,7 @@
    "safety": "A level or temperature that wraps around shows normal when it is dangerous.",
    "quality": "Totals and reports are wrong without an error.",
    "iec": ["CR 3.5", "CR 3.6"],
-   "skills": ["defect-testing:c", "logic-testing:structured-text", "defect-testing:sql"],
+   "skills": ["defect-testing:c", "defect-testing:cpp", "logic-testing:structured-text", "defect-testing:sql"],
    "cwe": [682, 190, 191, 681, 369, 704, 843, 839, 1335, 192, 195]
   },
   {
@@ -133,7 +133,7 @@
    "safety": "Whoever controls the text controls the machine that runs it.",
    "quality": "A name with an apostrophe breaks the report.",
    "iec": ["CR 3.5", "CR 2.1"],
-   "skills": ["defect-testing:python", "defect-testing:sql"],
+   "skills": ["defect-testing:python", "defect-testing:sql", "defect-testing:cpp"],
    "cwe": [74, 77, 78, 88, 89, 90, 91, 94, 95, 96, 917, 943, 1336, 1427]
   },
   {
@@ -163,7 +163,7 @@
    "safety": "A recipe, limit or logic file can be replaced.",
    "quality": "Files overwrite each other.",
    "iec": ["CR 3.4", "CR 3.5"],
-   "skills": ["defect-testing:python", "defect-testing:c"],
+   "skills": ["defect-testing:python", "defect-testing:c", "defect-testing:cpp"],
    "cwe": [22, 23, 36, 59, 73, 434, 98, 641, 377, 379]
   },
   {
@@ -178,7 +178,7 @@
    "safety": "Loading a project or recipe can take over the engineering station.",
    "quality": "Old files cannot be read after an update, because the format is the program itself.",
    "iec": ["EDR 2.4", "CR 3.5"],
-   "skills": ["defect-testing:python", "defect-testing:java"],
+   "skills": ["defect-testing:python", "defect-testing:java", "defect-testing:cpp"],
    "cwe": [502, 915, 611, 776, 827, 1321, 913]
   },
   {
@@ -283,7 +283,7 @@
    "safety": "Two commands at once can leave a valve or drive in a state that nobody planned.",
    "quality": "It fails once a month, never in the test.",
    "iec": ["CR 3.6"],
-   "skills": ["defect-testing:c", "logic-testing:structured-text", "defect-testing:sql"],
+   "skills": ["defect-testing:c", "defect-testing:cpp", "logic-testing:structured-text", "defect-testing:sql"],
    "cwe": [362, 367, 366, 364, 662, 667, 820, 821, 833, 421, 663, 1223, 609]
   },
   {
@@ -388,7 +388,7 @@
    "safety": "An output can switch on for a moment at the start.",
    "quality": "It works or not, depending on what ran before.",
    "iec": ["CR 3.6", "EDR 3.14"],
-   "skills": ["defect-testing:c", "logic-testing:structured-text"],
+   "skills": ["defect-testing:c", "defect-testing:cpp", "logic-testing:structured-text"],
    "cwe": [665, 908, 909, 457, 456, 1419, 1221, 454]
   },
   {

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project>
+  <fileVersion>3</fileVersion>
+  <configuration>
+    <name>Release</name>
+    <toolchain><name>ARM</name></toolchain>
+    <settings><name>ICCARM</name><data>
+      <option><name>CCDiagSuppress</name><state>Pe940,Pe188</state></option>
+      <option><name>IccCppDialect</name><state>1</state></option>
+    </data></settings>
+  </configuration>
+</project>

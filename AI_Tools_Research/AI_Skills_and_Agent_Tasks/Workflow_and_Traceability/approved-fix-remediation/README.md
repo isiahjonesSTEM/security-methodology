@@ -27,7 +27,7 @@ It needs the [`poam-and-traceability`](../poam-and-traceability) and [`exposure-
 - It cannot know which environments you have. It relies on your answers, and treats unknown as production.
 - The hints about risky items come from file names, titles and weakness types. They can miss things.
 - Changing a password or key where it is used is always a manual step.
-- Tested end to end with Python and C fixes. SQL has its own retest command, and other languages work through their own retest command. Opening pull requests was tested only against a stand-in for GitHub.
+- Tested end to end with Python, C and C++ fixes. SQL has its own retest command, and other languages work through their own retest command. Opening pull requests was tested only against a stand-in for GitHub.
 - For control systems, use your own change control. This skill does not download logic to controllers.
 
 ## Gaps and test kit

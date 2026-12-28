@@ -13,7 +13,8 @@
     "Run `share`, and load `work-for-device-testing.csv` in `iot-device-testing` with `collect --application`.",
     "The tester writes one row for each check into `assets/results-template.csv`, with what was seen and where.",
     "Run `collect --device`. What failed comes onto the list of what happens.",
-    "What the tester could not do stays `with another skill`. Say so in the report."
+    "What the tester could not do stays `with another skill`. Say so in the report.",
+    "Test native parts of clients and servers with the C and C++ skills. `work-for-defect-testing.csv` lists them."
    ],
    "where": [
     "assets/results-template.csv",
@@ -22,12 +23,7 @@
    "needs": "A device that may break, a bench, and a tester who did not build it",
    "kit": "device",
    "done_when": "Every row of the work file has a result, or a person who explains why not",
-   "roadmap": [
-    {
-     "skill": "defect-testing:cpp",
-     "add": "Memory and lifetime defects in native parts of clients and servers"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "API-GAP-02",

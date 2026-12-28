@@ -29,10 +29,9 @@ What this skill does not do yet, or was never tried on.
   2. The tester writes one row for each check into `assets/results-template.csv`, with what was seen and where.
   3. Run `collect --device`. What failed comes onto the list of what happens.
   4. What the tester could not do stays `with another skill`. Say so in the report.
+  5. Test native parts of clients and servers with the C and C++ skills. `work-for-defect-testing.csv` lists them.
 - **Where:** `assets/results-template.csv`, `references/handoffs.md`
 - **Closed when:** Every row of the work file has a result, or a person who explains why not
-- **What to add to planned skills:**
-  - C++ defect testing (`defect-testing:cpp`): Memory and lifetime defects in native parts of clients and servers
 
 ## API-GAP-02
 

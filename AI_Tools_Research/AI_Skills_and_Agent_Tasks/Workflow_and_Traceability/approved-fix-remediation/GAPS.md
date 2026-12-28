@@ -18,7 +18,7 @@ What this skill does not do yet, or was never tried with.
 
 **Languages without a skill.** Some of it is checked.
 
-- **What is missing:** Tested end to end with Python and C. SQL has its own retest command, which was not run through this skill yet. Other languages rely on your own test command.
+- **What is missing:** Tested end to end with Python, C and C++. SQL has its own retest command, which was not run through this skill yet. Other languages rely on your own test command.
 - **Why it is not in the skill:** The retest belongs to the skill of each language, and those are still being built.
 - **Why it matters:** A weak test command can let a wrong fix through.
 - **What to add:** The retest command of each new language skill.
@@ -30,7 +30,6 @@ What this skill does not do yet, or was never tried with.
 - **Where:** `SKILL.md`, `scripts/remediate.py`
 - **Closed when:** A fix that does not work is taken off the branch by your command
 - **What to add to planned skills:**
-  - C++ defect testing (`defect-testing:cpp`): A retest command with the same results as the C skill
   - Structured Text (ST) (`logic-testing:structured-text`): A retest command that runs in a simulator, because controller logic has no other safe way
 
 ## FIX-GAP-02
