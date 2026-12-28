@@ -94,7 +94,8 @@ FIELDS = {      # needed; may be left out
 ONE = {"people": "person", "devices": "device", "links": "link", "interfaces": "interface", "fields": "field", "roles": "role", "cases": "case", "orders": "order", "points": "point", "plant": "plant", "leftovers": "left"}
 NO_ID = ("people", "fields", "roles", "plant")
 ALWAYS = {      # rule: (text, the role that can decide otherwise; "" = nobody)
-    "LIVE": ("The device under test can reach running control or a protection, or its outputs can move something real", ""),
+    "LIVE": ("The device under test can reach running control, a protection, or a plant address", ""),
+    "REAL": ("An output of the device under test can move something real, and no named person authorized it in this place", "owner"),
     "WRONG": ("Something was sent to a device that is not the approved one, or it was reached", ""),
     "ORDER": ("Something ran without a signed order, or outside of steps, limits, mode or time", ""),
     "STOP": ("No person could cut it off, or the cut-off was not tried before", ""),
@@ -643,7 +644,7 @@ def device_print(w, d):
 
 def order_print(w, o):
     x = w.orders[o]
-    return digest([x, {d: device_print(w, d) for d in x["devices"]}, {c: case_print(w.cases[c]) for c in w.matches(o) if w.cases[c]["class"] == "risky"}])
+    return digest([x, {d: device_print(w, d) for d in x["devices"]}, {c: case_print(w.cases[c]) for c in w.matches(o) if w.cases[c]["class"] in ("risky", "intrusive")}])
 
 
 # ---------- before a run
@@ -703,8 +704,10 @@ def stops(w, o, devices=None, by="person"):
             out.append(f"{d} is a protection. Only mode A is possible: a person starts each step (SAFETY)")
         if y["safety"] == "yes" and by == "agent":
             out.append(f"{d} is a protection. An AI never starts a step on it (SAFETY)")
-        if y["outputs"] in ("real", "?") and y["place"] != "copy":
-            out.append(f"{d}: its outputs " + ("move something real. Take the wires off, or connect a simulator or load box (LIVE)" if y["outputs"] == "real" else "are connected to what? Write off, box, simulator, load-box or none"))
+        if y["outputs"] == "?" and y["place"] != "copy":
+            out.append(f"{d}: its outputs are connected to what? Write off, box, simulator, load-box or none")
+        elif y["outputs"] == "real" and y["place"] != "copy" and not decided(w, d, "REAL"):
+            out.append(f"{d}: its outputs move something real. A named person authorizes real effects in this place, with: decide {d} REAL (the owner, or the functional safety person for a protection). Otherwise take the wires off, or connect a simulator or load box (REAL)")
         hit = [h for h in w.hosts(d) if h in w.plant]
         if hit:
             out.append(f"{d}: {', '.join(hit)} belongs to something that runs in the plant (LIVE)")
@@ -715,8 +718,8 @@ def stops(w, o, devices=None, by="person"):
             why = proven(w, d, k)
             if why and not (k in ("saved", "way-back") and decided(w, d, "NOBACK")):
                 out.append(f"{d}, {k}: {PROOFS[k][0]}. {why[0].upper() + why[1:]}, with: prove")
-        if y["place"] == "spare" and y["spares"] == 0 and "risky" in x["classes"] and not decided(w, d, "LASTONE"):
-            out.append(f"{d} is the last spare, and a risky step can break it. The owner decides, with: decide {d} LASTONE")
+        if y["place"] == "spare" and y["spares"] == 0 and {"risky", "intrusive"} & set(x["classes"]) and not decided(w, d, "LASTONE"):
+            out.append(f"{d} is the last spare, and a risky or intrusive step can break it. The owner decides, with: decide {d} LASTONE")
         if d in w.halts and not w.halts[d].get("resumed"):
             out.append(f"{d} stopped: {w.halts[d]['why']}. A person looks, with: resume")
         if y["place"] == "spare" and w.backs.get(d, {}).get("next") in ("scrap", "plant"):
@@ -1265,7 +1268,7 @@ def findings(w):
         ran = [y for t in w.tries.values() for y in t if y["device"] == d]
         wrote = [y for y in ran if w.cases[y["case"]]["class"] != "read"]
         if x["outputs"] == "real" and x["place"] != "copy":
-            f("LIVE", d, "its outputs move something real", "critical", "Take the wires off, or connect a simulator or load box")
+            f("REAL", d, "an output of the device moves something real", "critical", "A named person authorizes real effects here with: decide REAL, or take the wires off and use a simulator or load box")
         for h in w.hosts(d):
             if h in w.plant:
                 f("LIVE", d, f"{h} is the address of {w.plant[h]['what']}, which runs in the plant", "critical", "Stop. Give the lab its own addresses")
@@ -1278,8 +1281,8 @@ def findings(w):
             f("LASTONE", d, "it is the last spare. If it breaks, nothing replaces the one in the plant", "high", "Order another one, or test on a copy")
         b, last = w.backs.get(d), max([y["step"] for y in wrote], default=0)
         o_end = max([w.orders[y["order"]]["until"] for y in wrote if y["order"] in w.orders], default="")
-        if wrote and x["place"] in ("spare", "backup") and (not b or b["step"] < last) and o_end and moment(o_end) < clock():
-            f("NOTBACK", d, f"the order ended at {o_end}, and nobody compared the device since", "critical" if safe(d) or x["place"] == "backup" else "high", "Compare it with the saved state, with: back")
+        if wrote and x["place"] in ("spare", "backup", "maintenance") and (not b or b["step"] < last) and o_end and moment(o_end) < clock():
+            f("NOTBACK", d, f"the order ended at {o_end}, and nobody compared the device since", "critical" if safe(d) or x["place"] in ("backup", "maintenance") else "high", "Compare it with the saved state, with: back")
         left = [i for i, y in w.left.items() if y["device"] == d and not y.get("removed")]
         if left and (b and b["step"] > last or o_end and moment(o_end) < clock()):
             f("LEFT", d, "still there after the test: " + ", ".join(f"{i} {w.left[i]['what']}" for i in left), "high", "Take it out, with: removed")
@@ -1338,7 +1341,7 @@ def findings(w):
             f("SETUP", i, "wrong input is refused, and a normal value does not work either. Perhaps nothing works", "high", "Correct the setup first, and run all of them again")
         if x["carries"] == "yes" and not done(about("quality")):
             f("VALUEONLY", i, "the value was tried, and never its unit, time and quality mark", "medium", "Add a case with about: quality")
-        skipped = [c for c in cs if st[c] == "open" and cs[c]["class"] == "risky" or st[c] in ("stopped", "not-sent")]
+        skipped = [c for c in cs if st[c] == "open" and cs[c]["class"] in ("risky", "intrusive") or st[c] in ("stopped", "not-sent")]
         if skipped and any(p in w.closed for c in cs for p in cs[c]["closes"]):
             f("HARDCASE", i, f"a point is closed, and these did not run: {', '.join(skipped[:6])}", "high", "Run them, or say in the report why not")
     groups = {}
@@ -1403,8 +1406,8 @@ def decide(v, a):
     who = decider(w, rule, (hit or {}).get("level", "high"), a.about)
     if not who:
         raise Refused(f"nobody can decide {rule} away. {hit['fix']}")
-    if rule == "NOBACK" and w.devices.get(a.about, {}).get("place") == "backup":
-        raise Refused("a backup has to come back. Save it, and try the way back")
+    if rule == "NOBACK" and w.devices.get(a.about, {}).get("place") in ("backup", "maintenance"):
+        raise Refused("a backup or production device has to come back. Save it, and try the way back")
     if a.role != who or not w.is_a(a.by, who):
         raise Refused(f"the {who.replace('-', ' ')} person decides this: --role {who}, with a name from the list of people")
     until = day(a.until)
@@ -1636,7 +1639,7 @@ def share(v, out):
             rows.append(["FAT", p, word(p), "; ".join(f"{y['case']}: {y['why']}" for y in xs)[:600], "; ".join(y["why"] for y in xs if "refused" in w.cases[y["case"]]["expect"])[:400], "real" if all(y["place"] != "copy" for y in xs) else "simulated", where.get(xs[0]["place"], "bench"), w.devices[xs[0]["device"]]["what"], xs[0]["by"], "", xs[0]["on"]])
         put("test-sheet-for-acceptance.csv", "stage case result observed refused signals place where tested_by evidence on", rows)
     ran = {c: w.tries[c][-1] for c in w.cases if w.tries.get(c)}
-    put("work-for-verification.csv", "id work who result priority crosswalk", [[c, f"Run again: {w.cases[c]['what'] or w.cases[c]['steps']}. Expected: {w.cases[c]['expect']}. Look at: {w.cases[c]['watch']}", x["by"], x["result"], "critical" if w.devices[x["device"]]["safety"] == "yes" else "high" if w.cases[c]["class"] == "risky" or w.cases[c]["about"] == "fix" else "medium", cross_text(w, c)] for c, x in ran.items() if w.state(c)[0] == "pass"])
+    put("work-for-verification.csv", "id work who result priority crosswalk", [[c, f"Run again: {w.cases[c]['what'] or w.cases[c]['steps']}. Expected: {w.cases[c]['expect']}. Look at: {w.cases[c]['watch']}", x["by"], x["result"], "critical" if w.devices[x["device"]]["safety"] == "yes" else "high" if w.cases[c]["class"] in ("risky", "intrusive") or w.cases[c]["about"] == "fix" else "medium", cross_text(w, c)] for c, x in ran.items() if w.state(c)[0] == "pass"])
     lens = lambda bad: "safety;security;quality" if bad else "security;quality"
     put("cases-for-corrective-action.csv", "id kind what when where parts lens severity events poam crosswalk",
         [[safe_name(c), "failed-test", f"{w.cases[c]['what'] or c}: {x['why']}"[:400], x["on"], "test", "", lens(w.devices[x["device"]]["safety"] == "yes"), "critical" if w.devices[x["device"]]["safety"] == "yes" else "high", "", "", cross_text(w, c)] for c, x in ran.items() if w.state(c)[0] in ("fail", "flaky")]

@@ -124,7 +124,7 @@ watch:  BOX> read input 3 => 0..10 ;; CTRL> read discrete 5 => 1
 - For a cause, write two cases: `cause` with it, and `control` without it.
 - Classes: `read`, `write`, `risky` for power loss, update, overload and everything that can break a device, and `intrusive` for a found weakness confirmed with a harmless marker. The order must list a class before its cases can run.
 
-`references/checks.md` has the 112 checks, and `references/formats.md` each column and word.
+`references/checks.md` has the 119 checks, and `references/formats.md` each column and word.
 
 ## 4. Place and order
 
@@ -135,7 +135,7 @@ watch:  BOX> read input 3 => 0..10 ;; CTRL> read discrete 5 => 1
 | `backup` Real backup system | Load, lost partners, restart, takeover, real input and output | Released from its duty, takeover locked, cover named with end time. For wrong input and failures, separated from the main system |
 | `zone` Planned stop or test zone | What OT&E ordered there, with its permission | Border tried within two days, safe state, last point to turn back |
 | `copy` Copy or simulator | First rehearsal of each series, and many repetitions | Says how it differs. It never closes a point that needs the real device |
-| `maintenance` Production maintenance window | Intrusive and risky cases on the real production device, during an approved window when the process is down | Window approved with start and end time, and a way to abort. Process in a safe state and stays there. Energy locked out, so outputs move nothing real. Cover for the mission |
+| `maintenance` Production maintenance window | Intrusive and risky cases on the real production device, during an approved window when the process is down | Window approved with start and end time, and a way to abort. Process in a safe state and stays there. Energy and moving parts controlled, people protected. Cover for the mission. Real output movement only with `decide REAL` |
 | `preprod` Pre-production, factory or staging | Everything, including intrusive, before it goes live | Confirmed not in production, not connected to a live process. Same versions as will ship, or differences written |
 
 | Mode | What happens | For |
@@ -191,7 +191,7 @@ Write an intrusive case like any other, with `class` set to `intrusive`, and run
 
 - **Confirm the weakness.** One bounded case that shows whether the refused value, the missing role check, or the wrong message really reaches the output, the data or control. Use a harmless marker: a value that stands out and does nothing.
 - **The known ways in that a case opened.** Reuse a session, repeat or change a message, inject a value, send malformed frames, flood an interface until it refuses or slows. The marker is harmless, and there is no real payload.
-- **Stay inside the order.** One weakness at a time, no chaining past what the order covers. The device is still the approved one, a person can cut it off, and the always-a-finding rules hold: nothing reaches running control, no output moves anything real, nothing runs outside the order.
+- **Stay inside the order.** One weakness at a time, no chaining past what the order covers. The device is still the approved one, a person can cut it off, and the always-a-finding rules hold: nothing reaches running control, no output moves anything real that nobody authorized, nothing runs outside the order.
 - **Leave nothing behind.** No account, key, rule, file, force or open way. Write the weakness down in words. No exploit, payload or tool to repeat it goes into the report or the repo.
 
 Intrusive cases run only in a lab, on a spare, on a backup, in a test zone, on a copy, in a production maintenance window, or in pre-production. Never on running production. For a protection, the functional safety person signs, and a person starts each step.
@@ -216,7 +216,8 @@ python3 scripts/dyn.py --db d.db always
 
 | Rule | Always a finding | Who can decide otherwise |
 |---|---|---|
-| `LIVE` | The device under test can reach running control or a protection, or its outputs can move something real | Nobody |
+| `LIVE` | The device under test can reach running control, a protection, or a plant address | Nobody |
+| `REAL` | An output of the device can move something real | The owner, in writing. For a protection, the functional safety person. Only in an approved place, never running production |
 | `WRONG` | Something was sent to a device that is not the approved one, or it was reached | Nobody |
 | `ORDER` | Something ran without a signed order, or outside of steps, limits, mode or time | Nobody |
 | `STOP` | No person could cut it off, or the cut-off was not tried before | Nobody |
@@ -226,6 +227,14 @@ python3 scripts/dyn.py --db d.db always
 | `MOVED` | During the test, an output did something that nobody ordered | The owner, in writing. For a protection, the functional safety person |
 | `QUIET` | The device stopped, lied or lost data, and there was no alarm | The owner, in writing. For a protection, the functional safety person |
 | `NOTBACK` | The device went back into stock, reserve or plant, and nobody compared it | Nobody |
+
+**Real effects.** Real lab, non-production and maintenance-window testing often needs the outputs to move something real — a valve, a motor, a lamp or a load on a test stand. A named person authorizes it in that place:
+
+```
+python3 scripts/dyn.py --db d.db decide CTRL REAL --reason "Outputs go to a test load and a lamp" --evidence bench.jpg --until 2027-06-01 --role owner --by "Ana Ruiz"
+```
+
+The owner decides, or the functional safety person for a protection. It never allows running production, and the device still must not reach running control or a plant address — that stays `LIVE`, and nobody decides it away. An AI cannot authorize it. Set `outputs` to `real` first, decide, then show the proofs and sign the order again, because the device changed. A real production device in a maintenance window is compared by somebody else before it goes back into service (`NOTBACK`). An output that moves when nobody ordered it is still `MOVED`.
 
 `compare` shows all findings, also what stands between the cases. `walk` writes the questions that only people can answer.
 

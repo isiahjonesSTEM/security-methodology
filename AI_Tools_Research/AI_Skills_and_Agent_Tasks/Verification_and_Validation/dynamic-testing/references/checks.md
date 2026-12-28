@@ -35,7 +35,7 @@ For safety, security. NIST SP 800-53 Rev. 5: SC-7 Boundary Protection; CM-4 Impa
 | ID | Must be true, or is tried | How | When |
 |---|---|---|---|
 | ISO-01 | Network is cut, and it was tried | Reach a running system from the test network, and the other way. Both have to fail | before |
-| ISO-02 | Outputs move nothing real | Wires off, or connected to lamps, load box or simulator. Checked with a meter | before |
+| ISO-02 | Outputs move nothing real, or a named person authorized it | Wires off, or connected to lamps, load box or simulator, checked with a meter. If something real has to move, it is authorized with REAL, people are clear of it, and the cut-off stops it | before |
 | ISO-03 | No hidden second way | Fieldbus, serial, radio, cellular, remote access, cloud, shared engineering station, shared database, redundancy link | before |
 | ISO-04 | A backup is really released | Takeover is locked, the main system does not see it as its reserve, and somebody covers the mission | before |
 | ISO-05 | A spare is really a spare | Not needed as a replacement now, and another one is there or the owner accepts the risk | before |

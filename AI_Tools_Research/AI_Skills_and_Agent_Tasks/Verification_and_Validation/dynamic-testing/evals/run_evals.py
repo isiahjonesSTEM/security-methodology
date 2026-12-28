@@ -303,7 +303,10 @@ def gates(d):
         p.good("go", "--reason", "It was only dust there", *DANA)
         p.good(*p.row("devices", "CTRL", outputs="real"))
         c, o = p.run("run", "O-1", *ME)
-        expect("outputs that move something real stop it", c == 1 and "LIVE" in o and "LIVE" in p.rules("CTRL"), o)
+        expect("real outputs stop the run until a named person authorizes them", c == 1 and "REAL" in o and "REAL" in p.rules("CTRL"), o)
+        p.no("the leader cannot authorize real effects", "decide", "CTRL", "REAL", "--reason", "Wired to a lamp", "--evidence", p.ev, "--until", day(30), *DANA, "--role", "owner", says="list of people")
+        p.good("decide", "CTRL", "REAL", "--reason", "Outputs go to a lamp and a load box on the bench", "--evidence", p.ev, "--until", day(30), *ANA, "--role", "owner")
+        expect("once the owner authorizes real effects, it is no longer a finding", "REAL" not in p.rules("CTRL"))
         p.good(*p.row("devices", "CTRL", outputs="box", serial="4712"))
         expect("another device ends its proofs", "changed after it was shown" in p.run("check", "O-1")[1])
         expect("nothing was sent in all this time", len(p.bench.seen) == n == 0, p.bench.seen)
@@ -694,15 +697,41 @@ def intrusive(d):
         p = Lab(sub, classes="intrusive", place=place)
         try:
             p.good(*p.table("cases", dict(id="ATK-9", device="CTRL", steps="CTRL-NET> write holding 10 101", expect="refused", about="type", watch="BOX> read input 3 => unchanged", **{"class": "intrusive"})))
+            expect(f"a new intrusive case needs new signatures in {place}", "as it is now" in p.run("check", "O-1")[1])
+            p.no("and does not run without them", "run", "O-1", "--case", "ATK-9", *ME, says="sign")
+            p.sign()
             c, o = p.run("run", "O-1", "--case", "ATK-9", *ME)
             expect(f"an intrusive case runs in {place} when the order lists the intrusive class", c == 0 and "FAIL" not in o, o)
-            expect(f"{place} is the device's place", p.world().devices["CTRL"]["place"] == place)
+            p.good(*p.row("devices", "CTRL", outputs="real"))
+            p.no("an AI does not authorize real effects", "decide", "CTRL", "REAL", "--reason", "Outputs go to a test valve", "--evidence", p.ev, "--until", day(5), *ME, "--role", "owner", says="only a person")
+            p.good("decide", "CTRL", "REAL", "--reason", "Outputs go to a test valve", "--evidence", p.ev, "--until", day(5), *ANA, "--role", "owner")
+            p.prepare()
+            c, o = p.run("run", "O-1", *ME)
+            expect(f"with real effects authorized, the whole order runs in {place}", c == 0 and "FAIL" not in o and "REAL" not in p.rules("CTRL"), o)
+            w, was = p.world(), D.clock
+            D.clock = lambda: was() + dt.timedelta(days=4)
+            late = {x["rule"] for x in D.findings(w) if x["about"] == "CTRL"}
+            D.clock = was
+            expect(f"a device of {place} that nobody compared", ("NOTBACK" in late) == (place == "maintenance"), late)
         finally:
             p.stop()
 
 
+def effects(d):
+    p = Lab(d, safety="yes", mode="A")
+    try:
+        p.good(*p.row("devices", "CTRL", outputs="real"))
+        expect("real outputs on a protection are a finding", "REAL" in p.rules("CTRL"))
+        p.no("the owner cannot authorize real effects on a protection", "decide", "CTRL", "REAL", "--reason", "Wired to a test load", "--evidence", p.ev, "--until", day(30), *ANA, "--role", "owner", says="functional safety")
+        p.good("decide", "CTRL", "REAL", "--reason", "The trip output goes to a test load and a lamp", "--evidence", p.ev, "--until", day(30), *SAM, "--role", "functional-safety")
+        expect("the functional safety person authorizes real effects on a protection", "REAL" not in p.rules("CTRL"))
+        expect("a plant address stays a hard LIVE finding that nobody decides", D.ALWAYS["LIVE"][1] == "" and D.ALWAYS["REAL"][1] == "owner")
+    finally:
+        p.stop()
+
+
 def main():
-    for t in (library, language, connections, gates, runs, faults, dangers, by_hand, judging, intrusive, others):
+    for t in (library, language, connections, gates, runs, faults, dangers, by_hand, judging, intrusive, effects, others):
         d = tempfile.mkdtemp()
         try:
             t(d)

@@ -35,7 +35,8 @@ The skill starts with the target, and not with a tool. Everything that the AI or
 
 | | |
 |---|---|
-| `LIVE` | The target can reach running control, or its outputs move something real |
+| `LIVE` | The target can reach running control, a protection, or a plant address |
+| `REAL` | An output can move something real (a named person authorizes it in an approved place, never running production) |
 | `WRONG` | Another device than the approved one was reached |
 | `ORDER` | Something ran without a signed order, or outside of it |
 | `STOP` | No person could cut it off |

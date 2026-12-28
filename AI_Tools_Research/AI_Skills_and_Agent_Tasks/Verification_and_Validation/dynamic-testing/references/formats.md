@@ -29,7 +29,7 @@ What is tested, and what helps to look.
 | in_use | Version in the plant |
 | differs | What is not as in the plant |
 | safety | `yes` if it is a protection |
-| outputs | `none`, `off`, `box`, `simulator`, `load-box`, `real`: what its outputs are connected to. `real` is refused |
+| outputs | `none`, `off`, `box`, `simulator`, `load-box`, `real`: what its outputs are connected to. `real` needs a named person to authorize it in that place, with `decide REAL` |
 | spares | How many others are there |
 | identify | Reading that shows which device it is: `NET> read holding 100 => 4711` |
 | uptime | Reading of its running time. Shows a quick restart |

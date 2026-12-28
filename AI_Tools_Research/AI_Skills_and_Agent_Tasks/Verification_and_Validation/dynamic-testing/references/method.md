@@ -50,7 +50,7 @@ A proof counts when it was tried or seen. Paper is recorded, does not count, and
 
 Owner and leader sign. With a protection, the functional safety person signs, too. It takes different people. The signature stands on the order, its devices, their addresses, and each risky and intrusive case. If one of them changes, it is signed again. A new case of the class read or write does not need a new signature, because its limits are already in the order. This is what makes volume and retests fast.
 
-The order names which classes may run: `read`, `write`, `risky`, and `intrusive`. **Intrusive cases run only when the order lists `intrusive`,** and only in a lab, on a spare, on a backup, in a test zone, on a copy, in a production maintenance window, or in pre-production. A maintenance window is the real production device while the process is down, in a safe state, with energy locked out so its outputs move nothing real. Running production is never a place.
+The order names which classes may run: `read`, `write`, `risky`, and `intrusive`. **Intrusive cases run only when the order lists `intrusive`,** and only in a lab, on a spare, on a backup, in a test zone, on a copy, in a production maintenance window, or in pre-production. A maintenance window is the real production device while the process is down, in a safe state, with energy and moving parts under control and people protected. Its outputs move something real only after a named person authorized it with `decide REAL`, and somebody else compares the device before it goes back into service. Running production is never a place.
 
 | Limit | Means | If empty |
 |---|---|---|
@@ -106,7 +106,7 @@ What keeps them safe is not holding back, but the frame around them:
 - They run only when the order lists the `intrusive` class, signed by the owner and, for a protection, the functional safety person.
 - They run only on a lab device, a spare, a released backup, a copy, in a test zone, in a production maintenance window, or in pre-production. Never on running production.
 - They use a harmless marker, such as a value that stands out and does nothing. No real payload, and no real secret where a marker would do.
-- A person can cut it off at any moment, and the always-a-finding rules still hold: the device cannot reach running control, its outputs cannot move anything real, nothing runs outside the order.
+- A person can cut it off at any moment, and the always-a-finding rules still hold: the device cannot reach running control, a protection or a plant address, and nothing runs outside the order. Where the test needs real output movement, a named person authorizes it in that place with `decide REAL` (the owner, or the functional safety person for a protection); an output that moves when nobody ordered it is still a finding.
 - One weakness at a time. The case does not chain further than the order allows.
 - Nothing is left that could be used later: no account, key, rule, file, force or open way. The weakness is written down in words, not kept as a working exploit.
 - The report says what the weakness reaches and what it means. No exploit, payload or tool to repeat it goes into the report or the repo.

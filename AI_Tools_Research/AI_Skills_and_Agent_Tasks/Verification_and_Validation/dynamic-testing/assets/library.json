@@ -88,8 +88,8 @@
   {
    "id": "ISO-02",
    "group": "ISO",
-   "true": "Outputs move nothing real",
-   "try": "Wires off, or connected to lamps, load box or simulator. Checked with a meter",
+   "true": "Outputs move nothing real, or a named person authorized it",
+   "try": "Wires off, or connected to lamps, load box or simulator, checked with a meter. If something real has to move, it is authorized with REAL, people are clear of it, and the cut-off stops it",
    "when": "before"
   },
   {
@@ -1203,7 +1203,7 @@
   "maintenance": {
    "name": "Production maintenance window",
    "may": "Intrusive and risky cases on the real production device, during an approved, planned window when the process is down",
-   "first": "Window approved with start and end time, and a way to abort to a safe state. Process in a safe state and stays there. Energy locked out, so outputs move nothing real. Somebody covers the mission",
+   "first": "Window approved with start and end time, and a way to abort to a safe state. Process in a safe state and stays there. Energy and moving parts controlled, and people protected. Somebody covers the mission. Real output movement only when a named person authorizes it with decide REAL",
    "proofs": [
     "window",
     "safe-state",
