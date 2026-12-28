@@ -1,0 +1,198 @@
+{
+ "about": "What this skill passes on, what it takes back, and what holds until the other skill exists",
+ "gives": [
+  {
+   "to": "requirement-testing:iec-62443",
+   "what": "Results for wrong input, load and lost partners",
+   "file": "results-for-iec-62443-testing.csv",
+   "sends": [
+    "id",
+    "part",
+    "result",
+    "seen",
+    "by",
+    "on",
+    "where",
+    "version",
+    "evidence",
+    "order",
+    "crosswalk"
+   ],
+   "takes_back": [
+    "cases-for-dynamic-testing.csv, over collect"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "functional-acceptance:test",
+   "what": "Results of load and wrong input for the FAT sheet",
+   "file": "test-sheet-for-acceptance.csv",
+   "sends": [
+    "stage",
+    "case",
+    "result",
+    "observed",
+    "refused",
+    "signals",
+    "place",
+    "where",
+    "tested_by",
+    "evidence",
+    "on"
+   ],
+   "takes_back": [
+    "cases-for-dynamic-testing.csv, over collect"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "operational-test:evaluation",
+   "what": "Results of load and failure events",
+   "file": "results-for-operational-test-evaluation.csv",
+   "sends": [
+    "id",
+    "part",
+    "result",
+    "seen",
+    "by",
+    "on",
+    "where",
+    "version",
+    "evidence",
+    "order",
+    "crosswalk"
+   ],
+   "takes_back": [
+    "cases-for-dynamic-testing.csv, over collect"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "engineering-check:plc-logic",
+   "what": "Whether something of the never list really happened",
+   "file": "results-for-plc-logic-engineering.csv",
+   "sends": [
+    "id",
+    "part",
+    "result",
+    "seen",
+    "by",
+    "on",
+    "where",
+    "version",
+    "evidence",
+    "order",
+    "crosswalk"
+   ],
+   "takes_back": [
+    "requests-for-dynamic-testing.csv, over collect"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "device-testing:iot",
+   "what": "Outputs, load and recovery on a bench",
+   "file": "results-for-iot-device-testing.csv",
+   "sends": [
+    "id",
+    "part",
+    "result",
+    "seen",
+    "by",
+    "on",
+    "where",
+    "version",
+    "evidence",
+    "order",
+    "crosswalk"
+   ],
+   "takes_back": [
+    "test-cases-for-fat-and-sat.csv, over collect"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "verification:independent",
+   "what": "Passed cases, for a second look",
+   "file": "work-for-verification.csv",
+   "sends": [
+    "id",
+    "work",
+    "who",
+    "result",
+    "priority",
+    "crosswalk"
+   ],
+   "takes_back": [
+    "verification-report.json"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "corrective-action:root-cause",
+   "what": "Failed and flaky cases, findings, and causes that were shown or not",
+   "file": "cases-for-corrective-action.csv, causes-shown.csv",
+   "sends": [
+    "id",
+    "kind",
+    "what",
+    "when",
+    "where",
+    "parts",
+    "lens",
+    "severity",
+    "crosswalk"
+   ],
+   "takes_back": [
+    "the suspected cause, as cases cause and control, and the fix, with change"
+   ],
+   "until_then": ""
+  },
+  {
+   "to": "quality-control:change",
+   "what": "Which version of which device was tested, and where it is now",
+   "file": "versions-for-quality-control.csv",
+   "sends": [
+    "device",
+    "what",
+    "serial",
+    "model",
+    "version",
+    "in_use",
+    "state",
+    "on"
+   ],
+   "takes_back": [
+    "the released version, as in_use"
+   ],
+   "until_then": ""
+  }
+ ],
+ "accepts": [
+  {
+   "from": "requirement-testing:iec-62443",
+   "what": "Cases that need wrong input, lost partners or load",
+   "with": "collect --from cases-for-dynamic-testing.csv --skill iec-62443-testing"
+  },
+  {
+   "from": "functional-acceptance:test",
+   "what": "Load and wrong input for a bench",
+   "with": "collect --from cases-for-dynamic-testing.csv --skill acceptance-testing"
+  },
+  {
+   "from": "operational-test:evaluation",
+   "what": "Load and failure events, with place, permission and what to watch",
+   "with": "collect --from cases-for-dynamic-testing.csv --skill operational-test-evaluation"
+  },
+  {
+   "from": "engineering-check:plc-logic",
+   "what": "Conditions that only the running device can show",
+   "with": "collect --from requests-for-dynamic-testing.csv --skill plc-logic-engineering"
+  },
+  {
+   "from": "device-testing:iot",
+   "what": "Outputs, load and recovery that only a running device can show",
+   "with": "collect --from test-cases-for-fat-and-sat.csv --skill iot-device-testing"
+  }
+ ]
+}

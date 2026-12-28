@@ -49,10 +49,10 @@ What this skill does not do yet, or was never tried on.
   2. Add these as rows to the handover list: forced values, switch positions, active users, remote access.
   3. Have a person look at the device, screen and cabinet, and record it with a photo.
   4. Compare the count of devices in the export with the network plan and with the cabinet.
+  5. Take the live state that `dynamic-testing` saves before a run: mode, forces, bypasses, sessions, counters, retained values, time and alarms. Compare the export with it.
 - **Where:** `assets/handover-template.csv`, `references/method.md`
 - **Closed when:** For one device of each type, the walk and the export agree
 - **What to add to planned skills:**
-  - Dynamic input and output testing (`dynamic-testing:input-output`): A list of live states that has to be recorded with each approved run, and how they are put back
   - Gateways and protocol converters (`peripheral-testing:gateways`): What a gateway or converter keeps that its export does not show
 
 ## VAL-GAP-03

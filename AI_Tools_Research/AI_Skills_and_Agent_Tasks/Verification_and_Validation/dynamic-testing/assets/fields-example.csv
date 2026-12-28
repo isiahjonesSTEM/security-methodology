@@ -1,0 +1,4 @@
+interface,name,kind,min,max,step,longest,choices,good
+SETPOINT,sp,register,0,100,1,,,60
+RECIPE,rate,number,0,10,0.5,,,7
+RECIPE,name,text,,,,8,,mix

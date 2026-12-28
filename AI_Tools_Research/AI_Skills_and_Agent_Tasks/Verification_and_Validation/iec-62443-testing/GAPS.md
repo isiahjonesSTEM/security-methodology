@@ -122,11 +122,10 @@ What this skill does not do yet, or was never tried on.
   1. Take `cases-for-dynamic-testing.csv` from `share`.
   2. Build the part on a bench with real inputs and outputs. Watch cycle time, outputs and alarms.
   3. Load the results as SL-C.
+  4. Load `cases-for-dynamic-testing.csv` into `dynamic-testing`. It sends wrong, missing, oversized and late input, load and lost partners to a lab target, and gives a result for each number.
+  5. Run the intrusive cases with `dynamic-testing`, under an order that lists the intrusive class: Attack cases that try to get past a requirement that passed, on a bench
 - **Where:** `assets/requirements.json`
 - **Closed when:** Each case of one component has a result from a bench
-- **What to add to planned skills:**
-  - Dynamic input and output testing (`dynamic-testing:input-output`): Wrong, missing, oversized, late and hostile input, load and lost partners for the numbers 3.1, 3.5, 3.6, 3.7, 3.8, 7.1 and 7.2, with results in the form of the test sheet
-  - Intrusive test case V&V (`intrusive-testing:v-and-v`): Attack cases that try to get past a requirement that passed, on a bench
 
 ## IEC-GAP-08
 

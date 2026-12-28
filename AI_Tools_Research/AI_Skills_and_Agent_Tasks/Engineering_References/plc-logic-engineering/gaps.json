@@ -80,7 +80,8 @@
         "Take `test-cases-for-fat-and-sat.csv` from `share`.",
         "Run each case at the factory or on a bench with the real controller and the real program version.",
         "Break wires, pull modules and networks, and cut the power, outside production.",
-        "Record each with `test`."
+        "Record each with `test`.",
+        "Load `requests-for-dynamic-testing.csv` into `dynamic-testing`, and try every input and output of a spare controller at its terminals."
       ],
       "where": [
         "assets/elements-template.csv"
@@ -89,10 +90,6 @@
       "kit": "bench",
       "done_when": "Every condition with injury or environment as consequence was tried on the real controller",
       "roadmap": [
-        {
-          "skill": "dynamic-testing:input-output",
-          "add": "Tries every input and output of a running device outside production"
-        },
         {
           "skill": "peripheral-testing:actuators",
           "add": "Valves, positioners and their feedback"

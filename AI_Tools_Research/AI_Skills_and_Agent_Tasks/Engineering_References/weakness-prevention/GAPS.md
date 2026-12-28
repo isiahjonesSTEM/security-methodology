@@ -112,11 +112,11 @@ What this skill does not do yet, or was never tried on.
   2. Bring them to the zone and conduit assessment, or the cyber PHA, as possible causes.
   3. Ask for each path to harm: which one rule breaks it?
   4. Record that rule first.
+  5. Run the intrusive cases with `dynamic-testing`, under an order that lists the intrusive class: Paths through several weaknesses, tried in an isolated environment
 - **Where:** `references/method.md`
 - **Closed when:** One path to harm was followed through all elements
 - **What to add to planned skills:**
   - Safety logic (SIS and safety PLC) (`logic-testing:safety-logic`): Which safety function stands at the end of each path
-  - Intrusive test case V&V (`intrusive-testing:v-and-v`): Paths through several weaknesses, tried in an isolated environment
 
 ## WP-GAP-07
 

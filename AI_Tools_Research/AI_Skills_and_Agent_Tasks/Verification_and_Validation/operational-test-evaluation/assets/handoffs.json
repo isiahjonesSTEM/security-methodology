@@ -155,9 +155,9 @@
     "crosswalk"
    ],
    "takes_back": [
-    "data and the end of each event"
+    "results-for-operational-test-evaluation.csv: data and the end of each event"
    ],
-   "until_then": "Experienced people carry it out in the approved place"
+   "until_then": ""
   },
   {
    "to": "intrusive-testing:v-and-v",
@@ -176,7 +176,7 @@
    "takes_back": [
     "data and the end of each event"
    ],
-   "until_then": "Experienced people carry it out in the approved place"
+   "until_then": ""
   }
  ],
  "accepts": [
@@ -189,6 +189,11 @@
    "from": "quality-assurance:process",
    "what": "Criteria that need time, load and real use",
    "with": "collect --criteria criteria-for-verification.csv. A person says which question each one answers"
+  },
+  {
+   "from": "dynamic-testing:input-output",
+   "what": "What a running target really did, for each point under its ID",
+   "with": "results-for-operational-test-evaluation.csv: data and the end of each event"
   }
  ]
 }

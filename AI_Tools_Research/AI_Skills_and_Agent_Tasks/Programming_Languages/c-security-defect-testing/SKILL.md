@@ -143,7 +143,7 @@ For every entry, fill in where the input comes from, what could happen, and a pr
 python3 scripts/prove.py run --target TARGET --record work/record.json --out work/results --cc gcc
 ```
 
-**Interface findings** are proven by calling the interface on this machine with good, wrong and missing input, as `references/checks.md` describes. For full input and output testing, hand over to `dynamic-testing:input-output`. Until that skill exists, list in the report which interfaces were not run.
+**Interface findings** are proven by calling the interface on this machine with good, wrong and missing input, as `references/checks.md` describes. For full input and output testing, hand over to `dynamic-testing`, which runs interfaces on a lab, spare, backup or copy. List in the report which interfaces were not run.
 
 If you used `--analyze` or `--facts` in step 2, use the same options in steps 3 and 4, and set `analyzers` and `facts_file` in `fix.json`.
 

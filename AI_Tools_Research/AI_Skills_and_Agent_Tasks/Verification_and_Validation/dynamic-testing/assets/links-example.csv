@@ -1,0 +1,4 @@
+id,device,kind,address,wait,login
+CTRL-NET,CTRL,modbus-tcp,127.0.0.1:15020 unit=1,1,
+BOX,BOX,modbus-tcp,127.0.0.1:15021 unit=1,1,
+APP-WEB,APP,http,http://127.0.0.1:18080,2,Authorization: Bearer {secret}

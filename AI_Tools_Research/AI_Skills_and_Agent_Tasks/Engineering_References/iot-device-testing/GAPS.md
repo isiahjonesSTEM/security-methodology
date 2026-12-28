@@ -46,11 +46,10 @@ What this skill does not do yet, or was never tried on.
   1. Run `share`, and give `test-cases-for-fat-and-sat.csv` to the tester.
   2. Let the owner approve each case. Write down output, value and time.
   3. Record each one with `test --where "test: bench"`.
+  4. Load the bench cases into `dynamic-testing`. An I/O box shows what the outputs do at a start, a lost network and a failed update, with times.
+  5. Run the intrusive cases with `dynamic-testing`, under an order that lists the intrusive class: Ports, start and memory of a device in a laboratory, after a written approval
 - **Where:** `assets/results-template.csv`
 - **Closed when:** Each case for a device that moves or protects something has a result
-- **What to add to planned skills:**
-  - Dynamic input and output testing (`dynamic-testing:input-output`): Outputs, load, lost network and recovery of a device on a bench, with a clock and limits for safety
-  - Intrusive test case V&V (`intrusive-testing:v-and-v`): Ports, start and memory of a device in a laboratory, after a written approval
 
 ## IOT-GAP-03
 

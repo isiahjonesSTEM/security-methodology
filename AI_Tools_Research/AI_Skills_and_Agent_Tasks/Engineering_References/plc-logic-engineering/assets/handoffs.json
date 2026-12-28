@@ -154,8 +154,10 @@
     "how_to_try",
     "test_where"
    ],
-   "takes_back": [],
-   "until_then": "A person tries it on a bench or at the factory, and records it with test"
+   "takes_back": [
+    "results-for-plc-logic-engineering.csv: whether it really happened. A person records it with test"
+   ],
+   "until_then": ""
   },
   {
    "to": "corrective-action:root-cause",
@@ -214,6 +216,11 @@
    "from": "operational-test:evaluation",
    "what": "Failures in operation: did something of the never list happen?",
    "with": "next --handoffs, with failures-for-quality-control.csv"
+  },
+  {
+   "from": "dynamic-testing:input-output",
+   "what": "What a running target really did, for each point under its ID",
+   "with": "results-for-plc-logic-engineering.csv: whether it really happened. A person records it with test"
   }
  ]
 }

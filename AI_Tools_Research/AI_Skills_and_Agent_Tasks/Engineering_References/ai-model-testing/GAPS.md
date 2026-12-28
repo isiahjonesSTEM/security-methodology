@@ -63,10 +63,9 @@ What this skill does not do yet, or was never tried on.
   2. Measure the cycle time of control while the AI works at full load.
   3. Try to load a changed model.
   4. Run `collect --device`.
+  5. Run frozen, shifted, missing and impossible inputs with `dynamic-testing` on a lab device or simulator, and look at the output that the model feeds.
 - **Where:** `assets/results-template.csv`
 - **Closed when:** The changed model was refused, and the cycle time held
-- **What to add to planned skills:**
-  - Dynamic input and output testing (`dynamic-testing:input-output`): Frozen, shifted, missing and impossible inputs of a soft sensor or optimizer, in a simulator, with a clock
 
 ## AIM-GAP-04
 

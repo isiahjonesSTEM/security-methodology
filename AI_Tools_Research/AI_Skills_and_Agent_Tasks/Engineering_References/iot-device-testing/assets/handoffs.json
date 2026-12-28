@@ -196,12 +196,9 @@
     "where"
    ],
    "takes_back": [
-    "result",
-    "seen",
-    "by",
-    "evidence"
+    "results-for-iot-device-testing.csv: result, what was seen, by whom, and evidence. A person records it with test"
    ],
-   "until_then": "A person with the device on a bench does it, and records it with test --where 'test: bench'"
+   "until_then": ""
   }
  ],
  "accepts": [
@@ -234,6 +231,11 @@
    "from": "requirement-testing:iec-62443",
    "what": "Which device, border or path has to be looked at, with its zone and target level",
    "with": "next --handoffs; answer with share, and hand back checks.csv"
+  },
+  {
+   "from": "dynamic-testing:input-output",
+   "what": "What a running target really did, for each point under its ID",
+   "with": "results-for-iot-device-testing.csv: result, what was seen, by whom, and evidence. A person records it with test"
   }
  ]
 }

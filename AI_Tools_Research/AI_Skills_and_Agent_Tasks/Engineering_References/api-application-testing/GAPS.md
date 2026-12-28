@@ -47,11 +47,10 @@ What this skill does not do yet, or was never tried on.
   2. Take the themes of the worst way from `plan`, and do what `library THEME` says under how to try it.
   3. Let the owner approve what sends or loads.
   4. Record each with `test`, and the roles with `rights`.
+  5. Load each operation as an interface with its fields and roles into `dynamic-testing`. `dyn.py make` writes wrong, repeated, missing and oversized input, and `run` sends it to a lab copy.
+  6. Run the intrusive cases with `dynamic-testing`, under an order that lists the intrusive class: Tries the ways that `ways` shows as open, from the first sender to the output, on a bench
 - **Where:** `assets/rights-expected-template.csv`
 - **Closed when:** Every way to injury or environment was tried from its beginning, on a copy
-- **What to add to planned skills:**
-  - Dynamic input and output testing (`dynamic-testing:input-output`): Sends wrong, old, repeated, missing and too many values to an interface outside production, with the themes INPUT, FLOW, LOAD and ERROR
-  - Intrusive test case V&V (`intrusive-testing:v-and-v`): Tries the ways that `ways` shows as open, from the first sender to the output, on a bench
 
 ## API-GAP-03
 

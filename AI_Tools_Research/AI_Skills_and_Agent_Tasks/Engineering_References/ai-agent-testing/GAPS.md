@@ -82,11 +82,9 @@ What this skill does not do yet, or was never tried on.
   2. Put something between tool server and simulator that drops or delays the answer.
   3. Count what the simulator did, and compare it with the record of the agent.
   4. Record it with `drilled`.
+  5. Run the drills with `dynamic-testing`: late, doubled, swapped and missing answers over a tool server link, and as many requests as the agent can make, with a clock, on a simulator or lab.
 - **Where:** `assets/drills.json`
 - **Closed when:** The four drills were done with a clock, at least three times each
-- **What to add to planned skills:**
-  - Dynamic input and output testing (`dynamic-testing:input-output`): Lost, late, double and out-of-order answers between an agent and its tools, in a simulator, with a clock
-  - Dynamic input and output testing (`dynamic-testing:input-output`): As many requests as an agent can make, with the time of control and alarms
 
 ## AAG-GAP-05
 

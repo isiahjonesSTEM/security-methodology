@@ -58,7 +58,8 @@
         "Give `requests-for-dynamic-testing.csv` to the tester.",
         "Test outside production first: normal, late, wrong and missing input, and the time of each answer.",
         "For production, get a written approval by a person for this test and time.",
-        "Record it with `tracker.py check ID pass --observed ... --evidence FILE`."
+        "Record it with `tracker.py check ID pass --observed ... --evidence FILE`.",
+        "Take the open `IO` checks into `dynamic-testing` with `dyn.py collect --poam`, run them, and record the result with `tracker.py check`."
       ],
       "where": [
         "scripts/controls.py",
@@ -67,12 +68,7 @@
       "needs": "A test system, and a person who knows the interfaces",
       "kit": "round-trip",
       "done_when": "The check `IO` of one change was done, with measured times",
-      "roadmap": [
-        {
-          "skill": "dynamic-testing:input-output",
-          "add": "Read open checks with `tracker.py checks --skill dynamic-testing:input-output`, and write results back with the same IDs"
-        }
-      ]
+      "roadmap": []
     },
     {
       "id": "KB-GAP-04",

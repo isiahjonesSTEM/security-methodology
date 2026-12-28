@@ -122,11 +122,10 @@ What this skill does not do yet, or was never tried on.
   1. Take `cases-for-dynamic-testing.csv` and `cases-for-intrusive-testing.csv` from `share`.
   2. Give them to people who do this work, with place, permission and stop word.
   3. Record begin, end, data and the way back here.
+  4. Load `cases-for-dynamic-testing.csv` into `dynamic-testing`. It carries out load and failures in the approved place, and gives data and end of each event back.
+  5. Run the intrusive cases with `dynamic-testing`, under an order that lists the intrusive class: Attack events on a copy, bench or approved place
 - **Where:** `references/places.md`
 - **Closed when:** The skills exist, and one event of each kind was run with them
-- **What to add to planned skills:**
-  - Dynamic input and output testing (`dynamic-testing:input-output`): Load, wrong input and failures on a copy, bench or approved place
-  - Intrusive test case V&V (`intrusive-testing:v-and-v`): Attack events on a copy, bench or approved place
 
 ## OTE-GAP-08
 

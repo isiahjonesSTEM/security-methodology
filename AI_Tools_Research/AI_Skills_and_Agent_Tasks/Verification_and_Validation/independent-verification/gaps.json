@@ -112,7 +112,8 @@
     "Write the steps for the person at the test bench as an `inspection` or `demonstration` check.",
     "Attach the export of the test equipment, with item, version, date and who did it.",
     "To automate it, write a command that only reads such an export and compares it with the criterion.",
-    "For requirements about capacity, speed and availability, take the measures of `operational-test-evaluation` as evidence, and calculate the important ones again."
+    "For requirements about capacity, speed and availability, take the measures of `operational-test-evaluation` as evidence, and calculate the important ones again.",
+    "For a running interface, let `dynamic-testing` run the claim, and take its record with order, place, version and evidence."
    ],
    "where": [
     "references/plan-format.md",
@@ -121,12 +122,7 @@
    "needs": "A test bench that controls nothing in use",
    "kit": "bench",
    "done_when": "One requirement was verified with an export of your test equipment",
-   "roadmap": [
-    {
-     "skill": "dynamic-testing:input-output",
-     "add": "Results per interface in the evidence form of this skill, with the approval and environment of each run"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "VER-GAP-06",

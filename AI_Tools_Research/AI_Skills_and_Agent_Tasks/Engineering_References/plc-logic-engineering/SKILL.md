@@ -151,7 +151,8 @@ never_list.py next --handoffs work/handoffs
 | `never-list.csv` | `iec-62443-testing`: `iec.py collect --checks`. What happens here counts for the security level of the controller |
 | `work-for-verification.csv` | `verify.py collect --work` |
 | `needs-for-validation.csv` | `validate.py collect --needs` |
-| `requests-for-dynamic-testing.csv`, `requests-for-safety.csv` | A tester, and the functional safety person |
+| `requests-for-dynamic-testing.csv` | `dynamic-testing`: `dyn.py collect --from requests-for-dynamic-testing.csv --skill plc-logic-engineering` |
+| `requests-for-safety.csv` | The functional safety person |
 | `cases-for-corrective-action.csv` | `capa.py open` |
 | `manual-actions-for-people.csv` | People. On the punch list they are flagged as human manual actions |
 

@@ -48,6 +48,8 @@ For FAT, SAT, UAT, SIT, commissioning, qualification with IQ, OQ and PQ, a punch
 
 For operational test and evaluation (OT&E), a trial or endurance run, reliability, availability, pilot use, a cyber or outage drill, or readiness for full use, use `operational-test-evaluation`. Ask first what the site has to achieve and what must never happen. Each event has an approved place. A person allows events, scores failures, concludes and decides.
 
+To connect to a running device, application, interface, input, output or database, for wrong input, load, lost partners, a bench test, or the retest of a fix, use `dynamic-testing`. `dyn.py waiting` lists every open dynamic gap of the catalog. Use any tool that you and the person have. Never touch running production. People sign the order, and close the points.
+
 Before something is ordered, designed or changed, use `weakness-prevention` to find the rules that keep known weaknesses out. After a finding, use it to find the rule that was missing. For settings, hardening guides and controls, use `controls-and-benchmarks`. It gives each change one list of checks. Do the ones that belong to your skill, keep their IDs, and record the results on the POA&M.
 
 When something went wrong, came back, or was changed without approval, open a case with `corrective-action`.

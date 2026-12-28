@@ -80,10 +80,9 @@ What this skill does not do yet, or was never tried on.
   2. Add your names to `ACCESS` and `MOVES` in `checks_safety.py`, and your framework's guards to `interfaces.py`.
   3. Add a proof per action: allowed role works, other role is refused, no login is refused.
   4. Test 1.1, 1.2, 2.1, 2.5, 2.6 and 3.8 of the program with `iec-62443-testing`, on each interface, at the target level.
+  5. Load the action and role table into `dynamic-testing` as `roles`. It tries each action as each role, and as nobody.
 - **Where:** `scripts/checks_safety.py`, `scripts/interfaces.py`
 - **Closed when:** Every action in the table has a proof for each role
-- **What to add to planned skills:**
-  - Dynamic input and output testing (`dynamic-testing:input-output`): The action and role table as the list of cases, each with its expected answer and the person who approved the test
 
 ## PY-GAP-05
 
@@ -113,11 +112,10 @@ What this skill does not do yet, or was never tried on.
   1. Take the list from `interfaces.py`.
   2. Have a person choose the isolated test environment and approve the scope.
   3. Record each interface, the date, the result and what was not run on the POA&M.
+  4. Load the interface list of this skill into `dynamic-testing` as `interfaces`, and run them on a lab target.
+  5. Run the intrusive cases with `dynamic-testing`, under an order that lists the intrusive class: The approval record, the isolated environment and the stop rules for each case, before anything runs
 - **Where:** `scripts/interfaces.py`, `SKILL.md`
 - **Closed when:** The dynamic testing skill exists and is connected
-- **What to add to planned skills:**
-  - Dynamic input and output testing (`dynamic-testing:input-output`): The interface list of this skill as its input, the approval and environment for each run, and results in the same finding format
-  - Intrusive test case V&V (`intrusive-testing:v-and-v`): The approval record, the isolated environment and the stop rules for each case, before anything runs
 
 ## PY-GAP-07
 

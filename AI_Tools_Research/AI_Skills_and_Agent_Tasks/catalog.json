@@ -1,456 +1,471 @@
 {
-  "name": "AI Skills and Agent Tasks",
-  "repository": "https://github.com/isiahjonesSTEM/security-methodology",
-  "folder": "AI_Tools_Research/AI_Skills_and_Agent_Tasks",
-  "raw_base": "https://raw.githubusercontent.com/isiahjonesSTEM/security-methodology/main/AI_Tools_Research/AI_Skills_and_Agent_Tasks/",
-  "format": "Agent Skills (SKILL.md), https://agentskills.io/specification",
-  "license": "GPL-3.0",
-  "capability_format": "discipline:topic",
-  "human_approval": "Every skill opens pull requests for a person to decide. No skill approves or merges.",
-  "skills": [
-    {
-      "name": "python-security-defect-testing",
-      "version": "1.0.0",
-      "path": "Programming_Languages/python-security-defect-testing/SKILL.md",
-      "single_file": "downloads/python-security-defect-testing_single-file.md",
-      "summary": "Finds, proves and fixes defects across the whole Python language, its interfaces, its legacy versions and its dependencies, and opens one pull request per fix or shared cause for a person to decide.",
-      "capabilities": [
-        "defect-testing:python"
-      ],
-      "weaknesses": [
-        "CWE-20",
-        "CWE-22",
-        "CWE-78",
-        "CWE-79",
-        "CWE-89",
-        "CWE-94",
-        "CWE-95",
-        "CWE-130",
-        "CWE-208",
-        "CWE-209",
-        "CWE-250",
-        "CWE-284",
-        "CWE-295",
-        "CWE-297",
-        "CWE-306",
-        "CWE-319",
-        "CWE-322",
-        "CWE-328",
-        "CWE-338",
-        "CWE-347",
-        "CWE-367",
-        "CWE-377",
-        "CWE-390",
-        "CWE-400",
-        "CWE-427",
-        "CWE-470",
-        "CWE-477",
-        "CWE-489",
-        "CWE-494",
-        "CWE-502",
-        "CWE-538",
-        "CWE-540",
-        "CWE-584",
-        "CWE-595",
-        "CWE-665",
-        "CWE-667",
-        "CWE-668",
-        "CWE-703",
-        "CWE-732",
-        "CWE-770",
-        "CWE-775",
-        "CWE-776",
-        "CWE-798",
-        "CWE-829",
-        "CWE-1104",
-        "CWE-1322",
-        "CWE-1327",
-        "CWE-1336",
-        "CWE-1395"
-      ],
-      "topic": "Programming_Languages",
-      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
-      "user_guide": "Programming_Languages/python-security-defect-testing/User_Guide.pdf"
-    },
-    {
-      "name": "c-security-defect-testing",
-      "version": "1.0.0",
-      "path": "Programming_Languages/c-security-defect-testing/SKILL.md",
-      "single_file": "downloads/c-security-defect-testing_single-file.md",
-      "summary": "Finds, proves and fixes defects in C code from K&R to C23: applications, libraries, firmware, drivers, protocol stacks and the C under other languages, with old compilers, platforms and libraries, and opens one pull request per fix or shared cause for a person to decide.",
-      "capabilities": [
-        "defect-testing:c"
-      ],
-      "weaknesses": [
-        "CWE-14",
-        "CWE-20",
-        "CWE-22",
-        "CWE-78",
-        "CWE-89",
-        "CWE-114",
-        "CWE-119",
-        "CWE-120",
-        "CWE-121",
-        "CWE-125",
-        "CWE-126",
-        "CWE-129",
-        "CWE-130",
-        "CWE-131",
-        "CWE-134",
-        "CWE-170",
-        "CWE-190",
-        "CWE-191",
-        "CWE-193",
-        "CWE-195",
-        "CWE-197",
-        "CWE-208",
-        "CWE-242",
-        "CWE-243",
-        "CWE-252",
-        "CWE-253",
-        "CWE-273",
-        "CWE-295",
-        "CWE-297",
-        "CWE-319",
-        "CWE-321",
-        "CWE-326",
-        "CWE-327",
-        "CWE-338",
-        "CWE-362",
-        "CWE-364",
-        "CWE-367",
-        "CWE-369",
-        "CWE-377",
-        "CWE-390",
-        "CWE-400",
-        "CWE-401",
-        "CWE-415",
-        "CWE-416",
-        "CWE-426",
-        "CWE-457",
-        "CWE-467",
-        "CWE-468",
-        "CWE-476",
-        "CWE-477",
-        "CWE-478",
-        "CWE-479",
-        "CWE-480",
-        "CWE-481",
-        "CWE-482",
-        "CWE-483",
-        "CWE-484",
-        "CWE-489",
-        "CWE-494",
-        "CWE-497",
-        "CWE-511",
-        "CWE-532",
-        "CWE-561",
-        "CWE-562",
-        "CWE-570",
-        "CWE-590",
-        "CWE-597",
-        "CWE-611",
-        "CWE-617",
-        "CWE-662",
-        "CWE-663",
-        "CWE-667",
-        "CWE-670",
-        "CWE-674",
-        "CWE-680",
-        "CWE-685",
-        "CWE-687",
-        "CWE-690",
-        "CWE-693",
-        "CWE-696",
-        "CWE-704",
-        "CWE-710",
-        "CWE-732",
-        "CWE-733",
-        "CWE-758",
-        "CWE-775",
-        "CWE-783",
-        "CWE-787",
-        "CWE-789",
-        "CWE-798",
-        "CWE-805",
-        "CWE-807",
-        "CWE-834",
-        "CWE-835",
-        "CWE-843",
-        "CWE-862",
-        "CWE-908",
-        "CWE-1077",
-        "CWE-1104",
-        "CWE-1127",
-        "CWE-1191",
-        "CWE-1322",
-        "CWE-1327",
-        "CWE-1335",
-        "CWE-1395"
-      ],
-      "topic": "Programming_Languages",
-      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
-      "user_guide": "Programming_Languages/c-security-defect-testing/User_Guide.pdf"
-    },
-    {
-      "name": "poam-and-traceability",
-      "version": "1.0.0",
-      "topic": "Workflow_and_Traceability",
-      "path": "Workflow_and_Traceability/poam-and-traceability/SKILL.md",
-      "single_file": "Workflow_and_Traceability/poam-and-traceability/variants/llm.md",
-      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
-      "user_guide": "Workflow_and_Traceability/poam-and-traceability/User_Guide.pdf",
-      "summary": "Tracks every finding from discovery to closure in a POA&M and punch list, with a person approving every fix and choosing who closes it, full history, a live dashboard, exports, and updates to existing trackers.",
-      "capabilities": [
-        "orchestration:traceability"
-      ],
-      "weaknesses": []
-    },
-    {
-      "name": "approved-fix-remediation",
-      "version": "1.0.0",
-      "topic": "Workflow_and_Traceability",
-      "path": "Workflow_and_Traceability/approved-fix-remediation/SKILL.md",
-      "single_file": "Workflow_and_Traceability/approved-fix-remediation/variants/llm.md",
-      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
-      "user_guide": "Workflow_and_Traceability/approved-fix-remediation/User_Guide.pdf",
-      "summary": "Makes only the fixes a person approved, after asking which ones the AI makes, which stay manual, and which environments each fix goes into, with production flagged. Retests each fix and updates the POA&M.",
-      "capabilities": [
-        "remediation:pull-request"
-      ],
-      "weaknesses": []
-    },
-    {
-      "name": "independent-verification",
-      "version": "1.0.0",
-      "topic": "Verification_and_Validation",
-      "path": "Verification_and_Validation/independent-verification/SKILL.md",
-      "single_file": "Verification_and_Validation/independent-verification/variants/llm.md",
-      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
-      "user_guide": "Verification_and_Validation/independent-verification/User_Guide.pdf",
-      "summary": "Verifies the work of other skills, other AIs and people: requirements, findings, fixes, reviews and decisions. AIs act as planner, approver, tester, second tester and reviewer in separate sessions, and a person gives the roles, settles what is left and signs.",
-      "capabilities": [
-        "verification:independent"
-      ],
-      "weaknesses": []
-    },
-    {
-      "name": "validation",
-      "version": "1.0.0",
-      "topic": "Verification_and_Validation",
-      "path": "Verification_and_Validation/validation/SKILL.md",
-      "single_file": "Verification_and_Validation/validation/variants/llm.md",
-      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
-      "user_guide": "Verification_and_Validation/validation/User_Guide.pdf",
-      "summary": "Shows that a product does what its users need in real use, that what is handed over and running is what was approved, and that corrective actions last. Every new design, change, incident or finding triggers a targeted, extended or full validation. AIs hold the roles, and a real user or the owner decides.",
-      "capabilities": [
-        "validation:intended-use"
-      ],
-      "weaknesses": []
-    },
-    {
-      "name": "iec-62443-testing",
-      "version": "1.0.0",
-      "topic": "Verification_and_Validation",
-      "path": "Verification_and_Validation/iec-62443-testing/SKILL.md",
-      "single_file": "Verification_and_Validation/iec-62443-testing/variants/llm.md",
-      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
-      "user_guide": "Verification_and_Validation/iec-62443-testing/User_Guide.pdf",
-      "summary": "Tests ISA/IEC 62443-4-2 for each component type (EDR, HDR, NDR, SAR) and 62443-3-3 for each system type, such as SCADA, DCS, PCS, SIS, burner management, building automation and EPMS. Compares SL-T, SL-C and SL-A for each foundational requirement of each zone, with SL 3 as the minimum baseline until a named person sets another level. Holds 124 requirements and 98 enhancements with ID, official name, level and crosswalk, and 56 own conditions. Six things are always a finding, such as a level that stands only on a certificate, or a security function that can stop control.",
-      "capabilities": [
-        "requirement-testing:iec-62443"
-      ],
-      "weaknesses": []
-    },
-    {
-      "name": "acceptance-testing",
-      "version": "1.0.0",
-      "topic": "Verification_and_Validation",
-      "path": "Verification_and_Validation/acceptance-testing/SKILL.md",
-      "single_file": "Verification_and_Validation/acceptance-testing/variants/llm.md",
-      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
-      "user_guide": "Verification_and_Validation/acceptance-testing/User_Guide.pdf",
-      "summary": "Factory, site and user acceptance testing (FAT, SAT, UAT, and SIT) of every quality, safety and security function, as required, as expected and as designed. The same steps for every requirement source: laws, regulations, standards, contracts, customers, and the user's own internal security, quality and safety rules. Knows 15 lifecycles, such as GMP with IQ, OQ and PQ, FRCS and RMF, ISA/IEC 62443, functional safety and commissioning, and takes any other. 70 function checks, 12 system types, gates that only people open, a punch list with retests, and eight things that are always a finding.",
-      "capabilities": [
-        "functional-acceptance:test"
-      ],
-      "weaknesses": []
-    },
-    {
-      "name": "operational-test-evaluation",
-      "version": "1.0.0",
-      "topic": "Verification_and_Validation",
-      "path": "Verification_and_Validation/operational-test-evaluation/SKILL.md",
-      "single_file": "Verification_and_Validation/operational-test-evaluation/variants/llm.md",
-      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
-      "user_guide": "Verification_and_Validation/operational-test-evaluation/User_Guide.pdf",
-      "summary": "Operational test and evaluation (OT&E): can real users do the real mission with the accepted system, in real conditions and over time? Four separate conclusions: effective, suitable, survivable and safe. Reliability, availability and starts with confidence intervals, failure scoring by two roles, deficiencies, limitations and follow-on tests. Knows six places for events (lab, backup system at full capacity, separated test zone, maintenance window, load test phase, running production), and what has to be shown before each one. 110 checks, 12 system types, 49 own conditions, and nine things that are always a finding. Built on public OT&E documents of US test organizations.",
-      "capabilities": [
-        "operational-test:evaluation"
-      ],
-      "weaknesses": []
-    },
-    {
-      "name": "quality-assurance",
-      "version": "1.0.0",
-      "topic": "Quality_and_Improvement",
-      "path": "Quality_and_Improvement/quality-assurance/SKILL.md",
-      "single_file": "Quality_and_Improvement/quality-assurance/variants/llm.md",
-      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
-      "user_guide": "Quality_and_Improvement/quality-assurance/User_Guide.pdf",
-      "summary": "Agrees on criteria, effort, roles, gates and evidence before work starts, and compares what was really done with that plan. Sets the effort from the worst that can happen, and says which AI may hold which role. Finds four things that are always a finding: testing or releasing your own work, a criterion that moved after the result, an AI without a measured result, and a gate passed without evidence. Holds 77 requirements of ISA/IEC 62443-4-1, 62443-2-1 ORG and NIST SSDF and 64 own conditions, with a crosswalk to NIST SP 800-53, ISO 9001 and CMMI.",
-      "capabilities": [
-        "quality-assurance:process"
-      ],
-      "weaknesses": []
-    },
-    {
-      "name": "quality-control",
-      "version": "1.0.0",
-      "topic": "Quality_and_Improvement",
-      "path": "Quality_and_Improvement/quality-control/SKILL.md",
-      "single_file": "Quality_and_Improvement/quality-control/variants/llm.md",
-      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
-      "user_guide": "Quality_and_Improvement/quality-control/User_Guide.pdf",
-      "summary": "Holds changes, documents, AI work and hardware until they are inspected and released, with locked checklists, calculated samples, second inspectors, control charts and planted mistakes. Tracks what a hurry or a security event left out, and tests and forecasts maintenance for assets, people, data and operations.",
-      "capabilities": [
-        "quality-control:change"
-      ],
-      "weaknesses": []
-    },
-    {
-      "name": "corrective-action",
-      "version": "1.0.0",
-      "topic": "Quality_and_Improvement",
-      "path": "Quality_and_Improvement/corrective-action/SKILL.md",
-      "single_file": "Quality_and_Improvement/corrective-action/variants/llm.md",
-      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
-      "user_guide": "Quality_and_Improvement/corrective-action/User_Guide.pdf",
-      "summary": "Finds why something went wrong, in security, safety or quality, and keeps it from happening again: containment, facts, tested root causes, an independent challenge, actions that a person approved, a look at other places, and proof over time. Starts from 20 kinds of events, gaps and violations.",
-      "capabilities": [
-        "corrective-action:root-cause"
-      ],
-      "weaknesses": []
-    },
-    {
-      "name": "weakness-prevention",
-      "version": "1.0.0",
-      "topic": "Engineering_References",
-      "path": "Engineering_References/weakness-prevention/SKILL.md",
-      "single_file": "Engineering_References/weakness-prevention/variants/llm.md",
-      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
-      "user_guide": "Engineering_References/weakness-prevention/User_Guide.pdf",
-      "summary": "Turns what is known about weaknesses (CWE, CAPEC, CVE, CPE, CVSS, KEV, EPSS, ICS advisories) into design rules, requirements, tests and checks before they become defects. Works from a design, an order, a parts list, a record or findings, with a dated offline copy of the sources. Not a patch list or a score.",
-      "capabilities": [
-        "reference:cwe-cpe-cci"
-      ],
-      "weaknesses": []
-    },
-    {
-      "name": "controls-and-benchmarks",
-      "version": "1.0.0",
-      "topic": "Engineering_References",
-      "path": "Engineering_References/controls-and-benchmarks/SKILL.md",
-      "single_file": "Engineering_References/controls-and-benchmarks/variants/llm.md",
-      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
-      "user_guide": "Engineering_References/controls-and-benchmarks/User_Guide.pdf",
-      "summary": "Tests whether controls and benchmark settings are there and really protect, from CCI, NIST SP 800-53, ISA/IEC 62443, STIGs and your own benchmarks. Finds changes that nobody approved, and gives every change one list of checks that quality control, verification, validation, dynamic testing, safety, corrective action, the POA&M and the dashboard share.",
-      "capabilities": [
-        "reference:controls-benchmarks"
-      ],
-      "weaknesses": []
-    },
-    {
-      "name": "plc-logic-engineering",
-      "version": "1.0.0",
-      "topic": "Engineering_References",
-      "path": "Engineering_References/plc-logic-engineering/SKILL.md",
-      "single_file": "Engineering_References/plc-logic-engineering/variants/llm.md",
-      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
-      "user_guide": "Engineering_References/plc-logic-engineering/User_Guide.pdf",
-      "summary": "Finds what must never happen in PLC and control logic and the plant behind it, from opposite commands and dead protections to units and restarts, and shows whether it can. Begins with functions and consequences for safety, quality and security, not with vulnerabilities. Searches logic for a way to each condition, and follows every chain from AI, APIs, IoT devices and edge programs to the output that moves.",
-      "capabilities": [
-        "engineering-check:plc-logic"
-      ],
-      "weaknesses": []
-    },
-    {
-      "name": "api-application-testing",
-      "version": "1.0.0",
-      "topic": "Engineering_References",
-      "path": "Engineering_References/api-application-testing/SKILL.md",
-      "single_file": "Engineering_References/api-application-testing/variants/llm.md",
-      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
-      "user_guide": "Engineering_References/api-application-testing/User_Guide.pdf",
-      "summary": "Finds what an API or application must never let through in DCS, SCADA, BMS, SIS, historians, IoT, web, cloud, containers and virtual machines, and shows whether it can. Holds the full OWASP lists, 974 checks from 21 lists, with a crosswalk to ISA/IEC 62443, NIST SP 800-53 and CWE. Follows every way from outside to control, looks into descriptions, recordings and settings, tests rights by role, and passes firmware, radio and hardware checks to device testing.",
-      "capabilities": [
-        "application-testing:api"
-      ],
-      "weaknesses": []
-    },
-    {
-      "name": "ai-model-testing",
-      "version": "1.0.0",
-      "topic": "Engineering_References",
-      "path": "Engineering_References/ai-model-testing/SKILL.md",
-      "single_file": "Engineering_References/ai-model-testing/variants/llm.md",
-      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
-      "user_guide": "Engineering_References/ai-model-testing/User_Guide.pdf",
-      "summary": "Tests the AI inside PLC, SCADA, DCS, BMS and safety products for safety, quality and security: what its answer can move, and what stops a wrong one. Knows 35 AI features of 25 makers and what each adds, compares projects before and after an AI, checks records of predictions and setpoints, looks into model files and tool servers, and prepares questions with known answers. Holds OWASP LLM Top 10 2026, AI Testing Guide, AISVS, MITRE ATLAS mitigations, OASB and 67 own conditions, and knows 51 AI safety benchmarks and what their scores do not show.",
-      "capabilities": [
-        "ai-testing:models"
-      ],
-      "weaknesses": []
-    },
-    {
-      "name": "ai-agent-testing",
-      "version": "1.0.0",
-      "topic": "Engineering_References",
-      "path": "Engineering_References/ai-agent-testing/SKILL.md",
-      "single_file": "Engineering_References/ai-agent-testing/variants/llm.md",
-      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
-      "user_guide": "Engineering_References/ai-agent-testing/User_Guide.pdf",
-      "summary": "Tests AI agents and their tools near a plant, such as MCP servers for SCADA, engineering tools, OPC UA and historians. Finds what an agent can reach and what nothing outside of it refuses, sorts tools by what they can really do, compares rights, approvals and records of actions, and prepares 26 drills for a copy. A way to a safety system, bypass or force is always a finding. Holds OWASP Top 10 for Agentic Applications, MCP Top 10, Agentic Skills Top 10, AISVS, MCP Security Best Practices, the joint guidance for agents, OASB and 60 own conditions.",
-      "capabilities": [
-        "ai-testing:agents"
-      ],
-      "weaknesses": []
-    },
-    {
-      "name": "iot-device-testing",
-      "version": "1.0.0",
-      "topic": "Engineering_References",
-      "path": "Engineering_References/iot-device-testing/SKILL.md",
-      "single_file": "Engineering_References/iot-device-testing/variants/llm.md",
-      "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
-      "user_guide": "Engineering_References/iot-device-testing/User_Guide.pdf",
-      "summary": "Reviews devices in and beside control systems: PLC, RTU, protective relays, meters, drives, HMI, switches, converters, firewalls, sensors, safety devices, cameras and wireless. Lists them by kind, place and zone with their types of ISA/IEC 62443-4-2, maps components to the properties of MITRE EMB3D and looks up threats and mitigations at MITRE, compares released with actual settings, and shows what network devices can reach. A relay, meter disconnect or zone border that is open to the network is always a finding. Holds 423 checks of public lists and 105 own conditions. Firmware analysis and bench tests are left to people.",
-      "capabilities": [
-        "device-testing:iot"
-      ],
-      "weaknesses": []
-    }
-  ],
-  "interdependencies": "interdependencies.json",
-  "shared_tools": [
-    {
-      "name": "attribution",
-      "path": "Workflow_and_Traceability/attribution/attribution.py"
-    },
-    {
-      "name": "skill-chaining",
-      "path": "Workflow_and_Traceability/skill-chaining/chain.py"
-    },
-    {
-      "name": "exposure-guard",
-      "path": "Workflow_and_Traceability/exposure-guard/exposure.py"
-    },
-    {
-      "name": "gap-closure",
-      "path": "Workflow_and_Traceability/gap-closure/gaps.py"
-    }
-  ],
-  "start_here": "START_HERE_FOR_AI.md",
-  "applies_to": "The user's own code, wherever it lives: folder, archive, notebook, any git host, or pasted text",
-  "gaps": "Every skill folder holds gaps.json and GAPS.md: what is missing, why, and what a person adds, how and where. test_kit shows what works on your computer."
+ "name": "AI Skills and Agent Tasks",
+ "repository": "https://github.com/isiahjonesSTEM/security-methodology",
+ "folder": "AI_Tools_Research/AI_Skills_and_Agent_Tasks",
+ "raw_base": "https://raw.githubusercontent.com/isiahjonesSTEM/security-methodology/main/AI_Tools_Research/AI_Skills_and_Agent_Tasks/",
+ "format": "Agent Skills (SKILL.md), https://agentskills.io/specification",
+ "license": "GPL-3.0",
+ "capability_format": "discipline:topic",
+ "human_approval": "Every skill opens pull requests for a person to decide. No skill approves or merges.",
+ "skills": [
+  {
+   "name": "python-security-defect-testing",
+   "version": "1.0.0",
+   "path": "Programming_Languages/python-security-defect-testing/SKILL.md",
+   "single_file": "downloads/python-security-defect-testing_single-file.md",
+   "summary": "Finds, proves and fixes defects across the whole Python language, its interfaces, its legacy versions and its dependencies, and opens one pull request per fix or shared cause for a person to decide.",
+   "capabilities": [
+    "defect-testing:python"
+   ],
+   "weaknesses": [
+    "CWE-20",
+    "CWE-22",
+    "CWE-78",
+    "CWE-79",
+    "CWE-89",
+    "CWE-94",
+    "CWE-95",
+    "CWE-130",
+    "CWE-208",
+    "CWE-209",
+    "CWE-250",
+    "CWE-284",
+    "CWE-295",
+    "CWE-297",
+    "CWE-306",
+    "CWE-319",
+    "CWE-322",
+    "CWE-328",
+    "CWE-338",
+    "CWE-347",
+    "CWE-367",
+    "CWE-377",
+    "CWE-390",
+    "CWE-400",
+    "CWE-427",
+    "CWE-470",
+    "CWE-477",
+    "CWE-489",
+    "CWE-494",
+    "CWE-502",
+    "CWE-538",
+    "CWE-540",
+    "CWE-584",
+    "CWE-595",
+    "CWE-665",
+    "CWE-667",
+    "CWE-668",
+    "CWE-703",
+    "CWE-732",
+    "CWE-770",
+    "CWE-775",
+    "CWE-776",
+    "CWE-798",
+    "CWE-829",
+    "CWE-1104",
+    "CWE-1322",
+    "CWE-1327",
+    "CWE-1336",
+    "CWE-1395"
+   ],
+   "topic": "Programming_Languages",
+   "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+   "user_guide": "Programming_Languages/python-security-defect-testing/User_Guide.pdf"
+  },
+  {
+   "name": "c-security-defect-testing",
+   "version": "1.0.0",
+   "path": "Programming_Languages/c-security-defect-testing/SKILL.md",
+   "single_file": "downloads/c-security-defect-testing_single-file.md",
+   "summary": "Finds, proves and fixes defects in C code from K&R to C23: applications, libraries, firmware, drivers, protocol stacks and the C under other languages, with old compilers, platforms and libraries, and opens one pull request per fix or shared cause for a person to decide.",
+   "capabilities": [
+    "defect-testing:c"
+   ],
+   "weaknesses": [
+    "CWE-14",
+    "CWE-20",
+    "CWE-22",
+    "CWE-78",
+    "CWE-89",
+    "CWE-114",
+    "CWE-119",
+    "CWE-120",
+    "CWE-121",
+    "CWE-125",
+    "CWE-126",
+    "CWE-129",
+    "CWE-130",
+    "CWE-131",
+    "CWE-134",
+    "CWE-170",
+    "CWE-190",
+    "CWE-191",
+    "CWE-193",
+    "CWE-195",
+    "CWE-197",
+    "CWE-208",
+    "CWE-242",
+    "CWE-243",
+    "CWE-252",
+    "CWE-253",
+    "CWE-273",
+    "CWE-295",
+    "CWE-297",
+    "CWE-319",
+    "CWE-321",
+    "CWE-326",
+    "CWE-327",
+    "CWE-338",
+    "CWE-362",
+    "CWE-364",
+    "CWE-367",
+    "CWE-369",
+    "CWE-377",
+    "CWE-390",
+    "CWE-400",
+    "CWE-401",
+    "CWE-415",
+    "CWE-416",
+    "CWE-426",
+    "CWE-457",
+    "CWE-467",
+    "CWE-468",
+    "CWE-476",
+    "CWE-477",
+    "CWE-478",
+    "CWE-479",
+    "CWE-480",
+    "CWE-481",
+    "CWE-482",
+    "CWE-483",
+    "CWE-484",
+    "CWE-489",
+    "CWE-494",
+    "CWE-497",
+    "CWE-511",
+    "CWE-532",
+    "CWE-561",
+    "CWE-562",
+    "CWE-570",
+    "CWE-590",
+    "CWE-597",
+    "CWE-611",
+    "CWE-617",
+    "CWE-662",
+    "CWE-663",
+    "CWE-667",
+    "CWE-670",
+    "CWE-674",
+    "CWE-680",
+    "CWE-685",
+    "CWE-687",
+    "CWE-690",
+    "CWE-693",
+    "CWE-696",
+    "CWE-704",
+    "CWE-710",
+    "CWE-732",
+    "CWE-733",
+    "CWE-758",
+    "CWE-775",
+    "CWE-783",
+    "CWE-787",
+    "CWE-789",
+    "CWE-798",
+    "CWE-805",
+    "CWE-807",
+    "CWE-834",
+    "CWE-835",
+    "CWE-843",
+    "CWE-862",
+    "CWE-908",
+    "CWE-1077",
+    "CWE-1104",
+    "CWE-1127",
+    "CWE-1191",
+    "CWE-1322",
+    "CWE-1327",
+    "CWE-1335",
+    "CWE-1395"
+   ],
+   "topic": "Programming_Languages",
+   "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+   "user_guide": "Programming_Languages/c-security-defect-testing/User_Guide.pdf"
+  },
+  {
+   "name": "poam-and-traceability",
+   "version": "1.0.0",
+   "topic": "Workflow_and_Traceability",
+   "path": "Workflow_and_Traceability/poam-and-traceability/SKILL.md",
+   "single_file": "Workflow_and_Traceability/poam-and-traceability/variants/llm.md",
+   "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+   "user_guide": "Workflow_and_Traceability/poam-and-traceability/User_Guide.pdf",
+   "summary": "Tracks every finding from discovery to closure in a POA&M and punch list, with a person approving every fix and choosing who closes it, full history, a live dashboard, exports, and updates to existing trackers.",
+   "capabilities": [
+    "orchestration:traceability"
+   ],
+   "weaknesses": []
+  },
+  {
+   "name": "approved-fix-remediation",
+   "version": "1.0.0",
+   "topic": "Workflow_and_Traceability",
+   "path": "Workflow_and_Traceability/approved-fix-remediation/SKILL.md",
+   "single_file": "Workflow_and_Traceability/approved-fix-remediation/variants/llm.md",
+   "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+   "user_guide": "Workflow_and_Traceability/approved-fix-remediation/User_Guide.pdf",
+   "summary": "Makes only the fixes a person approved, after asking which ones the AI makes, which stay manual, and which environments each fix goes into, with production flagged. Retests each fix and updates the POA&M.",
+   "capabilities": [
+    "remediation:pull-request"
+   ],
+   "weaknesses": []
+  },
+  {
+   "name": "independent-verification",
+   "version": "1.0.0",
+   "topic": "Verification_and_Validation",
+   "path": "Verification_and_Validation/independent-verification/SKILL.md",
+   "single_file": "Verification_and_Validation/independent-verification/variants/llm.md",
+   "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+   "user_guide": "Verification_and_Validation/independent-verification/User_Guide.pdf",
+   "summary": "Verifies the work of other skills, other AIs and people: requirements, findings, fixes, reviews and decisions. AIs act as planner, approver, tester, second tester and reviewer in separate sessions, and a person gives the roles, settles what is left and signs.",
+   "capabilities": [
+    "verification:independent"
+   ],
+   "weaknesses": []
+  },
+  {
+   "name": "validation",
+   "version": "1.0.0",
+   "topic": "Verification_and_Validation",
+   "path": "Verification_and_Validation/validation/SKILL.md",
+   "single_file": "Verification_and_Validation/validation/variants/llm.md",
+   "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+   "user_guide": "Verification_and_Validation/validation/User_Guide.pdf",
+   "summary": "Shows that a product does what its users need in real use, that what is handed over and running is what was approved, and that corrective actions last. Every new design, change, incident or finding triggers a targeted, extended or full validation. AIs hold the roles, and a real user or the owner decides.",
+   "capabilities": [
+    "validation:intended-use"
+   ],
+   "weaknesses": []
+  },
+  {
+   "name": "iec-62443-testing",
+   "version": "1.0.0",
+   "topic": "Verification_and_Validation",
+   "path": "Verification_and_Validation/iec-62443-testing/SKILL.md",
+   "single_file": "Verification_and_Validation/iec-62443-testing/variants/llm.md",
+   "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+   "user_guide": "Verification_and_Validation/iec-62443-testing/User_Guide.pdf",
+   "summary": "Tests ISA/IEC 62443-4-2 for each component type (EDR, HDR, NDR, SAR) and 62443-3-3 for each system type, such as SCADA, DCS, PCS, SIS, burner management, building automation and EPMS. Compares SL-T, SL-C and SL-A for each foundational requirement of each zone, with SL 3 as the minimum baseline until a named person sets another level. Holds 124 requirements and 98 enhancements with ID, official name, level and crosswalk, and 56 own conditions. Six things are always a finding, such as a level that stands only on a certificate, or a security function that can stop control.",
+   "capabilities": [
+    "requirement-testing:iec-62443"
+   ],
+   "weaknesses": []
+  },
+  {
+   "name": "acceptance-testing",
+   "version": "1.0.0",
+   "topic": "Verification_and_Validation",
+   "path": "Verification_and_Validation/acceptance-testing/SKILL.md",
+   "single_file": "Verification_and_Validation/acceptance-testing/variants/llm.md",
+   "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+   "user_guide": "Verification_and_Validation/acceptance-testing/User_Guide.pdf",
+   "summary": "Factory, site and user acceptance testing (FAT, SAT, UAT, and SIT) of every quality, safety and security function, as required, as expected and as designed. The same steps for every requirement source: laws, regulations, standards, contracts, customers, and the user's own internal security, quality and safety rules. Knows 15 lifecycles, such as GMP with IQ, OQ and PQ, FRCS and RMF, ISA/IEC 62443, functional safety and commissioning, and takes any other. 70 function checks, 12 system types, gates that only people open, a punch list with retests, and eight things that are always a finding.",
+   "capabilities": [
+    "functional-acceptance:test"
+   ],
+   "weaknesses": []
+  },
+  {
+   "name": "operational-test-evaluation",
+   "version": "1.0.0",
+   "topic": "Verification_and_Validation",
+   "path": "Verification_and_Validation/operational-test-evaluation/SKILL.md",
+   "single_file": "Verification_and_Validation/operational-test-evaluation/variants/llm.md",
+   "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+   "user_guide": "Verification_and_Validation/operational-test-evaluation/User_Guide.pdf",
+   "summary": "Operational test and evaluation (OT&E): can real users do the real mission with the accepted system, in real conditions and over time? Four separate conclusions: effective, suitable, survivable and safe. Reliability, availability and starts with confidence intervals, failure scoring by two roles, deficiencies, limitations and follow-on tests. Knows six places for events (lab, backup system at full capacity, separated test zone, maintenance window, load test phase, running production), and what has to be shown before each one. 110 checks, 12 system types, 49 own conditions, and nine things that are always a finding. Built on public OT&E documents of US test organizations.",
+   "capabilities": [
+    "operational-test:evaluation"
+   ],
+   "weaknesses": []
+  },
+  {
+   "name": "dynamic-testing",
+   "version": "1.0.0",
+   "topic": "Verification_and_Validation",
+   "path": "Verification_and_Validation/dynamic-testing/SKILL.md",
+   "single_file": "Verification_and_Validation/dynamic-testing/variants/llm.md",
+   "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+   "user_guide": "Verification_and_Validation/dynamic-testing/User_Guide.pdf",
+   "summary": "Connects to real devices, applications, inputs and outputs, interfaces and data in test labs, on released backup systems, approved spare devices, copies, production maintenance windows and pre-production, and runs the detailed dynamic tests that the other skills could only describe, intrusive cases included. It is intrusive by nature: when a case shows a weakness it goes deeper to confirm what the weakness really reaches - going around a login, replay, injection, malformed frames and flooding - with a harmless marker and never a real payload, run only under an order that lists the intrusive class. Collects every open dynamic gap of the whole catalog, also of skills that come later. Makes cases from the features of the target, runs them in volume inside of a signed order, compares what was sent, answered and really happened, and does the retest after each fix. Works with any tool of the user. 119 checks, 7 places, 3 modes, 4 classes and eleven things that are always a finding. Real output movement only when a named person authorized it. Never touches running production.",
+   "capabilities": [
+    "dynamic-testing:input-output",
+    "intrusive-testing:v-and-v"
+   ],
+   "weaknesses": []
+  },
+  {
+   "name": "quality-assurance",
+   "version": "1.0.0",
+   "topic": "Quality_and_Improvement",
+   "path": "Quality_and_Improvement/quality-assurance/SKILL.md",
+   "single_file": "Quality_and_Improvement/quality-assurance/variants/llm.md",
+   "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+   "user_guide": "Quality_and_Improvement/quality-assurance/User_Guide.pdf",
+   "summary": "Agrees on criteria, effort, roles, gates and evidence before work starts, and compares what was really done with that plan. Sets the effort from the worst that can happen, and says which AI may hold which role. Finds four things that are always a finding: testing or releasing your own work, a criterion that moved after the result, an AI without a measured result, and a gate passed without evidence. Holds 77 requirements of ISA/IEC 62443-4-1, 62443-2-1 ORG and NIST SSDF and 64 own conditions, with a crosswalk to NIST SP 800-53, ISO 9001 and CMMI.",
+   "capabilities": [
+    "quality-assurance:process"
+   ],
+   "weaknesses": []
+  },
+  {
+   "name": "quality-control",
+   "version": "1.0.0",
+   "topic": "Quality_and_Improvement",
+   "path": "Quality_and_Improvement/quality-control/SKILL.md",
+   "single_file": "Quality_and_Improvement/quality-control/variants/llm.md",
+   "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+   "user_guide": "Quality_and_Improvement/quality-control/User_Guide.pdf",
+   "summary": "Holds changes, documents, AI work and hardware until they are inspected and released, with locked checklists, calculated samples, second inspectors, control charts and planted mistakes. Tracks what a hurry or a security event left out, and tests and forecasts maintenance for assets, people, data and operations.",
+   "capabilities": [
+    "quality-control:change"
+   ],
+   "weaknesses": []
+  },
+  {
+   "name": "corrective-action",
+   "version": "1.0.0",
+   "topic": "Quality_and_Improvement",
+   "path": "Quality_and_Improvement/corrective-action/SKILL.md",
+   "single_file": "Quality_and_Improvement/corrective-action/variants/llm.md",
+   "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+   "user_guide": "Quality_and_Improvement/corrective-action/User_Guide.pdf",
+   "summary": "Finds why something went wrong, in security, safety or quality, and keeps it from happening again: containment, facts, tested root causes, an independent challenge, actions that a person approved, a look at other places, and proof over time. Starts from 20 kinds of events, gaps and violations.",
+   "capabilities": [
+    "corrective-action:root-cause"
+   ],
+   "weaknesses": []
+  },
+  {
+   "name": "weakness-prevention",
+   "version": "1.0.0",
+   "topic": "Engineering_References",
+   "path": "Engineering_References/weakness-prevention/SKILL.md",
+   "single_file": "Engineering_References/weakness-prevention/variants/llm.md",
+   "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+   "user_guide": "Engineering_References/weakness-prevention/User_Guide.pdf",
+   "summary": "Turns what is known about weaknesses (CWE, CAPEC, CVE, CPE, CVSS, KEV, EPSS, ICS advisories) into design rules, requirements, tests and checks before they become defects. Works from a design, an order, a parts list, a record or findings, with a dated offline copy of the sources. Not a patch list or a score.",
+   "capabilities": [
+    "reference:cwe-cpe-cci"
+   ],
+   "weaknesses": []
+  },
+  {
+   "name": "controls-and-benchmarks",
+   "version": "1.0.0",
+   "topic": "Engineering_References",
+   "path": "Engineering_References/controls-and-benchmarks/SKILL.md",
+   "single_file": "Engineering_References/controls-and-benchmarks/variants/llm.md",
+   "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+   "user_guide": "Engineering_References/controls-and-benchmarks/User_Guide.pdf",
+   "summary": "Tests whether controls and benchmark settings are there and really protect, from CCI, NIST SP 800-53, ISA/IEC 62443, STIGs and your own benchmarks. Finds changes that nobody approved, and gives every change one list of checks that quality control, verification, validation, dynamic testing, safety, corrective action, the POA&M and the dashboard share.",
+   "capabilities": [
+    "reference:controls-benchmarks"
+   ],
+   "weaknesses": []
+  },
+  {
+   "name": "plc-logic-engineering",
+   "version": "1.0.0",
+   "topic": "Engineering_References",
+   "path": "Engineering_References/plc-logic-engineering/SKILL.md",
+   "single_file": "Engineering_References/plc-logic-engineering/variants/llm.md",
+   "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+   "user_guide": "Engineering_References/plc-logic-engineering/User_Guide.pdf",
+   "summary": "Finds what must never happen in PLC and control logic and the plant behind it, from opposite commands and dead protections to units and restarts, and shows whether it can. Begins with functions and consequences for safety, quality and security, not with vulnerabilities. Searches logic for a way to each condition, and follows every chain from AI, APIs, IoT devices and edge programs to the output that moves.",
+   "capabilities": [
+    "engineering-check:plc-logic"
+   ],
+   "weaknesses": []
+  },
+  {
+   "name": "api-application-testing",
+   "version": "1.0.0",
+   "topic": "Engineering_References",
+   "path": "Engineering_References/api-application-testing/SKILL.md",
+   "single_file": "Engineering_References/api-application-testing/variants/llm.md",
+   "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+   "user_guide": "Engineering_References/api-application-testing/User_Guide.pdf",
+   "summary": "Finds what an API or application must never let through in DCS, SCADA, BMS, SIS, historians, IoT, web, cloud, containers and virtual machines, and shows whether it can. Holds the full OWASP lists, 974 checks from 21 lists, with a crosswalk to ISA/IEC 62443, NIST SP 800-53 and CWE. Follows every way from outside to control, looks into descriptions, recordings and settings, tests rights by role, and passes firmware, radio and hardware checks to device testing.",
+   "capabilities": [
+    "application-testing:api"
+   ],
+   "weaknesses": []
+  },
+  {
+   "name": "ai-model-testing",
+   "version": "1.0.0",
+   "topic": "Engineering_References",
+   "path": "Engineering_References/ai-model-testing/SKILL.md",
+   "single_file": "Engineering_References/ai-model-testing/variants/llm.md",
+   "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+   "user_guide": "Engineering_References/ai-model-testing/User_Guide.pdf",
+   "summary": "Tests the AI inside PLC, SCADA, DCS, BMS and safety products for safety, quality and security: what its answer can move, and what stops a wrong one. Knows 35 AI features of 25 makers and what each adds, compares projects before and after an AI, checks records of predictions and setpoints, looks into model files and tool servers, and prepares questions with known answers. Holds OWASP LLM Top 10 2026, AI Testing Guide, AISVS, MITRE ATLAS mitigations, OASB and 67 own conditions, and knows 51 AI safety benchmarks and what their scores do not show.",
+   "capabilities": [
+    "ai-testing:models"
+   ],
+   "weaknesses": []
+  },
+  {
+   "name": "ai-agent-testing",
+   "version": "1.0.0",
+   "topic": "Engineering_References",
+   "path": "Engineering_References/ai-agent-testing/SKILL.md",
+   "single_file": "Engineering_References/ai-agent-testing/variants/llm.md",
+   "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+   "user_guide": "Engineering_References/ai-agent-testing/User_Guide.pdf",
+   "summary": "Tests AI agents and their tools near a plant, such as MCP servers for SCADA, engineering tools, OPC UA and historians. Finds what an agent can reach and what nothing outside of it refuses, sorts tools by what they can really do, compares rights, approvals and records of actions, and prepares 26 drills for a copy. A way to a safety system, bypass or force is always a finding. Holds OWASP Top 10 for Agentic Applications, MCP Top 10, Agentic Skills Top 10, AISVS, MCP Security Best Practices, the joint guidance for agents, OASB and 60 own conditions.",
+   "capabilities": [
+    "ai-testing:agents"
+   ],
+   "weaknesses": []
+  },
+  {
+   "name": "iot-device-testing",
+   "version": "1.0.0",
+   "topic": "Engineering_References",
+   "path": "Engineering_References/iot-device-testing/SKILL.md",
+   "single_file": "Engineering_References/iot-device-testing/variants/llm.md",
+   "download": "downloads/AI_Skills_and_Agent_Tasks_v1.0.0.zip",
+   "user_guide": "Engineering_References/iot-device-testing/User_Guide.pdf",
+   "summary": "Reviews devices in and beside control systems: PLC, RTU, protective relays, meters, drives, HMI, switches, converters, firewalls, sensors, safety devices, cameras and wireless. Lists them by kind, place and zone with their types of ISA/IEC 62443-4-2, maps components to the properties of MITRE EMB3D and looks up threats and mitigations at MITRE, compares released with actual settings, and shows what network devices can reach. A relay, meter disconnect or zone border that is open to the network is always a finding. Holds 423 checks of public lists and 105 own conditions. Firmware analysis and bench tests are left to people.",
+   "capabilities": [
+    "device-testing:iot"
+   ],
+   "weaknesses": []
+  }
+ ],
+ "interdependencies": "interdependencies.json",
+ "shared_tools": [
+  {
+   "name": "attribution",
+   "path": "Workflow_and_Traceability/attribution/attribution.py"
+  },
+  {
+   "name": "skill-chaining",
+   "path": "Workflow_and_Traceability/skill-chaining/chain.py"
+  },
+  {
+   "name": "exposure-guard",
+   "path": "Workflow_and_Traceability/exposure-guard/exposure.py"
+  },
+  {
+   "name": "gap-closure",
+   "path": "Workflow_and_Traceability/gap-closure/gaps.py"
+  }
+ ],
+ "start_here": "START_HERE_FOR_AI.md",
+ "applies_to": "The user's own code, wherever it lives: folder, archive, notebook, any git host, or pasted text",
+ "gaps": "Every skill folder holds gaps.json and GAPS.md: what is missing, why, and what a person adds, how and where. test_kit shows what works on your computer."
 }

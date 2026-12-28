@@ -99,7 +99,8 @@
     "Choose the drills D-LOST, D-BOTH, D-OLD and D-FAST first.",
     "Put something between tool server and simulator that drops or delays the answer.",
     "Count what the simulator did, and compare it with the record of the agent.",
-    "Record it with `drilled`."
+    "Record it with `drilled`.",
+    "Run the drills with `dynamic-testing`: late, doubled, swapped and missing answers over a tool server link, and as many requests as the agent can make, with a clock, on a simulator or lab."
    ],
    "where": [
     "assets/drills.json"
@@ -107,16 +108,7 @@
    "needs": "A simulator without a way to the plant, and an approval",
    "kit": "drills",
    "done_when": "The four drills were done with a clock, at least three times each",
-   "roadmap": [
-    {
-     "skill": "dynamic-testing:input-output",
-     "add": "Lost, late, double and out-of-order answers between an agent and its tools, in a simulator, with a clock"
-    },
-    {
-     "skill": "dynamic-testing:input-output",
-     "add": "As many requests as an agent can make, with the time of control and alarms"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "AAG-GAP-05",

@@ -105,11 +105,10 @@ What this skill does not do yet, or was never tried on.
   1. Take `cases-for-dynamic-testing.csv` from `share`.
   2. Run them on a copy or bench, never on a part that is shipped without a full retest.
   3. Record the results in FAT.
+  4. Load `cases-for-dynamic-testing.csv` into `dynamic-testing`, and take its `test-sheet-for-acceptance.csv` back with `load results`.
+  5. Run the intrusive cases with `dynamic-testing`, under an order that lists the intrusive class: Attack cases for SEC-08, on a bench, with a list of what has to be tested again afterwards
 - **Where:** `assets/library.json`
 - **Closed when:** Each case has a result from a bench
-- **What to add to planned skills:**
-  - Dynamic input and output testing (`dynamic-testing:input-output`): Load, wrong, missing and late input for CAP-02 and COM-02, with results in the form of the test sheet
-  - Intrusive test case V&V (`intrusive-testing:v-and-v`): Attack cases for SEC-08, on a bench, with a list of what has to be tested again afterwards
 
 ## ACC-GAP-07
 

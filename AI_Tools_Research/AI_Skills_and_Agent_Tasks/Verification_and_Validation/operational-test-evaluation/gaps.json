@@ -142,7 +142,9 @@
    "how": [
     "Take `cases-for-dynamic-testing.csv` and `cases-for-intrusive-testing.csv` from `share`.",
     "Give them to people who do this work, with place, permission and stop word.",
-    "Record begin, end, data and the way back here."
+    "Record begin, end, data and the way back here.",
+    "Load `cases-for-dynamic-testing.csv` into `dynamic-testing`. It carries out load and failures in the approved place, and gives data and end of each event back.",
+    "Run the intrusive cases with `dynamic-testing`, under an order that lists the intrusive class: Attack events on a copy, bench or approved place"
    ],
    "where": [
     "references/places.md"
@@ -150,16 +152,7 @@
    "needs": "Experienced testers, and a lab or window",
    "kit": "drill",
    "done_when": "The skills exist, and one event of each kind was run with them",
-   "roadmap": [
-    {
-     "skill": "dynamic-testing:input-output",
-     "add": "Load, wrong input and failures on a copy, bench or approved place"
-    },
-    {
-     "skill": "intrusive-testing:v-and-v",
-     "add": "Attack events on a copy, bench or approved place"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "OTE-GAP-08",

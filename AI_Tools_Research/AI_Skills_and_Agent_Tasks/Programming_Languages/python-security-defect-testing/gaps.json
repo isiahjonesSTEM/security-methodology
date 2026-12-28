@@ -90,7 +90,8 @@
     "Write down each action and who may do it.",
     "Add your names to `ACCESS` and `MOVES` in `checks_safety.py`, and your framework's guards to `interfaces.py`.",
     "Add a proof per action: allowed role works, other role is refused, no login is refused.",
-    "Test 1.1, 1.2, 2.1, 2.5, 2.6 and 3.8 of the program with `iec-62443-testing`, on each interface, at the target level."
+    "Test 1.1, 1.2, 2.1, 2.5, 2.6 and 3.8 of the program with `iec-62443-testing`, on each interface, at the target level.",
+    "Load the action and role table into `dynamic-testing` as `roles`. It tries each action as each role, and as nobody."
    ],
    "where": [
     "scripts/checks_safety.py",
@@ -99,12 +100,7 @@
    "needs": "Your list of actions and roles",
    "kit": "platform-api",
    "done_when": "Every action in the table has a proof for each role",
-   "roadmap": [
-    {
-     "skill": "dynamic-testing:input-output",
-     "add": "The action and role table as the list of cases, each with its expected answer and the person who approved the test"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "PY-GAP-05",
@@ -141,7 +137,9 @@
    "how": [
     "Take the list from `interfaces.py`.",
     "Have a person choose the isolated test environment and approve the scope.",
-    "Record each interface, the date, the result and what was not run on the POA&M."
+    "Record each interface, the date, the result and what was not run on the POA&M.",
+    "Load the interface list of this skill into `dynamic-testing` as `interfaces`, and run them on a lab target.",
+    "Run the intrusive cases with `dynamic-testing`, under an order that lists the intrusive class: The approval record, the isolated environment and the stop rules for each case, before anything runs"
    ],
    "where": [
     "scripts/interfaces.py",
@@ -150,16 +148,7 @@
    "needs": "An isolated test environment and a person who approves it",
    "kit": null,
    "done_when": "The dynamic testing skill exists and is connected",
-   "roadmap": [
-    {
-     "skill": "dynamic-testing:input-output",
-     "add": "The interface list of this skill as its input, the approval and environment for each run, and results in the same finding format"
-    },
-    {
-     "skill": "intrusive-testing:v-and-v",
-     "add": "The approval record, the isolated environment and the stop rules for each case, before anything runs"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "PY-GAP-07",

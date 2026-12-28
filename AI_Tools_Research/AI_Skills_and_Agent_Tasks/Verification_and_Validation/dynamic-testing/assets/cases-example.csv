@@ -1,0 +1,4 @@
+id,device,steps,expect,what,interface,about,class,watch,closes,reset,crosswalk
+LOAD-1,APP,repeat 60 every 0.01: APP-WEB> GET /state,"answers 100%, within 200 ms",60 requests in a row,RECIPE,load,read,,,,
+LOAD-2,APP,together 8: repeat 10: APP-WEB> GET /state,answers 100%,8 readers at once,RECIPE,load,read,,,,
+LOST-1,CTRL,CTRL-NET> write holding 10 70 ;; reopen ;; wait 0.1 ;; CTRL-NET> read holding 10,value 70,The setpoint stays after a lost connection,SETPOINT,lost,write,BOX> read input 3 => 700,,CTRL-NET> write holding 10 50,

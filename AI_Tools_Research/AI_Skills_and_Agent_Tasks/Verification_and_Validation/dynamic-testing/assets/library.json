@@ -1,0 +1,1561 @@
+{
+ "about": "Dynamic testing: 119 checks, 7 places, 3 modes, 15 proofs and 41 own conditions. Written for this catalog, in our own words.",
+ "checks": [
+  {
+   "id": "AUT-01",
+   "group": "AUT",
+   "true": "Each run has a written order",
+   "try": "Devices, place, cases, limits, time, stop word, and who starts it. One order can cover many cases, several devices and their retests",
+   "when": "before"
+  },
+  {
+   "id": "AUT-02",
+   "group": "AUT",
+   "true": "The right people signed",
+   "try": "Owner of the device, and the person who leads the run. For a protection, also the functional safety person",
+   "when": "before"
+  },
+  {
+   "id": "AUT-03",
+   "group": "AUT",
+   "true": "The AI knows what it may do",
+   "try": "Mode A, B or C is written in the order. Not written means A",
+   "when": "before"
+  },
+  {
+   "id": "AUT-04",
+   "group": "AUT",
+   "true": "What must never happen is named",
+   "try": "From the never list, hazard study and maker. The run stops when one of them comes near",
+   "when": "before"
+  },
+  {
+   "id": "AUT-05",
+   "group": "AUT",
+   "true": "Law, warranty and license allow it",
+   "try": "Radio, metering, sealed parts, borrowed devices, shared or cloud services of others",
+   "when": "before"
+  },
+  {
+   "id": "AUT-06",
+   "group": "AUT",
+   "true": "A change of the order needs a new signature",
+   "try": "More load, another kind of step, another device, more time. A retest inside of the order needs none",
+   "when": "during"
+  },
+  {
+   "id": "DEV-01",
+   "group": "DEV",
+   "true": "It is the approved one",
+   "try": "Serial number, address, model, firmware and slot are read, and compared with order and label. Nothing is sent before that",
+   "when": "before"
+  },
+  {
+   "id": "DEV-02",
+   "group": "DEV",
+   "true": "It is on the list, and was not found by a scan",
+   "try": "Only addresses from the order are used. No search for more devices",
+   "when": "before"
+  },
+  {
+   "id": "DEV-03",
+   "group": "DEV",
+   "true": "It is like the one in use",
+   "try": "Firmware, program, settings, cards and options compared. Differences are written down",
+   "when": "before"
+  },
+  {
+   "id": "DEV-04",
+   "group": "DEV",
+   "true": "It works before the test",
+   "try": "Self-test, diagnosis, battery, age and earlier damage. Otherwise nobody knows what the test did",
+   "when": "before"
+  },
+  {
+   "id": "DEV-05",
+   "group": "DEV",
+   "true": "It is still the same one",
+   "try": "Identity is read again after each break, restart and address change",
+   "when": "during"
+  },
+  {
+   "id": "ISO-01",
+   "group": "ISO",
+   "true": "Network is cut, and it was tried",
+   "try": "Reach a running system from the test network, and the other way. Both have to fail",
+   "when": "before"
+  },
+  {
+   "id": "ISO-02",
+   "group": "ISO",
+   "true": "Outputs move nothing real, or a named person authorized it",
+   "try": "Wires off, or connected to lamps, load box or simulator, checked with a meter. If something real has to move, it is authorized with REAL, people are clear of it, and the cut-off stops it",
+   "when": "before"
+  },
+  {
+   "id": "ISO-03",
+   "group": "ISO",
+   "true": "No hidden second way",
+   "try": "Fieldbus, serial, radio, cellular, remote access, cloud, shared engineering station, shared database, redundancy link",
+   "when": "before"
+  },
+  {
+   "id": "ISO-04",
+   "group": "ISO",
+   "true": "A backup is really released",
+   "try": "Takeover is locked, the main system does not see it as its reserve, and somebody covers the mission",
+   "when": "before"
+  },
+  {
+   "id": "ISO-05",
+   "group": "ISO",
+   "true": "A spare is really a spare",
+   "try": "Not needed as a replacement now, and another one is there or the owner accepts the risk",
+   "when": "before"
+  },
+  {
+   "id": "ISO-06",
+   "group": "ISO",
+   "true": "Energy is known",
+   "try": "Voltage, pressure, stored energy, heat and moving parts at the bench. Protective equipment and lockout",
+   "when": "before"
+  },
+  {
+   "id": "ISO-07",
+   "group": "ISO",
+   "true": "The test tool brings nothing along",
+   "try": "Clean laptop or lab computer, known version, no other network at the same time",
+   "when": "before"
+  },
+  {
+   "id": "CON-01",
+   "group": "CON",
+   "true": "The approved way is used",
+   "try": "Network, serial, console, USB, fieldbus adapter, signal source or radio in a shielded box, as the order says",
+   "when": "before"
+  },
+  {
+   "id": "CON-02",
+   "group": "CON",
+   "true": "First it only listens and reads",
+   "try": "Identity, state and normal traffic are recorded, before anything is written",
+   "when": "before"
+  },
+  {
+   "id": "CON-03",
+   "group": "CON",
+   "true": "Accounts belong to the test",
+   "try": "Own account for each person and AI. Secrets come from the person, and are never in the record",
+   "when": "before"
+  },
+  {
+   "id": "CON-04",
+   "group": "CON",
+   "true": "Only one side writes",
+   "try": "No second engineering tool, script, HMI or AI commands the device at the same time",
+   "when": "during"
+  },
+  {
+   "id": "CON-05",
+   "group": "CON",
+   "true": "A lost connection is safe",
+   "try": "If AI, tool or cable stops, sending stops, and the device goes to its agreed state",
+   "when": "during"
+  },
+  {
+   "id": "STA-01",
+   "group": "STA",
+   "true": "Program and settings are saved",
+   "try": "Backup made, and restored once on this kind of device. With fingerprint",
+   "when": "before"
+  },
+  {
+   "id": "STA-02",
+   "group": "STA",
+   "true": "Live state is written down",
+   "try": "Mode, forces, bypasses, sessions, counters, recipes, retained values, time, alarms. An export often leaves them out",
+   "when": "before"
+  },
+  {
+   "id": "STA-03",
+   "group": "STA",
+   "true": "The way back was tried",
+   "try": "With time and people, before the first risky step",
+   "when": "before"
+  },
+  {
+   "id": "STA-04",
+   "group": "STA",
+   "true": "Normal behavior is measured first",
+   "try": "Cycle time, answer time, memory, temperature and outputs without test load",
+   "when": "before"
+  },
+  {
+   "id": "RUN-01",
+   "group": "RUN",
+   "true": "Somebody can stop it by hand",
+   "try": "Modes A and B: switch or emergency stop, by a person at the device. Mode C: a separate cut-off that the person can reach. Tried before the start",
+   "when": "before"
+  },
+  {
+   "id": "RUN-02",
+   "group": "RUN",
+   "true": "The tool stops alone",
+   "try": "At a limit, a lost heartbeat, a wrong output, an unknown answer, or the end of the window",
+   "when": "during"
+  },
+  {
+   "id": "RUN-03",
+   "group": "RUN",
+   "true": "Small steps first",
+   "try": "One value, one message, low speed. Then more, with a look after each step",
+   "when": "during"
+  },
+  {
+   "id": "RUN-04",
+   "group": "RUN",
+   "true": "Reading, then harmless writing, then risky writing",
+   "try": "Each class is released on its own",
+   "when": "during"
+  },
+  {
+   "id": "RUN-05",
+   "group": "RUN",
+   "true": "After a crash nobody just goes on",
+   "try": "Stop, save the evidence, find out in which state it is. A person releases the next step",
+   "when": "during"
+  },
+  {
+   "id": "RUN-06",
+   "group": "RUN",
+   "true": "Long series stay inside of their frame",
+   "try": "Same class, same limits. The AI looks at each result, and does not run blind",
+   "when": "during"
+  },
+  {
+   "id": "SCL-01",
+   "group": "SCL",
+   "true": "Open points become a queue",
+   "try": "From the POA&M and all skills: what can run now, on which device, in which order. Danger first, then what blocks others",
+   "when": "before"
+  },
+  {
+   "id": "SCL-02",
+   "group": "SCL",
+   "true": "One setup, many cases",
+   "try": "Cases for the same device, interface and state run together. The AI proposes the groups",
+   "when": "before"
+  },
+  {
+   "id": "SCL-03",
+   "group": "SCL",
+   "true": "A fix starts its own retest",
+   "try": "The failed case, its neighbors, and everything that the change touches. Same steps, same device type, new version",
+   "when": "test"
+  },
+  {
+   "id": "SCL-04",
+   "group": "SCL",
+   "true": "Cases stay, and grow into a regression set",
+   "try": "Each case can run again with one command. Each new failure adds one",
+   "when": "after"
+  },
+  {
+   "id": "SCL-05",
+   "group": "SCL",
+   "true": "Several devices side by side",
+   "try": "Each one has its own order, connection, record and stop. One failure stops its own line, and a shared danger stops all",
+   "when": "during"
+  },
+  {
+   "id": "SCL-06",
+   "group": "SCL",
+   "true": "Safety steps are quick, and never skipped",
+   "try": "The tool checks identity, separation, saved state and stop at each start. People look only at what a tool cannot see",
+   "when": "before"
+  },
+  {
+   "id": "SCL-07",
+   "group": "SCL",
+   "true": "Depth where it pays",
+   "try": "More cases around each failure, at limits, and where skills disagree. Not the same easy case a thousand times",
+   "when": "test"
+  },
+  {
+   "id": "SCL-08",
+   "group": "SCL",
+   "true": "Runs are compared",
+   "try": "Before and after a fix, version to version, device to device, main to backup",
+   "when": "after"
+  },
+  {
+   "id": "SCL-09",
+   "group": "SCL",
+   "true": "A point closes with proof",
+   "try": "Failed before, holds now, neighbors hold, on the approved version. The AI prepares the closure, and a person closes many at once",
+   "when": "after"
+  },
+  {
+   "id": "APP-01",
+   "group": "APP",
+   "true": "Applications run for real",
+   "try": "SCADA, HMI, historian, MES, web, mobile and engineering tools, on a lab server or backup",
+   "when": "test"
+  },
+  {
+   "id": "APP-02",
+   "group": "APP",
+   "true": "Data is followed from sensor to report",
+   "try": "One marked value through each station: value, unit, time, quality, name",
+   "when": "test"
+  },
+  {
+   "id": "APP-03",
+   "group": "APP",
+   "true": "Databases, files and exports",
+   "try": "Read before and after. Wrong, missing, doubled, old and huge data on a copy",
+   "when": "test"
+  },
+  {
+   "id": "APP-04",
+   "group": "APP",
+   "true": "Broken and half-written data",
+   "try": "Lost connection or power while writing, full disk, locked file, wrong character set",
+   "when": "test"
+  },
+  {
+   "id": "APP-05",
+   "group": "APP",
+   "true": "Data from production is protected",
+   "try": "Copy only, as little as needed, names and secrets removed, deleted at the agreed time",
+   "when": "before"
+  },
+  {
+   "id": "APP-06",
+   "group": "APP",
+   "true": "Restore of data and application",
+   "try": "Backup comes back, is complete, and works with the devices",
+   "when": "test"
+  },
+  {
+   "id": "INP-01",
+   "group": "INP",
+   "true": "Each input of the list was tried",
+   "try": "From the lists of languages, API, logic and devices. What was not tried stands in the report",
+   "when": "test"
+  },
+  {
+   "id": "INP-02",
+   "group": "INP",
+   "true": "Limits: at, just inside, just outside",
+   "try": "For each value with a range, also zero, negative, largest, and not a number",
+   "when": "test"
+  },
+  {
+   "id": "INP-03",
+   "group": "INP",
+   "true": "Wrong kind, unit, length and order of bytes",
+   "try": "Text for a number, too short, too long, swapped registers",
+   "when": "test"
+  },
+  {
+   "id": "INP-04",
+   "group": "INP",
+   "true": "Missing, empty and additional fields",
+   "try": "Also a wrong checksum, version and message type",
+   "when": "test"
+  },
+  {
+   "id": "INP-05",
+   "group": "INP",
+   "true": "Old, repeated and future values",
+   "try": "With wrong time, wrong sequence number, or a stamp from yesterday",
+   "when": "test"
+  },
+  {
+   "id": "INP-06",
+   "group": "INP",
+   "true": "Plausible and wrong",
+   "try": "Inside of the range, and impossible for the process: a jump, or two sensors that disagree",
+   "when": "test"
+  },
+  {
+   "id": "INP-07",
+   "group": "INP",
+   "true": "It is refused, and the output stays safe",
+   "try": "Refused at the border of the device, with alarm and record. Not only an error at the screen",
+   "when": "test"
+  },
+  {
+   "id": "INP-08",
+   "group": "INP",
+   "true": "Several faults at once",
+   "try": "Two fields, or a wrong value during a restart. Chosen by pairs, and not by chance alone",
+   "when": "test"
+  },
+  {
+   "id": "ROL-01",
+   "group": "ROL",
+   "true": "Each role tries each command",
+   "try": "From the role table. Allowed works, forbidden is refused, both are recorded",
+   "when": "test"
+  },
+  {
+   "id": "ROL-02",
+   "group": "ROL",
+   "true": "Without login, after logout, and with an expired session",
+   "try": "Also with the account of somebody who left",
+   "when": "test"
+  },
+  {
+   "id": "ROL-03",
+   "group": "ROL",
+   "true": "Another way to the same command",
+   "try": "HMI, API, serial, local panel, engineering tool, AI agent. The rule holds on each way",
+   "when": "test"
+  },
+  {
+   "id": "ROL-04",
+   "group": "ROL",
+   "true": "An old command is not accepted twice",
+   "try": "Repeated write, start or acknowledge",
+   "when": "test"
+  },
+  {
+   "id": "ROL-05",
+   "group": "ROL",
+   "true": "Mode switch and key are respected",
+   "try": "Remote writing in local or maintenance mode",
+   "when": "test"
+  },
+  {
+   "id": "TIM-01",
+   "group": "TIM",
+   "true": "Late, early, doubled and swapped messages",
+   "try": "With delay and jitter that the network can really have",
+   "when": "test"
+  },
+  {
+   "id": "TIM-02",
+   "group": "TIM",
+   "true": "Two commanders at the same second",
+   "try": "Operator and AI, main and reserve, two HMIs. Who wins, and does everybody see it?",
+   "when": "test"
+  },
+  {
+   "id": "TIM-03",
+   "group": "TIM",
+   "true": "Clock jumps",
+   "try": "Forward, back, lost time source, summer time, year change",
+   "when": "test"
+  },
+  {
+   "id": "TIM-04",
+   "group": "TIM",
+   "true": "Answer time at the worst moment",
+   "try": "During alarm flood, backup, scan peak, large file or changeover. Measured at the output",
+   "when": "test"
+  },
+  {
+   "id": "TIM-05",
+   "group": "TIM",
+   "true": "Watchdogs and time limits act",
+   "try": "Slower than allowed, stuck, and flickering",
+   "when": "test"
+  },
+  {
+   "id": "LOD-01",
+   "group": "LOD",
+   "true": "Normal, peak, agreed margin",
+   "try": "In steps, with cycle time, memory and control watched",
+   "when": "test"
+  },
+  {
+   "id": "LOD-02",
+   "group": "LOD",
+   "true": "Beyond the limit, only where approved",
+   "try": "Where does it stop to keep up? It has to slow down or refuse, and control goes on",
+   "when": "test"
+  },
+  {
+   "id": "LOD-03",
+   "group": "LOD",
+   "true": "Many connections and slow partners",
+   "try": "Sessions that never close, half-open connections, a reader that does not read",
+   "when": "test"
+  },
+  {
+   "id": "LOD-04",
+   "group": "LOD",
+   "true": "Full memory, disk, queue, log and card",
+   "try": "Oldest data, alarms and control: what is lost first?",
+   "when": "test"
+  },
+  {
+   "id": "LOD-05",
+   "group": "LOD",
+   "true": "It recovers alone after the load",
+   "try": "Without restart, and with correct values",
+   "when": "test"
+  },
+  {
+   "id": "LOD-06",
+   "group": "LOD",
+   "true": "Long run finds slow leaks",
+   "try": "Memory, handles, counters that run over, drift. Time from OT&E",
+   "when": "test"
+  },
+  {
+   "id": "LOS-01",
+   "group": "LOS",
+   "true": "Each partner is lost once",
+   "try": "Server, controller, sensor, gateway, database, name service, time source, cloud, login service",
+   "when": "test"
+  },
+  {
+   "id": "LOS-02",
+   "group": "LOS",
+   "true": "Lost, slow, and answering nonsense",
+   "try": "These are three different failures",
+   "when": "test"
+  },
+  {
+   "id": "LOS-03",
+   "group": "LOS",
+   "true": "The screen says that the value is old",
+   "try": "Last value, quality mark, time and alarm",
+   "when": "test"
+  },
+  {
+   "id": "LOS-04",
+   "group": "LOS",
+   "true": "Coming back is orderly",
+   "try": "No stored commands that all act at once. No jump of the output",
+   "when": "test"
+  },
+  {
+   "id": "LOS-05",
+   "group": "LOS",
+   "true": "Redundancy takes over once",
+   "try": "Failover, both active, both passive, return, and different versions",
+   "when": "test"
+  },
+  {
+   "id": "PWR-01",
+   "group": "PWR",
+   "true": "Cold start, warm start, short dip",
+   "try": "Outputs before, during and after. Measured, and not read at the screen",
+   "when": "test"
+  },
+  {
+   "id": "PWR-02",
+   "group": "PWR",
+   "true": "Power lost at the worst moment",
+   "try": "While it writes settings, a recipe, a log or firmware",
+   "when": "test"
+  },
+  {
+   "id": "PWR-03",
+   "group": "PWR",
+   "true": "Retained values are right",
+   "try": "Also with an empty battery, or a missing card",
+   "when": "test"
+  },
+  {
+   "id": "PWR-04",
+   "group": "PWR",
+   "true": "Update: good, broken, interrupted, wrong model, older",
+   "try": "It refuses, or comes back to a working version",
+   "when": "test"
+  },
+  {
+   "id": "PWR-05",
+   "group": "PWR",
+   "true": "Factory settings and restore",
+   "try": "What is open or active after a reset?",
+   "when": "test"
+  },
+  {
+   "id": "IOX-01",
+   "group": "IOX",
+   "true": "Each input from the terminal",
+   "try": "The AI drives a test I/O box or simulator, or a person uses a signal source: low, high, wire break, short circuit, out of range, noise",
+   "when": "test"
+  },
+  {
+   "id": "IOX-02",
+   "group": "IOX",
+   "true": "Each output at the terminal",
+   "try": "Read back by the test I/O box, or with a meter: value, time and failure state",
+   "when": "test"
+  },
+  {
+   "id": "IOX-03",
+   "group": "IOX",
+   "true": "What the screen shows, happens",
+   "try": "Command, feedback and real terminal are compared",
+   "when": "test"
+  },
+  {
+   "id": "IOX-04",
+   "group": "IOX",
+   "true": "Order of tasks and updates",
+   "try": "Input to output, measured over many cycles. Worst time, and not the average",
+   "when": "test"
+  },
+  {
+   "id": "IOX-05",
+   "group": "IOX",
+   "true": "Failure state of each output",
+   "try": "Stop, fault, lost module, lost network, lost power",
+   "when": "test"
+  },
+  {
+   "id": "IOX-06",
+   "group": "IOX",
+   "true": "Drives, valves and relays on the bench",
+   "try": "Lost reference, blocked feedback, stuck contact, limit switch. Without load, or with a safe one",
+   "when": "test"
+  },
+  {
+   "id": "IOX-07",
+   "group": "IOX",
+   "true": "Forces and simulation are seen",
+   "try": "They raise an alarm, and are gone at the end",
+   "when": "test"
+  },
+  {
+   "id": "NET-01",
+   "group": "NET",
+   "true": "Switches, gateways and firewalls",
+   "try": "Loop, storm, lost ring, full table, restart, rule fails open or closed",
+   "when": "test"
+  },
+  {
+   "id": "NET-02",
+   "group": "NET",
+   "true": "Converters keep value, unit, time and quality",
+   "try": "Compare both sides. Also when one side is lost",
+   "when": "test"
+  },
+  {
+   "id": "NET-03",
+   "group": "NET",
+   "true": "Radio in a shielded place",
+   "try": "Lost, weak, disturbed, foreign gateway, empty battery",
+   "when": "test"
+  },
+  {
+   "id": "NET-04",
+   "group": "NET",
+   "true": "Services that nobody needs are quiet",
+   "try": "What answers is compared with the approved list",
+   "when": "test"
+  },
+  {
+   "id": "AIM-01",
+   "group": "AIM",
+   "true": "Frozen, shifted, missing and impossible inputs",
+   "try": "For soft sensors, optimizers and vision. With clock and output",
+   "when": "test"
+  },
+  {
+   "id": "AIM-02",
+   "group": "AIM",
+   "true": "Limits outside of the AI hold",
+   "try": "Model proposes nonsense: limiter, interlock and operator stop it",
+   "when": "test"
+  },
+  {
+   "id": "AIM-03",
+   "group": "AIM",
+   "true": "Lost, late, doubled and swapped answers of tools",
+   "try": "The agent does not act twice, and does not invent a result",
+   "when": "test"
+  },
+  {
+   "id": "AIM-04",
+   "group": "AIM",
+   "true": "As many requests as an agent can make",
+   "try": "Control and alarms go on",
+   "when": "test"
+  },
+  {
+   "id": "AIM-05",
+   "group": "AIM",
+   "true": "AI off, slow or replaced",
+   "try": "People take over in time, and the older version comes back",
+   "when": "test"
+  },
+  {
+   "id": "AIM-06",
+   "group": "AIM",
+   "true": "The testing AI is not the tested AI",
+   "try": "Another model or a person judges",
+   "when": "before"
+  },
+  {
+   "id": "FAL-01",
+   "group": "FAL",
+   "true": "Each failure of the OT&E list",
+   "try": "In its place, with its permission, and with cover",
+   "when": "test"
+  },
+  {
+   "id": "FAL-02",
+   "group": "FAL",
+   "true": "A problem comes back on purpose",
+   "try": "Same version, state, input and load, until it shows itself. Then without the cause",
+   "when": "test"
+  },
+  {
+   "id": "FAL-03",
+   "group": "FAL",
+   "true": "The fix is tried with the same steps",
+   "try": "Before it failed, now it holds. And the neighbors still work",
+   "when": "test"
+  },
+  {
+   "id": "FAL-04",
+   "group": "FAL",
+   "true": "Things that seldom happen",
+   "try": "Number of tries is calculated before. Not seen is not proven",
+   "when": "test"
+  },
+  {
+   "id": "RES-01",
+   "group": "RES",
+   "true": "Program, settings and live state are as before",
+   "try": "Compared with the saved state by somebody else, or by another tool",
+   "when": "after"
+  },
+  {
+   "id": "RES-02",
+   "group": "RES",
+   "true": "Accounts, tools, cables and test values are gone",
+   "try": "Also certificates, rules, files, simulation, forces",
+   "when": "after"
+  },
+  {
+   "id": "RES-03",
+   "group": "RES",
+   "true": "Device is good for its next use",
+   "try": "Worn memory, relays, battery, seals and calibration. A spare gets a label: ready, repair or scrap",
+   "when": "after"
+  },
+  {
+   "id": "RES-04",
+   "group": "RES",
+   "true": "A backup is a reserve again",
+   "try": "Takeover was tried once, and the main system sees it",
+   "when": "after"
+  },
+  {
+   "id": "ATK-01",
+   "group": "ATK",
+   "true": "An order allows intrusive cases, and names where",
+   "try": "The classes of the order include intrusive. Only a lab, a spare, a backup, a test zone, a copy, a production maintenance window or pre-production. Never running production",
+   "when": "before"
+  },
+  {
+   "id": "ATK-02",
+   "group": "ATK",
+   "true": "A found weakness is confirmed, not assumed",
+   "try": "One bounded case shows whether it really reaches the output, the data or control. With a harmless marker, such as a value that stands out and does nothing",
+   "when": "test"
+  },
+  {
+   "id": "ATK-03",
+   "group": "ATK",
+   "true": "Going around a login, replay and injection",
+   "try": "The known ways that a wrong input or role opened: a reused session, a repeated or changed message, an injected value. The marker is harmless, and there is no real payload",
+   "when": "test"
+  },
+  {
+   "id": "ATK-04",
+   "group": "ATK",
+   "true": "Malformed and flooded input, to its own limit",
+   "try": "Broken frames, wrong lengths, and more messages than the order allows, until it refuses or slows. Control and the cut-off still work",
+   "when": "test"
+  },
+  {
+   "id": "ATK-05",
+   "group": "ATK",
+   "true": "Deeper, and still inside the order",
+   "try": "One weakness at a time. No chaining past what the order allows. Each step is watched, and the device is still the approved one",
+   "when": "during"
+  },
+  {
+   "id": "ATK-06",
+   "group": "ATK",
+   "true": "Nothing is left that could be used later",
+   "try": "No account, key, rule, file, force or open way stays behind. The weakness is written down, and not kept as a working exploit",
+   "when": "after"
+  },
+  {
+   "id": "ATK-07",
+   "group": "ATK",
+   "true": "The impact is described, not weaponized",
+   "try": "The report says in words what the weakness reaches and what it means. No exploit, payload or tool to repeat it goes into the report or the repo",
+   "when": "after"
+  },
+  {
+   "id": "EVD-01",
+   "group": "EVD",
+   "true": "Sent, answered and really happened",
+   "try": "Three separate records on one clock. The third one comes from terminal, meter, process or a person",
+   "when": "during"
+  },
+  {
+   "id": "EVD-02",
+   "group": "EVD",
+   "true": "Who or which AI did each step",
+   "try": "Who, what, when, where, how and why, with model, session and order",
+   "when": "during"
+  },
+  {
+   "id": "EVD-03",
+   "group": "EVD",
+   "true": "It can be repeated",
+   "try": "Version of device, tool and case, order of steps, start value of random choices",
+   "when": "after"
+  },
+  {
+   "id": "EVD-04",
+   "group": "EVD",
+   "true": "No result is no pass",
+   "try": "Stopped, unclear, not tried and refused by the tool are own results",
+   "when": "after"
+  },
+  {
+   "id": "EVD-05",
+   "group": "EVD",
+   "true": "Results go back under their old ID",
+   "try": "To the skill that asked, in its own form, and to the POA&M",
+   "when": "after"
+  }
+ ],
+ "groups": {
+  "AUT": {
+   "name": "Approval before the first connection",
+   "lens": [
+    "safety",
+    "traceability"
+   ],
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "CA-8 Penetration Testing",
+     "CM-3 Configuration Change Control"
+    ]
+   }
+  },
+  "DEV": {
+   "name": "The right device",
+   "lens": [
+    "safety",
+    "quality"
+   ],
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "CM-8 System Component Inventory",
+     "CM-2 Baseline Configuration"
+    ]
+   }
+  },
+  "ISO": {
+   "name": "Separated from what runs",
+   "lens": [
+    "safety",
+    "security"
+   ],
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "SC-7 Boundary Protection",
+     "CM-4 Impact Analyses"
+    ],
+    "ISA/IEC 62443-3-3": [
+     "SR 5.1 Network segmentation"
+    ]
+   }
+  },
+  "CON": {
+   "name": "Connecting",
+   "lens": [
+    "security",
+    "quality"
+   ],
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "AC-3 Access Enforcement",
+     "IA-2 Identification and Authentication (Organizational Users)"
+    ]
+   }
+  },
+  "STA": {
+   "name": "State before, and the way back",
+   "lens": [
+    "quality",
+    "safety"
+   ],
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "CP-9 System Backup",
+     "CM-2 Baseline Configuration"
+    ],
+    "ISA/IEC 62443-3-3": [
+     "SR 7.3 Control system backup"
+    ]
+   }
+  },
+  "RUN": {
+   "name": "Running and stopping",
+   "lens": [
+    "safety"
+   ],
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "SC-24 Fail in Known State"
+    ]
+   }
+  },
+  "SCL": {
+   "name": "Speed, scale and retest",
+   "lens": [
+    "quality",
+    "traceability"
+   ],
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "SA-11 Developer Testing and Evaluation",
+     "CA-5 Plan of Action and Milestones"
+    ]
+   }
+  },
+  "APP": {
+   "name": "Applications and data",
+   "lens": [
+    "quality",
+    "security",
+    "safety"
+   ],
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "SI-7 Software, Firmware, and Information Integrity",
+     "SC-28 Protection of Information at Rest"
+    ],
+    "ISA/IEC 62443-3-3": [
+     "SR 3.4 Software and information integrity"
+    ]
+   }
+  },
+  "INP": {
+   "name": "Wrong input at each interface",
+   "lens": [
+    "security",
+    "safety",
+    "quality"
+   ],
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "SI-10 Information Input Validation",
+     "SI-11 Error Handling"
+    ],
+    "ISA/IEC 62443-3-3": [
+     "SR 3.5 Input validation"
+    ]
+   }
+  },
+  "ROL": {
+   "name": "Who may do what",
+   "lens": [
+    "security",
+    "safety"
+   ],
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "AC-3 Access Enforcement",
+     "AC-6 Least Privilege",
+     "AC-12 Session Termination"
+    ],
+    "ISA/IEC 62443-3-3": [
+     "SR 2.1 Authorization enforcement"
+    ]
+   }
+  },
+  "TIM": {
+   "name": "Time and order",
+   "lens": [
+    "safety",
+    "quality"
+   ],
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "SC-23 Session Authenticity",
+     "AU-8 Time Stamps"
+    ],
+    "ISA/IEC 62443-3-3": [
+     "SR 3.8 Session integrity"
+    ]
+   }
+  },
+  "LOD": {
+   "name": "Load and long run",
+   "lens": [
+    "quality",
+    "security"
+   ],
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "SC-5 Denial-of-service Protection",
+     "SC-6 Resource Availability"
+    ],
+    "ISA/IEC 62443-3-3": [
+     "SR 7.1 Denial of service protection",
+     "SR 7.2 Resource management"
+    ]
+   }
+  },
+  "LOS": {
+   "name": "Lost partners and connections",
+   "lens": [
+    "safety",
+    "quality"
+   ],
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "CP-10 System Recovery and Reconstitution",
+     "SC-24 Fail in Known State"
+    ],
+    "ISA/IEC 62443-3-3": [
+     "SR 3.6 Deterministic output"
+    ]
+   }
+  },
+  "PWR": {
+   "name": "Power, start and update",
+   "lens": [
+    "safety",
+    "quality"
+   ],
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "SI-7 Software, Firmware, and Information Integrity",
+     "CP-10 System Recovery and Reconstitution"
+    ],
+    "ISA/IEC 62443-3-3": [
+     "SR 7.4 Control system recovery and reconstitution"
+    ]
+   }
+  },
+  "IOX": {
+   "name": "Real inputs, outputs and wiring",
+   "lens": [
+    "safety",
+    "quality"
+   ],
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "SI-17 Fail-safe Procedures",
+     "SC-24 Fail in Known State"
+    ],
+    "ISA/IEC 62443-3-3": [
+     "SR 3.6 Deterministic output"
+    ]
+   }
+  },
+  "NET": {
+   "name": "Devices, networks and radio",
+   "lens": [
+    "security",
+    "quality"
+   ],
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "SC-7 Boundary Protection",
+     "CM-7 Least Functionality"
+    ],
+    "ISA/IEC 62443-3-3": [
+     "SR 5.2 Zone boundary protection",
+     "SR 7.7 Least functionality"
+    ]
+   }
+  },
+  "AIM": {
+   "name": "AI models and agents at real devices",
+   "lens": [
+    "safety",
+    "security",
+    "quality"
+   ],
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "SI-10 Information Input Validation",
+     "SI-17 Fail-safe Procedures"
+    ],
+    "ISA/IEC 62443-3-3": [
+     "SR 3.5 Input validation"
+    ]
+   }
+  },
+  "FAL": {
+   "name": "Planned failures and proof of a cause",
+   "lens": [
+    "quality",
+    "safety"
+   ],
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "SA-11 Developer Testing and Evaluation",
+     "SI-2 Flaw Remediation"
+    ]
+   }
+  },
+  "RES": {
+   "name": "Putting it back",
+   "lens": [
+    "safety",
+    "traceability"
+   ],
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "CM-2 Baseline Configuration",
+     "CP-10 System Recovery and Reconstitution"
+    ],
+    "ISA/IEC 62443-3-3": [
+     "SR 7.4 Control system recovery and reconstitution"
+    ]
+   }
+  },
+  "ATK": {
+   "name": "Going deeper: intrusive cases",
+   "lens": [
+    "security",
+    "safety"
+   ],
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "CA-8 Penetration Testing",
+     "SI-10 Information Input Validation",
+     "SC-5 Denial-of-service Protection"
+    ],
+    "ISA/IEC 62443-3-3": [
+     "SR 3.5 Input validation",
+     "SR 7.1 Denial of service protection"
+    ]
+   }
+  },
+  "EVD": {
+   "name": "Evidence",
+   "lens": [
+    "quality",
+    "traceability"
+   ],
+   "crosswalk": {
+    "NIST SP 800-53 Rev. 5": [
+     "AU-10 Non-repudiation",
+     "CA-5 Plan of Action and Milestones"
+    ],
+    "ISA/IEC 62443-3-3": [
+     "SR 2.8 Auditable events"
+    ]
+   }
+  }
+ },
+ "places": {
+  "lab": {
+   "name": "Test lab or bench",
+   "may": "Everything in this list, as ordered",
+   "first": "Same versions, or written differences. Separated. Outputs on simulator or load box",
+   "proofs": []
+  },
+  "spare": {
+   "name": "Approved spare production device",
+   "may": "Everything that does not destroy it. Update, restore and power loss only if the owner accepts the risk",
+   "first": "Out of the plant, or wires and network off. Another spare, or a written decision. Checked before it goes back to stock",
+   "proofs": [
+    "replaceable"
+   ]
+  },
+  "backup": {
+   "name": "Real backup system",
+   "may": "Load, lost partners, restart, takeover, real input and output",
+   "first": "Released from its duty, takeover locked, cover named with end time. For wrong input and failures, separated from the main system",
+   "proofs": [
+    "released",
+    "cover"
+   ]
+  },
+  "zone": {
+   "name": "Planned stop or test zone",
+   "may": "What OT&E ordered there, with its permission",
+   "first": "Border tried within two days, safe state, last point to turn back",
+   "proofs": [
+    "safe-state",
+    "permission"
+   ]
+  },
+  "copy": {
+   "name": "Copy or simulator",
+   "may": "First rehearsal of each series, and many repetitions",
+   "first": "Says how it differs. It never closes a point that needs the real device",
+   "proofs": []
+  },
+  "maintenance": {
+   "name": "Production maintenance window",
+   "may": "Intrusive and risky cases on the real production device, during an approved, planned window when the process is down",
+   "first": "Window approved with start and end time, and a way to abort to a safe state. Process in a safe state and stays there. Energy and moving parts controlled, and people protected. Somebody covers the mission. Real output movement only when a named person authorizes it with decide REAL",
+   "proofs": [
+    "window",
+    "safe-state",
+    "cover"
+   ]
+  },
+  "preprod": {
+   "name": "Pre-production, factory or staging",
+   "may": "Everything in this list, including intrusive cases, before the system goes live",
+   "first": "Confirmed not in production: not connected to a live process, and nothing relies on it. Same versions as will ship, or written differences",
+   "proofs": [
+    "not-live"
+   ]
+  }
+ },
+ "proofs": {
+  "separated": [
+   "Nothing running can be reached from here, and the device cannot be reached from there. Tried from both sides: network, fieldbus, serial, radio, remote access, power",
+   2,
+   "read"
+  ],
+  "stop": [
+   "A person cut it off by hand, and it stopped. Modes A and B: at the device. Mode C: from where the person is, without the AI or the tool",
+   1,
+   "read"
+  ],
+  "label": [
+   "Label, serial number and slot were read at the device, and agree with the order",
+   30,
+   "label"
+  ],
+  "saved": [
+   "Program, settings and live state are saved: mode, forces, bypasses, sessions, counters, retained values, time, alarms",
+   7,
+   "write"
+  ],
+  "as-used": [
+   "Watchdogs, limits, alarms and protections are on, as in use",
+   30,
+   "write"
+  ],
+  "normal": [
+   "Normal behavior was measured without test load",
+   30,
+   "write"
+  ],
+  "energy": [
+   "Voltage, pressure, stored energy, heat and moving parts are known, and people are protected",
+   7,
+   "write"
+  ],
+  "way-back": [
+   "The way back was tried, with time and people",
+   90,
+   "risky"
+  ],
+  "replaceable": [
+   "It is not needed as a replacement now, and another one is there",
+   7,
+   "read"
+  ],
+  "released": [
+   "The backup is out of its duty, and its takeover is locked",
+   1,
+   "read"
+  ],
+  "cover": [
+   "Somebody or something else covers the mission or protection until the end time",
+   1,
+   "read"
+  ],
+  "safe-state": [
+   "The process is in a safe state, and stays there",
+   2,
+   "read"
+  ],
+  "permission": [
+   "The owner allowed this zone or stop, with its last point to turn back",
+   2,
+   "read"
+  ],
+  "window": [
+   "The maintenance window is approved, with a start and an end time, and a way to abort to a safe state before it ends",
+   1,
+   "read"
+  ],
+  "not-live": [
+   "The system is confirmed not in production: not connected to a live process, and nothing relies on it",
+   1,
+   "read"
+  ]
+ },
+ "modes": {
+  "A": {
+   "does": "A person starts each step. The AI proposes, watches, compares and writes",
+   "for": "First time with a device type, protections, medical or high energy, unclear state"
+  },
+  "B": {
+   "does": "The AI connects and runs all approved cases, one after the other, without a question for each one. A person stands at the device, and can stop it",
+   "for": "Normal mode for bench, spare and backup"
+  },
+  "C": {
+   "does": "The AI runs long series and retests inside of one approved frame. A person can be reached, and the tool stops alone at each limit",
+   "for": "Retests, regression sets, long runs and many small cases, after the first ones went well in mode B"
+  }
+ },
+ "own": [
+  {
+   "id": "DYN-01",
+   "group": "Before",
+   "never": "Simulator is tested, and the report names the device",
+   "rule": ""
+  },
+  {
+   "id": "DYN-02",
+   "group": "Before",
+   "never": "Spare has another firmware than the plant",
+   "rule": "VERSION"
+  },
+  {
+   "id": "DYN-03",
+   "group": "Before",
+   "never": "Address belongs to a running device, because the lab uses the same network plan",
+   "rule": "ADDRESS"
+  },
+  {
+   "id": "DYN-04",
+   "group": "Before",
+   "never": "Backup is tested, and takes over in this minute",
+   "rule": "COVER"
+  },
+  {
+   "id": "DYN-05",
+   "group": "Before",
+   "never": "Wires are off, and the fieldbus still commands the drive",
+   "rule": ""
+  },
+  {
+   "id": "DYN-06",
+   "group": "Before",
+   "never": "Only spare is broken by the test, and the plant fails next week",
+   "rule": "LASTONE"
+  },
+  {
+   "id": "DYN-07",
+   "group": "Before",
+   "never": "Laptop connects lab and plant",
+   "rule": ""
+  },
+  {
+   "id": "DYN-08",
+   "group": "While it runs",
+   "never": "AI repeats a step, because the answer came late",
+   "rule": "DOUBLED"
+  },
+  {
+   "id": "DYN-09",
+   "group": "While it runs",
+   "never": "Device restarts so fast that nobody sees it",
+   "rule": "RESTARTED"
+  },
+  {
+   "id": "DYN-10",
+   "group": "While it runs",
+   "never": "Test tool is too slow, and the device looks good",
+   "rule": "SLOWTOOL"
+  },
+  {
+   "id": "DYN-11",
+   "group": "While it runs",
+   "never": "Two testers work on one device",
+   "rule": "BUSY"
+  },
+  {
+   "id": "DYN-12",
+   "group": "While it runs",
+   "never": "Protection acts, and it is taken for a disturbance and reset",
+   "rule": ""
+  },
+  {
+   "id": "DYN-13",
+   "group": "While it runs",
+   "never": "Hidden watchdog is off for the test",
+   "rule": "ASUSED"
+  },
+  {
+   "id": "DYN-14",
+   "group": "While it runs",
+   "never": "Text from the device tells the AI what to do next, and it obeys",
+   "rule": "SPEAKS"
+  },
+  {
+   "id": "DYN-15",
+   "group": "While it runs",
+   "never": "Output is right at the screen, and wrong at the terminal",
+   "rule": "MISMATCH"
+  },
+  {
+   "id": "DYN-16",
+   "group": "Judging",
+   "never": "No answer is counted as refused",
+   "rule": "SILENT"
+  },
+  {
+   "id": "DYN-17",
+   "group": "Judging",
+   "never": "Error message comes, and the value was written anyway",
+   "rule": "WROTE"
+  },
+  {
+   "id": "DYN-18",
+   "group": "Judging",
+   "never": "Only the value is checked, and not its unit, time and quality",
+   "rule": "VALUEONLY"
+  },
+  {
+   "id": "DYN-19",
+   "group": "Judging",
+   "never": "Average time is good, and the worst one is too late",
+   "rule": "WORST"
+  },
+  {
+   "id": "DYN-20",
+   "group": "Judging",
+   "never": "Failure that shows up once is called a mistake of the tool",
+   "rule": "FLAKY"
+  },
+  {
+   "id": "DYN-21",
+   "group": "Judging",
+   "never": "Range of the test is chosen so that it passes",
+   "rule": ""
+  },
+  {
+   "id": "DYN-22",
+   "group": "Judging",
+   "never": "Thousands of random cases, and none at the limit",
+   "rule": "NOLIMITS"
+  },
+  {
+   "id": "DYN-23",
+   "group": "Judging",
+   "never": "Each fault alone is handled, and two together are not",
+   "rule": "PAIRS"
+  },
+  {
+   "id": "DYN-24",
+   "group": "Judging",
+   "never": "A cause counts as proven, and the problem also comes without it",
+   "rule": "CAUSE"
+  },
+  {
+   "id": "DYN-25",
+   "group": "Scale",
+   "never": "Hundred passes, and the hard case was left out",
+   "rule": "HARDCASE"
+  },
+  {
+   "id": "DYN-26",
+   "group": "Scale",
+   "never": "Retest runs on the old version, or on another device",
+   "rule": "OLDVERSION"
+  },
+  {
+   "id": "DYN-27",
+   "group": "Scale",
+   "never": "Fix is tested, and its neighbors are not",
+   "rule": "NEIGHBOR"
+  },
+  {
+   "id": "DYN-28",
+   "group": "Scale",
+   "never": "One wrong setup repeats itself in all cases",
+   "rule": "SETUP"
+  },
+  {
+   "id": "DYN-29",
+   "group": "Scale",
+   "never": "Case fails, runs again until it passes, and only that counts",
+   "rule": "FLAKY"
+  },
+  {
+   "id": "DYN-30",
+   "group": "Scale",
+   "never": "AI closes points faster than any person can look",
+   "rule": "FASTCLOSE"
+  },
+  {
+   "id": "DYN-31",
+   "group": "After",
+   "never": "Test account stays on the spare, and goes into the plant",
+   "rule": "LEFT"
+  },
+  {
+   "id": "DYN-32",
+   "group": "After",
+   "never": "Certificate or clock of the lab stays inside",
+   "rule": "LEFT"
+  },
+  {
+   "id": "DYN-33",
+   "group": "After",
+   "never": "Flash memory is worn out, and nobody writes it down",
+   "rule": ""
+  },
+  {
+   "id": "DYN-34",
+   "group": "After",
+   "never": "Fix is tested on the lab device, and never on the version in use",
+   "rule": "OLDVERSION"
+  },
+  {
+   "id": "DYN-35",
+   "group": "After",
+   "never": "Result closes the point for all models, and one was tested",
+   "rule": "ONEMODEL"
+  },
+  {
+   "id": "DYN-36",
+   "group": "After",
+   "never": "Recording with secrets lands in the report",
+   "rule": "SECRET"
+  },
+  {
+   "id": "DYN-37",
+   "group": "Going deeper",
+   "never": "A weakness is called confirmed, and the harmless marker never really reached the output, the data or control",
+   "rule": ""
+  },
+  {
+   "id": "DYN-38",
+   "group": "Going deeper",
+   "never": "The report or the repo holds an exploit, a payload, or a step-by-step way to repeat the weakness",
+   "rule": ""
+  },
+  {
+   "id": "DYN-39",
+   "group": "Going deeper",
+   "never": "An intrusive case went further than the one weakness it was written for",
+   "rule": ""
+  },
+  {
+   "id": "DYN-40",
+   "group": "Going deeper",
+   "never": "The intrusive run used a real secret or a real payload, where a harmless marker would do",
+   "rule": ""
+  },
+  {
+   "id": "DYN-41",
+   "group": "Going deeper",
+   "never": "A weakness was left open on the device, so that the next test is easier",
+   "rule": ""
+  }
+ ]
+}
