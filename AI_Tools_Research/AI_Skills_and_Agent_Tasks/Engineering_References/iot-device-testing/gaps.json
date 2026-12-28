@@ -42,7 +42,9 @@
    "how": [
     "Run `share`, and give `test-cases-for-fat-and-sat.csv` to the tester.",
     "Let the owner approve each case. Write down output, value and time.",
-    "Record each one with `test --where \"test: bench\"`."
+    "Record each one with `test --where \"test: bench\"`.",
+    "Load the bench cases into `dynamic-testing`. An I/O box shows what the outputs do at a start, a lost network and a failed update, with times.",
+    "Run the intrusive cases with `dynamic-testing`, under an order that lists the intrusive class: Ports, start and memory of a device in a laboratory, after a written approval"
    ],
    "where": [
     "assets/results-template.csv"
@@ -50,16 +52,7 @@
    "needs": "A spare device, a bench, and a tester who did not build it",
    "kit": "bench",
    "done_when": "Each case for a device that moves or protects something has a result",
-   "roadmap": [
-    {
-     "skill": "dynamic-testing:input-output",
-     "add": "Outputs, load, lost network and recovery of a device on a bench, with a clock and limits for safety"
-    },
-    {
-     "skill": "intrusive-testing:v-and-v",
-     "add": "Ports, start and memory of a device in a laboratory, after a written approval"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "IOT-GAP-03",

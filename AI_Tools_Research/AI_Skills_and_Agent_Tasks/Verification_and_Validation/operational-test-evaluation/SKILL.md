@@ -251,8 +251,8 @@ python3 scripts/ote.py --db o.db next --handoffs work/handoffs
 | Deficiencies | `corrective-action`, then `approved-fix-remediation`, then a test here again |
 | Failures and changes | `quality-control` |
 | Something that must never happen, and did | `plc-logic-engineering` |
-| Load and failure cases | `dynamic-testing:input-output`. Until it exists, people carry out `cases-for-dynamic-testing.csv` |
-| Attack cases | `intrusive-testing:v-and-v`. Until it exists, people carry out `cases-for-intrusive-testing.csv` |
+| Load and failure cases | `dynamic-testing`: `dyn.py collect --from cases-for-dynamic-testing.csv --skill operational-test-evaluation` |
+| Attack cases | `dynamic-testing`: it runs the intrusive cases of `cases-for-intrusive-testing.csv` under an order that lists the intrusive class |
 | Every finding and deficiency | `poam-and-traceability` |
 
 You plan load, failure and attack events here, with their place and permission. You never describe how an attack is done.

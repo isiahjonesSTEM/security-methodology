@@ -98,10 +98,9 @@ What this skill does not do yet, or was never tried on.
   2. Attach the export of the test equipment, with item, version, date and who did it.
   3. To automate it, write a command that only reads such an export and compares it with the criterion.
   4. For requirements about capacity, speed and availability, take the measures of `operational-test-evaluation` as evidence, and calculate the important ones again.
+  5. For a running interface, let `dynamic-testing` run the claim, and take its record with order, place, version and evidence.
 - **Where:** `references/plan-format.md`, `assets/plan-example.json`
 - **Closed when:** One requirement was verified with an export of your test equipment
-- **What to add to planned skills:**
-  - Dynamic input and output testing (`dynamic-testing:input-output`): Results per interface in the evidence form of this skill, with the approval and environment of each run
 
 ## VER-GAP-06
 

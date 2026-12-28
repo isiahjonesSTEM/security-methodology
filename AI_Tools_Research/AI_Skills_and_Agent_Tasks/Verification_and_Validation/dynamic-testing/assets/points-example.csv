@@ -1,0 +1,3 @@
+id,skill,what,part,models,watch,place,crosswalk
+PLC-14,plc-logic-engineering,A setpoint outside of its limits reaches the output,CTRL,,output,bench,
+API-7,api-application-testing,The recipe takes wrong values,APP,,recipe,lab,

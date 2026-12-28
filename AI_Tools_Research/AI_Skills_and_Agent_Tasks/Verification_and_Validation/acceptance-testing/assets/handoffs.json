@@ -133,9 +133,9 @@
     "crosswalk"
    ],
    "takes_back": [
-    "results for the FAT sheet"
+    "test-sheet-for-acceptance.csv, for load results"
    ],
-   "until_then": "A person with the part on a bench does it"
+   "until_then": ""
   },
   {
    "to": "operational-test:evaluation",
@@ -194,6 +194,11 @@
    "from": "operational-test:evaluation",
    "what": "What was accepted, and does not hold in use",
    "with": "results-for-acceptance.csv. A person records it with change, or opens the point again"
+  },
+  {
+   "from": "dynamic-testing:input-output",
+   "what": "What a running target really did, for each point under its ID",
+   "with": "test-sheet-for-acceptance.csv, for load results"
   }
  ]
 }

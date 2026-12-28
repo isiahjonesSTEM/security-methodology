@@ -140,7 +140,9 @@
    "how": [
     "Take `cases-for-dynamic-testing.csv` from `share`.",
     "Build the part on a bench with real inputs and outputs. Watch cycle time, outputs and alarms.",
-    "Load the results as SL-C."
+    "Load the results as SL-C.",
+    "Load `cases-for-dynamic-testing.csv` into `dynamic-testing`. It sends wrong, missing, oversized and late input, load and lost partners to a lab target, and gives a result for each number.",
+    "Run the intrusive cases with `dynamic-testing`, under an order that lists the intrusive class: Attack cases that try to get past a requirement that passed, on a bench"
    ],
    "where": [
     "assets/requirements.json"
@@ -148,16 +150,7 @@
    "needs": "A bench, and a test tool for the protocol",
    "kit": "bench",
    "done_when": "Each case of one component has a result from a bench",
-   "roadmap": [
-    {
-     "skill": "dynamic-testing:input-output",
-     "add": "Wrong, missing, oversized, late and hostile input, load and lost partners for the numbers 3.1, 3.5, 3.6, 3.7, 3.8, 7.1 and 7.2, with results in the form of the test sheet"
-    },
-    {
-     "skill": "intrusive-testing:v-and-v",
-     "add": "Attack cases that try to get past a requirement that passed, on a bench"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "IEC-GAP-08",

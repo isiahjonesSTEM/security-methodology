@@ -96,10 +96,10 @@ What this skill does not do yet, or was never tried on.
   2. Ask for one place or time where the cause was there and nothing happened.
   3. Change one thing at a time in a test.
   4. Look at cases that came back: which test had misled you? Add that to `references/method.md`.
+  5. Repeat the problem with `dynamic-testing`: one case with the suspected cause, one without it, and then the fix. One of them alone proves nothing.
 - **Where:** `SKILL.md`, `references/method.md`
 - **Closed when:** A past case was replayed, and its true cause was found
 - **What to add to planned skills:**
-  - Dynamic input and output testing (`dynamic-testing:input-output`): An approved way to repeat a problem on a test system, with the result as evidence
   - Modbus TCP (`protocol-testing:modbus-tcp`): How to show on a test bench that a message caused an effect
 
 ## CA-GAP-06

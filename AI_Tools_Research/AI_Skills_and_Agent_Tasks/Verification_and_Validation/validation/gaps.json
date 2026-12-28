@@ -45,7 +45,8 @@
     "List for each device type what its export does not contain.",
     "Add these as rows to the handover list: forced values, switch positions, active users, remote access.",
     "Have a person look at the device, screen and cabinet, and record it with a photo.",
-    "Compare the count of devices in the export with the network plan and with the cabinet."
+    "Compare the count of devices in the export with the network plan and with the cabinet.",
+    "Take the live state that `dynamic-testing` saves before a run: mode, forces, bypasses, sessions, counters, retained values, time and alarms. Compare the export with it."
    ],
    "where": [
     "assets/handover-template.csv",
@@ -55,10 +56,6 @@
    "kit": "walkdown",
    "done_when": "For one device of each type, the walk and the export agree",
    "roadmap": [
-    {
-     "skill": "dynamic-testing:input-output",
-     "add": "A list of live states that has to be recorded with each approved run, and how they are put back"
-    },
     {
      "skill": "peripheral-testing:gateways",
      "add": "What a gateway or converter keeps that its export does not show"

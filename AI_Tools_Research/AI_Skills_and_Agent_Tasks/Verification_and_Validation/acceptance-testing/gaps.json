@@ -120,7 +120,9 @@
    "how": [
     "Take `cases-for-dynamic-testing.csv` from `share`.",
     "Run them on a copy or bench, never on a part that is shipped without a full retest.",
-    "Record the results in FAT."
+    "Record the results in FAT.",
+    "Load `cases-for-dynamic-testing.csv` into `dynamic-testing`, and take its `test-sheet-for-acceptance.csv` back with `load results`.",
+    "Run the intrusive cases with `dynamic-testing`, under an order that lists the intrusive class: Attack cases for SEC-08, on a bench, with a list of what has to be tested again afterwards"
    ],
    "where": [
     "assets/library.json"
@@ -128,16 +130,7 @@
    "needs": "A bench, and test tools",
    "kit": "bench",
    "done_when": "Each case has a result from a bench",
-   "roadmap": [
-    {
-     "skill": "dynamic-testing:input-output",
-     "add": "Load, wrong, missing and late input for CAP-02 and COM-02, with results in the form of the test sheet"
-    },
-    {
-     "skill": "intrusive-testing:v-and-v",
-     "add": "Attack cases for SEC-08, on a bench, with a list of what has to be tested again afterwards"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "ACC-GAP-07",

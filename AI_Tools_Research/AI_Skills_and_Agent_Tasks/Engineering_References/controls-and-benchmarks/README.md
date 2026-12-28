@@ -52,7 +52,7 @@ CCI, STIGs and NIST SP 800-53 are public. You download them from the official pl
 - Most STIG items tell a person where to look. The tool does not read their text to decide.
 - It names words that often mean a disturbance. It does not know your plant.
 - The crosswalk and the classes were written for this catalog, and nobody outside has reviewed them yet.
-- The skill for dynamic testing does not exist yet. A person does these checks.
+- It runs no interface by itself. [`dynamic-testing`](../../Verification_and_Validation/dynamic-testing) does these checks.
 - Names, models and sessions are stated, not proven.
 - Tested on Linux with invented systems, and with real CCI, NIST and STIG files of December 2026. Not yet used in a real project.
 

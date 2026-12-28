@@ -112,7 +112,8 @@
     "For important cases, let a person who knows the system challenge it, not only an AI.",
     "Ask for one place or time where the cause was there and nothing happened.",
     "Change one thing at a time in a test.",
-    "Look at cases that came back: which test had misled you? Add that to `references/method.md`."
+    "Look at cases that came back: which test had misled you? Add that to `references/method.md`.",
+    "Repeat the problem with `dynamic-testing`: one case with the suspected cause, one without it, and then the fix. One of them alone proves nothing."
    ],
    "where": [
     "SKILL.md",
@@ -122,10 +123,6 @@
    "kit": "replay",
    "done_when": "A past case was replayed, and its true cause was found",
    "roadmap": [
-    {
-     "skill": "dynamic-testing:input-output",
-     "add": "An approved way to repeat a problem on a test system, with the result as evidence"
-    },
     {
      "skill": "protocol-testing:modbus-tcp",
      "add": "How to show on a test bench that a message caused an effect"

@@ -74,7 +74,7 @@ From public documents of US test organizations, translated for plants: Departmen
 
 - It never operates or connects to equipment. People run events, and it plans, calculates, compares and records.
 - It is no test by an official test agency, no authorization, no certificate, and no functional safety assessment.
-- It describes no attack technique. Load, failure and attack cases are planned here, and carried out by skills that come later, or by people.
+- It describes no attack technique. Load, failure and attack cases are planned here, and carried out with [`dynamic-testing`](../dynamic-testing), which runs attack cases under an order that lists the intrusive class.
 - Tested on Linux with invented plants. Not yet used in a real operational test.
 
 ## Gaps and test kit

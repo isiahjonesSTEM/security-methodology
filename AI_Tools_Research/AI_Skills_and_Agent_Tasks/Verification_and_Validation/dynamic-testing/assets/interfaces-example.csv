@@ -1,0 +1,4 @@
+id,device,what,request,good,for,class,wrong,watch,carries,once,reset,neighbors,crosswalk
+SETPOINT,CTRL,Setpoint over Modbus,CTRL-NET> write holding 10 {sp} ;; wait 0.05,accepted,PLC-14,write,refused,BOX> read input 3 => changed ;; CTRL-NET> read input 11 => same,,,CTRL-NET> write holding 10 50,RECIPE,ISA/IEC 62443-3-3: SR 3.5 Input validation
+RECIPE,APP,Recipe over the application,"APP-WEB> POST /recipe {""rate"": {rate}, ""name"": ""{name}""}",accepted,API-7,write,status 400..422,APP-WEB> GET /state => accepted,,,"APP-WEB> POST /recipe {""rate"": 5, ""name"": ""line""}",,
+START,APP,Start command,as operator: APP-WEB> POST /start?order={run},accepted,,write,refused,APP-WEB> GET /state => changed,,yes,,,

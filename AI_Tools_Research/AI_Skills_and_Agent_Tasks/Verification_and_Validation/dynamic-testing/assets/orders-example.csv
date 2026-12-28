@@ -1,0 +1,2 @@
+id,what,devices,mode,classes,from,until,stop,cutoff,back,cases,per_second,sends,together,seconds,guards
+O-1,Setpoint and recipe on the bench,CTRL;BOX;APP,B,write,2027-03-01 08:00,2027-03-31 18:00,Red,Red switch at the bench,Load the saved program and compare it,*,500,3000,8,300,BOX> read input 4 => unchanged

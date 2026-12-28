@@ -172,9 +172,9 @@
     "crosswalk"
    ],
    "takes_back": [
-    "results for the test sheet, as SL-C"
+    "results-for-iec-62443-testing.csv, as SL-C. A person adds interface and approver"
    ],
-   "until_then": "A person with the part on a bench does it"
+   "until_then": ""
   }
  ],
  "accepts": [
@@ -207,6 +207,11 @@
    "from": "operational-test:evaluation",
    "what": "Drills and drift that show whether SL-A stays",
    "with": "results-for-iec-62443.csv. A person reads it, and tests the requirements that it touches again"
+  },
+  {
+   "from": "dynamic-testing:input-output",
+   "what": "What a running target really did, for each point under its ID",
+   "with": "results-for-iec-62443-testing.csv, as SL-C. A person adds interface and approver"
   }
  ]
 }

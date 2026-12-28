@@ -204,7 +204,7 @@ What comes from another skill becomes a requirement set, and goes through the sa
 | Passed checks, for a second look | `independent-verification` |
 | Failed checks and their cause | `corrective-action`, then `approved-fix-remediation` |
 | Versions and changes | `quality-control` |
-| Load, wrong input and attack cases | `dynamic-testing:input-output`. Until it exists, a person arranges `cases-for-dynamic-testing.csv` on a bench |
+| Load and wrong input | `dynamic-testing`: `dyn.py collect --from cases-for-dynamic-testing.csv --skill acceptance-testing`. Its `test-sheet-for-acceptance.csv` comes back. Attack cases go to a security tester |
 | Baseline, limits of use, measured values | `operational-test-evaluation`: `ote.py collect --operation for-operation.csv`. The owner also gives it to operation and maintenance |
 
 ## 9. Report

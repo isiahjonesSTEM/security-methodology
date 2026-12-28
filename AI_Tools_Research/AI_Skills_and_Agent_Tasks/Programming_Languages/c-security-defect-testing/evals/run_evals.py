@@ -386,7 +386,7 @@ def connections(d):
     expect("the same mistake in two places is one shared cause", any(g["kind"] == "repeated pattern" for g in r["groups"]), r["groups"])
     expect("protocols and other languages above the C code are named", r["protocols"] and "modbus" in r["protocols"][0] and r["called_from_other_languages"], r["protocols"])
     needs = {n["capability"] for x in r["fix_order"] for n in x["next_skills"]}
-    expect("deeper testing that does not exist yet goes to a person", {"dynamic-testing:input-output", "intrusive-testing:v-and-v"} <= needs and all(n["skill"] is None for x in r["fix_order"] for n in x["next_skills"] if n["capability"].startswith("intrusive")), needs)
+    expect("deeper and intrusive testing are named and routed to dynamic-testing", {"dynamic-testing:input-output", "intrusive-testing:v-and-v"} <= needs and all(n["skill"] == "dynamic-testing" for x in r["fix_order"] for n in x["next_skills"] if n["capability"].startswith("intrusive")), needs)
     with open(CATALOG) as fh:
         expect("the catalog lists this skill, so other skills can call it", any("defect-testing:c" in s["capabilities"] for s in json.load(fh)["skills"]))
     code, text = tool("interfaces", d)

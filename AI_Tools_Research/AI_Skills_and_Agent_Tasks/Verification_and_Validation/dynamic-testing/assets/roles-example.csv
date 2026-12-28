@@ -1,0 +1,3 @@
+role,interface,allowed
+viewer,START,no
+nobody,START,no

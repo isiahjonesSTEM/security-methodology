@@ -61,7 +61,8 @@
     "Run `share`, and load `work-for-device-testing.csv` in `iot-device-testing` with `collect --models`.",
     "Measure the cycle time of control while the AI works at full load.",
     "Try to load a changed model.",
-    "Run `collect --device`."
+    "Run `collect --device`.",
+    "Run frozen, shifted, missing and impossible inputs with `dynamic-testing` on a lab device or simulator, and look at the output that the model feeds."
    ],
    "where": [
     "assets/results-template.csv"
@@ -69,12 +70,7 @@
    "needs": "The device on a bench",
    "kit": "device",
    "done_when": "The changed model was refused, and the cycle time held",
-   "roadmap": [
-    {
-     "skill": "dynamic-testing:input-output",
-     "add": "Frozen, shifted, missing and impossible inputs of a soft sensor or optimizer, in a simulator, with a clock"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "AIM-GAP-04",

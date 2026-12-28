@@ -61,10 +61,9 @@ What this skill does not do yet, or was never tried on.
   2. Test outside production first: normal, late, wrong and missing input, and the time of each answer.
   3. For production, get a written approval by a person for this test and time.
   4. Record it with `tracker.py check ID pass --observed ... --evidence FILE`.
+  5. Take the open `IO` checks into `dynamic-testing` with `dyn.py collect --poam`, run them, and record the result with `tracker.py check`.
 - **Where:** `scripts/controls.py`, `../../Workflow_and_Traceability/poam-and-traceability/SKILL.md`
 - **Closed when:** The check `IO` of one change was done, with measured times
-- **What to add to planned skills:**
-  - Dynamic input and output testing (`dynamic-testing:input-output`): Read open checks with `tracker.py checks --skill dynamic-testing:input-output`, and write results back with the same IDs
 
 ## KB-GAP-04
 

@@ -1,0 +1,4 @@
+id,what,place,owner,model,serial,firmware,in_use,differs,safety,outputs,spares,identify,uptime,alarm,site
+CTRL,Spare controller of the cooling line,spare,Ana Ruiz,PC-200,4711,2.1,2.1,,no,box,1,CTRL-NET> read holding 100 => 4711,CTRL-NET> read input 50,BOX> read input 5 => 1,Lab 1
+BOX,Test I/O box at the terminals of the controller,lab,Dana Lee,IO-16,B-3,1.0,1.0,,no,none,,BOX> read input 5 => 0..1,,,Lab 1
+APP,Recipe application on a lab server,lab,Ana Ruiz,Recipe Server,APP-7,3.0,3.0,,no,none,,APP-WEB> GET /id => value serial=APP-7,,,Lab 1

@@ -68,10 +68,10 @@ What this skill does not do yet, or was never tried on.
   2. Run each case at the factory or on a bench with the real controller and the real program version.
   3. Break wires, pull modules and networks, and cut the power, outside production.
   4. Record each with `test`.
+  5. Load `requests-for-dynamic-testing.csv` into `dynamic-testing`, and try every input and output of a spare controller at its terminals.
 - **Where:** `assets/elements-template.csv`
 - **Closed when:** Every condition with injury or environment as consequence was tried on the real controller
 - **What to add to planned skills:**
-  - Dynamic input and output testing (`dynamic-testing:input-output`): Tries every input and output of a running device outside production
   - Valves, actuators and positioners (`peripheral-testing:actuators`): Valves, positioners and their feedback
   - Drives and motor starters (`peripheral-testing:drives`): Drives, contactors and their feedback
 

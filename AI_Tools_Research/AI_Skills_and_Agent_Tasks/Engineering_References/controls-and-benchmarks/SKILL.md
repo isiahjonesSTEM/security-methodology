@@ -142,7 +142,8 @@ controls.py collect --poam poam.db --verification verification-report.json --val
 | `work-for-verification.csv` | `verify.py collect --work` |
 | `needs-for-validation.csv` | `validate.py collect --needs` |
 | `cases-for-corrective-action.csv` | `capa.py open` |
-| `requests-for-dynamic-testing.csv`, `requests-for-safety.csv` | A tester and the functional safety person. They record results with `tracker.py check` |
+| `requests-for-dynamic-testing.csv` | `dynamic-testing`: `dyn.py collect --from requests-for-dynamic-testing.csv --skill controls-and-benchmarks`, or over the POA&M. The result is recorded with `tracker.py check` |
+| `requests-for-safety.csv` | The functional safety person, who records the result with `tracker.py check` |
 
 - A failed check in one skill concerns all: tell the person at once, and what it means for the other checks.
 - A failed check puts the change on the punch list, and its item cannot close.

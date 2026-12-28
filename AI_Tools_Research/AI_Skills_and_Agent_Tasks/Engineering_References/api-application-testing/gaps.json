@@ -41,7 +41,9 @@
     "Build a copy, or use the factory test.",
     "Take the themes of the worst way from `plan`, and do what `library THEME` says under how to try it.",
     "Let the owner approve what sends or loads.",
-    "Record each with `test`, and the roles with `rights`."
+    "Record each with `test`, and the roles with `rights`.",
+    "Load each operation as an interface with its fields and roles into `dynamic-testing`. `dyn.py make` writes wrong, repeated, missing and oversized input, and `run` sends it to a lab copy.",
+    "Run the intrusive cases with `dynamic-testing`, under an order that lists the intrusive class: Tries the ways that `ways` shows as open, from the first sender to the output, on a bench"
    ],
    "where": [
     "assets/rights-expected-template.csv"
@@ -49,16 +51,7 @@
    "needs": "A copy outside production, and a named person who approves",
    "kit": "rights",
    "done_when": "Every way to injury or environment was tried from its beginning, on a copy",
-   "roadmap": [
-    {
-     "skill": "dynamic-testing:input-output",
-     "add": "Sends wrong, old, repeated, missing and too many values to an interface outside production, with the themes INPUT, FLOW, LOAD and ERROR"
-    },
-    {
-     "skill": "intrusive-testing:v-and-v",
-     "add": "Tries the ways that `ways` shows as open, from the first sender to the output, on a bench"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "API-GAP-03",
