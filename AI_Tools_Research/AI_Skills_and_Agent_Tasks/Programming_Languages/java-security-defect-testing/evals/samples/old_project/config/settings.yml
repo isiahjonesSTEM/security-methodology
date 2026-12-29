@@ -1,0 +1,8 @@
+spring:
+  mail:
+    properties:
+      mail.smtp.auth: true                                                # EXPECT JAVA-NET-05
+cors:
+  allowed-origins: "*"                                                    # EXPECT JAVA-WEB-07
+opcua:
+  security-policy: None                                                   # EXPECT JAVA-PRT-01

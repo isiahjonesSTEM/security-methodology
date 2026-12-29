@@ -1,0 +1,6 @@
+<project name="station" default="jar">
+  <target name="jar">
+    <get src="http://files.plant.example/driver.jar" dest="lib"/>         <!-- EXPECT JAVA-BLD-02 JAVA-BLD-01 -->
+    <javac srcdir="src" destdir="out" source="1.4" debug="on"/>           <!-- EXPECT JAVA-BLD-07 JAVA-BLD-10 -->
+  </target>
+</project>

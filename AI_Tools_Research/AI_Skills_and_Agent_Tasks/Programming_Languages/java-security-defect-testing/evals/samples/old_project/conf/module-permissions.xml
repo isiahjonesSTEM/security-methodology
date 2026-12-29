@@ -1,0 +1,5 @@
+<permissions>
+  <niagara-permission-groups type="all">
+    <req-permission><name>REFLECTION</name></req-permission>              <!-- EXPECT JAVA-SCD-03 -->
+  </niagara-permission-groups>
+</permissions>

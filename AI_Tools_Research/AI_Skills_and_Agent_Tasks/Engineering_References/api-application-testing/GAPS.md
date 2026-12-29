@@ -155,7 +155,7 @@ What this skill does not do yet, or was never tried on.
 
 **Programs and apps as built files.** Nothing checks it yet.
 
-- **What is missing:** Installed programs, app packages and program code are not opened. The Android manifest is read only as text. Java, C#, JavaScript and other code have no skill yet.
+- **What is missing:** Installed programs, app packages and program code are not opened. The Android manifest is read only as text. C#, JavaScript and other code have no skill yet.
 - **Why it is not in the skill:** Taking apart a program needs other tools, and may need the permission of its maker.
 - **Why it matters:** The secret or the missing check may only stand inside the program.
 - **What to add:** The source, or an analysis by the maker.
@@ -163,10 +163,10 @@ What this skill does not do yet, or was never tried on.
   1. Ask the maker for the parts list, the manifest and the result of their own code test.
   2. Give code in C, Python and SQL to its skill. The SQL skill also reads the statements inside of Java, C# and JavaScript code, and checks the rights in the database.
   3. Test the behavior on a copy with the themes SECRET, DATA and MEMORY.
+  4. Give Java code, and JAR, WAR and Android app files, to `java-security-defect-testing`. `work-for-defect-testing.csv` lists what to look for.
 - **Where:** `assets/parts-template.csv`
 - **Closed when:** Each program that reaches control has a parts list and a code test by its maker or a skill
 - **What to add to planned skills:**
-  - Java defect testing (`defect-testing:java`): Servers and Android apps: queries, files, objects from strangers, rights in each call
   - JavaScript, TypeScript and Node.js (`defect-testing:nodejs`): Web servers and flows, such as Node-RED
 
 ## Closing a gap

@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="plant.app">
+  <uses-sdk android:minSdkVersion="16" android:targetSdkVersion="22"/>    <!-- EXPECT JAVA-AND-11 -->
+  <application
+      android:debuggable="true" android:label="EXPECT JAVA-AND-06"
+      android:usesCleartextTraffic="true" android:theme="EXPECT JAVA-AND-05"
+      android:allowBackup="false">
+    <activity android:name=".Pump" android:exported="true"/>              <!-- EXPECT JAVA-AND-01 -->
+    <provider android:name=".Files" android:exported="false" android:grantUriPermissions="true"/>      <!-- EXPECT JAVA-AND-04 -->
+  </application>
+</manifest>

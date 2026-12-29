@@ -2,16 +2,16 @@
 
 How everything in this catalog depends on everything else. Each language, logic language, operating system, peripheral, protocol and conduit has or will have its own skill. This page shows what is available, what is coming, and how a weakness in one can come from or spread to another.
 
-**165 parts of the stack, 5 available now.** Every part is or will be its own skill. The dependencies reflect what these products are commonly built with, so confirm them for the actual product.
+**165 parts of the stack, 6 available now.** Every part is or will be its own skill. The dependencies reflect what these products are commonly built with, so confirm them for the actual product.
 
 `interdependencies.json` is the source, and skills read it. This page is built from it.
 
-## The list, in this order
+## The list
 
 | Part | Skills | Done | Which are done |
 |---|---|---|---|
 | [Foundation skills](#foundation-skills) | 20 | 20 | All of them |
-| [Programming languages](#programming-languages) | 17 | 4 | [C](./Programming_Languages/c-security-defect-testing), [C++](./Programming_Languages/cpp-security-defect-testing), [Python](./Programming_Languages/python-security-defect-testing), [SQL](./Programming_Languages/sql-security-defect-testing) |
+| [Programming languages](#programming-languages) | 17 | 5 | [Python](./Programming_Languages/python-security-defect-testing), [C](./Programming_Languages/c-security-defect-testing), [SQL](./Programming_Languages/sql-security-defect-testing), [C++](./Programming_Languages/cpp-security-defect-testing), [Java](./Programming_Languages/java-security-defect-testing) |
 | [Control logic](#control-logic) | 7 | 0 | Safety logic is done, and counted with the foundation skills |
 | [Operating systems](#operating-systems) | 6 | 0 | None yet |
 | [Real-time operating systems](#real-time-operating-systems) | 11 | 0 | None yet |
@@ -60,6 +60,7 @@ Safety, quality, security and traceability are one method here, not four. A gap 
 | c-security-defect-testing | Does this code run in or beside a device that moves, heats, switches or protects something? Which state does it end in when it fails? | Is the behavior defined, on every compiler and processor it is built for, and does it fit in time and memory? | Can somebody from outside control the length, the index, the pointer or the format? | Who scanned, proved and connected each finding, with which compiler and version of the code, and does that go with the fix? |
 | cpp-security-defect-testing | Does this code run in or beside a device that moves, heats, switches or protects something? Which state do the outputs keep when an exception ends the program? | Is the behavior defined, on every compiler, standard and processor it is built for, and does it fit in time and memory? Is it clear who owns each object? | Can somebody from outside control the length, the index, the type, or how long an object lives? | Who scanned, proved and connected each finding, with which compiler, standard and version of the code, and does that go with the fix? |
 | sql-security-defect-testing | Which value from a table reaches a controller, an operator or a protection? What do they see when it is wrong, old, missing or late? | Is the result right with NULL, doubled rows, two users, another version, another session and the size of the real data? | Who can change what the database runs, reads or gives out, and with whose rights? | Does the record show who changed which value, when, from where and why, and can that person change the record? |
+| java-security-defect-testing | Does this code run in or beside a gateway, SCADA server or app that shows, sends or stops something real? Which state do the outputs keep when an exception, a long pause or a lost connection stops the program? | Is the behavior the same on every Java version, time zone, language setting and server it runs on? Does every error reach somebody, and does everything opened get closed? | Can somebody from outside control which class is made, which file, command or query is used, how much memory it takes, or what a script or expression does? | Who scanned, proved and connected each finding, with which Java version and version of the code, and does that go with the fix? |
 
 ## Foundation skills
 
@@ -150,22 +151,22 @@ To trace one part both ways: `python3 Workflow_and_Traceability/build_interdepen
 
 | Name | Where it is found | Depends on | Skill |
 |---|---|---|---|
-| Assembly | Boot code, drivers, interrupt handlers and firmware | Hardware | Coming |
-| C | Protocol stacks, controller runtimes, operating systems and the Python interpreter | Assembly | [**Done**](./Programming_Languages/c-security-defect-testing) |
-| C++ | HMI, engineering tools, protocol libraries and AI runtimes | C, Assembly | [**Done**](./Programming_Languages/cpp-security-defect-testing) |
-| Rust | Newer drivers, gateways and Python extensions | C, Assembly | Coming |
-| Go | Cloud agents, brokers and gateways | C, Assembly | Coming |
-| Java | SCADA servers, gateways, building systems and Android tools | C, C++ | Coming |
-| C# and .NET | HMI, historians, OPC and Windows engineering tools | C++ | Coming |
 | Python | Tools, gateways, data and AI | C, C++, Rust | [**Done**](./Programming_Languages/python-security-defect-testing) |
+| C | Protocol stacks, controller runtimes, operating systems and the Python interpreter | Assembly | [**Done**](./Programming_Languages/c-security-defect-testing) |
+| SQL | Historians, recipes, alarms and batch records | C, C++ | [**Done**](./Programming_Languages/sql-security-defect-testing) |
+| C++ | HMI, engineering tools, protocol libraries and AI runtimes | C, Assembly | [**Done**](./Programming_Languages/cpp-security-defect-testing) |
+| Java | SCADA servers, gateways, building systems and Android tools | C, C++ | [**Done**](./Programming_Languages/java-security-defect-testing) |
 | JavaScript, TypeScript and Node.js | Web HMI, Node-RED flows, cloud functions and tool servers of AI agents. TypeScript becomes JavaScript before it runs, so one skill covers both | C++, C | Coming |
+| C# and .NET | HMI, historians, OPC and Windows engineering tools | C++ | Coming |
+| Visual Basic and VBA | HMI scripts and engineering spreadsheets | C++, Windows | Coming |
+| Shell and PowerShell | Maintenance, install and startup scripts | C, C# and .NET | Coming |
+| Go | Cloud agents, brokers and gateways | C, Assembly | Coming |
+| Kotlin | Android operator apps | Java | Coming |
+| Assembly | Boot code, drivers, interrupt handlers and firmware | Hardware | Coming |
+| Rust | Newer drivers, gateways and Python extensions | C, Assembly | Coming |
 | Objective-C | Older iOS and macOS operator apps | C, Assembly | Coming |
 | Swift | iOS and macOS operator apps | C, Objective-C | Coming |
-| Kotlin | Android operator apps | Java | Coming |
 | R | Process statistics and quality analysis | C, C++ | Coming |
-| SQL | Historians, recipes, alarms and batch records | C, C++ | [**Done**](./Programming_Languages/sql-security-defect-testing) |
-| Shell and PowerShell | Maintenance, install and startup scripts | C, C# and .NET | Coming |
-| Visual Basic and VBA | HMI scripts and engineering spreadsheets | C++, Windows | Coming |
 | VHDL and Verilog | FPGA logic in relays, drives and controllers | Hardware | Coming |
 
 ## Control logic
@@ -196,10 +197,10 @@ Most programs and many controller runtimes on this page run on one of these, and
 
 | Name | Where it is found | Built from | Runs on it, as far as listed here | Makers below | Skill |
 |---|---|---|---|---|---|
-| Windows (desktop, server and IoT) | HMI, SCADA and historian servers, engineering computers and panel PCs. Older versions, too. Windows IoT Enterprise is Windows with longer support, so it stands here and not with the real-time systems | C, C++, Assembly, C# and .NET, Shell and PowerShell | Visual Basic and VBA, Ladder Diagram, Function Block Diagram, Structured Text, Sequential Function Chart, Instruction List, IEC 61499 function blocks, HMI panels and operator tablets, USB devices and engineering laptops, Handheld communicators and calibrators, Beckhoff ADS and AMS, Yokogawa CENTUM and ProSafe-RS services, OPC DA and Classic, AVEVA SuiteLink, Rockwell FactoryTalk services, Ignition Gateway Network, File sharing, Remote desktop, Central login, Windows remote management, Database connections, Container control | B&R, Beckhoff, CODESYS, Mitsubishi Electric, Omron, Rockwell, SEL, Siemens | Coming |
 | Linux (embedded and real-time versions, too) | Gateways, edge computers, switches, soft PLCs, servers and containers. Each maker builds its own | C, Assembly, Rust, Shell and PowerShell | Ladder Diagram, Function Block Diagram, Structured Text, Sequential Function Chart, Instruction List, IEC 61499 function blocks, Safety logic, Android, Drives and motor starters, Protective relays and meters, HMI panels and operator tablets, Gateways and protocol converters, Radios, modems and antennas, Cameras and access control, USB devices and engineering laptops, UPS, PDU and power supplies, Ignition Gateway Network, BACnet/IP and MS/TP, Metasys N2, SSH and SFTP, File sharing, Remote desktop, Central login, Syslog, Database connections, Container control | B&R, Beckhoff, Bosch Rexroth, CODESYS, Emerson, Johnson Controls, Moxa, Opto 22, Phoenix Contact, SEL, Siemens, WAGO | Coming |
-| macOS | Laptops of engineers and offices that reach the plant, and operator apps | C, C++, Assembly, Objective-C, Swift, Shell and PowerShell | USB devices and engineering laptops | None found yet | Coming |
+| Windows (desktop, server and IoT) | HMI, SCADA and historian servers, engineering computers and panel PCs. Older versions, too. Windows IoT Enterprise is Windows with longer support, so it stands here and not with the real-time systems | C, C++, Assembly, C# and .NET, Shell and PowerShell | Visual Basic and VBA, Ladder Diagram, Function Block Diagram, Structured Text, Sequential Function Chart, Instruction List, IEC 61499 function blocks, HMI panels and operator tablets, USB devices and engineering laptops, Handheld communicators and calibrators, Beckhoff ADS and AMS, Yokogawa CENTUM and ProSafe-RS services, OPC DA and Classic, AVEVA SuiteLink, Rockwell FactoryTalk services, Ignition Gateway Network, File sharing, Remote desktop, Central login, Windows remote management, Database connections, Container control | B&R, Beckhoff, CODESYS, Mitsubishi Electric, Omron, Rockwell, SEL, Siemens | Coming |
 | FreeBSD | Industrial PCs with TwinCAT/BSD, and switches, routers and firewalls. Makers often give it their own name | C, C++, Assembly, Shell and PowerShell | Ladder Diagram, Function Block Diagram, Structured Text, Sequential Function Chart, Instruction List, Beckhoff ADS and AMS, SSH and SFTP | Beckhoff, Juniper | Coming |
+| macOS | Laptops of engineers and offices that reach the plant, and operator apps | C, C++, Assembly, Objective-C, Swift, Shell and PowerShell | USB devices and engineering laptops | None found yet | Coming |
 
 ### Mobile operating systems
 
@@ -218,8 +219,8 @@ They run inside of devices, often without a name on the label. Each skill covers
 |---|---|---|---|---|---|
 | VxWorks | Wind River. Controllers, I/O adapters, relays and network devices. Versions 5 and 6 still run | C, C++, Assembly | Ladder Diagram, Function Block Diagram, Structured Text, Sequential Function Chart, Instruction List, Safety logic, Drives and motor starters, Remote I/O modules, Protective relays and meters, Gateways and protocol converters, Radios, modems and antennas | ABB, B&R, Belden, CODESYS, Emerson, Mitsubishi Electric, Rockwell, Schneider Electric, Siemens | Coming |
 | QNX | BlackBerry. Building controllers of several makers, industrial controllers, HMI, vehicles and medical devices. QNX 4 and 6 still run | C, C++, Assembly | Ladder Diagram, Function Block Diagram, Structured Text, Sequential Function Chart, Instruction List, Safety logic, HMI panels and operator tablets, BACnet/IP and MS/TP, Niagara Fox, Foxs and oBIX | CODESYS, GE Vernova, Omron, Tridium | Coming |
-| Nucleus | Siemens, before that Mentor Graphics. Building controllers, most of those found in public from Siemens itself, and medical devices. Discontinued in November 2023, and devices still run it | C, C++, Assembly | BACnet/IP and MS/TP, Siemens APOGEE P2 and FLN | Siemens | Coming |
 | Windows CE and Windows Embedded Compact | Microsoft. HMI panels, handhelds and smaller controllers. Support ended in October 2023, and devices still run it | C, C++, Assembly, C# and .NET | Ladder Diagram, Function Block Diagram, Structured Text, Sequential Function Chart, Instruction List, HMI panels and operator tablets, Handheld communicators and calibrators, Beckhoff ADS and AMS, BACnet/IP and MS/TP, Metasys N2 | Beckhoff, Johnson Controls, Rockwell, Siemens | Coming |
+| Nucleus | Siemens, before that Mentor Graphics. Building controllers, most of those found in public from Siemens itself, and medical devices. Discontinued in November 2023, and devices still run it | C, C++, Assembly | BACnet/IP and MS/TP, Siemens APOGEE P2 and FLN | Siemens | Coming |
 | INTEGRITY | Green Hills Software. Aviation, vehicles, medical and industrial devices | C, C++, Assembly | None listed. Ask the maker of the device | None found yet | Coming |
 | PikeOS | SYSGO. Also a hypervisor. Aviation, space, rail, vehicles and industrial automation | C, C++, Assembly | None listed. Ask the maker of the device | None found yet | Coming |
 | LynxOS | Lynx Software Technologies. Aviation, defense, industrial control and communication | C, C++, Assembly | None listed. Ask the maker of the device | None found yet | Coming |
@@ -229,8 +230,8 @@ They run inside of devices, often without a name on the label. Each skill covers
 | Name | Where it is found | Built from | Runs on it, as far as listed here | Makers below | Skill |
 |---|---|---|---|---|---|
 | FreeRTOS | Sensors, small controllers and IoT devices. Each maker has its own copy, often an old one | C, Assembly | Sensors and transmitters, Valves, actuators and positioners, Drives and motor starters, Remote I/O modules, Protective relays and meters, Gateways and protocol converters, UPS, PDU and power supplies, Thread and Matter, LoRaWAN, Bluetooth GATT profiles | None found yet | Coming |
-| Zephyr | Sensors, radio modules and IoT devices | C, Assembly | Sensors and transmitters, Thread and Matter, LoRaWAN, Bluetooth GATT profiles | None found yet | Coming |
 | ThreadX | Eclipse Foundation, before that Microsoft Azure RTOS and Express Logic. Sensors, radio modules and IoT devices | C, Assembly | Sensors and transmitters | None found yet | Coming |
+| Zephyr | Sensors, radio modules and IoT devices | C, Assembly | Sensors and transmitters, Thread and Matter, LoRaWAN, Bluetooth GATT profiles | None found yet | Coming |
 | RTEMS | Space, research and industrial controllers | C, C++, Assembly | None listed. Ask the maker of the device | None found yet | Coming |
 
 ### Who uses which system
@@ -308,30 +309,30 @@ Many makers build their own system, or give a known one their own name, such as 
 
 | Name | Code it is commonly built from | Commonly runs on | Runs over | Works with | Skill |
 |---|---|---|---|---|---|
-| Modbus RTU and ASCII | C, C++ | None listed | RS-485, RS-232, Licensed VHF and UHF telemetry | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
 | Modbus TCP | C, C++ | None listed | Copper Ethernet, Fiber optic, Cellular LTE, 5G and private cellular, Wi-Fi | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
+| Modbus RTU and ASCII | C, C++ | None listed | RS-485, RS-232, Licensed VHF and UHF telemetry | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
 | EtherNet/IP and CIP | C, C++ | None listed | Copper Ethernet, Fiber optic, Wi-Fi | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
 | PROFINET | C, C++ | None listed | Copper Ethernet, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
-| PROFIBUS DP and PA | C, C++ | None listed | RS-485, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
 | Siemens S7comm and S7comm-Plus | C, C++ | None listed | Copper Ethernet, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
+| EtherCAT | C, C++ | None listed | Copper Ethernet, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
+| PROFIBUS DP and PA | C, C++ | None listed | RS-485, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
+| Schneider UMAS | C, C++ | None listed | Copper Ethernet, Fiber optic | Modbus TCP, Ladder Diagram, Function Block Diagram, Structured Text | Coming |
+| Mitsubishi SLMP and MELSEC | C, C++ | None listed | Copper Ethernet, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
+| CC-Link IE | C, C++ | None listed | Copper Ethernet, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
+| Omron FINS | C, C++ | None listed | Copper Ethernet, Fiber optic, RS-232 | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
+| FOUNDATION Fieldbus | C, C++ | None listed | Copper Ethernet, 4-20 mA current loop | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
 | Emerson SRTP and EGD | C, C++ | None listed | Copper Ethernet, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
 | B&R ANSL and INA | C, C++ | None listed | Copper Ethernet, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text, SNMP | Coming |
 | Koyo K-sequence, DirectNET and ECOM | C, C++ | None listed | RS-232, RS-485, Copper Ethernet | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
 | Ethernet POWERLINK, openSAFETY and X2X | C, C++ | None listed | Copper Ethernet, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
 | Allen-Bradley CSP (PLC-5, SLC 500) | C, C++ | None listed | Copper Ethernet, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
 | Beckhoff ADS and AMS | C, C++ | Windows, Windows CE and Windows Embedded Compact, FreeBSD | Copper Ethernet, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
-| EtherCAT | C, C++ | None listed | Copper Ethernet, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
-| CC-Link IE | C, C++ | None listed | Copper Ethernet, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
-| Omron FINS | C, C++ | None listed | Copper Ethernet, Fiber optic, RS-232 | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
-| Mitsubishi SLMP and MELSEC | C, C++ | None listed | Copper Ethernet, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
-| FOUNDATION Fieldbus | C, C++ | None listed | Copper Ethernet, 4-20 mA current loop | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
 | CANopen | C, C++ | None listed | CAN bus wiring | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
 | IO-Link | C, C++ | None listed | Copper Ethernet | Ladder Diagram, Function Block Diagram, Structured Text, HTTP, REST and WebSocket | Coming |
 | ProConOS runtime | C, C++ | None listed | Copper Ethernet, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
 | Red Lion Crimson | C, C++ | None listed | Copper Ethernet, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
 | Yokogawa CENTUM and ProSafe-RS services | C, C++ | Windows | Copper Ethernet, Fiber optic | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
 | CIP Security | C, C++ | None listed | Copper Ethernet, Fiber optic | EtherNet/IP and CIP, TLS and DTLS | Coming |
-| Schneider UMAS | C, C++ | None listed | Copper Ethernet, Fiber optic | Modbus TCP, Ladder Diagram, Function Block Diagram, Structured Text | Coming |
 
 ### Functional safety
 
@@ -360,10 +361,10 @@ Many makers build their own system, or give a known one their own name, such as 
 | Name | Code it is commonly built from | Commonly runs on | Runs over | Works with | Skill |
 |---|---|---|---|---|---|
 | DNP3 and Secure Authentication | C, C++ | None listed | Copper Ethernet, Fiber optic, RS-232, RS-485, Licensed VHF and UHF telemetry, Cellular LTE, 5G and private cellular, Microwave point to point | None listed | Coming |
-| IEC 60870-5-101 | C, C++ | None listed | RS-232, RS-485, Dial-up and leased line, Licensed VHF and UHF telemetry | None listed | Coming |
 | IEC 60870-5-104 | C, C++ | None listed | Copper Ethernet, Fiber optic, Cellular LTE, 5G and private cellular | None listed | Coming |
 | IEC 61850 MMS | C, C++ | None listed | Copper Ethernet, Fiber optic | None listed | Coming |
 | IEC 61850 GOOSE and Sampled Values | C, C++ | None listed | Copper Ethernet, Fiber optic | None listed | Coming |
+| IEC 60870-5-101 | C, C++ | None listed | RS-232, RS-485, Dial-up and leased line, Licensed VHF and UHF telemetry | None listed | Coming |
 | ICCP and TASE.2 | C, C++ | None listed | Copper Ethernet, Fiber optic, Dial-up and leased line | IEC 61850 MMS | Coming |
 | IEC 62351 | C, C++ | None listed | Copper Ethernet, Fiber optic | TLS and DTLS, DNP3 and Secure Authentication, IEC 60870-5-104, IEC 61850 MMS, IEC 61850 GOOSE and Sampled Values | Coming |
 | DLMS/COSEM metering | C, C++ | None listed | RS-485, Power line carrier, Cellular LTE, 5G and private cellular, Copper Ethernet | None listed | Coming |
@@ -375,24 +376,24 @@ Many makers build their own system, or give a known one their own name, such as 
 | Name | Code it is commonly built from | Commonly runs on | Runs over | Works with | Skill |
 |---|---|---|---|---|---|
 | BACnet/IP and MS/TP | C, C++, Java | Nucleus, QNX, Linux, Windows CE and Windows Embedded Compact | Copper Ethernet, RS-485 | Ladder Diagram, Function Block Diagram, Structured Text | Coming |
+| Niagara Fox, Foxs and oBIX | Java | QNX | Copper Ethernet, Fiber optic | TLS and DTLS, HTTP, REST and WebSocket | Coming |
 | BACnet/SC | C, C++, Java | None listed | Copper Ethernet, Fiber optic | TLS and DTLS, BACnet/IP and MS/TP, HTTP, REST and WebSocket | Coming |
-| LonWorks | C, C++ | None listed | RS-485, Power line carrier, Copper Ethernet | None listed | Coming |
 | KNX | C, C++ | None listed | RS-485, Copper Ethernet, Sub-GHz ISM and LoRa, Power line carrier | None listed | Coming |
+| LonWorks | C, C++ | None listed | RS-485, Power line carrier, Copper Ethernet | None listed | Coming |
 | Metasys N2 | C, C++ | Linux, Windows CE and Windows Embedded Compact | RS-485 | None listed | Coming |
 | Siemens APOGEE P2 and FLN | C, C++ | Nucleus | RS-485, Copper Ethernet | None listed | Coming |
-| Niagara Fox, Foxs and oBIX | Java | QNX | Copper Ethernet, Fiber optic | TLS and DTLS, HTTP, REST and WebSocket | Coming |
 
 ### Field, process and machine
 
 | Name | Code it is commonly built from | Commonly runs on | Runs over | Works with | Skill |
 |---|---|---|---|---|---|
 | HART and HART-IP | C, C++ | None listed | 4-20 mA current loop, Copper Ethernet | None listed | Coming |
+| Automatic tank gauges | C, C++ | None listed | RS-232, Copper Ethernet, Cellular LTE, 5G and private cellular | None listed | Coming |
 | WirelessHART | C, C++ | None listed | IEEE 802.15.4 | HART and HART-IP | Coming |
 | ISA100.11a | C, C++ | None listed | IEEE 802.15.4 | None listed | Coming |
 | CAN and SAE J1939 | C, C++ | None listed | CAN bus wiring | None listed | Coming |
 | Genset serial (PCCNet, MDEC) | C, C++ | None listed | RS-485, CAN bus wiring | None listed | Coming |
 | SY/MAX and monitor buses | C, C++ | None listed | RS-422, RS-485 | None listed | Coming |
-| Automatic tank gauges | C, C++ | None listed | RS-232, Copper Ethernet, Cellular LTE, 5G and private cellular | None listed | Coming |
 | Emerson ROC Plus | C, C++ | None listed | RS-232, RS-485, Cellular LTE, 5G and private cellular, Licensed VHF and UHF telemetry, Copper Ethernet | None listed | Coming |
 
 ### IoT radio protocols
@@ -421,7 +422,7 @@ Only those that the parts on this page use. An IT protocol that no part uses doe
 
 | Name | Where these systems use it | Used by | Built from and carried by | Skill |
 |---|---|---|---|---|
-| HTTP, REST and WebSocket | Web pages and APIs of controllers, HMI, gateways, IO-Link masters, Ignition, oBIX and BACnet/SC | HMI panels and operator tablets, Gateways and protocol converters, Cameras and access control, UPS, PDU and power supplies, IO-Link, OPC UA, Ignition Gateway Network, SEL ASCII and RTAC, BACnet/SC, Niagara Fox, Foxs and oBIX, LoRaWAN, Server management, Windows remote management, Container control, Model Context Protocol | C, C++, Java, JavaScript, TypeScript and Node.js, Python, C# and .NET, TLS and DTLS, Copper Ethernet, Fiber optic, Wi-Fi, Cellular LTE, 5G and private cellular | Coming |
+| HTTP, REST and WebSocket | Web pages and APIs of controllers, HMI, gateways, IO-Link masters, Ignition, oBIX and BACnet/SC | HMI panels and operator tablets, Gateways and protocol converters, Cameras and access control, UPS, PDU and power supplies, IO-Link, OPC UA, Ignition Gateway Network, SEL ASCII and RTAC, Niagara Fox, Foxs and oBIX, BACnet/SC, LoRaWAN, Server management, Windows remote management, Container control, Model Context Protocol | C, C++, Java, JavaScript, TypeScript and Node.js, Python, C# and .NET, TLS and DTLS, Copper Ethernet, Fiber optic, Wi-Fi, Cellular LTE, 5G and private cellular | Coming |
 | SNMP | Status and settings of industrial switches, gateways, radios and UPS | Gateways and protocol converters, Radios, modems and antennas, UPS, PDU and power supplies, B&R ANSL and INA, Media redundancy, Serial device servers and gateways | C, C++, Copper Ethernet, Fiber optic, Cellular LTE, 5G and private cellular, Microwave point to point | Coming |
 | SSH and SFTP | Service access and file transfer to controllers, gateways, switches and Linux devices | Gateways and protocol converters, USB devices and engineering laptops | C, Go, Shell and PowerShell, Copper Ethernet, Fiber optic, Wi-Fi, Cellular LTE, 5G and private cellular, Linux, FreeBSD | Coming |
 | Telnet | Service access to older controllers, relays, switches and serial device servers | SEL ASCII and RTAC, Serial device servers and gateways | C, Copper Ethernet, Fiber optic | Coming |
@@ -444,16 +445,16 @@ Only those that the parts on this page use. An IT protocol that no part uses doe
 
 | Conduit | Protocols that use it | Skill |
 |---|---|---|
-| RS-232 | Modbus RTU and ASCII, Koyo K-sequence, DirectNET and ECOM, Omron FINS, DNP3 and Secure Authentication, IEC 60870-5-101, SEL ASCII and RTAC, Automatic tank gauges, Emerson ROC Plus, Serial device servers and gateways | Coming |
+| RS-232 | Modbus RTU and ASCII, Omron FINS, Koyo K-sequence, DirectNET and ECOM, DNP3 and Secure Authentication, IEC 60870-5-101, SEL ASCII and RTAC, Automatic tank gauges, Emerson ROC Plus, Serial device servers and gateways | Coming |
 | RS-422 | SY/MAX and monitor buses | Coming |
-| RS-485 | Modbus RTU and ASCII, PROFIBUS DP and PA, Koyo K-sequence, DirectNET and ECOM, PROFIsafe, DNP3 and Secure Authentication, IEC 60870-5-101, DLMS/COSEM metering, Schneider ION, BACnet/IP and MS/TP, LonWorks, KNX, Metasys N2, Siemens APOGEE P2 and FLN, Genset serial, SY/MAX and monitor buses, Emerson ROC Plus, Time, Serial device servers and gateways | Coming |
+| RS-485 | Modbus RTU and ASCII, PROFIBUS DP and PA, Koyo K-sequence, DirectNET and ECOM, PROFIsafe, DNP3 and Secure Authentication, IEC 60870-5-101, DLMS/COSEM metering, Schneider ION, BACnet/IP and MS/TP, KNX, LonWorks, Metasys N2, Siemens APOGEE P2 and FLN, Genset serial, SY/MAX and monitor buses, Emerson ROC Plus, Time, Serial device servers and gateways | Coming |
 | 4-20 mA current loop | FOUNDATION Fieldbus, HART and HART-IP | Coming |
-| Copper Ethernet | Modbus TCP, EtherNet/IP and CIP, PROFINET, Siemens S7comm and S7comm-Plus, Emerson SRTP and EGD, B&R ANSL and INA, Koyo K-sequence, DirectNET and ECOM, Ethernet POWERLINK, openSAFETY and X2X, Allen-Bradley CSP, Beckhoff ADS and AMS, EtherCAT, CC-Link IE, Omron FINS, Mitsubishi SLMP and MELSEC, FOUNDATION Fieldbus, IO-Link, ProConOS runtime, Red Lion Crimson, Yokogawa CENTUM and ProSafe-RS services, CIP Security, Schneider UMAS, CIP Safety, PROFIsafe, TriStation, OPC UA, OPC DA and Classic, MQTT and MQTT-SN, Sparkplug B, AVEVA SuiteLink, Rockwell FactoryTalk services, Ignition Gateway Network, AMQP, CoAP and LwM2M, DNP3 and Secure Authentication, IEC 60870-5-104, IEC 61850 MMS, IEC 61850 GOOSE and Sampled Values, ICCP and TASE.2, IEC 62351, DLMS/COSEM metering, Schneider ION, SEL ASCII and RTAC, BACnet/IP and MS/TP, BACnet/SC, LonWorks, KNX, Siemens APOGEE P2 and FLN, Niagara Fox, Foxs and oBIX, HART and HART-IP, Automatic tank gauges, Emerson ROC Plus, Thread and Matter, TLS and DTLS, Media redundancy, Time, Discovery and addressing, Serial device servers and gateways, HTTP, REST and WebSocket, SNMP, SSH and SFTP, Telnet, FTP and TFTP, DNS and DHCP, File sharing, Remote desktop, Central login, Syslog, Server management, Windows remote management, Database connections, VPN, Container control, Model Context Protocol | Coming |
+| Copper Ethernet | Modbus TCP, EtherNet/IP and CIP, PROFINET, Siemens S7comm and S7comm-Plus, EtherCAT, Schneider UMAS, Mitsubishi SLMP and MELSEC, CC-Link IE, Omron FINS, FOUNDATION Fieldbus, Emerson SRTP and EGD, B&R ANSL and INA, Koyo K-sequence, DirectNET and ECOM, Ethernet POWERLINK, openSAFETY and X2X, Allen-Bradley CSP, Beckhoff ADS and AMS, IO-Link, ProConOS runtime, Red Lion Crimson, Yokogawa CENTUM and ProSafe-RS services, CIP Security, CIP Safety, PROFIsafe, TriStation, OPC UA, OPC DA and Classic, MQTT and MQTT-SN, Sparkplug B, AVEVA SuiteLink, Rockwell FactoryTalk services, Ignition Gateway Network, AMQP, CoAP and LwM2M, DNP3 and Secure Authentication, IEC 60870-5-104, IEC 61850 MMS, IEC 61850 GOOSE and Sampled Values, ICCP and TASE.2, IEC 62351, DLMS/COSEM metering, Schneider ION, SEL ASCII and RTAC, BACnet/IP and MS/TP, Niagara Fox, Foxs and oBIX, BACnet/SC, KNX, LonWorks, Siemens APOGEE P2 and FLN, HART and HART-IP, Automatic tank gauges, Emerson ROC Plus, Thread and Matter, TLS and DTLS, Media redundancy, Time, Discovery and addressing, Serial device servers and gateways, HTTP, REST and WebSocket, SNMP, SSH and SFTP, Telnet, FTP and TFTP, DNS and DHCP, File sharing, Remote desktop, Central login, Syslog, Server management, Windows remote management, Database connections, VPN, Container control, Model Context Protocol | Coming |
 | Single-pair Ethernet and Ethernet-APL | Used directly by devices | Coming |
-| Fiber optic | Modbus TCP, EtherNet/IP and CIP, PROFINET, PROFIBUS DP and PA, Siemens S7comm and S7comm-Plus, Emerson SRTP and EGD, B&R ANSL and INA, Ethernet POWERLINK, openSAFETY and X2X, Allen-Bradley CSP, Beckhoff ADS and AMS, EtherCAT, CC-Link IE, Omron FINS, Mitsubishi SLMP and MELSEC, ProConOS runtime, Red Lion Crimson, Yokogawa CENTUM and ProSafe-RS services, CIP Security, Schneider UMAS, CIP Safety, PROFIsafe, TriStation, OPC UA, OPC DA and Classic, MQTT and MQTT-SN, Sparkplug B, AVEVA SuiteLink, Rockwell FactoryTalk services, Ignition Gateway Network, AMQP, DNP3 and Secure Authentication, IEC 60870-5-104, IEC 61850 MMS, IEC 61850 GOOSE and Sampled Values, ICCP and TASE.2, IEC 62351, BACnet/SC, Niagara Fox, Foxs and oBIX, TLS and DTLS, Media redundancy, Time, Discovery and addressing, HTTP, REST and WebSocket, SNMP, SSH and SFTP, Telnet, FTP and TFTP, DNS and DHCP, File sharing, Remote desktop, Central login, Syslog, Server management, Windows remote management, Database connections, VPN, Container control, Model Context Protocol | Coming |
+| Fiber optic | Modbus TCP, EtherNet/IP and CIP, PROFINET, Siemens S7comm and S7comm-Plus, EtherCAT, PROFIBUS DP and PA, Schneider UMAS, Mitsubishi SLMP and MELSEC, CC-Link IE, Omron FINS, Emerson SRTP and EGD, B&R ANSL and INA, Ethernet POWERLINK, openSAFETY and X2X, Allen-Bradley CSP, Beckhoff ADS and AMS, ProConOS runtime, Red Lion Crimson, Yokogawa CENTUM and ProSafe-RS services, CIP Security, CIP Safety, PROFIsafe, TriStation, OPC UA, OPC DA and Classic, MQTT and MQTT-SN, Sparkplug B, AVEVA SuiteLink, Rockwell FactoryTalk services, Ignition Gateway Network, AMQP, DNP3 and Secure Authentication, IEC 60870-5-104, IEC 61850 MMS, IEC 61850 GOOSE and Sampled Values, ICCP and TASE.2, IEC 62351, Niagara Fox, Foxs and oBIX, BACnet/SC, TLS and DTLS, Media redundancy, Time, Discovery and addressing, HTTP, REST and WebSocket, SNMP, SSH and SFTP, Telnet, FTP and TFTP, DNS and DHCP, File sharing, Remote desktop, Central login, Syslog, Server management, Windows remote management, Database connections, VPN, Container control, Model Context Protocol | Coming |
 | CAN bus wiring | CANopen, CAN and SAE J1939, Genset serial | Coming |
 | USB | Used directly by devices | Coming |
-| Power line carrier | DLMS/COSEM metering, LonWorks, KNX | Coming |
+| Power line carrier | DLMS/COSEM metering, KNX, LonWorks | Coming |
 | Dial-up and leased line | IEC 60870-5-101, ICCP and TASE.2 | Coming |
 | Board level: UART, SPI, I2C, JTAG, SWD | Used directly by devices | Coming |
 
@@ -598,16 +599,26 @@ Only those that the parts on this page use. An IT protocol that no part uses doe
 | `engineering-check:plc-logic` | interface, device | `dynamic-testing:input-output` | Each condition is tried on the running device, outside production |
 | `engineering-check:plc-logic` | requirement | `requirement-testing:iec-62443` | The requirements behind the conditions are tested as a whole |
 | `verification:independent` | failed, CPP- | `defect-testing:cpp` | A fix or finding that fails verification goes back to the skill it came from |
+| `verification:independent` | failed, JAVA- | `defect-testing:java` | A fix or finding that fails verification goes back to the skill it came from |
 | `validation:intended-use` | failed, CPP- | `defect-testing:cpp` | It does not work in real use, so it goes back to the skill it came from |
+| `validation:intended-use` | failed, JAVA- | `defect-testing:java` | It does not work in real use, so it goes back to the skill it came from |
 | `quality-control:change` | defect, CPP- | `defect-testing:cpp` | Secrets, leftovers and rule violations go to the skill of the language |
+| `quality-control:change` | defect, JAVA- | `defect-testing:java` | Secrets, leftovers and rule violations go to the skill of the language |
 | `corrective-action:root-cause` | test a cause, CPP- | `defect-testing:cpp` | The skill of the part tests a cause, and looks for the same defect elsewhere |
+| `corrective-action:root-cause` | test a cause, JAVA- | `defect-testing:java` | The skill of the part tests a cause, and looks for the same defect elsewhere |
 | `quality-assurance:process` | effort | `defect-testing:cpp` | The effort, the tester and what an AI may do are set before the test begins |
+| `quality-assurance:process` | effort | `defect-testing:java` | The effort, the tester and what an AI may do are set before the test begins |
 | `application-testing:api` | native | `defect-testing:cpp` | Memory and lifetime of native code in a client, server or driver |
+| `application-testing:api` | java | `defect-testing:java` | Queries, files, stored objects and rights in the Java code of a server, gateway or Android app |
 | `device-testing:iot` | firmware | `defect-testing:cpp` | Firmware in C++ |
+| `device-testing:iot` | gateway, app | `defect-testing:java` | Gateway software, bundles and apps in Java |
 | `logic-testing:safety-logic` | language:cpp | `defect-testing:cpp` | C++ in or around a safety function |
+| `logic-testing:safety-logic` | language:java | `defect-testing:java` | Java that shows, bypasses or writes to a safety function |
 | `engineering-check:plc-logic` | language:cpp | `defect-testing:cpp` | C++ modules in a controller, and HMI or SCADA programs that write to it |
+| `engineering-check:plc-logic` | language:java | `defect-testing:java` | SCADA modules, gateways and apps in Java that write to a controller |
 | `ai-testing:models` | runtime | `defect-testing:cpp` | The runtime that loads the model file and gives the answer to the plant |
 | `dynamic-testing:input-output` | native | `defect-testing:cpp` | What really happened goes back to the finding in the code |
+| `dynamic-testing:input-output` | java | `defect-testing:java` | What really happened goes back to the finding in the code |
 | `verification:independent` | failed, SQL- | `defect-testing:sql` | A fix or finding that fails verification goes back to the skill it came from |
 | `validation:intended-use` | failed, SQL- | `defect-testing:sql` | It does not work in real use, so it goes back to the skill it came from |
 | `quality-control:change` | defect, SQL- | `defect-testing:sql` | Secrets, leftovers and rule violations go to the skill of the language |
@@ -854,8 +865,34 @@ Only those that the parts on this page use. An IT protocol that no part uses doe
 | `defect-testing:cpp` | CPP-KRN, C-KRN | `os-testing:linux` | A driver or kernel module works with the rights of the whole system |
 | `defect-testing:cpp` | CPP-EMB, C-EMB-06 | `rtos-testing:freertos` | Heap, stack checks, priorities and interrupts are settings of the kernel |
 | `defect-testing:cpp` | CPP-QTF, hmi | `peripheral-testing:hmi` | The panel or station that runs the program: accounts, ports, updates and what the operator sees |
+| `defect-testing:java` | JAVA-NAT, language:c | `defect-testing:c` | The C code behind a native method trusts the lengths and references Java gives it |
+| `defect-testing:java` | JAVA-NAT, language:cpp | `defect-testing:cpp` | The C++ side of JNI decides about memory and exceptions that Java cannot see |
+| `defect-testing:java` | JAVA-SQL | `defect-testing:sql` | The statement, the rights of the account and the schema need testing, not only the Java line |
+| `defect-testing:java` | JAVA-SCD, language:python | `defect-testing:python` | Scripts inside SCADA and gateway products are Python (Jython), and they call this Java code |
+| `defect-testing:java` | language:kotlin | `defect-testing:kotlin` | Kotlin files in the same project share classes with the Java code |
+| `defect-testing:java` | language:javascript, JAVA-WEB, JAVA-AND-04 | `defect-testing:nodejs` | The page or script in front of this Java code has its own defects |
+| `defect-testing:java` | shared-cause | `corrective-action:root-cause` | The same cause produced several findings, so the process that allowed it needs a corrective action |
+| `defect-testing:java` | shared-cause | `reference:cwe-cpe-cci` | The rule that was missing, and the phase it belongs to, stop the same defect in the next project |
+| `defect-testing:java` | JAVA-WEB, JAVA-ACC, JAVA-FRM, JAVA-PAR, JAVA-XML | `application-testing:api` | The web interface around this class needs a test of every operation, role and message |
+| `defect-testing:java` | JAVA-NET, JAVA-RMI, JAVA-SER, JAVA-PRT, JAVA-WEB, JAVA-SCD, JAVA-AND, JAVA-EMB, JAVA-ACC | `dynamic-testing:input-output` | The source shows a check is missing; running the interface with real inputs shows what happens and proves the fix |
+| `defect-testing:java` | JAVA-SER, JAVA-RMI, JAVA-EXP, JAVA-CMD, JAVA-SQL, JAVA-XML, JAVA-FIL, JAVA-INJ, JAVA-RFL, JAVA-TLS, JAVA-JVM, JAVA-LOG-04 | `intrusive-testing:v-and-v` | Outside input can reach this, so it needs attack cases in an isolated environment |
+| `defect-testing:java` | JAVA-CON, JAVA-RES, JAVA-COL, JAVA-SAF-09, JAVA-NET-04, JAVA-TIM | `operational-test:evaluation` | Races, leaks, a full heap, long pauses and missed cycles show up under realistic load and run time |
+| `defect-testing:java` | JAVA-EXC, JAVA-NUM, JAVA-NUL, JAVA-EQL, JAVA-STM, JAVA-CLS, JAVA-TXT, JAVA-TIM | `functional-acceptance:test` | Changing error handling, arithmetic or the behavior of a class can change results users rely on |
+| `defect-testing:java` | JAVA-SEC, JAVA-CRY, JAVA-OLD, JAVA-BLD, JAVA-JAR, JAVA-JVM, EXP | `remediation:pull-request` | Needs steps outside the code, such as replacing a key, a library, a Java version or a server, or signing and rolling out again |
+| `defect-testing:java` | JAVA-SCD, JAVA-SAF, JAVA-PRT | `engineering-check:plc-logic` | The controller behind this Java program must refuse what the program should never send |
+| `defect-testing:java` | JAVA-SAF | `logic-testing:safety-logic` | The safety function around this code has to be checked too, with a functional safety person |
+| `defect-testing:java` | JAVA-SAF, JAVA-SCD | `functional-acceptance:test` | The safe state after a fault, an exception or a lost connection has to be shown on the whole function |
+| `defect-testing:java` | JAVA-ACC, JAVA-FRM, JAVA-AND-01 | `requirement-testing:iec-62443` | Who may do what is a requirement, and each interface has to meet it |
+| `defect-testing:java` | JAVA-QLT | `quality-control:change` | Limits for complexity and test coverage belong to the inspection of each change |
+| `defect-testing:java` | JAVA-EMB, JAVA-AND | `device-testing:iot` | The gateway, card or handheld around this code has settings, updates and radio links of its own |
+| `defect-testing:java` | fixed, device | `validation:intended-use` | The finished program or app is shown in the setting it is meant for |
+| `defect-testing:java` | fix ready | `quality-control:change` | A fix is inspected before it is released |
+| `defect-testing:java` | any | `verification:independent` | The skill that made the fix cannot be its independent verifier |
+| `defect-testing:java` | any | `orchestration:traceability` | Every finding stays on the POA&M until it is approved, fixed, tested, and closed at a final review |
 | `defect-testing:c` | language:cpp | `defect-testing:cpp` | C++ files and classes behind a C interface need their own ownership, lifetime and exception tests |
+| `defect-testing:c` | C-FFI, language:java | `defect-testing:java` | The Java side of JNI passes arrays, lengths and threads that C trusts |
 | `defect-testing:sql` | language:cpp | `defect-testing:cpp` | C++ around the statement, such as ODBC, OCI or a function of the server, needs its own test |
+| `defect-testing:sql` | language:java | `defect-testing:java` | Java around the statement, such as JDBC, Hibernate, MyBatis or a procedure in Java, needs its own test |
 | `defect-testing:sql` | language:python | `defect-testing:python` | The program that builds the statement or uses the result needs its own test |
 | `defect-testing:sql` | language:c | `defect-testing:c` | Native code around the statement, such as ODBC, Pro*C or a function of the server, needs its own test |
 | `defect-testing:sql` | shared-cause | `corrective-action:root-cause` | The same cause produced several findings, so the process that allowed it needs a corrective action |
@@ -928,6 +965,7 @@ Each skill goes deep into its own part, so checks move between skills. This tabl
 | quality-assurance | `defect-testing:python` | How much testing each program needs, and who tests it | `effort-for-all-skills.csv` | Its own report | It exists |
 | quality-assurance | `defect-testing:c` | How much testing each program needs, and who tests it | `effort-for-all-skills.csv` | Its own report | It exists |
 | quality-assurance | `defect-testing:cpp` | How much testing each program needs, and who tests it | `effort-for-all-skills.csv` | Its own report | It exists |
+| quality-assurance | `defect-testing:java` | How much testing each program needs, and who tests it | `effort-for-all-skills.csv` | Its own report | It exists |
 | quality-assurance | `verification:independent` | Each criterion as a claim to verify, and the independence it needs | `criteria-for-verification.csv, effort-for-all-skills.csv` | verification-report.json | It exists |
 | quality-assurance | `validation:intended-use` | The effort, and who may decide for the users | `effort-for-all-skills.csv` | validation-report.json, and handoffs about use and people | It exists |
 | quality-assurance | `quality-control:change` | Limits for inspectors, and the dates on which lists and duties are looked at again | `limits-for-quality-control.txt, maintenance-for-quality-control.csv` | quality-report.json, with the results of planted mistakes | It exists |
@@ -963,6 +1001,7 @@ Each skill goes deep into its own part, so checks move between skills. This tabl
 | api-application-testing | `ai-testing:agents` | Parts that an AI agent can use as a tool, with the rights it has there | `work-for-ai-testing.csv` | id, result, observed, who, kind, where, evidence | It exists |
 | api-application-testing | `defect-testing:c` | Memory of native code in an application | `work-for-defect-testing.csv` | Its own report | It exists |
 | api-application-testing | `defect-testing:cpp` | Memory and lifetime of C++ code in an application | `work-for-defect-testing.csv` | Its own report | It exists |
+| api-application-testing | `defect-testing:java` | Queries, files, stored objects and rights in the Java code of a server, gateway or Android app | `work-for-defect-testing.csv` | Its own report | It exists |
 | api-application-testing | `requirement-testing:iec-62443` | What failed or was shown, for each requirement of 62443-4-2 behind it | `checks.csv` | iec62443-report.json: the level of the part, its system and zone | It exists |
 | api-application-testing | `functional-acceptance:test` | What must never happen in a program or interface, as cases for the factory and the site | `test-cases-for-fat-and-sat.csv` | requirement-results.csv: what really happened | It exists |
 | api-application-testing | `verification:independent` | Every check that somebody else has to try | `work-for-verification.csv` | claims | It exists |
@@ -1034,20 +1073,20 @@ Checks that quality control adds when a change or delivery touches a part of the
 
 ## Build plan
 
-Order of work. One skill at a time, each in its own pull request. The order can change; nothing is dropped from it. A skill is marked as done in its own pull request, so this page is right when that is merged. The build stops when a finished skill is missing here.
+One skill at a time, each in its own pull request, and nothing is dropped. A skill is marked as done in its own pull request, so this page is right when that is merged. The build stops when a finished skill is missing here.
 
-| Step | Done | Still to come, in order | Status |
+| Topic | Done | Still to come | Status |
 |---|---|---|---|
 | Shared verification, quality and tracking skills | Quality assurance, Verification, Validation, Quality control, Corrective action, Weakness prevention, Controls and benchmarks, POA&M, punch list, workflow and traceability, Remediation | None left | 9 of 9 done |
 | What must never happen: control logic, APIs, AI and IoT on one list | PLC and control logic engineering: what must never happen, API and application testing, AI model testing, AI agent testing, IoT and embedded device testing | None left | 5 of 5 done |
 | Test and acceptance skills | ISA/IEC 62443-3-3 and 4-2 technical testing, Acceptance testing: FAT, SAT and UAT, Operational test and evaluation, Dynamic testing, Intrusive test case V&V | None left | 5 of 5 done |
-| Languages | Python, C, SQL, C++ | Rust, Java, JavaScript, TypeScript and Node.js, Objective-C, R | 4 of 9 done |
+| Languages | Python, C, SQL, C++, Java | JavaScript, TypeScript and Node.js, C# and .NET, Visual Basic and VBA, Shell and PowerShell, Go, Kotlin, Assembly, Rust, Objective-C, Swift, R, VHDL and Verilog | 5 of 17 done |
 | Control logic | Safety logic | Structured Text, Ladder Diagram, Function Block Diagram, Sequential Function Chart, Instruction List | 1 of 6 done |
-| Operating systems | None yet | Windows, Linux, macOS, FreeBSD, Android, iOS and iPadOS | 0 of 6 done |
-| Real-time operating systems | None yet | VxWorks, QNX, Nucleus, Windows CE and Windows Embedded Compact, INTEGRITY, PikeOS, LynxOS, FreeRTOS, Zephyr, ThreadX, RTEMS | 0 of 11 done |
+| Operating systems | None yet | Linux, Windows, FreeBSD, Android, iOS and iPadOS, macOS | 0 of 6 done |
+| Real-time operating systems | None yet | VxWorks, QNX, Windows CE and Windows Embedded Compact, Nucleus, FreeRTOS, ThreadX, Zephyr, INTEGRITY, PikeOS, LynxOS, RTEMS | 0 of 11 done |
 | Peripherals, one by one | None yet | Sensors and transmitters, Valves, actuators and positioners, Drives and motor starters, Remote I/O modules, Protective relays and meters, HMI panels and operator tablets, Gateways and protocol converters, Radios, modems and antennas, Cameras and access control, USB devices and engineering laptops, Handheld communicators and calibrators, UPS, PDU and power supplies | 0 of 12 done |
-| Protocols, one by one | None yet | Modbus TCP, Modbus RTU and ASCII, EtherNet/IP and CIP, Siemens S7comm and S7comm-Plus, DNP3 and Secure Authentication, BACnet/IP and MS/TP, OPC UA | 0 of 7 done |
-| The rest of the stack, one by one | None yet | Every conduit, and every other language, logic language and protocol on this page, with the IT protocols that they use | Coming |
+| Protocols, one by one | None yet | Modbus TCP, Modbus RTU and ASCII, EtherNet/IP and CIP, PROFINET, Siemens S7comm and S7comm-Plus, BACnet/IP and MS/TP, Niagara Fox, Foxs and oBIX, OPC UA, DNP3 and Secure Authentication, IEC 60870-5-104, IEC 61850 MMS, IEC 61850 GOOSE and Sampled Values, EtherCAT, PROFIBUS DP and PA, OPC DA and Classic, MQTT and MQTT-SN, HART and HART-IP, CIP Safety, PROFIsafe, BACnet/SC, Schneider UMAS, Mitsubishi SLMP and MELSEC, CC-Link IE, Omron FINS, KNX, LonWorks, FOUNDATION Fieldbus, Automatic tank gauges | 0 of 28 done |
+| The rest of the stack, one by one | None yet | Every conduit, and every other logic language and protocol on this page, with the IT protocols that they use | Coming |
 
 ### Required, and not finished until they exist
 
@@ -1063,15 +1102,16 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 
 | Planned skill | What to add to it | Closes part of |
 |---|---|---|
-| Rust (`defect-testing:rust`) | Crates, compared with OSV | [WP-GAP-04](./Engineering_References/weakness-prevention/GAPS.md#wp-gap-04) Open source packages |
-| Java (`defect-testing:java`) | Scripts inside of Java based HMI and gateway products | [SQL-GAP-04](./Programming_Languages/sql-security-defect-testing/GAPS.md#sql-gap-04) Historians and plant tools |
-| Java (`defect-testing:java`) | What Hibernate and other mappers build | [SQL-GAP-07](./Programming_Languages/sql-security-defect-testing/GAPS.md#sql-gap-07) Defects the scanner misses |
-| Java (`defect-testing:java`) | Packages of Maven, compared with OSV | [WP-GAP-04](./Engineering_References/weakness-prevention/GAPS.md#wp-gap-04) Open source packages |
-| Java (`defect-testing:java`) | Servers and Android apps: queries, files, objects from strangers, rights in each call | [API-GAP-09](./Engineering_References/api-application-testing/GAPS.md#api-gap-09) Programs and apps as built files |
 | JavaScript, TypeScript and Node.js (`defect-testing:nodejs`) | What query builders of Node.js build | [SQL-GAP-07](./Programming_Languages/sql-security-defect-testing/GAPS.md#sql-gap-07) Defects the scanner misses |
 | JavaScript, TypeScript and Node.js (`defect-testing:nodejs`) | Packages of npm, compared with OSV | [WP-GAP-04](./Engineering_References/weakness-prevention/GAPS.md#wp-gap-04) Open source packages |
 | JavaScript, TypeScript and Node.js (`defect-testing:nodejs`) | Web servers and flows, such as Node-RED | [API-GAP-09](./Engineering_References/api-application-testing/GAPS.md#api-gap-09) Programs and apps as built files |
 | JavaScript, TypeScript and Node.js (`defect-testing:nodejs`) | Tool servers in JavaScript and TypeScript: what each tool really calls | [AAG-GAP-02](./Engineering_References/ai-agent-testing/GAPS.md#aag-gap-02) What a tool really does |
+| C# and .NET (`defect-testing:dotnet`) | The .NET side of C++/CLI and COM interop | [CPP-GAP-01](./Programming_Languages/cpp-security-defect-testing/GAPS.md#cpp-gap-01) Windows, COM and the Microsoft compiler |
+| Kotlin (`defect-testing:kotlin`) | Kotlin in Android apps and services, and its border to Java | [JAVA-GAP-04](./Programming_Languages/java-security-defect-testing/GAPS.md#java-gap-04) Android, Java ME, Java Card and real-time Java |
+| Assembly (`defect-testing:assembly`) | Startup code and interrupt entry of each processor, which these compilers leave to assembly | [C-GAP-04](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-04) Commercial and small embedded compilers |
+| Assembly (`defect-testing:assembly`) | Startup code and interrupt entry of each processor, which these compilers leave to assembly | [CPP-GAP-04](./Programming_Languages/cpp-security-defect-testing/GAPS.md#cpp-gap-04) Embedded and plant toolchains |
+| Assembly (`defect-testing:assembly`) | Start code and drivers without source | [IOT-GAP-01](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-01) Firmware files |
+| Rust (`defect-testing:rust`) | Crates, compared with OSV | [WP-GAP-04](./Engineering_References/weakness-prevention/GAPS.md#wp-gap-04) Open source packages |
 | Objective-C (`defect-testing:objective-c`) | The Objective-C and Swift side of XPC, Keychain and app permissions, because most Mac code calls these from there | [C-GAP-01](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-01) macOS |
 | Objective-C (`defect-testing:objective-c`) | The Objective-C side of XPC, Keychain and app permissions | [CPP-GAP-02](./Programming_Languages/cpp-security-defect-testing/GAPS.md#cpp-gap-02) macOS, iOS and Objective-C++ |
 | Structured Text (`logic-testing:structured-text`) | A retest command that runs in a simulator, because controller logic has no other safe way | [FIX-GAP-01](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-01) Languages without a skill |
@@ -1082,20 +1122,23 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | Function Block Diagram (`logic-testing:fbd`) | Difference of two FBD programs, wire by wire | [AIM-GAP-05](./Engineering_References/ai-model-testing/GAPS.md#aim-gap-05) Projects in the format of the maker |
 | Sequential Function Chart (`logic-testing:sfc`) | GRAPH of Siemens and SFC of Rockwell with their settings | [PLC-GAP-02](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-02) Parts of the languages that are not searched |
 | Instruction List (`logic-testing:instruction-list`) | STL and jumps | [PLC-GAP-02](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-02) Parts of the languages that are not searched |
-| Windows (`os-testing:windows`) | How Windows loads, starts, isolates and updates programs and drivers, with test places for old and new versions | [C-GAP-02](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-02) Windows |
-| Windows (`os-testing:windows`) | How Windows loads, starts, isolates and updates programs and drivers, with test places for old and new versions | [CPP-GAP-01](./Programming_Languages/cpp-security-defect-testing/GAPS.md#cpp-gap-01) Windows, COM and the Microsoft compiler |
-| Windows (`os-testing:windows`) | Settings of Windows with what each one does, protects and breaks near a plant | [KB-GAP-01](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-01) More benchmarks |
 | Linux (`os-testing:linux`) | How Linux loads, starts and isolates programs and drivers | [CPP-GAP-12](./Programming_Languages/cpp-security-defect-testing/GAPS.md#cpp-gap-12) Libraries, robots, kernels and GPUs |
 | Linux (`os-testing:linux`) | Settings of Linux with what each one does, protects and breaks near a plant | [KB-GAP-01](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-01) More benchmarks |
 | Linux (`os-testing:linux`) | What to look for in the Linux image of a device: version, services, accounts, keys and update | [IOT-GAP-01](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-01) Firmware files |
-| macOS (`os-testing:macos`) | How macOS signs, starts, isolates and updates programs, with a Mac as test place | [C-GAP-01](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-01) macOS |
-| macOS (`os-testing:macos`) | How macOS signs, starts, isolates and updates programs | [CPP-GAP-02](./Programming_Languages/cpp-security-defect-testing/GAPS.md#cpp-gap-02) macOS, iOS and Objective-C++ |
-| macOS (`os-testing:macos`) | Settings of macOS with what each one does, protects and breaks near a plant | [KB-GAP-01](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-01) More benchmarks |
+| Windows (`os-testing:windows`) | How Windows loads, starts, isolates and updates programs and drivers, with test places for old and new versions | [C-GAP-02](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-02) Windows |
+| Windows (`os-testing:windows`) | How Windows loads, starts, isolates and updates programs and drivers, with test places for old and new versions | [CPP-GAP-01](./Programming_Languages/cpp-security-defect-testing/GAPS.md#cpp-gap-01) Windows, COM and the Microsoft compiler |
+| Windows (`os-testing:windows`) | How Windows starts, isolates and updates the programs and services that run Java | [JAVA-GAP-03](./Programming_Languages/java-security-defect-testing/GAPS.md#java-gap-03) Windows, macOS and other processors |
+| Windows (`os-testing:windows`) | Settings of Windows with what each one does, protects and breaks near a plant | [KB-GAP-01](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-01) More benchmarks |
 | FreeBSD (`os-testing:freebsd`) | Settings of FreeBSD with what each one does, protects and breaks near a plant | [KB-GAP-01](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-01) More benchmarks |
+| Android (`os-testing:android`) | How Android starts, isolates and updates apps, and what each version protects | [JAVA-GAP-04](./Programming_Languages/java-security-defect-testing/GAPS.md#java-gap-04) Android, Java ME, Java Card and real-time Java |
 | Android (`os-testing:android`) | Settings of Android with what each one does, protects and breaks near a plant | [KB-GAP-01](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-01) More benchmarks |
 | iOS and iPadOS (`os-testing:ios`) | How iOS signs, starts, isolates and updates apps, with a device as test place | [C-GAP-01](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-01) macOS |
 | iOS and iPadOS (`os-testing:ios`) | How iOS signs, starts, isolates and updates apps | [CPP-GAP-02](./Programming_Languages/cpp-security-defect-testing/GAPS.md#cpp-gap-02) macOS, iOS and Objective-C++ |
 | iOS and iPadOS (`os-testing:ios`) | Settings of iOS and iPadOS with what each one does, protects and breaks near a plant | [KB-GAP-01](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-01) More benchmarks |
+| macOS (`os-testing:macos`) | How macOS signs, starts, isolates and updates programs, with a Mac as test place | [C-GAP-01](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-01) macOS |
+| macOS (`os-testing:macos`) | How macOS signs, starts, isolates and updates programs | [CPP-GAP-02](./Programming_Languages/cpp-security-defect-testing/GAPS.md#cpp-gap-02) macOS, iOS and Objective-C++ |
+| macOS (`os-testing:macos`) | The same for macOS | [JAVA-GAP-03](./Programming_Languages/java-security-defect-testing/GAPS.md#java-gap-03) Windows, macOS and other processors |
+| macOS (`os-testing:macos`) | Settings of macOS with what each one does, protects and breaks near a plant | [KB-GAP-01](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-01) More benchmarks |
 | VxWorks (`rtos-testing:vxworks`) | Priorities, stack depth, interrupts and watchdog, measured on the board | [C-GAP-05](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-05) Behavior on the real board |
 | VxWorks (`rtos-testing:vxworks`) | The same for VxWorks, with C++ exceptions and real time processes | [CPP-GAP-05](./Programming_Languages/cpp-security-defect-testing/GAPS.md#cpp-gap-05) Behavior on the real target |
 | VxWorks (`rtos-testing:vxworks`) | How to tell the version from the image or the network, and what each version brings along | [IOT-GAP-01](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-01) Firmware files |
@@ -1115,37 +1158,35 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | Modbus RTU and ASCII (`protocol-testing:modbus-rtu`) | The devices, addresses and registers behind each connection, as rows for the list of inputs and outputs | [VAL-GAP-08](./Verification_and_Validation/validation/GAPS.md#val-gap-08) Which part touches which |
 | EtherNet/IP and CIP (`protocol-testing:ethernet-ip`) | Steps, answers and wrong requests of the protocol as a link for `dynamic-testing`, with a simulated target | [DYN-GAP-02](./Verification_and_Validation/dynamic-testing/GAPS.md#dyn-gap-02) Other protocols |
 | Siemens S7comm and S7comm-Plus (`protocol-testing:s7comm`) | Steps, answers and wrong requests of the protocol as a link for `dynamic-testing`, with a simulated target | [DYN-GAP-02](./Verification_and_Validation/dynamic-testing/GAPS.md#dyn-gap-02) Other protocols |
-| DNP3 and Secure Authentication (`protocol-testing:dnp3`) | Steps, answers and wrong frames of the protocol as a link for `dynamic-testing`, with a simulated target | [DYN-GAP-02](./Verification_and_Validation/dynamic-testing/GAPS.md#dyn-gap-02) Other protocols |
 | BACnet/IP and MS/TP (`protocol-testing:bacnet`) | Steps, answers and wrong requests of the protocol as a link for `dynamic-testing`, with a simulated target | [DYN-GAP-02](./Verification_and_Validation/dynamic-testing/GAPS.md#dyn-gap-02) Other protocols |
 | BACnet/IP and MS/TP (`protocol-testing:bacnet`) | Priorities and writes behind a building automation portal | [API-GAP-04](./Engineering_References/api-application-testing/GAPS.md#api-gap-04) Protocols behind the interface |
+| Niagara Fox, Foxs and oBIX (`protocol-testing:niagara-fox`) | Fox and Foxs from the outside: rights, old stations, and clients that nobody knows | [JAVA-GAP-01](./Programming_Languages/java-security-defect-testing/GAPS.md#java-gap-01) SCADA and building automation products |
+| OPC UA (`protocol-testing:opc-ua`) | OPC UA servers and clients in Java: policies, certificates and quality | [JAVA-GAP-01](./Programming_Languages/java-security-defect-testing/GAPS.md#java-gap-01) SCADA and building automation products |
 | OPC UA (`protocol-testing:opc-ua`) | Steps, sessions, roles and wrong requests of the protocol as a link for `dynamic-testing`, with a simulated target | [DYN-GAP-02](./Verification_and_Validation/dynamic-testing/GAPS.md#dyn-gap-02) Other protocols |
 | OPC UA (`protocol-testing:opc-ua`) | Policies, users and writable nodes behind an API | [API-GAP-04](./Engineering_References/api-application-testing/GAPS.md#api-gap-04) Protocols behind the interface |
 | OPC UA (`protocol-testing:opc-ua`) | What the login of a tool server may write and call in the OPC UA server | [AAG-GAP-02](./Engineering_References/ai-agent-testing/GAPS.md#aag-gap-02) What a tool really does |
+| DNP3 and Secure Authentication (`protocol-testing:dnp3`) | Steps, answers and wrong frames of the protocol as a link for `dynamic-testing`, with a simulated target | [DYN-GAP-02](./Verification_and_Validation/dynamic-testing/GAPS.md#dyn-gap-02) Other protocols |
+| IEC 61850 MMS (`protocol-testing:iec-61850-mms`) | Who may change settings and control over MMS | [IOT-GAP-05](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-05) Relays and other IEDs |
+| IEC 61850 GOOSE and Sampled Values (`protocol-testing:goose-sv`) | What a relay does with a false, old or missing message | [IOT-GAP-05](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-05) Relays and other IEDs |
+| EtherCAT (`protocol-testing:ethercat`) | Safety over EtherCAT | [SIS-GAP-07](./Engineering_References/safety-systems-testing/GAPS.md#sis-gap-07) Networks of safety devices |
+| OPC DA and Classic (`protocol-testing:opc-da`) | OPC Classic from the outside: rights, wrong items, lost clients, and values without quality | [CPP-GAP-01](./Programming_Languages/cpp-security-defect-testing/GAPS.md#cpp-gap-01) Windows, COM and the Microsoft compiler |
+| MQTT and MQTT-SN (`protocol-testing:mqtt`) | Topics, wills, retained messages and rights of the broker, from the themes STREAM and FLOW | [API-GAP-04](./Engineering_References/api-application-testing/GAPS.md#api-gap-04) Protocols behind the interface |
+| CIP Safety (`protocol-testing:cip-safety`) | CIP Safety | [SIS-GAP-07](./Engineering_References/safety-systems-testing/GAPS.md#sis-gap-07) Networks of safety devices |
+| PROFIsafe (`protocol-testing:profisafe`) | PROFIsafe | [SIS-GAP-07](./Engineering_References/safety-systems-testing/GAPS.md#sis-gap-07) Networks of safety devices |
 | RS-485 (`conduit-testing:rs-485`) | Limits for route, shield, termination and signal, measured on site | [QC-GAP-02](./Quality_and_Improvement/quality-control/GAPS.md#qc-gap-02) Checks with instruments and on site |
-| Assembly (`defect-testing:assembly`) | Startup code and interrupt entry of each processor, which these compilers leave to assembly | [C-GAP-04](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-04) Commercial and small embedded compilers |
-| Assembly (`defect-testing:assembly`) | Startup code and interrupt entry of each processor, which these compilers leave to assembly | [CPP-GAP-04](./Programming_Languages/cpp-security-defect-testing/GAPS.md#cpp-gap-04) Embedded and plant toolchains |
-| Assembly (`defect-testing:assembly`) | Start code and drivers without source | [IOT-GAP-01](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-01) Firmware files |
-| C# and .NET (`defect-testing:dotnet`) | The .NET side of C++/CLI and COM interop | [CPP-GAP-01](./Programming_Languages/cpp-security-defect-testing/GAPS.md#cpp-gap-01) Windows, COM and the Microsoft compiler |
 | Vendor function blocks and libraries (`logic-testing:vendor-blocks`) | How to export and compare locked blocks of each vendor | [FIX-GAP-02](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-02) Controllers and devices |
 | Vendor function blocks and libraries (`logic-testing:vendor-blocks`) | How to export and compare blocks of each vendor, and which parts change by themselves | [VAL-GAP-01](./Verification_and_Validation/validation/GAPS.md#val-gap-01) Exports of controllers and devices |
 | Vendor function blocks and libraries (`logic-testing:vendor-blocks`) | What the blocks of each maker do | [PLC-GAP-02](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-02) Parts of the languages that are not searched |
 | Vendor function blocks and libraries (`logic-testing:vendor-blocks`) | The blocks and export formats of each maker | [PLC-GAP-10](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-10) Exports of each platform |
 | Vendor function blocks and libraries (`logic-testing:vendor-blocks`) | What the certified blocks of each maker do | [SIS-GAP-04](./Engineering_References/safety-systems-testing/GAPS.md#sis-gap-04) Certified blocks |
 | Vendor function blocks and libraries (`logic-testing:vendor-blocks`) | Blocks of makers that an AI uses wrongly or invents | [AIM-GAP-05](./Engineering_References/ai-model-testing/GAPS.md#aim-gap-05) Projects in the format of the maker |
-| CIP Safety (`protocol-testing:cip-safety`) | CIP Safety | [SIS-GAP-07](./Engineering_References/safety-systems-testing/GAPS.md#sis-gap-07) Networks of safety devices |
 | Database connections (`protocol-testing:database`) | Accounts and rights of the application in its database | [API-GAP-04](./Engineering_References/api-application-testing/GAPS.md#api-gap-04) Protocols behind the interface |
 | Central login (`protocol-testing:directory-login`) | The login service behind an application | [API-GAP-04](./Engineering_References/api-application-testing/GAPS.md#api-gap-04) Protocols behind the interface |
 | DLMS/COSEM metering (`protocol-testing:dlms-cosem`) | Roles, keys and the disconnect of a meter | [IOT-GAP-06](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-06) Meters that decide a bill |
-| EtherCAT (`protocol-testing:ethercat`) | Safety over EtherCAT | [SIS-GAP-07](./Engineering_References/safety-systems-testing/GAPS.md#sis-gap-07) Networks of safety devices |
-| IEC 61850 GOOSE and Sampled Values (`protocol-testing:goose-sv`) | What a relay does with a false, old or missing message | [IOT-GAP-05](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-05) Relays and other IEDs |
-| IEC 61850 MMS (`protocol-testing:iec-61850-mms`) | Who may change settings and control over MMS | [IOT-GAP-05](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-05) Relays and other IEDs |
 | Model Context Protocol (`protocol-testing:mcp`) | Late, doubled and swapped answers between agent and tool server, and roles of tools, as cases for `dynamic-testing` | [DYN-GAP-02](./Verification_and_Validation/dynamic-testing/GAPS.md#dyn-gap-02) Other protocols |
 | Model Context Protocol (`protocol-testing:mcp`) | The messages, logins and versions of MCP itself | [AIM-GAP-02](./Engineering_References/ai-model-testing/GAPS.md#aim-gap-02) Tools, rights and MCP of agents |
 | Model Context Protocol (`protocol-testing:mcp`) | The checks marked with `deeper` in `assets/checks.json`, for the edition 2026-07-28 and older ones, and what a client does when an answer breaks off | [AAG-GAP-03](./Engineering_References/ai-agent-testing/GAPS.md#aag-gap-03) Messages of MCP and A2A |
 | Model Context Protocol (`protocol-testing:mcp`) | Reads `work-for-protocol-testing.csv`, and gives back the columns of `results-template.csv` | [AAG-GAP-03](./Engineering_References/ai-agent-testing/GAPS.md#aag-gap-03) Messages of MCP and A2A |
-| MQTT and MQTT-SN (`protocol-testing:mqtt`) | Topics, wills, retained messages and rights of the broker, from the themes STREAM and FLOW | [API-GAP-04](./Engineering_References/api-application-testing/GAPS.md#api-gap-04) Protocols behind the interface |
-| OPC DA and Classic (`protocol-testing:opc-da`) | OPC Classic from the outside: rights, wrong items, lost clients, and values without quality | [CPP-GAP-01](./Programming_Languages/cpp-security-defect-testing/GAPS.md#cpp-gap-01) Windows, COM and the Microsoft compiler |
-| PROFIsafe (`protocol-testing:profisafe`) | PROFIsafe | [SIS-GAP-07](./Engineering_References/safety-systems-testing/GAPS.md#sis-gap-07) Networks of safety devices |
 | Media redundancy (`protocol-testing:redundancy`) | How long a ring needs, and what control does meanwhile | [IOT-GAP-07](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-07) Network devices |
 | SEL ASCII and RTAC (`protocol-testing:sel`) | Access levels of the service port | [IOT-GAP-05](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-05) Relays and other IEDs |
 | Serial device servers and gateways (`protocol-testing:serial-gateways`) | What a converter passes, and what it answers when one side is silent | [IOT-GAP-07](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-07) Network devices |

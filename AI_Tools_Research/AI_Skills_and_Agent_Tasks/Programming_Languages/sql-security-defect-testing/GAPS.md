@@ -79,10 +79,9 @@ What this skill does not do yet, or was never tried on.
   2. Run the steps `tools` and `project`.
   3. Add the form of the file to `markup()`, and the words to `SIGNS` in `sqlmodel.py`.
   4. Add a small invented file of the same form to the samples.
+  5. Test the Java code of modules and gateways with `java-security-defect-testing`, and the scripts in their projects with the Python skill. The products run them as Jython.
 - **Where:** `scripts/extract.py`, `scripts/sqlmodel.py`, `scripts/checks_words.py`, `evals/samples/historian.sql`
 - **Closed when:** No statement of your export is missing, and the query modes are recognized
-- **What to add to planned skills:**
-  - Java defect testing (`defect-testing:java`): Scripts inside of Java based HMI and gateway products
 
 ## SQL-GAP-05
 
@@ -126,10 +125,10 @@ What this skill does not do yet, or was never tried on.
   1. Run the step `project` on code with known mistakes.
   2. For each one that was missed, add a sample and a check in `rules.py` and the `checks_` files.
   3. Log the statements of a test server for a day, and scan the log as an SQL file. It shows what the ORM really sends.
+  4. For Hibernate, JPA and MyBatis, scan the Java code and the mapper files with `java-security-defect-testing`. It finds statements that are built from text, and mappers that put text into them.
 - **Where:** `scripts/rules.py`, `scripts/checks_build.py`, `scripts/checks_logic.py`, `evals/samples`
 - **Closed when:** The missed cases are samples, and the scanner finds them
 - **What to add to planned skills:**
-  - Java defect testing (`defect-testing:java`): What Hibernate and other mappers build
   - JavaScript, TypeScript and Node.js (`defect-testing:nodejs`): What query builders of Node.js build
 
 ## SQL-GAP-08

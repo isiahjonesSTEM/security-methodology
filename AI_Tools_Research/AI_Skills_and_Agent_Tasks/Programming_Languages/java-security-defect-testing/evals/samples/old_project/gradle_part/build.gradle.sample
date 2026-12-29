@@ -1,0 +1,13 @@
+repositories {
+    maven { url 'http://repo.plant.example/gradle' }                      // EXPECT JAVA-BLD-01 JAVA-BLD-05
+    mavenCentral()
+}
+apply from: 'https://builds.plant.example/common.gradle'                  // EXPECT JAVA-BLD-08
+sourceCompatibility = 1.7                                                 // EXPECT JAVA-BLD-07
+dependencies {
+    implementation 'org.yaml:snakeyaml:1.+'                               // EXPECT JAVA-BLD-03
+    implementation files('libs/driver.jar')                               // EXPECT JAVA-BLD-09
+}
+test { ignoreFailures = true }                                            // EXPECT JAVA-BLD-06
+android { buildTypes { release { debuggable true } } }                    // EXPECT JAVA-BLD-10
+android { defaultConfig { minSdkVersion 19 } }                            // EXPECT JAVA-AND-11

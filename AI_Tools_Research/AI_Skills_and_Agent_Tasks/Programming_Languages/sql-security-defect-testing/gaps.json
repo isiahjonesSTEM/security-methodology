@@ -87,7 +87,8 @@
     "Export a project without passwords.",
     "Run the steps `tools` and `project`.",
     "Add the form of the file to `markup()`, and the words to `SIGNS` in `sqlmodel.py`.",
-    "Add a small invented file of the same form to the samples."
+    "Add a small invented file of the same form to the samples.",
+    "Test the Java code of modules and gateways with `java-security-defect-testing`, and the scripts in their projects with the Python skill. The products run them as Jython."
    ],
    "where": [
     "scripts/extract.py",
@@ -98,12 +99,7 @@
    "needs": "An export of your HMI, gateway, historian or ETL project",
    "kit": "tools",
    "done_when": "No statement of your export is missing, and the query modes are recognized",
-   "roadmap": [
-    {
-     "skill": "defect-testing:java",
-     "add": "Scripts inside of Java based HMI and gateway products"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "SQL-GAP-05",
@@ -158,7 +154,8 @@
    "how": [
     "Run the step `project` on code with known mistakes.",
     "For each one that was missed, add a sample and a check in `rules.py` and the `checks_` files.",
-    "Log the statements of a test server for a day, and scan the log as an SQL file. It shows what the ORM really sends."
+    "Log the statements of a test server for a day, and scan the log as an SQL file. It shows what the ORM really sends.",
+    "For Hibernate, JPA and MyBatis, scan the Java code and the mapper files with `java-security-defect-testing`. It finds statements that are built from text, and mappers that put text into them."
    ],
    "where": [
     "scripts/rules.py",
@@ -170,10 +167,6 @@
    "kit": "project",
    "done_when": "The missed cases are samples, and the scanner finds them",
    "roadmap": [
-    {
-     "skill": "defect-testing:java",
-     "add": "What Hibernate and other mappers build"
-    },
     {
      "skill": "defect-testing:nodejs",
      "add": "What query builders of Node.js build"
