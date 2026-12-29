@@ -1,0 +1,152 @@
+{
+ ".env": {
+  "1": [
+   "JS-SEC-03"
+  ]
+ },
+ ".github/workflows/release.yml": {
+  "9": [
+   "JS-PKG-11"
+  ],
+  "7": [
+   "JS-PKG-11"
+  ]
+ },
+ ".npmrc": {
+  "2": [
+   "JS-SEC-03"
+  ],
+  "3": [
+   "JS-TLS-01"
+  ]
+ },
+ "Dockerfile": {
+  "1": [
+   "JS-BLD-02"
+  ],
+  "3": [
+   "JS-BLD-03"
+  ],
+  "4": [
+   "JS-BLD-04"
+  ],
+  "5": [
+   "JS-PKG-03"
+  ],
+  "6": [
+   "JS-BLD-02"
+  ]
+ },
+ "binding.gyp": {
+  "1": [
+   "JS-NAT-01"
+  ]
+ },
+ "device/duktape.h": {
+  "1": [
+   "JS-EMB-05"
+  ]
+ },
+ "gateway.service": {
+  "5": [
+   "JS-RUN-03",
+   "JS-RUN-04"
+  ]
+ },
+ "lib/widget.min.js": {
+  "1": [
+   "JS-BLD-06"
+  ]
+ },
+ "package.json": {
+  "1": [
+   "JS-PKG-10"
+  ],
+  "5": [
+   "JS-OLD-01"
+  ],
+  "7": [
+   "JS-RUN-01",
+   "JS-RUN-05"
+  ],
+  "8": [
+   "JS-RUN-02"
+  ],
+  "9": [
+   "JS-BLD-05"
+  ],
+  "10": [
+   "JS-CLD-06"
+  ],
+  "11": [
+   "JS-PKG-04"
+  ],
+  "14": [
+   "JS-OLD-07"
+  ],
+  "15": [
+   "JS-PKG-02"
+  ],
+  "16": [
+   "JS-PKG-08"
+  ],
+  "17": [
+   "JS-PKG-06"
+  ],
+  "18": [
+   "JS-PKG-08"
+  ],
+  "19": [
+   "JS-PKG-05"
+  ],
+  "20": [
+   "JS-PKG-07"
+  ],
+  "21": [
+   "JS-ELE-07"
+  ],
+  "23": [
+   "JS-ELE-06",
+   "JS-ELE-08"
+  ]
+ },
+ "src/index.js": {
+  "3": [
+   "JS-PKG-12"
+  ]
+ },
+ "tsconfig.json": {
+  "4": [
+   "JS-TSC-08"
+  ],
+  "5": [
+   "JS-TSC-09"
+  ],
+  "3": [
+   "JS-OLD-09"
+  ]
+ },
+ "web/jquery-1.12.4.min.js": {
+  "1": [
+   "JS-OLD-04"
+  ]
+ },
+ "web/panel.bundle.min.js": {
+  "1": [
+   "JS-BLD-07"
+  ]
+ },
+ "webpack.config.js": {
+  "5": [
+   "JS-BLD-01"
+  ],
+  "7": [
+   "JS-BLD-03"
+  ]
+ },
+ "yarn.lock": {
+  "5": [
+   "JS-PKG-09"
+  ]
+ }
+}

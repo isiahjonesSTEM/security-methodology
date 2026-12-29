@@ -126,10 +126,9 @@ What this skill does not do yet, or was never tried on.
   2. For each one that was missed, add a sample and a check in `rules.py` and the `checks_` files.
   3. Log the statements of a test server for a day, and scan the log as an SQL file. It shows what the ORM really sends.
   4. For Hibernate, JPA and MyBatis, scan the Java code and the mapper files with `java-security-defect-testing`. It finds statements that are built from text, and mappers that put text into them.
+  5. For Knex, Sequelize, TypeORM, Prisma and the drivers of Node.js, scan the program with `javascript-security-defect-testing`. It finds raw statements built from text, and filters that take objects from outside.
 - **Where:** `scripts/rules.py`, `scripts/checks_build.py`, `scripts/checks_logic.py`, `evals/samples`
 - **Closed when:** The missed cases are samples, and the scanner finds them
-- **What to add to planned skills:**
-  - JavaScript, TypeScript and Node.js (`defect-testing:nodejs`): What query builders of Node.js build
 
 ## SQL-GAP-08
 

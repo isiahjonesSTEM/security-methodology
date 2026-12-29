@@ -1,0 +1,5 @@
+# yarn lockfile v1
+
+"tags@^1.0.0":
+  version "1.0.0"
+  resolved "http://packages.plant.example/tags/-/tags-1.0.0.tgz#4f1a3a1f"

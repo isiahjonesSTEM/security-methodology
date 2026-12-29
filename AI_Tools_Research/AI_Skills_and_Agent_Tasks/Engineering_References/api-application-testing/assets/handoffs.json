@@ -131,6 +131,19 @@
    "until_then": ""
   },
   {
+   "to": "defect-testing:nodejs",
+   "what": "Queries, files, pages, tokens and rights in the JavaScript or TypeScript code of a server, page or app",
+   "file": "work-for-defect-testing.csv",
+   "sends": [
+    "id",
+    "part",
+    "check",
+    "must_never_happen"
+   ],
+   "takes_back": [],
+   "until_then": ""
+  },
+  {
    "to": "requirement-testing:iec-62443",
    "what": "What failed or was shown, for each requirement of 62443-4-2 behind it",
    "file": "checks.csv",

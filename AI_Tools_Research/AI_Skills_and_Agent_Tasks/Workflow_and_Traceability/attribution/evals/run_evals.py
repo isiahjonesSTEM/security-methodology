@@ -19,7 +19,7 @@ with open(os.path.join(TOP, "catalog.json"), encoding="utf-8") as fh:
 # skill: its tool with a record
 RECORD = {"independent-verification": "verify", "validation": "validate", "quality-assurance": "qa", "quality-control": "qc", "corrective-action": "capa", "weakness-prevention": "prevent", "controls-and-benchmarks": "controls",
           "plc-logic-engineering": "never_list", "safety-systems-testing": "safety", "api-application-testing": "apptest", "ai-model-testing": "aitest", "ai-agent-testing": "agenttest", "iot-device-testing": "devicetest", "iec-62443-testing": "iec", "acceptance-testing": "accept", "operational-test-evaluation": "ote", "dynamic-testing": "dyn"}
-OTHER = {"python-security-defect-testing", "c-security-defect-testing", "cpp-security-defect-testing", "java-security-defect-testing", "sql-security-defect-testing", "poam-and-traceability", "approved-fix-remediation"}
+OTHER = {"python-security-defect-testing", "c-security-defect-testing", "cpp-security-defect-testing", "java-security-defect-testing", "javascript-security-defect-testing", "sql-security-defect-testing", "poam-and-traceability", "approved-fix-remediation"}
 FOLDER = {s["name"]: os.path.join(TOP, os.path.dirname(s["path"])) for s in CATALOG["skills"]}
 AI = ("--by", "Reader bot", "--agent", "--model", "Model A 1", "--session", "s7", "--why", "The owner asked for it")
 HUMAN = ("--by", "Dana Lee", "--why", "Line 2 starts on Monday", "--where", "Plant North, line 2")

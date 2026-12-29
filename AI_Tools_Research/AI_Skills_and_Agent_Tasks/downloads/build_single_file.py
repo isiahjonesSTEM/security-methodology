@@ -16,12 +16,12 @@ def without_names(text):
     out, cut = [], False
     for line in text.split("\n"):
         cells = line.split(" | ")
-        cut = line.endswith(("| Names |", "| Functions |", "| Public types |")) or cut and line.startswith("|")
+        cut = line.endswith(("| Names |", "| Functions |", "| Public types |", "| Public names |")) or cut and line.startswith("|")
         out.append(" | ".join(cells[:3]) + " |" if cut and len(cells) > 3 else "|---|---|---|" if cut and line.startswith("|---") else line)
     return "\n".join(out)
 
 
-for name, language in (("python-security-defect-testing", "Python"), ("c-security-defect-testing", "C"), ("cpp-security-defect-testing", "C++"), ("java-security-defect-testing", "Java"), ("sql-security-defect-testing", "SQL")):
+for name, language in (("python-security-defect-testing", "Python"), ("c-security-defect-testing", "C"), ("cpp-security-defect-testing", "C++"), ("java-security-defect-testing", "Java"), ("javascript-security-defect-testing", "JavaScript"), ("sql-security-defect-testing", "SQL")):
     def part(path, after=None, before=None):
         with open(os.path.join(HERE, "..", "Programming_Languages", name, path), encoding="utf-8") as fh:
             text = fh.read()
@@ -35,7 +35,7 @@ for name, language in (("python-security-defect-testing", "Python"), ("c-securit
             "Parts 3 and 4 are reference: look up what the code uses. Part 5 lists what the skill does not cover.", "", "# Part 1: how to review", "",
             part("variants/llm.md", "\n---\n", "\n---\n"), "", "# Part 2: images, video, audio and binary files", "",
             part("variants/lmm.md", "\n---\n", "\n---\n"), "", "# Part 3: known patterns", "", part("references/checks.md").split("\n", 1)[1].strip(),
-            "", "# Part 4: the whole language", "", (without_names if language in ("C++", "Java") else str)(part("references/language-surface.md").split("\n", 1)[1].strip()),
+            "", "# Part 4: the whole language", "", (without_names if language in ("C++", "Java", "JavaScript") else str)(part("references/language-surface.md").split("\n", 1)[1].strip()),
             "", "# Part 5: what this skill does not cover", "", "Tell the person when their material falls in one of these. The skill's `GAPS.md` says how to close each.", "",
             "\n".join("- **" + g["topic"] + "**: " + g["missing"] for g in gaps_of(name)), ""]
     with open(os.path.join(HERE, f"{name}_single-file.md"), "w", encoding="utf-8") as fh:
