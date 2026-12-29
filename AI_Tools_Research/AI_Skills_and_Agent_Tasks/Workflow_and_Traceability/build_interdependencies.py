@@ -171,7 +171,7 @@ out = ["# Interdependencies", "", "How everything in this catalog depends on eve
        "system, peripheral, protocol and conduit has or will have its own skill. This page shows what is available, what is coming, and how a weakness in one can come from or "
        "spread to another.", "", f"**{len(stack)} parts of the stack, {sum(k in have for k in stack)} available now.** " + data["stack_note"], "",
        "`interdependencies.json` is the source, and skills read it. This page is built from it.", ""]
-out += ["## The list, in this order", "", "| Part | Skills | Done | Which are done |", "|---|---|---|---|", f"| [Foundation skills](#foundation-skills) | {count(foundation)} | {'All of them' if foundation <= have else 'See the table'} |",
+out += ["## The list", "", "| Part | Skills | Done | Which are done |", "|---|---|---|---|", f"| [Foundation skills](#foundation-skills) | {count(foundation)} | {'All of them' if foundation <= have else 'See the table'} |",
         *[f"| [{plural(lay)}](#{plural(lay).lower().replace(' ', '-')}) | {count([k for k in in_layer(lay) if k not in foundation])} | {finished([k for k in in_layer(lay) if k not in foundation]) or elsewhere(in_layer(lay)) or 'None yet'} |" for lay in layers]]
 out += ["", "## Safety, quality, security and traceability as one method", "", data["focus"]["note"], "", "| Look at it for | Ask | Examples |", "|---|---|---|",
        *[f"| {x['name']} | {x['asks']} | {x['examples']} |" for x in data["focus"]["lenses"]], "", *[f"- {x}" for x in data["focus"]["rules"]], "", "| Skill | Safety | Quality | Security | Traceability |", "|---|---|---|---|---|", *[f"| {k} | {x['safety']} | {x['quality']} | {x['security']} | {x['traceability']} |" for k, x in sorted(data["focus"]["skills"].items(), key=lambda kx: first(capability[kx[0]]))]]
@@ -246,7 +246,7 @@ out += [f"| {lay} | {sum(x['layer'] == lay for x in data['stack'])} | {say.forma
 rules = data["quality_control"]
 out += ["", "## Every part, checked before release", "", rules["note"], "", "| Layer | Checks |", "|---|---|"]
 out += [f"| {lay} | {'<br>'.join(c['check'].format(name='the part')[0].upper() + c['check'].format(name='the part')[1:] for c in rows)} |" for lay, rows in rules["by_layer"].items()]
-out += ["", "## Build plan", "", plan["note"], "", "| Step | Done | Still to come, in order | Status |", "|---|---|---|---|"]
+out += ["", "## Build plan", "", plan["note"], "", "| Topic | Done | Still to come | Status |", "|---|---|---|---|"]
 names = {x["capability"]: x["name"].split(" (")[0] for x in data["areas"] + data["stack"]}
 for x in plan["steps"]:
     left = [c for c in x["needs"] if c not in have]

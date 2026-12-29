@@ -1,0 +1,6 @@
+Manifest-Version: 1.0
+Bundle-SymbolicName: plant.gateway
+X-Note: EXPECT-NEXT JAVA-EMB-01
+DynamicImport-Package: *
+X-Note-2: EXPECT-NEXT JAVA-RFL-06
+Premain-Class: plant.Agent

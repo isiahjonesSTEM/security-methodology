@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>          <!-- EXPECT JAVA-BLD-10 -->
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>plant.example</groupId>
+  <artifactId>historian-link</artifactId>
+  <version>1.0</version>
+  <properties>
+    <maven.compiler.source>1.6</maven.compiler.source>                    <!-- EXPECT JAVA-BLD-07 -->
+    <skipTests>true</skipTests>                                           <!-- EXPECT JAVA-BLD-06 -->
+  </properties>
+  <repositories>                                                          <!-- EXPECT JAVA-BLD-05 -->
+    <repository>
+      <id>plant</id>
+      <url>http://repo.plant.example/maven</url>                          <!-- EXPECT JAVA-BLD-01 -->
+    </repository>
+  </repositories>
+  <dependencies>
+    <dependency>                                                          <!-- EXPECT JAVA-BLD-03 -->
+      <groupId>com.google.code.gson</groupId>
+      <artifactId>gson</artifactId>
+      <version>LATEST</version>
+    </dependency>
+    <dependency>                                                          <!-- EXPECT JAVA-BLD-04 -->
+      <groupId>plant.example</groupId>
+      <artifactId>drivers</artifactId>
+      <version>2.0-SNAPSHOT</version>
+    </dependency>
+    <dependency>                                                          <!-- EXPECT JAVA-BLD-09 -->
+      <groupId>vendor</groupId>
+      <artifactId>fieldbus</artifactId>
+      <version>1</version>
+      <scope>system</scope>
+      <systemPath>${project.basedir}/lib/fieldbus.jar</systemPath>
+    </dependency>
+    <dependency>
+      <groupId>log4j</groupId>
+      <artifactId>log4j</artifactId>                                      <!-- EXPECT JAVA-OLD-07 JAVA-OLD-08 -->
+      <version>1.2.17</version>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.logging.log4j</groupId>
+      <artifactId>log4j-core</artifactId>                                 <!-- EXPECT JAVA-LOG-04 -->
+      <version>2.14.1</version>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-core</artifactId>                                <!-- EXPECT JAVA-OLD-08 -->
+      <version>4.3.9.RELEASE</version>
+    </dependency>
+  </dependencies>
+  <build>
+    <plugins>
+      <plugin>                                                            <!-- EXPECT JAVA-BLD-08 -->
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>exec-maven-plugin</artifactId>
+      </plugin>
+    </plugins>
+  </build>
+</project>

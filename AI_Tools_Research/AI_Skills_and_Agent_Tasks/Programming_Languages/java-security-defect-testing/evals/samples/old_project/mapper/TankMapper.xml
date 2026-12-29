@@ -1,0 +1,3 @@
+<mapper namespace="plant.TankMapper">
+  <select id="level" resultType="double">select level from tank order by ${column}</select>      <!-- EXPECT JAVA-SQL-03 -->
+</mapper>

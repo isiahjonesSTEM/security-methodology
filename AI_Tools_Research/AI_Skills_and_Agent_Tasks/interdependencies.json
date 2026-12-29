@@ -35,7 +35,7 @@
    "capability": "defect-testing:java",
    "name": "Java defect testing",
    "order": 2,
-   "gives": "Proven defects in Java libraries reached from Python"
+   "gives": "Proven defects in Java programs, services, SCADA and gateway modules, libraries and apps"
   },
   {
    "capability": "defect-testing:sql",
@@ -1966,12 +1966,266 @@
    "because": "The panel or station that runs the program: accounts, ports, updates and what the operator sees"
   },
   {
+   "from": "defect-testing:java",
+   "when": [
+    "JAVA-NAT",
+    "language:c"
+   ],
+   "needs": "defect-testing:c",
+   "because": "The C code behind a native method trusts the lengths and references Java gives it"
+  },
+  {
+   "from": "defect-testing:java",
+   "when": [
+    "JAVA-NAT",
+    "language:cpp"
+   ],
+   "needs": "defect-testing:cpp",
+   "because": "The C++ side of JNI decides about memory and exceptions that Java cannot see"
+  },
+  {
+   "from": "defect-testing:java",
+   "when": [
+    "JAVA-SQL"
+   ],
+   "needs": "defect-testing:sql",
+   "because": "The statement, the rights of the account and the schema need testing, not only the Java line"
+  },
+  {
+   "from": "defect-testing:java",
+   "when": [
+    "JAVA-SCD",
+    "language:python"
+   ],
+   "needs": "defect-testing:python",
+   "because": "Scripts inside SCADA and gateway products are Python (Jython), and they call this Java code"
+  },
+  {
+   "from": "defect-testing:java",
+   "when": [
+    "language:kotlin"
+   ],
+   "needs": "defect-testing:kotlin",
+   "because": "Kotlin files in the same project share classes with the Java code"
+  },
+  {
+   "from": "defect-testing:java",
+   "when": [
+    "language:javascript",
+    "JAVA-WEB",
+    "JAVA-AND-04"
+   ],
+   "needs": "defect-testing:nodejs",
+   "because": "The page or script in front of this Java code has its own defects"
+  },
+  {
+   "from": "defect-testing:java",
+   "when": [
+    "shared-cause"
+   ],
+   "needs": "corrective-action:root-cause",
+   "because": "The same cause produced several findings, so the process that allowed it needs a corrective action"
+  },
+  {
+   "from": "defect-testing:java",
+   "when": [
+    "shared-cause"
+   ],
+   "needs": "reference:cwe-cpe-cci",
+   "because": "The rule that was missing, and the phase it belongs to, stop the same defect in the next project"
+  },
+  {
+   "from": "defect-testing:java",
+   "when": [
+    "JAVA-WEB",
+    "JAVA-ACC",
+    "JAVA-FRM",
+    "JAVA-PAR",
+    "JAVA-XML"
+   ],
+   "needs": "application-testing:api",
+   "because": "The web interface around this class needs a test of every operation, role and message"
+  },
+  {
+   "from": "defect-testing:java",
+   "when": [
+    "JAVA-NET",
+    "JAVA-RMI",
+    "JAVA-SER",
+    "JAVA-PRT",
+    "JAVA-WEB",
+    "JAVA-SCD",
+    "JAVA-AND",
+    "JAVA-EMB",
+    "JAVA-ACC"
+   ],
+   "needs": "dynamic-testing:input-output",
+   "because": "The source shows a check is missing; running the interface with real inputs shows what happens and proves the fix"
+  },
+  {
+   "from": "defect-testing:java",
+   "when": [
+    "JAVA-SER",
+    "JAVA-RMI",
+    "JAVA-EXP",
+    "JAVA-CMD",
+    "JAVA-SQL",
+    "JAVA-XML",
+    "JAVA-FIL",
+    "JAVA-INJ",
+    "JAVA-RFL",
+    "JAVA-TLS",
+    "JAVA-JVM",
+    "JAVA-LOG-04"
+   ],
+   "needs": "intrusive-testing:v-and-v",
+   "because": "Outside input can reach this, so it needs attack cases in an isolated environment"
+  },
+  {
+   "from": "defect-testing:java",
+   "when": [
+    "JAVA-CON",
+    "JAVA-RES",
+    "JAVA-COL",
+    "JAVA-SAF-09",
+    "JAVA-NET-04",
+    "JAVA-TIM"
+   ],
+   "needs": "operational-test:evaluation",
+   "because": "Races, leaks, a full heap, long pauses and missed cycles show up under realistic load and run time"
+  },
+  {
+   "from": "defect-testing:java",
+   "when": [
+    "JAVA-EXC",
+    "JAVA-NUM",
+    "JAVA-NUL",
+    "JAVA-EQL",
+    "JAVA-STM",
+    "JAVA-CLS",
+    "JAVA-TXT",
+    "JAVA-TIM"
+   ],
+   "needs": "functional-acceptance:test",
+   "because": "Changing error handling, arithmetic or the behavior of a class can change results users rely on"
+  },
+  {
+   "from": "defect-testing:java",
+   "when": [
+    "JAVA-SEC",
+    "JAVA-CRY",
+    "JAVA-OLD",
+    "JAVA-BLD",
+    "JAVA-JAR",
+    "JAVA-JVM",
+    "EXP"
+   ],
+   "needs": "remediation:pull-request",
+   "because": "Needs steps outside the code, such as replacing a key, a library, a Java version or a server, or signing and rolling out again"
+  },
+  {
+   "from": "defect-testing:java",
+   "when": [
+    "JAVA-SCD",
+    "JAVA-SAF",
+    "JAVA-PRT"
+   ],
+   "needs": "engineering-check:plc-logic",
+   "because": "The controller behind this Java program must refuse what the program should never send"
+  },
+  {
+   "from": "defect-testing:java",
+   "when": [
+    "JAVA-SAF"
+   ],
+   "needs": "logic-testing:safety-logic",
+   "because": "The safety function around this code has to be checked too, with a functional safety person"
+  },
+  {
+   "from": "defect-testing:java",
+   "when": [
+    "JAVA-SAF",
+    "JAVA-SCD"
+   ],
+   "needs": "functional-acceptance:test",
+   "because": "The safe state after a fault, an exception or a lost connection has to be shown on the whole function"
+  },
+  {
+   "from": "defect-testing:java",
+   "when": [
+    "JAVA-ACC",
+    "JAVA-FRM",
+    "JAVA-AND-01"
+   ],
+   "needs": "requirement-testing:iec-62443",
+   "because": "Who may do what is a requirement, and each interface has to meet it"
+  },
+  {
+   "from": "defect-testing:java",
+   "when": [
+    "JAVA-QLT"
+   ],
+   "needs": "quality-control:change",
+   "because": "Limits for complexity and test coverage belong to the inspection of each change"
+  },
+  {
+   "from": "defect-testing:java",
+   "when": [
+    "JAVA-EMB",
+    "JAVA-AND"
+   ],
+   "needs": "device-testing:iot",
+   "because": "The gateway, card or handheld around this code has settings, updates and radio links of its own"
+  },
+  {
+   "from": "defect-testing:java",
+   "when": [
+    "fixed",
+    "device"
+   ],
+   "needs": "validation:intended-use",
+   "because": "The finished program or app is shown in the setting it is meant for"
+  },
+  {
+   "from": "defect-testing:java",
+   "when": [
+    "fix ready"
+   ],
+   "needs": "quality-control:change",
+   "because": "A fix is inspected before it is released"
+  },
+  {
+   "from": "defect-testing:java",
+   "when": [
+    "any"
+   ],
+   "needs": "verification:independent",
+   "because": "The skill that made the fix cannot be its independent verifier"
+  },
+  {
+   "from": "defect-testing:java",
+   "when": [
+    "any"
+   ],
+   "needs": "orchestration:traceability",
+   "because": "Every finding stays on the POA&M until it is approved, fixed, tested, and closed at a final review"
+  },
+  {
    "from": "verification:independent",
    "when": [
     "failed",
     "CPP-"
    ],
    "needs": "defect-testing:cpp",
+   "because": "A fix or finding that fails verification goes back to the skill it came from"
+  },
+  {
+   "from": "verification:independent",
+   "when": [
+    "failed",
+    "JAVA-"
+   ],
+   "needs": "defect-testing:java",
    "because": "A fix or finding that fails verification goes back to the skill it came from"
   },
   {
@@ -1984,12 +2238,30 @@
    "because": "It does not work in real use, so it goes back to the skill it came from"
   },
   {
+   "from": "validation:intended-use",
+   "when": [
+    "failed",
+    "JAVA-"
+   ],
+   "needs": "defect-testing:java",
+   "because": "It does not work in real use, so it goes back to the skill it came from"
+  },
+  {
    "from": "quality-control:change",
    "when": [
     "defect",
     "CPP-"
    ],
    "needs": "defect-testing:cpp",
+   "because": "Secrets, leftovers and rule violations go to the skill of the language"
+  },
+  {
+   "from": "quality-control:change",
+   "when": [
+    "defect",
+    "JAVA-"
+   ],
+   "needs": "defect-testing:java",
    "because": "Secrets, leftovers and rule violations go to the skill of the language"
   },
   {
@@ -2002,11 +2274,28 @@
    "because": "The skill of the part tests a cause, and looks for the same defect elsewhere"
   },
   {
+   "from": "corrective-action:root-cause",
+   "when": [
+    "test a cause",
+    "JAVA-"
+   ],
+   "needs": "defect-testing:java",
+   "because": "The skill of the part tests a cause, and looks for the same defect elsewhere"
+  },
+  {
    "from": "quality-assurance:process",
    "when": [
     "effort"
    ],
    "needs": "defect-testing:cpp",
+   "because": "The effort, the tester and what an AI may do are set before the test begins"
+  },
+  {
+   "from": "quality-assurance:process",
+   "when": [
+    "effort"
+   ],
+   "needs": "defect-testing:java",
    "because": "The effort, the tester and what an AI may do are set before the test begins"
   },
   {
@@ -2018,12 +2307,29 @@
    "because": "C++ files and classes behind a C interface need their own ownership, lifetime and exception tests"
   },
   {
+   "from": "defect-testing:c",
+   "when": [
+    "C-FFI",
+    "language:java"
+   ],
+   "needs": "defect-testing:java",
+   "because": "The Java side of JNI passes arrays, lengths and threads that C trusts"
+  },
+  {
    "from": "defect-testing:sql",
    "when": [
     "language:cpp"
    ],
    "needs": "defect-testing:cpp",
    "because": "C++ around the statement, such as ODBC, OCI or a function of the server, needs its own test"
+  },
+  {
+   "from": "defect-testing:sql",
+   "when": [
+    "language:java"
+   ],
+   "needs": "defect-testing:java",
+   "because": "Java around the statement, such as JDBC, Hibernate, MyBatis or a procedure in Java, needs its own test"
   },
   {
    "from": "application-testing:api",
@@ -2034,12 +2340,29 @@
    "because": "Memory and lifetime of native code in a client, server or driver"
   },
   {
+   "from": "application-testing:api",
+   "when": [
+    "java"
+   ],
+   "needs": "defect-testing:java",
+   "because": "Queries, files, stored objects and rights in the Java code of a server, gateway or Android app"
+  },
+  {
    "from": "device-testing:iot",
    "when": [
     "firmware"
    ],
    "needs": "defect-testing:cpp",
    "because": "Firmware in C++"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "gateway",
+    "app"
+   ],
+   "needs": "defect-testing:java",
+   "because": "Gateway software, bundles and apps in Java"
   },
   {
    "from": "logic-testing:safety-logic",
@@ -2050,12 +2373,28 @@
    "because": "C++ in or around a safety function"
   },
   {
+   "from": "logic-testing:safety-logic",
+   "when": [
+    "language:java"
+   ],
+   "needs": "defect-testing:java",
+   "because": "Java that shows, bypasses or writes to a safety function"
+  },
+  {
    "from": "engineering-check:plc-logic",
    "when": [
     "language:cpp"
    ],
    "needs": "defect-testing:cpp",
    "because": "C++ modules in a controller, and HMI or SCADA programs that write to it"
+  },
+  {
+   "from": "engineering-check:plc-logic",
+   "when": [
+    "language:java"
+   ],
+   "needs": "defect-testing:java",
+   "because": "SCADA modules, gateways and apps in Java that write to a controller"
   },
   {
    "from": "ai-testing:models",
@@ -2071,6 +2410,14 @@
     "native"
    ],
    "needs": "defect-testing:cpp",
+   "because": "What really happened goes back to the finding in the code"
+  },
+  {
+   "from": "dynamic-testing:input-output",
+   "when": [
+    "java"
+   ],
+   "needs": "defect-testing:java",
    "because": "What really happened goes back to the finding in the code"
   },
   {
@@ -3635,7 +3982,7 @@
   }
  ],
  "build_plan": {
-  "note": "Order of work. One skill at a time, each in its own pull request. The order can change; nothing is dropped from it. A skill is marked as done in its own pull request, so this page is right when that is merged. The build stops when a finished skill is missing here.",
+  "note": "One skill at a time, each in its own pull request, and nothing is dropped. A skill is marked as done in its own pull request, so this page is right when that is merged. The build stops when a finished skill is missing here.",
   "steps": [
    {
     "what": "Shared verification, quality and tracking skills",
@@ -3680,13 +4027,21 @@
      "defect-testing:c",
      "defect-testing:sql",
      "defect-testing:cpp",
-     "defect-testing:rust",
      "defect-testing:java",
      "defect-testing:nodejs",
+     "defect-testing:dotnet",
+     "defect-testing:vba",
+     "defect-testing:shell",
+     "defect-testing:go",
+     "defect-testing:kotlin",
+     "defect-testing:assembly",
+     "defect-testing:rust",
      "defect-testing:objective-c",
-     "defect-testing:r"
+     "defect-testing:swift",
+     "defect-testing:r",
+     "defect-testing:hdl"
     ],
-    "note": "Python, C, SQL and C++ are done. Each further language gets the same depth as Python, C and SQL: its own scanner, proof by test, supported versions, interfaces and dependencies, safety checks, fixes as pull requests, tests of the skill, all AI variants, gaps, test kit and guide"
+    "note": "Python, C, SQL, C++ and Java are done. Each further language gets the same depth as Python, C and SQL: its own scanner, proof by test, supported versions, interfaces and dependencies, safety checks, fixes as pull requests, tests of the skill, all AI variants, gaps, test kit and guide"
    },
    {
     "what": "Control logic",
@@ -3703,28 +4058,28 @@
    {
     "what": "Operating systems",
     "needs": [
-     "os-testing:windows",
      "os-testing:linux",
-     "os-testing:macos",
+     "os-testing:windows",
      "os-testing:freebsd",
      "os-testing:android",
-     "os-testing:ios"
+     "os-testing:ios",
+     "os-testing:macos"
     ],
-    "note": "After the languages, because most of a system is written in them. One skill for each system, old versions included"
+    "note": "One skill for each system, old versions included"
    },
    {
     "what": "Real-time operating systems",
     "needs": [
      "rtos-testing:vxworks",
      "rtos-testing:qnx",
-     "rtos-testing:nucleus",
      "rtos-testing:windows-ce",
+     "rtos-testing:nucleus",
+     "rtos-testing:freertos",
+     "rtos-testing:threadx",
+     "rtos-testing:zephyr",
      "rtos-testing:integrity",
      "rtos-testing:pikeos",
      "rtos-testing:lynxos",
-     "rtos-testing:freertos",
-     "rtos-testing:zephyr",
-     "rtos-testing:threadx",
      "rtos-testing:rtems"
     ],
     "note": "One skill for each system, old versions included"
@@ -3752,16 +4107,37 @@
      "protocol-testing:modbus-tcp",
      "protocol-testing:modbus-rtu",
      "protocol-testing:ethernet-ip",
+     "protocol-testing:profinet",
      "protocol-testing:s7comm",
-     "protocol-testing:dnp3",
      "protocol-testing:bacnet",
-     "protocol-testing:opc-ua"
+     "protocol-testing:niagara-fox",
+     "protocol-testing:opc-ua",
+     "protocol-testing:dnp3",
+     "protocol-testing:iec-104",
+     "protocol-testing:iec-61850-mms",
+     "protocol-testing:goose-sv",
+     "protocol-testing:ethercat",
+     "protocol-testing:profibus",
+     "protocol-testing:opc-da",
+     "protocol-testing:mqtt",
+     "protocol-testing:hart",
+     "protocol-testing:cip-safety",
+     "protocol-testing:profisafe",
+     "protocol-testing:bacnet-sc",
+     "protocol-testing:umas",
+     "protocol-testing:slmp",
+     "protocol-testing:cc-link-ie",
+     "protocol-testing:fins",
+     "protocol-testing:knx",
+     "protocol-testing:lonworks",
+     "protocol-testing:foundation-fieldbus",
+     "protocol-testing:atg"
     ]
    },
    {
     "what": "The rest of the stack, one by one",
     "needs": [],
-    "note": "Every conduit, and every other language, logic language and protocol on this page, with the IT protocols that they use"
+    "note": "Every conduit, and every other logic language and protocol on this page, with the IT protocols that they use"
    }
   ],
   "required": [
@@ -3783,10 +4159,14 @@
   {
    "layer": "Programming language",
    "group": "General and firmware languages",
-   "name": "Assembly",
-   "capability": "defect-testing:assembly",
-   "depends_on": [],
-   "note": "Boot code, drivers, interrupt handlers and firmware"
+   "name": "Python",
+   "capability": "defect-testing:python",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "defect-testing:rust"
+   ],
+   "note": "Tools, gateways, data and AI"
   },
   {
    "layer": "Programming language",
@@ -3797,6 +4177,17 @@
     "defect-testing:assembly"
    ],
    "note": "Protocol stacks, controller runtimes, operating systems and the Python interpreter"
+  },
+  {
+   "layer": "Programming language",
+   "group": "General and firmware languages",
+   "name": "SQL",
+   "capability": "defect-testing:sql",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp"
+   ],
+   "note": "Historians, recipes, alarms and batch records"
   },
   {
    "layer": "Programming language",
@@ -3812,13 +4203,56 @@
   {
    "layer": "Programming language",
    "group": "General and firmware languages",
-   "name": "Rust",
-   "capability": "defect-testing:rust",
+   "name": "Java",
+   "capability": "defect-testing:java",
    "depends_on": [
     "defect-testing:c",
-    "defect-testing:assembly"
+    "defect-testing:cpp"
    ],
-   "note": "Newer drivers, gateways and Python extensions"
+   "note": "SCADA servers, gateways, building systems and Android tools"
+  },
+  {
+   "layer": "Programming language",
+   "group": "General and firmware languages",
+   "name": "JavaScript, TypeScript and Node.js",
+   "capability": "defect-testing:nodejs",
+   "depends_on": [
+    "defect-testing:cpp",
+    "defect-testing:c"
+   ],
+   "note": "Web HMI, Node-RED flows, cloud functions and tool servers of AI agents. TypeScript becomes JavaScript before it runs, so one skill covers both"
+  },
+  {
+   "layer": "Programming language",
+   "group": "General and firmware languages",
+   "name": "C# and .NET",
+   "capability": "defect-testing:dotnet",
+   "depends_on": [
+    "defect-testing:cpp"
+   ],
+   "note": "HMI, historians, OPC and Windows engineering tools"
+  },
+  {
+   "layer": "Programming language",
+   "group": "General and firmware languages",
+   "name": "Visual Basic and VBA",
+   "capability": "defect-testing:vba",
+   "depends_on": [
+    "defect-testing:cpp",
+    "os-testing:windows"
+   ],
+   "note": "HMI scripts and engineering spreadsheets"
+  },
+  {
+   "layer": "Programming language",
+   "group": "General and firmware languages",
+   "name": "Shell and PowerShell",
+   "capability": "defect-testing:shell",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:dotnet"
+   ],
+   "note": "Maintenance, install and startup scripts"
   },
   {
    "layer": "Programming language",
@@ -3834,46 +4268,31 @@
   {
    "layer": "Programming language",
    "group": "General and firmware languages",
-   "name": "Java",
-   "capability": "defect-testing:java",
+   "name": "Kotlin",
+   "capability": "defect-testing:kotlin",
+   "depends_on": [
+    "defect-testing:java"
+   ],
+   "note": "Android operator apps"
+  },
+  {
+   "layer": "Programming language",
+   "group": "General and firmware languages",
+   "name": "Assembly",
+   "capability": "defect-testing:assembly",
+   "depends_on": [],
+   "note": "Boot code, drivers, interrupt handlers and firmware"
+  },
+  {
+   "layer": "Programming language",
+   "group": "General and firmware languages",
+   "name": "Rust",
+   "capability": "defect-testing:rust",
    "depends_on": [
     "defect-testing:c",
-    "defect-testing:cpp"
+    "defect-testing:assembly"
    ],
-   "note": "SCADA servers, gateways, building systems and Android tools"
-  },
-  {
-   "layer": "Programming language",
-   "group": "General and firmware languages",
-   "name": "C# and .NET",
-   "capability": "defect-testing:dotnet",
-   "depends_on": [
-    "defect-testing:cpp"
-   ],
-   "note": "HMI, historians, OPC and Windows engineering tools"
-  },
-  {
-   "layer": "Programming language",
-   "group": "General and firmware languages",
-   "name": "Python",
-   "capability": "defect-testing:python",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "defect-testing:rust"
-   ],
-   "note": "Tools, gateways, data and AI"
-  },
-  {
-   "layer": "Programming language",
-   "group": "General and firmware languages",
-   "name": "JavaScript, TypeScript and Node.js",
-   "capability": "defect-testing:nodejs",
-   "depends_on": [
-    "defect-testing:cpp",
-    "defect-testing:c"
-   ],
-   "note": "Web HMI, Node-RED flows, cloud functions and tool servers of AI agents. TypeScript becomes JavaScript before it runs, so one skill covers both"
+   "note": "Newer drivers, gateways and Python extensions"
   },
   {
    "layer": "Programming language",
@@ -3900,16 +4319,6 @@
   {
    "layer": "Programming language",
    "group": "General and firmware languages",
-   "name": "Kotlin",
-   "capability": "defect-testing:kotlin",
-   "depends_on": [
-    "defect-testing:java"
-   ],
-   "note": "Android operator apps"
-  },
-  {
-   "layer": "Programming language",
-   "group": "General and firmware languages",
    "name": "R",
    "capability": "defect-testing:r",
    "depends_on": [
@@ -3917,39 +4326,6 @@
     "defect-testing:cpp"
    ],
    "note": "Process statistics and quality analysis"
-  },
-  {
-   "layer": "Programming language",
-   "group": "General and firmware languages",
-   "name": "SQL",
-   "capability": "defect-testing:sql",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp"
-   ],
-   "note": "Historians, recipes, alarms and batch records"
-  },
-  {
-   "layer": "Programming language",
-   "group": "General and firmware languages",
-   "name": "Shell and PowerShell",
-   "capability": "defect-testing:shell",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:dotnet"
-   ],
-   "note": "Maintenance, install and startup scripts"
-  },
-  {
-   "layer": "Programming language",
-   "group": "General and firmware languages",
-   "name": "Visual Basic and VBA",
-   "capability": "defect-testing:vba",
-   "depends_on": [
-    "defect-testing:cpp",
-    "os-testing:windows"
-   ],
-   "note": "HMI scripts and engineering spreadsheets"
   },
   {
    "layer": "Programming language",
@@ -4095,6 +4471,19 @@
   {
    "layer": "Operating system",
    "group": "General operating systems",
+   "name": "Linux (embedded and real-time versions, too)",
+   "capability": "os-testing:linux",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:assembly",
+    "defect-testing:rust",
+    "defect-testing:shell"
+   ],
+   "note": "Gateways, edge computers, switches, soft PLCs, servers and containers. Each maker builds its own"
+  },
+  {
+   "layer": "Operating system",
+   "group": "General operating systems",
    "name": "Windows (desktop, server and IoT)",
    "capability": "os-testing:windows",
    "depends_on": [
@@ -4109,15 +4498,15 @@
   {
    "layer": "Operating system",
    "group": "General operating systems",
-   "name": "Linux (embedded and real-time versions, too)",
-   "capability": "os-testing:linux",
+   "name": "FreeBSD",
+   "capability": "os-testing:freebsd",
    "depends_on": [
     "defect-testing:c",
+    "defect-testing:cpp",
     "defect-testing:assembly",
-    "defect-testing:rust",
     "defect-testing:shell"
    ],
-   "note": "Gateways, edge computers, switches, soft PLCs, servers and containers. Each maker builds its own"
+   "note": "Industrial PCs with TwinCAT/BSD, and switches, routers and firewalls. Makers often give it their own name"
   },
   {
    "layer": "Operating system",
@@ -4133,19 +4522,6 @@
     "defect-testing:shell"
    ],
    "note": "Laptops of engineers and offices that reach the plant, and operator apps"
-  },
-  {
-   "layer": "Operating system",
-   "group": "General operating systems",
-   "name": "FreeBSD",
-   "capability": "os-testing:freebsd",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "defect-testing:assembly",
-    "defect-testing:shell"
-   ],
-   "note": "Industrial PCs with TwinCAT/BSD, and switches, routers and firewalls. Makers often give it their own name"
   },
   {
    "layer": "Operating system",
@@ -4202,18 +4578,6 @@
   {
    "layer": "Real-time operating system",
    "group": "Commercial real-time systems",
-   "name": "Nucleus",
-   "capability": "rtos-testing:nucleus",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "defect-testing:assembly"
-   ],
-   "note": "Siemens, before that Mentor Graphics. Building controllers, most of those found in public from Siemens itself, and medical devices. Discontinued in November 2023, and devices still run it"
-  },
-  {
-   "layer": "Real-time operating system",
-   "group": "Commercial real-time systems",
    "name": "Windows CE and Windows Embedded Compact",
    "capability": "rtos-testing:windows-ce",
    "depends_on": [
@@ -4223,6 +4587,18 @@
     "defect-testing:dotnet"
    ],
    "note": "Microsoft. HMI panels, handhelds and smaller controllers. Support ended in October 2023, and devices still run it"
+  },
+  {
+   "layer": "Real-time operating system",
+   "group": "Commercial real-time systems",
+   "name": "Nucleus",
+   "capability": "rtos-testing:nucleus",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "defect-testing:assembly"
+   ],
+   "note": "Siemens, before that Mentor Graphics. Building controllers, most of those found in public from Siemens itself, and medical devices. Discontinued in November 2023, and devices still run it"
   },
   {
    "layer": "Real-time operating system",
@@ -4274,17 +4650,6 @@
   {
    "layer": "Real-time operating system",
    "group": "Open source real-time systems",
-   "name": "Zephyr",
-   "capability": "rtos-testing:zephyr",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:assembly"
-   ],
-   "note": "Sensors, radio modules and IoT devices"
-  },
-  {
-   "layer": "Real-time operating system",
-   "group": "Open source real-time systems",
    "name": "ThreadX",
    "capability": "rtos-testing:threadx",
    "depends_on": [
@@ -4292,6 +4657,17 @@
     "defect-testing:assembly"
    ],
    "note": "Eclipse Foundation, before that Microsoft Azure RTOS and Express Logic. Sensors, radio modules and IoT devices"
+  },
+  {
+   "layer": "Real-time operating system",
+   "group": "Open source real-time systems",
+   "name": "Zephyr",
+   "capability": "rtos-testing:zephyr",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:assembly"
+   ],
+   "note": "Sensors, radio modules and IoT devices"
   },
   {
    "layer": "Real-time operating system",
@@ -4560,22 +4936,6 @@
   {
    "layer": "Protocol",
    "group": "Industrial automation and control",
-   "name": "Modbus RTU and ASCII",
-   "capability": "protocol-testing:modbus-rtu",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:rs-485",
-    "conduit-testing:rs-232",
-    "conduit-testing:vhf-uhf",
-    "logic-testing:ladder",
-    "logic-testing:fbd",
-    "logic-testing:structured-text"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Industrial automation and control",
    "name": "Modbus TCP",
    "capability": "protocol-testing:modbus-tcp",
    "depends_on": [
@@ -4585,6 +4945,22 @@
     "conduit-testing:fiber",
     "conduit-testing:cellular",
     "conduit-testing:wifi",
+    "logic-testing:ladder",
+    "logic-testing:fbd",
+    "logic-testing:structured-text"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Industrial automation and control",
+   "name": "Modbus RTU and ASCII",
+   "capability": "protocol-testing:modbus-rtu",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:rs-485",
+    "conduit-testing:rs-232",
+    "conduit-testing:vhf-uhf",
     "logic-testing:ladder",
     "logic-testing:fbd",
     "logic-testing:structured-text"
@@ -4624,6 +5000,36 @@
   {
    "layer": "Protocol",
    "group": "Industrial automation and control",
+   "name": "Siemens S7comm and S7comm-Plus",
+   "capability": "protocol-testing:s7comm",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "logic-testing:ladder",
+    "logic-testing:fbd",
+    "logic-testing:structured-text"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Industrial automation and control",
+   "name": "EtherCAT",
+   "capability": "protocol-testing:ethercat",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "logic-testing:ladder",
+    "logic-testing:fbd",
+    "logic-testing:structured-text"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Industrial automation and control",
    "name": "PROFIBUS DP and PA",
    "capability": "protocol-testing:profibus",
    "depends_on": [
@@ -4639,13 +5045,75 @@
   {
    "layer": "Protocol",
    "group": "Industrial automation and control",
-   "name": "Siemens S7comm and S7comm-Plus",
-   "capability": "protocol-testing:s7comm",
+   "name": "Schneider UMAS",
+   "capability": "protocol-testing:umas",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "protocol-testing:modbus-tcp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "logic-testing:ladder",
+    "logic-testing:fbd",
+    "logic-testing:structured-text"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Industrial automation and control",
+   "name": "Mitsubishi SLMP and MELSEC",
+   "capability": "protocol-testing:slmp",
    "depends_on": [
     "defect-testing:c",
     "defect-testing:cpp",
     "conduit-testing:ethernet",
     "conduit-testing:fiber",
+    "logic-testing:ladder",
+    "logic-testing:fbd",
+    "logic-testing:structured-text"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Industrial automation and control",
+   "name": "CC-Link IE",
+   "capability": "protocol-testing:cc-link-ie",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "logic-testing:ladder",
+    "logic-testing:fbd",
+    "logic-testing:structured-text"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Industrial automation and control",
+   "name": "Omron FINS",
+   "capability": "protocol-testing:fins",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "conduit-testing:rs-232",
+    "logic-testing:ladder",
+    "logic-testing:fbd",
+    "logic-testing:structured-text"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Industrial automation and control",
+   "name": "FOUNDATION Fieldbus",
+   "capability": "protocol-testing:foundation-fieldbus",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:ethernet",
+    "conduit-testing:current-loop",
     "logic-testing:ladder",
     "logic-testing:fbd",
     "logic-testing:structured-text"
@@ -4749,82 +5217,6 @@
   {
    "layer": "Protocol",
    "group": "Industrial automation and control",
-   "name": "EtherCAT",
-   "capability": "protocol-testing:ethercat",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "logic-testing:ladder",
-    "logic-testing:fbd",
-    "logic-testing:structured-text"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Industrial automation and control",
-   "name": "CC-Link IE",
-   "capability": "protocol-testing:cc-link-ie",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "logic-testing:ladder",
-    "logic-testing:fbd",
-    "logic-testing:structured-text"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Industrial automation and control",
-   "name": "Omron FINS",
-   "capability": "protocol-testing:fins",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "conduit-testing:rs-232",
-    "logic-testing:ladder",
-    "logic-testing:fbd",
-    "logic-testing:structured-text"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Industrial automation and control",
-   "name": "Mitsubishi SLMP and MELSEC",
-   "capability": "protocol-testing:slmp",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "logic-testing:ladder",
-    "logic-testing:fbd",
-    "logic-testing:structured-text"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Industrial automation and control",
-   "name": "FOUNDATION Fieldbus",
-   "capability": "protocol-testing:foundation-fieldbus",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:ethernet",
-    "conduit-testing:current-loop",
-    "logic-testing:ladder",
-    "logic-testing:fbd",
-    "logic-testing:structured-text"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Industrial automation and control",
    "name": "CANopen",
    "capability": "protocol-testing:canopen",
    "depends_on": [
@@ -4909,22 +5301,6 @@
     "protocol-testing:tls",
     "conduit-testing:ethernet",
     "conduit-testing:fiber"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Industrial automation and control",
-   "name": "Schneider UMAS",
-   "capability": "protocol-testing:umas",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "protocol-testing:modbus-tcp",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "logic-testing:ladder",
-    "logic-testing:fbd",
-    "logic-testing:structured-text"
    ]
   },
   {
@@ -5130,20 +5506,6 @@
   {
    "layer": "Protocol",
    "group": "Power and substation",
-   "name": "IEC 60870-5-101",
-   "capability": "protocol-testing:iec-101",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:rs-232",
-    "conduit-testing:rs-485",
-    "conduit-testing:leased-line",
-    "conduit-testing:vhf-uhf"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Power and substation",
    "name": "IEC 60870-5-104",
    "capability": "protocol-testing:iec-104",
    "depends_on": [
@@ -5176,6 +5538,20 @@
     "defect-testing:cpp",
     "conduit-testing:ethernet",
     "conduit-testing:fiber"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Power and substation",
+   "name": "IEC 60870-5-101",
+   "capability": "protocol-testing:iec-101",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:rs-232",
+    "conduit-testing:rs-485",
+    "conduit-testing:leased-line",
+    "conduit-testing:vhf-uhf"
    ]
   },
   {
@@ -5272,6 +5648,20 @@
   {
    "layer": "Protocol",
    "group": "Building automation",
+   "name": "Niagara Fox, Foxs and oBIX",
+   "capability": "protocol-testing:niagara-fox",
+   "depends_on": [
+    "defect-testing:java",
+    "protocol-testing:tls",
+    "conduit-testing:ethernet",
+    "conduit-testing:fiber",
+    "protocol-testing:http",
+    "rtos-testing:qnx"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Building automation",
    "name": "BACnet/SC",
    "capability": "protocol-testing:bacnet-sc",
    "depends_on": [
@@ -5288,19 +5678,6 @@
   {
    "layer": "Protocol",
    "group": "Building automation",
-   "name": "LonWorks",
-   "capability": "protocol-testing:lonworks",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:rs-485",
-    "conduit-testing:power-line",
-    "conduit-testing:ethernet"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Building automation",
    "name": "KNX",
    "capability": "protocol-testing:knx",
    "depends_on": [
@@ -5310,6 +5687,19 @@
     "conduit-testing:ethernet",
     "conduit-testing:sub-ghz-lora",
     "conduit-testing:power-line"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Building automation",
+   "name": "LonWorks",
+   "capability": "protocol-testing:lonworks",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:rs-485",
+    "conduit-testing:power-line",
+    "conduit-testing:ethernet"
    ]
   },
   {
@@ -5340,20 +5730,6 @@
   },
   {
    "layer": "Protocol",
-   "group": "Building automation",
-   "name": "Niagara Fox, Foxs and oBIX",
-   "capability": "protocol-testing:niagara-fox",
-   "depends_on": [
-    "defect-testing:java",
-    "protocol-testing:tls",
-    "conduit-testing:ethernet",
-    "conduit-testing:fiber",
-    "protocol-testing:http",
-    "rtos-testing:qnx"
-   ]
-  },
-  {
-   "layer": "Protocol",
    "group": "Field, process and machine",
    "name": "HART and HART-IP",
    "capability": "protocol-testing:hart",
@@ -5362,6 +5738,19 @@
     "defect-testing:cpp",
     "conduit-testing:current-loop",
     "conduit-testing:ethernet"
+   ]
+  },
+  {
+   "layer": "Protocol",
+   "group": "Field, process and machine",
+   "name": "Automatic tank gauges",
+   "capability": "protocol-testing:atg",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "conduit-testing:rs-232",
+    "conduit-testing:ethernet",
+    "conduit-testing:cellular"
    ]
   },
   {
@@ -5420,19 +5809,6 @@
     "defect-testing:cpp",
     "conduit-testing:rs-422",
     "conduit-testing:rs-485"
-   ]
-  },
-  {
-   "layer": "Protocol",
-   "group": "Field, process and machine",
-   "name": "Automatic tank gauges",
-   "capability": "protocol-testing:atg",
-   "depends_on": [
-    "defect-testing:c",
-    "defect-testing:cpp",
-    "conduit-testing:rs-232",
-    "conduit-testing:ethernet",
-    "conduit-testing:cellular"
    ]
   },
   {
@@ -6923,6 +7299,13 @@
     "quality": "Is it the version and setting that was tested, does it measure right, and can the site bring it back?",
     "traceability": "Which device, version and place does each answer belong to, who saw it, how, and who decided what follows?",
     "together": "A wrong setting, a failed update and a stranger lead to the same open breaker. The device does not know why it was changed. So each device is compared once with what was released, and all three ask at each difference."
+   },
+   "java-security-defect-testing": {
+    "security": "Can somebody from outside control which class is made, which file, command or query is used, how much memory it takes, or what a script or expression does?",
+    "safety": "Does this code run in or beside a gateway, SCADA server or app that shows, sends or stops something real? Which state do the outputs keep when an exception, a long pause or a lost connection stops the program?",
+    "quality": "Is the behavior the same on every Java version, time zone, language setting and server it runs on? Does every error reach somebody, and does everything opened get closed?",
+    "traceability": "Who scanned, proved and connected each finding, with which Java version and version of the code, and does that go with the fix?",
+    "together": "The same swallowed exception can hide a stolen login, a lost alarm and a pump that never stops. An old value on a screen looks exactly like a good one. Name all that apply in the finding. A fix that adds a check, a time limit or a restart can stop a safety function, so say that in the pull request."
    }
   }
  }

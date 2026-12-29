@@ -1,0 +1,13 @@
+<web-app>
+  <session-config><session-timeout>0</session-timeout></session-config>   <!-- EXPECT JAVA-ACC-04 -->
+  <security-constraint>
+    <web-resource-collection>
+      <url-pattern>/config/*</url-pattern>
+      <http-method>GET</http-method>                                      <!-- EXPECT JAVA-WEB-15 -->
+    </web-resource-collection>
+    <auth-constraint><role-name>admin</role-name></auth-constraint>
+  </security-constraint>
+  <servlet>
+    <init-param><param-name>listings</param-name><param-value>true</param-value></init-param>      <!-- EXPECT JAVA-FRM-08 -->
+  </servlet>
+</web-app>

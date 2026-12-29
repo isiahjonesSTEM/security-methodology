@@ -145,7 +145,7 @@ def plan(t, a):
 # ---------- make the approved fixes
 def lines(diff):
     """The change itself, without the parts git writes differently each time."""
-    return [x.rstrip("\r") for x in diff.strip("\n").split("\n") if not x.startswith("index ")]
+    return [x.rstrip("\r") for x in diff.strip("\n").rstrip().split("\n") if not x.startswith("index ")]      # an empty last line of context is not part of the change
 
 
 def same_change(shown, patch):

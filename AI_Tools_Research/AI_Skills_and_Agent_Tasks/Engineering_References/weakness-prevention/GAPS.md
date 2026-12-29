@@ -77,11 +77,11 @@ What this skill does not do yet, or was never tried on.
   1. Run `deps.py --osv` of the Python or C skill on the project.
   2. Give its weaknesses to `learn`, with the CWE number.
   3. For other languages, use a scanner of your choice, and do the same.
+  4. For Maven, Gradle and JAR files, run `deps.py --osv` of `java-security-defect-testing`. It also reads libraries inside of other archives.
 - **Where:** `scripts/prevent.py`
 - **Closed when:** Every package of one project was compared by its package name
 - **What to add to planned skills:**
   - JavaScript, TypeScript and Node.js (`defect-testing:nodejs`): Packages of npm, compared with OSV
-  - Java defect testing (`defect-testing:java`): Packages of Maven, compared with OSV
   - Rust defect testing (`defect-testing:rust`): Crates, compared with OSV
 
 ## WP-GAP-05
