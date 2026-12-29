@@ -38,6 +38,12 @@
    "gives": "Proven defects in Java programs, services, SCADA and gateway modules, libraries and apps"
   },
   {
+   "capability": "defect-testing:nodejs",
+   "name": "JavaScript, TypeScript and Node.js defect testing",
+   "order": 2,
+   "gives": "Proven defects in JavaScript and TypeScript servers, pages, operator screens, Node-RED flows, gateways, apps and tool servers"
+  },
+  {
    "capability": "defect-testing:sql",
    "name": "SQL defect testing",
    "order": 2,
@@ -3979,6 +3985,378 @@
    ],
    "needs": "defect-testing:python",
    "because": "What the code of a tool server really does"
+  },
+  {
+   "from": "defect-testing:python",
+   "when": [
+    "language:JavaScript"
+   ],
+   "needs": "defect-testing:nodejs",
+   "because": "The page or script in front of this Python code has its own defects"
+  },
+  {
+   "from": "defect-testing:c",
+   "when": [
+    "C-FFI",
+    "language:javascript"
+   ],
+   "needs": "defect-testing:nodejs",
+   "because": "The JavaScript side of a native module or a small engine decides when C code runs and with what"
+  },
+  {
+   "from": "defect-testing:sql",
+   "when": [
+    "language:javascript"
+   ],
+   "needs": "defect-testing:nodejs",
+   "because": "The program around the statement, such as a driver, Knex, Sequelize, TypeORM or Prisma, needs its own test"
+  },
+  {
+   "from": "defect-testing:nodejs",
+   "when": [
+    "JS-NAT",
+    "language:c"
+   ],
+   "needs": "defect-testing:c",
+   "because": "The C code behind a native module trusts the lengths and objects JavaScript gives it"
+  },
+  {
+   "from": "defect-testing:nodejs",
+   "when": [
+    "JS-NAT",
+    "language:cpp"
+   ],
+   "needs": "defect-testing:cpp",
+   "because": "The C++ side of a native module decides about memory and threads that JavaScript cannot see"
+  },
+  {
+   "from": "defect-testing:nodejs",
+   "when": [
+    "JS-SQL"
+   ],
+   "needs": "defect-testing:sql",
+   "because": "The statement, the rights of the account and the schema need testing, not only the line in JavaScript"
+  },
+  {
+   "from": "defect-testing:nodejs",
+   "when": [
+    "language:java"
+   ],
+   "needs": "defect-testing:java",
+   "because": "The Java server or app around a page has its own defects"
+  },
+  {
+   "from": "defect-testing:nodejs",
+   "when": [
+    "language:python"
+   ],
+   "needs": "defect-testing:python",
+   "because": "Python programs started from here, or behind the same page, have their own defects"
+  },
+  {
+   "from": "defect-testing:nodejs",
+   "when": [
+    "shared-cause"
+   ],
+   "needs": "corrective-action:root-cause",
+   "because": "The same cause produced several findings, so the process that allowed it needs a corrective action"
+  },
+  {
+   "from": "defect-testing:nodejs",
+   "when": [
+    "shared-cause"
+   ],
+   "needs": "reference:cwe-cpe-cci",
+   "because": "The rule that was missing, and the phase it belongs to, stop the same defect in the next project"
+  },
+  {
+   "from": "defect-testing:nodejs",
+   "when": [
+    "JS-ACC",
+    "JS-FRM",
+    "JS-BRW",
+    "JS-PAR",
+    "JS-DOM-02",
+    "JS-CLD",
+    "JS-MCP"
+   ],
+   "needs": "application-testing:api",
+   "because": "The web interface around this code needs a test of every operation, role and message"
+  },
+  {
+   "from": "defect-testing:nodejs",
+   "when": [
+    "JS-MCP",
+    "JS-INJ-08"
+   ],
+   "needs": "ai-testing:agents",
+   "because": "What an agent may do with a tool, and who approves it, is tested around the whole agent"
+  },
+  {
+   "from": "defect-testing:nodejs",
+   "when": [
+    "JS-NET",
+    "JS-EVT",
+    "JS-PRT",
+    "JS-HMI",
+    "JS-RED",
+    "JS-ACC",
+    "JS-BIN",
+    "JS-EMB",
+    "JS-ELE",
+    "JS-EXT",
+    "JS-MOB"
+   ],
+   "needs": "dynamic-testing:input-output",
+   "because": "The source shows a check is missing; running the interface with real inputs shows what happens and proves the fix"
+  },
+  {
+   "from": "defect-testing:nodejs",
+   "when": [
+    "JS-COD",
+    "JS-CMD",
+    "JS-PRO",
+    "JS-SQL",
+    "JS-FIL",
+    "JS-INJ",
+    "JS-PAR",
+    "JS-TLS",
+    "JS-DOM",
+    "JS-TXT-01",
+    "JS-ELE",
+    "JS-RUN-01"
+   ],
+   "needs": "intrusive-testing:v-and-v",
+   "because": "Outside input can reach this, so it needs attack cases in an isolated environment"
+  },
+  {
+   "from": "defect-testing:nodejs",
+   "when": [
+    "JS-PRM",
+    "JS-RES",
+    "JS-EVT",
+    "JS-TIM",
+    "JS-SAF-09",
+    "JS-CLD"
+   ],
+   "needs": "operational-test:evaluation",
+   "because": "A blocked program, leaks, lost messages and wrong order show up under realistic load and run time"
+  },
+  {
+   "from": "defect-testing:nodejs",
+   "when": [
+    "JS-ERR",
+    "JS-NUM",
+    "JS-NUL",
+    "JS-EQL",
+    "JS-ARR",
+    "JS-TXT",
+    "JS-TIM",
+    "JS-OBJ",
+    "JS-CLS",
+    "JS-TSC"
+   ],
+   "needs": "functional-acceptance:test",
+   "because": "Changing error handling, arithmetic or a comparison can change results users rely on"
+  },
+  {
+   "from": "defect-testing:nodejs",
+   "when": [
+    "JS-SEC",
+    "JS-CRY",
+    "JS-OLD",
+    "JS-PKG",
+    "JS-BLD",
+    "JS-RUN",
+    "EXP"
+   ],
+   "needs": "remediation:pull-request",
+   "because": "Needs steps outside the code, such as replacing a key, a package or a version of Node.js, or building, signing and rolling out again"
+  },
+  {
+   "from": "defect-testing:nodejs",
+   "when": [
+    "JS-HMI",
+    "JS-RED",
+    "JS-SAF",
+    "JS-PRT"
+   ],
+   "needs": "engineering-check:plc-logic",
+   "because": "The controller behind this program must refuse what the program should never send"
+  },
+  {
+   "from": "defect-testing:nodejs",
+   "when": [
+    "JS-SAF"
+   ],
+   "needs": "logic-testing:safety-logic",
+   "because": "The safety function around this code has to be checked too, with a functional safety person"
+  },
+  {
+   "from": "defect-testing:nodejs",
+   "when": [
+    "JS-SAF",
+    "JS-HMI",
+    "JS-RED"
+   ],
+   "needs": "functional-acceptance:test",
+   "because": "The safe state after a fault, an error or a lost connection has to be shown on the whole function"
+  },
+  {
+   "from": "defect-testing:nodejs",
+   "when": [
+    "JS-ACC",
+    "JS-RED-01",
+    "JS-MOB"
+   ],
+   "needs": "requirement-testing:iec-62443",
+   "because": "Who may do what is a requirement, and each interface has to meet it"
+  },
+  {
+   "from": "defect-testing:nodejs",
+   "when": [
+    "JS-QLT",
+    "JS-TSC"
+   ],
+   "needs": "quality-control:change",
+   "because": "Limits for complexity, types and test coverage belong to the inspection of each change"
+  },
+  {
+   "from": "defect-testing:nodejs",
+   "when": [
+    "JS-EMB",
+    "JS-MOB",
+    "JS-RED"
+   ],
+   "needs": "device-testing:iot",
+   "because": "The gateway, small device or phone around this code has settings, updates and radio links of its own"
+  },
+  {
+   "from": "defect-testing:nodejs",
+   "when": [
+    "fixed",
+    "device"
+   ],
+   "needs": "validation:intended-use",
+   "because": "The finished program, page or app is shown in the setting it is meant for"
+  },
+  {
+   "from": "defect-testing:nodejs",
+   "when": [
+    "fix ready"
+   ],
+   "needs": "quality-control:change",
+   "because": "A fix is inspected before it is released"
+  },
+  {
+   "from": "defect-testing:nodejs",
+   "when": [
+    "any"
+   ],
+   "needs": "verification:independent",
+   "because": "The skill that made the fix cannot be its independent verifier"
+  },
+  {
+   "from": "defect-testing:nodejs",
+   "when": [
+    "any"
+   ],
+   "needs": "orchestration:traceability",
+   "because": "Every finding stays on the POA&M until it is approved, fixed, tested, and closed at a final review"
+  },
+  {
+   "from": "verification:independent",
+   "when": [
+    "failed",
+    "JS-"
+   ],
+   "needs": "defect-testing:nodejs",
+   "because": "A fix or finding that fails verification goes back to the skill it came from"
+  },
+  {
+   "from": "validation:intended-use",
+   "when": [
+    "failed",
+    "JS-"
+   ],
+   "needs": "defect-testing:nodejs",
+   "because": "It does not work in real use, so it goes back to the skill it came from"
+  },
+  {
+   "from": "quality-control:change",
+   "when": [
+    "defect",
+    "JS-"
+   ],
+   "needs": "defect-testing:nodejs",
+   "because": "Secrets, leftovers and rule violations go to the skill of the language"
+  },
+  {
+   "from": "corrective-action:root-cause",
+   "when": [
+    "test a cause",
+    "JS-"
+   ],
+   "needs": "defect-testing:nodejs",
+   "because": "The skill of the part tests a cause, and looks for the same defect elsewhere"
+  },
+  {
+   "from": "quality-assurance:process",
+   "when": [
+    "effort"
+   ],
+   "needs": "defect-testing:nodejs",
+   "because": "The effort, the tester and what an AI may do are set before the test begins"
+  },
+  {
+   "from": "application-testing:api",
+   "when": [
+    "nodejs"
+   ],
+   "needs": "defect-testing:nodejs",
+   "because": "Queries, files, pages, tokens and rights in the JavaScript or TypeScript code of a server, page or app"
+  },
+  {
+   "from": "ai-testing:agents",
+   "when": [
+    "code",
+    "nodejs"
+   ],
+   "needs": "defect-testing:nodejs",
+   "because": "What the code of a tool server in JavaScript or TypeScript really does"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "gateway",
+    "app"
+   ],
+   "needs": "defect-testing:nodejs",
+   "because": "Node-RED flows, gateway software and web pages of a device, and scripts on small engines"
+  },
+  {
+   "from": "logic-testing:safety-logic",
+   "when": [
+    "language:javascript"
+   ],
+   "needs": "defect-testing:nodejs",
+   "because": "JavaScript that shows, bypasses or writes to a safety function"
+  },
+  {
+   "from": "engineering-check:plc-logic",
+   "when": [
+    "language:javascript"
+   ],
+   "needs": "defect-testing:nodejs",
+   "because": "Web HMI pages, Node-RED flows and gateways that write to a controller"
+  },
+  {
+   "from": "dynamic-testing:input-output",
+   "when": [
+    "nodejs"
+   ],
+   "needs": "defect-testing:nodejs",
+   "because": "What really happened goes back to the finding in the code"
   }
  ],
  "build_plan": {
@@ -4796,6 +5174,7 @@
     "defect-testing:cpp",
     "defect-testing:dotnet",
     "defect-testing:java",
+    "defect-testing:nodejs",
     "protocol-testing:http",
     "protocol-testing:file-sharing",
     "protocol-testing:remote-desktop",
@@ -5355,6 +5734,7 @@
     "defect-testing:c",
     "defect-testing:cpp",
     "defect-testing:java",
+    "defect-testing:nodejs",
     "defect-testing:dotnet",
     "protocol-testing:tls",
     "conduit-testing:ethernet",
@@ -5388,6 +5768,7 @@
    "depends_on": [
     "defect-testing:c",
     "defect-testing:java",
+    "defect-testing:nodejs",
     "defect-testing:python",
     "protocol-testing:tls",
     "conduit-testing:ethernet",
@@ -7306,6 +7687,13 @@
     "quality": "Is the behavior the same on every Java version, time zone, language setting and server it runs on? Does every error reach somebody, and does everything opened get closed?",
     "traceability": "Who scanned, proved and connected each finding, with which Java version and version of the code, and does that go with the fix?",
     "together": "The same swallowed exception can hide a stolen login, a lost alarm and a pump that never stops. An old value on a screen looks exactly like a good one. Name all that apply in the finding. A fix that adds a check, a time limit or a restart can stop a safety function, so say that in the pull request."
+   },
+   "javascript-security-defect-testing": {
+    "security": "Can somebody from outside control which property is written, which file, command, query or address is used, how long the program is busy, or what a page or script runs?",
+    "safety": "Does this code run in or beside a gateway, web HMI, flow or app that shows, sends or stops something real? Which state do the outputs keep when an error, a blocked program, a closed page or a lost connection stops it?",
+    "quality": "Is the behavior the same in every browser, version of Node.js, time zone and language setting it runs in? Does every error and every rejected promise reach somebody, and does everything opened get closed?",
+    "traceability": "Who scanned, proved and connected each finding, with which version of Node.js and of the code, and does that go with the fix?",
+    "together": "The same promise that nobody waits for can hide a stolen login, a lost alarm and a pump that never stops. An old value on a screen looks exactly like a good one. Name all that apply in the finding. A fix that adds a check, a time limit or a restart can stop a safety function, so say that in the pull request."
    }
   }
  }

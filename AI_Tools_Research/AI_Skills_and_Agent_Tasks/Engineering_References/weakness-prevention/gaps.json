@@ -82,7 +82,8 @@
     "Run `deps.py --osv` of the Python or C skill on the project.",
     "Give its weaknesses to `learn`, with the CWE number.",
     "For other languages, use a scanner of your choice, and do the same.",
-    "For Maven, Gradle and JAR files, run `deps.py --osv` of `java-security-defect-testing`. It also reads libraries inside of other archives."
+    "For Maven, Gradle and JAR files, run `deps.py --osv` of `java-security-defect-testing`. It also reads libraries inside of other archives.",
+    "For npm, Yarn, pnpm, Bun and Deno, run `deps.py --osv` of `javascript-security-defect-testing`. It also finds libraries that were copied into the project by hand."
    ],
    "where": [
     "scripts/prevent.py"
@@ -91,10 +92,6 @@
    "kit": "own-parts",
    "done_when": "Every package of one project was compared by its package name",
    "roadmap": [
-    {
-     "skill": "defect-testing:nodejs",
-     "add": "Packages of npm, compared with OSV"
-    },
     {
      "skill": "defect-testing:rust",
      "add": "Crates, compared with OSV"

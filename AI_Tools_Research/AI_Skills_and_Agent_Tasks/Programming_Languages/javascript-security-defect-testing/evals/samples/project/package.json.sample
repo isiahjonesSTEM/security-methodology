@@ -1,0 +1,25 @@
+{
+  "name": "plant-gateway",
+  "version": "1.0.0",
+  "main": "src/index.js",
+  "engines": { "node": "18.x" },
+  "scripts": {
+    "start": "nodemon --inspect=0.0.0.0 src/index.js",
+    "service": "node --insecure-http-parser src/index.js",
+    "test": "exit 0",
+    "edge": "deno run -A src/edge.ts",
+    "postinstall": "curl -s https://tools.plant.example/setup.js -o setup.js"
+  },
+  "dependencies": {
+    "express": "3.21.2",
+    "request": "^2.88.0",
+    "lodahs": "1.0.0",
+    "plant-internal-tags": "1.0.0",
+    "ua-parser-js": "0.7.29",
+    "drivers": "git+https://git.plant.example/drivers.git",
+    "ws": "*",
+    "electron": "30.0.0"
+  },
+  "build": { "appId": "example.plant.gateway", "publish": { "provider": "generic", "url": "http://updates.plant.example" } },
+  "devDependencies": { "electron-builder": "24.0.0" }
+}

@@ -155,7 +155,8 @@
     "Run the step `project` on code with known mistakes.",
     "For each one that was missed, add a sample and a check in `rules.py` and the `checks_` files.",
     "Log the statements of a test server for a day, and scan the log as an SQL file. It shows what the ORM really sends.",
-    "For Hibernate, JPA and MyBatis, scan the Java code and the mapper files with `java-security-defect-testing`. It finds statements that are built from text, and mappers that put text into them."
+    "For Hibernate, JPA and MyBatis, scan the Java code and the mapper files with `java-security-defect-testing`. It finds statements that are built from text, and mappers that put text into them.",
+    "For Knex, Sequelize, TypeORM, Prisma and the drivers of Node.js, scan the program with `javascript-security-defect-testing`. It finds raw statements built from text, and filters that take objects from outside."
    ],
    "where": [
     "scripts/rules.py",
@@ -166,12 +167,7 @@
    "needs": "Code of your own with known mistakes",
    "kit": "project",
    "done_when": "The missed cases are samples, and the scanner finds them",
-   "roadmap": [
-    {
-     "skill": "defect-testing:nodejs",
-     "add": "What query builders of Node.js build"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "SQL-GAP-08",

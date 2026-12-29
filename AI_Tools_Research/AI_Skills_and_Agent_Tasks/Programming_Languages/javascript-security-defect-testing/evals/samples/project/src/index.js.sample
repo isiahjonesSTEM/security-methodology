@@ -1,0 +1,5 @@
+'use strict';
+const express = require('express');
+const tags = require('modbus-tags');
+
+module.exports = { app: express(), tags };

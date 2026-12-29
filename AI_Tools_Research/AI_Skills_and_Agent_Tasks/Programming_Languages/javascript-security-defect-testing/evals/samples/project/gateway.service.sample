@@ -1,0 +1,8 @@
+[Unit]
+Description=Plant gateway
+
+[Service]
+ExecStart=/usr/bin/node /opt/gateway/src/index.js
+
+[Install]
+WantedBy=multi-user.target

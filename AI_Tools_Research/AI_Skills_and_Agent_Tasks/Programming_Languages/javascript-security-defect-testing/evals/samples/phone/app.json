@@ -1,0 +1,6 @@
+{
+  "expo": {
+    "name": "Tags",
+    "updates": { "url": "https://updates.plant.example/tags" }
+  }
+}

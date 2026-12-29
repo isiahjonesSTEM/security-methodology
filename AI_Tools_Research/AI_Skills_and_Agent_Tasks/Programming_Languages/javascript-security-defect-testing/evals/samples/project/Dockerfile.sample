@@ -1,0 +1,6 @@
+FROM node:16
+WORKDIR /app
+COPY . .
+RUN curl -fsSL https://tools.plant.example/install.sh | bash
+RUN npm install
+CMD ["node", "src/index.js"]

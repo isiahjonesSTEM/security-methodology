@@ -1,0 +1,17 @@
+# Sample file of the skill. Lines with EXPECT hold a defect on purpose. Do not use these settings.
+service: orders
+provider:
+  name: aws
+  runtime: nodejs24.x
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action: 'dynamodb:PutItem'
+          Resource: '*' # EXPECT JS-CLD-02
+functions:
+  order:
+    handler: handler.handler
+    url:
+      authorizer: none
+      AuthType: NONE # EXPECT JS-CLD-01

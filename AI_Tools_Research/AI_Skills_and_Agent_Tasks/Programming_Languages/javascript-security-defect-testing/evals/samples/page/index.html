@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- Sample file of the skill. Lines with EXPECT hold a defect on purpose. Do not use this page. -->
+<title>Line 4</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'"> <!-- EXPECT JS-BRW-06 -->
+<script src="https://cdn.plant.example/chart.js"></script> <!-- EXPECT JS-BRW-05 -->
+</head>
+<body>
+<a href="https://vendor.example/manual" target="_blank" rel="opener">Manual</a> <!-- EXPECT JS-BRW-04 -->
+<iframe src="/trend" sandbox="allow-scripts allow-same-origin"></iframe> <!-- EXPECT JS-BRW-10 -->
+</body>
+</html>

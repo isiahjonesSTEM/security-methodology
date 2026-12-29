@@ -1,0 +1,14 @@
+[
+  {"id": "t1", "type": "tab", "label": "Line 4"},
+  {"id": "n01", "type": "inject", "name": "start", "once": true, "topic": "", "payload": "1", "wires": [["n02"]]},
+  {"id": "n02", "type": "modbus-write", "name": "pump", "wires": [[]]},
+  {"id": "n03", "type": "exec", "command": "/usr/bin/ping -c 1", "addpay": "payload", "append": "", "name": "ping", "wires": [[], [], []]},
+  {"id": "n04", "type": "template", "name": "page", "syntax": "mustache", "template": "<h1>{{{payload.title}}}</h1>", "wires": [["n05"]]},
+  {"id": "n05", "type": "http response", "name": "", "wires": []},
+  {"id": "n06", "type": "file in", "name": "report", "filename": "filename", "filenameType": "msg", "wires": [[]]},
+  {"id": "n07", "type": "mqtt-broker", "name": "broker", "broker": "broker.plant.example", "port": "1883", "usetls": false},
+  {"id": "n08", "type": "function", "name": "split", "timeout": 2, "func": "node.send(msg);\nmsg.payload = 0;\nreturn null;", "wires": [[]]},
+  {"id": "n09", "type": "function", "name": "count", "timeout": 2, "func": "const n = flow.get('n') || 0;\nnode.send(msg);\nflow.set('n', n + 1);\nreturn null;", "wires": [[]]},
+  {"id": "n10", "type": "function", "name": "read", "timeout": 2, "func": "const all = JSON.parse(msg.payload);\nreturn { payload: all.length };", "wires": [[]]},
+  {"id": "n11", "type": "function", "name": "wait", "func": "while (!global.get('ready')) {}\nreturn msg;", "wires": [[]]}
+]
