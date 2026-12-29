@@ -124,7 +124,7 @@ chapter("12. How well it works, and its limits", h2("Measured on SecBench.js"), 
 gap_chapters(SKILL, 13)
 parts = []
 for group, title in rules.GROUPS.items():
-    rows = [[f"`{k}`", v[1].replace("&", "&amp;").replace("<", "&lt;"), v[0]] for k, v in rules.RULES.items() if k.startswith(f"JS-{group}-")]
+    rows = [[f"`{k}`", v[1], v[0]] for k, v in rules.RULES.items() if k.startswith(f"JS-{group}-")]
     if rows:
         parts += [h2(title) if parts else p(f"**{title}**"), table(["Check", "Defect", "CWE"], rows, [1.1, 4.4, 1.0])]
 chapter("Appendix: automatic checks", p(f"These {len(rules.RULES)} checks run automatically. `references/checks.md` explains how to prove and repair each one. The full scope of the skill is `references/language-surface.md`."), *parts)
