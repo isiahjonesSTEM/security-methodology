@@ -144,6 +144,19 @@
    "until_then": ""
   },
   {
+   "to": "defect-testing:dotnet",
+   "what": "Queries, files, stored objects, pages, tokens and rights in the C# code of a server, page or service",
+   "file": "work-for-defect-testing.csv",
+   "sends": [
+    "id",
+    "part",
+    "check",
+    "must_never_happen"
+   ],
+   "takes_back": [],
+   "until_then": ""
+  },
+  {
    "to": "requirement-testing:iec-62443",
    "what": "What failed or was shown, for each requirement of 62443-4-2 behind it",
    "file": "checks.csv",

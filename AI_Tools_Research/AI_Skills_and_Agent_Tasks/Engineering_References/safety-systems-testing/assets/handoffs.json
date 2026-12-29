@@ -224,6 +224,11 @@
    "with": "load state, as writer, and worklist"
   },
   {
+   "from": "defect-testing:dotnet",
+   "what": "C# code that touches a safety function",
+   "with": "load state, as writer, and worklist"
+  },
+  {
    "from": "defect-testing:python",
    "what": "Programs that could change a trip point, bypass or output",
    "with": "load state, as writer, and worklist"

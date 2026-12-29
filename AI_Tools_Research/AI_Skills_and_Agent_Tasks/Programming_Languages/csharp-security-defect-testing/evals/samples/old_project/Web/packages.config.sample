@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>   <!-- EXPECT CS-OLD-07 -->
+<packages>
+  <package id="log4net" version="1.2.10" targetFramework="net40" />        <!-- EXPECT CS-PKG-01 -->
+  <package id="NModbus4" version="2.1.0" targetFramework="net40" />        <!-- EXPECT CS-PKG-09 -->
+  <package id="Sharp7Extend" version="1.0.0" targetFramework="net40" />    <!-- EXPECT CS-PKG-02 -->
+  <package id="Newtonsoft.Jsom" version="12.0.0" targetFramework="net40" /> <!-- EXPECT CS-PKG-03 -->
+</packages>

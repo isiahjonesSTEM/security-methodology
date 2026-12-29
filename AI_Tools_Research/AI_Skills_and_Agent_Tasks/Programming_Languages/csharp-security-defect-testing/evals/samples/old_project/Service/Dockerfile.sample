@@ -1,0 +1,7 @@
+# an old version, with the compiler in it, and the program runs as root
+# EXPECT-NEXT CS-BLD-07
+FROM mcr.microsoft.com/dotnet/sdk:6.0
+# EXPECT-NEXT CS-RUN-03
+ENV ASPNETCORE_ENVIRONMENT=Development
+COPY . /app
+ENTRYPOINT ["dotnet", "/app/Service.dll"]

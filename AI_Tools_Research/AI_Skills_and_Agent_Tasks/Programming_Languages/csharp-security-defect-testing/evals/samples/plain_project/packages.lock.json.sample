@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "Newtonsoft.Json": { "type": "Direct", "requested": "[13.0.4, )", "resolved": "13.0.4", "contentHash": "none, this is a sample" }
+    }
+  }
+}

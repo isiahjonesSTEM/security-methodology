@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources>
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />        <!-- EXPECT CS-PKG-05 -->
+    <add key="plant" value="http://packages.plant.example/nuget" />            <!-- EXPECT CS-PKG-06 -->
+  </packageSources>
+  <packageSourceCredentials>
+    <plant>
+      <add key="Username" value="build" />
+      <add key="ClearTextPassword" value="Autumn2020" />                       <!-- EXPECT CS-PKG-07 -->
+    </plant>
+  </packageSourceCredentials>
+</configuration>

@@ -18,7 +18,7 @@ What this skill does not do yet, or was never tried with.
 
 **Languages without a skill.** Some of it is checked.
 
-- **What is missing:** Tested end to end with Python, C, C++, Java and JavaScript. SQL has its own retest command, which was not run through this skill yet. Other languages rely on your own test command.
+- **What is missing:** Tested end to end with Python, C, C++, C#, Java and JavaScript. SQL has its own retest command, which was not run through this skill yet. Other languages rely on your own test command.
 - **Why it is not in the skill:** The retest belongs to the skill of each language, and those are still being built.
 - **Why it matters:** A weak test command can let a wrong fix through.
 - **What to add:** The retest command of each new language skill.

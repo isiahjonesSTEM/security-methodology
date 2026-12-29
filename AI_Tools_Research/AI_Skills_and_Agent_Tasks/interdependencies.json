@@ -44,6 +44,12 @@
    "gives": "Proven defects in JavaScript and TypeScript servers, pages, operator screens, Node-RED flows, gateways, apps and tool servers"
   },
   {
+   "capability": "defect-testing:dotnet",
+   "name": "C# and .NET defect testing",
+   "order": 2,
+   "gives": "Proven defects in C# operator screens, SCADA and historian programs, services, web applications, protocol clients, engineering add-ins and small devices"
+  },
+  {
    "capability": "defect-testing:sql",
    "name": "SQL defect testing",
    "order": 2,
@@ -4406,6 +4412,405 @@
    ],
    "needs": "virtualization-testing:vmware",
    "because": "Whoever manages the hypervisor can read, change, copy and stop every server on it"
+  },
+  {
+   "from": "defect-testing:python",
+   "when": [
+    "language:dotnet"
+   ],
+   "needs": "defect-testing:dotnet",
+   "because": "The .NET side under pythonnet and IronPython has its own defects"
+  },
+  {
+   "from": "defect-testing:c",
+   "when": [
+    "C-FFI",
+    "language:dotnet"
+   ],
+   "needs": "defect-testing:dotnet",
+   "because": "The .NET side of DllImport decides about sizes, lifetime and threads"
+  },
+  {
+   "from": "defect-testing:sql",
+   "when": [
+    "language:dotnet"
+   ],
+   "needs": "defect-testing:dotnet",
+   "because": "The program around the statement, such as ADO.NET, Dapper or Entity Framework, needs its own test"
+  },
+  {
+   "from": "defect-testing:java",
+   "when": [
+    "language:dotnet"
+   ],
+   "needs": "defect-testing:dotnet",
+   "because": "The .NET client or service on the other side of the interface has its own defects"
+  },
+  {
+   "from": "defect-testing:nodejs",
+   "when": [
+    "language:dotnet"
+   ],
+   "needs": "defect-testing:dotnet",
+   "because": "The ASP.NET server behind a page decides what is accepted"
+  },
+  {
+   "from": "defect-testing:dotnet",
+   "when": [
+    "CS-NAT",
+    "CS-UNS",
+    "language:c"
+   ],
+   "needs": "defect-testing:c",
+   "because": "The C code behind DllImport trusts the lengths and pointers that C# gives it"
+  },
+  {
+   "from": "defect-testing:dotnet",
+   "when": [
+    "CS-NAT",
+    "CS-ASM-07",
+    "language:cpp"
+   ],
+   "needs": "defect-testing:cpp",
+   "because": "COM objects, C++/CLI and mixed files have a native half that this skill cannot read"
+  },
+  {
+   "from": "defect-testing:dotnet",
+   "when": [
+    "CS-SQL"
+   ],
+   "needs": "defect-testing:sql",
+   "because": "The statement, the rights of the account and the schema need testing, not only the line in C#"
+  },
+  {
+   "from": "defect-testing:dotnet",
+   "when": [
+    "CS-FRM-07",
+    "language:javascript"
+   ],
+   "needs": "defect-testing:nodejs",
+   "because": "The scripts in Razor and Blazor pages and behind them have their own defects"
+  },
+  {
+   "from": "defect-testing:dotnet",
+   "when": [
+    "language:python"
+   ],
+   "needs": "defect-testing:python",
+   "because": "Python programs started from here have their own defects"
+  },
+  {
+   "from": "defect-testing:dotnet",
+   "when": [
+    "language:vba"
+   ],
+   "needs": "defect-testing:vba",
+   "because": "Visual Basic source in the same solution needs its own reader; the compiled file is read here"
+  },
+  {
+   "from": "defect-testing:dotnet",
+   "when": [
+    "shared-cause"
+   ],
+   "needs": "corrective-action:root-cause",
+   "because": "The same cause produced several findings, so the process that allowed it needs a corrective action"
+  },
+  {
+   "from": "defect-testing:dotnet",
+   "when": [
+    "shared-cause"
+   ],
+   "needs": "reference:cwe-cpe-cci",
+   "because": "The rule that was missing, and the phase it belongs to, stop the same defect in the next project"
+  },
+  {
+   "from": "defect-testing:dotnet",
+   "when": [
+    "CS-ACC",
+    "CS-FRM",
+    "CS-WEB",
+    "CS-WFM",
+    "CS-RMT",
+    "CS-PAR"
+   ],
+   "needs": "application-testing:api",
+   "because": "The web, WCF or gRPC interface around this code needs a test of every operation, role and message"
+  },
+  {
+   "from": "defect-testing:dotnet",
+   "when": [
+    "CS-SAF-12"
+   ],
+   "needs": "ai-testing:agents",
+   "because": "What an AI may send to the plant, and who approves it, is tested around the whole agent"
+  },
+  {
+   "from": "defect-testing:dotnet",
+   "when": [
+    "CS-NET",
+    "CS-PRT",
+    "CS-SCD",
+    "CS-GUI",
+    "CS-ACC",
+    "CS-RMT",
+    "CS-WIN",
+    "CS-EMB",
+    "CS-WFM"
+   ],
+   "needs": "dynamic-testing:input-output",
+   "because": "The source shows a check is missing; running the interface with real inputs shows what happens and proves the fix"
+  },
+  {
+   "from": "defect-testing:dotnet",
+   "when": [
+    "CS-SER",
+    "CS-CMD",
+    "CS-RFL",
+    "CS-SQL",
+    "CS-FIL",
+    "CS-INJ",
+    "CS-PAR",
+    "CS-TLS",
+    "CS-XML",
+    "CS-UNS",
+    "CS-NAT",
+    "CS-WFM-01",
+    "CS-WFM-02",
+    "CS-TXT-06"
+   ],
+   "needs": "intrusive-testing:v-and-v",
+   "because": "Outside input can reach this, so it needs attack cases in an isolated environment"
+  },
+  {
+   "from": "defect-testing:dotnet",
+   "when": [
+    "CS-ASY",
+    "CS-CON",
+    "CS-RES",
+    "CS-TIM",
+    "CS-COL-11",
+    "CS-PRT-11",
+    "CS-SAF-08",
+    "CS-SCD-05"
+   ],
+   "needs": "operational-test:evaluation",
+   "because": "Races, leaks, a starved pool, time that jumps, lost alarms and long pauses show up under realistic load and run time"
+  },
+  {
+   "from": "defect-testing:dotnet",
+   "when": [
+    "CS-EXC",
+    "CS-NUM",
+    "CS-NUL",
+    "CS-EQL",
+    "CS-COL",
+    "CS-TXT",
+    "CS-TIM",
+    "CS-LNQ",
+    "CS-CLS"
+   ],
+   "needs": "functional-acceptance:test",
+   "because": "Changing error handling, arithmetic or a comparison can change results users rely on"
+  },
+  {
+   "from": "defect-testing:dotnet",
+   "when": [
+    "CS-SEC",
+    "CS-CRY",
+    "CS-OLD",
+    "CS-PKG",
+    "CS-BLD",
+    "CS-ASM",
+    "CS-RUN",
+    "EXP"
+   ],
+   "needs": "remediation:pull-request",
+   "because": "Needs steps outside the code, such as replacing a key, a package or a version of .NET, or building, signing and rolling out again"
+  },
+  {
+   "from": "defect-testing:dotnet",
+   "when": [
+    "CS-SCD",
+    "CS-SAF",
+    "CS-PRT",
+    "CS-EMB-02"
+   ],
+   "needs": "engineering-check:plc-logic",
+   "because": "The controller behind this program must refuse what the program should never send"
+  },
+  {
+   "from": "defect-testing:dotnet",
+   "when": [
+    "CS-SAF"
+   ],
+   "needs": "logic-testing:safety-logic",
+   "because": "The safety function around this code has to be checked too, with a functional safety person"
+  },
+  {
+   "from": "defect-testing:dotnet",
+   "when": [
+    "CS-SAF",
+    "CS-SCD",
+    "CS-GUI"
+   ],
+   "needs": "functional-acceptance:test",
+   "because": "The safe state after a fault, an error or a lost connection has to be shown on the whole function"
+  },
+  {
+   "from": "defect-testing:dotnet",
+   "when": [
+    "CS-ACC",
+    "CS-SCD-01",
+    "CS-PRT-01"
+   ],
+   "needs": "requirement-testing:iec-62443",
+   "because": "Who may do what is a requirement, and each interface has to meet it"
+  },
+  {
+   "from": "defect-testing:dotnet",
+   "when": [
+    "CS-QLT",
+    "CS-ANA",
+    "CS-BLD-01",
+    "CS-BLD-02"
+   ],
+   "needs": "quality-control:change",
+   "because": "Limits for complexity, warnings and test coverage belong to the inspection of each change"
+  },
+  {
+   "from": "defect-testing:dotnet",
+   "when": [
+    "CS-EMB"
+   ],
+   "needs": "device-testing:iot",
+   "because": "The small device around this code has settings, updates and radio links of its own"
+  },
+  {
+   "from": "defect-testing:dotnet",
+   "when": [
+    "fixed",
+    "device"
+   ],
+   "needs": "validation:intended-use",
+   "because": "The finished program, screen or service is shown in the setting it is meant for"
+  },
+  {
+   "from": "defect-testing:dotnet",
+   "when": [
+    "fix ready"
+   ],
+   "needs": "quality-control:change",
+   "because": "A fix is inspected before it is released"
+  },
+  {
+   "from": "defect-testing:dotnet",
+   "when": [
+    "any"
+   ],
+   "needs": "verification:independent",
+   "because": "The skill that made the fix cannot be its independent verifier"
+  },
+  {
+   "from": "defect-testing:dotnet",
+   "when": [
+    "any"
+   ],
+   "needs": "orchestration:traceability",
+   "because": "Every finding stays on the POA&M until it is approved, fixed, tested, and closed at a final review"
+  },
+  {
+   "from": "verification:independent",
+   "when": [
+    "failed",
+    "CS-"
+   ],
+   "needs": "defect-testing:dotnet",
+   "because": "A fix or finding that fails verification goes back to the skill it came from"
+  },
+  {
+   "from": "validation:intended-use",
+   "when": [
+    "failed",
+    "CS-"
+   ],
+   "needs": "defect-testing:dotnet",
+   "because": "It does not work in real use, so it goes back to the skill it came from"
+  },
+  {
+   "from": "quality-control:change",
+   "when": [
+    "defect",
+    "CS-"
+   ],
+   "needs": "defect-testing:dotnet",
+   "because": "Secrets, leftovers and rule violations go to the skill of the language"
+  },
+  {
+   "from": "corrective-action:root-cause",
+   "when": [
+    "test a cause",
+    "CS-"
+   ],
+   "needs": "defect-testing:dotnet",
+   "because": "The skill of the part tests a cause, and looks for the same defect elsewhere"
+  },
+  {
+   "from": "quality-assurance:process",
+   "when": [
+    "effort"
+   ],
+   "needs": "defect-testing:dotnet",
+   "because": "The effort, the tester and what an AI may do are set before the test begins"
+  },
+  {
+   "from": "application-testing:api",
+   "when": [
+    "dotnet"
+   ],
+   "needs": "defect-testing:dotnet",
+   "because": "Queries, files, stored objects, pages, tokens and rights in the C# code of a server, page or service"
+  },
+  {
+   "from": "ai-testing:agents",
+   "when": [
+    "code",
+    "dotnet"
+   ],
+   "needs": "defect-testing:dotnet",
+   "because": "What the code of a tool server or agent in C# really does"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "gateway",
+    "app"
+   ],
+   "needs": "defect-testing:dotnet",
+   "because": "Programs of gateways and panels in C#, and nanoFramework on small boards"
+  },
+  {
+   "from": "logic-testing:safety-logic",
+   "when": [
+    "language:dotnet"
+   ],
+   "needs": "defect-testing:dotnet",
+   "because": "C# that shows, bypasses or writes to a safety function"
+  },
+  {
+   "from": "engineering-check:plc-logic",
+   "when": [
+    "language:dotnet"
+   ],
+   "needs": "defect-testing:dotnet",
+   "because": "HMI scripts, C# functions in controllers, and engineering tools that load or change a controller"
+  },
+  {
+   "from": "dynamic-testing:input-output",
+   "when": [
+    "dotnet"
+   ],
+   "needs": "defect-testing:dotnet",
+   "because": "What really happened goes back to the finding in the code"
   }
  ],
  "build_plan": {
@@ -4468,7 +4873,7 @@
      "defect-testing:r",
      "defect-testing:hdl"
     ],
-    "note": "Python, C, SQL, C++, Java and JavaScript are done. Each further language gets the same depth as Python, C and SQL: its own scanner, proof by test, supported versions, interfaces and dependencies, safety checks, fixes as pull requests, tests of the skill, all AI variants, gaps, test kit and guide"
+    "note": "Python, C, SQL, C++, Java, JavaScript and C# are done. Each further language gets the same depth as Python, C and SQL: its own scanner, proof by test, supported versions, interfaces and dependencies, safety checks, fixes as pull requests, tests of the skill, all AI variants, gaps, test kit and guide"
    },
    {
     "what": "Control logic",
@@ -5595,6 +6000,7 @@
    "depends_on": [
     "defect-testing:c",
     "defect-testing:cpp",
+    "defect-testing:dotnet",
     "conduit-testing:ethernet",
     "conduit-testing:fiber",
     "conduit-testing:cellular",
@@ -5659,6 +6065,7 @@
    "depends_on": [
     "defect-testing:c",
     "defect-testing:cpp",
+    "defect-testing:dotnet",
     "conduit-testing:ethernet",
     "conduit-testing:fiber",
     "logic-testing:ladder",
@@ -5858,6 +6265,7 @@
    "depends_on": [
     "defect-testing:c",
     "defect-testing:cpp",
+    "defect-testing:dotnet",
     "conduit-testing:ethernet",
     "conduit-testing:fiber",
     "logic-testing:ladder",
@@ -6045,6 +6453,7 @@
     "defect-testing:java",
     "defect-testing:nodejs",
     "defect-testing:python",
+    "defect-testing:dotnet",
     "protocol-testing:tls",
     "conduit-testing:ethernet",
     "conduit-testing:fiber",
@@ -8220,6 +8629,13 @@
     "quality": "Is the behavior the same in every browser, version of Node.js, time zone and language setting it runs in? Does every error and every rejected promise reach somebody, and does everything opened get closed?",
     "traceability": "Who scanned, proved and connected each finding, with which version of Node.js and of the code, and does that go with the fix?",
     "together": "The same promise that nobody waits for can hide a stolen login, a lost alarm and a pump that never stops. An old value on a screen looks exactly like a good one. Name all that apply in the finding. A fix that adds a check, a time limit or a restart can stop a safety function, so say that in the pull request."
+   },
+   "csharp-security-defect-testing": {
+    "security": "Can somebody from outside control which type is made, which file, DLL, command or query is used, how much memory it takes, or what a page or script does?",
+    "safety": "Does this code run in or beside a screen, SCADA server, service or controller that shows, sends or stops something real? Which state do the outputs keep when an exception, a frozen screen, a long pause or a lost connection stops the program?",
+    "quality": "Is the behavior the same on every .NET version, on x86, x64 and ARM, and in every time zone and language setting it runs in? Does every error reach somebody, also from a task or thread, and does everything opened get closed?",
+    "traceability": "Who scanned, proved and connected each finding, with which .NET version and version of the code, and does that go with the fix?",
+    "together": "The same task that nobody awaits can hide a stolen login, a lost alarm and a pump that never stops. An old value on a screen looks exactly like a good one. Name all that apply in the finding. A fix that adds a check, a time limit or a restart can stop a safety function, so say that in the pull request."
    }
   }
  }

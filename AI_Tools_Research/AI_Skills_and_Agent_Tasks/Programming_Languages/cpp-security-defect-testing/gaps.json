@@ -15,7 +15,8 @@
     "Correct `windows()` in `cpp_platforms.py`.",
     "For the Microsoft compiler, add a second set of options to `build()` in `prove.py`: `/fsanitize=address`, `/Zi`, `/EHsc`, `_ITERATOR_DEBUG_LEVEL`, and a coverage tool in place of gcov.",
     "Test DCOM launch and access rights, and a control called from a page, on a test computer with `dynamic-testing`.",
-    "Windows has no guard against outside connections in proofs. Run them on a computer without a network until one is added."
+    "Windows has no guard against outside connections in proofs. Run them on a computer without a network until one is added.",
+    "Give the .NET side of C++/CLI and COM interop to `csharp-security-defect-testing`. It reads the C# source, and the DLL files without source."
    ],
    "where": [
     "scripts/cpp_platforms.py",
@@ -33,10 +34,6 @@
     {
      "skill": "protocol-testing:opc-da",
      "add": "OPC Classic from the outside: rights, wrong items, lost clients, and values without quality"
-    },
-    {
-     "skill": "defect-testing:dotnet",
-     "add": "The .NET side of C++/CLI and COM interop"
     }
    ]
   },

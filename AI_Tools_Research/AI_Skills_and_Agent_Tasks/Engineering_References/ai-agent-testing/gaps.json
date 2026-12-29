@@ -33,7 +33,7 @@
    "add": "Somebody who reads the code, or tries each tool on a copy.",
    "how": [
     "Begin with tools that are `unknown`, and with those of the community.",
-    "Read the code with `python-security-defect-testing`, if it is written in Python, or with `javascript-security-defect-testing`, if it is written in JavaScript or TypeScript. Or try the tool, and look at what the copy did, not at its answer.",
+    "Read the code with `python-security-defect-testing`, if it is written in Python, or with `javascript-security-defect-testing`, if it is written in JavaScript or TypeScript, or with `csharp-security-defect-testing`, if it is written in C#. Or try the tool, and look at what the copy did, not at its answer.",
     "Correct it with `effect`, with what was seen."
    ],
    "where": [

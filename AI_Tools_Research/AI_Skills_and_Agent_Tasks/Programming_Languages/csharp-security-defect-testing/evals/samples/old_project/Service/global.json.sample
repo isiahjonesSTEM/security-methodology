@@ -1,0 +1,3 @@
+{
+  "sdk": { "version": "3.1.100" }                                          // EXPECT CS-OLD-07
+}

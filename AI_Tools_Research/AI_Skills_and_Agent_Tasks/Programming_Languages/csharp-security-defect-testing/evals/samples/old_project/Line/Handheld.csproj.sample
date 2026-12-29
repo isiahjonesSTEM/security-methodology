@@ -1,0 +1,6 @@
+<Project ToolsVersion="3.5" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">   <!-- EXPECT CS-EMB-06 CS-OLD-07 -->
+  <PropertyGroup>
+    <TargetFrameworkIdentifier>WindowsCE</TargetFrameworkIdentifier>
+    <TargetFrameworkVersion>v3.5</TargetFrameworkVersion>
+  </PropertyGroup>
+</Project>
