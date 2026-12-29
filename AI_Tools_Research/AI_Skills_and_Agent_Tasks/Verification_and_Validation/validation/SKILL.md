@@ -95,7 +95,7 @@ python3 scripts/validate.py --db u.db collect --needs needs.csv --interfaces io.
 | Source | Becomes |
 |---|---|
 | User needs, ways of working, misuse, safety, acceptance criteria | "The users can do this, in this situation" |
-| Languages, control logic, operating systems, peripherals, protocols and conduits named in them | "This part does its job in real use" |
+| Languages, control logic, operating systems, virtualization, peripherals, protocols and conduits named in them | "This part does its job in real use" |
 | Inputs and outputs | "What is sent arrives right, and the users see it when it does not" |
 | Verification results, by AIs and people | "This also holds in real use", or "the users can work safely although this is open" |
 | POA&M and punch list: fixed, open, postponed, accepted, reopened | The same, for each item |

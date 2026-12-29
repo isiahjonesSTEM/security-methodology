@@ -1,8 +1,8 @@
 # Interdependencies
 
-How everything in this catalog depends on everything else. Each language, logic language, operating system, peripheral, protocol and conduit has or will have its own skill. This page shows what is available, what is coming, and how a weakness in one can come from or spread to another.
+How everything in this catalog depends on everything else. Each language, logic language, operating system, virtualization platform, peripheral, protocol and conduit has or will have its own skill. This page shows what is available, what is coming, and how a weakness in one can come from or spread to another.
 
-**165 parts of the stack, 7 available now.** Every part is or will be its own skill. The dependencies reflect what these products are commonly built with, so confirm them for the actual product.
+**177 parts of the stack, 7 available now.** Every part is or will be its own skill. The dependencies reflect what these products are commonly built with, so confirm them for the actual product.
 
 `interdependencies.json` is the source, and skills read it. This page is built from it.
 
@@ -15,6 +15,7 @@ How everything in this catalog depends on everything else. Each language, logic 
 | [Control logic](#control-logic) | 7 | 0 | Safety logic is done, and counted with the foundation skills |
 | [Operating systems](#operating-systems) | 6 | 0 | None yet |
 | [Real-time operating systems](#real-time-operating-systems) | 11 | 0 | None yet |
+| [Virtualization and containers](#virtualization-and-containers) | 12 | 0 | None yet |
 | [Peripherals](#peripherals) | 12 | 0 | None yet |
 | [Protocols](#protocols) | 87 | 0 | None yet |
 | [Conduits](#conduits) | 24 | 0 | None yet |
@@ -94,7 +95,7 @@ Areas with the same order can run side by side. When a skill is not available ye
 
 ```mermaid
 flowchart TD
-  QA[Quality assurance] --> DT[Defect testing by language, logic, system, peripheral, protocol and conduit]
+  QA[Quality assurance] --> DT[Defect testing by language, logic, system, virtualization, peripheral, protocol and conduit]
   DT --> REF[References: weakness prevention, controls, practices]
   REF -- design rules before the work begins --> QA
   REF --> CA[Corrective action]
@@ -132,6 +133,10 @@ flowchart BT
   LANG --> SYS[Operating systems and real-time operating systems]
   SYS --> LOGIC
   SYS --> PER
+  SYS <--> VIR[Virtualization, containers, virtual PLCs and emulators]
+  LANG --> VIR
+  VIR --> LOGIC
+  VIR --> PER
   SYS --> PR
   LANG --> HW
   PR --> PER[Peripherals: sensors, drives, relays, HMI, gateways]
@@ -198,10 +203,10 @@ Most programs and many controller runtimes on this page run on one of these, and
 
 | Name | Where it is found | Built from | Runs on it, as far as listed here | Makers below | Skill |
 |---|---|---|---|---|---|
-| Linux (embedded and real-time versions, too) | Gateways, edge computers, switches, soft PLCs, servers and containers. Each maker builds its own | C, Assembly, Rust, Shell and PowerShell | Ladder Diagram, Function Block Diagram, Structured Text, Sequential Function Chart, Instruction List, IEC 61499 function blocks, Safety logic, Android, Drives and motor starters, Protective relays and meters, HMI panels and operator tablets, Gateways and protocol converters, Radios, modems and antennas, Cameras and access control, USB devices and engineering laptops, UPS, PDU and power supplies, Ignition Gateway Network, BACnet/IP and MS/TP, Metasys N2, SSH and SFTP, File sharing, Remote desktop, Central login, Syslog, Database connections, Container control | B&R, Beckhoff, Bosch Rexroth, CODESYS, Emerson, Johnson Controls, Moxa, Opto 22, Phoenix Contact, SEL, Siemens, WAGO | Coming |
-| Windows (desktop, server and IoT) | HMI, SCADA and historian servers, engineering computers and panel PCs. Older versions, too. Windows IoT Enterprise is Windows with longer support, so it stands here and not with the real-time systems | C, C++, Assembly, C# and .NET, Shell and PowerShell | Visual Basic and VBA, Ladder Diagram, Function Block Diagram, Structured Text, Sequential Function Chart, Instruction List, IEC 61499 function blocks, HMI panels and operator tablets, USB devices and engineering laptops, Handheld communicators and calibrators, Beckhoff ADS and AMS, Yokogawa CENTUM and ProSafe-RS services, OPC DA and Classic, AVEVA SuiteLink, Rockwell FactoryTalk services, Ignition Gateway Network, File sharing, Remote desktop, Central login, Windows remote management, Database connections, Container control | B&R, Beckhoff, CODESYS, Mitsubishi Electric, Omron, Rockwell, SEL, Siemens | Coming |
-| FreeBSD | Industrial PCs with TwinCAT/BSD, and switches, routers and firewalls. Makers often give it their own name | C, C++, Assembly, Shell and PowerShell | Ladder Diagram, Function Block Diagram, Structured Text, Sequential Function Chart, Instruction List, Beckhoff ADS and AMS, SSH and SFTP | Beckhoff, Juniper | Coming |
-| macOS | Laptops of engineers and offices that reach the plant, and operator apps | C, C++, Assembly, Objective-C, Swift, Shell and PowerShell | USB devices and engineering laptops | None found yet | Coming |
+| Linux (embedded and real-time versions, too) | Gateways, edge computers, switches, soft PLCs, servers and containers. Each maker builds its own | C, Assembly, Rust, Shell and PowerShell | Ladder Diagram, Function Block Diagram, Structured Text, Sequential Function Chart, Instruction List, IEC 61499 function blocks, Safety logic, Android, KVM and QEMU, VirtualBox, Xen, Docker and Podman, Kubernetes, Edge app platforms, Virtual and software PLCs, Firmware emulators, Drives and motor starters, Protective relays and meters, HMI panels and operator tablets, Gateways and protocol converters, Radios, modems and antennas, Cameras and access control, USB devices and engineering laptops, UPS, PDU and power supplies, Ignition Gateway Network, BACnet/IP and MS/TP, Metasys N2, SSH and SFTP, File sharing, Remote desktop, Central login, Syslog, Database connections, Container control | B&R, Beckhoff, Bosch Rexroth, CODESYS, Emerson, Johnson Controls, Moxa, Opto 22, Phoenix Contact, SEL, Siemens, WAGO | Coming |
+| Windows (desktop, server and IoT) | HMI, SCADA and historian servers, engineering computers and panel PCs. Older versions, too. Windows IoT Enterprise is Windows with longer support, so it stands here and not with the real-time systems | C, C++, Assembly, C# and .NET, Shell and PowerShell | Visual Basic and VBA, Ladder Diagram, Function Block Diagram, Structured Text, Sequential Function Chart, Instruction List, IEC 61499 function blocks, Hyper-V, VirtualBox, Docker and Podman, Virtual and software PLCs, Controller and HMI emulators, HMI panels and operator tablets, USB devices and engineering laptops, Handheld communicators and calibrators, Beckhoff ADS and AMS, Yokogawa CENTUM and ProSafe-RS services, OPC DA and Classic, AVEVA SuiteLink, Rockwell FactoryTalk services, Ignition Gateway Network, File sharing, Remote desktop, Central login, Windows remote management, Database connections, Container control | B&R, Beckhoff, CODESYS, Mitsubishi Electric, Omron, Rockwell, SEL, Siemens | Coming |
+| FreeBSD | Industrial PCs with TwinCAT/BSD, and switches, routers and firewalls. Makers often give it their own name | C, C++, Assembly, Shell and PowerShell | Ladder Diagram, Function Block Diagram, Structured Text, Sequential Function Chart, Instruction List, Real-time and embedded hypervisors, Beckhoff ADS and AMS, SSH and SFTP | Beckhoff, Juniper | Coming |
+| macOS | Laptops of engineers and offices that reach the plant, and operator apps | C, C++, Assembly, Objective-C, Swift, Shell and PowerShell | VirtualBox, USB devices and engineering laptops | None found yet | Coming |
 
 ### Mobile operating systems
 
@@ -285,6 +290,68 @@ Many makers build their own system, or give a known one their own name, such as 
 | WAGO | PFC200, Edge Controller 752-8303 | Linux, as a real-time system |  | With the real-time patch. WAGO names two systems for its devices, its own Linux and Debian, so ask which one is on the unit | [1](https://wago.com/au/automation-technology/discover-plcs/pfc200), [2](https://www.farnell.com/datasheets/3356525.pdf), [3](https://cdck-file-uploads-us1.s3.dualstack.us-west-2.amazonaws.com/flex016/uploads/wago/original/1X/d8556dcc8e308246be0c2c0758abbeaa966ca82f.pdf) |
 | WAGO | Edge Computer | Linux |  | Debian | [1](https://www.wago.com/gb/products/automation/edge-devices) |
 
+## Virtualization and containers
+
+One computer does the work of many here, and its failure or its administrator reaches all of them at once. Each skill covers old versions as well as current ones: who can manage the host and what that opens, the border between guest and host and between guests, virtual networks that cross zones, containers with full rights or with the network and devices of the host, where images and templates come from and whether they are signed, secrets inside them, and backups. For control it also covers time: processor and memory shared with other work, missed cycles, clock, and what the outputs do when the host restarts, moves or updates a controller. A snapshot that is brought back also brings back an old program, old setpoints and an old user list. An emulator shows what it copies, not what the real device does, so its result is evidence for the program and not for the device.
+
+### Hypervisors and virtual machines
+
+| Name | Where it is found | Built from | Runs on | Works with | Makers below | Skill |
+|---|---|---|---|---|---|---|
+| VMware (ESXi, vCenter, Workstation and Fusion) | Servers and stations of DCS, SCADA and historians, engineering computers, and test systems | C, C++, Java, Python | The hardware itself | HTTP, REST and WebSocket, TLS and DTLS, SSH and SFTP, SNMP, Syslog, Central login | Honeywell, Siemens | Coming |
+| Hyper-V | DCS and SCADA servers on Windows Server, and virtual machines on engineering computers | C, C++, Shell and PowerShell | Windows | Windows remote management, File sharing, Central login | Emerson, Phoenix Contact | Coming |
+| KVM and QEMU (Proxmox VE, libvirt, and products built on KVM) | Edge servers, hyperconverged systems for control rooms, and virtual test labs. The hypervisors of Nutanix and Scale Computing are built on KVM | C, Shell and PowerShell | Linux | HTTP, REST and WebSocket, SSH and SFTP, Remote desktop | Honeywell, Rockwell | Coming |
+| VirtualBox | Engineering laptops, training, test labs, and old engineering tools that need an old Windows | C, C++ | Windows, Linux, macOS | Remote desktop | None found yet | Coming |
+| Xen (XenServer and XCP-ng) | Servers and thin client systems, and embedded computers | C | Linux | HTTP, REST and WebSocket, SSH and SFTP | None found yet | Coming |
+| Real-time and embedded hypervisors | Control beside Windows or Linux on one industrial PC or controller. Siemens Hypervisor, RTS Hypervisor, TwinCAT/BSD Hypervisor, and those of real-time systems such as QNX, VxWorks and PikeOS | C, Assembly | The hardware itself, FreeBSD | None listed | B&R, Beckhoff, Emerson, Siemens | Coming |
+
+### Containers and orchestration
+
+| Name | Where it is found | Built from | Runs on | Works with | Makers below | Skill |
+|---|---|---|---|---|---|---|
+| Docker and Podman (images, registries, Compose and containerd) | Edge controllers, industrial PCs and gateways: Node-RED, Node.js, databases, brokers, protocol gateways, AI models and virtual PLCs | Go, C, Shell and PowerShell | Linux, Windows | Container control, HTTP, REST and WebSocket, TLS and DTLS, DNS and DHCP | Bosch Rexroth, CODESYS, Phoenix Contact, Schneider Electric, SEL, WAGO | Coming |
+| Kubernetes (K3s, MicroK8s, MicroShift and OpenShift) | Many edge devices or virtual PLCs that are placed, updated and restarted from one place | Go, Shell and PowerShell | Docker and Podman, Linux | Container control, HTTP, REST and WebSocket, TLS and DTLS, DNS and DHCP | CODESYS | Coming |
+| Edge app platforms (app stores, device management and snaps) | Siemens Industrial Edge, ctrlX OS and others that load apps of many makers onto one device beside the control program | Go, Python, JavaScript, TypeScript and Node.js | Docker and Podman, Linux | HTTP, REST and WebSocket, TLS and DTLS, MQTT and MQTT-SN | Bosch Rexroth, Siemens, WAGO | Coming |
+
+### Virtual controllers
+
+| Name | Where it is found | Built from | Runs on | Works with | Makers below | Skill |
+|---|---|---|---|---|---|---|
+| Virtual and software PLCs | The controller is software in a container, in a virtual machine, or beside Windows or Linux on an industrial PC. Fail-safe versions exist, too | C, C++ | Docker and Podman, Kubernetes, Hyper-V, Real-time and embedded hypervisors, Edge app platforms, Linux, Windows | Ladder Diagram, Function Block Diagram, Structured Text, Sequential Function Chart, Instruction List, IEC 61499 function blocks, Safety logic, OPC UA, PROFINET, EtherCAT, Modbus TCP | CODESYS, Emerson, Phoenix Contact, Schneider Electric, Siemens | Coming |
+
+### Emulators and simulators
+
+| Name | Where it is found | Built from | Runs on | Works with | Makers below | Skill |
+|---|---|---|---|---|---|---|
+| Firmware emulators (QEMU, Renode, Unicorn and Qiling) | Firmware of controllers, relays, meters and gateways runs on a computer for tests, without the device | C, Python, Assembly | KVM and QEMU, Linux | None listed | None found yet | Coming |
+| Controller and HMI emulators | Test of programs before the site, training, and digital twins: FactoryTalk Logix Echo, Studio 5000 Logix Emulate, S7-PLCSIM Advanced, ctrlX CORE virtual, DeltaV Simulate and others | C++, C# and .NET | Windows | Ladder Diagram, Function Block Diagram, Structured Text, Sequential Function Chart, EtherNet/IP and CIP, Siemens S7comm and S7comm-Plus, OPC UA | Bosch Rexroth, Rockwell, Siemens | Coming |
+
+### Who uses what
+
+What makers say in public, looked up in December 2026. Another version or order option can use something else, so ask the maker or integrator. A product that is not here is unknown, and not clean. Beside these, many plants run DCS, SCADA and historian servers on a hypervisor that the integrator or the IT department chose. Ask for it, because it is often on no drawing.
+
+| Maker | Product | Uses | More | Source |
+|---|---|---|---|---|
+| B&R | Automation PC with B&R Hypervisor | Real-time and embedded hypervisors | Automation Runtime beside Windows or Linux. Made with Real-Time Systems | [1](https://www.br-automation.com/en/about-us/press-room/two-operating-systems-on-one-device-16-08-2017/) |
+| Beckhoff | TwinCAT/BSD Hypervisor | Real-time and embedded hypervisors | Windows or Linux in a virtual machine beside the control program. Linux containers run in such a machine | [1](https://www.beckhoff.com/en-gb/products/automation/twincat-bsd-hypervisor/) |
+| Bosch Rexroth | ctrlX CORE with ctrlX OS | Edge app platforms, Docker and Podman, Controller and HMI emulators | Apps are snaps. The Container Engine app runs Docker images. There is a virtual ctrlX CORE for tests | [1](https://community.boschrexroth.com/ctrlx-os-store-apps-oc2pqqwn/post/ctrlx-automation---container-engine-ZUngpKh811KnaBg), [2](https://ubuntu.com/blog/bosch-rexroth-adopts-ubuntu-core-and-snaps-for-app-based-ctrlx-automation-platform) |
+| CODESYS | Virtual Control SL and Virtual Safe Control SL | Virtual and software PLCs, Docker and Podman, Kubernetes | Containers with Docker or Podman on Linux with the real-time patch. Kubernetes and OpenShift can manage many of them | [1](https://us.codesys.com/products/runtime/virtual-control-sl/), [2](https://store.codesys.com/en/codesys-virtual-control.html) |
+| Emerson | DeltaV with DeltaV Virtual Studio | Hyper-V | For test systems and for production. Some simulation products also run on VMware | [1](https://www.emerson.com/is/content/emerson/en/systems-and-software/deltav-distributed-control-system-dcs/product-data-sheets/documents/deltav-virtual-studio-for-hci.pdf) |
+| Emerson | DeltaV IQ Controller | Virtual and software PLCs, Hyper-V | The controller runs in virtual machines, and a redundant pair on two servers | [1](https://www.emerson.com/is/content/emerson/en/systems-and-software/deltav-distributed-control-system-dcs/product-data-sheets/documents/deltav-iq-controller.pdf) |
+| Emerson | PACSystems RX3i CPE400 and CPL410 | Real-time and embedded hypervisors | Control beside a Linux for apps, with a hypervisor between them | [1](https://www.emerson.com/is/content/emerson/en/systems-and-software/programmable-logic-controllers/pacsystems-plcs/PACSystems-RX3i-CPE400-CPL410-Edge-Controller_Product_Data_Sheet.pdf) |
+| Honeywell | Experion PKS virtualization | VMware, KVM and QEMU | On VMware or Nutanix, as ordered. Ask which hypervisor runs on the unit | [1](https://process.honeywell.com/content/dam/process/en/documents/gated/hon-ia-hps-experion-virtualization-solutions-pin.pdf) |
+| Phoenix Contact | Virtual PLCnext Control | Virtual and software PLCs, Docker and Podman, Hyper-V | A container after the OCI standard, on Linux and Windows | [1](https://www.phoenixcontact.com/en-il/events-and-news/news/virtual-plcnext-control-software-based-controller) |
+| Rockwell | FactoryTalk Logix Echo, and Studio 5000 Logix Emulate for older controllers | Controller and HMI emulators | Copies ControlLogix and CompactLogix controllers, GuardLogix included, for tests and training | [1](https://www.rockwellautomation.com/en-ro/products/software/factorytalk/designsuite/logix-echo.html), [2](https://www.rockwellautomation.com/en-pl/docs/studio-5000-logix-designer/37-00/contents-ditamap/studio-5000-logix-designer/emulated-controller.html) |
+| Rockwell | VersaVirtual Appliance Series D | KVM and QEMU | For PlantPAx and FactoryTalk, on Scale Computing or Nutanix. Ask which hypervisor runs on the unit | [1](https://literature.rockwellautomation.com/idc/groups/literature/documents/pp/gmsn-pp014_-en-p.pdf) |
+| Schneider Electric | EcoStruxure Automation Expert Soft dPAC | Virtual and software PLCs, Docker and Podman | A container on Linux, or a program on Windows. The logic is IEC 61499 | [1](https://se.com/au/en/product-range-presentation/23643079-ecostruxure%E2%84%A2-automation-expert), [2](https://docs.rs-online.com/4cf2/A700000009346316.pdf) |
+| SEL | Blueframe | Docker and Podman | Its applications run in containers. It also runs as a virtual machine | [1](https://selinc.com/api/download/132766/) |
+| Siemens | SIMATIC S7-1500V, and the fail-safe S7-1500V F | Virtual and software PLCs, Edge app platforms | Delivered and managed as an app of Industrial Edge | [1](https://www.siemens.com/en-us/products/simatic/s7-1500v/), [2](https://www.arcweb.com/blog/siemens-launch-fail-safe-virtual-plc) |
+| Siemens | SIMATIC S7-1500 Software Controller on industrial PCs | Virtual and software PLCs, Real-time and embedded hypervisors | Runs on the Siemens Hypervisor beside Windows or Linux, and goes on when that system restarts. Fail-safe versions exist | [1](https://assets.new.siemens.com/siemens/assets/api/uuid:f088231a33215e94cb4a9a0f39cd56dadfa765b0/dffa-b10006-03-7600-ws-simatic-s7-1500-software-controller-en.pdf), [2](https://mall.industry.siemens.com/mall/en/in/Catalog/Products/10268311) |
+| Siemens | SIMATIC PCS 7 and WinCC on SIMATIC Virtualization as a Service | VMware | Preinstalled with VMware vSphere | [1](https://assets.new.siemens.com/siemens/assets/api/uuid:bac35269-39bb-4696-9659-23f778add24b/sivaas-presentation-en.pdf) |
+| Siemens | S7-PLCSIM Advanced | Controller and HMI emulators | Copies S7-1500 and ET 200SP controllers for tests | [1](https://developer.siemens.com/s7-plcsim-advanced/overview.html) |
+| WAGO | PFC200 and Edge Computer | Docker and Podman | Docker on the controller itself, for example for Node-RED | [1](https://www.wago.com/in/open-automation/modular-software/linux/docker), [2](https://wago.com/gb/edge-devices) |
+| WAGO | Edge Controller 400 | Edge app platforms | With ctrlX OS and its apps | [1](https://wago.com/gb/edge-devices) |
+
 ## Peripherals
 
 ### Devices at the edge
@@ -296,8 +363,8 @@ Many makers build their own system, or give a known one their own name, such as 
 | Drives and motor starters | C, VHDL and Verilog | Linux, FreeRTOS, VxWorks | None listed | Modbus TCP, PROFIBUS DP and PA, CAN and SAE J1939, EtherNet/IP and CIP, PROFINET, Modbus RTU and ASCII, FTP and TFTP | Coming |
 | Remote I/O modules | C, VHDL and Verilog | VxWorks, FreeRTOS | None listed | Modbus TCP, PROFIBUS DP and PA, IO-Link, EtherNet/IP and CIP, PROFINET, EtherCAT, Ladder Diagram | Coming |
 | Protective relays and meters | C, VHDL and Verilog | Linux, VxWorks, FreeRTOS | None listed | Modbus RTU and ASCII, Modbus TCP, Schneider ION, DNP3 and Secure Authentication, IEC 61850 MMS, IEC 61850 GOOSE and Sampled Values, SEL ASCII and RTAC, DLMS/COSEM metering, FTP and TFTP, Syslog | Coming |
-| HMI panels and operator tablets | C++, C# and .NET, Java, JavaScript, TypeScript and Node.js | Windows, Linux, Windows CE and Windows Embedded Compact, QNX, Android, iOS and iPadOS | USB, Wi-Fi, Bluetooth Low Energy | Modbus RTU and ASCII, Siemens S7comm and S7comm-Plus, BACnet/IP and MS/TP, OPC UA, EtherNet/IP and CIP, Modbus TCP, HTTP, REST and WebSocket, File sharing, Remote desktop, Windows remote management | Coming |
-| Gateways and protocol converters | C, Python, Go | Linux, VxWorks, FreeRTOS | RS-485, Cellular LTE, 5G and private cellular, Wi-Fi | Modbus RTU and ASCII, BACnet/IP and MS/TP, DNP3 and Secure Authentication, EtherNet/IP and CIP, Serial device servers and gateways, Modbus TCP, MQTT and MQTT-SN, OPC UA, HTTP, REST and WebSocket, SNMP, SSH and SFTP, DNS and DHCP, Syslog, VPN, Container control | Coming |
+| HMI panels and operator tablets | C++, C# and .NET, Java, JavaScript, TypeScript and Node.js | Windows, Linux, Windows CE and Windows Embedded Compact, QNX, Android, iOS and iPadOS, Docker and Podman | USB, Wi-Fi, Bluetooth Low Energy | Modbus RTU and ASCII, Siemens S7comm and S7comm-Plus, BACnet/IP and MS/TP, OPC UA, EtherNet/IP and CIP, Modbus TCP, HTTP, REST and WebSocket, File sharing, Remote desktop, Windows remote management | Coming |
+| Gateways and protocol converters | C, Python, Go | Linux, VxWorks, FreeRTOS, Docker and Podman, Edge app platforms | RS-485, Cellular LTE, 5G and private cellular, Wi-Fi | Modbus RTU and ASCII, BACnet/IP and MS/TP, DNP3 and Secure Authentication, EtherNet/IP and CIP, Serial device servers and gateways, Modbus TCP, MQTT and MQTT-SN, OPC UA, HTTP, REST and WebSocket, SNMP, SSH and SFTP, DNS and DHCP, Syslog, VPN, Container control | Coming |
 | Radios, modems and antennas | C, Assembly | Linux, VxWorks | Cellular LTE, 5G and private cellular, Licensed VHF and UHF telemetry, Microwave point to point, Satellite, SMS | SNMP, VPN | Coming |
 | Cameras and access control | C, C++ | Linux | Copper Ethernet, Wi-Fi, RFID and NFC | HTTP, REST and WebSocket | Coming |
 | USB devices and engineering laptops | Shell and PowerShell, C# and .NET, Python | Windows, Linux, macOS | USB, RS-232 | SSH and SFTP, File sharing, Remote desktop, Windows remote management, Model Context Protocol | Coming |
@@ -423,21 +490,21 @@ Only those that the parts on this page use. An IT protocol that no part uses doe
 
 | Name | Where these systems use it | Used by | Built from and carried by | Skill |
 |---|---|---|---|---|
-| HTTP, REST and WebSocket | Web pages and APIs of controllers, HMI, gateways, IO-Link masters, Ignition, oBIX and BACnet/SC | HMI panels and operator tablets, Gateways and protocol converters, Cameras and access control, UPS, PDU and power supplies, IO-Link, OPC UA, Ignition Gateway Network, SEL ASCII and RTAC, Niagara Fox, Foxs and oBIX, BACnet/SC, LoRaWAN, Server management, Windows remote management, Container control, Model Context Protocol | C, C++, Java, JavaScript, TypeScript and Node.js, Python, C# and .NET, TLS and DTLS, Copper Ethernet, Fiber optic, Wi-Fi, Cellular LTE, 5G and private cellular | Coming |
-| SNMP | Status and settings of industrial switches, gateways, radios and UPS | Gateways and protocol converters, Radios, modems and antennas, UPS, PDU and power supplies, B&R ANSL and INA, Media redundancy, Serial device servers and gateways | C, C++, Copper Ethernet, Fiber optic, Cellular LTE, 5G and private cellular, Microwave point to point | Coming |
-| SSH and SFTP | Service access and file transfer to controllers, gateways, switches and Linux devices | Gateways and protocol converters, USB devices and engineering laptops | C, Go, Shell and PowerShell, Copper Ethernet, Fiber optic, Wi-Fi, Cellular LTE, 5G and private cellular, Linux, FreeBSD | Coming |
+| HTTP, REST and WebSocket | Web pages and APIs of controllers, HMI, gateways, IO-Link masters, Ignition, oBIX and BACnet/SC | VMware, KVM and QEMU, Xen, Docker and Podman, Kubernetes, Edge app platforms, HMI panels and operator tablets, Gateways and protocol converters, Cameras and access control, UPS, PDU and power supplies, IO-Link, OPC UA, Ignition Gateway Network, SEL ASCII and RTAC, Niagara Fox, Foxs and oBIX, BACnet/SC, LoRaWAN, Server management, Windows remote management, Container control, Model Context Protocol | C, C++, Java, JavaScript, TypeScript and Node.js, Python, C# and .NET, TLS and DTLS, Copper Ethernet, Fiber optic, Wi-Fi, Cellular LTE, 5G and private cellular | Coming |
+| SNMP | Status and settings of industrial switches, gateways, radios and UPS | VMware, Gateways and protocol converters, Radios, modems and antennas, UPS, PDU and power supplies, B&R ANSL and INA, Media redundancy, Serial device servers and gateways | C, C++, Copper Ethernet, Fiber optic, Cellular LTE, 5G and private cellular, Microwave point to point | Coming |
+| SSH and SFTP | Service access and file transfer to controllers, gateways, switches and Linux devices | VMware, KVM and QEMU, Xen, Gateways and protocol converters, USB devices and engineering laptops | C, Go, Shell and PowerShell, Copper Ethernet, Fiber optic, Wi-Fi, Cellular LTE, 5G and private cellular, Linux, FreeBSD | Coming |
 | Telnet | Service access to older controllers, relays, switches and serial device servers | SEL ASCII and RTAC, Serial device servers and gateways | C, Copper Ethernet, Fiber optic | Coming |
 | FTP and TFTP | Firmware, logic, recipes and fault records of controllers, relays and drives | Drives and motor starters, Protective relays and meters | C, C++, Copper Ethernet, Fiber optic | Coming |
-| DNS and DHCP | Names and addresses of devices, OPC UA servers, Matter and Thread devices, and cloud connections | Gateways and protocol converters, OPC UA, Thread and Matter, Central login | C, Copper Ethernet, Fiber optic, Wi-Fi | Coming |
-| File sharing (SMB and NFS) | Projects, historian exports and batch files on Windows and Linux, and the boot files of some controllers | HMI panels and operator tablets, USB devices and engineering laptops | C, C# and .NET, Copper Ethernet, Fiber optic, Windows, Linux | Coming |
-| Remote desktop (RDP and VNC) | Remote operation and support of HMI panels and engineering stations | HMI panels and operator tablets, USB devices and engineering laptops | C, C++, TLS and DTLS, Copper Ethernet, Fiber optic, Windows, Linux | Coming |
-| Central login (LDAP, Kerberos and RADIUS) | Accounts and roles for HMI, SCADA, OPC, switches and remote access | OPC DA and Classic, Rockwell FactoryTalk services, Ignition Gateway Network, Windows remote management | C, C++, Java, TLS and DTLS, DNS and DHCP, Copper Ethernet, Fiber optic, Windows, Linux | Coming |
-| Syslog | Security and fault records of controllers, relays, gateways and switches | Protective relays and meters, Gateways and protocol converters | C, TLS and DTLS, Copper Ethernet, Fiber optic, Linux | Coming |
+| DNS and DHCP | Names and addresses of devices, OPC UA servers, Matter and Thread devices, and cloud connections | Docker and Podman, Kubernetes, Gateways and protocol converters, OPC UA, Thread and Matter, Central login | C, Copper Ethernet, Fiber optic, Wi-Fi | Coming |
+| File sharing (SMB and NFS) | Projects, historian exports and batch files on Windows and Linux, and the boot files of some controllers | Hyper-V, HMI panels and operator tablets, USB devices and engineering laptops | C, C# and .NET, Copper Ethernet, Fiber optic, Windows, Linux | Coming |
+| Remote desktop (RDP and VNC) | Remote operation and support of HMI panels and engineering stations | KVM and QEMU, VirtualBox, HMI panels and operator tablets, USB devices and engineering laptops | C, C++, TLS and DTLS, Copper Ethernet, Fiber optic, Windows, Linux | Coming |
+| Central login (LDAP, Kerberos and RADIUS) | Accounts and roles for HMI, SCADA, OPC, switches and remote access | VMware, Hyper-V, OPC DA and Classic, Rockwell FactoryTalk services, Ignition Gateway Network, Windows remote management | C, C++, Java, TLS and DTLS, DNS and DHCP, Copper Ethernet, Fiber optic, Windows, Linux | Coming |
+| Syslog | Security and fault records of controllers, relays, gateways and switches | VMware, Protective relays and meters, Gateways and protocol converters | C, TLS and DTLS, Copper Ethernet, Fiber optic, Linux | Coming |
 | Server management (IPMI and Redfish) | SCADA servers, historians, edge computers and data center equipment | UPS, PDU and power supplies | C, Python, HTTP, REST and WebSocket, TLS and DTLS, Copper Ethernet, Fiber optic | Coming |
-| Windows remote management (WinRM and WMI) | Settings and checks of HMI, historian and engineering computers | HMI panels and operator tablets, USB devices and engineering laptops | C++, C# and .NET, Shell and PowerShell, HTTP, REST and WebSocket, Central login, Copper Ethernet, Fiber optic, Windows | Coming |
+| Windows remote management (WinRM and WMI) | Settings and checks of HMI, historian and engineering computers | Hyper-V, HMI panels and operator tablets, USB devices and engineering laptops | C++, C# and .NET, Shell and PowerShell, HTTP, REST and WebSocket, Central login, Copper Ethernet, Fiber optic, Windows | Coming |
 | Database connections (SQL Server, Oracle, PostgreSQL and MySQL) | Historians, recipes, alarms and batch records | AVEVA SuiteLink, Rockwell FactoryTalk services, Ignition Gateway Network | SQL, C, C++, Java, C# and .NET, TLS and DTLS, Copper Ethernet, Fiber optic, Windows, Linux | Coming |
 | VPN (IPsec, OpenVPN and WireGuard) | Remote support, and links between sites, substations and cellular gateways | Gateways and protocol converters, Radios, modems and antennas | C, TLS and DTLS, Copper Ethernet, Fiber optic, Wi-Fi, Cellular LTE, 5G and private cellular | Coming |
-| Container control (Docker and Kubernetes) | Virtual controllers, edge gateways and OT applications that run in containers | Gateways and protocol converters | Go, HTTP, REST and WebSocket, TLS and DTLS, Copper Ethernet, Fiber optic, Windows, Linux | Coming |
+| Container control (Docker and Kubernetes) | How Docker, Podman and Kubernetes are controlled over the network, and how images are fetched: virtual controllers, edge gateways and OT applications. What runs inside, and how well it is kept apart, belongs to the skills under Virtualization and containers | Docker and Podman, Kubernetes, Gateways and protocol converters | Go, HTTP, REST and WebSocket, TLS and DTLS, Copper Ethernet, Fiber optic, Windows, Linux | Coming |
 | Model Context Protocol (MCP) | AI agents that read from or act on engineering tools, data and devices | USB devices and engineering laptops | Python, JavaScript, TypeScript and Node.js, HTTP, REST and WebSocket, Copper Ethernet, Fiber optic | Coming |
 
 ## Conduits
@@ -796,6 +863,10 @@ Only those that the parts on this page use. An IT protocol that no part uses doe
 | `logic-testing:safety-logic` | language:javascript | `defect-testing:nodejs` | JavaScript that shows, bypasses or writes to a safety function |
 | `engineering-check:plc-logic` | language:javascript | `defect-testing:nodejs` | Web HMI pages, Node-RED flows and gateways that write to a controller |
 | `dynamic-testing:input-output` | nodejs | `defect-testing:nodejs` | What really happened goes back to the finding in the code |
+| `engineering-check:plc-logic` | virtual controller | `virtualization-testing:virtual-plc` | The host decides whether the cycle is kept, and who else can stop or replace the controller |
+| `logic-testing:safety-logic` | virtual controller | `virtualization-testing:virtual-plc` | A fail-safe program in a container or virtual machine depends on what runs beside it |
+| `device-testing:iot` | gateway, containers | `virtualization-testing:docker` | Applications in containers beside the control program share its processor, network and devices |
+| `application-testing:api` | virtual machine | `virtualization-testing:vmware` | Whoever manages the hypervisor can read, change, copy and stop every server on it |
 | `defect-testing:python` | PY-SQL | `defect-testing:sql` | The statement, account privileges and schema need testing, not only the Python line |
 | `defect-testing:python` | PY-NAT, language:C, language:Cython, language:Fortran, language:assembly or unknown | `defect-testing:c` | Memory safety in native code is outside what Python tests can show |
 | `defect-testing:python` | language:C++ | `defect-testing:cpp` | C++ libraries under a Python package need their own memory and lifetime tests |
@@ -951,6 +1022,8 @@ Only those that the parts on this page use. An IT protocol that no part uses doe
 | `defect-testing:nodejs` | fix ready | `quality-control:change` | A fix is inspected before it is released |
 | `defect-testing:nodejs` | any | `verification:independent` | The skill that made the fix cannot be its independent verifier |
 | `defect-testing:nodejs` | any | `orchestration:traceability` | Every finding stays on the POA&M until it is approved, fixed, tested, and closed at a final review |
+| `defect-testing:nodejs` | JS-BLD-02 | `virtualization-testing:docker` | The container around this program decides what a defect in it can reach |
+| `defect-testing:java` | JAVA-BLD-11 | `virtualization-testing:docker` | The container around this program decides what a defect in it can reach |
 
 ## Work that skills pass on
 
@@ -1094,6 +1167,7 @@ Every part of the stack is also shown in real use. The skill of the part finds d
 | Control logic | 8 | The logic in the part does what the operators and the process need in every mode: automatic, manual, start, stop, hold and restart |
 | Operating system | 6 | The part carries its applications through real load, updates, restarts and lost connections, and the users can keep working |
 | Real-time operating system | 11 | The part keeps its times under the worst real load, and the device ends in its safe state when a task stops, memory runs out or power goes away |
+| Virtualization and containers | 12 | What runs on the part does its job on time under real load, also while the host restarts, updates, moves it or loses a part, and the users can keep working |
 | Peripheral | 12 | What is shown or done at the part is what is really happening, and the users see it when it is not |
 | Protocol | 87 | What goes over the part arrives with the right value, unit, time and quality, and the users see it when it does not |
 | Conduit | 24 | The part works in the real place, with its distances, noise, weather and other equipment, and the users see it when it fails |
@@ -1108,6 +1182,7 @@ Checks that quality control adds when a change or delivery touches a part of the
 | Control logic | The part: every mode was tried on a simulator or test controller: automatic, manual, start, stop, hold, restart, and failed inputs<br>The part: no forced value, bypass or unused routine is left, and the comparison with the approved logic shows only the change |
 | Operating system | The part: version, updates, services, accounts and drivers are the approved ones, and the version is still supported<br>The part: a restart and the way back from an update were tried on a copy or test system, and everything that has to run came up by itself |
 | Real-time operating system | The part: version, kernel settings and board package are the approved ones, and the maker said in writing how long they get fixes<br>The part: priorities, stack limits, memory protection and watchdog were tried under the worst load on a bench or spare, and every time limit held |
+| Virtualization and containers | The part: version, hosts, guests, containers, images and accounts with rights over them are the approved ones, and the version is still supported<br>The part: a restart of the host, and bringing back a backup, were tried on a copy or test system, and the program, setpoints and users afterwards were the approved ones |
 | Peripheral | The part: firmware, settings and calibration are the approved and valid ones<br>The part: what is shown or done was compared with an independent reading |
 | Protocol | The part: addresses, data points, units, scaling and time limits match the approved list at both ends<br>The part: a lost, late or wrong message was tried on a test system, and leads to the agreed behavior |
 | Conduit | The part: route, length, connectors, shielding or signal strength are within limits, measured in the real place<br>The part: nothing is connected that is not on the drawing |
@@ -1125,6 +1200,7 @@ One skill at a time, each in its own pull request, and nothing is dropped. A ski
 | Control logic | Safety logic | Structured Text, Ladder Diagram, Function Block Diagram, Sequential Function Chart, Instruction List | 1 of 6 done |
 | Operating systems | None yet | Linux, Windows, FreeBSD, Android, iOS and iPadOS, macOS | 0 of 6 done |
 | Real-time operating systems | None yet | VxWorks, QNX, Windows CE and Windows Embedded Compact, Nucleus, FreeRTOS, ThreadX, Zephyr, INTEGRITY, PikeOS, LynxOS, RTEMS | 0 of 11 done |
+| Virtualization and containers | None yet | VMware, Hyper-V, KVM and QEMU, VirtualBox, Xen, Real-time and embedded hypervisors, Docker and Podman, Kubernetes, Edge app platforms, Virtual and software PLCs, Firmware emulators, Controller and HMI emulators | 0 of 12 done |
 | Peripherals, one by one | None yet | Sensors and transmitters, Valves, actuators and positioners, Drives and motor starters, Remote I/O modules, Protective relays and meters, HMI panels and operator tablets, Gateways and protocol converters, Radios, modems and antennas, Cameras and access control, USB devices and engineering laptops, Handheld communicators and calibrators, UPS, PDU and power supplies | 0 of 12 done |
 | Protocols, one by one | None yet | Modbus TCP, Modbus RTU and ASCII, EtherNet/IP and CIP, PROFINET, Siemens S7comm and S7comm-Plus, BACnet/IP and MS/TP, Niagara Fox, Foxs and oBIX, OPC UA, DNP3 and Secure Authentication, IEC 60870-5-104, IEC 61850 MMS, IEC 61850 GOOSE and Sampled Values, EtherCAT, PROFIBUS DP and PA, OPC DA and Classic, MQTT and MQTT-SN, HART and HART-IP, CIP Safety, PROFIsafe, BACnet/SC, Schneider UMAS, Mitsubishi SLMP and MELSEC, CC-Link IE, Omron FINS, KNX, LonWorks, FOUNDATION Fieldbus, Automatic tank gauges | 0 of 28 done |
 | The rest of the stack, one by one | None yet | Every conduit, and every other logic language and protocol on this page, with the IT protocols that they use | Coming |
@@ -1217,8 +1293,6 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | OPC DA and Classic (`protocol-testing:opc-da`) | OPC Classic from the outside: rights, wrong items, lost clients, and values without quality | [CPP-GAP-01](./Programming_Languages/cpp-security-defect-testing/GAPS.md#cpp-gap-01) Windows, COM and the Microsoft compiler |
 | MQTT and MQTT-SN (`protocol-testing:mqtt`) | The broker behind the flows: rights, retained values and last will | [JS-GAP-02](./Programming_Languages/javascript-security-defect-testing/GAPS.md#js-gap-02) Node-RED flows at work |
 | MQTT and MQTT-SN (`protocol-testing:mqtt`) | Topics, wills, retained messages and rights of the broker, from the themes STREAM and FLOW | [API-GAP-04](./Engineering_References/api-application-testing/GAPS.md#api-gap-04) Protocols behind the interface |
-| CIP Safety (`protocol-testing:cip-safety`) | CIP Safety | [SIS-GAP-07](./Engineering_References/safety-systems-testing/GAPS.md#sis-gap-07) Networks of safety devices |
-| PROFIsafe (`protocol-testing:profisafe`) | PROFIsafe | [SIS-GAP-07](./Engineering_References/safety-systems-testing/GAPS.md#sis-gap-07) Networks of safety devices |
 | RS-485 (`conduit-testing:rs-485`) | Limits for route, shield, termination and signal, measured on site | [QC-GAP-02](./Quality_and_Improvement/quality-control/GAPS.md#qc-gap-02) Checks with instruments and on site |
 | Vendor function blocks and libraries (`logic-testing:vendor-blocks`) | How to export and compare locked blocks of each vendor | [FIX-GAP-02](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-02) Controllers and devices |
 | Vendor function blocks and libraries (`logic-testing:vendor-blocks`) | How to export and compare blocks of each vendor, and which parts change by themselves | [VAL-GAP-01](./Verification_and_Validation/validation/GAPS.md#val-gap-01) Exports of controllers and devices |
@@ -1238,6 +1312,8 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | SEL ASCII and RTAC (`protocol-testing:sel`) | Access levels of the service port | [IOT-GAP-05](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-05) Relays and other IEDs |
 | Serial device servers and gateways (`protocol-testing:serial-gateways`) | What a converter passes, and what it answers when one side is silent | [IOT-GAP-07](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-07) Network devices |
 | SNMP (`protocol-testing:snmp`) | Who can read and change a device with SNMP | [IOT-GAP-07](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-07) Network devices |
+| CIP Safety (`protocol-testing:cip-safety`) | CIP Safety | [SIS-GAP-07](./Engineering_References/safety-systems-testing/GAPS.md#sis-gap-07) Networks of safety devices |
+| PROFIsafe (`protocol-testing:profisafe`) | PROFIsafe | [SIS-GAP-07](./Engineering_References/safety-systems-testing/GAPS.md#sis-gap-07) Networks of safety devices |
 
 ### What every new skill does
 
