@@ -506,8 +506,25 @@ def anywhere(d):
     expect("pasted code works too", p.returncode == 0 and os.path.exists(os.path.join(d, "pasted", "pasted.cpp")), p.stderr)
 
 
+def learning(d):
+    code = os.path.join(d, "code")
+    write(code, {"src/a.cpp": "#include <cstring>\nint copy(const char *s) {\n    const char *password = \"Pl4nt-Key-77\";\n    char b[8];\n    std::strcpy(b, s);\n    return b[0] + password[0];\n}\n",
+                 "src/b.hpp": "#include <memory>\ninline int twice(int *p) {\n    std::unique_ptr<int> a(p);\n    std::unique_ptr<int> b(p);\n    return *a + *b;\n}\n"})
+    results = [{"finding": f, "result": "inspection" if f["rule"] in scan.HIDE else "confirmed"} for f in scan.scan(code)["findings"]]
+    write(d, {"results.json": json.dumps({"results": results})})
+    ml, out = os.path.join(HERE, "..", "variants", "ml"), os.path.join(d, "training.jsonl")
+    code, text = run("PY", os.path.join(ml, "export_training.py"), "--results", os.path.join(d, "results.json"), "--code", code, "--out", out)
+    rows = [json.loads(x) for x in open(out)] if code == 0 else []
+    expect("tested C++ functions become training data, from source and header files", {r["id"].split(":")[0] for r in rows} == {"src/a.cpp", "src/b.hpp"} and all(r["language"] == "cpp" and r["defect"] for r in rows), (rows, text))
+    expect("a password found by the scanner is left out of it", any("CPP-SEC-01" == r["finding"]["rule"] for r in results) and "secret removed" in str(rows) and "Pl4nt" not in str(rows), (rows, text))
+    with open(os.path.join(ml, "finding.schema.json")) as fh:
+        shape = json.load(fh)["properties"]["rule"]["pattern"]
+    lost = [k for k in rules.RULES if not k.startswith("EXP-") and not re.search(shape, k)]
+    expect("the format for model output takes every check of this skill, and no other", not lost and not re.search(shape, "PY-SEC-01"), lost[:9])
+
+
 if __name__ == "__main__":
-    for part in (detection, reading, surface_check, versions, compiled, proofs, fixes, connections, anywhere):
+    for part in (detection, reading, surface_check, versions, compiled, proofs, fixes, connections, anywhere, learning):
         with tempfile.TemporaryDirectory() as folder:
             part(folder)
     count = collections.Counter(checks)

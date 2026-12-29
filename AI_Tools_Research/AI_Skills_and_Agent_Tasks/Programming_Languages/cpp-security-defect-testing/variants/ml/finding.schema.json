@@ -7,7 +7,7 @@
     "file": {"type": "string", "minLength": 1},
     "line": {"type": "integer", "minimum": 0},
     "scope": {"type": "string"},
-    "rule": {"type": "string", "pattern": "^C-[A-Z]{3}-[0-9]{2}$"},
+    "rule": {"type": "string", "pattern": "^C(PP)?-[A-Z]{3}-[0-9]{2}$"},
     "cwe": {"type": "string", "pattern": "^(CWE-[0-9]+|unknown)$"},
     "title": {"type": "string", "minLength": 4},
     "result": {"const": "candidate"},
