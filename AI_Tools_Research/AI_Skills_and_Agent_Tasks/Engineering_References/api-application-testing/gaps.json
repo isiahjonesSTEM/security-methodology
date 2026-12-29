@@ -208,7 +208,7 @@
    "id": "API-GAP-09",
    "topic": "Programs and apps as built files",
    "state": "not covered",
-   "missing": "Installed programs, app packages and program code are not opened. The Android manifest is read only as text. C# and some other languages have no skill yet.",
+   "missing": "Installed programs, app packages and program code are not opened. The Android manifest is read only as text. Visual Basic, Go, Kotlin and some other languages have no skill yet.",
    "why": "Taking apart a program needs other tools, and may need the permission of its maker.",
    "matters": "The secret or the missing check may only stand inside the program.",
    "add": "The source, or an analysis by the maker.",
@@ -217,7 +217,8 @@
     "Give code in C, Python and SQL to its skill. The SQL skill also reads the statements inside of Java, C# and JavaScript code, and checks the rights in the database.",
     "Test the behavior on a copy with the themes SECRET, DATA and MEMORY.",
     "Give Java code, and JAR, WAR and Android app files, to `java-security-defect-testing`. `work-for-defect-testing.csv` lists what to look for.",
-    "Give JavaScript and TypeScript code, bundles and Node-RED flows to `javascript-security-defect-testing`. It also reads the scripts inside pages and the settings of Node-RED."
+    "Give JavaScript and TypeScript code, bundles and Node-RED flows to `javascript-security-defect-testing`. It also reads the scripts inside pages and the settings of Node-RED.",
+    "Give C# code, web.config files and .NET programs, also DLL and EXE files without their source, to `csharp-security-defect-testing`."
    ],
    "where": [
     "assets/parts-template.csv"

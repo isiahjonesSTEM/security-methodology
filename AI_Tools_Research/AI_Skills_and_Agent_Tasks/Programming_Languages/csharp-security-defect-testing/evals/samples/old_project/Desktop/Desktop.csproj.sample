@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>   <!-- EXPECT CS-OLD-07 CS-BLD-02 CS-BLD-05 CS-PKG-08 -->
+<Project ToolsVersion="4.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFrameworkVersion>v4.0</TargetFrameworkVersion>                       <!-- EXPECT CS-BLD-08 -->
+    <WarningLevel>1</WarningLevel>                                              <!-- EXPECT CS-BLD-01 -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>                                 <!-- EXPECT CS-UNS-06 -->
+    <GenerateManifests>true</GenerateManifests>
+    <SignManifests>false</SignManifests>                                        <!-- EXPECT CS-WIN-05 -->
+    <InstallUrl>http://install.plant.example/desktop/</InstallUrl>              <!-- EXPECT CS-WIN-05 -->
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)' == 'Release' ">
+    <DefineConstants>DEBUG;TRACE</DefineConstants>                              <!-- EXPECT CS-BLD-04 -->
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Fieldbus">                                              <!-- EXPECT CS-BLD-10 -->
+      <HintPath>..\lib\Fieldbus.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <PropertyGroup>
+    <PreBuildEvent>curl http://tools.plant.example/gen.exe -o gen.exe</PreBuildEvent> <!-- EXPECT CS-BLD-03 -->
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,5 @@
+{
+  "AllowedHosts": "plant.example.com",
+  "Logging": { "LogLevel": { "Default": "Information" } },
+  "Historian": { "Url": "https://historian.example.com", "ApiKey": "${HISTORIAN_KEY}" }
+}

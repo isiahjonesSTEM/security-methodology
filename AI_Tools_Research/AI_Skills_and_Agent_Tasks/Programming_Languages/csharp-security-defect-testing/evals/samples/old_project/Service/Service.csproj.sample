@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>                                         <!-- EXPECT CS-BLD-08 -->
+    <Nullable>disable</Nullable>                                                      <!-- EXPECT CS-BLD-02 -->
+    <NoWarn>$(NoWarn);NU1903;SYSLIB0011</NoWarn>                                      <!-- EXPECT CS-PKG-10 CS-BLD-01 -->
+    <SelfContained>true</SelfContained>                                               <!-- EXPECT CS-BLD-09 -->
+    <RollForward>LatestMajor</RollForward>                                            <!-- EXPECT CS-RUN-04 -->
+    <!-- EXPECT-NEXT CS-SER-11 -->
+    <EnableUnsafeBinaryFormatterSerialization>true</EnableUnsafeBinaryFormatterSerialization>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Serilog" Version="*" />                                <!-- EXPECT CS-PKG-04 -->
+  </ItemGroup>
+</Project>

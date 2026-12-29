@@ -1,0 +1,11 @@
+{
+  "AllowedHosts": "*",                                                     // EXPECT CS-RUN-06
+  "Logging": { "LogLevel": { "Default": "Debug" } },                       // EXPECT CS-RUN-06
+  "Historian": {
+    "Url": "http://historian.plant.example",                               // EXPECT CS-NET-02
+    "ApiKey": "plant-4711-key-for-the-sample"                              // EXPECT CS-SEC-02
+  },
+  "Opc": { "SecurityMode": "None", "AutoAcceptUntrustedCertificates": true }, // EXPECT CS-PRT-01 CS-PRT-02
+  "Simulation": true,                                                      // EXPECT CS-SAF-10
+  "AutoLogin": true                                                        // EXPECT CS-ACC-14
+}

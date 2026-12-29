@@ -1,0 +1,54 @@
+<?xml version="1.0"?>
+<configuration>
+  <appSettings>
+    <add key="ServiceUrl" value="http://historian.plant.example/api" />              <!-- EXPECT CS-NET-02 -->
+    <add key="OperatorPassword" value="Summer2019" />                               <!-- EXPECT CS-SEC-02 -->
+    <add key="aspnet:AllowInsecureDeserialization" value="true" />                  <!-- EXPECT CS-WFM-02 -->
+  </appSettings>
+  <connectionStrings>
+    <!-- EXPECT-NEXT CS-WFM-09 CS-SQL-11 CS-SQL-12 -->
+    <add name="Plant" connectionString="Server=db1;Database=Plant;User Id=sa;Password=Winter2018;Encrypt=false" />
+  </connectionStrings>
+  <system.web>
+    <!-- EXPECT-NEXT CS-WFM-01 CS-CRY-02 -->
+    <machineKey validationKey="00112233445566778899AABBCCDDEEFF00112233" decryptionKey="AutoGenerate" validation="MD5" />
+    <pages validateRequest="false" enableViewStateMac="false" />                    <!-- EXPECT CS-WFM-04 CS-WFM-02 -->
+    <compilation debug="true" />                                                    <!-- EXPECT CS-WFM-05 -->
+    <customErrors mode="Off" />                                                     <!-- EXPECT CS-WFM-06 -->
+    <trace enabled="true" />                                                        <!-- EXPECT CS-WFM-07 -->
+    <httpCookies httpOnlyCookies="false" />                                         <!-- EXPECT CS-WFM-08 -->
+    <httpRuntime maxRequestLength="2000000" />                                      <!-- EXPECT CS-WFM-13 CS-WEB-10 -->
+    <authentication mode="Forms">
+      <forms loginUrl="Login.aspx" timeout="525600" />                              <!-- EXPECT CS-WFM-11 CS-ACC-05 -->
+    </authentication>
+    <authorization>
+      <allow users="*" />                                                           <!-- EXPECT CS-WFM-10 -->
+      <deny users="?" />
+    </authorization>
+    <membership>
+      <providers>
+        <add name="Sql" minRequiredPasswordLength="4" />                            <!-- EXPECT CS-ACC-10 -->
+      </providers>
+    </membership>
+  </system.web>
+  <system.webServer>
+    <directoryBrowse enabled="true" />                                              <!-- EXPECT CS-WFM-12 -->
+  </system.webServer>
+  <system.serviceModel>
+    <bindings>
+      <netTcpBinding>
+        <binding name="open" maxReceivedMessageSize="9223372036854775807">          <!-- EXPECT CS-RMT-06 -->
+          <security mode="None" />                                                  <!-- EXPECT CS-RMT-02 -->
+        </binding>
+      </netTcpBinding>
+    </bindings>
+    <behaviors>
+      <serviceBehaviors>
+        <behavior>
+          <serviceDebug includeExceptionDetailInFaults="true" />                    <!-- EXPECT CS-RMT-04 -->
+          <serviceMetadata httpGetEnabled="true" />                                 <!-- EXPECT CS-RMT-05 -->
+        </behavior>
+      </serviceBehaviors>
+    </behaviors>
+  </system.serviceModel>
+</configuration>

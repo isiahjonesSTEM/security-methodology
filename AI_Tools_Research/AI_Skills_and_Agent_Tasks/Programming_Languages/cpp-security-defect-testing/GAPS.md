@@ -36,12 +36,12 @@ What this skill does not do yet, or was never tried on.
   4. For the Microsoft compiler, add a second set of options to `build()` in `prove.py`: `/fsanitize=address`, `/Zi`, `/EHsc`, `_ITERATOR_DEBUG_LEVEL`, and a coverage tool in place of gcov.
   5. Test DCOM launch and access rights, and a control called from a page, on a test computer with `dynamic-testing`.
   6. Windows has no guard against outside connections in proofs. Run them on a computer without a network until one is added.
+  7. Give the .NET side of C++/CLI and COM interop to `csharp-security-defect-testing`. It reads the C# source, and the DLL files without source.
 - **Where:** `scripts/cpp_platforms.py`, `scripts/prove.py`, `evals/samples/defects_windows_cpp.cpp`
 - **Closed when:** All kit steps for Windows pass on the oldest and the newest version you support
 - **What to add to planned skills:**
   - Windows (desktop, server and IoT) (`os-testing:windows`): How Windows loads, starts, isolates and updates programs and drivers, with test places for old and new versions
   - OPC DA and Classic (DCOM) (`protocol-testing:opc-da`): OPC Classic from the outside: rights, wrong items, lost clients, and values without quality
-  - C# and .NET (`defect-testing:dotnet`): The .NET side of C++/CLI and COM interop
 
 ## CPP-GAP-02
 

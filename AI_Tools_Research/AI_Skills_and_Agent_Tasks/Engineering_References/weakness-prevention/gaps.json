@@ -83,7 +83,8 @@
     "Give its weaknesses to `learn`, with the CWE number.",
     "For other languages, use a scanner of your choice, and do the same.",
     "For Maven, Gradle and JAR files, run `deps.py --osv` of `java-security-defect-testing`. It also reads libraries inside of other archives.",
-    "For npm, Yarn, pnpm, Bun and Deno, run `deps.py --osv` of `javascript-security-defect-testing`. It also finds libraries that were copied into the project by hand."
+    "For npm, Yarn, pnpm, Bun and Deno, run `deps.py --osv` of `javascript-security-defect-testing`. It also finds libraries that were copied into the project by hand.",
+    "For NuGet packages and DLL files, run `deps.py --osv` of `csharp-security-defect-testing`. It also names packages with known sabotage."
    ],
    "where": [
     "scripts/prevent.py"

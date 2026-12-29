@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <startup>
+    <supportedRuntime version="v2.0.50727" />
+  </startup>
+  <runtime>
+    <NetFx40_LegacySecurityPolicy enabled="true" />       <!-- EXPECT CS-RUN-01 -->
+    <loadFromRemoteSources enabled="true" />              <!-- EXPECT CS-RUN-02 -->
+    <legacyUnhandledExceptionPolicy enabled="1" />        <!-- EXPECT CS-RUN-05 -->
+    <!-- EXPECT-NEXT CS-TLS-02 -->
+    <AppContextSwitchOverrides value="Switch.System.Net.DontEnableStrongCrypto=true" />
+  </runtime>
+</configuration>
