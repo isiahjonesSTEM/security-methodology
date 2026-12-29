@@ -34,6 +34,9 @@ SYSTEMS = ("Operating system", "Real-time operating system")
 problems += [f"{x['name']} is an IT protocol, and nothing on the map says where it is used" for x in stack.values() if x["group"] == IT and not (x.get("note") and any(x["capability"] in y["depends_on"] for y in stack.values() if y["group"] != IT))]
 used = data["systems_in_use"]
 problems += [f"{x['maker']} {x['product']}: " + why for x in used["rows"] for why, bad in (("runs something that is no system on this list", not x["runs"] or any(k not in stack or stack[k]["layer"] not in SYSTEMS for k in x["runs"])), ("has no source", not x["sources"] or any(not u.startswith("https://") for u in x["sources"])), ("two systems side by side need two names", x["together"] and len(x["runs"]) < 2), ("is marked as real-time Linux and does not run Linux", x.get("real_time_linux") and "os-testing:linux" not in x["runs"])) if bad]
+VIRTUAL = "Virtualization and containers"
+hosts = data["virtualization_in_use"]
+problems += [f"{x['maker']} {x['product']}: " + why for x in hosts["rows"] for why, bad in (("uses something that is not on this list", not x["uses"] or any(k not in stack or stack[k]["layer"] != VIRTUAL for k in x["uses"])), ("has no source", not x["sources"] or any(not u.startswith("https://") for u in x["sources"]))) if bad]
 if problems:
     sys.exit("\n".join(problems))
 
@@ -164,11 +167,11 @@ count = lambda keys: f"{len(keys)} | {sum(k in have for k in keys)}"
 elsewhere = lambda keys: ", ".join(f"{name(k)} is done, and counted with the foundation skills" for k in keys if k in foundation and k in have)
 in_layer = lambda lay: [k for k, x in stack.items() if x["layer"] == lay]
 layers = list(dict.fromkeys(x["layer"] for x in data["stack"]))
-plural = lambda lay: lay if lay == "Control logic" else lay + "s"
+plural = lambda lay: lay if lay in ("Control logic", VIRTUAL) else lay + "s"
 first = lambda c: 0 if c in foundation else 1       # foundation skills before the languages
 capability = {x["name"]: x["capabilities"][0] for x in catalog["skills"]}
 out = ["# Interdependencies", "", "How everything in this catalog depends on everything else. Each language, logic language, operating "
-       "system, peripheral, protocol and conduit has or will have its own skill. This page shows what is available, what is coming, and how a weakness in one can come from or "
+       "system, virtualization platform, peripheral, protocol and conduit has or will have its own skill. This page shows what is available, what is coming, and how a weakness in one can come from or "
        "spread to another.", "", f"**{len(stack)} parts of the stack, {sum(k in have for k in stack)} available now.** " + data["stack_note"], "",
        "`interdependencies.json` is the source, and skills read it. This page is built from it.", ""]
 out += ["## The list", "", "| Part | Skills | Done | Which are done |", "|---|---|---|---|", f"| [Foundation skills](#foundation-skills) | {count(foundation)} | {'All of them' if foundation <= have else 'See the table'} |",
@@ -179,7 +182,7 @@ out += ["", "## Foundation skills", "", "They connect everything else, and apply
 out += [f"| {a['order']} | {a['name']} | `{a['capability']}` | {a['gives']} | {state(a['capability'])} |" for a in sorted(data["areas"], key=lambda a: a["order"])
         if a["capability"] in foundation]
 out += ["", "Areas with the same order can run side by side. When a skill is not available yet, the finding goes to a person.", "", "```mermaid", "flowchart TD",
-        "  QA[Quality assurance] --> DT[Defect testing by language, logic, system, peripheral, protocol and conduit]", "  DT --> REF[References: weakness prevention, controls, practices]",
+        "  QA[Quality assurance] --> DT[Defect testing by language, logic, system, virtualization, peripheral, protocol and conduit]", "  DT --> REF[References: weakness prevention, controls, practices]",
         "  REF -- design rules before the work begins --> QA", "  REF --> CA[Corrective action]", "  DT --> CA", "  CA --> REM[Remediation]", "  REM --> H{Human decision}", "  H -- approved --> QC[Quality control]",
         "  H -- rejected --> CA", "  QC --> VER[Verification]", "  QC --> DYN[Dynamic input and output testing]", "  DT -- interface gaps --> DYN",
         "  DYN -- new defect --> DT", "  VER --> FAT[Functional acceptance]", "  FAT --> INT[Intrusive test case V&V]", "  INT --> VAL[Validation]",
@@ -187,7 +190,7 @@ out += ["", "Areas with the same order can run side by side. When a skill is not
         "  ORC[Orchestrator] -. tracks .- H", "```"]
 out += ["", "## The stack", "", "```mermaid", "flowchart BT",
        "  HW[Conduits: wired and radio] --> PR[ICS, OT, IoT and CPS protocols]", "  LANG[Languages: assembly, C, C++, Rust, Java, Python and more] --> PR",
-       "  LANG --> LOGIC[Control logic: IEC 61131-3 and related]", "  LANG --> SYS[Operating systems and real-time operating systems]", "  SYS --> LOGIC", "  SYS --> PER", "  SYS --> PR", "  LANG --> HW", "  PR --> PER[Peripherals: sensors, drives, relays, HMI, gateways]",
+       "  LANG --> LOGIC[Control logic: IEC 61131-3 and related]", "  LANG --> SYS[Operating systems and real-time operating systems]", "  SYS --> LOGIC", "  SYS --> PER", "  SYS <--> VIR[Virtualization, containers, virtual PLCs and emulators]", "  LANG --> VIR", "  VIR --> LOGIC", "  VIR --> PER", "  SYS --> PR", "  LANG --> HW", "  PR --> PER[Peripherals: sensors, drives, relays, HMI, gateways]",
        "  LOGIC --> PER", "  HW --> PER", "  PR <--> LOGIC", "  PER --> PROC[Physical process]", "  LOGIC --> PROC", "```", "",
        "A finding can travel in either direction. For example, a Modbus RTU weakness can come from the C code in a gateway, pass over an RS-485 or radio "
        "link, and end in ladder logic that acts on a false value.", "",
@@ -200,6 +203,9 @@ for (lay, group), rows in groups.items():
     if layer == SYSTEMS[-1] and lay != layer:
         out += ["", "### Who uses which system", "", used["note"], "", used["together_note"], "", used["real_time_note"], "", used["own_note"], "", "| Maker | Product | Runs | Side by side | More | Source |", "|---|---|---|---|---|---|"]
         out += [f"| {x['maker']} | {x['product']} | {', '.join('Linux, as a real-time system' if x.get('real_time_linux') and k == 'os-testing:linux' else name(k) for k in x['runs'])} | {'**Yes**' if x['together'] else ''} | {x['detail']} | {', '.join(f'[{i}]({u})' for i, u in enumerate(x['sources'], 1))} |" for x in used["rows"]]
+    if layer == VIRTUAL and lay != layer:
+        out += ["", "### Who uses what", "", hosts["note"], "", "| Maker | Product | Uses | More | Source |", "|---|---|---|---|---|"]
+        out += [f"| {x['maker']} | {x['product']} | {', '.join(name(k) for k in x['uses'])} | {x['detail']} | {', '.join(f'[{i}]({u})' for i, u in enumerate(x['sources'], 1))} |" for x in hosts["rows"]]
     if lay != layer:
         out += ["", f"## {plural(lay)}"] + (["", data["layer_notes"][lay]] if lay in data["layer_notes"] else [])
         layer = lay
@@ -215,6 +221,11 @@ for (lay, group), rows in groups.items():
     elif lay in ("Programming language", "Control logic"):
         out += ["| Name | Where it is found | Depends on | Skill |", "|---|---|---|---|"]
         out += [f"| {x['name']} | {x.get('note', '')} | {', '.join(map(name, x['depends_on'])) or 'Hardware'} | {state(x['capability'])} |" for x in rows]
+    elif lay == VIRTUAL:
+        out += ["| Name | Where it is found | Built from | Runs on | Works with | Makers below | Skill |", "|---|---|---|---|---|---|---|"]
+        for x in rows:
+            part = lambda *k: ", ".join(name(d) for d in x["depends_on"] if stack[d]["layer"] in k)
+            out.append(f"| {x['name']} | {x['note']} | {part('Programming language')} | {', '.join((['The hardware itself'] if x['capability'].split(':')[1] in ('vmware', 'real-time') else []) + [part(*SYSTEMS, VIRTUAL)] * bool(part(*SYSTEMS, VIRTUAL)))} | {part('Protocol', 'Control logic') or 'None listed'} | {', '.join(dict.fromkeys(u['maker'] for u in hosts['rows'] if x['capability'] in u['uses'])) or 'None found yet'} | {state(x['capability'])} |")
     elif lay in SYSTEMS:
         out += ["| Name | Where it is found | Built from | Runs on it, as far as listed here | Makers below | Skill |", "|---|---|---|---|---|---|"]
         out += [f"| {x['name']} | {x['note']} | {', '.join(map(name, x['depends_on']))} | {', '.join(map(name, used_by[x['capability']])) or 'None listed. Ask the maker of the device'} | {', '.join(dict.fromkeys(u['maker'] for u in used['rows'] if x['capability'] in u['runs'])) or 'None found yet'} | {state(x['capability'])} |" for x in rows]
@@ -222,7 +233,7 @@ for (lay, group), rows in groups.items():
         out += ["| Name | Code it is commonly built from | Commonly runs on | Runs over | Works with | Skill |", "|---|---|---|---|---|---|"]
         for x in rows:
             part = lambda *k: ", ".join(name(d) for d in x["depends_on"] if stack[d]["layer"] in k) or "None listed"
-            out.append(f"| {x['name']} | {part('Programming language')} | {part(*SYSTEMS)} | {part('Conduit')} | {part('Protocol', 'Control logic')} | {state(x['capability'])} |")
+            out.append(f"| {x['name']} | {part('Programming language')} | {part(*SYSTEMS, VIRTUAL)} | {part('Conduit')} | {part('Protocol', 'Control logic')} | {state(x['capability'])} |")
 out += ["", "## Handoffs in use", "", "| From | When | To | Because |", "|---|---|---|---|"]
 out += [f"| `{k['from']}` | {', '.join(k['when'])} | `{k['needs']}` | {k['because']} |" for k in sorted(data["links"], key=lambda k: first(k["from"]))]
 out += ["", "## Work that skills pass on", "", "Each skill goes deep into its own part, so checks move between skills. This table is built from `assets/handoffs.json` of each skill. The build stops if one side passes on something that the other side does not take, or if nobody is named who does the work until a planned skill exists.", "",

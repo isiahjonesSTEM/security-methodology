@@ -4357,6 +4357,55 @@
    ],
    "needs": "defect-testing:nodejs",
    "because": "What really happened goes back to the finding in the code"
+  },
+  {
+   "from": "defect-testing:nodejs",
+   "when": [
+    "JS-BLD-02"
+   ],
+   "needs": "virtualization-testing:docker",
+   "because": "The container around this program decides what a defect in it can reach"
+  },
+  {
+   "from": "defect-testing:java",
+   "when": [
+    "JAVA-BLD-11"
+   ],
+   "needs": "virtualization-testing:docker",
+   "because": "The container around this program decides what a defect in it can reach"
+  },
+  {
+   "from": "engineering-check:plc-logic",
+   "when": [
+    "virtual controller"
+   ],
+   "needs": "virtualization-testing:virtual-plc",
+   "because": "The host decides whether the cycle is kept, and who else can stop or replace the controller"
+  },
+  {
+   "from": "logic-testing:safety-logic",
+   "when": [
+    "virtual controller"
+   ],
+   "needs": "virtualization-testing:virtual-plc",
+   "because": "A fail-safe program in a container or virtual machine depends on what runs beside it"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "gateway",
+    "containers"
+   ],
+   "needs": "virtualization-testing:docker",
+   "because": "Applications in containers beside the control program share its processor, network and devices"
+  },
+  {
+   "from": "application-testing:api",
+   "when": [
+    "virtual machine"
+   ],
+   "needs": "virtualization-testing:vmware",
+   "because": "Whoever manages the hypervisor can read, change, copy and stop every server on it"
   }
  ],
  "build_plan": {
@@ -4419,7 +4468,7 @@
      "defect-testing:r",
      "defect-testing:hdl"
     ],
-    "note": "Python, C, SQL, C++ and Java are done. Each further language gets the same depth as Python, C and SQL: its own scanner, proof by test, supported versions, interfaces and dependencies, safety checks, fixes as pull requests, tests of the skill, all AI variants, gaps, test kit and guide"
+    "note": "Python, C, SQL, C++, Java and JavaScript are done. Each further language gets the same depth as Python, C and SQL: its own scanner, proof by test, supported versions, interfaces and dependencies, safety checks, fixes as pull requests, tests of the skill, all AI variants, gaps, test kit and guide"
    },
    {
     "what": "Control logic",
@@ -4461,6 +4510,24 @@
      "rtos-testing:rtems"
     ],
     "note": "One skill for each system, old versions included"
+   },
+   {
+    "what": "Virtualization and containers",
+    "needs": [
+     "virtualization-testing:vmware",
+     "virtualization-testing:hyper-v",
+     "virtualization-testing:kvm-qemu",
+     "virtualization-testing:virtualbox",
+     "virtualization-testing:xen",
+     "virtualization-testing:real-time",
+     "virtualization-testing:docker",
+     "virtualization-testing:kubernetes",
+     "virtualization-testing:edge-platforms",
+     "virtualization-testing:virtual-plc",
+     "virtualization-testing:firmware-emulators",
+     "virtualization-testing:controller-emulators"
+    ],
+    "note": "One skill for each, old versions included. Virtual PLCs also build on the skills for control logic"
    },
    {
     "what": "Peripherals, one by one",
@@ -4531,7 +4598,8 @@
  "stack_note": "Every part is or will be its own skill. The dependencies reflect what these products are commonly built with, so confirm them for the actual product.",
  "layer_notes": {
   "Operating system": "Most programs and many controller runtimes on this page run on one of these, and take over its weaknesses. Each skill covers old versions as well as current ones: start and signature of the system, accounts and rights, services and open ports, drivers, updates and the way back, logs, clock, remote access, storage, and what happens when it restarts, fills up or loses the network.",
-  "Real-time operating system": "They run inside of devices, often without a name on the label. Each skill covers old versions as well as current ones: tasks and priorities, interrupts, time limits, stack and memory protection, watchdog, network stack, debug access, start and update of the image, and what the outputs do when a task stops. Ask the maker which system and version is inside."
+  "Real-time operating system": "They run inside of devices, often without a name on the label. Each skill covers old versions as well as current ones: tasks and priorities, interrupts, time limits, stack and memory protection, watchdog, network stack, debug access, start and update of the image, and what the outputs do when a task stops. Ask the maker which system and version is inside.",
+  "Virtualization and containers": "One computer does the work of many here, and its failure or its administrator reaches all of them at once. Each skill covers old versions as well as current ones: who can manage the host and what that opens, the border between guest and host and between guests, virtual networks that cross zones, containers with full rights or with the network and devices of the host, where images and templates come from and whether they are signed, secrets inside them, and backups. For control it also covers time: processor and memory shared with other work, missed cycles, clock, and what the outputs do when the host restarts, moves or updates a controller. A snapshot that is brought back also brings back an old program, old setpoints and an old user list. An emulator shows what it copies, not what the real device does, so its result is evidence for the program and not for the device."
  },
  "stack": [
   {
@@ -5060,6 +5128,210 @@
    "note": "Space, research and industrial controllers"
   },
   {
+   "layer": "Virtualization and containers",
+   "group": "Hypervisors and virtual machines",
+   "name": "VMware (ESXi, vCenter, Workstation and Fusion)",
+   "capability": "virtualization-testing:vmware",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "defect-testing:java",
+    "defect-testing:python",
+    "protocol-testing:http",
+    "protocol-testing:tls",
+    "protocol-testing:ssh",
+    "protocol-testing:snmp",
+    "protocol-testing:syslog",
+    "protocol-testing:directory-login"
+   ],
+   "note": "Servers and stations of DCS, SCADA and historians, engineering computers, and test systems"
+  },
+  {
+   "layer": "Virtualization and containers",
+   "group": "Hypervisors and virtual machines",
+   "name": "Hyper-V",
+   "capability": "virtualization-testing:hyper-v",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "defect-testing:shell",
+    "os-testing:windows",
+    "protocol-testing:windows-management",
+    "protocol-testing:file-sharing",
+    "protocol-testing:directory-login"
+   ],
+   "note": "DCS and SCADA servers on Windows Server, and virtual machines on engineering computers"
+  },
+  {
+   "layer": "Virtualization and containers",
+   "group": "Hypervisors and virtual machines",
+   "name": "KVM and QEMU (Proxmox VE, libvirt, and products built on KVM)",
+   "capability": "virtualization-testing:kvm-qemu",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:shell",
+    "os-testing:linux",
+    "protocol-testing:http",
+    "protocol-testing:ssh",
+    "protocol-testing:remote-desktop"
+   ],
+   "note": "Edge servers, hyperconverged systems for control rooms, and virtual test labs. The hypervisors of Nutanix and Scale Computing are built on KVM"
+  },
+  {
+   "layer": "Virtualization and containers",
+   "group": "Hypervisors and virtual machines",
+   "name": "VirtualBox",
+   "capability": "virtualization-testing:virtualbox",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "os-testing:windows",
+    "os-testing:linux",
+    "os-testing:macos",
+    "protocol-testing:remote-desktop"
+   ],
+   "note": "Engineering laptops, training, test labs, and old engineering tools that need an old Windows"
+  },
+  {
+   "layer": "Virtualization and containers",
+   "group": "Hypervisors and virtual machines",
+   "name": "Xen (XenServer and XCP-ng)",
+   "capability": "virtualization-testing:xen",
+   "depends_on": [
+    "defect-testing:c",
+    "os-testing:linux",
+    "protocol-testing:http",
+    "protocol-testing:ssh"
+   ],
+   "note": "Servers and thin client systems, and embedded computers"
+  },
+  {
+   "layer": "Virtualization and containers",
+   "group": "Hypervisors and virtual machines",
+   "name": "Real-time and embedded hypervisors",
+   "capability": "virtualization-testing:real-time",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:assembly",
+    "os-testing:freebsd"
+   ],
+   "note": "Control beside Windows or Linux on one industrial PC or controller. Siemens Hypervisor, RTS Hypervisor, TwinCAT/BSD Hypervisor, and those of real-time systems such as QNX, VxWorks and PikeOS"
+  },
+  {
+   "layer": "Virtualization and containers",
+   "group": "Containers and orchestration",
+   "name": "Docker and Podman (images, registries, Compose and containerd)",
+   "capability": "virtualization-testing:docker",
+   "depends_on": [
+    "defect-testing:go",
+    "defect-testing:c",
+    "defect-testing:shell",
+    "os-testing:linux",
+    "os-testing:windows",
+    "protocol-testing:containers",
+    "protocol-testing:http",
+    "protocol-testing:tls",
+    "protocol-testing:dns-dhcp"
+   ],
+   "note": "Edge controllers, industrial PCs and gateways: Node-RED, Node.js, databases, brokers, protocol gateways, AI models and virtual PLCs"
+  },
+  {
+   "layer": "Virtualization and containers",
+   "group": "Containers and orchestration",
+   "name": "Kubernetes (K3s, MicroK8s, MicroShift and OpenShift)",
+   "capability": "virtualization-testing:kubernetes",
+   "depends_on": [
+    "defect-testing:go",
+    "defect-testing:shell",
+    "virtualization-testing:docker",
+    "os-testing:linux",
+    "protocol-testing:containers",
+    "protocol-testing:http",
+    "protocol-testing:tls",
+    "protocol-testing:dns-dhcp"
+   ],
+   "note": "Many edge devices or virtual PLCs that are placed, updated and restarted from one place"
+  },
+  {
+   "layer": "Virtualization and containers",
+   "group": "Containers and orchestration",
+   "name": "Edge app platforms (app stores, device management and snaps)",
+   "capability": "virtualization-testing:edge-platforms",
+   "depends_on": [
+    "defect-testing:go",
+    "defect-testing:python",
+    "defect-testing:nodejs",
+    "virtualization-testing:docker",
+    "os-testing:linux",
+    "protocol-testing:http",
+    "protocol-testing:tls",
+    "protocol-testing:mqtt"
+   ],
+   "note": "Siemens Industrial Edge, ctrlX OS and others that load apps of many makers onto one device beside the control program"
+  },
+  {
+   "layer": "Virtualization and containers",
+   "group": "Virtual controllers",
+   "name": "Virtual and software PLCs",
+   "capability": "virtualization-testing:virtual-plc",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:cpp",
+    "logic-testing:ladder",
+    "logic-testing:fbd",
+    "logic-testing:structured-text",
+    "logic-testing:sfc",
+    "logic-testing:instruction-list",
+    "logic-testing:iec-61499",
+    "logic-testing:safety-logic",
+    "virtualization-testing:docker",
+    "virtualization-testing:kubernetes",
+    "virtualization-testing:hyper-v",
+    "virtualization-testing:real-time",
+    "virtualization-testing:edge-platforms",
+    "os-testing:linux",
+    "os-testing:windows",
+    "protocol-testing:opc-ua",
+    "protocol-testing:profinet",
+    "protocol-testing:ethercat",
+    "protocol-testing:modbus-tcp"
+   ],
+   "note": "The controller is software in a container, in a virtual machine, or beside Windows or Linux on an industrial PC. Fail-safe versions exist, too"
+  },
+  {
+   "layer": "Virtualization and containers",
+   "group": "Emulators and simulators",
+   "name": "Firmware emulators (QEMU, Renode, Unicorn and Qiling)",
+   "capability": "virtualization-testing:firmware-emulators",
+   "depends_on": [
+    "defect-testing:c",
+    "defect-testing:python",
+    "defect-testing:assembly",
+    "virtualization-testing:kvm-qemu",
+    "os-testing:linux"
+   ],
+   "note": "Firmware of controllers, relays, meters and gateways runs on a computer for tests, without the device"
+  },
+  {
+   "layer": "Virtualization and containers",
+   "group": "Emulators and simulators",
+   "name": "Controller and HMI emulators",
+   "capability": "virtualization-testing:controller-emulators",
+   "depends_on": [
+    "defect-testing:cpp",
+    "defect-testing:dotnet",
+    "os-testing:windows",
+    "logic-testing:ladder",
+    "logic-testing:fbd",
+    "logic-testing:structured-text",
+    "logic-testing:sfc",
+    "protocol-testing:ethernet-ip",
+    "protocol-testing:s7comm",
+    "protocol-testing:opc-ua"
+   ],
+   "note": "Test of programs before the site, training, and digital twins: FactoryTalk Logix Echo, Studio 5000 Logix Emulate, S7-PLCSIM Advanced, ctrlX CORE virtual, DeltaV Simulate and others"
+  },
+  {
    "layer": "Peripheral",
    "group": "Devices at the edge",
    "name": "Sensors and transmitters",
@@ -5184,7 +5456,8 @@
     "rtos-testing:windows-ce",
     "rtos-testing:qnx",
     "os-testing:android",
-    "os-testing:ios"
+    "os-testing:ios",
+    "virtualization-testing:docker"
    ]
   },
   {
@@ -5216,7 +5489,9 @@
     "protocol-testing:containers",
     "os-testing:linux",
     "rtos-testing:vxworks",
-    "rtos-testing:freertos"
+    "rtos-testing:freertos",
+    "virtualization-testing:docker",
+    "virtualization-testing:edge-platforms"
    ]
   },
   {
@@ -6564,7 +6839,7 @@
    "name": "Container control (Docker and Kubernetes)",
    "layer": "Protocol",
    "group": "IT protocols that these systems use",
-   "note": "Virtual controllers, edge gateways and OT applications that run in containers",
+   "note": "How Docker, Podman and Kubernetes are controlled over the network, and how images are fetched: virtual controllers, edge gateways and OT applications. What runs inside, and how well it is kept apart, belongs to the skills under Virtualization and containers",
    "depends_on": [
     "defect-testing:go",
     "protocol-testing:http",
@@ -7346,6 +7621,238 @@
    }
   ]
  },
+ "virtualization_in_use": {
+  "note": "What makers say in public, looked up in December 2026. Another version or order option can use something else, so ask the maker or integrator. A product that is not here is unknown, and not clean. Beside these, many plants run DCS, SCADA and historian servers on a hypervisor that the integrator or the IT department chose. Ask for it, because it is often on no drawing.",
+  "rows": [
+   {
+    "maker": "B&R",
+    "product": "Automation PC with B&R Hypervisor",
+    "uses": [
+     "virtualization-testing:real-time"
+    ],
+    "detail": "Automation Runtime beside Windows or Linux. Made with Real-Time Systems",
+    "sources": [
+     "https://www.br-automation.com/en/about-us/press-room/two-operating-systems-on-one-device-16-08-2017/"
+    ]
+   },
+   {
+    "maker": "Beckhoff",
+    "product": "TwinCAT/BSD Hypervisor",
+    "uses": [
+     "virtualization-testing:real-time"
+    ],
+    "detail": "Windows or Linux in a virtual machine beside the control program. Linux containers run in such a machine",
+    "sources": [
+     "https://www.beckhoff.com/en-gb/products/automation/twincat-bsd-hypervisor/"
+    ]
+   },
+   {
+    "maker": "Bosch Rexroth",
+    "product": "ctrlX CORE with ctrlX OS",
+    "uses": [
+     "virtualization-testing:edge-platforms",
+     "virtualization-testing:docker",
+     "virtualization-testing:controller-emulators"
+    ],
+    "detail": "Apps are snaps. The Container Engine app runs Docker images. There is a virtual ctrlX CORE for tests",
+    "sources": [
+     "https://community.boschrexroth.com/ctrlx-os-store-apps-oc2pqqwn/post/ctrlx-automation---container-engine-ZUngpKh811KnaBg",
+     "https://ubuntu.com/blog/bosch-rexroth-adopts-ubuntu-core-and-snaps-for-app-based-ctrlx-automation-platform"
+    ]
+   },
+   {
+    "maker": "CODESYS",
+    "product": "Virtual Control SL and Virtual Safe Control SL",
+    "uses": [
+     "virtualization-testing:virtual-plc",
+     "virtualization-testing:docker",
+     "virtualization-testing:kubernetes"
+    ],
+    "detail": "Containers with Docker or Podman on Linux with the real-time patch. Kubernetes and OpenShift can manage many of them",
+    "sources": [
+     "https://us.codesys.com/products/runtime/virtual-control-sl/",
+     "https://store.codesys.com/en/codesys-virtual-control.html"
+    ]
+   },
+   {
+    "maker": "Emerson",
+    "product": "DeltaV with DeltaV Virtual Studio",
+    "uses": [
+     "virtualization-testing:hyper-v"
+    ],
+    "detail": "For test systems and for production. Some simulation products also run on VMware",
+    "sources": [
+     "https://www.emerson.com/is/content/emerson/en/systems-and-software/deltav-distributed-control-system-dcs/product-data-sheets/documents/deltav-virtual-studio-for-hci.pdf"
+    ]
+   },
+   {
+    "maker": "Emerson",
+    "product": "DeltaV IQ Controller",
+    "uses": [
+     "virtualization-testing:virtual-plc",
+     "virtualization-testing:hyper-v"
+    ],
+    "detail": "The controller runs in virtual machines, and a redundant pair on two servers",
+    "sources": [
+     "https://www.emerson.com/is/content/emerson/en/systems-and-software/deltav-distributed-control-system-dcs/product-data-sheets/documents/deltav-iq-controller.pdf"
+    ]
+   },
+   {
+    "maker": "Emerson",
+    "product": "PACSystems RX3i CPE400 and CPL410",
+    "uses": [
+     "virtualization-testing:real-time"
+    ],
+    "detail": "Control beside a Linux for apps, with a hypervisor between them",
+    "sources": [
+     "https://www.emerson.com/is/content/emerson/en/systems-and-software/programmable-logic-controllers/pacsystems-plcs/PACSystems-RX3i-CPE400-CPL410-Edge-Controller_Product_Data_Sheet.pdf"
+    ]
+   },
+   {
+    "maker": "Honeywell",
+    "product": "Experion PKS virtualization",
+    "uses": [
+     "virtualization-testing:vmware",
+     "virtualization-testing:kvm-qemu"
+    ],
+    "detail": "On VMware or Nutanix, as ordered. Ask which hypervisor runs on the unit",
+    "sources": [
+     "https://process.honeywell.com/content/dam/process/en/documents/gated/hon-ia-hps-experion-virtualization-solutions-pin.pdf"
+    ]
+   },
+   {
+    "maker": "Phoenix Contact",
+    "product": "Virtual PLCnext Control",
+    "uses": [
+     "virtualization-testing:virtual-plc",
+     "virtualization-testing:docker",
+     "virtualization-testing:hyper-v"
+    ],
+    "detail": "A container after the OCI standard, on Linux and Windows",
+    "sources": [
+     "https://www.phoenixcontact.com/en-il/events-and-news/news/virtual-plcnext-control-software-based-controller"
+    ]
+   },
+   {
+    "maker": "Rockwell",
+    "product": "FactoryTalk Logix Echo, and Studio 5000 Logix Emulate for older controllers",
+    "uses": [
+     "virtualization-testing:controller-emulators"
+    ],
+    "detail": "Copies ControlLogix and CompactLogix controllers, GuardLogix included, for tests and training",
+    "sources": [
+     "https://www.rockwellautomation.com/en-ro/products/software/factorytalk/designsuite/logix-echo.html",
+     "https://www.rockwellautomation.com/en-pl/docs/studio-5000-logix-designer/37-00/contents-ditamap/studio-5000-logix-designer/emulated-controller.html"
+    ]
+   },
+   {
+    "maker": "Rockwell",
+    "product": "VersaVirtual Appliance Series D",
+    "uses": [
+     "virtualization-testing:kvm-qemu"
+    ],
+    "detail": "For PlantPAx and FactoryTalk, on Scale Computing or Nutanix. Ask which hypervisor runs on the unit",
+    "sources": [
+     "https://literature.rockwellautomation.com/idc/groups/literature/documents/pp/gmsn-pp014_-en-p.pdf"
+    ]
+   },
+   {
+    "maker": "Schneider Electric",
+    "product": "EcoStruxure Automation Expert Soft dPAC",
+    "uses": [
+     "virtualization-testing:virtual-plc",
+     "virtualization-testing:docker"
+    ],
+    "detail": "A container on Linux, or a program on Windows. The logic is IEC 61499",
+    "sources": [
+     "https://se.com/au/en/product-range-presentation/23643079-ecostruxure%E2%84%A2-automation-expert",
+     "https://docs.rs-online.com/4cf2/A700000009346316.pdf"
+    ]
+   },
+   {
+    "maker": "SEL",
+    "product": "Blueframe",
+    "uses": [
+     "virtualization-testing:docker"
+    ],
+    "detail": "Its applications run in containers. It also runs as a virtual machine",
+    "sources": [
+     "https://selinc.com/api/download/132766/"
+    ]
+   },
+   {
+    "maker": "Siemens",
+    "product": "SIMATIC S7-1500V, and the fail-safe S7-1500V F",
+    "uses": [
+     "virtualization-testing:virtual-plc",
+     "virtualization-testing:edge-platforms"
+    ],
+    "detail": "Delivered and managed as an app of Industrial Edge",
+    "sources": [
+     "https://www.siemens.com/en-us/products/simatic/s7-1500v/",
+     "https://www.arcweb.com/blog/siemens-launch-fail-safe-virtual-plc"
+    ]
+   },
+   {
+    "maker": "Siemens",
+    "product": "SIMATIC S7-1500 Software Controller on industrial PCs",
+    "uses": [
+     "virtualization-testing:virtual-plc",
+     "virtualization-testing:real-time"
+    ],
+    "detail": "Runs on the Siemens Hypervisor beside Windows or Linux, and goes on when that system restarts. Fail-safe versions exist",
+    "sources": [
+     "https://assets.new.siemens.com/siemens/assets/api/uuid:f088231a33215e94cb4a9a0f39cd56dadfa765b0/dffa-b10006-03-7600-ws-simatic-s7-1500-software-controller-en.pdf",
+     "https://mall.industry.siemens.com/mall/en/in/Catalog/Products/10268311"
+    ]
+   },
+   {
+    "maker": "Siemens",
+    "product": "SIMATIC PCS 7 and WinCC on SIMATIC Virtualization as a Service",
+    "uses": [
+     "virtualization-testing:vmware"
+    ],
+    "detail": "Preinstalled with VMware vSphere",
+    "sources": [
+     "https://assets.new.siemens.com/siemens/assets/api/uuid:bac35269-39bb-4696-9659-23f778add24b/sivaas-presentation-en.pdf"
+    ]
+   },
+   {
+    "maker": "Siemens",
+    "product": "S7-PLCSIM Advanced",
+    "uses": [
+     "virtualization-testing:controller-emulators"
+    ],
+    "detail": "Copies S7-1500 and ET 200SP controllers for tests",
+    "sources": [
+     "https://developer.siemens.com/s7-plcsim-advanced/overview.html"
+    ]
+   },
+   {
+    "maker": "WAGO",
+    "product": "PFC200 and Edge Computer",
+    "uses": [
+     "virtualization-testing:docker"
+    ],
+    "detail": "Docker on the controller itself, for example for Node-RED",
+    "sources": [
+     "https://www.wago.com/in/open-automation/modular-software/linux/docker",
+     "https://wago.com/gb/edge-devices"
+    ]
+   },
+   {
+    "maker": "WAGO",
+    "product": "Edge Controller 400",
+    "uses": [
+     "virtualization-testing:edge-platforms"
+    ],
+    "detail": "With ctrlX OS and its apps",
+    "sources": [
+     "https://wago.com/gb/edge-devices"
+    ]
+   }
+  ]
+ },
  "validation": {
   "note": "Every part of the stack is also shown in real use. The skill of the part finds defects; validation shows that what the part carries or does is right for the people who use it. When a part changes, everything that is built on it and used in the system is looked at again.",
   "by_layer": {
@@ -7353,6 +7860,7 @@
    "Control logic": "The logic in {name} does what the operators and the process need in every mode: automatic, manual, start, stop, hold and restart",
    "Operating system": "{name} carries its applications through real load, updates, restarts and lost connections, and the users can keep working",
    "Real-time operating system": "{name} keeps its times under the worst real load, and the device ends in its safe state when a task stops, memory runs out or power goes away",
+   "Virtualization and containers": "What runs on {name} does its job on time under real load, also while the host restarts, updates, moves it or loses a part, and the users can keep working",
    "Peripheral": "What is shown or done at {name} is what is really happening, and the users see it when it is not",
    "Protocol": "What goes over {name} arrives with the right value, unit, time and quality, and the users see it when it does not",
    "Conduit": "{name} works in the real place, with its distances, noise, weather and other equipment, and the users see it when it fails"
@@ -7431,6 +7939,24 @@
      "limit": "0 missed limits",
      "how": "Read the test",
      "evidence": "Test record with the measured times"
+    }
+   ],
+   "Virtualization and containers": [
+    {
+     "id": "ST-VIR-1",
+     "check": "{name}: version, hosts, guests, containers, images and accounts with rights over them are the approved ones, and the version is still supported",
+     "class": "critical",
+     "limit": "0 differences. Without support, a person decided how it is protected",
+     "how": "Compare the export with the approved list",
+     "evidence": "The export, and the decision"
+    },
+    {
+     "id": "ST-VIR-2",
+     "check": "{name}: a restart of the host, and bringing back a backup, were tried on a copy or test system, and the program, setpoints and users afterwards were the approved ones",
+     "class": "critical",
+     "limit": "Both, with 0 old values",
+     "how": "Read the test",
+     "evidence": "Test record"
     }
    ],
    "Peripheral": [

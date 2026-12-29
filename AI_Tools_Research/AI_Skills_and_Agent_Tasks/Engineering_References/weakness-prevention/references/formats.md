@@ -8,7 +8,7 @@ Lists are CSV or JSON. More than one value in a cell is separated by `;`. Dates 
 |---|---|
 | `id`, `what` | Required |
 | `does` | Words from `assets/README.md`. Empty means that all rules apply |
-| `parts` | Languages, logic, operating systems, peripherals, protocols and conduits as named on `INTERDEPENDENCIES.md` |
+| `parts` | Languages, logic, operating systems, virtualization, peripherals, protocols and conduits as named on `INTERDEPENDENCIES.md` |
 | `safety` | `yes` if people, the environment or the plant can be harmed when it fails |
 | `where`, `stage` | Environment, and the stage for the validation plan |
 

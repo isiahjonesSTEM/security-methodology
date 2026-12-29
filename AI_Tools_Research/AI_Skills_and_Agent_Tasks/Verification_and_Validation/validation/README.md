@@ -11,7 +11,7 @@ AIs can plan, approve, test, repeat and review. A real user or the owner decides
 - **What really changed in production,** against what was approved to change.
 - **Corrective actions:** is the cause gone, were other places covered, did anything get worse, and does it stay that way on later dates.
 - **Everything the other skills and people left:** verification results, POA&M and punch list items, approvals, delegations, retests, closures, reviews and documented gaps.
-- **Every part of the stack in use:** languages, control logic, operating systems, peripherals, protocols, conduits, inputs and outputs.
+- **Every part of the stack in use:** languages, control logic, operating systems, virtualization, peripherals, protocols, conduits, inputs and outputs.
 - **Acceptance criteria,** with test sheets for FAT, SAT and UAT.
 
 ## When it runs, and how much
