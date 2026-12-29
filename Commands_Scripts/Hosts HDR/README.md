@@ -1,4 +1,4 @@
-# HDR - Host Devices
+# Hosts HDR
 
 ISA/IEC 62443-3-3 / 4-2 SL-3 **read-only** command references for host devices (HDR): general-purpose operating systems (and RTOS) that can host applications from one or more suppliers.
 

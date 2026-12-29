@@ -1,4 +1,4 @@
-# NDR - Network Devices
+# Network Devices NDR
 
 ISA/IEC 62443-3-3 / 4-2 SL-3 **read-only** command references for network devices (NDR): managed switches, routers and firewalls.
 

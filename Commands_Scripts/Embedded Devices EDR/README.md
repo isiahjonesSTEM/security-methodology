@@ -1,4 +1,4 @@
-# EDR - Embedded Devices
+# Embedded Devices EDR
 
 ISA/IEC 62443-3-3 / 4-2 SL-3 **read-only** command references for embedded devices (EDR): special-purpose devices running an embedded OS or firmware - PLCs, IEDs, RTUs, meters and relays that happen to expose a command-line interface.
 
