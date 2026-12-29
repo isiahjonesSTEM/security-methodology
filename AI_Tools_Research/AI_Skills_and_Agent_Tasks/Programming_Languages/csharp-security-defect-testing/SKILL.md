@@ -75,7 +75,7 @@ The self-check confirms that every public type of every .NET on this machine is 
 
 Write down which .NET version **each** part is built for and which one it runs on, x86, x64 or ARM, the server or product around it, and its settings files. The same line means different things under each: XML follows references by default before .NET Framework 4.5.2, `BinaryFormatter` throws from .NET 9 on, culture data changed with .NET 5, and a proof on .NET 10 says little about a panel on .NET Framework 3.5.
 
-**Other languages in the same project** are listed as not read. Native code behind `DllImport`, COM and C++/CLI goes to the C or C++ skill, scripts in pages to the JavaScript skill, and Visual Basic source to the skill `defect-testing:vba` (until it exists, a person decides). The settings, packages and compiled files of Visual Basic and F# projects are read here, because they are the same. Join the results on the POA&M.
+**Other languages in the same project** are listed as not read. Native code behind `DllImport`, COM and C++/CLI goes to the C or C++ skill, scripts in pages to the JavaScript skill, and Visual Basic source to `visual-basic-security-defect-testing`. The settings, packages and compiled files of Visual Basic and F# projects are read here, because they are the same. Join the results on the POA&M.
 
 **Libraries and legacy backlog.** The tool reads project files of every age, `packages.config`, lock files, `project.json`, Paket, `.deps.json`, and the DLL, EXE and NuGet files themselves:
 

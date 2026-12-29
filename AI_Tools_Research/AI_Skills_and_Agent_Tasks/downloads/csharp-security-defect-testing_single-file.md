@@ -1121,7 +1121,7 @@ Tell the person when their material falls in one of these. The skill's `GAPS.md`
 - **Rights of each user**: A command, address or function without any sign of a login or right is reported. Whether the right person may do the right thing is not checked.
 - **Interfaces under real traffic**: No interface is run as a whole with wrong, late, repeated or very large input, or for a long time.
 - **Defects the scanner misses**: On an independent suite, 78% of the defects are found. On 227 real security advisories, the scanner noticed something at the changed lines in 74, and in about 17 of them it was the defect itself. Most real defects are broken rules of one product: who may see what, when a token ends, what a name may hold.
-- **Visual Basic, F# and native halves**: Visual Basic and F# source is listed as not read. Their project files, settings, packages and compiled files are read. The native half of C++/CLI and mixed files cannot be read here.
+- **F#, Visual Basic and native halves**: F# source is listed as not read. Visual Basic source is read by its own skill, `visual-basic-security-defect-testing`. The project files, settings, packages and compiled files of both are read here. The native half of C++/CLI and mixed files cannot be read here.
 - **Newer versions of .NET and C#**: The surface was compared with .NET Core 2.1 to .NET 11 and .NET Framework 2.0 to 4.8.1, and the source reader with C# 1 to 15. Later versions are not listed.
 - **Coding rules and test coverage**: `references/coding-standards.md` names the closest rules of the .NET analyzers. Compliance with a coding rule is not measured, and coverage of your tests is not read.
 - **Other AI models**: How well the language, multimodal and machine learning versions work on real models.

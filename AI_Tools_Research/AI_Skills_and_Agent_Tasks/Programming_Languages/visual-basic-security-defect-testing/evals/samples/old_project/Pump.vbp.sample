@@ -1,0 +1,17 @@
+Type=OleDll
+Reference=*\G{00020430-0000-0000-C000-000000000046}#2.0#0#C:\WINDOWS\system32\stdole2.tlb#OLE Automation
+Reference=*\G{11111111-2222-3333-4444-555555555555}#1.0#0#C:\Users\jdoe\Desktop\plc.dll#PLC driver
+Object={248DD890-BB45-11CF-9ABC-0080C7E7B78D}#1.0#0; MSWINSCK.OCX
+Module=Main; Main.bas
+Startup="Sub Main"
+Command32="/user:plant plant4711"
+Name="Pump"
+CompatibleMode="1"
+MajorVer=1
+MinorVer=0
+RevisionVer=0
+AutoIncrementVer=0
+CompilationType=0
+BoundsCheck=-1
+OverflowCheck=-1
+FlPointCheck=0

@@ -157,6 +157,19 @@
    "until_then": ""
   },
   {
+   "to": "defect-testing:vba",
+   "what": "Queries, files, pages, sessions and rights in classic ASP pages and Visual Basic .NET services",
+   "file": "work-for-defect-testing.csv",
+   "sends": [
+    "id",
+    "part",
+    "check",
+    "must_never_happen"
+   ],
+   "takes_back": [],
+   "until_then": ""
+  },
+  {
    "to": "requirement-testing:iec-62443",
    "what": "What failed or was shown, for each requirement of 62443-4-2 behind it",
    "file": "checks.csv",

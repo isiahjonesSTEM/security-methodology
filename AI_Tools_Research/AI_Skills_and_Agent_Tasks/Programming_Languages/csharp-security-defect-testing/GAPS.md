@@ -16,7 +16,7 @@ What this skill does not do yet, or was never tried on.
 | [CS-GAP-08](#cs-gap-08) | Rights of each user | Partly covered | Your list of commands and roles | None |
 | [CS-GAP-09](#cs-gap-09) | Interfaces under real traffic | Not covered | An isolated test environment and a person who approves it | None |
 | [CS-GAP-10](#cs-gap-10) | Defects the scanner misses | Partly covered | Time, and the two free test sets | None |
-| [CS-GAP-11](#cs-gap-11) | Visual Basic, F# and native halves | Not covered | The skill for the language | None |
+| [CS-GAP-11](#cs-gap-11) | F#, Visual Basic and native halves | Partly covered | A person who reads F# | None |
 | [CS-GAP-12](#cs-gap-12) | Newer versions of .NET and C# | Partly covered | The newer .NET SDK | `types` |
 | [CS-GAP-13](#cs-gap-13) | Coding rules and test coverage | Partly covered | Your tool and its results | None |
 | [CS-GAP-14](#cs-gap-14) | Other AI models | Not tested | Access to the model | `model` |
@@ -193,20 +193,18 @@ What this skill does not do yet, or was never tried on.
 
 ## CS-GAP-11
 
-**Visual Basic, F# and native halves.** Nothing checks it yet.
+**F#, Visual Basic and native halves.** Some of it is checked.
 
-- **What is missing:** Visual Basic and F# source is listed as not read. Their project files, settings, packages and compiled files are read. The native half of C++/CLI and mixed files cannot be read here.
+- **What is missing:** F# source is listed as not read. Visual Basic source is read by its own skill, `visual-basic-security-defect-testing`. The project files, settings, packages and compiled files of both are read here. The native half of C++/CLI and mixed files cannot be read here.
 - **Why it is not in the skill:** Each language needs a reader of its own.
-- **Why it matters:** Many old HMI and engineering programs are written in Visual Basic, and call the same C# libraries.
-- **What to add:** The skill for Visual Basic and VBA. Until then, a person.
+- **Why it matters:** Many old HMI and engineering programs mix C#, Visual Basic and native code. A defect at the border shows only when both sides are read.
+- **What to add:** A reader for F#. Until then, a person.
 - **How:**
-  1. Scan the folder anyway: settings, packages, pages and DLL files are checked.
-  2. Turn on the warnings of the compiler and the .NET analyzers for Visual Basic, and read their SARIF file with `--sarif`.
+  1. Scan the folder here for settings, packages, pages and DLL files, and with `visual-basic-security-defect-testing` for the Visual Basic source. Join both results on the POA&M.
+  2. For F#, turn on the warnings of the compiler, and read its SARIF file with `--sarif`. Read the source by hand along the checks.
   3. Give native code and C++/CLI to the C and C++ skills.
 - **Where:** `scripts/scan.py`
 - **Closed when:** No file of your project is listed as not read without a name of who looked at it
-- **What to add to planned skills:**
-  - Visual Basic and VBA (`defect-testing:vba`): Visual Basic .NET, VB6 and VBA source, and its border to C#
 
 ## CS-GAP-12
 

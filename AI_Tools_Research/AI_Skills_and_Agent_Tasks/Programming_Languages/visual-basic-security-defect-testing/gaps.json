@@ -1,0 +1,358 @@
+{
+ "about": "What this skill does not do yet, or was never tried on.",
+ "gaps": [
+  {
+   "id": "VB-GAP-01",
+   "topic": "Microsoft Office",
+   "state": "not tested",
+   "missing": "No proof ran in Microsoft Office. Proofs of VBA run in LibreOffice 24.2 in its VBA mode. It does not overflow in the middle of a calculation with Integer, rounds halves up in hidden conversions, takes almost equal decimal numbers as equal, gives other error numbers in a few cases, and turns text that is no number into 0 without an error.",
+   "why": "Office runs on Windows and Mac only and needs a license.",
+   "matters": "A defect in a calculation can look harmless here and stop a macro in Excel. For these checks the prover never says \"not reproduced\"; it says that the answer has to come from Office.",
+   "add": "Results of the exported proofs in the version of Office you use, 32 and 64 bit.",
+   "how": [
+    "Run the step `office` of the kit. It writes four proofs as modules that you import into an empty workbook on a test computer.",
+    "For your own findings, run `prove.py export`, then the three macros, then `prove.py read`.",
+    "Add each new difference to `DIFFERENT` in `engines.py`, with one case in `proof_cases.py`."
+   ],
+   "where": [
+    "scripts/engines.py",
+    "evals/proof_cases.py"
+   ],
+   "needs": "A test computer with Office",
+   "kit": "office",
+   "done_when": "The four proofs give the expected result in your Office, and every difference is in the list",
+   "roadmap": []
+  },
+  {
+   "id": "VB-GAP-02",
+   "topic": "Visual Basic 1 to 6",
+   "state": "not tested",
+   "missing": "Source, forms, project files and compiled programs are read. Nothing was compiled or run with Visual Basic itself. Proofs of this code run in LibreOffice, without the real controls.",
+   "why": "The editor of Visual Basic 6 has had no support since April 8, 2008, and only owners of a license have it.",
+   "matters": "Many operator programs and test benches still run on it. Forms, arrays of controls and ActiveX parts behave in their own way.",
+   "add": "Runs in the real editor, and corrections.",
+   "how": [
+    "Run the step `vb6` of the kit on a test computer with Visual Basic 6.",
+    "Use `prove.py export` for a confirmed finding, and import the files into an empty project.",
+    "Compile with all checks on, and compare the list of parts with the `.vbp` file."
+   ],
+   "where": [
+    "scripts/engines.py",
+    "scripts/vbmodel.py",
+    "scripts/project.py"
+   ],
+   "needs": "A test computer with Visual Basic 6",
+   "kit": "vb6",
+   "done_when": "A proof and one of your programs give the same result there",
+   "roadmap": []
+  },
+  {
+   "id": "VB-GAP-03",
+   "topic": "VBScript of Microsoft",
+   "state": "not tested",
+   "missing": "Proofs of VBScript and classic ASP ran in the script host of Wine 9.0 on Linux, with stand-ins for the web server. That script host does not know `Eval` and `ExecuteGlobal`, and answers a few things in another way, such as `-2 ^ 2` and `DateAdd` at the end of a month.",
+   "why": "The original exists only in Windows, where Microsoft will switch it off by default and later remove it.",
+   "matters": "A script can behave differently on the real computer.",
+   "add": "The same proofs on Windows.",
+   "how": [
+    "Run the step `windows-script` of the kit on a Windows test computer. `prove.py` uses the script host of Windows there by itself.",
+    "For pages, repeat a confirmed finding on a test web server with classic ASP.",
+    "Add differences to `DIFFERENT` in `engines.py`."
+   ],
+   "where": [
+    "scripts/engines.py",
+    "scripts/runner/ProofScript.vbs"
+   ],
+   "needs": "A Windows test computer with VBScript",
+   "kit": "windows-script",
+   "done_when": "All proofs of the step pass on Windows",
+   "roadmap": []
+  },
+  {
+   "id": "VB-GAP-04",
+   "topic": "HMI and SCADA products",
+   "state": "not tested",
+   "missing": "The checks for WinCC, iFIX, FactoryTalk View, CIMPLICITY, Citect, zenon, InTouch, OPC Classic and vendor controls (`VB-SCD`, `VB-PRT`) were written from public documents and tried on made-up samples. No product was started, and no tag was written.",
+   "why": "The products need a license, and a skill must not change a running system by itself.",
+   "matters": "A script runs with the rights of the whole HMI. A wrong or missed finding can hide a command without a check.",
+   "add": "Corrections for the product and version you use, and a test system.",
+   "how": [
+    "Run `product` with exported scripts and pictures of a real project. Put each wrong or missed case in `evals/samples/Station.vbs`, `Panel.frm` or `CleanPanel.frm`.",
+    "Add the names of your product to `PLANT`, `WRITE` and `READ` in `checks_plant.py`, and to the language surface.",
+    "Repeat a confirmed finding in the simulation of the product with the step `hmi`."
+   ],
+   "where": [
+    "scripts/checks_plant.py",
+    "references/language-surface.md"
+   ],
+   "needs": "A license and a test system",
+   "kit": "hmi",
+   "done_when": "Your product is in the samples, and a proof was repeated in its simulation",
+   "roadmap": []
+  },
+  {
+   "id": "VB-GAP-05",
+   "topic": "Files that need the product to open them",
+   "state": "partly covered",
+   "missing": "Macros are read out of Excel, Word, PowerPoint, Outlook, Visio and Project files, and out of drawing and HMI files that keep them in the same way. Not read: Access databases, `.frx` files with pictures and texts of forms, project databases of HMI products, encrypted files, and P-code of compiled programs.",
+   "why": "These formats are not published, or need the password.",
+   "matters": "The code in them can be the part that matters.",
+   "add": "An export as text from the product.",
+   "how": [
+    "Export modules, forms and reports from Access as text, as the step `access` says.",
+    "Export screens and scripts from the HMI editor as text or XML, and scan the folder.",
+    "Look at `not_scanned` in every result. It names each file that was not read."
+   ],
+   "where": [
+    "scripts/vbfiles.py",
+    "scripts/office.py"
+   ],
+   "needs": "The product",
+   "kit": "access",
+   "done_when": "No file of your project is in `not_scanned` without a person who knows about it",
+   "roadmap": []
+  },
+  {
+   "id": "VB-GAP-06",
+   "topic": "Workbooks as engineering tools",
+   "state": "partly covered",
+   "missing": "21 checks find errors, broken rows, typed-over formulas, mixed units and missing protection. Whether the method, the factors and the inputs are right is not checked, and no formula is calculated again.",
+   "why": "The right answer comes from the engineering basis, not from the workbook.",
+   "matters": "A wrong sizing or trip point can hurt people.",
+   "add": "Known cases with a known answer, calculated by another person or tool.",
+   "how": [
+    "Write down three cases with their answers from the design basis, one at each end of the range.",
+    "Calculate them in the workbook and in a second tool, and compare.",
+    "Record who checked which version. Give the workbook to `validation` when it decides something."
+   ],
+   "where": [
+    "scripts/project.py"
+   ],
+   "needs": "An engineer who knows the basis",
+   "kit": null,
+   "done_when": "The workbook gives the known answers, and the record names version and person",
+   "roadmap": []
+  },
+  {
+   "id": "VB-GAP-07",
+   "topic": "Functional safety",
+   "state": "partly covered",
+   "missing": "The checks see writes to a safety system, outputs after an error, limits, quality, age, units, heartbeats, simulation modes and workbooks with trip points, mostly by name. They do not see whether the safety function itself is right, or what a safe state is for your process.",
+   "why": "That needs the hazard analysis, the safety requirements and the plant.",
+   "matters": "A wrong value on a screen or a command without a limit can hurt people. A clean scan proves very little about that.",
+   "add": "The names your code uses, and a link from each output to its requirement and test.",
+   "how": [
+    "Add your own names to `SAFETY`, `WRITE` and `PLANT` in `checks_plant.py`.",
+    "For each output, add a proof that fails in the middle, and one with a bad and an old value, and read the state.",
+    "Give each safety function to `safety-systems-testing`."
+   ],
+   "where": [
+    "scripts/checks_plant.py"
+   ],
+   "needs": "A functional safety person",
+   "kit": null,
+   "done_when": "Each output is linked to a requirement and a test that a functional safety person accepted",
+   "roadmap": []
+  },
+  {
+   "id": "VB-GAP-08",
+   "topic": "Rights of each user",
+   "state": "partly covered",
+   "missing": "A command, page or macro without any sign of a login or right is reported. Whether the right person may do the right thing is not checked.",
+   "why": "The rules for who may do what are in your design, not in the code.",
+   "matters": "Many device protocols have no login, so this program is the only place that can refuse a dangerous command.",
+   "add": "A table of commands and roles, and tests made from it.",
+   "how": [
+    "Write down each command, who may send it, and in which operating mode.",
+    "Add a proof for each command: allowed role works, other role is refused, no login is refused.",
+    "Load the table into `dynamic-testing` as `roles`. It tries each command as each role, and as nobody.",
+    "Test 1.1, 1.2, 2.1 and 2.8 of the program with `iec-62443-testing`, on each interface, at the target level."
+   ],
+   "where": [
+    "scripts/checks_sys.py",
+    "evals/samples/Secure.bas"
+   ],
+   "needs": "The rules of your design",
+   "kit": null,
+   "done_when": "Every command is tried as each role, and the results are on the POA&M",
+   "roadmap": []
+  },
+  {
+   "id": "VB-GAP-09",
+   "topic": "Defects the scanner misses",
+   "state": "partly covered",
+   "missing": "Every planted defect in the samples is found, but the samples were written together with the checks. The public collection of test programs of NIST (SARD) is in C, C++, Java, PHP and C#, so there is no independent test suite to measure with, and no large set of public projects was measured. 3,152 procedures of Basic libraries that come with LibreOffice, and 23 files of public examples, were read to find reading errors and false alarms.",
+   "why": "The reader works without compiling and does not know the rules of your product.",
+   "matters": "A clean scan can hide a serious defect, and nobody has measured yet how many it misses.",
+   "add": "A measurement on code that was not written for this skill, and reading by people and agents along the list in step 2 of `SKILL.md`.",
+   "how": [
+    "Take code with known defects, such as old findings of your own reviews. Run `scan.py`, and count what it finds and what it misses.",
+    "Put each missed defect, and one correct look-alike, into the samples.",
+    "Read the results of a second analyzer with `--sarif`."
+   ],
+   "where": [
+    "evals/samples",
+    "scripts/vbapi.py"
+   ],
+   "needs": "Code with known defects",
+   "kit": "product",
+   "done_when": "A measured rate on code that was not written for this skill is in the README",
+   "roadmap": []
+  },
+  {
+   "id": "VB-GAP-10",
+   "topic": "Behavior on the real target",
+   "state": "not covered",
+   "missing": "Leaks over weeks, blocked screens, midnight, summer time, country settings and slow devices on the real computer.",
+   "why": "Proofs run on another computer with stand-ins for the equipment. A skill must not touch equipment by itself.",
+   "matters": "A script that is correct in a proof can stop an HMI after three weeks.",
+   "add": "A run on your test system, with a person who allows it.",
+   "how": [
+    "Describe the target in the record: version of Windows, Office or HMI, 32 or 64 bit, country setting.",
+    "For a long run, write response time, memory, handles and open files as measures into `operational-test-evaluation`, with limits agreed before the test.",
+    "Set the clock of the test system to just before midnight and to the change to summer time, and watch."
+   ],
+   "where": [
+    "SKILL.md"
+   ],
+   "needs": "A test system and a person who approves",
+   "kit": null,
+   "done_when": "The long run and the clock tests are recorded for your target",
+   "roadmap": []
+  },
+  {
+   "id": "VB-GAP-11",
+   "topic": "Interfaces under real traffic",
+   "state": "not covered",
+   "missing": "No interface is run as a whole with wrong, late, repeated or very large input, or for a long time.",
+   "why": "This skill proves one procedure at a time. Running a whole interface needs its own environment, limits and approvals.",
+   "matters": "Defects between procedures often do not show in single proofs.",
+   "add": "A run with `dynamic-testing`, with its result on the POA&M.",
+   "how": [
+    "Load the list from `interfaces.py` into `dynamic-testing` as `interfaces`.",
+    "Have a person choose the lab, spare, backup or maintenance window, and approve the scope.",
+    "Record what was not run on the POA&M."
+   ],
+   "where": [
+    "scripts/interfaces.py",
+    "SKILL.md"
+   ],
+   "needs": "An isolated place and an approval",
+   "kit": null,
+   "done_when": "Every interface of the list was run, or stands on the POA&M with a reason",
+   "roadmap": []
+  },
+  {
+   "id": "VB-GAP-12",
+   "topic": "Old and other .NET",
+   "state": "partly covered",
+   "missing": "Proofs of Visual Basic .NET ran on .NET Core 3.1 to .NET 11. On .NET Core 2.1 they run when the code has no `On Error` and no `End`, because the library of that version lacks them. .NET Framework was not run. Mono is used only when it has the library of Visual Basic, which it did not have here. `My` and windows are not part of a proof.",
+   "why": "These parts exist only on Windows, or are not in current packages.",
+   "matters": "Most old Visual Basic .NET programs run on .NET Framework.",
+   "add": "Results on a Windows test computer.",
+   "how": [
+    "On Windows, run `prove.py` with `--dotnet framework`.",
+    "For code with `My` or a window, pass a stand-in file, and repeat normal use in the real program.",
+    "Give packages, settings and the version of .NET to `csharp-security-defect-testing`."
+   ],
+   "where": [
+    "scripts/prove.py",
+    "scripts/sdk.py"
+   ],
+   "needs": "A Windows test computer",
+   "kit": "net",
+   "done_when": "The proofs of the step `net` pass with `--dotnet framework`",
+   "roadmap": []
+  },
+  {
+   "id": "VB-GAP-13",
+   "topic": "PowerShell, batch files and other scripts around it",
+   "state": "not covered",
+   "missing": "Batch files, PowerShell and setup scripts beside the code are listed, and read only for how they register parts.",
+   "why": "Each language needs a reader of its own.",
+   "matters": "A scheduled task often starts a batch file that starts the script.",
+   "add": "The skill for shell scripts. Until then, a person.",
+   "how": [
+    "Read each listed file by hand, along the checks for commands and passwords.",
+    "Put what you find on the POA&M as a manual finding."
+   ],
+   "where": [
+    "scripts/scan.py"
+   ],
+   "needs": "The skill for the language",
+   "kit": null,
+   "done_when": "No file of your project is listed as not read",
+   "roadmap": [
+    {
+     "skill": "defect-testing:shell",
+     "add": "Reads batch files, PowerShell and shell scripts that start or surround Visual Basic code"
+    }
+   ]
+  },
+  {
+   "id": "VB-GAP-14",
+   "topic": "Coding rules and test coverage",
+   "state": "partly covered",
+   "missing": "`references/coding-standards.md` names the closest inspections of Rubberduck, messages of the Visual Basic compiler and rules of the .NET analyzers. Compliance with a coding rule is not measured, and coverage of your tests is not read.",
+   "why": "Compliance needs every rule, a plan and recorded exceptions. For VBA and VBScript there is no published standard of this kind that we know of.",
+   "matters": "Contracts can ask for a standard or a coverage limit by name.",
+   "add": "Results of your compliance tool and your coverage tool.",
+   "how": [
+    "Export the results of your tool as SARIF and pass them with `--sarif`.",
+    "For coverage of Visual Basic .NET, enter the limit in the checks CH-06 and CH-07 of the `quality-control` skill."
+   ],
+   "where": [
+    "scripts/reports.py",
+    "references/coding-standards.md"
+   ],
+   "needs": "Your tool and its results",
+   "kit": null,
+   "done_when": "The report of your tool is part of the results",
+   "roadmap": []
+  },
+  {
+   "id": "VB-GAP-15",
+   "topic": "Other AI models",
+   "state": "not tested",
+   "missing": "How well the language, multimodal and machine learning versions work on real models.",
+   "why": "They need accounts and models of others, and the result changes with each model version.",
+   "matters": "A model that misses most defects looks as sure of itself as one that finds them.",
+   "add": "A measured score for each model and version you use.",
+   "how": [
+    "Run the `model` step to get the questions, and give them to your model with the single file.",
+    "Run it again with `--answers`. Record model, version, date and score in the table of variants.",
+    "For photos of a screen or a sheet, prepare five examples whose answer you know, and score them the same way.",
+    "Do not use a model below your limit without a person who reads the same code.",
+    "Load the score into `quality-assurance` with `load models`. It says when the model may work alone."
+   ],
+   "where": [
+    "variants"
+   ],
+   "needs": "Access to the model",
+   "kit": "model",
+   "done_when": "The table of variants has a score for your model",
+   "roadmap": []
+  },
+  {
+   "id": "VB-GAP-16",
+   "topic": "Real pull requests",
+   "state": "not tested",
+   "missing": "Opening a pull request on the real GitHub service, and on GitLab, Bitbucket, Azure DevOps or Gerrit. Macros inside of an Office file are changed by a person in the editor; the tools only check and show the difference.",
+   "why": "The tests use a stand-in so that nothing is sent. The other services have interfaces of their own, and only Office writes its files safely.",
+   "matters": "A difference in rights or settings can stop the approval step, which everything after it depends on.",
+   "add": "One real run for GitHub, and a sender for the service you use.",
+   "how": [
+    "Run the `github` step in a private test repository.",
+    "For another service, use `fix_pr.py package` now. To add it, write a sender beside `open` in `fix_pr.py` with the same rules: private only, nothing merged, one per finding.",
+    "Keep exported modules (`.bas`, `.cls`, `.frm`) beside the workbook, so that every change can be read line by line."
+   ],
+   "where": [
+    "scripts/fix_pr.py"
+   ],
+   "needs": "A private test repository",
+   "kit": "github",
+   "done_when": "A person approved a real pull request that this skill opened",
+   "roadmap": []
+  }
+ ]
+}
