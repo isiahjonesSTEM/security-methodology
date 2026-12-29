@@ -14,3 +14,7 @@ Command references and scripts for security testing, assessment and acceptance t
 | Folder | Description |
 |---|---|
 | [`ReadOnlyEnum`](ReadOnlyEnum) | ReadOnlyEnum v4.0.0: native Python, read-only discovery, enumeration, configuration gap audit and mapping tool for ICS/OT, IoT, cyber-physical and supporting IT components, with its PDF user guide and double-click launchers for Windows, macOS and Linux. See its README for requirements, quick start and the user guide. |
+| [`HDR`](HDR) | ISA/IEC 62443-3-3 / 4-2 SL-3 read-only command references for host devices (OS, RTOS). Includes Windows and Linux. |
+| [`NDR`](NDR) | ISA/IEC 62443-3-3 / 4-2 SL-3 read-only command references for network devices (managed switches, routers, firewalls). |
+| [`EDR`](EDR) | ISA/IEC 62443-3-3 / 4-2 SL-3 read-only command references for embedded devices (PLCs, IEDs, RTUs, meters, relays) that expose a CLI. |
+| [`SAR`](SAR) | ISA/IEC 62443-3-3 / 4-2 SL-3 read-only command references for software applications (SCADA, historian, engineering software). |
