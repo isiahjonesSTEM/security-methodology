@@ -21,4 +21,12 @@ Each file is laid out the same way: connect and start the session record, an ord
 
 **Confirm the platform first.** Run `show version` before relying on any model-specific command - the classic-IOS vs IOS-XE split (and the Stratix lineage) decides which variants apply. A command that returns "Invalid input" is evidence the feature/command is absent on that model, not an error to work around.
 
-Planned (follow-on): Hirschmann HiOS, Juniper EX/SRX, Moxa, N-Tron and other managed network devices.
+## Hirschmann and Juniper
+
+| File | Model | OS | Key nuances |
+|---|---|---|---|
+| [`62443_SL3_Commands_Hirschmann_RSP25.md`](62443_SL3_Commands_Hirschmann_RSP25.md) | Hirschmann RSP25 | HiOS | `cli numlines 0` for paging; no Cisco-style `\| include` (rows read `show running-config` and name the section); `show security-status all` is HiOS's own posture self-assessment; MRP/HSR/PRP redundancy; confirm MACsec support per model. |
+| [`62443_SL3_Commands_Juniper_EX3400.md`](62443_SL3_Commands_Juniper_EX3400.md) | Juniper EX3400 | Junos (switch) | Operational mode only (`set cli screen-length 0`); **EX switching verbs only - never SRX security verbs**; MACsec, 802.1X, virtual-chassis; J-Web is the lead attack surface. |
+| [`62443_SL3_Commands_Juniper_SRX340.md`](62443_SL3_Commands_Juniper_SRX340.md) | Juniper SRX340 | Junos (firewall) | Security-zone model; boundary = security policies + NAT rule-sets + screens; IKE/IPsec for integrity/confidentiality; chassis-cluster HA; J-Web attack surface (incl. CVE-2025-6549). |
+
+Planned (follow-on): Moxa (EDS/MDS - web-first, limited CLI) and N-Tron (NT24k, 700 - web-first), then other managed network devices.
