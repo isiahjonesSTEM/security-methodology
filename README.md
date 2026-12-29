@@ -20,6 +20,10 @@ The repository is organized into the following directories:
   - [`Training and Awareness`](./AI_Tools_Research/Training%20and%20Awareness) – ICS/OT/IoT cyber-physical "Spot the Issue" catalog (web page, PowerPoint, Word and PDF) and protocol training slides.
 - [`Commands_Scripts`](./Commands_Scripts) – Useful command-line scripts for security tasks.
   - [`ReadOnlyEnum`](./Commands_Scripts/ReadOnlyEnum) – Read-only discovery, enumeration, configuration gap audit and mapping tool for ICS/OT, IoT, cyber-physical and supporting IT components (Python), with launchers for Windows, macOS and Linux and a PDF user guide.
+  - [`Hosts HDR`](./Commands_Scripts/Hosts%20HDR) – ISA/IEC 62443-3-3 / 4-2 SL-3 read-only command references for host devices (HDR): operating systems and RTOS. Includes Windows and Linux.
+  - [`Network Devices NDR`](./Commands_Scripts/Network%20Devices%20NDR) – ISA/IEC 62443-3-3 / 4-2 SL-3 read-only command references for network devices (NDR): managed switches, routers and firewalls.
+  - [`Embedded Devices EDR`](./Commands_Scripts/Embedded%20Devices%20EDR) – ISA/IEC 62443-3-3 / 4-2 SL-3 read-only command references for embedded devices (EDR): PLCs, IEDs, RTUs, meters and relays that expose a command-line interface.
+  - [`Software Apps SAR`](./Commands_Scripts/Software%20Apps%20SAR) – ISA/IEC 62443-3-3 / 4-2 SL-3 read-only command references for software applications (SAR): SCADA, historian and engineering software.
 - [`Papers_Guides_Reports`](./Papers_Guides_Reports) – White papers, guides, and security reports.
 - [`Security_Research`](./Security_Research) – Various security research projects.
   - [`DeepHunter_https___pentest-ground.com_20260417_163618`](./Security_Research/DeepHunter_https___pentest-ground.com_20260417_163618) – Example DeepHunter V3 output from a scan of a public practice target.
