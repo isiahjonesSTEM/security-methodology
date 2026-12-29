@@ -10,6 +10,10 @@ confidential. Secrets are replaced before writing, but only those the scanner fo
 import argparse
 import json
 import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts"))
+import scan         # noqa: E402
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("--results", required=True)
@@ -18,17 +22,17 @@ ap.add_argument("--out", required=True)
 a = ap.parse_args()
 with open(a.results, encoding="utf-8") as fh:
     results = json.load(fh)["results"]
-secret = {(r["finding"]["file"], n) for r in results if r["finding"]["rule"] in ("C-SEC-01", "C-SEC-02", "C-CRY-05", "EXP-02")
+secret = {(r["finding"]["file"], n) for r in results if r["finding"]["rule"] in scan.HIDE
           for n in range(r["finding"]["line"], r["finding"]["end_line"] + 1)}
 rows = {}
 for r in results:
     f = r["finding"]
-    if r["result"] not in ("confirmed", "not_reproduced") or not f["file"].endswith((".c", ".h")):
+    if r["result"] not in ("confirmed", "not_reproduced") or not f["file"].lower().endswith(scan.SOURCE):
         continue
     with open(os.path.join(a.code, f["file"]), encoding="utf-8") as fh:
         lines = fh.read().splitlines()
     first, last = f["scope_lines"] or (f["line"], f["end_line"])
-    row = rows.setdefault((f["file"], first), {"id": f"{f['file']}:{f['scope']}", "language": "c", "checks": [], "rejected_checks": [],
+    row = rows.setdefault((f["file"], first), {"id": f"{f['file']}:{f['scope']}", "language": "cpp", "checks": [], "rejected_checks": [],
         "code": "\n".join("<line with a secret removed>" if (f["file"], n) in secret else lines[n - 1] for n in range(first, last + 1))})
     row["checks" if r["result"] == "confirmed" else "rejected_checks"].append(f["rule"])
 with open(a.out, "w", encoding="utf-8") as fh:
