@@ -473,6 +473,19 @@ def fixes(d):
     expect("after approval the remediation skill applies and retests the C++ fix", code == 0 and "retest passed" in text, text + ids[1])
 
 
+def hidden(d):
+    r = Repo(d)
+    write(r.root, {"src/link.cpp": '#include <string>\nstd::string link()\n{\n    const std::string password = "Pl4nt-Key-77";\n    return password;\n}\n'})
+    r.commit("link")
+    found = next(f for f in scan.scan(r.root)["findings"] if f["file"] == "src/link.cpp" and f["rule"] == "CPP-SEC-01")
+    code, blocked, text, out = r.check({"src/link.cpp": '#include <cstdlib>\n#include <string>\nstd::string link()\n{\n    const char *p = std::getenv("PLANT_KEY");\n    return p == nullptr ? std::string() : std::string(p);\n}\n'}, found["fingerprint"], {"proof": None})
+    pages = ""
+    for name in ("pull-request.md", "evidence.json"):
+        with open(os.path.join(out, name)) as fh:
+            pages += fh.read()
+    expect("a removed password is not shown in the review page or the evidence", code == 0 and "hidden here" in pages and "Pl4nt" not in pages + text, text + pages)
+
+
 def connections(d):
     write(d, {"src/link.hpp": "#pragma once\n#include <cstdint>\n#include <vector>\nclass Decoder { public: int take(const std::vector<std::uint8_t>& b); };\nint lonely(const char *s);\n",
               "src/net.cpp": '#include "link.hpp"\n#include <sys/socket.h>\n#include "modbus.h"\nconstexpr int PORT = 502;\nint modbus_tcp_serve(int s) { std::vector<std::uint8_t> b(64); auto n = recv(s, b.data(), b.size(), 0); if (n <= 0) return -1; Decoder d; return d.take(b); }\n',
@@ -524,7 +537,7 @@ def learning(d):
 
 
 if __name__ == "__main__":
-    for part in (detection, reading, surface_check, versions, compiled, proofs, fixes, connections, anywhere, learning):
+    for part in (detection, reading, surface_check, versions, compiled, proofs, fixes, hidden, connections, anywhere, learning):
         with tempfile.TemporaryDirectory() as folder:
             part(folder)
     count = collections.Counter(checks)

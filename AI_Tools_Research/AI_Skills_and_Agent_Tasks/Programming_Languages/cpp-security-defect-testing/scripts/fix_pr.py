@@ -178,7 +178,7 @@ def check(a):
     lack = scanner.attribution.missing(who[-1:]) if who else {}
     gate("Traceable", not lack, f"{scanner.attribution.person(who[-1])} checked it" if who and not lack else "the attribution folder is missing" if not who else "not answered: " + ", ".join(k.replace(" of another step", "") for k in lack) + ". Add --by and --why, and for an AI --agent, --model and --session")
     diff = git(repo, "diff", "--no-renames", base, head)
-    if any(f["rule"] in ("C-SEC-01", "C-SEC-02", "C-CRY-05", "EXP-01", "EXP-02") for f in mine):
+    if any(f["rule"] in scanner.HIDE for f in mine):
         diff = "\n".join("-<line with the secret, hidden here>" if x.startswith("-") and not x.startswith("---")
                          else x for x in diff.splitlines())
     evidence = {"tool": scanner.TOOL, "version": scanner.VERSION,
