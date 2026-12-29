@@ -2,7 +2,7 @@
 
 How everything in this catalog depends on everything else. Each language, logic language, operating system, virtualization platform, peripheral, protocol and conduit has or will have its own skill. This page shows what is available, what is coming, and how a weakness in one can come from or spread to another.
 
-**177 parts of the stack, 8 available now.** Every part is or will be its own skill. The dependencies reflect what these products are commonly built with, so confirm them for the actual product.
+**177 parts of the stack, 9 available now.** Every part is or will be its own skill. The dependencies reflect what these products are commonly built with, so confirm them for the actual product.
 
 `interdependencies.json` is the source, and skills read it. This page is built from it.
 
@@ -11,7 +11,7 @@ How everything in this catalog depends on everything else. Each language, logic 
 | Part | Skills | Done | Which are done |
 |---|---|---|---|
 | [Foundation skills](#foundation-skills) | 20 | 20 | All of them |
-| [Programming languages](#programming-languages) | 17 | 7 | [Python](./Programming_Languages/python-security-defect-testing), [C](./Programming_Languages/c-security-defect-testing), [SQL](./Programming_Languages/sql-security-defect-testing), [C++](./Programming_Languages/cpp-security-defect-testing), [Java](./Programming_Languages/java-security-defect-testing), [JavaScript, TypeScript and Node.js](./Programming_Languages/javascript-security-defect-testing), [C# and .NET](./Programming_Languages/csharp-security-defect-testing) |
+| [Programming languages](#programming-languages) | 17 | 8 | [Python](./Programming_Languages/python-security-defect-testing), [C](./Programming_Languages/c-security-defect-testing), [SQL](./Programming_Languages/sql-security-defect-testing), [C++](./Programming_Languages/cpp-security-defect-testing), [Java](./Programming_Languages/java-security-defect-testing), [JavaScript, TypeScript and Node.js](./Programming_Languages/javascript-security-defect-testing), [C# and .NET](./Programming_Languages/csharp-security-defect-testing), [Visual Basic and VBA](./Programming_Languages/visual-basic-security-defect-testing) |
 | [Control logic](#control-logic) | 7 | 0 | Safety logic is done, and counted with the foundation skills |
 | [Operating systems](#operating-systems) | 6 | 0 | None yet |
 | [Real-time operating systems](#real-time-operating-systems) | 11 | 0 | None yet |
@@ -64,6 +64,7 @@ Safety, quality, security and traceability are one method here, not four. A gap 
 | java-security-defect-testing | Does this code run in or beside a gateway, SCADA server or app that shows, sends or stops something real? Which state do the outputs keep when an exception, a long pause or a lost connection stops the program? | Is the behavior the same on every Java version, time zone, language setting and server it runs on? Does every error reach somebody, and does everything opened get closed? | Can somebody from outside control which class is made, which file, command or query is used, how much memory it takes, or what a script or expression does? | Who scanned, proved and connected each finding, with which Java version and version of the code, and does that go with the fix? |
 | javascript-security-defect-testing | Does this code run in or beside a gateway, web HMI, flow or app that shows, sends or stops something real? Which state do the outputs keep when an error, a blocked program, a closed page or a lost connection stops it? | Is the behavior the same in every browser, version of Node.js, time zone and language setting it runs in? Does every error and every rejected promise reach somebody, and does everything opened get closed? | Can somebody from outside control which property is written, which file, command, query or address is used, how long the program is busy, or what a page or script runs? | Who scanned, proved and connected each finding, with which version of Node.js and of the code, and does that go with the fix? |
 | csharp-security-defect-testing | Does this code run in or beside a screen, SCADA server, service or controller that shows, sends or stops something real? Which state do the outputs keep when an exception, a frozen screen, a long pause or a lost connection stops the program? | Is the behavior the same on every .NET version, on x86, x64 and ARM, and in every time zone and language setting it runs in? Does every error reach somebody, also from a task or thread, and does everything opened get closed? | Can somebody from outside control which type is made, which file, DLL, command or query is used, how much memory it takes, or what a page or script does? | Who scanned, proved and connected each finding, with which .NET version and version of the code, and does that go with the fix? |
+| visual-basic-security-defect-testing | Does this macro, script or program show, calculate, send or stop something real? Which state do the outputs keep when an error, a message box, a blocked screen or a lost connection stops the code? | Is the result the same with another version of Office, in 32 and 64 bit, with another decimal sign and date order, and after midnight? Does every error reach somebody, and does everything opened get closed? | Can somebody from outside control which command, file, query, macro or object is used, or what goes into a cell or page? | Who wrote and changed this macro or workbook, which version decides here, and who scanned, proved and connected each finding? |
 
 ## Foundation skills
 
@@ -165,7 +166,7 @@ To trace one part both ways: `python3 Workflow_and_Traceability/build_interdepen
 | Java | SCADA servers, gateways, building systems and Android tools | C, C++ | [**Done**](./Programming_Languages/java-security-defect-testing) |
 | JavaScript, TypeScript and Node.js | Web HMI, Node-RED flows, cloud functions and tool servers of AI agents. TypeScript becomes JavaScript before it runs, so one skill covers both | C++, C | [**Done**](./Programming_Languages/javascript-security-defect-testing) |
 | C# and .NET | HMI, historians, OPC and Windows engineering tools | C++ | [**Done**](./Programming_Languages/csharp-security-defect-testing) |
-| Visual Basic and VBA | HMI scripts and engineering spreadsheets | C++, Windows | Coming |
+| Visual Basic and VBA | HMI scripts and engineering spreadsheets | C++, Windows | [**Done**](./Programming_Languages/visual-basic-security-defect-testing) |
 | Shell and PowerShell | Maintenance, install and startup scripts | C, C# and .NET | Coming |
 | Go | Cloud agents, brokers and gateways | C, Assembly | Coming |
 | Kotlin | Android operator apps | Java | Coming |
@@ -364,7 +365,7 @@ What makers say in public, looked up in December 2026. Another version or order 
 | Drives and motor starters | C, VHDL and Verilog | Linux, FreeRTOS, VxWorks | None listed | Modbus TCP, PROFIBUS DP and PA, CAN and SAE J1939, EtherNet/IP and CIP, PROFINET, Modbus RTU and ASCII, FTP and TFTP | Coming |
 | Remote I/O modules | C, VHDL and Verilog | VxWorks, FreeRTOS | None listed | Modbus TCP, PROFIBUS DP and PA, IO-Link, EtherNet/IP and CIP, PROFINET, EtherCAT, Ladder Diagram | Coming |
 | Protective relays and meters | C, VHDL and Verilog | Linux, VxWorks, FreeRTOS | None listed | Modbus RTU and ASCII, Modbus TCP, Schneider ION, DNP3 and Secure Authentication, IEC 61850 MMS, IEC 61850 GOOSE and Sampled Values, SEL ASCII and RTAC, DLMS/COSEM metering, FTP and TFTP, Syslog | Coming |
-| HMI panels and operator tablets | C++, C# and .NET, Java, JavaScript, TypeScript and Node.js | Windows, Linux, Windows CE and Windows Embedded Compact, QNX, Android, iOS and iPadOS, Docker and Podman | USB, Wi-Fi, Bluetooth Low Energy | Modbus RTU and ASCII, Siemens S7comm and S7comm-Plus, BACnet/IP and MS/TP, OPC UA, EtherNet/IP and CIP, Modbus TCP, HTTP, REST and WebSocket, File sharing, Remote desktop, Windows remote management | Coming |
+| HMI panels and operator tablets | C++, C# and .NET, Visual Basic and VBA, Java, JavaScript, TypeScript and Node.js | Windows, Linux, Windows CE and Windows Embedded Compact, QNX, Android, iOS and iPadOS, Docker and Podman | USB, Wi-Fi, Bluetooth Low Energy | Modbus RTU and ASCII, Siemens S7comm and S7comm-Plus, BACnet/IP and MS/TP, OPC UA, EtherNet/IP and CIP, Modbus TCP, HTTP, REST and WebSocket, File sharing, Remote desktop, Windows remote management | Coming |
 | Gateways and protocol converters | C, Python, Go | Linux, VxWorks, FreeRTOS, Docker and Podman, Edge app platforms | RS-485, Cellular LTE, 5G and private cellular, Wi-Fi | Modbus RTU and ASCII, BACnet/IP and MS/TP, DNP3 and Secure Authentication, EtherNet/IP and CIP, Serial device servers and gateways, Modbus TCP, MQTT and MQTT-SN, OPC UA, HTTP, REST and WebSocket, SNMP, SSH and SFTP, DNS and DHCP, Syslog, VPN, Container control | Coming |
 | Radios, modems and antennas | C, Assembly | Linux, VxWorks | Cellular LTE, 5G and private cellular, Licensed VHF and UHF telemetry, Microwave point to point, Satellite, SMS | SNMP, VPN | Coming |
 | Cameras and access control | C, C++ | Linux | Copper Ethernet, Wi-Fi, RFID and NFC | HTTP, REST and WebSocket | Coming |
@@ -491,7 +492,7 @@ Only those that the parts on this page use. An IT protocol that no part uses doe
 
 | Name | Where these systems use it | Used by | Built from and carried by | Skill |
 |---|---|---|---|---|
-| HTTP, REST and WebSocket | Web pages and APIs of controllers, HMI, gateways, IO-Link masters, Ignition, oBIX and BACnet/SC | VMware, KVM and QEMU, Xen, Docker and Podman, Kubernetes, Edge app platforms, HMI panels and operator tablets, Gateways and protocol converters, Cameras and access control, UPS, PDU and power supplies, IO-Link, OPC UA, Ignition Gateway Network, SEL ASCII and RTAC, Niagara Fox, Foxs and oBIX, BACnet/SC, LoRaWAN, Server management, Windows remote management, Container control, Model Context Protocol | C, C++, Java, JavaScript, TypeScript and Node.js, Python, C# and .NET, TLS and DTLS, Copper Ethernet, Fiber optic, Wi-Fi, Cellular LTE, 5G and private cellular | Coming |
+| HTTP, REST and WebSocket | Web pages and APIs of controllers, HMI, gateways, IO-Link masters, Ignition, oBIX and BACnet/SC | VMware, KVM and QEMU, Xen, Docker and Podman, Kubernetes, Edge app platforms, HMI panels and operator tablets, Gateways and protocol converters, Cameras and access control, UPS, PDU and power supplies, IO-Link, OPC UA, Ignition Gateway Network, SEL ASCII and RTAC, Niagara Fox, Foxs and oBIX, BACnet/SC, LoRaWAN, Server management, Windows remote management, Container control, Model Context Protocol | C, C++, Java, JavaScript, TypeScript and Node.js, Python, C# and .NET, Visual Basic and VBA, TLS and DTLS, Copper Ethernet, Fiber optic, Wi-Fi, Cellular LTE, 5G and private cellular | Coming |
 | SNMP | Status and settings of industrial switches, gateways, radios and UPS | VMware, Gateways and protocol converters, Radios, modems and antennas, UPS, PDU and power supplies, B&R ANSL and INA, Media redundancy, Serial device servers and gateways | C, C++, Copper Ethernet, Fiber optic, Cellular LTE, 5G and private cellular, Microwave point to point | Coming |
 | SSH and SFTP | Service access and file transfer to controllers, gateways, switches and Linux devices | VMware, KVM and QEMU, Xen, Gateways and protocol converters, USB devices and engineering laptops | C, Go, Shell and PowerShell, Copper Ethernet, Fiber optic, Wi-Fi, Cellular LTE, 5G and private cellular, Linux, FreeBSD | Coming |
 | Telnet | Service access to older controllers, relays, switches and serial device servers | SEL ASCII and RTAC, Serial device servers and gateways | C, Copper Ethernet, Fiber optic | Coming |
@@ -879,6 +880,16 @@ Only those that the parts on this page use. An IT protocol that no part uses doe
 | `logic-testing:safety-logic` | language:dotnet | `defect-testing:dotnet` | C# that shows, bypasses or writes to a safety function |
 | `engineering-check:plc-logic` | language:dotnet | `defect-testing:dotnet` | HMI scripts, C# functions in controllers, and engineering tools that load or change a controller |
 | `dynamic-testing:input-output` | dotnet | `defect-testing:dotnet` | What really happened goes back to the finding in the code |
+| `verification:independent` | failed, VB- | `defect-testing:vba` | A fix or finding that fails verification goes back to the skill it came from |
+| `validation:intended-use` | failed, VB- | `defect-testing:vba` | It does not work in real use, so it goes back to the skill it came from |
+| `quality-control:change` | defect, VB- | `defect-testing:vba` | Secrets, leftovers and rule violations go to the skill of the language |
+| `corrective-action:root-cause` | test a cause, VB- | `defect-testing:vba` | The skill of the part tests a cause, and looks for the same defect elsewhere |
+| `quality-assurance:process` | effort | `defect-testing:vba` | The effort, the tester and what an AI may do are set before the test begins |
+| `application-testing:api` | vba | `defect-testing:vba` | Queries, files, pages, sessions and rights in classic ASP pages and Visual Basic .NET services |
+| `ai-testing:agents` | code, vba | `defect-testing:vba` | Macros and scripts that an agent writes, starts or changes |
+| `logic-testing:safety-logic` | language:vba | `defect-testing:vba` | Scripts and workbooks that show, bypass, write or calculate a safety function |
+| `engineering-check:plc-logic` | language:vba | `defect-testing:vba` | HMI scripts and workbooks that write setpoints and commands to a controller |
+| `dynamic-testing:input-output` | vba | `defect-testing:vba` | What really happened goes back to the finding in the code |
 | `defect-testing:python` | PY-SQL | `defect-testing:sql` | The statement, account privileges and schema need testing, not only the Python line |
 | `defect-testing:python` | PY-NAT, language:C, language:Cython, language:Fortran, language:assembly or unknown | `defect-testing:c` | Memory safety in native code is outside what Python tests can show |
 | `defect-testing:python` | language:C++ | `defect-testing:cpp` | C++ libraries under a Python package need their own memory and lifetime tests |
@@ -1066,6 +1077,36 @@ Only those that the parts on this page use. An IT protocol that no part uses doe
 | `defect-testing:dotnet` | fix ready | `quality-control:change` | A fix is inspected before it is released |
 | `defect-testing:dotnet` | any | `verification:independent` | The skill that made the fix cannot be its independent verifier |
 | `defect-testing:dotnet` | any | `orchestration:traceability` | Every finding stays on the POA&M until it is approved, fixed, tested, and closed at a final review |
+| `defect-testing:vba` | VB-NAT, language:c | `defect-testing:c` | The DLL behind a Declare trusts the lengths and pointers that Basic gives it |
+| `defect-testing:vba` | VB-NAT-10, VB-BLD-05, language:cpp | `defect-testing:cpp` | ActiveX controls and COM parts are mostly written in C++, and this skill cannot read them |
+| `defect-testing:vba` | VB-SQL | `defect-testing:sql` | The statement, the rights of the account and the schema need testing, not only the line in Basic |
+| `defect-testing:vba` | VB-DOT, language:dotnet | `defect-testing:dotnet` | C# in the same solution, compiled .NET files, packages and the .NET runtime are read there |
+| `defect-testing:vba` | VB-WEB, language:javascript | `defect-testing:nodejs` | The JavaScript in the same pages has defects of its own |
+| `defect-testing:vba` | VB-WSH, VB-CMD, language:shell | `defect-testing:shell` | Batch files, PowerShell and scheduled tasks around these scripts need a reader of their own |
+| `defect-testing:vba` | VB-WEB, VB-DOT-18, VB-DOT-33 | `application-testing:api` | The web pages, web service or WCF interface around this code need a test of every operation, role and message |
+| `defect-testing:vba` | VB-SAF-10 | `ai-testing:agents` | What an AI may send to the plant, and who approves it, is tested around the whole agent |
+| `defect-testing:vba` | shared-cause | `corrective-action:root-cause` | The same cause produced several findings, so the process that allowed it needs a corrective action |
+| `defect-testing:vba` | shared-cause | `reference:cwe-cpe-cci` | The rule that was missing, and the phase it belongs to, stop the same defect in the next project |
+| `defect-testing:vba` | VB-NET, VB-PRT, VB-SCD, VB-GUI, VB-ACC, VB-WEB, VB-OFF-18 | `dynamic-testing:input-output` | The source shows a check is missing; running the screen, macro or page with real inputs shows what happens and proves the fix |
+| `defect-testing:vba` | VB-CMD, VB-SQL, VB-FIL, VB-WEB, VB-NAT, VB-DOT-05, VB-DOT-06, VB-DOT-07, VB-WSH-09 | `intrusive-testing:v-and-v` | Outside input can reach this, so it needs attack cases in an isolated environment |
+| `defect-testing:vba` | VB-EVT, VB-RES, VB-OBJ, VB-TIM, VB-SCD-10, VB-PRT-04, VB-PRT-10 | `operational-test:evaluation` | Leaks, blocked screens, midnight, changed clocks and full disks show up under realistic load and run time |
+| `defect-testing:vba` | VB-ERR, VB-VAL, VB-NUM, VB-TXT, VB-COL, VB-TIM, VB-XLS, VB-OFF | `functional-acceptance:test` | Changing error handling, arithmetic, a comparison or a formula can change results people rely on |
+| `defect-testing:vba` | VB-SEC, VB-CRY, VB-OLD, VB-BLD, VB-BIN, VB-WSH-01, EXP | `remediation:pull-request` | Needs steps outside the code, such as replacing a password or an old part, or building, signing and rolling out again |
+| `defect-testing:vba` | VB-SCD, VB-SAF, VB-PRT | `engineering-check:plc-logic` | The controller behind this program must refuse what the program should never send |
+| `defect-testing:vba` | VB-SAF | `logic-testing:safety-logic` | The safety function around this code has to be checked too, with a functional safety person |
+| `defect-testing:vba` | VB-SAF, VB-SCD, VB-GUI | `functional-acceptance:test` | The safe state after a fault, an error or a lost connection has to be shown on the whole function |
+| `defect-testing:vba` | VB-ACC, VB-SCD-01, VB-PRT-01 | `requirement-testing:iec-62443` | Who may do what is a requirement, and each interface has to meet it |
+| `defect-testing:vba` | VB-XLS, VB-SAF-12 | `validation:intended-use` | A workbook that decides something needs proof that it gives the right answer for its real use |
+| `defect-testing:vba` | VB-QLT, VB-ANA, VB-OLD | `quality-control:change` | Limits for complexity, warnings and test coverage belong to the inspection of each change |
+| `defect-testing:vba` | fixed, device | `validation:intended-use` | The finished macro, screen or script is shown in the setting it is meant for |
+| `defect-testing:vba` | fix ready | `quality-control:change` | A fix is inspected before it is released |
+| `defect-testing:vba` | any | `verification:independent` | The skill that made the fix cannot be its independent verifier |
+| `defect-testing:vba` | any | `orchestration:traceability` | Every finding stays on the POA&M until it is approved, fixed, tested, and closed at a final review |
+| `defect-testing:python` | language:vba | `defect-testing:vba` | Python programs drive Excel over COM or read its workbooks, and the macros and formulas there have their own defects |
+| `defect-testing:c` | C-FFI, language:vba | `defect-testing:vba` | The Declare line in Basic decides about types, pointers and the length of a buffer |
+| `defect-testing:cpp` | language:vba | `defect-testing:vba` | The scripts and macros that call a COM part or ActiveX control have their own defects |
+| `defect-testing:sql` | language:vba | `defect-testing:vba` | The macro, script or page around the statement, with ADO, DAO or criteria of Access, needs its own test |
+| `defect-testing:nodejs` | language:vba | `defect-testing:vba` | The classic ASP or Web Forms server behind a page decides what is accepted |
 
 ## Work that skills pass on
 
@@ -1122,6 +1163,7 @@ Each skill goes deep into its own part, so checks move between skills. This tabl
 | quality-assurance | `defect-testing:java` | How much testing each program needs, and who tests it | `effort-for-all-skills.csv` | Its own report | It exists |
 | quality-assurance | `defect-testing:nodejs` | How much testing each program needs, and who tests it | `effort-for-all-skills.csv` | Its own report | It exists |
 | quality-assurance | `defect-testing:dotnet` | How much testing each program needs, and who tests it | `effort-for-all-skills.csv` | Its own report | It exists |
+| quality-assurance | `defect-testing:vba` | How much testing each program needs, and who tests it | `effort-for-all-skills.csv` | Its own report | It exists |
 | quality-assurance | `verification:independent` | Each criterion as a claim to verify, and the independence it needs | `criteria-for-verification.csv, effort-for-all-skills.csv` | verification-report.json | It exists |
 | quality-assurance | `validation:intended-use` | The effort, and who may decide for the users | `effort-for-all-skills.csv` | validation-report.json, and handoffs about use and people | It exists |
 | quality-assurance | `quality-control:change` | Limits for inspectors, and the dates on which lists and duties are looked at again | `limits-for-quality-control.txt, maintenance-for-quality-control.csv` | quality-report.json, with the results of planted mistakes | It exists |
@@ -1160,6 +1202,7 @@ Each skill goes deep into its own part, so checks move between skills. This tabl
 | api-application-testing | `defect-testing:java` | Queries, files, stored objects and rights in the Java code of a server, gateway or Android app | `work-for-defect-testing.csv` | Its own report | It exists |
 | api-application-testing | `defect-testing:nodejs` | Queries, files, pages, tokens and rights in the JavaScript or TypeScript code of a server, page or app | `work-for-defect-testing.csv` | Its own report | It exists |
 | api-application-testing | `defect-testing:dotnet` | Queries, files, stored objects, pages, tokens and rights in the C# code of a server, page or service | `work-for-defect-testing.csv` | Its own report | It exists |
+| api-application-testing | `defect-testing:vba` | Queries, files, pages, sessions and rights in classic ASP pages and Visual Basic .NET services | `work-for-defect-testing.csv` | Its own report | It exists |
 | api-application-testing | `requirement-testing:iec-62443` | What failed or was shown, for each requirement of 62443-4-2 behind it | `checks.csv` | iec62443-report.json: the level of the part, its system and zone | It exists |
 | api-application-testing | `functional-acceptance:test` | What must never happen in a program or interface, as cases for the factory and the site | `test-cases-for-fat-and-sat.csv` | requirement-results.csv: what really happened | It exists |
 | api-application-testing | `verification:independent` | Every check that somebody else has to try | `work-for-verification.csv` | claims | It exists |
@@ -1240,7 +1283,7 @@ One skill at a time, each in its own pull request, and nothing is dropped. A ski
 | Shared verification, quality and tracking skills | Quality assurance, Verification, Validation, Quality control, Corrective action, Weakness prevention, Controls and benchmarks, POA&M, punch list, workflow and traceability, Remediation | None left | 9 of 9 done |
 | What must never happen: control logic, APIs, AI and IoT on one list | PLC and control logic engineering: what must never happen, API and application testing, AI model testing, AI agent testing, IoT and embedded device testing | None left | 5 of 5 done |
 | Test and acceptance skills | ISA/IEC 62443-3-3 and 4-2 technical testing, Acceptance testing: FAT, SAT and UAT, Operational test and evaluation, Dynamic testing, Intrusive test case V&V | None left | 5 of 5 done |
-| Languages | Python, C, SQL, C++, Java, JavaScript, TypeScript and Node.js, C# and .NET | Visual Basic and VBA, Shell and PowerShell, Go, Kotlin, Assembly, Rust, Objective-C, Swift, R, VHDL and Verilog | 7 of 17 done |
+| Languages | Python, C, SQL, C++, Java, JavaScript, TypeScript and Node.js, C# and .NET, Visual Basic and VBA | Shell and PowerShell, Go, Kotlin, Assembly, Rust, Objective-C, Swift, R, VHDL and Verilog | 8 of 17 done |
 | Control logic | Safety logic | Structured Text, Ladder Diagram, Function Block Diagram, Sequential Function Chart, Instruction List | 1 of 6 done |
 | Operating systems | None yet | Linux, Windows, FreeBSD, Android, iOS and iPadOS, macOS | 0 of 6 done |
 | Real-time operating systems | None yet | VxWorks, QNX, Windows CE and Windows Embedded Compact, Nucleus, FreeRTOS, ThreadX, Zephyr, INTEGRITY, PikeOS, LynxOS, RTEMS | 0 of 11 done |
@@ -1263,7 +1306,7 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 
 | Planned skill | What to add to it | Closes part of |
 |---|---|---|
-| Visual Basic and VBA (`defect-testing:vba`) | Visual Basic .NET, VB6 and VBA source, and its border to C# | [CS-GAP-11](./Programming_Languages/csharp-security-defect-testing/GAPS.md#cs-gap-11) Visual Basic, F# and native halves |
+| Shell and PowerShell (`defect-testing:shell`) | Reads batch files, PowerShell and shell scripts that start or surround Visual Basic code | [VB-GAP-13](./Programming_Languages/visual-basic-security-defect-testing/GAPS.md#vb-gap-13) PowerShell, batch files and other scripts around it |
 | Kotlin (`defect-testing:kotlin`) | Kotlin in Android apps and services, and its border to Java | [JAVA-GAP-04](./Programming_Languages/java-security-defect-testing/GAPS.md#java-gap-04) Android, Java ME, Java Card and real-time Java |
 | Kotlin (`defect-testing:kotlin`) | The Kotlin part of Android apps | [JS-GAP-07](./Programming_Languages/javascript-security-defect-testing/GAPS.md#js-gap-07) Apps, extensions, cloud functions and tool servers |
 | Assembly (`defect-testing:assembly`) | Startup code and interrupt entry of each processor, which these compilers leave to assembly | [C-GAP-04](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-04) Commercial and small embedded compilers |

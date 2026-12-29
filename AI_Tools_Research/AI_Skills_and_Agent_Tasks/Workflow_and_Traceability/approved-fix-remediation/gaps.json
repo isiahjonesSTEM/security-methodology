@@ -5,7 +5,7 @@
    "id": "FIX-GAP-01",
    "topic": "Languages without a skill",
    "state": "partly covered",
-   "missing": "Tested end to end with Python, C, C++, C#, Java and JavaScript. SQL has its own retest command, which was not run through this skill yet. Other languages rely on your own test command.",
+   "missing": "Tested end to end with Python, C, C++, C#, Visual Basic, Java and JavaScript. SQL has its own retest command, which was not run through this skill yet. Other languages rely on your own test command.",
    "why": "The retest belongs to the skill of each language, and those are still being built.",
    "matters": "A weak test command can let a wrong fix through.",
    "add": "The retest command of each new language skill.",

@@ -20,7 +20,7 @@ It tests your code wherever it lives: a folder, an archive, a NuGet package, a D
 - **Legacy backlog:** every version without support, Web Forms, WCF servers, remoting, Silverlight, code access security, old packages and old project formats.
 - **468 checks made automatically,** with the closest rules of the .NET analyzers. Warnings of the C# compiler and of the analyzers in your SDK come on top when the code compiles, and results of other tools can be read in.
 
-Visual Basic source gets its own skill. The settings, packages and compiled files of Visual Basic projects are read here.
+Visual Basic source goes to [`visual-basic-security-defect-testing`](../visual-basic-security-defect-testing). The settings, packages and compiled files of Visual Basic projects are read here.
 
 ## What you get
 

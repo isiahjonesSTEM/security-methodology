@@ -166,6 +166,7 @@ What this skill does not do yet, or was never tried on.
   4. Give Java code, and JAR, WAR and Android app files, to `java-security-defect-testing`. `work-for-defect-testing.csv` lists what to look for.
   5. Give JavaScript and TypeScript code, bundles and Node-RED flows to `javascript-security-defect-testing`. It also reads the scripts inside pages and the settings of Node-RED.
   6. Give C# code, web.config files and .NET programs, also DLL and EXE files without their source, to `csharp-security-defect-testing`.
+  7. Give classic ASP pages, VBScript and Visual Basic .NET code to `visual-basic-security-defect-testing`.
 - **Where:** `assets/parts-template.csv`
 - **Closed when:** Each program that reaches control has a parts list and a code test by its maker or a skill
 

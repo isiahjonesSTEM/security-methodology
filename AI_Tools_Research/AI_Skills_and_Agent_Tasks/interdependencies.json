@@ -50,6 +50,12 @@
    "gives": "Proven defects in C# operator screens, SCADA and historian programs, services, web applications, protocol clients, engineering add-ins and small devices"
   },
   {
+   "capability": "defect-testing:vba",
+   "name": "Visual Basic and VBA defect testing",
+   "order": 2,
+   "gives": "Proven defects in Office macros, engineering workbooks, HMI scripts, scheduled scripts, classic web pages and old operator programs"
+  },
+  {
    "capability": "defect-testing:sql",
    "name": "SQL defect testing",
    "order": 2,
@@ -4719,6 +4725,258 @@
    "because": "Every finding stays on the POA&M until it is approved, fixed, tested, and closed at a final review"
   },
   {
+   "from": "defect-testing:vba",
+   "when": [
+    "VB-NAT",
+    "language:c"
+   ],
+   "needs": "defect-testing:c",
+   "because": "The DLL behind a Declare trusts the lengths and pointers that Basic gives it"
+  },
+  {
+   "from": "defect-testing:vba",
+   "when": [
+    "VB-NAT-10",
+    "VB-BLD-05",
+    "language:cpp"
+   ],
+   "needs": "defect-testing:cpp",
+   "because": "ActiveX controls and COM parts are mostly written in C++, and this skill cannot read them"
+  },
+  {
+   "from": "defect-testing:vba",
+   "when": [
+    "VB-SQL"
+   ],
+   "needs": "defect-testing:sql",
+   "because": "The statement, the rights of the account and the schema need testing, not only the line in Basic"
+  },
+  {
+   "from": "defect-testing:vba",
+   "when": [
+    "VB-DOT",
+    "language:dotnet"
+   ],
+   "needs": "defect-testing:dotnet",
+   "because": "C# in the same solution, compiled .NET files, packages and the .NET runtime are read there"
+  },
+  {
+   "from": "defect-testing:vba",
+   "when": [
+    "VB-WEB",
+    "language:javascript"
+   ],
+   "needs": "defect-testing:nodejs",
+   "because": "The JavaScript in the same pages has defects of its own"
+  },
+  {
+   "from": "defect-testing:vba",
+   "when": [
+    "VB-WSH",
+    "VB-CMD",
+    "language:shell"
+   ],
+   "needs": "defect-testing:shell",
+   "because": "Batch files, PowerShell and scheduled tasks around these scripts need a reader of their own"
+  },
+  {
+   "from": "defect-testing:vba",
+   "when": [
+    "VB-WEB",
+    "VB-DOT-18",
+    "VB-DOT-33"
+   ],
+   "needs": "application-testing:api",
+   "because": "The web pages, web service or WCF interface around this code need a test of every operation, role and message"
+  },
+  {
+   "from": "defect-testing:vba",
+   "when": [
+    "VB-SAF-10"
+   ],
+   "needs": "ai-testing:agents",
+   "because": "What an AI may send to the plant, and who approves it, is tested around the whole agent"
+  },
+  {
+   "from": "defect-testing:vba",
+   "when": [
+    "shared-cause"
+   ],
+   "needs": "corrective-action:root-cause",
+   "because": "The same cause produced several findings, so the process that allowed it needs a corrective action"
+  },
+  {
+   "from": "defect-testing:vba",
+   "when": [
+    "shared-cause"
+   ],
+   "needs": "reference:cwe-cpe-cci",
+   "because": "The rule that was missing, and the phase it belongs to, stop the same defect in the next project"
+  },
+  {
+   "from": "defect-testing:vba",
+   "when": [
+    "VB-NET",
+    "VB-PRT",
+    "VB-SCD",
+    "VB-GUI",
+    "VB-ACC",
+    "VB-WEB",
+    "VB-OFF-18"
+   ],
+   "needs": "dynamic-testing:input-output",
+   "because": "The source shows a check is missing; running the screen, macro or page with real inputs shows what happens and proves the fix"
+  },
+  {
+   "from": "defect-testing:vba",
+   "when": [
+    "VB-CMD",
+    "VB-SQL",
+    "VB-FIL",
+    "VB-WEB",
+    "VB-NAT",
+    "VB-DOT-05",
+    "VB-DOT-06",
+    "VB-DOT-07",
+    "VB-WSH-09"
+   ],
+   "needs": "intrusive-testing:v-and-v",
+   "because": "Outside input can reach this, so it needs attack cases in an isolated environment"
+  },
+  {
+   "from": "defect-testing:vba",
+   "when": [
+    "VB-EVT",
+    "VB-RES",
+    "VB-OBJ",
+    "VB-TIM",
+    "VB-SCD-10",
+    "VB-PRT-04",
+    "VB-PRT-10"
+   ],
+   "needs": "operational-test:evaluation",
+   "because": "Leaks, blocked screens, midnight, changed clocks and full disks show up under realistic load and run time"
+  },
+  {
+   "from": "defect-testing:vba",
+   "when": [
+    "VB-ERR",
+    "VB-VAL",
+    "VB-NUM",
+    "VB-TXT",
+    "VB-COL",
+    "VB-TIM",
+    "VB-XLS",
+    "VB-OFF"
+   ],
+   "needs": "functional-acceptance:test",
+   "because": "Changing error handling, arithmetic, a comparison or a formula can change results people rely on"
+  },
+  {
+   "from": "defect-testing:vba",
+   "when": [
+    "VB-SEC",
+    "VB-CRY",
+    "VB-OLD",
+    "VB-BLD",
+    "VB-BIN",
+    "VB-WSH-01",
+    "EXP"
+   ],
+   "needs": "remediation:pull-request",
+   "because": "Needs steps outside the code, such as replacing a password or an old part, or building, signing and rolling out again"
+  },
+  {
+   "from": "defect-testing:vba",
+   "when": [
+    "VB-SCD",
+    "VB-SAF",
+    "VB-PRT"
+   ],
+   "needs": "engineering-check:plc-logic",
+   "because": "The controller behind this program must refuse what the program should never send"
+  },
+  {
+   "from": "defect-testing:vba",
+   "when": [
+    "VB-SAF"
+   ],
+   "needs": "logic-testing:safety-logic",
+   "because": "The safety function around this code has to be checked too, with a functional safety person"
+  },
+  {
+   "from": "defect-testing:vba",
+   "when": [
+    "VB-SAF",
+    "VB-SCD",
+    "VB-GUI"
+   ],
+   "needs": "functional-acceptance:test",
+   "because": "The safe state after a fault, an error or a lost connection has to be shown on the whole function"
+  },
+  {
+   "from": "defect-testing:vba",
+   "when": [
+    "VB-ACC",
+    "VB-SCD-01",
+    "VB-PRT-01"
+   ],
+   "needs": "requirement-testing:iec-62443",
+   "because": "Who may do what is a requirement, and each interface has to meet it"
+  },
+  {
+   "from": "defect-testing:vba",
+   "when": [
+    "VB-XLS",
+    "VB-SAF-12"
+   ],
+   "needs": "validation:intended-use",
+   "because": "A workbook that decides something needs proof that it gives the right answer for its real use"
+  },
+  {
+   "from": "defect-testing:vba",
+   "when": [
+    "VB-QLT",
+    "VB-ANA",
+    "VB-OLD"
+   ],
+   "needs": "quality-control:change",
+   "because": "Limits for complexity, warnings and test coverage belong to the inspection of each change"
+  },
+  {
+   "from": "defect-testing:vba",
+   "when": [
+    "fixed",
+    "device"
+   ],
+   "needs": "validation:intended-use",
+   "because": "The finished macro, screen or script is shown in the setting it is meant for"
+  },
+  {
+   "from": "defect-testing:vba",
+   "when": [
+    "fix ready"
+   ],
+   "needs": "quality-control:change",
+   "because": "A fix is inspected before it is released"
+  },
+  {
+   "from": "defect-testing:vba",
+   "when": [
+    "any"
+   ],
+   "needs": "verification:independent",
+   "because": "The skill that made the fix cannot be its independent verifier"
+  },
+  {
+   "from": "defect-testing:vba",
+   "when": [
+    "any"
+   ],
+   "needs": "orchestration:traceability",
+   "because": "Every finding stays on the POA&M until it is approved, fixed, tested, and closed at a final review"
+  },
+  {
    "from": "verification:independent",
    "when": [
     "failed",
@@ -4811,6 +5069,132 @@
    ],
    "needs": "defect-testing:dotnet",
    "because": "What really happened goes back to the finding in the code"
+  },
+  {
+   "from": "defect-testing:python",
+   "when": [
+    "language:vba"
+   ],
+   "needs": "defect-testing:vba",
+   "because": "Python programs drive Excel over COM or read its workbooks, and the macros and formulas there have their own defects"
+  },
+  {
+   "from": "defect-testing:c",
+   "when": [
+    "C-FFI",
+    "language:vba"
+   ],
+   "needs": "defect-testing:vba",
+   "because": "The Declare line in Basic decides about types, pointers and the length of a buffer"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "language:vba"
+   ],
+   "needs": "defect-testing:vba",
+   "because": "The scripts and macros that call a COM part or ActiveX control have their own defects"
+  },
+  {
+   "from": "defect-testing:sql",
+   "when": [
+    "language:vba"
+   ],
+   "needs": "defect-testing:vba",
+   "because": "The macro, script or page around the statement, with ADO, DAO or criteria of Access, needs its own test"
+  },
+  {
+   "from": "defect-testing:nodejs",
+   "when": [
+    "language:vba"
+   ],
+   "needs": "defect-testing:vba",
+   "because": "The classic ASP or Web Forms server behind a page decides what is accepted"
+  },
+  {
+   "from": "verification:independent",
+   "when": [
+    "failed",
+    "VB-"
+   ],
+   "needs": "defect-testing:vba",
+   "because": "A fix or finding that fails verification goes back to the skill it came from"
+  },
+  {
+   "from": "validation:intended-use",
+   "when": [
+    "failed",
+    "VB-"
+   ],
+   "needs": "defect-testing:vba",
+   "because": "It does not work in real use, so it goes back to the skill it came from"
+  },
+  {
+   "from": "quality-control:change",
+   "when": [
+    "defect",
+    "VB-"
+   ],
+   "needs": "defect-testing:vba",
+   "because": "Secrets, leftovers and rule violations go to the skill of the language"
+  },
+  {
+   "from": "corrective-action:root-cause",
+   "when": [
+    "test a cause",
+    "VB-"
+   ],
+   "needs": "defect-testing:vba",
+   "because": "The skill of the part tests a cause, and looks for the same defect elsewhere"
+  },
+  {
+   "from": "quality-assurance:process",
+   "when": [
+    "effort"
+   ],
+   "needs": "defect-testing:vba",
+   "because": "The effort, the tester and what an AI may do are set before the test begins"
+  },
+  {
+   "from": "application-testing:api",
+   "when": [
+    "vba"
+   ],
+   "needs": "defect-testing:vba",
+   "because": "Queries, files, pages, sessions and rights in classic ASP pages and Visual Basic .NET services"
+  },
+  {
+   "from": "ai-testing:agents",
+   "when": [
+    "code",
+    "vba"
+   ],
+   "needs": "defect-testing:vba",
+   "because": "Macros and scripts that an agent writes, starts or changes"
+  },
+  {
+   "from": "logic-testing:safety-logic",
+   "when": [
+    "language:vba"
+   ],
+   "needs": "defect-testing:vba",
+   "because": "Scripts and workbooks that show, bypass, write or calculate a safety function"
+  },
+  {
+   "from": "engineering-check:plc-logic",
+   "when": [
+    "language:vba"
+   ],
+   "needs": "defect-testing:vba",
+   "because": "HMI scripts and workbooks that write setpoints and commands to a controller"
+  },
+  {
+   "from": "dynamic-testing:input-output",
+   "when": [
+    "vba"
+   ],
+   "needs": "defect-testing:vba",
+   "because": "What really happened goes back to the finding in the code"
   }
  ],
  "build_plan": {
@@ -4873,7 +5257,7 @@
      "defect-testing:r",
      "defect-testing:hdl"
     ],
-    "note": "Python, C, SQL, C++, Java, JavaScript and C# are done. Each further language gets the same depth as Python, C and SQL: its own scanner, proof by test, supported versions, interfaces and dependencies, safety checks, fixes as pull requests, tests of the skill, all AI variants, gaps, test kit and guide"
+    "note": "Python, C, SQL, C++, Java, JavaScript, C# and Visual Basic are done. Each further language gets the same depth as Python, C and SQL: its own scanner, proof by test, supported versions, interfaces and dependencies, safety checks, fixes as pull requests, tests of the skill, all AI variants, gaps, test kit and guide"
    },
    {
     "what": "Control logic",
@@ -5850,6 +6234,7 @@
     "conduit-testing:ble",
     "defect-testing:cpp",
     "defect-testing:dotnet",
+    "defect-testing:vba",
     "defect-testing:java",
     "defect-testing:nodejs",
     "protocol-testing:http",
@@ -7036,6 +7421,7 @@
     "defect-testing:nodejs",
     "defect-testing:python",
     "defect-testing:dotnet",
+    "defect-testing:vba",
     "protocol-testing:tls",
     "conduit-testing:ethernet",
     "conduit-testing:fiber",
@@ -8636,6 +9022,13 @@
     "quality": "Is the behavior the same on every .NET version, on x86, x64 and ARM, and in every time zone and language setting it runs in? Does every error reach somebody, also from a task or thread, and does everything opened get closed?",
     "traceability": "Who scanned, proved and connected each finding, with which .NET version and version of the code, and does that go with the fix?",
     "together": "The same task that nobody awaits can hide a stolen login, a lost alarm and a pump that never stops. An old value on a screen looks exactly like a good one. Name all that apply in the finding. A fix that adds a check, a time limit or a restart can stop a safety function, so say that in the pull request."
+   },
+   "visual-basic-security-defect-testing": {
+    "security": "Can somebody from outside control which command, file, query, macro or object is used, or what goes into a cell or page?",
+    "safety": "Does this macro, script or program show, calculate, send or stop something real? Which state do the outputs keep when an error, a message box, a blocked screen or a lost connection stops the code?",
+    "quality": "Is the result the same with another version of Office, in 32 and 64 bit, with another decimal sign and date order, and after midnight? Does every error reach somebody, and does everything opened get closed?",
+    "traceability": "Who wrote and changed this macro or workbook, which version decides here, and who scanned, proved and connected each finding?",
+    "together": "One `On Error Resume Next` can hide a failed login, a lost alarm and a valve that never closed. A number typed over a formula looks exactly like a good result. Name all that apply in the finding. A fix that lets an error show can stop a macro that people rely on, so say that in the pull request."
    }
   }
  }

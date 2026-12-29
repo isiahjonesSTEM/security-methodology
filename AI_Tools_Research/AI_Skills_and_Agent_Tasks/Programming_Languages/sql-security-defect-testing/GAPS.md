@@ -128,6 +128,7 @@ What this skill does not do yet, or was never tried on.
   4. For Hibernate, JPA and MyBatis, scan the Java code and the mapper files with `java-security-defect-testing`. It finds statements that are built from text, and mappers that put text into them.
   5. For Knex, Sequelize, TypeORM, Prisma and the drivers of Node.js, scan the program with `javascript-security-defect-testing`. It finds raw statements built from text, and filters that take objects from outside.
   6. For ADO.NET, Dapper, NHibernate and Entity Framework, scan the program with `csharp-security-defect-testing`. It finds raw statements built from text, and connections without TLS or with an administrator account.
+  7. For ADO, DAO and criteria of Access in macros, scripts and classic ASP pages, scan the program with `visual-basic-security-defect-testing`.
 - **Where:** `scripts/rules.py`, `scripts/checks_build.py`, `scripts/checks_logic.py`, `evals/samples`
 - **Closed when:** The missed cases are samples, and the scanner finds them
 

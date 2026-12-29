@@ -1,0 +1,10 @@
+<html>
+<head><title>Panel</title> <!-- Planted defects: an HTA. EXPECT-NEXT VB-NAT-10 -->
+<object id="trend" classid="clsid:00000000-0000-0000-0000-000000000001" codebase="http://example.org/trend.cab"></object> <!-- EXPECT-NEXT VB-WEB-13 -->
+<script language="VBScript">
+Sub Start_OnClick
+    MsgBox "started"
+End Sub
+</script>
+</head>
+</html>

@@ -260,29 +260,24 @@
   },
   {
    "id": "CS-GAP-11",
-   "topic": "Visual Basic, F# and native halves",
-   "state": "not covered",
-   "missing": "Visual Basic and F# source is listed as not read. Their project files, settings, packages and compiled files are read. The native half of C++/CLI and mixed files cannot be read here.",
+   "topic": "F#, Visual Basic and native halves",
+   "state": "partly covered",
+   "missing": "F# source is listed as not read. Visual Basic source is read by its own skill, `visual-basic-security-defect-testing`. The project files, settings, packages and compiled files of both are read here. The native half of C++/CLI and mixed files cannot be read here.",
    "why": "Each language needs a reader of its own.",
-   "matters": "Many old HMI and engineering programs are written in Visual Basic, and call the same C# libraries.",
-   "add": "The skill for Visual Basic and VBA. Until then, a person.",
+   "matters": "Many old HMI and engineering programs mix C#, Visual Basic and native code. A defect at the border shows only when both sides are read.",
+   "add": "A reader for F#. Until then, a person.",
    "how": [
-    "Scan the folder anyway: settings, packages, pages and DLL files are checked.",
-    "Turn on the warnings of the compiler and the .NET analyzers for Visual Basic, and read their SARIF file with `--sarif`.",
+    "Scan the folder here for settings, packages, pages and DLL files, and with `visual-basic-security-defect-testing` for the Visual Basic source. Join both results on the POA&M.",
+    "For F#, turn on the warnings of the compiler, and read its SARIF file with `--sarif`. Read the source by hand along the checks.",
     "Give native code and C++/CLI to the C and C++ skills."
    ],
    "where": [
     "scripts/scan.py"
    ],
-   "needs": "The skill for the language",
+   "needs": "A person who reads F#",
    "kit": null,
    "done_when": "No file of your project is listed as not read without a name of who looked at it",
-   "roadmap": [
-    {
-     "skill": "defect-testing:vba",
-     "add": "Visual Basic .NET, VB6 and VBA source, and its border to C#"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "CS-GAP-12",
