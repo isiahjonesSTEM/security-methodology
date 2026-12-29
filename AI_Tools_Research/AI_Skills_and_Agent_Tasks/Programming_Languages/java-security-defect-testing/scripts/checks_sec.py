@@ -697,7 +697,8 @@ def rights(r, u, c, m, project):
         if what in ("permitAll", "anonymous") and any(p in ("/**", "/*", "**") or re.search(r"(?i)admin|/api/\*\*|actuator|manage|h2-console|config|control|command", p) for p in pats):
             hit(r, "FRM-04", up, m, ", ".join(pats)[:80])
         if what and what not in ("permitAll", "anonymous") and e.name in ("antMatchers",) and any(re.search(r"^/[\w/-]*\w$", p) for p in pats):
-            hit(r, "ACC-09", e, m, f"{next(p for p in pats if re.search(r'^/[\w/-]*\w$', p))} does not cover the same path with / at the end or more behind it")
+            bare = next(p for p in pats if re.search(r"^/[\w/-]*\w$", p))
+            hit(r, "ACC-09", e, m, f"{bare} does not cover the same path with / at the end or more behind it")
     for e in calls(m, "permitAll", "anonymous"):
         if e.target is not None and e.target.k == "Call" and e.target.name == "anyRequest":
             hit(r, "FRM-04", e, m, "anyRequest()")
