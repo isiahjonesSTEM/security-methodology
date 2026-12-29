@@ -96,7 +96,7 @@ This page is built from `scripts/rules.py`. Change it there, then run `python3 s
 | VB-COL-03 | Dynamic array is used before ReDim, also with UBound (error 9) (CWE-824) | Take the path without ReDim | ReDim first, or a flag |
 | VB-COL-04 | ReDim without Preserve in a loop; everything before is lost (CWE-665) | Look at the first element | ReDim Preserve, best in larger steps |
 | VB-COL-05 | Items removed from a Collection, list or rows while the loop counts up; the next one is skipped (CWE-834) | Remove two that follow each other | Loop backwards |
-| VB-COL-06 | Key of a Collection or Dictionary read without a check; error 5, or a new empty entry in a Dictionary (CWE-754) | Ask for a missing key | Exists, or handle the error |
+| VB-COL-06 | Key of a Collection or Dictionary read or added without a check; error 5 or 457, or a new empty entry in a Dictionary (CWE-754) | Ask for a missing key, and add one twice | Exists, or handle the error |
 | VB-COL-07 | Item of Split read without checking how many there are (CWE-129) | Pass a text without the separator | UBound first |
 | VB-COL-08 | Last element left out, or one too many: To Count - 1 in a list from 1, or To Count in a list from 0 (CWE-193) | Use a list with one item | Know where the list starts |
 | VB-COL-09 | Array size from outside without a limit (CWE-1284) | Pass 100 million | Check the size first |

@@ -7,7 +7,7 @@ from vbmodel import dotted
 KEEP = {"trim", "ltrim", "rtrim", "ucase", "lcase", "left", "right", "mid", "strreverse", "tolower", "toupper", "substring", "tostring", "trimstart", "trimend", "format", "cstr", "string", "space", "leftb", "rightb", "midb", "split", "join",
         "array", "filter", "strconv", "tolowerinvariant", "toupperinvariant", "padleft", "padright", "concat", "remove", "insert", "nz", "iif", "choose", "switch", "if", "cvar", "tochararray", "unescape", "value", "text", "cells", "item", "getstring",
         "urldecode", "htmldecode", "frombase64string", "ascii", "copy", "clone", "asc0", "tolist", "toarray"}
-NUMBER = {"len": ("long", 0, None), "lenb": ("long", 0, None), "instr": ("long", 0, None), "instrrev": ("long", 0, None), "indexof": ("integer", -1, None), "asc": ("integer", None, None), "ascw": ("integer", None, None), "ubound": ("long", None, None),
+NUMBER = {"len": ("long", 0, None), "lenb": ("long", 0, None), "instr": ("long", 0, None), "instrrev": ("long", 0, None), "indexof": ("integer", -1, None), "asc": ("integer", None, None), "ascb": ("integer", 0, 255), "ascw": ("integer", None, None), "ubound": ("long", None, None),
           "lbound": ("long", None, None), "rnd": ("single", 0, 1), "timer": ("single", 0, 86400), "year": ("integer", 100, 9999), "month": ("integer", 1, 12), "day": ("integer", 1, 31), "hour": ("integer", 0, 23), "minute": ("integer", 0, 59),
           "second": ("integer", 0, 59), "weekday": ("integer", 1, 7), "freefile": ("integer", 1, 511), "lof": ("long", 0, None), "loc": ("long", 0, None), "filelen": ("long", 0, None), "strcomp": ("integer", -1, 1), "sgn": ("integer", -1, 1),
           "vartype": ("integer", 0, 8209), "rgb": ("long", 0, 16777215), "doevents": ("integer", 0, None), "datediff": ("long", None, None), "datepart": ("integer", 0, None), "erl": ("long", 0, None), "gettickcount": ("long", None, None),
@@ -114,7 +114,7 @@ def call(eng, e, low, tv, args, env):
     # from outside
     if low == "inputbox":
         return Val("string", taint=frozenset({HAND}), nul="no") if tv is None or td != "application" else Val("", taint=frozenset({HAND}))
-    if low in ("command", "getcommandlineargs", "commandlineargs", "arguments") and (tv is None or td in ("wscript", "environment", "my.application", "system.environment")):
+    if low in ("command", "getcommandlineargs", "commandlineargs", "arguments") and (tv is None and not (low == "arguments" and eng.u.net) or td in ("wscript", "environment", "my.application", "system.environment")):
         return Val("string" if low == "command" else "wsharguments", taint=frozenset({ARGS}), nul="no")
     if t == "wsharguments" or td.startswith("wscript.arguments"):
         return Val("long", lo=0) if low in ("count", "length") else Val("string", taint=frozenset({ARGS}))
@@ -209,7 +209,7 @@ def call(eng, e, low, tv, args, env):
     if low == "shell" and tv is None:
         return Val("double")
     # what keeps the outside in it
-    if low in KEEP:
+    if low in KEEP and not (low in ("left", "right", "string") and tv is not None and not args):       # Application.Left is a place on the screen
         s = taint | (tv.taint if tv is not None else frozenset())
         only = [x for x in args + ([tv] if tv is not None else []) if x.taint]
         flags = frozenset.intersection(*[x.flags for x in only]) if only else frozenset()

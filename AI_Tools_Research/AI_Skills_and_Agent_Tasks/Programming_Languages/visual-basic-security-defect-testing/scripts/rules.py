@@ -87,7 +87,7 @@ COL-02|CWE-193|rely|T|Loop starts or ends at a fixed number instead of LBound an
 COL-03|CWE-824|rely|T|Dynamic array is used before ReDim, also with UBound (error 9)|Take the path without ReDim|ReDim first, or a flag|
 COL-04|CWE-665|rely|T|ReDim without Preserve in a loop; everything before is lost|Look at the first element|ReDim Preserve, best in larger steps|
 COL-05|CWE-834|rely|T|Items removed from a Collection, list or rows while the loop counts up; the next one is skipped|Remove two that follow each other|Loop backwards|
-COL-06|CWE-754|rely|T|Key of a Collection or Dictionary read without a check; error 5, or a new empty entry in a Dictionary|Ask for a missing key|Exists, or handle the error|
+COL-06|CWE-754|rely|T|Key of a Collection or Dictionary read or added without a check; error 5 or 457, or a new empty entry in a Dictionary|Ask for a missing key, and add one twice|Exists, or handle the error|
 COL-07|CWE-129|rely|T|Item of Split read without checking how many there are|Pass a text without the separator|UBound first|
 COL-08|CWE-193|rely|T|Last element left out, or one too many: To Count - 1 in a list from 1, or To Count in a list from 0|Use a list with one item|Know where the list starts|
 COL-09|CWE-1284|rely|T|Array size from outside without a limit|Pass 100 million|Check the size first|

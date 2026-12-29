@@ -59,7 +59,7 @@ def written(p):
         t, tk, tn = e.target, kind(e.target) if e.target is not None else "", show(e.target, 200).lower() if e.target is not None else ""
         if e.up is not None and e.up.k == "Assign" and e.up.left is e or not e.args and e.low not in ("write", "turnon", "turnoff"):
             continue
-        if e.low in WRITE and not re.search(r"(?i)stream|console|file|registry|settings", tn + tk):
+        if e.low in WRITE and not re.search(r"(?i)stream|console|file|registry|settings|propertyinfo|fieldinfo|getproperty|getfield", tn + tk):
             numeric = [a for a in e.args if a.k != "Missing"]
             name = tag_name(numeric[0]) if numeric else tn
             if e.low == "linkpoke":
@@ -191,7 +191,7 @@ def literals(r, u):
     seen = {}
     for p in u.procs:
         for e in nodes(p, "Call"):
-            if e.low in WRITE | READ | {"smarttags", "tags", "item", "gettag"} and e.args and isinstance(const(e.args[0]), str) and e.args[0].k == "Lit":
+            if e.low in WRITE | READ | {"smarttags", "tags", "item", "gettag"} and e.args and isinstance(const(e.args[0]), str) and e.args[0].k == "Lit" and not (e.low == "item" and re.search(r"(?i)read|\brow|\brs|\bdr|\bdt|field|record|table|session", show(e.target))):
                 seen.setdefault(const(e.args[0]).lower(), []).append((e, p))
     for name, rows in seen.items():
         if len(rows) >= 5:
@@ -354,7 +354,7 @@ def forms(r, u, t):
             hit(r, "GUI-05", line, None, name)
         if "commandbutton" in c and re.match(r"-1|true", props.get("default", ""), re.I) and re.search(r"(?i)start|stop|delete|reset|open|close|shut|trip|erase|clear", name + " " + props.get("caption", "")) and not re.search(r"(?i)cancel|abort|help", name + props.get("caption", "")):
             hit(r, "GUI-10", line, None, name)
-    for p in t.procs:
+    for p in t.procs if u.dialect != "vba" or getattr(u, "book", None) else ():           # a form of Office keeps its controls in the .frx file
         m = re.match(r"(\w+)_(click|change|dblclick|timer|keypress|keydown|gotfocus|lostfocus|validate|dataarrival|oncomm|mousedown|connectionrequest)$", p.low)
         if m and p.kind == "sub" and m[1] not in u.controls and m[1] not in events and m[1] not in ("form", "userform", "mdiform", "usercontrol", "class", "worksheet", "workbook", "userdocument", "propertypage", t.low) and not re.match(r"mnu|menu", m[1]):
             hit(r, "GUI-06", p.line, p, f"there is no {p.name.rsplit('_', 1)[0]} on the form")
@@ -380,7 +380,7 @@ def screens(r, u, t, p, project):
     boxes = {}
     if event:
         for n in nodes(p, "Field"):
-            if n.low == "text" and re.match(r"(?i)(me\.)?(txt|tb|text)\w*$", dotted(n.target)) and not (n.up is not None and n.up.k == "Assign" and n.up.left is n):
+            if n.low == "text" and re.match(r"(?i)(me\.)?(txt|tb|text)\w*$", dotted(n.target)) and not (n.up is not None and n.up.k == "Assign" and n.up.left is n) and not (n.up is not None and n.up.k == "Field" and n.up.low == "length"):
                 boxes.setdefault(name_of(n.target).replace("me.", ""), n)
         for low, n in boxes.items():
             rx = re.escape(low)

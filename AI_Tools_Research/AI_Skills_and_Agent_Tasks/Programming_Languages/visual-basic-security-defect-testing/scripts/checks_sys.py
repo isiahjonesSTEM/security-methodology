@@ -77,8 +77,8 @@ def declared(r, u, t, d):
     name = re.sub(r"\.dll$", "", lib.replace("/", "\\").rsplit("\\", 1)[-1])
     if u.dialect == "vba" and not d.ptrsafe:
         hit(r, "NAT-01", d.line, None, f"{d.name} without PtrSafe", once="ptrsafe")
-    elif u.dialect == "vba" and name in SYSTEM_DLL and any(re.match(r"(?i)(h[A-Z]|hwnd|lp(?!sz|str)\w*|ptr|p[A-Z]\w*addr|address)", v.name) and base_type(v.type) == "long" and v.byval for v in d.params):
-        v = next(v for v in d.params if re.match(r"(?i)(h[A-Z]|hwnd|lp(?!sz|str)\w*|ptr|p[A-Z]\w*addr|address)", v.name) and base_type(v.type) == "long" and v.byval)
+    elif u.dialect == "vba" and name in SYSTEM_DLL and any(re.match(r"(?i)(h[A-Z]|hwnd|lp(?!sz|str)\w*|ptr|p[A-Z]\w*addr|address)", v.name) and not re.search(r"(?i)len|size|count|family|space", v.name) and base_type(v.type) == "long" and v.byval for v in d.params):
+        v = next(v for v in d.params if re.match(r"(?i)(h[A-Z]|hwnd|lp(?!sz|str)\w*|ptr|p[A-Z]\w*addr|address)", v.name) and not re.search(r"(?i)len|size|count|family|space", v.name) and base_type(v.type) == "long" and v.byval)
         hit(r, "NAT-01", d.line, None, f"{v.name} As Long")
     if low == "getlasterror":
         hit(r, "NAT-04", d.line, None, d.name)
@@ -225,6 +225,8 @@ def commands(r, u, t, p, project):
         if e.args and val(e.args[0]) is not None and NET_ in val(e.args[0]).taint and e.target is None:
             hit(r, "CMD-08", e, p, show(e))
     for n in nodes(p, "Field", "Call"):
+        if n.low == "vbproject" and not re.search(r"(?i)insertlines|addfromstring|addfromfile|\.import\b|deletelines|replaceline|vbcomponents\.(add|remove)|createeventproc|importvba", text_of(p)):
+            continue                                # it only reads the code
         if n.low in ("vbproject", "insertlines", "addfromstring", "addfromfile", "normaltemplate") and n.target is not None:
             hit(r, "CMD-11", n, p, show(n), once=("vbproject", p.low))
     for s in nodes(p, "Assign"):
@@ -651,7 +653,7 @@ def logins(r, u, t, p, project):
             continue
         up = next((x for x in ups(e) if x.k in ("Bin", "Select", "Assign", "Expr", "Case")), None)
         s = statement(e)
-        decides = up is not None and (up.k == "Bin" and up.op in ("=", "<>", "like") or up.k == "Select") or s.k == "Assign" and s.left.k == "Name" and any(b.op in ("=", "<>") and s.left.low in (name_of(b.l), name_of(b.r)) for b in nodes(p, "Bin"))
+        decides = up is not None and (up.k == "Bin" and up.op in ("=", "<>", "like") and const(up.l) not in ("", 0) and const(up.r) not in ("", 0) or up.k == "Select") or s.k == "Assign" and s.left.k == "Name" and any(b.op in ("=", "<>") and s.left.low in (name_of(b.l), name_of(b.r)) for b in nodes(p, "Bin"))
         if decides:
             hit(r, "ACC-03", e, p, show(e))
     if re.search(r"(?i)^(\w*login|auth\w*|check(pass|user|right|access|login|perm)\w*|is(allowed|admin|authori[sz]ed)\w*|has(right|access|perm)\w*|verify(user|pass)\w*)$", p.name) and p.kind.startswith("function") and not u.net:
@@ -716,7 +718,7 @@ def logs(r, u, t, p, project):
         if f and e.name not in ("print", "write"):
             continue
         out = f or e.low in ("print", "writeline", "write", "logevent", "msgbox", "echo", "appendalltext", "trace", "writeentry") and name_of(getattr(e, "target", None)) not in ("response",)
-        own = not f and re.search(r"(?i)^(write|add|append)?_?log\w*$|^\w*log$", e.name) and e.args
+        own = not f and not re.search(r"(?i)(dia|cata|ana|back|pro)log$", e.name) and re.search(r"(?i)^(write|add|append)?_?log\w*$|^\w*log$", e.name) and e.args
         if not out and not own:
             continue
         for a in e.args:

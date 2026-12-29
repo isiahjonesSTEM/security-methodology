@@ -10,6 +10,7 @@ WEB = {".html", ".htm"}
 OFFICE = {".xls", ".xlsm", ".xlsb", ".xlam", ".xla", ".xlt", ".xltm", ".xlsx", ".xltx", ".doc", ".docm", ".dotm", ".dot", ".docx", ".dotx", ".ppt", ".pptm", ".potm", ".ppam", ".ppsm", ".ppa", ".otm", ".vsdm", ".vssm", ".vstm", ".vsd", ".dvb", ".swp", ".grf", ".gfx", ".pdl", ".mpp", ".mpt", ".pub"}
 WORKBOOK = {".xls", ".xlsm", ".xlsb", ".xlam", ".xla", ".xlt", ".xltm", ".xlsx", ".xltx"}
 SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", "__pycache__", ".venv", "venv", ".vs", ".idea", "obj"}
+OTHER_BASIC = re.compile(r"(?im)^\s*'?\$(include|dynamic|static|exeicon|versioninfo|unstable|resize|console)\s*:?|^\s*declare\s+(sub|function)\s+\w+[$%&!#]?\s*(\(|$)|^\s*_(title|delay|limit|dest|display|font|screenmove)\b")
 BIG = 60_000_000
 
 
@@ -270,6 +271,9 @@ def read(root):
                 continue
             if ext == ".xba":
                 s = macro_xml(s)
+            if ext == ".bas" and OTHER_BASIC.search(s):
+                f.problems.append({"file": rel, "reason": "QuickBASIC or QB64, which is another language than Visual Basic; a person has to look"})
+                continue
             add(rel, s, dialect_of(rel, s, os.path.dirname(path) in old))
         except OSError as exc:
             f.problems.append({"file": rel, "reason": f"{type(exc).__name__}: {exc}"})

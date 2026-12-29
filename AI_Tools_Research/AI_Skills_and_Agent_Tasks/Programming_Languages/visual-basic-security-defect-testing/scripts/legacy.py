@@ -105,7 +105,9 @@ def quality(r, u, project, code):
         if len(run_) >= 8:
             hit(r, "QLT-14", run_[0], note=f"{len(run_)} lines")
         run_ = []
-    every = "\n".join(whole(x) for x in project.units if x.book_ == u.book_) if hasattr(u, "book_") else "\n".join(whole(x) for x in project.units)
+    if u.net and getattr(project, "whole_", None) is None:
+        project.whole_ = "\n".join(whole(x) for x in project.units)
+    every = project.whole_ if u.net else ""
     blocks = {}
     for t in u.types:
         for p in t.procs:

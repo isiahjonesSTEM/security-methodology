@@ -127,11 +127,15 @@ def unit(r, u, project):
     if not u.net and u.dialect != "basic" and "explicit" not in u.options and has_code >= 4 and getattr(u, "page", "") not in ("browser", "inline"):
         first = next((n for n, s in enumerate(u.lines, 1) if n > u.header and s.strip() and not re.match(r"(?i)\s*(attribute\b|'|rem\b|<|version\b)", s)), 1)
         hit(r, "VAL-01", first)
+    for t in u.types if not u.net else ():
+        for f in t.fields:
+            if "const" in f.mods and f.init is not None and base_type(f.type) in ("long", "longptr", "double") and any(n.k == "Lit" and getattr(n, "text", "")[:2].lower() == "&h" and isinstance(n.value, int) and n.value < 0 and n.type == "Integer" for n in f.init.walk()):
+                hit(r, "NUM-08", f.line, None, f"{show(f.init)} in {f.name} begins with a negative number")
     texts = whole(u)
     if re.search(r"(?i)\brnd\b", texts) and not any(re.search(r"(?i)^\s*(.*:\s*)?randomize\b", whole(x), re.M) for x in project.units):
         for p in u.procs:
             for n in nodes(p, "Call", "Name"):
-                if n.low == "rnd" and getattr(n, "target", None) is None:
+                if n.low == "rnd" and getattr(n, "target", None) is None and not any(v.low == "rnd" for d in nodes(p, "Dim") for v in d.vars):
                     hit(r, "NUM-15", n, p, once="rnd")
     timers = [n for p in u.procs for n in calls(p, "ontime")]
     if timers and not any(re.search(r"(?i)\.OnTime\b.*\bFalse\b", whole(x)) for x in project.units):
@@ -146,12 +150,15 @@ def values(r, u, t, p, project):
     net, vbs = u.net, u.dialect == "vbs"
     known = {v.low for v in p.params} | {v.low for n in nodes(p, "Dim", "Using") for v in n.vars}
     if "explicit" not in u.options and not net:
-        fields = known | {f.low for x in u.types for f in x.fields} | set(project.fields)
+        fields = known | {f.low for x in u.types if x.kind != "structure" for f in x.fields} | set(project.fields)
         written = {name_of(s.left) for s in nodes(p, "Assign")} | {name_of(n.var) for n in nodes(p, "For", "ForEach")}
         for n in nodes(p, "Name"):
             if n.low in fields or n.low in written or HOST.match(n.name) or project.proc(n.name, t) or n.low in u.controls or n.low == p.low or getattr(val(n), "t", "") or project.types.get(n.low):
                 continue
             near = next((x for x in sorted(known | {w for w in written if "." not in w} | {f.low for f in t.fields}) if similar(n.low, x)), None)
+            if not near:                            # This.Mapper is there, and somebody wrote Mapper
+                member = next((f"{x.name}.{f.name}" for x in u.types if x.kind == "structure" and "private" in x.mods for f in x.fields if f.low == n.low), None)
+                near = member and "a member " + member
             if near:
                 hit(r, "VAL-02", n, p, f"{n.name}, and there is {near}", [n.name], once=("name", n.low))
     for e in nodes(p, "Field", "Call"):
@@ -159,13 +166,15 @@ def values(r, u, t, p, project):
         if x is None or x.k in ("Lit",) or not reached(e):
             continue
         v = val(x)
+        if net and x.k == "Name" and (x.low in project.types or v is not None and v.t == x.low):
+            continue                                # Property Color As Color: this is the type
         if v is None or name_of(x) in ("me", "err", "debug") or getattr(e, "maybe", False) or getattr(x, "maybe", False):
             continue
         if x.k == "WithRef":
             continue
         if v.nul == "yes" and v.t not in NUMERIC and (v.t != "string" or net and e.low not in ("tostring",)) and "new" not in v.flags and x.k in ("Name", "Field") and not (net and v.t == "string" and "unset" not in v.flags and False):
             hit(r, "VAL-03", e, p, f"{show(x)} is Nothing here", [name_of(x)], once=("nothing", name_of(x)))
-        elif v.nul == "maybe" and x.k in ("Call", "Name", "Field") and v.t not in PLAIN and source_of(p, x):
+        elif v.nul == "maybe" and not (net and re.search(r"(?i)^(is)?(nothing|null)or|^isnothing$|^isnull", e.name)) and x.k in ("Call", "Name", "Field") and v.t not in PLAIN and source_of(p, x):
             hit(r, "VAL-04", e, p, show(x), [name_of(x)], once=("maybe", show(x)))
     for w in nodes(p, "With"):
         v = val(w.e)
@@ -190,6 +199,8 @@ def values(r, u, t, p, project):
                 typed = [x for x in (b.l, b.r) if val(x) is not None and ("typed" in val(x).flags or HAND in val(x).taint)]
                 if any(isinstance(c, str) and re.fullmatch(r"\s*-?\d+([.,]\d+)?\s*", c) for c in cs) or len(typed) == 2:
                     hit(r, "VAL-12", b, p, show(b))
+            if not net and b.op in ("<", ">", "<=", ">=") and any(re.fullmatch(r"(?i)application\.version", show(x)) for x in (b.l, b.r)) and any(isinstance(const(x), (int, float)) for x in (b.l, b.r)):
+                hit(r, "VAL-12", b, p, f"{show(b)}: the version is a text with a point, which is another number, or none, with a decimal comma")
             if b.op in ("=", "<>") and b.l.k != "Lit" and b.r.k != "Lit" and all(k in OBJECTS or project.types.get(k) is not None and project.types[k].kind == "class" for k in (tl, tr)) and not (tl == "range" or tr == "range"):
                 hit(r, "VAL-23", b, p, show(b))
         if b.op == "+":
@@ -251,6 +262,7 @@ def values(r, u, t, p, project):
                 hit(r, "VAL-11", f.line, None, ", ".join(g.name for g in same_line[:-1] if not g.given) + " is a Variant")
     if p.kind.startswith("function") and not net:
         sets = assigns(p, p.low) + [s for s in nodes(p, "ReDim") if any(getattr(z.e, "low", "") == p.low for z in s.items)] + [n for n in nodes(p, "File") if any(name_of(a) == p.low for a in getattr(n, "args", ()))] + [n for n in nodes(p, "Assign") if n.left.k == "Call" and n.left.low == p.low]
+        sets += [w for w in nodes(p, "With") if name_of(w.e) == p.low]
         if not sets and stmts(p) and not any(x.low == p.low for x in calls(p) for x in x.args if x.k == "Name"):
             if len(stmts(p)) > 1 and p.ret:
                 hit(r, "VAL-10", p.line, p, f"{p.name} is never set")
@@ -258,7 +270,7 @@ def values(r, u, t, p, project):
             hit(r, "VAL-10", p.line, p, f"{p.name} stays Nothing on one path")
     for s in nodes(p, "Select"):
         v = val(s.sel)
-        if v is not None and v.taint - {PARAM, CELL} and len(s.cases) >= 2 and not any(c.other for c in s.cases):
+        if v is not None and v.taint - {PARAM, CELL} and len(s.cases) >= 2 and getattr(project.types.get(kind(s.sel)), "kind", "") != "enum" and not any(c.other for c in s.cases):
             hit(r, "VAL-22", s, p, show(s.sel))
     if not net:
         for k, v in enumerate(p.params):
@@ -312,6 +324,10 @@ def both_sides(r, b, p):
             return
 
 
+def old_office(u):
+    return u.dialect == "vba"
+
+
 def assign_values(r, u, t, p, project, s):
     e, v, into = s.right, val(s.right), getattr(s.left, "into", "")
     if v is None or not reached(s):
@@ -321,10 +337,12 @@ def assign_values(r, u, t, p, project, s):
         obj = v.t in OBJECTS and v.nul == "no" and into and into not in PLAIN and into != "variant"
         if s.op == "=" and not s.set and (made or obj):
             hit(r, "VAL-08", s, p, show(s.left))
-        if s.set and (e.k == "Lit" and e.type != "nothing" or v.t in PLAIN and v.t != "" and (v.t in NUMERIC or v.t in ("string", "boolean")) and e.k in ("Call", "Bin") and not getattr(e, "goes", None) and v.nul != "maybe" and "typed" not in v.flags):
+        if s.set and not (e.k == "Call" and e.low in ("getobject", "createobject")) and (e.k == "Lit" and e.type != "nothing" or v.t in PLAIN and v.t != "" and (v.t in NUMERIC or v.t in ("string", "boolean")) and e.k in ("Call", "Bin") and not getattr(e, "goes", None) and v.nul != "maybe" and "typed" not in v.flags):
             hit(r, "VAL-09", s, p, show(e))
     if s.op == "=" and not s.set and into in PLAIN and v.null and e.k != "Lit":
         hit(r, "VAL-06", s, p, show(e))
+    if s.op == "=" and not s.set and into in PLAIN and old_office(u) and e.k == "Field" and e.low in ("color", "colorindex", "bold", "italic", "underline", "size", "name", "numberformat", "horizontalalignment", "wraptext", "mergecells", "rowheight", "columnwidth", "locked", "hasformula") and re.search(r"(?i)\bselection\b|usedrange|currentregion|:[A-Z$]+\d*\"|\.(rows|columns|entirerow|entirecolumn)\b", show(e, 300)) and not re.search(r"(?i)rows\(|columns\(", show(e, 300)):
+        hit(r, "VAL-06", s, p, f"{show(e)} is Null when the cells differ")
     if s.op == "=" and not s.set and into == "date" and v.t == "string" and e.k != "Lit":
         hit(r, "VAL-19", s, p, show(e))
     if e.k == "Bin" and e.op == "=" and s.op == "=" and not s.set and not getattr(e, "paren", False) and (into in NUMERIC or into == "string" or kind(e.l) in NUMERIC and kind(e.r) in NUMERIC and into not in ("boolean",) and not into and const(e.r) is not None and const(e.r) == 0 and name_of(e.l)):
@@ -344,7 +362,7 @@ def numbers(r, u, t, p, project):
                 rate = v.taint - {PARAM, CELL} or v.const == 0 and "unset" not in v.flags and v.const is not False or v.lo is not None and v.hi is not None and v.lo <= 0 <= v.hi and "counter" not in v.flags and not v.const == 0 or b.r.k in ("Call", "Field") and b.r.low in ("count", "recordcount", "length", "listcount", "len")
                 if rate and not guarded_zero(b, p):
                     hit(r, "NUM-03", b, p, show(b))
-            if b.op in ("\\", "mod") and any(kind(x) in ("single", "double", "currency", "decimal") or isinstance(const(x), float) and not float(const(x)).is_integer() for x in (b.l, b.r)):
+            if (b.op == "\\" or b.op == "mod" and old) and any(kind(x) in ("single", "double", "currency", "decimal") or isinstance(const(x), float) and not float(const(x)).is_integer() for x in (b.l, b.r)):
                 hit(r, "NUM-07", b, p, show(b))
         if b.op in ("=", "<>") and any(kind(x) in ("single", "double") for x in (b.l, b.r)):
             cs = [const(x) for x in (b.l, b.r)]
@@ -371,11 +389,13 @@ def numbers(r, u, t, p, project):
             step = e.k == "Bin" and e.op == "+" and name_of(e.l) == name_of(s.left) and const(e.r) == 1
             if step and any(lp.k == "Do" and lp.cond is not None and re.search(r"(?i)\beof\b|atendofstream|movenext", show(lp.cond)) for lp in loops(s)):
                 hit(r, "NUM-02", s, p, f"{show(s.left)} counts every record")
-        if into in ({"byte", "integer", "long"} if old else {"byte", "integer", "long", "short"}) and e.k == "Bin" and e.op == "/" and const(e) is None:
+        if not old and into in ("integer", "short") and s.op in ("=", "+=") and any(n.k in ("Call", "Field") and (n.low in ("filelen", "getfilesize") or n.low == "length" and re.search(r"(?i)fileinfo|(^|\.)(fi|file|finfo|fileinfo)$", kind(n.target) + " " + show(n.target, 200))) for n in e.walk()):
+            hit(r, "NUM-02", s, p, f"{show(e)} in 32 bit; it ends at 2 GB")
+        if into in ({"byte", "integer", "long"} if old else {"byte", "integer", "long", "short"}) and e.k == "Bin" and e.op == "/" and const(e) is None and not any(x.k == "If" and re.search(rf"(?i){re.escape(show(e.l))}\s+mod\s+{re.escape(show(e.r))}\)?\s*=\s*0", show(x.cond, 300)) for x in ups(s)):
             hit(r, "NUM-16", s, p, show(e))
-        elif into in NUMERIC and not s.set and outside(e) - {CELL, BASE} and v.t in ("string", "") and "numeric" not in v.flags and not handled(s) and e.k != "Lit" and not asked_number(p, e) and not (old and v.flags & {"env"}):
+        elif into in NUMERIC and not s.set and not (e.k == "Bin" and e.op in ("-", "*", "/", "\\", "mod", "^")) and not (e.k == "Call" and e.target is not None and not getattr(e, "goes", None) and e.args and any(outside(a) for a in e.args) and not outside(e.target) and e.low not in ("item", "getvalue", "getstring", "getsetting", "substring", "trim", "replace", "readline", "fields", "inputbox")) and outside(e) - {CELL, BASE} and v.t in ("string", "") and "numeric" not in v.flags and not handled(s) and e.k != "Lit" and not asked_number(p, e) and not (old and v.flags & {"env"}):
             hit(r, "NUM-09", s, p, show(e))
-        if into == "byte" and not const(e) and v.t in NUMERIC - {"byte"} and (v.lo is None or v.hi is None) and not v.flags & {"upper", "checked"} and not re.search(r"(?i)\bmod\b|\band\b|asc", show(e)) and not handled(s):
+        if into == "byte" and not small_part(e) and not const(e) and v.t in NUMERIC - {"byte"} and (v.lo is None or v.hi is None) and not v.flags & {"upper", "checked"} and not re.search(r"(?i)\bmod\b|\band\b|asc", show(e)) and not handled(s):
             hit(r, "NUM-12", s, p, show(e))
     for e in nodes(p, "Call"):
         a = e.args[0] if e.args else None
@@ -420,10 +440,36 @@ def numbers(r, u, t, p, project):
                     break
                 if s.k == "If" and any(name_of(n) == low for n in s.cond.walk()):
                     break
-                got = [n for n in s.walk() if n.k == "Name" and n.low == low]
+                own = [x for x in s.walk() if x.k in ("For", "ForEach") and name_of(x.var) == low]      # another loop with this variable
+                got = [n for n in s.walk() if n.k == "Name" and n.low == low and not any(x is n.up or x in ups(n) for x in own)]
                 if got:
                     hit(r, "NUM-17", got[0], p, f"{f.var.name} after the loop", [f.var.name])
+                if got or own:
                     break
+
+
+def small_part(e):
+    """A Byte divided by a whole number, or 255 and less: this fits into a Byte."""
+    if e.k != "Bin" or e.op not in ("\\", "/", ">>"):
+        return False
+    a = const(e.l)
+    return kind(e.l) == "byte" and (isinstance(const(e.r), int) and const(e.r) >= 1 or e.op == ">>") or isinstance(a, int) and 0 <= a <= 255 and e.r.k == "Bin" and e.r.op == "^"
+
+
+def one_way(pattern):
+    """Is there only one way to read each repeat, because every round begins with a sign that the rest of it cannot be?"""
+    for m in re.finditer(r"\((?:\?:)?([^()]*[+*][^()]*)\)[+*]", pattern):
+        w = re.match(r"(\\[^\w\s]|[,;:/_@#=&-])(?![+*?{])", m[1])
+        rest = m[1][w.end():] if w else ""
+        if not w or re.search(r"(?<!\\)\.|\[\^|\\[SWD]", rest) or w[1][-1] in re.sub(r"\\[wds]", "", rest):
+            return False
+    return True
+
+
+def year_first(e):
+    """A date put together with four digits of the year in front is read the same everywhere."""
+    x = joined(e)[0] if e.k == "Bin" else e
+    return e.k == "Bin" and x.k == "Call" and (x.low in ("left", "mid", "right") and const(x.args[-1]) == 4 or x.low == "year")
 
 
 def asked_number(p, e):
@@ -439,6 +485,8 @@ def guarded_zero(b, p):
     """Is the divisor asked about in a way that the values do not show?"""
     low = show(b.r).lower()
     for u in ups(b):
+        if u.k == "For" and re.search(rf"(^|\W){re.escape(low)}(\W|$)", show(u.stop, 300).lower()) and const(u.start) in (0, 1):
+            return True                             # the loop does not run when this is 0
         if u.k == "If":
             c = show(u.cond, 300).lower()
             if low and low in c:
@@ -464,7 +512,7 @@ def times(r, u, t, p, project):
     for e in nodes(p, "Call"):
         a = e.args[0] if e.args else None
         v = val(a) if a is not None else None
-        if e.target is None and e.low in ("cdate", "datevalue", "cvdate") and v is not None and (outside(a) - {CELL, BASE} or isinstance(const(a), str) and re.fullmatch(r"(0?[1-9]|1[0-2])[/.-](0?[1-9]|1[0-2])[/.-]\d{2,4}", const(a))):
+        if e.target is None and e.low in ("cdate", "datevalue", "cvdate") and v is not None and (outside(a) - {CELL, BASE} or isinstance(const(a), str) and re.fullmatch(r"(0?[1-9]|1[0-2])[/.-](0?[1-9]|1[0-2])[/.-]\d{2,4}", const(a))) and not year_first(a):
             hit(r, "TIM-02", e, p, show(e))
         if u.net and e.low == "parse" and name_of(e.target).rsplit(".", 1)[-1] in ("date", "datetime") and len(e.args) == 1:
             hit(r, "TIM-02", e, p, show(e))
@@ -494,10 +542,10 @@ def times(r, u, t, p, project):
                 continue
             text = pat(b)
             parts = joined(b)
-            dates = [x for x in parts if kind(x) == "date"]
+            dates = [x for x in parts if kind(x) == "date" and getattr(x, "suffix", None) != "String"]        # Date$ is the same everywhere
             if dates and (SQLISH.search(text) or "#" in text or file_name(b)) and not re.search(r"(?i)debug", show(getattr(b.up, "target", None))):
                 hit(r, "TIM-03", b, p, show(dates[0]))
-        if b.op in ("<", ">", "<=", ">=") and any(x.k in ("Call", "Name", "Field") and x.low in TICKS for x in (b.l, b.r)):
+        if b.op in ("<", ">", "<=", ">=") and any(x.k in ("Call", "Name", "Field") and x.low in TICKS and not (x.k == "Name" and (t.field(x.low) is not None or any(v.low == x.low for d in nodes(p, "Dim") for v in d.vars))) for x in (b.l, b.r)):
             hit(r, "TIM-10", b, p, show(b))
         if b.op == "-" and any(val(x) is not None and "clock" in val(x).flags and x.k in ("Name", "Call", "Field") and x.low in ("now", "time") for x in (b.l, b.r)) and not isinstance(const(b.r), (int, float)) and all(kind(x) in ("date", "", "variant") for x in (b.l, b.r)):
             hit(r, "TIM-08", b, p, show(b))
@@ -529,6 +577,11 @@ def file_name(b):
     return up.k == "Assign" and bool(re.search(r"(?i)(file|path|datei|fname)", name_of(up.left)))
 
 
+def from_list(a):
+    """The text of a list or drop-down field, which offers the texts itself."""
+    return a.k in ("Field", "Call") and a.target is not None and bool(re.search(r"(?i)(^|\.)(cb|cbo|cbox|cmb|cmbx|combo|combobox|lst|list|listbox|dd|ddl)(_|[A-Z0-9]|$)", show(a.target)) or re.search(r"(?i)(combo|list)(box)?$", name_of(a.target)))
+
+
 # text
 def texts(r, u, t, p, project):
     text = text_of(p)
@@ -538,7 +591,7 @@ def texts(r, u, t, p, project):
             if top(b) is not b:
                 continue
             nums = [x for x in joined(b) if kind(x) in FLOATS and x.k != "Lit" and const(x) is None]
-            goes = b.up is not None and (b.up.k == "File" and b.up.name in ("print",) or b.up.k == "Call" and b.up.low in writes)
+            goes = b.up is not None and name_of(getattr(b.up, "target", None)) != "debug" and (b.up.k == "File" and b.up.name in ("print",) or b.up.k == "Call" and b.up.low in writes)
             if nums and (SQLISH.search(pat(b)) or goes and re.search(r"[,;]\s*\0|\0\s*[,;]", pat(b))) and not re.search(r"(?i)\bstr\$?\(|format|invariant|replace", show(b, 400)):
                 hit(r, "TXT-01", b, p, show(nums[0]))
         if b.k == "Bin" and b.op == "like" and unknown(b.r) and val(b.r) is not None and (outside(b.r) or any(outside(x) for x in joined(b.r))):
@@ -546,10 +599,10 @@ def texts(r, u, t, p, project):
         if b.k == "Bin" and b.op in ("=", "<>") and u.options.get("compare") != "text":
             for a, c in ((b.l, b.r), (b.r, b.l)):
                 k = const(c)
-                if isinstance(k, str) and re.search(r"[A-Za-z]{2}", k) and outside(a) & TYPED and kind(a) in ("string", "") and not re.search(r"(?i)\b(ucase|lcase|toupper|tolower)", show(a) + src_of(p, a)) and not re.search(r"(?i)pass|pwd|pin\b", show(b)):
+                if isinstance(k, str) and re.search(r"[A-Za-z]{2}", k) and not from_list(a) and outside(a) & TYPED and kind(a) in ("string", "") and not re.search(r"(?i)\b(ucase|lcase|toupper|tolower)", show(a) + src_of(p, a)) and not re.search(r"(?i)pass|pwd|pin\b", show(b)):
                     hit(r, "TXT-02", b, p, show(b))
     for s in nodes(p, "Select"):
-        if outside(s.sel) & TYPED and kind(s.sel) in ("string", "") and u.options.get("compare") != "text" and not re.search(r"(?i)\b(ucase|lcase|toupper|tolower)", show(s.sel) + src_of(p, s.sel)) and any(isinstance(const(x), str) and re.search(r"[A-Za-z]{2}", const(x)) for c in s.cases for x in c.tests if x.k not in ("Is", "Range")):
+        if not from_list(s.sel) and outside(s.sel) & TYPED and kind(s.sel) in ("string", "") and u.options.get("compare") != "text" and not re.search(r"(?i)\b(ucase|lcase|toupper|tolower)", show(s.sel) + src_of(p, s.sel)) and any(isinstance(const(x), str) and re.search(r"[A-Za-z]{2}", const(x)) for c in s.cases for x in c.tests if x.k not in ("Is", "Range")):
             hit(r, "TXT-02", s, p, show(s.sel))
     for e in nodes(p, "Call"):
         if e.target is None and e.low in ("left", "mid", "right") or e.low == "substring" and e.target is not None:
@@ -566,7 +619,7 @@ def texts(r, u, t, p, project):
             hit(r, "TXT-05", e, p, show(e))
         if e.low == "split" and e.target is None and len(e.args) > 1 and const(e.args[1]) in (",", ";") and val(e.args[0]) is not None and FILE in val(e.args[0]).taint and '""""' not in text:
             hit(r, "TXT-07", e, p, show(e))
-        if e.low == "split" and e.target is not None and u.net and val(e.target) is not None and FILE in val(e.target).taint:
+        if e.low == "split" and len(e.args) == 1 and e.target is not None and u.net and val(e.target) is not None and FILE in val(e.target).taint:
             hit(r, "TXT-07", e, p, show(e))
         for x in [e.args[-1]] if e.low in ("ismatch", "match", "matches", "replace") and "regex" in name_of(e.target) and e.args else []:
             pass
@@ -575,7 +628,7 @@ def texts(r, u, t, p, project):
             hit(r, "TXT-05", n, p, show(n))
     pats = [(s, const(s.right)) for s in nodes(p, "Assign") if s.left.k == "Field" and s.left.low == "pattern"] + [(n, const(n.args[0])) for n, k in news(p, "regex", "regularexpressions.regex") if n.k == "New" and n.args] + [(e, const(a)) for e in calls(p, "ismatch", "match", "matches") if "regex" in name_of(e.target) for a in e.args[1:2]]
     for n, k in pats:
-        if isinstance(k, str) and re.search(r"\((?:\?:)?[^()]*[+*][^()]*\)[+*]|\((?:\?:)?(\w)\|\1\)[+*]", k) and not re.search(r"(?i)matchtimeout|TimeSpan", show(n, 300)):
+        if isinstance(k, str) and re.search(r"\((?:\?:)?[^()]*[+*][^()]*\)[+*]|\((?:\?:)?(\w)\|\1\)[+*]", k) and not one_way(k) and not re.search(r"(?i)matchtimeout|TimeSpan", show(n, 300)):
             hit(r, "TXT-09", n, p, k)
     for s in nodes(p, "Assign"):
         low = name_of(s.left)
@@ -608,7 +661,7 @@ def texts(r, u, t, p, project):
 def src_of(p, e):
     """The code that filled this variable, as a text."""
     low = name_of(e)
-    return " ".join(show(s.right) for s in assigns(p, low)) if low else ""
+    return " ".join([show(s.right) for s in assigns(p, low)] + [show(v.init) for d in nodes(p, "Dim") for v in d.vars if v.low == low and v.init is not None]) if low else ""
 
 
 def big_loop(lp):
@@ -624,6 +677,25 @@ def resets(lp, low):
     return any(s.k == "Assign" and name_of(s.left) == low and not any(name_of(x) == low for x in s.right.walk()) for s in lp.body.walk())
 
 
+def made_for(p, e):
+    """Dim a(n - 1) and For i = 0 To n - 1: the loop and the array have the same end."""
+    i = name_of(e.args[0])
+    ends = [show(d[1]) for x in nodes(p, "Dim") for v in x.vars if v.low == e.low for d in v.dims or []] + [show(a) for s in nodes(p, "ReDim") for z in s.items if name_of(z.e) == e.low for a in getattr(z.e, "args", ())]
+    ends = [re.sub(r"^.* to ", "", x.lower()) for x in ends]
+    return bool(i) and any(f.k == "For" and name_of(f.var) == i and (show(f.stop).lower() in ends or any(re.search(rf"(?i)\b{re.escape(e.name)}\b", show(x.right, 200)) and name_of(x.left) and name_of(x.left) in show(f.stop).lower() for x in nodes(p, "Assign") if x.right.k in ("Call", "Field", "Bin")) or any(v.init is not None and re.search(rf"(?i)\b{re.escape(e.name)}\b", show(v.init, 200)) and re.search(rf"\b{re.escape(v.low)}\b", show(f.stop).lower()) for x in nodes(p, "Dim") for v in x.vars)) for f in ups(e))
+
+
+def asked_empty(p, low):
+    """(Not a) = -1 and (Not Not a) ask whether an array has a size."""
+    return bool(re.search(rf"(?i)\(\s*not\s+(not\s+)?{re.escape(low)}\s*\)", text_of(p)))
+
+
+def filled_elsewhere(e, t, project):
+    """A field that others can fill: some other code writes x.Data = ..."""
+    f = t.field(e.low)
+    return f is not None and "private" not in f.mods and any(re.search(rf"(?im)\.{re.escape(f.name)}\s*=", whole(x)) for x in project.units)
+
+
 # arrays and collections
 def arrays(r, u, t, p, project):
     old = not u.net
@@ -631,17 +703,17 @@ def arrays(r, u, t, p, project):
     for e in nodes(p, "Call"):
         a = getattr(e, "arr", None)
         if a is not None and a.arr is not None and e.args and e.target is None:
-            if a.arr == "none" and reached(e) and not silent(e):
+            if a.arr == "none" and reached(e) and not silent(e) and not filled_elsewhere(e, t, project) and not asked_empty(p, e.low):
                 hit(r, "COL-03", e, p, show(e), [e.name], once=("unset", p.low, e.low))
             v = val(e.args[0])
             c = const(e.args[0])
             if a.size and isinstance(c, int) and not a.size[0] <= c <= a.size[1]:
                 hit(r, "COL-01", e, p, f"{show(e)}; it goes from {a.size[0]} to {a.size[1]}")
-            elif v is not None and v.taint - {PARAM, CELL, BASE} and not v.flags & {"upper", "lower", "checked"} and v.t not in ("string", "boolean") and not (v.lo is not None and v.hi is not None) and not silent(e):
+            elif v is not None and v.taint - {PARAM, CELL, BASE} and not v.flags & {"upper", "lower", "checked"} and v.t not in ("string", "boolean") and not (v.lo is not None and v.hi is not None) and not silent(e) and not made_for(p, e):
                 hit(r, "COL-01", e, p, show(e))
         if e.low in ("ubound", "lbound") and e.args and e.target is None:
             v = val(e.args[0])
-            if v is not None and v.arr == "none" and not silent(e) and not handled(e):
+            if v is not None and v.arr == "none" and not silent(e) and not handled(e) and not asked_empty(p, name_of(e.args[0])):
                 hit(r, "COL-03", e, p, show(e), once=("unset", p.low, name_of(e.args[0])))
     for n in nodes(p, "Index"):                     # Split(...)(2)
         if n.a.k == "Call" and n.a.low == "split" and n.args and isinstance(const(n.args[0]), int) and const(n.args[0]) >= 1:
@@ -678,7 +750,9 @@ def arrays(r, u, t, p, project):
     for s in nodes(p, "ReDim"):
         lp = loops(s)
         for z in s.items:
-            if lp and not s.keep and getattr(z.e, "args", None):
+            if not s.keep and getattr(z.e, "args", None) and any(x.k == "Call" and x.low == "ubound" and x.args and name_of(x.args[0]) == getattr(z.e, "low", "?") for a in z.e.args for x in a.walk()) and re.search(r"\+\s*\d", show(z.e)):
+                hit(r, "COL-04", s, p, f"{show(z.e)} grows, and what was in it is gone")
+            elif lp and not s.keep and getattr(z.e, "args", None):
                 names = {name_of(x) for x in z.e.args[0].walk() if x.k == "Name"}
                 moving = {name_of(x.var) for x in lp if x.k in ("For",)} | {name_of(a.left) for a in lp[0].body.walk() if a.k == "Assign" and any(name_of(y) == name_of(a.left) for y in a.right.walk())}
                 if names & moving - {""}:
@@ -701,6 +775,14 @@ def arrays(r, u, t, p, project):
             asked = re.search(r"(?i)\.(exists|containskey|contains|trygetvalue)\b", text) or any(re.search(r"(?i)keys", show(f.coll)) for f in nodes(p, "ForEach"))
             if not asked and (outside(a) or kind(a) == "string") and not isinstance(const(a), str):
                 hit(r, "COL-06", e, p, show(e))
+    for e in calls(p, "add"):                       # the same key a second time is error 457, or an ArgumentException
+        k = kind(e.target)
+        if len(e.args) < 2 or not loops(e) or handled(e) or silent(e) or not (k in ("scripting.dictionary", "dictionary") or k == "collection" and old):
+            continue
+        a = e.args[0] if k != "collection" else e.args[1]
+        a = a.e if a.k == "Arg" else a
+        if (outside(a) - {CELL} or CELL in (val(a).taint if val(a) is not None else ())) and not re.search(r"(?i)\.(exists|containskey|contains|tryadd)\b", text):
+            hit(r, "COL-06", e, p, f"{show(a)} can come twice")
 
 
 # errors
@@ -773,7 +855,8 @@ def errors(r, u, t, p, project):
                 if x.k == "Resume" and (x.what == "same" or x.what == "label" and x.low in p.labels and p.labels[x.low].line < s.line and re.search(r"(?i)retry|again|try|nochmal", x.name)):
                     count = re.search(r"(?i)\b(\w*(try|tries|retr|attempt|count|versuch)\w*|n|i)\s*=\s*\1\s*\+\s*1", "\n".join(bare(u)[s.line - 1:p.end]))
                     asks = any(n.k == "Call" and n.low == "msgbox" for n in walk(part)) and any(n.k == "If" for n in walk(part))
-                    if not count and not asks:
+                    other = x.what == "label" and re.search(rf"(?i)on\s+error\s+(goto\s+(?!{re.escape(s.name)}\b)|resume)", "\n".join(bare(u)[p.labels[x.low].line - 1:p.labels[x.low].line + 4]))      # the next try has another handler
+                    if not count and not asks and not other and not any(y.k == "Resume" and y.line == x.line - 1 for y in walk(part)):       # a second Resume is only there for the debugger
                         hit(r, "ERR-05", x, p)
                 if x.k == "File" and x.name == "open" or x.k == "Call" and x.low in ("execute", "kill", "filecopy", "saveas", "opentextfile", "createtextfile", "update", "send") and not getattr(x, "goes", None):
                     if "handler" in getattr(statement(x) if x.k == "Call" else x, "modes", ()):
@@ -883,12 +966,12 @@ def objects(r, u, t, p, project):
         if e.target is None:
             continue
         k = kind(e.target)
-        if k in MEMBERS and e.low not in MEMBERS[k] and e.target.k in ("Name", "Field") and not getattr(e, "bang", False) and not (u.net and e.low in ("dispose", "gettype", "tostring")):
+        if k in MEMBERS and not (u.net and name_of(e.target) in ("file", "io.file", "system.io.file", "directory")) and e.low not in MEMBERS[k] and e.target.k in ("Name", "Field") and not getattr(e, "bang", False) and not (u.net and e.low in ("dispose", "gettype", "tostring")):
             hit(r, "OBJ-05", e, p, f"{k} has no {e.name}")
     for e in nodes(p, "Call"):
         if e.low == "add" and kind(e.target) in ("scripting.dictionary", "dictionary", "collection") and old:
             for a in e.args:
-                if kind(a) in ("range", "dbfield") and not re.search(r"(?i)\.(value2?|text)$", show(a)):
+                if (kind(a) == "dbfield" or kind(a) == "range" and "dictionary" in kind(e.target)) and not re.search(r"(?i)\.(value2?|text)$", show(a)):
                     hit(r, "OBJ-06", e, p, show(a))
                     break
     if u.net and re.search(r"(?i)interop\.excel|excel\.application", whole(u)):
@@ -983,7 +1066,7 @@ def resources(r, u, t, p, project):
             if need and not re.search(rf"(?i)\b\w*{need}", text):
                 target = statement(e)
                 kept = target.k == "Assign" and target.left.k in ("Name", "Field") and name_of(target.left) not in {v.low for x in nodes(p, "Dim") for v in x.vars} and re.search(rf"(?i)\b{need}", whole(u))
-                if not kept:
+                if not kept and not (re.match(r"(?i)(open|create|get|begin|load)", p.name) and re.search(rf"(?i)\b\w*{need}", whole(u))):       # another procedure here gives it back
                     hit(r, "RES-06", e, p, f"{d.name} needs {need}")
     if old:
         for f in [n for n in nodes(p, "Assign") if n.set and n.right.k == "New" and loops(n) and re.match(r"(?i)(frm|form|dlg)", n.right.tname)]:
@@ -1004,7 +1087,7 @@ def resources(r, u, t, p, project):
         for e in calls(p, "showdialog"):
             low = name_of(e.target)
             s = next((d for d in nodes(p, "Dim") for v in d.vars if v.low == low and v.init is not None and v.init.k == "New"), None)
-            if s is not None and not re.search(rf"(?i)\b{re.escape(low)}\.dispose\b", text):
+            if s is not None and not any(v.low == low and v.init is not None and v.init.k == "New" and re.fullmatch(r"(?i)(.*\.)?(openfile|savefile|folderbrowser|color|font|print|pagesetup)dialog", v.init.tname) for v in s.vars) and not re.search(rf"(?i)\b{re.escape(low)}\.dispose\b", text):
                 hit(r, "RES-05", e, p, show(e))
 
 

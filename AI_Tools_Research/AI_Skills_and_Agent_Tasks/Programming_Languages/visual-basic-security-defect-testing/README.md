@@ -50,17 +50,20 @@ They need Python 3.9 or later. Proofs also need one of these, and testing fixes 
 
 ## Measured results, version 1.0.0
 
-- **Samples of this skill:** 419 planted defects in source, forms, pages, project and setup files, all found, with no false alarm, and 35 workbooks, Office files and programs with one mistake each. The samples were written together with the checks, so this shows that nothing broke. It does not show how much is found in your code.
-- **Code that was not written for this skill:** 136 files with 3,152 procedures of the Basic libraries in LibreOffice were read without a reading error in about half a minute, and 23 files of public examples with the exception of two placeholders in a template.
+- **Samples of this skill:** 425 planted defects in source, forms, pages, project and setup files, all found, with no false alarm, and 35 workbooks, Office files and programs with one mistake each. The samples were written together with the checks, so this shows that nothing broke. It does not show how much is found in your code.
+- **Public code, reading:** 46 public projects in Visual Basic 6, VBA, VBScript and Visual Basic .NET, with 7,340 code parts and 36,226 procedures, in four minutes. 106 parts were read only partly. Most of these hold broken or unfinished code, or examples with gaps, and each one is named in the result.
+- **Public code, how many findings are right:** 87 of 100 findings picked at random. An AI judged them by reading, and no person has checked that yet. Style and cleanup checks were left out of the pick. The wrong ones were mostly names that mean something else, and code that is safe for a reason elsewhere in the project. Errors seen in earlier picks were repaired first, and this pick was new.
+- **Public code, how much is found:** little. In 154 small bug fixes from the history of 12 of these projects, about 32 repaired a general mistake that a rule could see. The scan named 3 of them on the version before the fix. The other fixes changed product logic, layout or texts, which no rule can know.
 - **Proofs:** 56 cases in four engines, among them 15 that must be refused, because the proof is weak, leaves the computer, needs a part that is not there, or asks for something that this engine answers in another way than Microsoft. Visual Basic .NET ran on .NET Core 3.1 to .NET 11.
-- **Not measured:** how many defects are found in code that nobody prepared. The public collection of test programs of NIST is in C, C++, Java, PHP and C#, and has none for Visual Basic.
+- **No independent test suite:** the public collection of test programs of NIST is in C, C++, Java, PHP and C#, and has none for Visual Basic.
 - **Not run:** Microsoft Office, Visual Basic 6, the script host of Microsoft, .NET Framework, and every HMI product. The [`test_kit`](./test_kit) has a step for each.
 
 ## Limits
 
 - The scanner finds candidates. It reads without compiling or starting anything, so it misses what Office, Windows or an HMI does by itself, and defects that need knowledge of the design. The agent's own reading and your reviewers are still needed.
 - Everything was tested on Linux. **No proof ran in Microsoft Office, Visual Basic 6 or the script host of Microsoft.** LibreOffice and Wine calculate a few things in another way. For the checks where this matters, a proof without an effect is never counted as "not reproduced".
-- The checks for HMI and SCADA products were written from public documents and tested on made-up samples only.
+- Files that a designer writes again, such as `.Designer.vb`, are checked for secrets, connections and protocols only. QuickBASIC and QB64 files are named and not read, because they are another language.
+- The checks for HMI and SCADA products were written from public documents and tried on made-up samples and a few public examples only.
 - Safety and access checks go by names. They do not show that a safety function or a calculation in a workbook is right.
 - Access databases, encrypted files and the project databases of HMI products cannot be read. Each file that was not read is named in the result.
 - Pull requests open on GitHub only, tested against a stand-in. For other hosts, or no repository, it writes a patch and a decision form. Macros inside of an Office file are changed by a person in the editor.

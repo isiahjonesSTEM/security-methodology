@@ -148,16 +148,16 @@ What this skill does not do yet, or was never tried on.
 
 **Defects the scanner misses.** Some of it is checked.
 
-- **What is missing:** Every planted defect in the samples is found, but the samples were written together with the checks. The public collection of test programs of NIST (SARD) is in C, C++, Java, PHP and C#, so there is no independent test suite to measure with, and no large set of public projects was measured. 3,152 procedures of Basic libraries that come with LibreOffice, and 23 files of public examples, were read to find reading errors and false alarms.
+- **What is missing:** Most defects that developers really fix. In 154 small bug fixes of 12 public projects, about 32 repaired a general mistake that a rule could see, and the scan named 3 of them. Of 100 findings picked at random in 46 public projects, 87 are right, judged by an AI and not yet by a person. The public collection of test programs of NIST (SARD) has none for Visual Basic.
 - **Why it is not in the skill:** The reader works without compiling and does not know the rules of your product.
-- **Why it matters:** A clean scan can hide a serious defect, and nobody has measured yet how many it misses.
-- **What to add:** A measurement on code that was not written for this skill, and reading by people and agents along the list in step 2 of `SKILL.md`.
+- **Why it matters:** A clean scan can hide a serious defect, and about one finding in eight is wrong.
+- **What to add:** A measurement on your own code, a person who checks the numbers here, and reading by people and agents along the list in step 2 of `SKILL.md`.
 - **How:**
   1. Take code with known defects, such as old findings of your own reviews. Run `scan.py`, and count what it finds and what it misses.
   2. Put each missed defect, and one correct look-alike, into the samples.
   3. Read the results of a second analyzer with `--sarif`.
 - **Where:** `evals/samples`, `scripts/vbapi.py`
-- **Closed when:** A measured rate on code that was not written for this skill is in the README
+- **Closed when:** A measured rate on your own code, checked by a person, is in the README
 
 ## VB-GAP-10
 

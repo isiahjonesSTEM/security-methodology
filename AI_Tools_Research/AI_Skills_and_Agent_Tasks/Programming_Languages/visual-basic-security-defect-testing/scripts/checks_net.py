@@ -135,7 +135,7 @@ def proc(r, u, t, p, project):
     for e in nodes(p, "Call"):
         tk = kind(e.target) if e.target is not None else ""
         tn = name_of(e.target) if e.target is not None else ""
-        if e.up is not None and e.up.k == "Expr" and e.low in SAME and tk in ("string", "date", "datetime") and e.target is not None:
+        if e.up is not None and e.up.k == "Expr" and e.low in SAME and tk in ("string", "date", "datetime") and e.target is not None and getattr(e.target, "low", "") != "string":
             hit(r, "DOT-09", e, p, show(e))
         if e.low in ("tostring",) and tk in ("single", "double", "decimal", "date", "datetime") and not re.search(r"(?i)culture|invariant", show(e, 300)) and (len(e.args) == 0 or len(e.args) == 1 and re.fullmatch(r"[NFG]\d?", str(const(e.args[0])) or "")):
             w = top(e)

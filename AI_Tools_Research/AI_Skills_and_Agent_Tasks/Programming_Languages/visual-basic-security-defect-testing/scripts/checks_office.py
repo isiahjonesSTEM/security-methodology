@@ -59,7 +59,8 @@ def macro(r, u, t, p, project):
         elif n.low in ("worksheets", "sheets") and more and u.dialect == "vba" and not getattr(n, "goes", None):
             hit(r, "OFF-10", n, p, show(n) + "; another workbook is opened here")
             done = True
-    acts = [e for e in calls(p, "select", "activate") if e.target is not None] + [s for s in nodes(p, "Assign") if re.match(r"(?i)(selection|activesheet|activeworkbook|activecell)\b", show(s.left))]
+    own = {v.low for d in nodes(p, "Dim") for v in d.vars} | {v.low for v in p.params}
+    acts = [e for e in calls(p, "select", "activate") if e.target is not None and "screen" not in show(e.target).lower()] + [s for s in nodes(p, "Assign") if (w := re.match(r"(?i)(selection|activesheet|activeworkbook|activecell)\b", show(s.left))) and w[1].lower() not in own]
     if acts:
         acts.sort(key=lambda n: n.line)
         hit(r, "OFF-11", acts[0], p, show(acts[0]) if acts[0].k == "Call" else show(acts[0].left))

@@ -15,7 +15,7 @@ CASTS = {"cbool", "cbyte", "ccur", "cdate", "cdbl", "cdec", "cint", "clng", "cln
 ASSIGN = {"=", "+=", "-=", "*=", "/=", "\\=", "&=", "^=", "<<=", ">>="}
 CLAUSE = {"where", "select", "order", "group", "join", "let", "skip", "take", "distinct", "aggregate", "from", "into"}
 AMBIGUOUS = {"line", "name", "width", "error", "get", "put", "input", "write", "print", "seek", "lock", "unlock", "open", "close", "stop", "mid", "midb", "erase", "yield", "event", "lset", "rset", "continue", "throw", "try", "using"}
-WORDS_NOT_NAMES = {"then", "else", "elseif", "end", "loop", "next", "wend", "to", "step", "and", "or", "xor", "eqv", "imp", "mod", "like", "is", "isnot", "andalso", "orelse", "goto", "case", "until"}
+WORDS_NOT_NAMES = {"then", "else", "elseif", "end", "loop", "next", "wend", "to", "and", "or", "xor", "eqv", "imp", "mod", "like", "is", "isnot", "andalso", "orelse", "goto", "case", "until"}
 MARKS = {"#": "date"}
 
 
@@ -150,6 +150,8 @@ class Unit:
 
 
 ID = re.compile(r"[^\W\d]\w*")
+OLDID = re.compile(r"(?:[^\W\d]|[^\x00-\xa0\u3000\ufeff])(?:\w|[^\x00-\xa0\u3000\ufeff])*")      # names from an old code page look strange here, and are names
+AFTER = r"(?:(?:then|or|and|xor|eqv|imp|to|step|else|elseif|is|mod|as|like|goto|andalso|orelse)\b|_\s*$)"       # words behind a number or name that end with a sign for the type
 NUM = re.compile(r"&[hH][0-9a-fA-F_]+|&[oO]?[0-7_]+|&[bB][01_]+|(?:\d[\d_]*)?\.\d[\d_]*(?:[eEdD][+-]?\d+)?|\d[\d_]*(?:\.(?!\w)|\.(?=[eE]\d))?(?:[eEdD][+-]?\d+)?")
 DATE = re.compile(r"#\s*(\d[^#\n]*?|[A-Za-z]{3,9}[ -/]\d[^#\n]*?)\s*#")
 OPS = re.compile(r"<<=|>>=|:=|<>|><|<=|=<|>=|=>|\+=|-=|\*=|/=|\\=|&=|\^=|<<|>>|[-+*/\\^&=<>(){}\[\],.;!?@#:|%$~]")
@@ -218,6 +220,11 @@ def lex(unit):
                 break
             if c == "$" and net and s[i + 1:i + 2] == '"':
                 j, parts, line2 = interpolated(s, i, line, unit)
+                tries = 0
+                while j > len(s) and n < len(lines) and tries < 40:          # an expression in it that goes over several lines
+                    s, n, tries = s + " " + lines[n].strip(), n + 1, tries + 1
+                    end = len(s)
+                    j, parts, line2 = interpolated(s, i, line, unit)
                 add("inter", s[i:j], line, parts, space, i, j)
                 i = j
                 continue
@@ -226,7 +233,7 @@ def lex(unit):
                 while True:
                     k = s.find('"', j)
                     if k < 0:
-                        if net and n < len(lines) and not vbs and '"' in "\n".join(lines[n:n + 40]) and unit.options.get("multiline", True):   # a text over several lines
+                        if net and n < len(lines) and not vbs and '"' in "\n".join(lines[n:n + 400]) and unit.options.get("multiline", True):   # a text over several lines
                             more.append(s[j:])
                             s = lines[n]
                             n += 1
@@ -269,7 +276,7 @@ def lex(unit):
                     j = m.end()
                     value, typ = number(m[0], unit.dialect)
                     if s[j:j + 1] in SUFFIX and not net or net and s[j:j + 1] in "%&!#@" and s[j:j + 1]:
-                        if not (s[j] == "&" and (vbs and not m[0].startswith("&") or re.match(r"&\s*[\"\w(]", s[j:]))) and not (s[j] in "!#" and vbs):
+                        if not (s[j] == "&" and (vbs and not m[0].startswith("&") or re.match(r"&\s*[\"\w(]", s[j:]) and not re.match(r"&\s+" + AFTER, s[j:], re.I))) and not (s[j] in "!#" and vbs):
                             typ = SUFFIX[s[j]]
                             j += 1
                             if typ == "Long" and m[0][0] == "&":
@@ -281,10 +288,13 @@ def lex(unit):
                             j += w.end()
                             if m[0][0] == "&":
                                 value = signed(m[0], {"Short": 16, "Integer": 32}.get(typ, 64), typ.startswith("U"))
+                    if not vbs and not net and re.match(r"\^\s*($|[),:'=<>+*/-]|" + AFTER + ")", s[j:], re.I):      # 0^ is a LongLong
+                        typ = "LongLong"
+                        j += 1
                     add("num", s[i:j], line, (value, typ), space, i, j)
                     i = j
                     continue
-            m = ID.match(s, i)
+            m = (ID if net else OLDID).match(s, i)
             if m:
                 w, j = m[0], m.end()
                 if w.lower() == "rem" and (not toks or toks[-1].kind == "nl"):
@@ -294,7 +304,7 @@ def lex(unit):
                 value = None
                 if s[j:j + 1] in SUFFIX and s[j:j + 1] and not vbs:
                     x = s[j]
-                    if x in "$%@" or x == "!" and not re.match(r"!(\w|\[)", s[j:]) or x == "#" and not re.match(r"#\s*\d", s[j:]) or x == "&" and re.match(r"&\s*(=|,|\)|:|'|$|As\b|<|>|\.\.)", s[j:], re.I):
+                    if x in "$%@" or x == "!" and not re.match(r"!(\w|\[)", s[j:]) or x == "#" and not re.match(r"#\s*\d", s[j:]) or x == "&" and re.match(r"&\s*(=|,|\)|:|'|$|<|>|\.\.|" + AFTER + ")", s[j:], re.I):
                         value = SUFFIX[x]
                         j += 1
                 add("id", w, line, value, space, i, j)
@@ -336,7 +346,7 @@ def lex(unit):
             if t.kind == "op" and (t.text in ("(", "{", ",", "+", "-", "*", "/", "\\", "^", "&", "<=", "<>", ">=", "+=", "-=", "&=", "*=", "=", ".", ":=") or t.text in ("<",) and False) and not (t.text == "=" and False):
                 carry = True
                 continue
-            if t.kind == "id" and t.low in ("and", "or", "andalso", "orelse", "xor", "mod", "like", "isnot", "in", "from") and len(toks) > 1 and toks[-2].text != ".":
+            if t.kind == "id" and t.value != "quoted" and t.low in ("and", "or", "andalso", "orelse", "xor", "mod", "like", "isnot", "in", "from") and len(toks) > 1 and toks[-2].text != ".":
                 carry = True
                 continue
             k = n
@@ -394,6 +404,13 @@ def xml_end(lines, row, col, before):
         x = m[0]
         if x.startswith(("<!", "<?", "<%")):
             pos = m.end()
+            if x.startswith("<%"):                  # code in the XML, which can hold XML with code again
+                inside, pos = 0, m.start()
+                for y in re.compile(r"<%|%>").finditer(text, pos):
+                    inside += 1 if y[0] == "<%" else -1
+                    pos = y.end()
+                    if not inside:
+                        break
             if x.startswith("<?"):
                 first = False
                 w = re.compile(r"\s*").match(text, pos)
@@ -663,7 +680,7 @@ class Parser:
             (c.implements if what == "implements" else c.inherits).extend(names)
             return
         save = self.i
-        while self.t.kind == "id" and self.t.low in MODS and self.t.value != "quoted" and not (self.t.low in ("default", "custom", "static", "global", "partial") and self.peek().kind == "op" and self.peek().text in ("=", ".", "(")):
+        while self.modifier():
             if self.t.low == "static" and self.vbs:
                 break
             mods.append(self.take().low)
@@ -910,6 +927,8 @@ class Parser:
             if self.at("("):
                 self.take()
                 v.dims = []
+                while self.at(","):                 # a(,) has two dimensions and no size yet
+                    self.take()
                 while not self.at(")"):
                     a = self.expr()
                     if self.maybe("to"):
@@ -973,11 +992,13 @@ class Parser:
             p.params = self.params()
         p.ret = name.value if name.value in SUFFIX.values() else None
         if self.maybe("as"):
-            if self.maybe("new"):
-                p.auto_new = True
+            fresh = self.maybe("new")
             self.attributes()
-            p.ret = self.type_name()
-            if self.at("("):
+            p.ret = self.type_name_new() if fresh else self.type_name()
+            if fresh:
+                p.auto_new = True
+                p.init = self.new_rest(N("New", start, tname=p.ret, args=self.arguments() if self.at("(") else [], init=None))
+            elif self.at("("):
                 self.skip_brackets()
                 p.ret += "()"
         if self.maybe("="):                         # automatic property with a value
@@ -1021,8 +1042,15 @@ class Parser:
             k += 1
         while self.toks[k].kind == "id" and self.toks[k].low in ("private", "protected", "friend", "public"):
             k += 1
-        if self.toks[k].text == "<" and self.toks[k].kind == "op":
-            pass
+        while self.toks[k].text == "<" and self.toks[k].kind == "op":        # <Attribute()> before Get
+            deep = 0
+            while self.toks[k].kind != "eof":
+                deep += (self.toks[k].text == "<") - (self.toks[k].text == ">")
+                k += 1
+                if not deep:
+                    break
+            while self.toks[k].kind == "nl":
+                k += 1
         if not (self.toks[k].low in ("get", "set") and self.toks[k + 1].text in ("\n", "(", ":")):
             v = Var(p.name, p.ret, p.line, mods, getattr(p, "init", None), what="property")
             c.procs.remove(p)
@@ -1097,6 +1125,9 @@ class Parser:
                 if self.t.kind not in ("nl", "eof") and self.t.line == t.line:
                     self.u.starts.add(t.line)
                 return self.label(t.text, t.line)
+        if begin and not self.net and self.word("attribute") and self.peek().kind == "id" and self.peek(2).text in (".", "="):      # an exported module describes a procedure inside of it
+            self.skip_line()
+            return None
         if begin and first:
             self.u.starts.add(t.line)
         s = self.statement_()
@@ -1107,6 +1138,11 @@ class Parser:
         elif self.t.kind != "eof" and not self.word("else") and not self.at(")", "}", ","):
             raise Bad(f"line {self.t.line}: {self.t.text!r} is not understood here")
         return s
+
+    def modifier(self):
+        """Is this word a modifier, and not a variable that has its name?"""
+        t, nxt = self.t, self.peek()
+        return t.kind == "id" and t.low in MODS and t.value != "quoted" and not (t.low in ("default", "custom", "static", "global", "partial", "async", "iterator", "narrowing", "widening", "readonly", "writeonly", "shadows") and (nxt.kind == "op" and nxt.text in ("=", ".", "(", ",") or nxt.low == "as" and nxt.kind == "id"))
 
     def maybe_colon(self):
         if self.t.kind == "nl" and self.t.text == ":":
@@ -1132,7 +1168,7 @@ class Parser:
                     self.i = at
             if t.low in ("dim", "static", "const", "private", "public") and self.peek().kind == "id":
                 mods = []
-                while self.t.low in MODS:
+                while self.modifier():
                     mods.append(self.take().low)
                 return N("Dim", line, vars=self.variables("local", mods), mods=mods)
         if t.kind == "op" and t.text == "<" and self.net:
@@ -1149,7 +1185,7 @@ class Parser:
             if self.at(";"):
                 self.skip_line()
             return N("Assign", line, left=e, right=r, op=op, set=False)
-        if not self.eol() and not self.word("else") and not self.at(")", "}"):
+        if not self.eol() and not self.word("else") and not self.at(")", "}") and not (self.net and self.at(",")):
             self.i = at
             e = self.primary(tight=True)
             args = self.bare_args()
@@ -1205,7 +1241,7 @@ class Parser:
             name = self.take().text
             self.i += 2
             return N("Arg", line, name=name, e=self.expr())
-        if self.word("byval", "byref") and self.peek().kind in ("id", "num", "str"):
+        if self.word("byval", "byref") and (self.peek().kind in ("id", "num", "str") or self.peek().text in (".", "(")):
             how = self.take().low
             e = self.expr()
             return N("How", line, how=how, e=e)
@@ -1232,6 +1268,11 @@ class Parser:
                     break
                 continue
             break
+        k = self.i
+        while self.net and self.toks[k].kind == "nl" and self.toks[k].text == "\n":       # End Function, and the bracket on the next line
+            k += 1
+        if self.toks[k].text == ")":
+            self.i = k
         self.take(")")
         return out
 
@@ -1267,6 +1308,8 @@ class Parser:
             out.extend(s if isinstance(s, list) else [s] if s is not None else [])
             if self.t.kind == "nl" and self.t.text == ":":
                 self.i += 1
+            elif self.net and self.at(",", ")", "}"):           # Sub() If a Then b(), the next argument
+                break
             elif not (self.t.kind == "nl" or self.word("else", "elseif", "end") or self.t.kind == "eof"):
                 raise Bad(f"line {self.t.line}: {self.t.text!r} is not understood here")
         return N("Block", line, stmts=out)
@@ -1459,6 +1502,8 @@ class Parser:
         return N("GoSub", line, name=str(t.value[0]) if t.kind == "num" else t.text)
 
     def s_return(self, line):
+        if self.peek().text == "=" and not self.net:
+            return False                            # a variable with this name in VBScript
         self.take()
         return N("Return", line, value=None if self.eol() or self.word("else") else self.expr())
 
@@ -1943,8 +1988,7 @@ class Parser:
     def new(self):
         line = self.take().line
         if self.word("with"):
-            self.take()
-            return N("New", line, tname="", args=[], init=self.braces(named=True))
+            return self.new_rest(N("New", line, tname="", args=[], init=None))
         name = self.type_name_new()
         args = self.arguments() if self.at("(") else []
         n = N("New", line, tname=name, args=args, init=None)
@@ -1976,7 +2020,9 @@ class Parser:
             n.init = self.braces()
         elif self.word("with") and self.peek().text == "{":
             self.take()
+            self.withs.append(n)                    # .A = .B reads another member of the new object
             n.init = self.braces(named=True)
+            self.withs.pop()
         return n
 
     def braces(self, named=False):

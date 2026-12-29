@@ -135,6 +135,10 @@ class Project:
     def __init__(self, units):
         self.units = units
         self.far = set()            # members that somebody sets from outside of the object
+        self.replaced = None        # classes that others implement
+        self.tops = {}
+        for u in units:
+            self.tops.setdefault(u.top.low, u.top)
         self.types, self.public, self.fields, self.declares, self.consts = {}, {}, {}, {}, {}
         for u in units:
             for t in u.types:
@@ -249,6 +253,10 @@ class Engine:
                 hi = self.quick(fixed[0][1])
                 lo = self.quick(fixed[0][0]) if fixed[0][0] is not None else (1 if self.u.options.get("base") == "1" else 0)
                 size = (lo, hi) if isinstance(hi, (int, float)) and isinstance(lo, (int, float)) else None
+            if v.init is not None:
+                fixed, size = True, None
+            if size is not None and size[1] < size[0]:
+                size = None                         # Y(-1) in .NET: empty, until a ReDim
             return Val(t or "variant", arr="ok" if fixed else "none", size=size, nul="yes" if net and not fixed else None)
         if v.new:
             return Val(t, nul="no", flags=frozenset({"new"}))
@@ -268,6 +276,8 @@ class Engine:
             return Val(t)
         if net and re.search(r"^(guid|intptr|point|size|color|cancellationtoken|rect\w*|keyvaluepair|datetimeoffset|timespan|t\w*key|t)$", t) or v.type and v.type.endswith("?"):
             return Val(t)
+        if net and k is None and v.type and not re.search(r"(?i)^i[a-z]|connection|command|reader|writer|stream|client|table|adapter|list|dictionary|collection|form|control|thread|process|timer|exception|request|response|document|node|element|regex|match|object|builder|port|socket|font|brush|pen|bitmap|image|graphics|array|string", t):
+            return Val(t, flags=frozenset({"unset"}))         # a type of a library can be a Structure, which is never Nothing
         return Val(t, nul="yes", flags=frozenset({"unset"}))
 
     def ints(self):
@@ -479,6 +489,10 @@ class Engine:
         x = self.convert(v, t) if t and t not in ("variant", "object") else v.but(flags=v.flags - {"unset"}) if v.flags & {"unset"} and v.const is NO and v.nul != "yes" else v
         if not name:
             return
+        if left.k == "Name" and x.t == "string" and s is not None:      # bytes() = a text: the elements stay numbers
+            f = self.var_of(left.low)
+            if f is not None and f.dims is not None and self.bt(f.type) in NUMERIC:
+                x = Val(self.bt(f.type), taint=x.taint, arr="ok")
         for k in [k for k in env.vars if k.startswith(name + ".")]:
             del env.vars[k]
         env.vars[name] = x
@@ -876,6 +890,12 @@ class Engine:
                     if same and old.nul == "no" and "new" not in old.flags and old.t in PLAIN:
                         return env
                     env.vars[k] = old.but(nul="yes" if same else "no", flags=old.flags - {"unset"})
+                x = a.target if a.k in ("Field", "Call") else None
+                while x is not None and not same and self.u.net:       # a?.B Is Nothing: when it is not, a is there, too
+                    y = env.vars.get(dotted(x).lower())
+                    if y is not None and y.nul in ("yes", "maybe"):
+                        env.vars[dotted(x).lower()] = y.but(nul="no")
+                    x = getattr(x, "target", None)
             return env
         if c.k == "Call" and c.target is None and len(c.args) == 1:
             k = dotted(c.args[0]).lower()
@@ -1074,7 +1094,7 @@ class Engine:
                 return self.call_own(e, p, args, env)
         t = self.pr.types.get(tv.t) or (self.pr.types.get(td) if td and td not in env.vars else None)
         if t is None and td and "." not in td:
-            m = next((u.top for u in self.pr.units if u.top.low == td), None)
+            m = self.pr.tops.get(td)
             t = m
         if t is not None:
             p = self.pr.method(t.low, low) if t.low in self.pr.types else t.proc(low)
@@ -1165,7 +1185,7 @@ class Engine:
             if x.k == "Name" and x.low in env.vars and not getattr(x, "paren", False):
                 old = env.vars[x.low]
                 by_value = params is not None and k < len(params) and params[k].byval or params is None and (self.u.net or e.target is None)
-                if by_value:
+                if by_value and not (self.u.net and params is None and (old.nul == "yes" or "unset" in old.flags)):       # TryGetValue(key, x) fills x
                     continue
                 if old.nul in ("yes", "maybe") or old.arr in ("none", "maybe") or old.const is not NO or "unset" in old.flags:
                     env.vars[x.low] = old.but(nul=None, arr=None if old.arr in ("none", "maybe") else old.arr, const=NO, lo=None, hi=None, pat=None, flags=old.flags - {"unset"})
@@ -1200,10 +1220,18 @@ class Engine:
                         old = env.vars.get(name)
                         env.vars[name] = Val(old.t if old and old.t else self.bt(v.type), taint=self.out_taint(p, v.low) | (old.taint if old else frozenset()))
         r = p.ret_val
-        if r is None:
+        if r is None or r.nul in ("yes", "maybe") and self.stand_in(p):
             return Val(self.bt(p.ret))
         t = self.bt(p.ret)
         return r.but(const=NO, lo=None, hi=None, pat=None if r.const is NO else r.pat, null=False, t=t if t and t not in ("variant", "object") else r.t, taint=r.taint - {PARAM} | (frozenset().union(*[a.taint for a in args]) if PARAM in r.taint and args else frozenset()), flags=r.flags - {"unset"})
+
+    def stand_in(self, p):
+        """An empty procedure, or one that another class replaces: its own result says nothing."""
+        if p.body is None or not p.body.stmts or p.mods & {"overridable", "mustoverride"}:
+            return True
+        if self.pr.replaced is None:
+            self.pr.replaced = {self.bt(x) for u in self.pr.units for t in u.types for x in t.implements}
+        return bool(p.owner is not None and p.owner.low and p.owner.low in self.pr.replaced)
 
     def writes(self, p, low):
         got = getattr(p, "written", None)
@@ -1271,6 +1299,9 @@ class Engine:
 
     def e_lambda(self, e, env):
         inner = env.copy()
+        for k, v in list(inner.vars.items()):       # it runs later, when these can hold something else
+            if v.nul in ("yes", "maybe") or v.const is not NO or "unset" in v.flags or v.arr in ("none", "maybe"):
+                inner.vars[k] = v.but(nul=None, const=NO, lo=None, hi=None, pat=None, arr=None if v.arr in ("none", "maybe") else v.arr, flags=v.flags - {"unset"})
         for v in e.params:
             inner.vars[v.low] = Val(self.bt(v.type))
         rec = self.returns, self.loops
@@ -1404,7 +1435,7 @@ class Engine:
             r = ints.get(t)
             if r and self.record and isinstance(e, N):
                 typed = "variant" not in (a.t, b.t) and a.t and b.t
-                edge = any(x.hi == ints[x.t][1] and x.const is NO for x in (a, b) if x.t in ints)      # the end of the type, so nothing is known
+                edge = any(x.hi >= ints[x.t][1] and x.const is NO for x in (a, b) if x.t in ints)      # the end of the type, so nothing is known
                 if typed and not edge and not self.variant(e) and (v.lo < r[0] or v.hi > r[1]) and "grows" not in a.flags | b.flags:
                     e.over = (t, v.lo, v.hi, a.const is not NO and b.const is not NO)
             if r and (v.lo < r[0] or v.hi > r[1]):

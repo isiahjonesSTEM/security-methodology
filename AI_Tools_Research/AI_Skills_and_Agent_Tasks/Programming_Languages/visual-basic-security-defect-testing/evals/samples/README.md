@@ -11,6 +11,7 @@ Small files used to measure `scan.py`. **They contain deliberate defects. Never 
 | `Station.vbs`, `Panel.frm`, `Sheet.bas` | HMI scripts; protocols, safety and an operator screen; a workbook that writes to a plant |
 | `Modern.vb`, `Screen.vb` | Visual Basic .NET: language, runtime, threads, web and a screen |
 | `Office.bas`, `Old.frm`, `Node.cls`, `Quality.bas` | Office macros; old parts; objects that hold each other; quality |
+| `Field.bas`, `Field.vb` | Mistakes and look-alikes of the kind found in public projects, written anew |
 | `Clean.bas`, `CleanPanel.frm`, `Clean.vb`, `Clean.asp`, `Clean.vbs` | Correct code that looks similar and must not be reported |
 | [`old_project`](./old_project) | A Visual Basic 6 project, a .NET project, a web folder and setup files |
 
