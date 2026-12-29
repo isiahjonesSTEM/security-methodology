@@ -29,4 +29,4 @@ Each file is laid out the same way: connect and start the session record, an ord
 | [`62443_SL3_Commands_Juniper_EX3400.md`](62443_SL3_Commands_Juniper_EX3400.md) | Juniper EX3400 | Junos (switch) | Operational mode only (`set cli screen-length 0`); **EX switching verbs only - never SRX security verbs**; MACsec, 802.1X, virtual-chassis; J-Web is the lead attack surface. |
 | [`62443_SL3_Commands_Juniper_SRX340.md`](62443_SL3_Commands_Juniper_SRX340.md) | Juniper SRX340 | Junos (firewall) | Security-zone model; boundary = security policies + NAT rule-sets + screens; IKE/IPsec for integrity/confidentiality; chassis-cluster HA; J-Web attack surface (incl. CVE-2025-6549). |
 
-Planned (follow-on): Moxa (EDS/MDS - web-first, limited CLI) and N-Tron (NT24k, 700 - web-first), then other managed network devices.
+**Scope:** CLI-managed switches and firewalls. Web-first devices (for example Moxa EDS/MDS and N-Tron) are assessed through their web UI / SNMP rather than a command-line reference and are not covered here.
