@@ -1,0 +1,19 @@
+# Sample with planted defects, one label for each. It is read by the tests and is never installed.
+# EXPECT-NEXT SH-SVC-06
+5 4 * * * root /home/peter/clean.sh
+# EXPECT-NEXT SH-SVC-07
+0 5 * * * plant /srv/plant/save.sh /srv/save-$(date +%F).tgz
+# EXPECT-NEXT SH-SVC-08
+0 6 * * * plant pumpctl report
+# EXPECT-NEXT SH-SVC-09
+0 7 * * * plant /srv/plant/read.sh >/dev/null 2>&1
+# EXPECT-NEXT SH-SVC-10
+30 2 * * * plant /srv/plant/totals.sh
+# EXPECT-NEXT SH-SVC-11
+* * * * * plant /srv/plant/poll.sh
+# EXPECT-NEXT SH-SVC-12
+0 8 1 * 1 plant /srv/plant/month.sh
+# EXPECT-NEXT SH-ERR-19
+0 9 * * * plant /usr/bin/scp /srv/a.csv plant@hist1:/in/
+# EXPECT-NEXT SH-SCD-14
+0 3 * * 0 root /usr/bin/apt-get -y upgrade

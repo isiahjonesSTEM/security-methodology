@@ -18,7 +18,7 @@ What this skill does not do yet, or was never tried on.
 | [VB-GAP-10](#vb-gap-10) | Behavior on the real target | Not covered | A test system and a person who approves | None |
 | [VB-GAP-11](#vb-gap-11) | Interfaces under real traffic | Not covered | An isolated place and an approval | None |
 | [VB-GAP-12](#vb-gap-12) | Old and other .NET | Partly covered | A Windows test computer | `net` |
-| [VB-GAP-13](#vb-gap-13) | PowerShell, batch files and other scripts around it | Not covered | The skill for the language | None |
+| [VB-GAP-13](#vb-gap-13) | PowerShell, batch files and other scripts around it | Partly covered | Nothing more than both skills | None |
 | [VB-GAP-14](#vb-gap-14) | Coding rules and test coverage | Partly covered | Your tool and its results | None |
 | [VB-GAP-15](#vb-gap-15) | Other AI models | Not tested | Access to the model | `model` |
 | [VB-GAP-16](#vb-gap-16) | Real pull requests | Not tested | A private test repository | `github` |
@@ -206,19 +206,17 @@ What this skill does not do yet, or was never tried on.
 
 ## VB-GAP-13
 
-**PowerShell, batch files and other scripts around it.** Nothing checks it yet.
+**PowerShell, batch files and other scripts around it.** Some of it is checked.
 
-- **What is missing:** Batch files, PowerShell and setup scripts beside the code are listed, and read only for how they register parts.
+- **What is missing:** Batch files and PowerShell beside the code are listed here, and read only for how they register parts. Their own skill, `shell-powershell-security-defect-testing`, reads and proves them.
 - **Why it is not in the skill:** Each language needs a reader of its own.
 - **Why it matters:** A scheduled task often starts a batch file that starts the script.
-- **What to add:** The skill for shell scripts. Until then, a person.
+- **What to add:** A run of both skills on the same folder.
 - **How:**
-  1. Read each listed file by hand, along the checks for commands and passwords.
-  2. Put what you find on the POA&M as a manual finding.
+  1. Scan the folder here, and again with `shell-powershell-security-defect-testing` for batch files, PowerShell and scheduled tasks.
+  2. Join both results on the POA&M, and follow each chain from the task over the batch file to the script.
 - **Where:** `scripts/scan.py`
 - **Closed when:** No file of your project is listed as not read
-- **What to add to planned skills:**
-  - Shell and PowerShell (`defect-testing:shell`): Reads batch files, PowerShell and shell scripts that start or surround Visual Basic code
 
 ## VB-GAP-14
 

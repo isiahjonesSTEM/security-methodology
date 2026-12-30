@@ -1,0 +1,19 @@
+# Sample with planted defects, one label for each. It is read by the tests and is never run.
+OUT = build
+
+all:
+	# EXPECT-NEXT SH-BLD-11
+	cd src
+	$(CC) -o ../pump pump.c
+
+install:
+	# EXPECT-NEXT SH-BLD-10
+	-cp pump /usr/local/bin/pump
+
+list:
+	# EXPECT-NEXT SH-BLD-12
+	for file in *.c; do echo $file; done
+
+clean:
+	# EXPECT-NEXT SH-BLD-13
+	rm -r $(PLACE)/*

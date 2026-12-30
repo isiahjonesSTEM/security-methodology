@@ -1,0 +1,6 @@
+# Sample with planted defects, one label for each. It is read by the tests and is never started.
+services:
+  gateway:
+    image: tools.example/gateway:4.2
+    # EXPECT-NEXT SH-BLD-03
+    privileged: true

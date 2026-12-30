@@ -1,0 +1,6 @@
+# Sample with planted defects, one label for each. It is read by the tests and is never run.
+@{
+    GUID = '00000000-0000-0000-0000-000000000000'
+    VisibleCmdlets = 'Restart-Service', 'Start-Process'       # EXPECT SH-PSR-06
+    VisibleFunctions = 'Get-PumpState'
+}

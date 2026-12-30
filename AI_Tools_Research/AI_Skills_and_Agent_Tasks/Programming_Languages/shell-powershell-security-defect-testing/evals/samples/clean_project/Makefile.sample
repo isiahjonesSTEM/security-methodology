@@ -1,0 +1,11 @@
+# Correct file that looks like the planted defects. Nothing here is reported.
+OUT := build
+
+all:
+	cd src && $(CC) -o ../pump pump.c
+
+list:
+	for file in *.c; do echo "$$file"; done
+
+clean:
+	rm -f -- $(OUT)/pump

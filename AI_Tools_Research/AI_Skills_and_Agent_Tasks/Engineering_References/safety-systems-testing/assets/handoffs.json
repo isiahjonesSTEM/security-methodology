@@ -234,6 +234,11 @@
    "with": "load state, as writer, and worklist"
   },
   {
+   "from": "defect-testing:shell",
+   "what": "a shell script, PowerShell, batch file, Tcl or Expect that touches a safety function",
+   "with": "load state, as writer, and worklist"
+  },
+  {
    "from": "defect-testing:python",
    "what": "Programs that could change a trip point, bypass or output",
    "with": "load state, as writer, and worklist"

@@ -1,0 +1,20 @@
+# Correct unit that looks like the planted defects. Nothing here is reported.
+[Unit]
+Description=Modbus gateway of the line
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+User=gateway
+Group=gateway
+ExecStart=/usr/local/bin/gateway --port 1502
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

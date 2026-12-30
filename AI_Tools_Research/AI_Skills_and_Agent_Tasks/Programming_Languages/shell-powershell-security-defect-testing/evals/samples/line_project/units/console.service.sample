@@ -1,0 +1,11 @@
+# Sample with planted defects, one label for each. It is read by the tests and is never installed.
+[Unit]
+Description=Console of the panel
+
+[Service]
+NoNewPrivileges=yes
+User=root
+# EXPECT-NEXT SH-SVC-16
+ExecStart=/sbin/agetty --autologin root tty1
+Restart=always
+RestartSec=2
