@@ -7,6 +7,11 @@ Per-product ISA/IEC 62443 security testing checklists ("cheat sheets") at Securi
 - compensating controls where a product cannot meet a requirement natively;
 - session setup and capture instructions for that product (backup and export files, logs, screenshots).
 
+Each product can have two versions, kept side by side:
+
+- **v1** (`..._CheatSheet.pdf`) — the compact table: one row per requirement with steps, evidence and pass criteria.
+- **v2** (`..._CheatSheet_v2.pdf`) — one full-width card per requirement that spells out what to check and separates the work into **Verify** (read the setting on the product), **Validate** (the evidence that proves it: screens, configuration files, logs, packet capture fields, ReadOnlyEnum findings) and **Test** (marked read-only or intrusive), with adjudication criteria for **Pass, Partial, Fail, N/A and Deferred**. Deferred is for intrusive tests that need written authorization, a test zone and test equipment. v2 also adds an AI-assisted review section with ready-to-use prompts for reviewing interfaces, configuration files, logs, captures, manuals and requirement adjudication, and a numbered evidence-capture block. v2 names only native product features and open-source tools.
+
 The default posture is read-only. Steps that change configuration or stress a device are only for isolated or representative systems with written authorization.
 
 Component types follow ISA/IEC 62443-4-2: **EDR** embedded device, **HDR** host device, **NDR** network device, **SAR** software application.
@@ -125,3 +130,13 @@ Component types follow ISA/IEC 62443-4-2: **EDR** embedded device, **HDR** host 
 | Siemens DIGSI 5 | SAR | `Siemens_DIGSI5_62443_SL3_CheatSheet.pdf` |
 | Siemens Desigo CC | SAR | `Siemens_DesigoCC_62443_SL3_CheatSheet.pdf` |
 | Siemens WinCC | SAR | `Siemens_WinCC_62443_SL3_CheatSheet.pdf` |
+
+## v2 checklists (3)
+
+One example of each kind is published first; more products will follow.
+
+| Product | Type | File |
+|---|---|---|
+| Cisco Catalyst 9300 | NDR | `CiscoCatalyst9300_62443_SL3_CheatSheet_v2.pdf` |
+| Inductive Automation Ignition 8.1 / 8.3 | SAR | `Ignition_8.1_8.3_62443_SL3_TestCheatSheet_v2.pdf` |
+| Windows 11 | HDR | `Windows11_62443_SL3_CheatSheet_v2.pdf` |
