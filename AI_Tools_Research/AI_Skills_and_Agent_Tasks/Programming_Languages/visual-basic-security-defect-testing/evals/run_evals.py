@@ -656,6 +656,11 @@ def anywhere(d):
     expect("a project without anything to find is not an error", scan.scan(src)["findings"] == [] and vbflow.Project([u]) is not None)
 
 
+def scan_line(root, f):
+    with open(os.path.join(root, f["file"]), encoding="cp1252", errors="replace") as fh:
+        return fh.read().split("\n")[f["line"] - 1]
+
+
 def training(d):
     """Tested findings of every kind of file become training records with the right procedure."""
     code = os.path.join(d, "code")
@@ -667,7 +672,7 @@ def training(d):
     write(code, {"old.bas": macro.encode("cp1252"), "book.xlsm": make_office.book({"Data": ({"A1": 5, "B1": "#REF!"}, {})}, macros=parts)})
     tested, count = [], collections.Counter()
     for f in scan.scan(code)["findings"]:                       # the first two findings of each file have an answer
-        tested.append({"finding": f, "result": ("confirmed", "not_reproduced", "inconclusive")[count[f["file"]] % 3]})
+        tested.append({"finding": f, "result": "confirmed" if f["rule"] in scan.HIDE else ("confirmed", "not_reproduced", "inconclusive")[count[f["file"]] % 3]})
         count[f["file"]] += 1
     write(d, {"results.json": json.dumps({"results": tested})})
     out = os.path.join(d, "training.jsonl")
@@ -683,6 +688,9 @@ def training(d):
     expect("a record of a procedure reaches from its first to its last line", rows and not odd, odd)
     expect("each record names its kind of Visual Basic", {r["language"] for r in rows} == {"visual basic 6", "vba", "vbscript", "visual basic .net"}, {r["language"] for r in rows})
     expect("a file with letters of an old code page is read, and its password is left out", any(name(r) == "old.bas" and "Go\u00df" in r["code"] and "secret removed" in r["code"] for r in rows) and all("plant4711" not in r["code"] for r in rows if name(r) == "old.bas" or name(r).startswith("book")), [r for r in rows if name(r) == "old.bas"])
+    hidden = {(f["file"], scan_line(code, f)) for f in known if f["rule"] in scan.HIDE and "!" not in f["file"] and f["file"].endswith(SOURCES)}
+    shown = [(n, x) for n, x in hidden for r in rows if name(r) == n and x in r["code"].split("\n")]
+    expect("no line with a secret of any kind that the scanner hides is in the training data", {"VB-NET-09", "VB-PRT-11"} <= {f["rule"] for f in known} and hidden and not shown, shown or sorted({f["rule"] for f in known if f["rule"] in scan.HIDE}))
     expect("tested findings in cells are counted and left out", "are not in code" in text, text)
 
 
