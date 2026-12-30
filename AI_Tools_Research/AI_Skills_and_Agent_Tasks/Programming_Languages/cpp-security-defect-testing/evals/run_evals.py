@@ -536,8 +536,27 @@ def learning(d):
     expect("the format for model output takes every check of this skill, and no other", not lost and not re.search(shape, "PY-SEC-01"), lost[:9])
 
 
+def training(d):
+    """Tested findings of every kind of file become training records, also in an old encoding, and a found password stays out."""
+    source = '#include <cstring>\nvoid copy(const char *a) {\n    const char *password = "plant4711";\n    char b[8];     /* Gr\u00f6\u00dfe */\n    strcpy(b, a);\n    login(b, password);\n}\n'
+    names = ["a.cpp", "b.C", "c.hpp", "d.ino", "e.cxx"]
+    for n in names:
+        os.makedirs(os.path.join(d, "code"), exist_ok=True)
+        with open(os.path.join(d, "code", n), "wb") as fh:
+            fh.write(source.encode("cp1252"))
+    tested = [{"finding": f, "result": "confirmed"} for f in scan.scan(os.path.join(d, "code"))["findings"]]
+    tested.append({"finding": dict(tested[0]["finding"], file="settings.xml"), "result": "confirmed"})
+    write(d, {"results.json": json.dumps({"results": tested})})
+    out = os.path.join(d, "training.jsonl")
+    code, text = run("PY", os.path.join(HERE, "..", "variants", "ml", "export_training.py"), "--results", os.path.join(d, "results.json"), "--code", os.path.join(d, "code"), "--out", out)
+    rows = [json.loads(x) for x in open(out, encoding="utf-8")] if code == 0 else []
+    expect("training data holds every kind of file that the scanner reads, also in an old encoding", {r["id"].split(":")[0] for r in rows} == set(names) and any("Gr\u00f6\u00dfe" in r["code"] for r in rows), text)
+    expect("a found password does not get into the training data", any("secret removed" in r["code"] for r in rows) and not any("plant4711" in r["code"] for r in rows), rows[:2])
+    expect("tested findings outside of code are counted and left out", "1 tested findings are not in code" in text, text)
+
+
 if __name__ == "__main__":
-    for part in (detection, reading, surface_check, versions, compiled, proofs, fixes, hidden, connections, anywhere, learning):
+    for part in (detection, reading, surface_check, versions, compiled, proofs, fixes, hidden, connections, anywhere, learning, training):
         with tempfile.TemporaryDirectory() as folder:
             part(folder)
     count = collections.Counter(checks)

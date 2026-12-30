@@ -552,9 +552,34 @@ def anywhere(d):
     expect("a project without anything to find is not an error", scan.scan(src)["findings"] == [], scan.scan(src)["findings"])
 
 
+def training(d):
+    """Tested findings of every kind of file become training records, also in an old encoding, and a found password stays out."""
+    source = 'function go(req) {\n    const password = "plant4711";\n    eval(req.query.x);     // Gr\u00f6\u00dfe\n    login(password);\n}\n'
+    names = ["a.js", "b.ts", "c.mjs"]
+    for n in names:
+        os.makedirs(os.path.join(d, "code"), exist_ok=True)
+        with open(os.path.join(d, "code", n), "wb") as fh:
+            fh.write(source.encode("cp1252"))
+    page = "<html>\n<script>\nfunction show() {\n    document.body.innerHTML = location.hash;     // Gr\u00f6\u00dfe\n}\n</script>\n</html>\n"
+    nodes = [{"id": "t", "type": "tab", "label": "T"}] + [{"id": n, "type": "function", "z": "t", "name": n, "func": f, "wires": [[]]} for n, f in (("count", "let n = flow.get('n') || 0;\nawait new Promise(r => setTimeout(r, 9));\nflow.set('n', n + 1);\nreturn msg;"), ("wait", "while (!global.get('ready')) { }\nreturn msg;"))]
+    write(os.path.join(d, "code"), {"p.html": page.encode("cp1252"), "flows.json": json.dumps(nodes + [{"id": "b", "type": "mqtt-broker", "name": "b", "broker": "x", "port": "1883", "usetls": False}], indent=1)})
+    names += ["p.html", "flows.json"]
+    tested = [{"finding": f, "result": "confirmed"} for f in scan.scan(os.path.join(d, "code"))["findings"]]
+    tested.append({"finding": dict(tested[0]["finding"], file="settings.xml"), "result": "confirmed"})
+    write(d, {"results.json": json.dumps({"results": tested})})
+    out = os.path.join(d, "training.jsonl")
+    code, text = run("PY", os.path.join(HERE, "..", "variants", "ml", "export_training.py"), "--results", os.path.join(d, "results.json"), "--code", os.path.join(d, "code"), "--out", out)
+    rows = [json.loads(x) for x in open(out, encoding="utf-8")] if code == 0 else []
+    expect("training data holds every kind of file that the scanner reads, also in an old encoding", {r["id"].split(":")[0] for r in rows} == set(names) and any("Gr\u00f6\u00dfe" in r["code"] for r in rows), text)
+    expect("a found password does not get into the training data", any("secret removed" in r["code"] for r in rows) and not any("plant4711" in r["code"] for r in rows), rows[:2])
+    flow = {r["id"]: r["code"] for r in rows if r["id"].startswith("flows.json")}
+    expect("a record of a Node-RED flow holds the code of its node", {"flows.json:count#count", "flows.json:wait#wait"} == set(flow) and all(x.endswith("return msg;") and "async function (msg" not in x for x in flow.values()), flow)
+    expect("tested findings outside of code are counted and left out", "tested findings are not in code" in text, text)
+
+
 if __name__ == "__main__":
     want = sys.argv[1:]
-    for part in (detection, reading, surface_check, versions, analyzers, proofs, fixes, connections, anywhere):
+    for part in (detection, reading, surface_check, versions, analyzers, proofs, fixes, connections, anywhere, training):
         if want and part.__name__ not in want:
             continue
         with tempfile.TemporaryDirectory() as folder:

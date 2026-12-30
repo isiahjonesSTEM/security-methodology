@@ -22,7 +22,7 @@ python3 variants/ml/export_training.py --results work/results/results.json \
     --code work/code --out training.jsonl
 ```
 
-Only tested findings are exported, because only those have a known answer. The file contains your code, so keep it private.
+Every kind of file that the scanner reads is exported: JavaScript and TypeScript files, scripts inside of pages such as `.html`, `.vue` and `.ejs`, and the function nodes of Node-RED flows, also in an old encoding. Only tested findings are exported, because only those have a known answer. Findings in settings, packages and compiled files are counted and left out, because they are not code. The file contains your code, so keep it private.
 
 ## Limits
 
