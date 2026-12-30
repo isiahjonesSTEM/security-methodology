@@ -1,0 +1,3 @@
+[[projects]] # EXPECT GO-PKG-09 GO-PKG-07
+  name = "github.com/satori/go.uuid"
+  version = "v1.2.0"

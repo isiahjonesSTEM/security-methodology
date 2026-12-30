@@ -1,0 +1,6 @@
+[Unit]
+Description=Gateway
+
+[Service]
+ExecStart=/opt/gateway/gateway ; EXPECT GO-RUN-02
+Environment=MODE=plant

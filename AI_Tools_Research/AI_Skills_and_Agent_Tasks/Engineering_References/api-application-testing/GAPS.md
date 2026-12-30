@@ -168,6 +168,7 @@ What this skill does not do yet, or was never tried on.
   6. Give C# code, web.config files and .NET programs, also DLL and EXE files without their source, to `csharp-security-defect-testing`.
   7. Give classic ASP pages, VBScript and Visual Basic .NET code to `visual-basic-security-defect-testing`.
   8. Give web programs written in a shell, and the scripts that start the application, to `shell-powershell-security-defect-testing`.
+  9. Give Go code, `go.mod` files and compiled Go programs to `go-security-defect-testing`.
 - **Where:** `assets/parts-template.csv`
 - **Closed when:** Each program that reaches control has a parts list and a code test by its maker or a skill
 

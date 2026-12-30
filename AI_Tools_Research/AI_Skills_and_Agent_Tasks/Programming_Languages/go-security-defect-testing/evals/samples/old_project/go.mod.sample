@@ -1,0 +1,18 @@
+module git.plant.example/gateway
+
+go 1.16 // EXPECT GO-OLD-01
+
+toolchain go1.21.4 // EXPECT GO-BLD-04
+
+godebug tlsrsakex=1 // EXPECT GO-OLD-03
+
+require (
+	github.com/boltdb/bolt v1.3.1 // EXPECT GO-PKG-07
+	github.com/goburrow/serial v0.1.0 // EXPECT GO-PKG-07 GO-PKG-08
+	github.com/shopsprint/decimal v1.3.3 // EXPECT GO-PKG-02
+	github.com/plant/driver v0.0.0-20210304050607-abcdefabcdef // EXPECT GO-PKG-06
+	git.plant.internal/tags v1.2.0 // EXPECT GO-PKG-10 GO-PKG-04
+	golang.org/x/crypto v0.1.0
+)
+
+replace golang.org/x/crypto => github.com/somebody/crypto v0.1.0 // EXPECT GO-PKG-03

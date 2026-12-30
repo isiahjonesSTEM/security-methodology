@@ -1,0 +1,2 @@
+server: https://plant.example
+password: ${READER_PASSWORD}

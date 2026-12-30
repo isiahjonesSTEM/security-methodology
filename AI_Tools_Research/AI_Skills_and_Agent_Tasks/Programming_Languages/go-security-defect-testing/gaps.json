@@ -1,0 +1,410 @@
+{
+ "about": "What this skill does not do yet, or was never tried on.",
+ "gaps": [
+  {
+   "id": "GO-GAP-01",
+   "topic": "TinyGo",
+   "state": "not tested",
+   "missing": "The checks for TinyGo and small boards (`GO-TNY`) read the code only. TinyGo itself was not run, neither in its simulator nor on a board.",
+   "why": "The ready-made TinyGo could not be loaded on the computer where this skill was made, and a board needs somebody who connects it.",
+   "matters": "TinyGo does several things in another way: interrupts, goroutines, `recover` on some boards, memory, reflection. A device without a watchdog stays dead.",
+   "add": "Runs with TinyGo, first in the simulator and then on your board.",
+   "how": [
+    "Install TinyGo on a test computer.",
+    "Run the kit step `tinygo`. It builds `evals/samples/device.go` for a common board, without loading it.",
+    "Run `product` with a project of yours, and correct `tiny()` in `checks_plant.py`.",
+    "On a spare board that controls nothing: throw a panic, pull the power, block the bus, and look at each pin and at the watchdog.",
+    "Teach `prove.py` to compile a proof with `tinygo test`, and add it to `run_evals.py`."
+   ],
+   "where": [
+    "scripts/checks_plant.py",
+    "scripts/prove.py",
+    "evals/samples/device.go"
+   ],
+   "needs": "TinyGo and a spare board",
+   "kit": "tinygo",
+   "done_when": "The kit step passes, and the state of each pin after a panic and a power cut is written down for one real board",
+   "roadmap": []
+  },
+  {
+   "id": "GO-GAP-02",
+   "topic": "Windows, macOS and FreeBSD",
+   "state": "not tested",
+   "missing": "Everything was run on Linux on an x86 computer with 64 bits. The scanner reads files for every system, but no proof ran on Windows, macOS or FreeBSD.",
+   "why": "They were not there. A private computer for each step exists on Linux only.",
+   "matters": "Paths, file rights, open files that cannot be deleted, services, the registry and signals behave differently. Many gateways and clients run as a Windows service.",
+   "add": "Results of the kit on each system you ship to.",
+   "how": [
+    "Install Python, git and Go on a test computer with that system.",
+    "Run the kit there with `--test-computer \"YOUR NAME, NAME OF THE COMPUTER\"`. Proofs then run without a fence, so use a computer that is there for tests.",
+    "Repeat each finding marked `needs_other_system`.",
+    "Write each difference into a sample, or a correction in `prove.py` or `ProofKit.go`."
+   ],
+   "where": [
+    "scripts/prove.py",
+    "scripts/runner/ProofKit.go"
+   ],
+   "needs": "A test computer for each system",
+   "kit": "system",
+   "done_when": "All kit steps that need no person pass there, and one finding about a path, a file right and a service each was repeated",
+   "roadmap": [
+    {
+     "skill": "os-testing:windows",
+     "add": "How Windows starts, isolates and updates a service written in Go"
+    },
+    {
+     "skill": "os-testing:freebsd",
+     "add": "Jails, services and file rights around a Go program"
+    }
+   ]
+  },
+  {
+   "id": "GO-GAP-03",
+   "topic": "Small and 32-bit processors",
+   "state": "partly covered",
+   "missing": "The checks know that `int` has 32 bits there and that 64-bit atomic fields need the right place. Programs for ARM were compiled and read, but no proof ran on ARM, MIPS or a 32-bit computer.",
+   "why": "It needs such a computer or an emulator.",
+   "matters": "A counter that is right on the desktop can become negative on the controller, and an atomic call can end the program.",
+   "add": "Runs on the processor that your product uses.",
+   "how": [
+    "Build the proof for the target: `GOOS=linux GOARCH=arm GOARM=7 go test -c`.",
+    "Run normal use and control there, from a copy of the folder that `prove.py` made, or under an emulator such as QEMU.",
+    "Compare with the result here. If they differ, trust the target.",
+    "Add the difference to `values.go` or `parallel.go`."
+   ],
+   "where": [
+    "scripts/prove.py",
+    "evals/samples/values.go"
+   ],
+   "needs": "A test controller, a spare gateway or an emulator",
+   "kit": "target",
+   "done_when": "One confirmed finding gives the same result on the target and here",
+   "roadmap": [
+    {
+     "skill": "virtualization-testing:kvm-qemu",
+     "add": "Running code of a controller in QEMU, and what an emulator gets wrong"
+    }
+   ]
+  },
+  {
+   "id": "GO-GAP-04",
+   "topic": "Go that calls C, and assembly",
+   "state": "partly covered",
+   "missing": "The Go side is checked: memory of C, sizes, pointers, error codes. The C side goes to its own skill. Proofs are compiled without C, except for the race detector, so a package with `import \"C\"` needs a stand-in. Assembly is named, and not read.",
+   "why": "C code of the project is code of other people that would run while it is compiled, and there is no skill for assembly yet.",
+   "matters": "Many drivers for controllers, historians and devices are a thin Go layer over a vendor library.",
+   "add": "A test of both halves.",
+   "how": [
+    "Give the C files to `c-security-defect-testing`, and join the results on the POA&M.",
+    "Prove the Go side with a stand-in: put the calls of C behind an interface, or use `alone` with the files that do not import C.",
+    "For the whole, build a test program on a test computer with `-race`, `-asan` and `GODEBUG=cgocheck=1`, after a person agreed.",
+    "For assembly, compare it with the version in Go for many inputs in a fuzz test."
+   ],
+   "where": [
+    "scripts/checks_run.py",
+    "scripts/prove.py"
+   ],
+   "needs": "The vendor library, and a person who agrees to compile it",
+   "kit": null,
+   "done_when": "Each call of C in one real project has a finding, a proof, or a name of who looked at it",
+   "roadmap": [
+    {
+     "skill": "defect-testing:assembly",
+     "add": "Assembly in Go packages, compared with the version in Go"
+    }
+   ]
+  },
+  {
+   "id": "GO-GAP-05",
+   "topic": "Frameworks, routes and settings at work",
+   "state": "partly covered",
+   "missing": "Routes of `net/http`, gin, echo, fiber, chi, gorilla, gRPC and others are read from the code. Middleware that a setting turns on, code that a generator makes later, and a proxy in front are not seen.",
+   "why": "What a program really serves is decided when it starts.",
+   "matters": "A route that looks open can be protected by the proxy, and one that looks protected can be reached on another port.",
+   "add": "The list of routes and rights that the running program really has.",
+   "how": [
+    "Start the program on a test computer. Print its routes, for example with `chi.Walk`, `gin.Engine.Routes` or gRPC reflection, and compare them with `interfaces.py`.",
+    "Load the list into the API testing skill, and call each route without login and as each role.",
+    "Add what the scanner got wrong as a sample in `web.go` or `clean.go`, and correct `routes()` in `checks_sec.py` or `interfaces.py`."
+   ],
+   "where": [
+    "scripts/checks_sec.py",
+    "scripts/interfaces.py",
+    "evals/samples/web.go"
+   ],
+   "needs": "A test installation with its settings",
+   "kit": "product",
+   "done_when": "The list of the running program and the list of `interfaces.py` agree, or each difference is explained",
+   "roadmap": []
+  },
+  {
+   "id": "GO-GAP-06",
+   "topic": "Plant modules and protocols",
+   "state": "partly covered",
+   "missing": "The checks know common modules for Modbus, OPC UA, S7, BACnet, IEC 104, MQTT, SNMP, serial and CAN from their public source. They were tried on made-up samples and by reading public gateways. No controller, broker or device was used, and modules that are not on the list are found by the names of their functions only.",
+   "why": "A skill must not write to equipment by itself, and each maker has modules of their own.",
+   "matters": "A write that nobody checks, or a value in the wrong order of words, looks perfect in the code.",
+   "add": "Names of the modules you use, and a run with a test device.",
+   "how": [
+    "Run `product` with a real gateway. Put each wrong or missed case into `plant.go`, `control.go` or `clean_plant.go`.",
+    "Add the functions of your module that read and write to `SOURCE_CALL` and `WRITES` in `goapi.py`.",
+    "On a test bench, write each register once and read it back with a tool of the maker: address, order of words, scale, sign.",
+    "Cut the connection at each step, and look at the outputs and at what is sent later. Use `dynamic-testing` for that."
+   ],
+   "where": [
+    "scripts/goapi.py",
+    "scripts/checks_plant.py",
+    "evals/samples/plant.go"
+   ],
+   "needs": "A real gateway project and a test bench that controls nothing",
+   "kit": "hardware",
+   "done_when": "Every read and write of one real project is named by the scanner, and was compared with the device",
+   "roadmap": [
+    {
+     "skill": "protocol-testing:modbus-tcp",
+     "add": "Modbus from the outside: addresses, exceptions and gateways"
+    },
+    {
+     "skill": "protocol-testing:opc-ua",
+     "add": "OPC UA policies, certificates and quality"
+    },
+    {
+     "skill": "protocol-testing:mqtt",
+     "add": "Rights in a broker, retained commands and last will"
+    }
+   ]
+  },
+  {
+   "id": "GO-GAP-07",
+   "topic": "Functional safety",
+   "state": "partly covered",
+   "missing": "The checks see writes to a safety system, outputs after a panic or a lost connection, limits, quality, age, units, heartbeats, simulation modes and answers of an AI, mostly by name. They do not see whether the safety function itself is right, or what a safe state is for your process.",
+   "why": "That needs the hazard analysis, the safety requirements and the plant.",
+   "matters": "A wrong value on a screen or a command without a limit can hurt people. A clean scan proves very little about that.",
+   "add": "The names your code uses, and a link from each output to its requirement and test.",
+   "how": [
+    "Add your own names to `PLANTWORD` and `SAFETYWORD` in `goapi.py`.",
+    "For each output, add a proof that panics in the middle, and one with a bad and an old value, and read the state.",
+    "Load each safety function that this program can reach into `safety-systems-testing`, and name the program as `writer`.",
+    "Send every `GO-SAF` finding to your functional safety person before a fix is approved."
+   ],
+   "where": [
+    "scripts/goapi.py",
+    "scripts/checks_plant.py",
+    "evals/samples/control.go"
+   ],
+   "needs": "Your safety requirements and a functional safety person",
+   "kit": "product",
+   "done_when": "Each output of your project is named by a check or has its own test, and the safety person has seen the list",
+   "roadmap": []
+  },
+  {
+   "id": "GO-GAP-08",
+   "topic": "Rights of each user",
+   "state": "partly covered",
+   "missing": "A command, address or function without any sign of a login or right is reported. Whether the right person may do the right thing is not checked.",
+   "why": "The rules for who may do what are in your design, not in the code.",
+   "matters": "Many device protocols have no login, so this program is the only place that can refuse a dangerous command.",
+   "add": "A table of commands and roles, and tests made from it.",
+   "how": [
+    "Write down each command, who may send it, and in which operating mode.",
+    "Add a proof per command: allowed role works, other role is refused, no login is refused.",
+    "Load the table into `dynamic-testing` as `roles`. It tries each command as each role, and as nobody.",
+    "Test 1.1, 1.2, 2.1, 2.5, 2.6 and 3.8 of the program with `iec-62443-testing`, on each interface, at the target level."
+   ],
+   "where": [
+    "scripts/checks_sec.py",
+    "scripts/interfaces.py"
+   ],
+   "needs": "Your list of commands and roles",
+   "kit": null,
+   "done_when": "Every command in the table has a proof for each role",
+   "roadmap": []
+  },
+  {
+   "id": "GO-GAP-09",
+   "topic": "Interfaces under real traffic",
+   "state": "not covered",
+   "missing": "No interface is run as a whole with wrong, late, repeated or very large input, or for a long time. Slow leaks of goroutines, memory and open files, and the behavior of a broker with thousands of clients, are not measured.",
+   "why": "This skill proves one function at a time. Running a whole interface needs its own environment, limits and approvals.",
+   "matters": "Defects between functions, such as a session that lives on or a slow loss of memory, often do not show in single proofs.",
+   "add": "A run with `dynamic-testing`, with its result on the POA&M.",
+   "how": [
+    "Load the list from `interfaces.py` into `dynamic-testing` as `interfaces`.",
+    "Have a person choose the lab, spare, backup or maintenance window, and approve the scope.",
+    "Run the intrusive cases under an order that lists the intrusive class. Build the test version with `-race` for part of the time.",
+    "For a long run, write goroutines, memory, open files and response time as measures into `operational-test-evaluation`. `net/http/pprof` or `expvar` give them on a closed port of the test system.",
+    "Record what was not run on the POA&M."
+   ],
+   "where": [
+    "scripts/interfaces.py",
+    "SKILL.md"
+   ],
+   "needs": "An isolated test environment and a person who approves it",
+   "kit": null,
+   "done_when": "Every interface in the list was run, or is on the POA&M with a reason",
+   "roadmap": []
+  },
+  {
+   "id": "GO-GAP-10",
+   "topic": "Defects the scanner misses",
+   "state": "partly covered",
+   "missing": "In 553 small repairs from the history of 77 public projects, the scan reported something at the repaired lines in 77, and no longer after the repair in 53. In 50 of them, picked at random and read by an AI, about 20 repaired a general mistake that a rule could see, and the scan named 6. The others changed the logic of one product, which no rule can know.",
+   "why": "The reader works without compiling, does not know the rules of your product, and leaves out what would drown a report.",
+   "matters": "A clean scan can hide a serious defect.",
+   "add": "Reading by people and agents along the list in step 2 of `SKILL.md`, and knowledge about the modules you use.",
+   "how": [
+    "Measure first: `python3 evals/measure_fixes.py FOLDER`, with git clones of projects like yours.",
+    "Add what a module gives back, where its data comes from and what makes it harmless to `goapi.py`.",
+    "Measure again with another `--part`, and keep the change only if more is found without more false alarms.",
+    "Always add `--analyze`, and `--sarif` with the analyzer you own.",
+    "Compare both lists with `verify.py compare` of the `independent-verification` skill. Add what only the other one found, once confirmed, as samples."
+   ],
+   "where": [
+    "scripts/goapi.py",
+    "scripts/flow.py",
+    "evals/measure_fixes.py"
+   ],
+   "needs": "Time, and clones of projects like yours",
+   "kit": null,
+   "done_when": "The modules of your project are in `goapi.py`, and the measured results did not get worse",
+   "roadmap": []
+  },
+  {
+   "id": "GO-GAP-11",
+   "topic": "Races that need many processors or a long time",
+   "state": "partly covered",
+   "missing": "A proof runs for seconds on this computer. A race that shows once a week, or only on eight processors, can be missed. The answer is then \"not reproduced\", which is no proof that the code is right.",
+   "why": "Nobody can try every order in which goroutines run.",
+   "matters": "Races end gateways at night, and nobody can repeat them.",
+   "add": "More runs, and the detector on real traffic of a test system.",
+   "how": [
+    "Give the attack more goroutines and rounds, and run it with `race` in the record.",
+    "With Go 1.25 or later, `testing/synctest` makes time and order repeatable. Use it in a proof when the product has that version.",
+    "Run a test build with `-race` in the lab for some days, with recorded traffic.",
+    "For a finding about a lock that is forgotten in one place, repair it even when the proof stays quiet, and say so in the pull request."
+   ],
+   "where": [
+    "scripts/prove.py",
+    "assets/proof_template.go"
+   ],
+   "needs": "A test system, and time",
+   "kit": null,
+   "done_when": "Each finding of the kind GO-CON and GO-GOR was run with the race detector, or a person decided it",
+   "roadmap": []
+  },
+  {
+   "id": "GO-GAP-12",
+   "topic": "Large projects",
+   "state": "partly covered",
+   "missing": "A scan needs about 2.5 GB of memory for each million lines. The largest public project that was tried, with 2.9 million lines, did not fit into 5 GB as a whole and was read by folder. Values are then not followed from one folder into another.",
+   "why": "All packages are kept in memory, so that values can be followed across them.",
+   "matters": "A project that is cut into parts can hide a path that crosses the parts.",
+   "add": "A computer with enough memory, or a cut along the borders of modules.",
+   "how": [
+    "Scan the whole project on a computer with enough memory first.",
+    "If that is not possible, scan each module, or each program below `cmd` with the packages it uses.",
+    "Write on the POA&M which borders were not crossed, and read the functions at these borders by hand."
+   ],
+   "where": [
+    "scripts/scan.py",
+    "scripts/gotypes.py"
+   ],
+   "needs": "Memory",
+   "kit": null,
+   "done_when": "The project was read as a whole, or each border has the name of a person who looked at it",
+   "roadmap": []
+  },
+  {
+   "id": "GO-GAP-13",
+   "topic": "Newer versions of Go",
+   "state": "partly covered",
+   "missing": "The surface was compared with fifteen versions from Go 1.6 to 1.27 and with the release candidate of 1.28, whose 41 new names are not listed yet. The source reader knows Go up to 1.27.",
+   "why": "They came after this skill, or are not released yet.",
+   "matters": "A new function can bring a new way in, and a changed default can break a product. The `go` line decides which behavior counts.",
+   "add": "The names of the newer version.",
+   "how": [
+    "Install the new version and run `surface.py --self-check`. It prints every name that is not listed.",
+    "Add the names to `scripts/std.txt`, and for a new package or setting a row with a risk and a test to the language surface.",
+    "Run the proofs with `--go` and the new version, and `deps.py --refresh-dates`."
+   ],
+   "where": [
+    "references/language-surface.md",
+    "scripts/std.txt",
+    "scripts/gomodel.py"
+   ],
+   "needs": "The newer Go",
+   "kit": "names",
+   "done_when": "The self-check passes with the version you use and names nothing new",
+   "roadmap": []
+  },
+  {
+   "id": "GO-GAP-14",
+   "topic": "Coding rules and test coverage",
+   "state": "partly covered",
+   "missing": "`references/coding-standards.md` names the closest rules of staticcheck, gosec, go vet and others. Compliance with a coding rule is not measured, and coverage of your tests is not read.",
+   "why": "Compliance needs every rule, a plan and recorded exceptions, and several rules can only be judged by people.",
+   "matters": "Contracts can ask for a standard or a coverage limit by name.",
+   "add": "Results of your compliance tool and your coverage tool.",
+   "how": [
+    "Export the results of your tool, such as golangci-lint, as SARIF and pass them with `--sarif`.",
+    "For coverage, read the result of `go test -cover` or your tool, and enter the limit in the checks CH-06 and CH-07 of the `quality-control` skill."
+   ],
+   "where": [
+    "scripts/reports.py",
+    "references/coding-standards.md"
+   ],
+   "needs": "Your tool and its results",
+   "kit": null,
+   "done_when": "Every finding of your tool appears on the POA&M with its rule number",
+   "roadmap": []
+  },
+  {
+   "id": "GO-GAP-15",
+   "topic": "Other AI models",
+   "state": "not tested",
+   "missing": "How well the language, multimodal and machine learning versions work on real models.",
+   "why": "They need accounts and models of others, and the result changes with each model version.",
+   "matters": "A model that misses most defects looks as sure of itself as one that finds them.",
+   "add": "A measured score for each model and version you use.",
+   "how": [
+    "Run the `model` step to get the questions, and give them to your model with the single file.",
+    "Run it again with `--answers`. Record model, version, date and score in the table of variants.",
+    "For images, scans or audio, prepare five examples whose answer you know, and score them the same way.",
+    "Do not use a model below your limit without a person who reads the same code.",
+    "Load the score into `quality-assurance` with `load models`. It says when the model may have a role, and when it has to be measured again."
+   ],
+   "where": [
+    "variants/README.md",
+    "variants/llm.md",
+    "variants/lmm.md",
+    "variants/ml"
+   ],
+   "needs": "Access to the model",
+   "kit": "model",
+   "done_when": "The table of variants shows a score for each model you use",
+   "roadmap": []
+  },
+  {
+   "id": "GO-GAP-16",
+   "topic": "Real pull requests",
+   "state": "not tested",
+   "missing": "Opening a pull request on the real GitHub service, and on GitLab, Bitbucket, Azure DevOps or Gerrit.",
+   "why": "The tests use a stand-in so that nothing is sent. The other services have interfaces of their own.",
+   "matters": "A difference in rights or settings can stop the approval step, which everything after it depends on.",
+   "add": "One real run for GitHub, and a sender for the service you use.",
+   "how": [
+    "Run the `github` step in a private test repository.",
+    "For another service, use `fix_pr.py package` now. To add it, write a sender beside `open` in `fix_pr.py` with the same rules: private only, nothing merged, one per finding.",
+    "Teach `tracker.py` to read decisions from that service."
+   ],
+   "where": [
+    "scripts/fix_pr.py"
+   ],
+   "needs": "A private test repository",
+   "kit": "github",
+   "done_when": "A person approved and merged one test finding through your service",
+   "roadmap": []
+  }
+ ]
+}

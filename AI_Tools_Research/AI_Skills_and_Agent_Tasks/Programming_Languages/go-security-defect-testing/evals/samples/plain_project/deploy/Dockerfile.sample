@@ -1,0 +1,8 @@
+FROM golang:1.27-alpine3.23 AS build
+COPY . /src
+RUN cd /src && CGO_ENABLED=0 go build -trimpath -o /reader ./cmd/reader
+
+FROM gcr.io/distroless/static-debian13:nonroot
+COPY --from=build /reader /reader
+USER nonroot
+ENTRYPOINT ["/reader"]

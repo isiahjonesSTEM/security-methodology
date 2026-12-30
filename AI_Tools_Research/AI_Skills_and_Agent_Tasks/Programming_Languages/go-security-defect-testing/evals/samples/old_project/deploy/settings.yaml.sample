@@ -1,0 +1,4 @@
+broker:
+  url: tcp://broker.plant.example:1883
+  username: gateway
+  password: Vx7-quarry-81 # EXPECT GO-SEC-01
