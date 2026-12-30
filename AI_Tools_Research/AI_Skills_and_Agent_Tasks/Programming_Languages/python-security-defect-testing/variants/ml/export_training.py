@@ -5,33 +5,56 @@
 
 One record per tested function: the code, and whether a test confirmed a defect. Untested and inconclusive
 findings are left out, because their labels are not known. The code is yours, so treat the file as
-confidential. Secrets are replaced before writing, but only those the scanner found.
+confidential. It takes every kind of file that the scanner reads. Findings in settings, packages and compiled files are not
+code; they are counted and left out. Secrets are replaced before writing, but only those the scanner found.
 """
 import argparse
+import io
 import json
 import os
+import sys
+import tokenize
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts"))
+import scan         # noqa: E402
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("--results", required=True)
 ap.add_argument("--code", required=True)
 ap.add_argument("--out", required=True)
 a = ap.parse_args()
+
+
+def lines_of(path):
+    """The lines of a file as the scanner counts them, also with letters of an old code page."""
+    with open(path, "rb") as fh:
+        raw = fh.read()
+    try:
+        text = raw.decode(tokenize.detect_encoding(io.BytesIO(raw).readline)[0])
+    except (SyntaxError, UnicodeDecodeError):       # old code without a word about its encoding
+        text = raw.decode("cp1252", "replace")
+    return text.splitlines()
+
+
 with open(a.results, encoding="utf-8") as fh:
     results = json.load(fh)["results"]
 secret = {(r["finding"]["file"], n) for r in results if r["finding"]["rule"] in ("PY-SEC-01", "EXP-02")
           for n in range(r["finding"]["line"], r["finding"]["end_line"] + 1)}
-rows = {}
+code = {os.path.relpath(p, a.code).replace(os.sep, "/"): p for p in scan.python_files(a.code)}
+rows, other = {}, 0
 for r in results:
     f = r["finding"]
-    if r["result"] not in ("confirmed", "not_reproduced") or not f["file"].endswith(".py"):
+    if r["result"] not in ("confirmed", "not_reproduced"):
         continue
-    with open(os.path.join(a.code, f["file"]), encoding="utf-8") as fh:
-        lines = fh.read().splitlines()
+    if f["file"] not in code:
+        other += 1
+        continue
+    lines = lines_of(code[f["file"]])
     first, last = f["scope_lines"] or (f["line"], f["end_line"])
     row = rows.setdefault((f["file"], first), {"id": f"{f['file']}:{f['scope']}", "language": "python", "checks": [], "rejected_checks": [],
-        "code": "\n".join("<line with a secret removed>" if (f["file"], n) in secret else lines[n - 1] for n in range(first, last + 1))})
+        "code": "\n".join("<line with a secret removed>" if (f["file"], n) in secret else lines[n - 1] for n in range(max(first, 1), min(last, len(lines)) + 1))})
     row["checks" if r["result"] == "confirmed" else "rejected_checks"].append(f["rule"])
 with open(a.out, "w", encoding="utf-8") as fh:
     for row in rows.values():
         fh.write(json.dumps(dict(row, defect=bool(row["checks"]))) + "\n")
-print(f"{len(rows)} functions, {sum(bool(r['checks']) for r in rows.values())} with a proven defect")
+print(f"{len(rows)} functions, {sum(bool(r['checks']) for r in rows.values())} with a proven defect" + (f"; {other} tested findings are not in code and were left out" if other else ""))
