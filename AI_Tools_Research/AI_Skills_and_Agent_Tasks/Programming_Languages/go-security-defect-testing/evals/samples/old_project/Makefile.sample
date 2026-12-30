@@ -1,0 +1,16 @@
+VERSION ?= 1.0
+
+build:
+	go build -race -o gateway ./cmd/gateway # EXPECT GO-BLD-01
+	go build -tags debug -o gateway-debug ./cmd/gateway # EXPECT GO-BLD-01
+	go build -ldflags "-X main.apiKey=k3nQ8vT2" ./cmd/gateway # EXPECT GO-SEC-05
+
+lint:
+	go vet ./... || true # EXPECT GO-BLD-05
+	go install honnef.co/go/tools/cmd/staticcheck@latest # EXPECT GO-PKG-06
+
+test:
+	go test ./... # EXPECT GO-BLD-06
+
+old:
+	GOOS=nacl go build ./cmd/gateway # EXPECT GO-OLD-07

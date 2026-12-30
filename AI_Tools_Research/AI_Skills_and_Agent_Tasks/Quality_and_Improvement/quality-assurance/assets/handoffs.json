@@ -298,6 +298,28 @@
    "until_then": ""
   },
   {
+   "to": "defect-testing:go",
+   "what": "How much testing each program needs, and who tests it",
+   "file": "effort-for-all-skills.csv",
+   "sends": [
+    "item",
+    "what",
+    "kind",
+    "parts",
+    "effort",
+    "worst",
+    "criteria",
+    "who_tests",
+    "independence",
+    "evidence",
+    "ai_may",
+    "functional_safety",
+    "again_after_months"
+   ],
+   "takes_back": [],
+   "until_then": ""
+  },
+  {
    "to": "verification:independent",
    "what": "Each criterion as a claim to verify, and the independence it needs",
    "file": "criteria-for-verification.csv, effort-for-all-skills.csv",

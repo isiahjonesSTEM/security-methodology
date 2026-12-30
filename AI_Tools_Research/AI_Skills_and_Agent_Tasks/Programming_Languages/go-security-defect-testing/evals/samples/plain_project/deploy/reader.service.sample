@@ -1,0 +1,9 @@
+[Unit]
+Description=Reader
+
+[Service]
+ExecStart=/opt/reader/reader
+Restart=on-failure
+RestartSec=5
+Environment=GOMEMLIMIT=200MiB
+User=reader

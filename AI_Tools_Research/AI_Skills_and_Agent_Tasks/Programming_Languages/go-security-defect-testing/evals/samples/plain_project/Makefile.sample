@@ -1,0 +1,6 @@
+build:
+	CGO_ENABLED=0 go build -trimpath -o reader ./cmd/reader
+
+test:
+	go vet ./...
+	go test -race ./...

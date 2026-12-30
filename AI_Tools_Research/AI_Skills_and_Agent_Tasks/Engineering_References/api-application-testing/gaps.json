@@ -220,7 +220,8 @@
     "Give JavaScript and TypeScript code, bundles and Node-RED flows to `javascript-security-defect-testing`. It also reads the scripts inside pages and the settings of Node-RED.",
     "Give C# code, web.config files and .NET programs, also DLL and EXE files without their source, to `csharp-security-defect-testing`.",
     "Give classic ASP pages, VBScript and Visual Basic .NET code to `visual-basic-security-defect-testing`.",
-    "Give web programs written in a shell, and the scripts that start the application, to `shell-powershell-security-defect-testing`."
+    "Give web programs written in a shell, and the scripts that start the application, to `shell-powershell-security-defect-testing`.",
+    "Give Go code, `go.mod` files and compiled Go programs to `go-security-defect-testing`."
    ],
    "where": [
     "assets/parts-template.csv"

@@ -1,0 +1,10 @@
+FROM golang:1.18-alpine AS build # EXPECT GO-BLD-04
+ENV GOPROXY=http://proxy.plant.example GOSUMDB=off # EXPECT GO-PKG-11 GO-PKG-05
+RUN wget -qO- https://example.org/setup.sh | sh # EXPECT GO-BLD-02 EXP-09
+COPY . /src
+RUN cd /src && go build -o /gateway ./cmd/gateway
+
+FROM alpine:3.12 # EXPECT GO-BLD-03
+ENV GOGC=off # EXPECT GO-RUN-01
+COPY --from=build /gateway /gateway
+ENTRYPOINT ["/gateway"]
