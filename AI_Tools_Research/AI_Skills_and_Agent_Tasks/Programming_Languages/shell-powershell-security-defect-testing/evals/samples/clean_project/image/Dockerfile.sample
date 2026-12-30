@@ -1,0 +1,11 @@
+# Correct file that looks like the planted defects. Nothing here is reported.
+FROM debian:13.2-slim
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+RUN apt-get update \
+    # the version is that of the release
+    && apt-get install -y --no-install-recommends ca-certificates=20250419 \
+    && rm -rf /var/lib/apt/lists/*
+RUN curl -fsS https://tools.example/list.txt | sort > /opt/list.txt
+COPY gateway /usr/local/bin/gateway
+USER 1000:1000
+ENTRYPOINT ["/usr/local/bin/gateway"]

@@ -1,0 +1,6 @@
+# Correct entries that look like the planted defects. Nothing here is reported.
+SHELL=/bin/sh
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+CRON_TZ=UTC
+15 4 * * * reports /usr/bin/flock -n /run/lock/reports /usr/local/bin/reports day 2>&1 | /usr/bin/logger -t reports
+0 5 1 * * reports /usr/local/bin/reports month --name "$(date -u +\%Y-\%m)"

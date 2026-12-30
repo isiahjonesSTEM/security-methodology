@@ -1,0 +1,11 @@
+# Sample with planted defects, one label for each. It is read by the tests and is never installed.
+[Unit]
+Description=Modbus gateway of the line
+
+# EXPECT-NEXT SH-SVC-02 SH-SVC-03
+[Service]
+# EXPECT-NEXT SH-SVC-01 SH-SVC-04 SH-SVC-05
+ExecStart=/usr/local/bin/gateway --port 502 > /var/log/gateway.log
+
+[Install]
+WantedBy=multi-user.target

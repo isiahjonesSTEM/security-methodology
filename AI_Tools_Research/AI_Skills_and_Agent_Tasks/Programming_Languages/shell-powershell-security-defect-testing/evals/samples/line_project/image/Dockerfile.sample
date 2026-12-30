@@ -1,0 +1,13 @@
+# Sample with planted defects, one label for each. It is read by the tests and is never built.
+# EXPECT-NEXT SH-BLD-01
+FROM gcr.example/tools/base
+# EXPECT-NEXT SH-OLD-05
+FROM debian:9
+# EXPECT-NEXT SH-BLD-04
+ENV PLANT_PASSWORD=tank4711level
+# EXPECT-NEXT SH-BLD-05
+RUN curl -fsS https://tools.example/list | tar -x -C /opt
+# EXPECT-NEXT SH-BLD-06
+ADD https://tools.example/agent.tar.gz /opt/
+# EXPECT-NEXT SH-BLD-02 SH-BLD-07
+CMD /opt/agent/run --port 8080

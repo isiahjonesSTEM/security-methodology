@@ -1,0 +1,4 @@
+#!/bin/bash
+# This file is no valid script; the tests expect that this is said. It is never run.
+if true; then
+    echo open

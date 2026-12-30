@@ -56,6 +56,12 @@
    "gives": "Proven defects in Office macros, engineering workbooks, HMI scripts, scheduled scripts, classic web pages and old operator programs"
   },
   {
+   "capability": "defect-testing:shell",
+   "name": "Shell and PowerShell defect testing",
+   "order": 2,
+   "gives": "Proven defects in shell scripts, PowerShell, batch files, Tcl and Expect, and in the timers, services, images, pipelines and installers that start them"
+  },
+  {
    "capability": "defect-testing:sql",
    "name": "SQL defect testing",
    "order": 2,
@@ -5195,6 +5201,438 @@
    ],
    "needs": "defect-testing:vba",
    "because": "What really happened goes back to the finding in the code"
+  },
+  {
+   "from": "defect-testing:python",
+   "when": [
+    "PY-CMD",
+    "language:shell"
+   ],
+   "needs": "defect-testing:shell",
+   "because": "The script behind a call, or the unit, image or pipeline that starts the program, has defects of its own"
+  },
+  {
+   "from": "defect-testing:c",
+   "when": [
+    "language:shell"
+   ],
+   "needs": "defect-testing:shell",
+   "because": "Start scripts, build scripts and commands of system() decide what the program gets and with which rights"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "language:shell"
+   ],
+   "needs": "defect-testing:shell",
+   "because": "Start scripts, installers and build scripts around the program need their own test"
+  },
+  {
+   "from": "defect-testing:sql",
+   "when": [
+    "language:shell"
+   ],
+   "needs": "defect-testing:shell",
+   "because": "Scripts that load, export, back up or change a database lose errors and show passwords"
+  },
+  {
+   "from": "defect-testing:java",
+   "when": [
+    "language:shell"
+   ],
+   "needs": "defect-testing:shell",
+   "because": "Start scripts and service files set the options, rights and folders of the program"
+  },
+  {
+   "from": "defect-testing:nodejs",
+   "when": [
+    "language:shell"
+   ],
+   "needs": "defect-testing:shell",
+   "because": "Package scripts, start scripts, images and pipelines run commands with the rights of the build or the device"
+  },
+  {
+   "from": "defect-testing:dotnet",
+   "when": [
+    "language:shell"
+   ],
+   "needs": "defect-testing:shell",
+   "because": "Install, build and maintenance scripts in PowerShell or batch files need a reader of their own"
+  },
+  {
+   "from": "verification:independent",
+   "when": [
+    "failed",
+    "SH-"
+   ],
+   "needs": "defect-testing:shell",
+   "because": "A fix or finding that fails verification goes back to the skill it came from"
+  },
+  {
+   "from": "validation:intended-use",
+   "when": [
+    "failed",
+    "SH-"
+   ],
+   "needs": "defect-testing:shell",
+   "because": "It does not work in real use, so it goes back to the skill it came from"
+  },
+  {
+   "from": "quality-control:change",
+   "when": [
+    "defect",
+    "SH-"
+   ],
+   "needs": "defect-testing:shell",
+   "because": "Secrets, leftovers and rule violations go to the skill of the language"
+  },
+  {
+   "from": "corrective-action:root-cause",
+   "when": [
+    "test a cause",
+    "SH-"
+   ],
+   "needs": "defect-testing:shell",
+   "because": "The skill of the part tests a cause, and looks for the same defect elsewhere"
+  },
+  {
+   "from": "quality-assurance:process",
+   "when": [
+    "effort"
+   ],
+   "needs": "defect-testing:shell",
+   "because": "The effort, the tester and what an AI may do are set before the test begins"
+  },
+  {
+   "from": "reference:controls-benchmarks",
+   "when": [
+    "SH-"
+   ],
+   "needs": "defect-testing:shell",
+   "because": "Scripts that set or check a setting can fail without a word, so the setting was never there"
+  },
+  {
+   "from": "application-testing:api",
+   "when": [
+    "shell"
+   ],
+   "needs": "defect-testing:shell",
+   "because": "Web programs in a shell, and scripts that call or start the service"
+  },
+  {
+   "from": "ai-testing:agents",
+   "when": [
+    "code",
+    "shell"
+   ],
+   "needs": "defect-testing:shell",
+   "because": "Commands and scripts that an agent writes, starts or changes"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "shell"
+   ],
+   "needs": "defect-testing:shell",
+   "because": "Start scripts, updates and web programs in the firmware of a device are mostly shell scripts"
+  },
+  {
+   "from": "logic-testing:safety-logic",
+   "when": [
+    "language:shell"
+   ],
+   "needs": "defect-testing:shell",
+   "because": "Scripts that reach a safety system, a bypass or a force, or restart something it needs"
+  },
+  {
+   "from": "engineering-check:plc-logic",
+   "when": [
+    "language:shell"
+   ],
+   "needs": "defect-testing:shell",
+   "because": "Scripts that write setpoints, recipes and programs to a controller"
+  },
+  {
+   "from": "dynamic-testing:input-output",
+   "when": [
+    "shell"
+   ],
+   "needs": "defect-testing:shell",
+   "because": "What really happened goes back to the finding in the script"
+  },
+  {
+   "from": "defect-testing:shell",
+   "when": [
+    "language:python"
+   ],
+   "needs": "defect-testing:python",
+   "because": "Python programs that a script starts, or that stand inside of it, have their own defects"
+  },
+  {
+   "from": "defect-testing:shell",
+   "when": [
+    "language:c"
+   ],
+   "needs": "defect-testing:c",
+   "because": "Programs and shells written in C, and helpers with rights of root, are read there"
+  },
+  {
+   "from": "defect-testing:shell",
+   "when": [
+    "language:cpp"
+   ],
+   "needs": "defect-testing:cpp",
+   "because": "Programs in C++ that a script starts or feeds are read there"
+  },
+  {
+   "from": "defect-testing:shell",
+   "when": [
+    "SH-CMD-06",
+    "SH-PSC-05",
+    "language:sql"
+   ],
+   "needs": "defect-testing:sql",
+   "because": "The statement, the rights of the account and the schema need testing, not only the line in the script"
+  },
+  {
+   "from": "defect-testing:shell",
+   "when": [
+    "language:dotnet"
+   ],
+   "needs": "defect-testing:dotnet",
+   "because": "C# inside of Add-Type, binary modules and .NET packages are read there"
+  },
+  {
+   "from": "defect-testing:shell",
+   "when": [
+    "language:java"
+   ],
+   "needs": "defect-testing:java",
+   "because": "The Java program behind a start script reads its options and files itself"
+  },
+  {
+   "from": "defect-testing:shell",
+   "when": [
+    "language:javascript"
+   ],
+   "needs": "defect-testing:nodejs",
+   "because": "The JavaScript behind a package script or in a page has defects of its own"
+  },
+  {
+   "from": "defect-testing:shell",
+   "when": [
+    "language:vba"
+   ],
+   "needs": "defect-testing:vba",
+   "because": "VBScript, HTA and macros that a script starts are read there"
+  },
+  {
+   "from": "defect-testing:shell",
+   "when": [
+    "SH-SAF-08"
+   ],
+   "needs": "ai-testing:agents",
+   "because": "What an AI may start or send, and who approves it, is tested around the whole agent"
+  },
+  {
+   "from": "defect-testing:shell",
+   "when": [
+    "SH-CMD-14",
+    "SH-NET"
+   ],
+   "needs": "application-testing:api",
+   "because": "The web program or service around this script needs a test of every operation, role and message"
+  },
+  {
+   "from": "defect-testing:shell",
+   "when": [
+    "shared-cause"
+   ],
+   "needs": "corrective-action:root-cause",
+   "because": "The same cause produced several findings, so the process that allowed it needs a corrective action"
+  },
+  {
+   "from": "defect-testing:shell",
+   "when": [
+    "shared-cause"
+   ],
+   "needs": "reference:cwe-cpe-cci",
+   "because": "The rule that was missing, and the phase it belongs to, stop the same defect in the next project"
+  },
+  {
+   "from": "defect-testing:shell",
+   "when": [
+    "SH-PRV",
+    "SH-PSR",
+    "SH-SVC",
+    "SH-BLD",
+    "SH-OLD"
+   ],
+   "needs": "reference:controls-benchmarks",
+   "because": "Rights, services, images and age are settings of the machine, so all machines have to be compared with one list"
+  },
+  {
+   "from": "defect-testing:shell",
+   "when": [
+    "SH-SCD",
+    "SH-NET",
+    "SH-TCL",
+    "SH-PSN",
+    "SH-FIL",
+    "SH-CMD-14"
+   ],
+   "needs": "dynamic-testing:input-output",
+   "because": "The source shows a check is missing; running the script with the real device, broker or service shows what happens and proves the fix"
+  },
+  {
+   "from": "defect-testing:shell",
+   "when": [
+    "SH-VAL",
+    "SH-CMD",
+    "SH-PSC",
+    "SH-BAT",
+    "SH-TCL",
+    "SH-PRV"
+   ],
+   "needs": "intrusive-testing:v-and-v",
+   "because": "Outside input can reach this, so it needs attack cases in an isolated environment"
+  },
+  {
+   "from": "defect-testing:shell",
+   "when": [
+    "SH-ERR",
+    "SH-PSE",
+    "SH-DEL",
+    "SH-PSF",
+    "SH-FIL",
+    "SH-SVC"
+   ],
+   "needs": "operational-test:evaluation",
+   "because": "Lost failures, full disks, two runs at once, changed clocks and a restore show up over days of real use"
+  },
+  {
+   "from": "defect-testing:shell",
+   "when": [
+    "SH-ERR",
+    "SH-PSE",
+    "SH-VAL",
+    "SH-PSV",
+    "SH-BAT",
+    "SH-POR"
+   ],
+   "needs": "functional-acceptance:test",
+   "because": "A script that now stops at an error, or reads a value in another way, can change a job that people rely on"
+  },
+  {
+   "from": "defect-testing:shell",
+   "when": [
+    "SH-SEC",
+    "SH-OLD",
+    "SH-PSO",
+    "SH-BLD",
+    "SH-SVC",
+    "EXP"
+   ],
+   "needs": "remediation:pull-request",
+   "because": "Needs steps outside the script, such as replacing a password, an old system or an image, on every machine"
+  },
+  {
+   "from": "defect-testing:shell",
+   "when": [
+    "SH-SCD",
+    "SH-SAF"
+   ],
+   "needs": "engineering-check:plc-logic",
+   "because": "The controller behind this script must refuse what the script should never send"
+  },
+  {
+   "from": "defect-testing:shell",
+   "when": [
+    "SH-SAF"
+   ],
+   "needs": "logic-testing:safety-logic",
+   "because": "The safety function around this script has to be checked too, with a functional safety person"
+  },
+  {
+   "from": "defect-testing:shell",
+   "when": [
+    "SH-SAF",
+    "SH-SCD"
+   ],
+   "needs": "functional-acceptance:test",
+   "because": "The safe state after a stop in the middle, an error or a lost connection has to be shown on the whole function"
+  },
+  {
+   "from": "defect-testing:shell",
+   "when": [
+    "SH-SCD-04",
+    "SH-SCD-19",
+    "firmware"
+   ],
+   "needs": "device-testing:iot",
+   "because": "The device that this script loads or runs on needs a review of its parts, settings and borders"
+  },
+  {
+   "from": "defect-testing:shell",
+   "when": [
+    "SH-SCD-01",
+    "SH-PRV",
+    "SH-PSR"
+   ],
+   "needs": "requirement-testing:iec-62443",
+   "because": "Who may do what is a requirement, and each interface has to meet it"
+  },
+  {
+   "from": "defect-testing:shell",
+   "when": [
+    "SH-DEL",
+    "SH-SCD"
+   ],
+   "needs": "validation:intended-use",
+   "because": "A backup counts when somebody restored it, and a job when its result was used"
+  },
+  {
+   "from": "defect-testing:shell",
+   "when": [
+    "SH-QLT",
+    "SH-ANA",
+    "SH-OLD"
+   ],
+   "needs": "quality-control:change",
+   "because": "Limits for complexity, warnings and test coverage belong to the inspection of each change"
+  },
+  {
+   "from": "defect-testing:shell",
+   "when": [
+    "fixed",
+    "device"
+   ],
+   "needs": "validation:intended-use",
+   "because": "The finished script is shown on the machine and in the job it is meant for"
+  },
+  {
+   "from": "defect-testing:shell",
+   "when": [
+    "fix ready"
+   ],
+   "needs": "quality-control:change",
+   "because": "A fix is inspected before it is released"
+  },
+  {
+   "from": "defect-testing:shell",
+   "when": [
+    "any"
+   ],
+   "needs": "verification:independent",
+   "because": "The skill that made the fix cannot be its independent verifier"
+  },
+  {
+   "from": "defect-testing:shell",
+   "when": [
+    "any"
+   ],
+   "needs": "orchestration:traceability",
+   "because": "Every finding stays on the POA&M until it is approved, fixed, tested, and closed at a final review"
   }
  ],
  "build_plan": {
@@ -5257,7 +5695,7 @@
      "defect-testing:r",
      "defect-testing:hdl"
     ],
-    "note": "Python, C, SQL, C++, Java, JavaScript, C# and Visual Basic are done. Each further language gets the same depth as Python, C and SQL: its own scanner, proof by test, supported versions, interfaces and dependencies, safety checks, fixes as pull requests, tests of the skill, all AI variants, gaps, test kit and guide"
+    "note": "Python, C, SQL, C++, Java, JavaScript, C#, Visual Basic, and Shell and PowerShell are done. Each further language gets the same depth as Python, C and SQL: its own scanner, proof by test, supported versions, interfaces and dependencies, safety checks, fixes as pull requests, tests of the skill, all AI variants, gaps, test kit and guide"
    },
    {
     "what": "Control logic",
@@ -9029,6 +9467,13 @@
     "quality": "Is the result the same with another version of Office, in 32 and 64 bit, with another decimal sign and date order, and after midnight? Does every error reach somebody, and does everything opened get closed?",
     "traceability": "Who wrote and changed this macro or workbook, which version decides here, and who scanned, proved and connected each finding?",
     "together": "One `On Error Resume Next` can hide a failed login, a lost alarm and a valve that never closed. A number typed over a formula looks exactly like a good result. Name all that apply in the finding. A fix that lets an error show can stop a macro that people rely on, so say that in the pull request."
+   },
+   "shell-powershell-security-defect-testing": {
+    "security": "Can somebody from outside control a command, option, path, address or download, change a file that root runs, or read a password?",
+    "safety": "Does this script switch, load, stop or restart something real, or feed a value to something that does? What stays open or switched on when the script ends in the middle, the network is gone, or the read gives nothing?",
+    "quality": "Does it do the same in the shell and version it really meets, with blanks, with nothing, at 08:00, in another language, and when started twice? Does every failure reach somebody?",
+    "traceability": "Which script did what, with which rights, when, and who started it? Who changed it, and who scanned, proved and connected each finding?",
+    "together": "One missing pair of quotes can delete a folder, open a machine to others, and lose the only backup. A script that reports success after a failure looks exactly like a good one. Name all that apply in the finding. A fix that lets a script stop at an error can stop a job that people rely on, so say that in the pull request."
    }
   }
  }

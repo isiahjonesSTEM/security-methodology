@@ -1,0 +1,3 @@
+#!/bin/sh
+# Sample with planted defects, one label for each. It is read by the tests and is never installed.
+rsync -a /srv/plant/ /srv/keep/                               # EXPECT SH-FIL-02

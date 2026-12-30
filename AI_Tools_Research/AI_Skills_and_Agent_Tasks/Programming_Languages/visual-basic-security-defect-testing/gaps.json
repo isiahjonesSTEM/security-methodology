@@ -267,27 +267,22 @@
   {
    "id": "VB-GAP-13",
    "topic": "PowerShell, batch files and other scripts around it",
-   "state": "not covered",
-   "missing": "Batch files, PowerShell and setup scripts beside the code are listed, and read only for how they register parts.",
+   "state": "partly covered",
+   "missing": "Batch files and PowerShell beside the code are listed here, and read only for how they register parts. Their own skill, `shell-powershell-security-defect-testing`, reads and proves them.",
    "why": "Each language needs a reader of its own.",
    "matters": "A scheduled task often starts a batch file that starts the script.",
-   "add": "The skill for shell scripts. Until then, a person.",
+   "add": "A run of both skills on the same folder.",
    "how": [
-    "Read each listed file by hand, along the checks for commands and passwords.",
-    "Put what you find on the POA&M as a manual finding."
+    "Scan the folder here, and again with `shell-powershell-security-defect-testing` for batch files, PowerShell and scheduled tasks.",
+    "Join both results on the POA&M, and follow each chain from the task over the batch file to the script."
    ],
    "where": [
     "scripts/scan.py"
    ],
-   "needs": "The skill for the language",
+   "needs": "Nothing more than both skills",
    "kit": null,
    "done_when": "No file of your project is listed as not read",
-   "roadmap": [
-    {
-     "skill": "defect-testing:shell",
-     "add": "Reads batch files, PowerShell and shell scripts that start or surround Visual Basic code"
-    }
-   ]
+   "roadmap": []
   },
   {
    "id": "VB-GAP-14",

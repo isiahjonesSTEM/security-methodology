@@ -1,0 +1,7 @@
+#!/bin/sh
+# Sample with planted defects, one label for each. It is read by the tests and is never installed.
+while [ ! -e /dev/plant ]; do                                 # EXPECT SH-SVC-15
+    sleep 1
+done
+mount /dev/plant /media/stick
+sh /media/stick/autorun.sh                                    # EXPECT SH-SVC-14

@@ -77,7 +77,7 @@ The self-check confirms that every word the reader knows, and every name of the 
 
 Write down for **each** part: the dialect, the product and its version, 32 or 64 bit, the country setting of the computer, how it starts (button, event, scheduled task, web server), and the controls, sheets, tags and references it needs. The same line means different things: an Integer has 16 bits in VBA and 32 in Visual Basic .NET, VBScript lets a number grow where VBA stops with error 6, and `CDate("03/04/2026")` is another day in another country.
 
-**Other languages in the same project** are listed as not read. C# goes to `csharp-security-defect-testing`, together with NuGet packages and .NET settings. The DLL behind a `Declare` goes to the C or C++ skill, JavaScript in the same pages to the JavaScript skill, statements to the SQL skill, and batch files and PowerShell to `defect-testing:shell` (until it exists, a person decides). Join the results on the POA&M.
+**Other languages in the same project** are listed as not read. C# goes to `csharp-security-defect-testing`, together with NuGet packages and .NET settings. The DLL behind a `Declare` goes to the C or C++ skill, JavaScript in the same pages to the JavaScript skill, statements to the SQL skill, and batch files and PowerShell to `shell-powershell-security-defect-testing`. Join the results on the POA&M.
 
 **Legacy backlog.** The scan reports old versions, old parts and VBScript in the same list as everything else. `references/standards.md` has the dates that Microsoft names, and where to look again. Find out which release the product must still support before you call something outdated. An old version that cannot be replaced still goes on the list, with what limits the risk until it can.
 

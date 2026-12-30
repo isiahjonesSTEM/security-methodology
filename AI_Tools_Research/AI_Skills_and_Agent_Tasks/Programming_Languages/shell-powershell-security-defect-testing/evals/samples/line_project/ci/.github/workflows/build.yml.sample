@@ -1,0 +1,14 @@
+# Sample with planted defects, one label for each. It is read by the tests and is never started.
+on:
+  pull_request:
+# EXPECT-NEXT SH-BLD-09
+permissions: write-all
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      # EXPECT-NEXT SH-BLD-08
+      - uses: someone/setup@main
+      - run: |
+          # EXPECT-NEXT SH-CMD-15
+          echo "Title: ${{ github.event.pull_request.title }}"

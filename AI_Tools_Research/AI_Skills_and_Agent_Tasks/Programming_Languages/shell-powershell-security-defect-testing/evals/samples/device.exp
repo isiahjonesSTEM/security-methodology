@@ -1,0 +1,18 @@
+#!/usr/bin/expect -f
+# Sample with planted defects, one label for each. It is read by the tests and is never run.
+set host [lindex $argv 0]
+set timeout -1                                                ;# EXPECT SH-TCL-06
+log_user 1
+spawn telnet $host                                            ;# EXPECT SH-TCL-09
+expect "Password:"                                            ;# EXPECT SH-TCL-05
+send "tank4711level\r"                                        ;# EXPECT SH-TCL-07 SH-TCL-08
+expect "#"                                                    ;# EXPECT SH-TCL-11
+send "terminal length 0\r"
+send "show version\r"                                         ;# EXPECT SH-TCL-13
+expect "yes/no"                                               ;# EXPECT SH-TCL-10
+send "yes\r"                                                  ;# this answers the question of SSH
+expect "Name"
+send "$host\r"                                                ;# EXPECT SH-TCL-19
+expect "Name"
+send "write erase\r"                                          ;# EXPECT SH-TCL-14
+expect eof
