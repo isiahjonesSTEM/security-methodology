@@ -101,7 +101,7 @@ What this skill does not do yet, or was never tried on.
 
 **Deleting with everything below, and disks.** Some of it is checked.
 
-- **What is missing:** A recursive delete, `find -delete`, `dd`, `mkfs` and similar commands are never carried out, also not on the private computer. The proof shows the exact words the command would get. The proof of a recursive delete with an empty value was not run during development. The scan for it is tested.
+- **What is missing:** A recursive delete, `find -delete`, `dd`, `mkfs` and similar commands are never carried out, also not on the private computer. The proof shows the exact words the command would get. The proof of a recursive delete with an empty value was run once, with Bash 5.2 on Linux: the command that would delete every folder at the top was written down, and nothing on the computer was gone or changed. It is not part of the automatic tests. The same proof with PowerShell and with batch files was not run.
 - **Why it is not in the skill:** One mistake in the fence would empty the computer that runs the test.
 - **Why it matters:** The proof shows what would be deleted, and not what the system would refuse.
 - **What to add:** A person who tries one case on a computer that may be lost.
