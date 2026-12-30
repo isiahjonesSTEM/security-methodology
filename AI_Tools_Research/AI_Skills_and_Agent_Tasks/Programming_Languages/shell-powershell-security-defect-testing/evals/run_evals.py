@@ -526,9 +526,26 @@ def anywhere(d):
     expect("a project without anything to find is not an error", scan.scan(src)["findings"] == [], scan.scan(src)["findings"])
 
 
+def training(d):
+    """Tested findings of every kind of file become training records, also in an old encoding, and a found password stays out."""
+    source = '#!/bin/bash\ngo() {\n    password=plant4711\n    eval "$1"     # Gr\u00f6\u00dfe\n    login "$password"\n}\ngo "$@"\n'
+    names = ["a.sh", "b.bash", "c"]
+    for n in names:
+        os.makedirs(os.path.join(d, "code"), exist_ok=True)
+        with open(os.path.join(d, "code", n), "wb") as fh:
+            fh.write(source.encode("cp1252"))
+    tested = [{"finding": f, "result": "confirmed"} for f in scan.scan(os.path.join(d, "code"))["findings"]]
+    write(d, {"results.json": json.dumps({"results": tested})})
+    out = os.path.join(d, "training.jsonl")
+    code, text = run("PY", os.path.join(HERE, "..", "variants", "ml", "export_training.py"), "--results", os.path.join(d, "results.json"), "--code", os.path.join(d, "code"), "--out", out)
+    rows = [json.loads(x) for x in open(out, encoding="utf-8")] if code == 0 else []
+    expect("training data holds every kind of file that the scanner reads, also in an old encoding", {r["id"].split(":")[0] for r in rows} == set(names) and any("Gr\u00f6\u00dfe" in r["code"] for r in rows), text)
+    expect("a found password does not get into the training data", any("secret removed" in r["code"] for r in rows) and not any("plant4711" in r["code"] for r in rows), rows[:2])
+
+
 if __name__ == "__main__":
     want = sys.argv[1:]
-    for part in (detection, reading, surface_check, proofs, fixes, connections, anywhere):
+    for part in (detection, reading, surface_check, proofs, fixes, connections, anywhere, training):
         if want and part.__name__ not in want:
             continue
         with tempfile.TemporaryDirectory() as folder:

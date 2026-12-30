@@ -15,6 +15,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts"))
+import scan         # noqa: E402
 import vbfiles      # noqa: E402
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -24,7 +25,7 @@ ap.add_argument("--out", required=True)
 a = ap.parse_args()
 with open(a.results, encoding="utf-8") as fh:
     results = json.load(fh)["results"]
-secret = {(r["finding"]["file"], n) for r in results if r["finding"]["rule"] in ("VB-SEC-01", "VB-SEC-02", "VB-SEC-03", "VB-CRY-02", "VB-ACC-01", "VB-WSH-04", "VB-OFF-20", "VB-XLS-15", "VB-BIN-03", "EXP-01", "EXP-02")
+secret = {(r["finding"]["file"], n) for r in results if r["finding"]["rule"] in scan.HIDE
           for n in range(r["finding"]["line"], r["finding"]["end_line"] + 1)}
 LANGUAGE = {"vb6": "visual basic 6", "vba": "vba", "vbs": "vbscript", "vbnet": "visual basic .net"}
 units = {}

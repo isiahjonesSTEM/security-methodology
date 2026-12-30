@@ -10,6 +10,11 @@ confidential. Secrets are replaced before writing, but only those the scanner fo
 import argparse
 import json
 import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts"))
+import scan         # noqa: E402
+import shfiles      # noqa: E402
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("--results", required=True)
@@ -18,7 +23,7 @@ ap.add_argument("--out", required=True)
 a = ap.parse_args()
 with open(a.results, encoding="utf-8") as fh:
     results = json.load(fh)["results"]
-secret = {(r["finding"]["file"], n) for r in results if r["finding"]["rule"] in ("SH-SEC-01", "SH-SEC-02", "SH-SEC-07", "SH-NET-10", "SH-PSR-02", "SH-PSR-04", "SH-BAT-16", "SH-TCL-07", "SH-SCD-19", "SH-BLD-04", "EXP-01", "EXP-02")
+secret = {(r["finding"]["file"], n) for r in results if r["finding"]["rule"] in scan.HIDE
           for n in range(r["finding"]["line"], r["finding"]["end_line"] + 1)}
 LANGUAGE = {".ps1": "powershell", ".psm1": "powershell", ".bat": "batch", ".cmd": "batch", ".tcl": "tcl", ".exp": "tcl"}
 rows = {}
@@ -26,11 +31,11 @@ for r in results:
     f = r["finding"]
     if r["result"] not in ("confirmed", "not_reproduced"):
         continue
-    with open(os.path.join(a.code, f["file"]), encoding="utf-8") as fh:
-        lines = fh.read().splitlines()
+    with open(os.path.join(a.code, f["file"]), "rb") as fh:       # also with letters of an old code page
+        lines = shfiles.text_of(fh.read())[0].replace("\r\n", "\n").split("\n")
     first, last = f["scope_lines"] or (f["line"], f["end_line"])
     row = rows.setdefault((f["file"], first), {"id": f"{f['file']}:{f['scope']}", "language": LANGUAGE.get(os.path.splitext(f["file"])[1].lower(), "shell"), "checks": [], "rejected_checks": [],
-        "code": "\n".join("<line with a secret removed>" if (f["file"], n) in secret else lines[n - 1] for n in range(first, last + 1))})
+        "code": "\n".join("<line with a secret removed>" if (f["file"], n) in secret else lines[n - 1] for n in range(max(first, 1), min(last, len(lines)) + 1))})
     row["checks" if r["result"] == "confirmed" else "rejected_checks"].append(f["rule"])
 with open(a.out, "w", encoding="utf-8") as fh:
     for row in rows.values():
