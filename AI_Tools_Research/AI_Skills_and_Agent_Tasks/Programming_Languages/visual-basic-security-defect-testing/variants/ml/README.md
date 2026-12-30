@@ -22,7 +22,7 @@ python3 variants/ml/export_training.py --results work/results/results.json \
     --code work/code --out training.jsonl
 ```
 
-Only tested findings are exported, because only those have a known answer. The file contains your code, so keep it private.
+Modules, classes, forms, scripts, web pages, Visual Basic .NET code and macros inside of Office files are exported, each with its kind of Visual Basic. Only tested findings are exported, because only those have a known answer. Findings in cells, project files and compiled programs are counted and left out, because they are not code. The file contains your code, so keep it private.
 
 ## Limits
 

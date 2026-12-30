@@ -656,9 +656,39 @@ def anywhere(d):
     expect("a project without anything to find is not an error", scan.scan(src)["findings"] == [] and vbflow.Project([u]) is not None)
 
 
+def training(d):
+    """Tested findings of every kind of file become training records with the right procedure."""
+    code = os.path.join(d, "code")
+    for n in os.listdir(SAMPLES):
+        if n.endswith(SOURCES):
+            write(code, {n: open(os.path.join(SAMPLES, n), "rb").read()})
+    macro = "Sub Go\u00df()\n    Dim password As String\n    password = \"plant4711\"\n    Shell \"cmd /c copy \" & InputBox(\"File\")\nEnd Sub\n"
+    parts = make_office.vba_project({"ThisWorkbook": ("", "Document", b""), "Module1": (macro, "Module", b"")})
+    write(code, {"old.bas": macro.encode("cp1252"), "book.xlsm": make_office.book({"Data": ({"A1": 5, "B1": "#REF!"}, {})}, macros=parts)})
+    tested, count = [], collections.Counter()
+    for f in scan.scan(code)["findings"]:                       # the first two findings of each file have an answer
+        tested.append({"finding": f, "result": ("confirmed", "not_reproduced", "inconclusive")[count[f["file"]] % 3]})
+        count[f["file"]] += 1
+    write(d, {"results.json": json.dumps({"results": tested})})
+    out = os.path.join(d, "training.jsonl")
+    code_, text = run("PY", os.path.join(HERE, "..", "variants", "ml", "export_training.py"), "--results", os.path.join(d, "results.json"), "--code", code, "--out", out)
+    rows = [json.loads(x) for x in open(out, encoding="utf-8")] if code_ == 0 else []
+    name = lambda r: r["id"].split(":")[0]
+    known = [t["finding"] for t in tested if t["result"] != "inconclusive"]
+    want = {f["file"] for f in known if f["file"] != "book.xlsm"}
+    expect("training data holds modules, classes, forms, scripts, pages, .NET code and macros of Office files", code_ == 0 and {name(r) for r in rows} == want and {os.path.splitext(n)[1] for n in want} >= set(SOURCES) and any(n.startswith("book.xlsm!") for n in want), text + str(sorted(want ^ {name(r) for r in rows})))
+    expect("each tested finding in code is there once, with its answer", sum(len(r["checks"]) + len(r["rejected_checks"]) for r in rows) == sum(f["file"] != "book.xlsm" for f in known) and all(r["defect"] == bool(r["checks"]) for r in rows), text)
+    whole = {(f["file"], f["scope"]) for f in known if f["scope_lines"] and not f["file"].endswith((".asp", ".hta")) and "<" not in f["scope"]}
+    odd = [r["id"] for r in rows if tuple(r["id"].split(":", 1)) in whole and not re.search(r"(?im)^\s*End (Sub|Function|Property|Operator)\b", r["code"])]
+    expect("a record of a procedure reaches from its first to its last line", rows and not odd, odd)
+    expect("each record names its kind of Visual Basic", {r["language"] for r in rows} == {"visual basic 6", "vba", "vbscript", "visual basic .net"}, {r["language"] for r in rows})
+    expect("a file with letters of an old code page is read, and its password is left out", any(name(r) == "old.bas" and "Go\u00df" in r["code"] and "secret removed" in r["code"] for r in rows) and all("plant4711" not in r["code"] for r in rows if name(r) == "old.bas" or name(r).startswith("book")), [r for r in rows if name(r) == "old.bas"])
+    expect("tested findings in cells are counted and left out", "are not in code" in text, text)
+
+
 if __name__ == "__main__":
     want = sys.argv[1:]
-    for part in (detection, reading, surface_check, proofs, fixes, connections, anywhere):
+    for part in (detection, reading, surface_check, proofs, fixes, connections, anywhere, training):
         if want and part.__name__ not in want:
             continue
         with tempfile.TemporaryDirectory() as folder:
