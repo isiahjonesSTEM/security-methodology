@@ -16,7 +16,7 @@ The default posture is read-only. Steps that change configuration or stress a de
 
 ### Updated format
 
-The Ignition 8.1 / 8.3, ControlLogix 5580, FactoryTalk, Schneider Power SCADA Operation (PSO), Power Monitoring Expert (PME) and Kepware checklists (v1 and v2) use an updated format. The other v1 checklists are being corrected to follow it. An updated checklist:
+The Ignition 8.1 / 8.3, ControlLogix 5580, FactoryTalk, Schneider Power SCADA Operation (PSO), Power Monitoring Expert (PME), Kepware and Siemens DIGSI 5 checklists (v1 and v2) use an updated format. The other v1 checklists are being corrected to follow it. An updated checklist:
 
 - covers the product itself, for verification, validation and acceptance testing. It is not a network or site assessment;
 - says what the product does natively for each requirement, and says so when it has no native feature;
@@ -147,7 +147,7 @@ Component types follow ISA/IEC 62443-4-2: **EDR** embedded device, **HDR** host 
 | Siemens Desigo CC | SAR | `Siemens_DesigoCC_62443_SL3_CheatSheet.pdf` |
 | Siemens WinCC | SAR | `Siemens_WinCC_62443_SL3_CheatSheet.pdf` |
 
-## v2 checklists (8)
+## v2 checklists (9)
 
 One example of each kind is published first; more products will follow.
 
@@ -160,4 +160,5 @@ One example of each kind is published first; more products will follow.
 | Rockwell FactoryTalk | SAR | `Rockwell_FactoryTalk_62443_SL3_CheatSheet_v2.pdf` |
 | Schneider EcoStruxure Power Monitoring Expert (PME) | SAR | `Schneider_EcoStruxure_Power_Monitoring_Expert_PME_62443_SL3_CheatSheet_v2.pdf` |
 | Schneider EcoStruxure Power SCADA Operation (PSO) and Power Operation 2024 | SAR | `Schneider_EcoStruxure_PowerSCADA_Operation_62443_SL3_CheatSheet_v2.pdf` |
+| Siemens DIGSI 5 | SAR | `Siemens_DIGSI5_62443_SL3_CheatSheet_v2.pdf` |
 | Windows 11 | HDR | `Windows11_62443_SL3_CheatSheet_v2.pdf` |
