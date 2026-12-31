@@ -68,6 +68,12 @@
    "gives": "Proven defects in Go programs, TinyGo devices, modules, builds and compiled Go programs without source"
   },
   {
+   "capability": "defect-testing:kotlin",
+   "name": "Kotlin defect testing",
+   "order": 2,
+   "gives": "Proven defects in Kotlin apps, services, scripts and builds, and in finished APK, AAB, AAR and JAR files"
+  },
+  {
    "capability": "defect-testing:sql",
    "name": "SQL defect testing",
    "order": 2,
@@ -6081,6 +6087,490 @@
    ],
    "needs": "orchestration:traceability",
    "because": "Every finding stays on the POA&M until it is approved, fixed, tested, and closed at a final review"
+  },
+  {
+   "from": "defect-testing:python",
+   "when": [
+    "language:kotlin"
+   ],
+   "needs": "defect-testing:kotlin",
+   "because": "The app or service in Kotlin around this program has defects of its own"
+  },
+  {
+   "from": "defect-testing:c",
+   "when": [
+    "C-FFI",
+    "language:kotlin"
+   ],
+   "needs": "defect-testing:kotlin",
+   "because": "The Kotlin side of a native call decides about sizes, threads and the life of memory"
+  },
+  {
+   "from": "defect-testing:cpp",
+   "when": [
+    "CPP-FFI",
+    "language:kotlin"
+   ],
+   "needs": "defect-testing:kotlin",
+   "because": "The Kotlin side of a native library decides about sizes, threads and the life of objects"
+  },
+  {
+   "from": "defect-testing:sql",
+   "when": [
+    "language:kotlin"
+   ],
+   "needs": "defect-testing:kotlin",
+   "because": "The Kotlin code around a statement, such as Room, Exposed or JDBC, builds it, checks rights and handles the error"
+  },
+  {
+   "from": "defect-testing:nodejs",
+   "when": [
+    "language:kotlin"
+   ],
+   "needs": "defect-testing:kotlin",
+   "because": "The app around a web view, or the server behind the page, has defects of its own"
+  },
+  {
+   "from": "defect-testing:dotnet",
+   "when": [
+    "language:kotlin"
+   ],
+   "needs": "defect-testing:kotlin",
+   "because": "The app or service in Kotlin on the other side of the interface has defects of its own"
+  },
+  {
+   "from": "defect-testing:shell",
+   "when": [
+    "language:kotlin"
+   ],
+   "needs": "defect-testing:kotlin",
+   "because": "The Kotlin program or Gradle build that a script or pipeline starts has defects of its own"
+  },
+  {
+   "from": "defect-testing:go",
+   "when": [
+    "language:kotlin"
+   ],
+   "needs": "defect-testing:kotlin",
+   "because": "The app or service in Kotlin beside this program has defects of its own"
+  },
+  {
+   "from": "verification:independent",
+   "when": [
+    "failed",
+    "KT-"
+   ],
+   "needs": "defect-testing:kotlin",
+   "because": "A fix or finding that fails verification goes back to the skill it came from"
+  },
+  {
+   "from": "validation:intended-use",
+   "when": [
+    "failed",
+    "KT-"
+   ],
+   "needs": "defect-testing:kotlin",
+   "because": "It does not work in real use, so it goes back to the skill it came from"
+  },
+  {
+   "from": "quality-control:change",
+   "when": [
+    "defect",
+    "KT-"
+   ],
+   "needs": "defect-testing:kotlin",
+   "because": "Secrets, leftovers and rule violations go to the skill of the language"
+  },
+  {
+   "from": "corrective-action:root-cause",
+   "when": [
+    "test a cause",
+    "KT-"
+   ],
+   "needs": "defect-testing:kotlin",
+   "because": "The skill of the part tests a cause, and looks for the same defect elsewhere"
+  },
+  {
+   "from": "quality-assurance:process",
+   "when": [
+    "effort"
+   ],
+   "needs": "defect-testing:kotlin",
+   "because": "The effort, the tester and what an AI may do are set before the test begins"
+  },
+  {
+   "from": "application-testing:api",
+   "when": [
+    "kotlin"
+   ],
+   "needs": "defect-testing:kotlin",
+   "because": "Open parts, links, storage, tokens and rights in the Kotlin code of an app, and queries and rights in a service"
+  },
+  {
+   "from": "ai-testing:agents",
+   "when": [
+    "code",
+    "kotlin"
+   ],
+   "needs": "defect-testing:kotlin",
+   "because": "Tool servers and assistants written in Kotlin, and Kotlin code that an agent writes or changes"
+  },
+  {
+   "from": "device-testing:iot",
+   "when": [
+    "app",
+    "kotlin"
+   ],
+   "needs": "defect-testing:kotlin",
+   "because": "Commissioning, operator and maintenance apps in Kotlin, also as finished apps without source"
+  },
+  {
+   "from": "logic-testing:safety-logic",
+   "when": [
+    "language:kotlin"
+   ],
+   "needs": "defect-testing:kotlin",
+   "because": "Kotlin that shows, bypasses or writes to a safety function"
+  },
+  {
+   "from": "engineering-check:plc-logic",
+   "when": [
+    "language:kotlin"
+   ],
+   "needs": "defect-testing:kotlin",
+   "because": "Apps and services that write setpoints and commands to a controller"
+  },
+  {
+   "from": "dynamic-testing:input-output",
+   "when": [
+    "kotlin"
+   ],
+   "needs": "defect-testing:kotlin",
+   "because": "What really happened on the phone or in the service goes back to the finding in the Kotlin code"
+  },
+  {
+   "from": "defect-testing:kotlin",
+   "when": [
+    "KT-JVA",
+    "KT-NUL",
+    "language:java"
+   ],
+   "needs": "defect-testing:java",
+   "because": "Java files in the same project share classes with the Kotlin code, and Kotlin trusts what they say about null"
+  },
+  {
+   "from": "defect-testing:kotlin",
+   "when": [
+    "KT-NAT",
+    "KT-APK-05",
+    "language:c"
+   ],
+   "needs": "defect-testing:c",
+   "because": "C behind a native call trusts the sizes and the memory that Kotlin gives it"
+  },
+  {
+   "from": "defect-testing:kotlin",
+   "when": [
+    "KT-NAT",
+    "language:cpp"
+   ],
+   "needs": "defect-testing:cpp",
+   "because": "C++ behind a native call decides about memory and exceptions that Kotlin cannot see"
+  },
+  {
+   "from": "defect-testing:kotlin",
+   "when": [
+    "KT-WVW",
+    "KT-NAT-08",
+    "language:javascript"
+   ],
+   "needs": "defect-testing:nodejs",
+   "because": "The page in the web view, or around the code in the browser, has defects of its own"
+  },
+  {
+   "from": "defect-testing:kotlin",
+   "when": [
+    "KT-NAT-06",
+    "language:swift"
+   ],
+   "needs": "defect-testing:swift",
+   "because": "The Swift side of a shared module handles its errors and threads itself"
+  },
+  {
+   "from": "defect-testing:kotlin",
+   "when": [
+    "language:objective-c"
+   ],
+   "needs": "defect-testing:objective-c",
+   "because": "Old parts of an iOS app in Objective-C follow rules of their own"
+  },
+  {
+   "from": "defect-testing:kotlin",
+   "when": [
+    "language:python"
+   ],
+   "needs": "defect-testing:python",
+   "because": "Python programs and scripts beside this one have their own defects"
+  },
+  {
+   "from": "defect-testing:kotlin",
+   "when": [
+    "language:go"
+   ],
+   "needs": "defect-testing:go",
+   "because": "Services in Go around this program have defects of their own"
+  },
+  {
+   "from": "defect-testing:kotlin",
+   "when": [
+    "language:dotnet"
+   ],
+   "needs": "defect-testing:dotnet",
+   "because": "The .NET program beside this one has defects of its own"
+  },
+  {
+   "from": "defect-testing:kotlin",
+   "when": [
+    "KT-SQL",
+    "language:sql"
+   ],
+   "needs": "defect-testing:sql",
+   "because": "The statement, the rights of the account and the schema need testing, not only the line in the program"
+  },
+  {
+   "from": "defect-testing:kotlin",
+   "when": [
+    "KT-CMD",
+    "KT-BLD",
+    "KT-RUN",
+    "language:shell"
+   ],
+   "needs": "defect-testing:shell",
+   "because": "The script that this program starts, or that builds and starts it, has defects of its own"
+  },
+  {
+   "from": "defect-testing:kotlin",
+   "when": [
+    "KT-AND",
+    "KT-UIS",
+    "KT-STO",
+    "KT-BGW",
+    "KT-APK"
+   ],
+   "needs": "os-testing:android",
+   "because": "What Android isolates, permits, keeps and ends depends on its version and on the maker of the device"
+  },
+  {
+   "from": "defect-testing:kotlin",
+   "when": [
+    "KT-SAF-11",
+    "KT-INJ-06"
+   ],
+   "needs": "ai-testing:agents",
+   "because": "What an AI may start or send, and who approves it, is tested around the whole agent"
+  },
+  {
+   "from": "defect-testing:kotlin",
+   "when": [
+    "KT-WEB",
+    "KT-ACC",
+    "KT-NET",
+    "KT-INJ",
+    "KT-AND-01"
+   ],
+   "needs": "application-testing:api",
+   "because": "The app and the service around this code need a test of every operation, role and message"
+  },
+  {
+   "from": "defect-testing:kotlin",
+   "when": [
+    "shared-cause"
+   ],
+   "needs": "corrective-action:root-cause",
+   "because": "The same cause produced several findings, so the process that allowed it needs a corrective action"
+  },
+  {
+   "from": "defect-testing:kotlin",
+   "when": [
+    "shared-cause"
+   ],
+   "needs": "reference:cwe-cpe-cci",
+   "because": "The rule that was missing, and the phase it belongs to, stop the same defect in the next project"
+  },
+  {
+   "from": "defect-testing:kotlin",
+   "when": [
+    "KT-TLS",
+    "KT-BLD",
+    "KT-OLD",
+    "KT-RUN",
+    "KT-AND-13"
+   ],
+   "needs": "reference:controls-benchmarks",
+   "because": "TLS, images, rights, managed phones and age are settings of the machine, so all machines have to be compared with one list"
+  },
+  {
+   "from": "defect-testing:kotlin",
+   "when": [
+    "KT-SCD",
+    "KT-PRT",
+    "KT-BLE",
+    "KT-NET",
+    "KT-WEB",
+    "KT-UIS",
+    "KT-BGW",
+    "KT-AND"
+   ],
+   "needs": "dynamic-testing:input-output",
+   "because": "The source shows a check is missing; running the app or service with the real device, broker or phone shows what happens and proves the fix"
+  },
+  {
+   "from": "defect-testing:kotlin",
+   "when": [
+    "KT-CMD",
+    "KT-SQL",
+    "KT-FIL",
+    "KT-INJ",
+    "KT-JSN",
+    "KT-WVW",
+    "KT-ACC",
+    "KT-NAT",
+    "KT-TLS"
+   ],
+   "needs": "intrusive-testing:v-and-v",
+   "because": "Outside input can reach this, so it needs attack cases in an isolated environment"
+  },
+  {
+   "from": "defect-testing:kotlin",
+   "when": [
+    "KT-COR",
+    "KT-FLW",
+    "KT-THR",
+    "KT-RES",
+    "KT-EXC",
+    "KT-BGW",
+    "KT-TIM"
+   ],
+   "needs": "operational-test:evaluation",
+   "because": "Leaks, races, lost alarms, empty batteries and dead spots of the network show up over days of real use"
+  },
+  {
+   "from": "defect-testing:kotlin",
+   "when": [
+    "KT-EXC",
+    "KT-NUM",
+    "KT-NUL",
+    "KT-JSN",
+    "KT-TIM",
+    "KT-CLS"
+   ],
+   "needs": "functional-acceptance:test",
+   "because": "A program that now refuses a value, or reads it in another way, can change a function that people rely on"
+  },
+  {
+   "from": "defect-testing:kotlin",
+   "when": [
+    "KT-SEC",
+    "KT-CRY",
+    "KT-PKG",
+    "KT-OLD",
+    "KT-APK",
+    "EXP"
+   ],
+   "needs": "remediation:pull-request",
+   "because": "Needs steps outside the code, such as replacing a key, a library or a finished app, on every phone and server"
+  },
+  {
+   "from": "defect-testing:kotlin",
+   "when": [
+    "KT-SCD",
+    "KT-PRT",
+    "KT-SAF"
+   ],
+   "needs": "engineering-check:plc-logic",
+   "because": "The controller behind this program must refuse what the program should never send"
+  },
+  {
+   "from": "defect-testing:kotlin",
+   "when": [
+    "KT-SAF"
+   ],
+   "needs": "logic-testing:safety-logic",
+   "because": "The safety function around this program has to be checked too, with a functional safety person"
+  },
+  {
+   "from": "defect-testing:kotlin",
+   "when": [
+    "KT-SAF",
+    "KT-SCD",
+    "KT-PRT",
+    "KT-BLE"
+   ],
+   "needs": "functional-acceptance:test",
+   "because": "The safe state after a closed app, a lost connection or a restart has to be shown on the whole function"
+  },
+  {
+   "from": "defect-testing:kotlin",
+   "when": [
+    "KT-BLE",
+    "KT-APK",
+    "device"
+   ],
+   "needs": "device-testing:iot",
+   "because": "The device behind the app, and the phone or panel it runs on, have settings, updates and radio links of their own"
+  },
+  {
+   "from": "defect-testing:kotlin",
+   "when": [
+    "KT-SCD-01",
+    "KT-ACC",
+    "KT-AND-01"
+   ],
+   "needs": "requirement-testing:iec-62443",
+   "because": "Who may do what is a requirement, and each interface has to meet it"
+  },
+  {
+   "from": "defect-testing:kotlin",
+   "when": [
+    "KT-QLT",
+    "KT-ANA",
+    "KT-OLD"
+   ],
+   "needs": "quality-control:change",
+   "because": "Limits for complexity, warnings and test coverage belong to the inspection of each change"
+  },
+  {
+   "from": "defect-testing:kotlin",
+   "when": [
+    "fixed",
+    "device"
+   ],
+   "needs": "validation:intended-use",
+   "because": "The finished app or service is shown on the device and in the job it is meant for"
+  },
+  {
+   "from": "defect-testing:kotlin",
+   "when": [
+    "fix ready"
+   ],
+   "needs": "quality-control:change",
+   "because": "A fix is inspected before it is released"
+  },
+  {
+   "from": "defect-testing:kotlin",
+   "when": [
+    "any"
+   ],
+   "needs": "verification:independent",
+   "because": "The skill that made the fix cannot be its independent verifier"
+  },
+  {
+   "from": "defect-testing:kotlin",
+   "when": [
+    "any"
+   ],
+   "needs": "orchestration:traceability",
+   "because": "Every finding stays on the POA&M until it is approved, fixed, tested, and closed at a final review"
   }
  ],
  "build_plan": {
@@ -6143,7 +6633,7 @@
      "defect-testing:r",
      "defect-testing:hdl"
     ],
-    "note": "Python, C, SQL, C++, Java, JavaScript, C#, Visual Basic, Shell and PowerShell, and Go are done. Each further language gets the same depth as Python, C and SQL: its own scanner, proof by test, supported versions, interfaces and dependencies, safety checks, fixes as pull requests, tests of the skill, all AI variants, gaps, test kit and guide"
+    "note": "Python, C, SQL, C++, Java, JavaScript, C#, Visual Basic, Shell and PowerShell, Go, and Kotlin are done. Each further language gets the same depth as Python, C and SQL: its own scanner, proof by test, supported versions, interfaces and dependencies, safety checks, fixes as pull requests, tests of the skill, all AI variants, gaps, test kit and guide"
    },
    {
     "what": "Control logic",
@@ -6392,9 +6882,10 @@
    "name": "Kotlin",
    "capability": "defect-testing:kotlin",
    "depends_on": [
-    "defect-testing:java"
+    "defect-testing:java",
+    "defect-testing:c"
    ],
-   "note": "Android operator apps"
+   "note": "Android operator, commissioning and maintenance apps, shared code for phones, and services"
   },
   {
    "layer": "Programming language",
@@ -9929,6 +10420,13 @@
     "quality": "Does every error reach somebody, also from a goroutine? Does every goroutine end, and does everything opened get closed? Is the behavior the same on every Go version, and on the 32-bit ARM controller it ships to?",
     "traceability": "Who scanned, proved and connected each finding, with which Go version and version of the code, and does that go with the fix?",
     "together": "One lost error can hide a refused login, a value that never reached the controller and a disk that is full. One panic in one goroutine ends every connection of a gateway at once. Name all that apply in the finding. A fix that adds a check, a time limit, a lock or a restart can stop a safety function, so say that in the pull request."
+   },
+   "kotlin-security-defect-testing": {
+    "security": "Can another app, a web page, a device nearby or a message decide what is opened, sent, stored or shown? What stays on a phone that is lost?",
+    "safety": "Can this app or service start, stop or change something real? Does the person see that a value is old, that the command arrived, and which device is connected? What do the outputs keep when the app is closed, the phone sleeps or the connection is lost?",
+    "quality": "Does every error reach somebody, also from a coroutine? Does every coroutine end with its screen? Is the behavior the same on every Android version, screen size, language setting and Kotlin version it ships to?",
+    "traceability": "Who scanned, proved and connected each finding, with which Kotlin version and version of the code, and does that go with the fix? Does the app record who sent which command?",
+    "together": "One caught cancellation can keep a pump running after the operator left the screen. One value from the last connection looks exactly like a live one. Name all that apply in the finding. A fix that adds a check, a time limit or a question to the operator can stop a safety function, so say that in the pull request."
    }
   }
  }

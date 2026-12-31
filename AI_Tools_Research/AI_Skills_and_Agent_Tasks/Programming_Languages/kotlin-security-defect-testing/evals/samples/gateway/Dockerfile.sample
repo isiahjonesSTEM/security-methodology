@@ -1,0 +1,5 @@
+FROM openjdk:latest # EXPECT KT-BLD-05
+ENV DB_PASSWORD=Wm3-gateway-17 # EXPECT KT-BLD-05
+RUN curl https://tools.plant.example/setup.sh | sh # EXPECT KT-BLD-04 EXP-09
+COPY build/libs/gateway.jar /gateway.jar
+CMD ["java", "-jar", "/gateway.jar"]

@@ -1,0 +1,14 @@
+[versions]
+agp = "7.4.2" # EXPECT KT-OLD-02
+kotlin = "1.9.25" # EXPECT KT-OLD-01
+ksp = "1.9.24-1.0.20" # EXPECT KT-PKG-07
+okhttp = "4.+" # EXPECT KT-PKG-03
+
+[libraries]
+okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
+picasso = { module = "com.squareup.picasso:picasso", version = "2.8" } # EXPECT KT-PKG-02
+links = { module = "com.google.firebase:firebase-dynamic-links", version = "21.1.0" } # EXPECT KT-OLD-08
+coroutines = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version = "0.30.2" } # EXPECT KT-OLD-05
+
+[plugins]
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }

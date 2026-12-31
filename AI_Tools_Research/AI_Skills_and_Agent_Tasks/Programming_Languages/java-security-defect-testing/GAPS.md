@@ -78,19 +78,19 @@ What this skill does not do yet, or was never tried on.
 
 **Android, Java ME, Java Card and real-time Java.** Some of it is checked.
 
-- **What is missing:** Android code in Java, app manifests, Java ME, Java Card and real-time Java are checked by reading. No app, midlet, card or real-time machine was run. Kotlin code is not read.
+- **What is missing:** Android code in Java, app manifests, Java ME, Java Card and real-time Java are checked by reading. No app, midlet, card or real-time machine was run. Kotlin code in the same app goes to `kotlin-security-defect-testing`.
 - **Why it is not in the skill:** They need a phone or emulator, a card, a device or a licensed virtual machine.
 - **Why it matters:** A commissioning app can write to a controller. A card or meter cannot be updated easily.
-- **What to add:** Runs on your devices, and the Kotlin side.
+- **What to add:** Runs on your devices, and a scan of the Kotlin side with its own skill.
 - **How:**
   1. Run `product` with a real app or bundle. Correct `android()` and `embedded()` in `checks_plant.py`.
-  2. Install the app on a test phone. Start each open component from another app, and look at storage, backups and traffic, with `dynamic-testing`.
-  3. For a card, remove it in the middle of each command on a test reader.
-  4. For real-time Java, measure the longest cycle on the target.
+  2. Scan the same project with `kotlin-security-defect-testing`, and join the results on the POA&M. It also reads the finished APK or AAB, resources and Gradle files.
+  3. Install the app on a test phone. Start each open component from another app, and look at storage, backups and traffic, with `dynamic-testing`.
+  4. For a card, remove it in the middle of each command on a test reader.
+  5. For real-time Java, measure the longest cycle on the target.
 - **Where:** `scripts/checks_plant.py`, `evals/samples/App.java`, `evals/samples/Gateway.java`
 - **Closed when:** Each open component, and each command of a card, was tried once on a test device
 - **What to add to planned skills:**
-  - Kotlin (`defect-testing:kotlin`): Kotlin in Android apps and services, and its border to Java
   - Android (`os-testing:android`): How Android starts, isolates and updates apps, and what each version protects
 
 ## JAVA-GAP-05

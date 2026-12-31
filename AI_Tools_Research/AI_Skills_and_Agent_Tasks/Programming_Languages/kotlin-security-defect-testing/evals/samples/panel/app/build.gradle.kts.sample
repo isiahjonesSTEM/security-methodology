@@ -1,0 +1,36 @@
+plugins {
+    id("com.android.application")
+    id("kotlin-kapt") // EXPECT KT-OLD-04
+    id("com.example.plant.tool") version "1.+" // EXPECT KT-PKG-08
+}
+
+apply(from = "https://tools.plant.example/common.gradle") // EXPECT KT-BLD-04
+
+android {
+    defaultConfig {
+        minSdk = 26 // EXPECT KT-OLD-07
+        targetSdk = 30 // EXPECT KT-AND-13
+        buildConfigField("String", "API_KEY", "\"k7-41-plant-9920-x\"") // EXPECT KT-SEC-03
+    }
+    signingConfigs {
+        create("plant") {
+            storePassword = "Zt5-store" // EXPECT KT-BLD-02
+        }
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = false // EXPECT KT-BLD-01
+            isDebuggable = true // EXPECT KT-BLD-01
+        }
+    }
+    kotlinOptions {
+        jvmTarget = "1.6" // EXPECT KT-OLD-09
+    }
+    lint {
+        abortOnError = false // EXPECT KT-BLD-07
+    }
+}
+
+dependencies {
+    implementation(files("libs/driver.jar")) // EXPECT KT-PKG-06
+}

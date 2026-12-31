@@ -1,0 +1,10 @@
+package plant.panel
+
+import android.app.Activity
+
+/** The kiosk in the control room. */ // EXPECT KT-RUN-05
+class MainActivity : Activity()
+
+object Tools {
+    fun scale(value: Double, factor: Double = 1.0): Double = value * factor // EXPECT KT-JVA-08
+}

@@ -2,7 +2,7 @@
 
 How everything in this catalog depends on everything else. Each language, logic language, operating system, virtualization platform, peripheral, protocol and conduit has or will have its own skill. This page shows what is available, what is coming, and how a weakness in one can come from or spread to another.
 
-**177 parts of the stack, 11 available now.** Every part is or will be its own skill. The dependencies reflect what these products are commonly built with, so confirm them for the actual product.
+**177 parts of the stack, 12 available now.** Every part is or will be its own skill. The dependencies reflect what these products are commonly built with, so confirm them for the actual product.
 
 `interdependencies.json` is the source, and skills read it. This page is built from it.
 
@@ -11,7 +11,7 @@ How everything in this catalog depends on everything else. Each language, logic 
 | Part | Skills | Done | Which are done |
 |---|---|---|---|
 | [Foundation skills](#foundation-skills) | 20 | 20 | All of them |
-| [Programming languages](#programming-languages) | 17 | 10 | [Python](./Programming_Languages/python-security-defect-testing), [C](./Programming_Languages/c-security-defect-testing), [SQL](./Programming_Languages/sql-security-defect-testing), [C++](./Programming_Languages/cpp-security-defect-testing), [Java](./Programming_Languages/java-security-defect-testing), [JavaScript, TypeScript and Node.js](./Programming_Languages/javascript-security-defect-testing), [C# and .NET](./Programming_Languages/csharp-security-defect-testing), [Visual Basic and VBA](./Programming_Languages/visual-basic-security-defect-testing), [Shell and PowerShell](./Programming_Languages/shell-powershell-security-defect-testing), [Go](./Programming_Languages/go-security-defect-testing) |
+| [Programming languages](#programming-languages) | 17 | 11 | [Python](./Programming_Languages/python-security-defect-testing), [C](./Programming_Languages/c-security-defect-testing), [SQL](./Programming_Languages/sql-security-defect-testing), [C++](./Programming_Languages/cpp-security-defect-testing), [Java](./Programming_Languages/java-security-defect-testing), [JavaScript, TypeScript and Node.js](./Programming_Languages/javascript-security-defect-testing), [C# and .NET](./Programming_Languages/csharp-security-defect-testing), [Visual Basic and VBA](./Programming_Languages/visual-basic-security-defect-testing), [Shell and PowerShell](./Programming_Languages/shell-powershell-security-defect-testing), [Go](./Programming_Languages/go-security-defect-testing), [Kotlin](./Programming_Languages/kotlin-security-defect-testing) |
 | [Control logic](#control-logic) | 7 | 0 | Safety logic is done, and counted with the foundation skills |
 | [Operating systems](#operating-systems) | 6 | 0 | None yet |
 | [Real-time operating systems](#real-time-operating-systems) | 11 | 0 | None yet |
@@ -67,6 +67,7 @@ Safety, quality, security and traceability are one method here, not four. A gap 
 | visual-basic-security-defect-testing | Does this macro, script or program show, calculate, send or stop something real? Which state do the outputs keep when an error, a message box, a blocked screen or a lost connection stops the code? | Is the result the same with another version of Office, in 32 and 64 bit, with another decimal sign and date order, and after midnight? Does every error reach somebody, and does everything opened get closed? | Can somebody from outside control which command, file, query, macro or object is used, or what goes into a cell or page? | Who wrote and changed this macro or workbook, which version decides here, and who scanned, proved and connected each finding? |
 | shell-powershell-security-defect-testing | Does this script switch, load, stop or restart something real, or feed a value to something that does? What stays open or switched on when the script ends in the middle, the network is gone, or the read gives nothing? | Does it do the same in the shell and version it really meets, with blanks, with nothing, at 08:00, in another language, and when started twice? Does every failure reach somebody? | Can somebody from outside control a command, option, path, address or download, change a file that root runs, or read a password? | Which script did what, with which rights, when, and who started it? Who changed it, and who scanned, proved and connected each finding? |
 | go-security-defect-testing | Does this code run in a gateway, broker, agent or service that reads, sends or stops something real? Which state do the outputs keep when it panics, calls `log.Fatal`, hangs, loses the connection or is restarted? | Does every error reach somebody, also from a goroutine? Does every goroutine end, and does everything opened get closed? Is the behavior the same on every Go version, and on the 32-bit ARM controller it ships to? | Can somebody from outside decide which file, address, command or query is used, how much memory it takes, or stop the whole program with one message? | Who scanned, proved and connected each finding, with which Go version and version of the code, and does that go with the fix? |
+| kotlin-security-defect-testing | Can this app or service start, stop or change something real? Does the person see that a value is old, that the command arrived, and which device is connected? What do the outputs keep when the app is closed, the phone sleeps or the connection is lost? | Does every error reach somebody, also from a coroutine? Does every coroutine end with its screen? Is the behavior the same on every Android version, screen size, language setting and Kotlin version it ships to? | Can another app, a web page, a device nearby or a message decide what is opened, sent, stored or shown? What stays on a phone that is lost? | Who scanned, proved and connected each finding, with which Kotlin version and version of the code, and does that go with the fix? Does the app record who sent which command? |
 
 ## Foundation skills
 
@@ -171,7 +172,7 @@ To trace one part both ways: `python3 Workflow_and_Traceability/build_interdepen
 | Visual Basic and VBA | HMI scripts and engineering spreadsheets | C++, Windows | [**Done**](./Programming_Languages/visual-basic-security-defect-testing) |
 | Shell and PowerShell | Maintenance, install and startup scripts | C, C# and .NET | [**Done**](./Programming_Languages/shell-powershell-security-defect-testing) |
 | Go | Cloud agents, brokers and gateways | C, Assembly | [**Done**](./Programming_Languages/go-security-defect-testing) |
-| Kotlin | Android operator apps | Java | Coming |
+| Kotlin | Android operator, commissioning and maintenance apps, shared code for phones, and services | Java, C | [**Done**](./Programming_Languages/kotlin-security-defect-testing) |
 | Assembly | Boot code, drivers, interrupt handlers and firmware | Hardware | Coming |
 | Rust | Newer drivers, gateways and Python extensions | C, Assembly | Coming |
 | Objective-C | Older iOS and macOS operator apps | C, Assembly | Coming |
@@ -915,6 +916,17 @@ Only those that the parts on this page use. An IT protocol that no part uses doe
 | `logic-testing:safety-logic` | language:go | `defect-testing:go` | Go that shows, bypasses or writes to a safety function |
 | `engineering-check:plc-logic` | language:go | `defect-testing:go` | Gateways and brokers that write setpoints and commands to a controller |
 | `dynamic-testing:input-output` | go | `defect-testing:go` | What really happened goes back to the finding in the Go code |
+| `verification:independent` | failed, KT- | `defect-testing:kotlin` | A fix or finding that fails verification goes back to the skill it came from |
+| `validation:intended-use` | failed, KT- | `defect-testing:kotlin` | It does not work in real use, so it goes back to the skill it came from |
+| `quality-control:change` | defect, KT- | `defect-testing:kotlin` | Secrets, leftovers and rule violations go to the skill of the language |
+| `corrective-action:root-cause` | test a cause, KT- | `defect-testing:kotlin` | The skill of the part tests a cause, and looks for the same defect elsewhere |
+| `quality-assurance:process` | effort | `defect-testing:kotlin` | The effort, the tester and what an AI may do are set before the test begins |
+| `application-testing:api` | kotlin | `defect-testing:kotlin` | Open parts, links, storage, tokens and rights in the Kotlin code of an app, and queries and rights in a service |
+| `ai-testing:agents` | code, kotlin | `defect-testing:kotlin` | Tool servers and assistants written in Kotlin, and Kotlin code that an agent writes or changes |
+| `device-testing:iot` | app, kotlin | `defect-testing:kotlin` | Commissioning, operator and maintenance apps in Kotlin, also as finished apps without source |
+| `logic-testing:safety-logic` | language:kotlin | `defect-testing:kotlin` | Kotlin that shows, bypasses or writes to a safety function |
+| `engineering-check:plc-logic` | language:kotlin | `defect-testing:kotlin` | Apps and services that write setpoints and commands to a controller |
+| `dynamic-testing:input-output` | kotlin | `defect-testing:kotlin` | What really happened on the phone or in the service goes back to the finding in the Kotlin code |
 | `defect-testing:python` | PY-SQL | `defect-testing:sql` | The statement, account privileges and schema need testing, not only the Python line |
 | `defect-testing:python` | PY-NAT, language:C, language:Cython, language:Fortran, language:assembly or unknown | `defect-testing:c` | Memory safety in native code is outside what Python tests can show |
 | `defect-testing:python` | language:C++ | `defect-testing:cpp` | C++ libraries under a Python package need their own memory and lifetime tests |
@@ -1205,6 +1217,46 @@ Only those that the parts on this page use. An IT protocol that no part uses doe
 | `defect-testing:go` | fix ready | `quality-control:change` | A fix is inspected before it is released |
 | `defect-testing:go` | any | `verification:independent` | The skill that made the fix cannot be its independent verifier |
 | `defect-testing:go` | any | `orchestration:traceability` | Every finding stays on the POA&M until it is approved, fixed, tested, and closed at a final review |
+| `defect-testing:python` | language:kotlin | `defect-testing:kotlin` | The app or service in Kotlin around this program has defects of its own |
+| `defect-testing:c` | C-FFI, language:kotlin | `defect-testing:kotlin` | The Kotlin side of a native call decides about sizes, threads and the life of memory |
+| `defect-testing:cpp` | CPP-FFI, language:kotlin | `defect-testing:kotlin` | The Kotlin side of a native library decides about sizes, threads and the life of objects |
+| `defect-testing:sql` | language:kotlin | `defect-testing:kotlin` | The Kotlin code around a statement, such as Room, Exposed or JDBC, builds it, checks rights and handles the error |
+| `defect-testing:nodejs` | language:kotlin | `defect-testing:kotlin` | The app around a web view, or the server behind the page, has defects of its own |
+| `defect-testing:dotnet` | language:kotlin | `defect-testing:kotlin` | The app or service in Kotlin on the other side of the interface has defects of its own |
+| `defect-testing:shell` | language:kotlin | `defect-testing:kotlin` | The Kotlin program or Gradle build that a script or pipeline starts has defects of its own |
+| `defect-testing:go` | language:kotlin | `defect-testing:kotlin` | The app or service in Kotlin beside this program has defects of its own |
+| `defect-testing:kotlin` | KT-JVA, KT-NUL, language:java | `defect-testing:java` | Java files in the same project share classes with the Kotlin code, and Kotlin trusts what they say about null |
+| `defect-testing:kotlin` | KT-NAT, KT-APK-05, language:c | `defect-testing:c` | C behind a native call trusts the sizes and the memory that Kotlin gives it |
+| `defect-testing:kotlin` | KT-NAT, language:cpp | `defect-testing:cpp` | C++ behind a native call decides about memory and exceptions that Kotlin cannot see |
+| `defect-testing:kotlin` | KT-WVW, KT-NAT-08, language:javascript | `defect-testing:nodejs` | The page in the web view, or around the code in the browser, has defects of its own |
+| `defect-testing:kotlin` | KT-NAT-06, language:swift | `defect-testing:swift` | The Swift side of a shared module handles its errors and threads itself |
+| `defect-testing:kotlin` | language:objective-c | `defect-testing:objective-c` | Old parts of an iOS app in Objective-C follow rules of their own |
+| `defect-testing:kotlin` | language:python | `defect-testing:python` | Python programs and scripts beside this one have their own defects |
+| `defect-testing:kotlin` | language:go | `defect-testing:go` | Services in Go around this program have defects of their own |
+| `defect-testing:kotlin` | language:dotnet | `defect-testing:dotnet` | The .NET program beside this one has defects of its own |
+| `defect-testing:kotlin` | KT-SQL, language:sql | `defect-testing:sql` | The statement, the rights of the account and the schema need testing, not only the line in the program |
+| `defect-testing:kotlin` | KT-CMD, KT-BLD, KT-RUN, language:shell | `defect-testing:shell` | The script that this program starts, or that builds and starts it, has defects of its own |
+| `defect-testing:kotlin` | KT-AND, KT-UIS, KT-STO, KT-BGW, KT-APK | `os-testing:android` | What Android isolates, permits, keeps and ends depends on its version and on the maker of the device |
+| `defect-testing:kotlin` | KT-SAF-11, KT-INJ-06 | `ai-testing:agents` | What an AI may start or send, and who approves it, is tested around the whole agent |
+| `defect-testing:kotlin` | KT-WEB, KT-ACC, KT-NET, KT-INJ, KT-AND-01 | `application-testing:api` | The app and the service around this code need a test of every operation, role and message |
+| `defect-testing:kotlin` | shared-cause | `corrective-action:root-cause` | The same cause produced several findings, so the process that allowed it needs a corrective action |
+| `defect-testing:kotlin` | shared-cause | `reference:cwe-cpe-cci` | The rule that was missing, and the phase it belongs to, stop the same defect in the next project |
+| `defect-testing:kotlin` | KT-TLS, KT-BLD, KT-OLD, KT-RUN, KT-AND-13 | `reference:controls-benchmarks` | TLS, images, rights, managed phones and age are settings of the machine, so all machines have to be compared with one list |
+| `defect-testing:kotlin` | KT-SCD, KT-PRT, KT-BLE, KT-NET, KT-WEB, KT-UIS, KT-BGW, KT-AND | `dynamic-testing:input-output` | The source shows a check is missing; running the app or service with the real device, broker or phone shows what happens and proves the fix |
+| `defect-testing:kotlin` | KT-CMD, KT-SQL, KT-FIL, KT-INJ, KT-JSN, KT-WVW, KT-ACC, KT-NAT, KT-TLS | `intrusive-testing:v-and-v` | Outside input can reach this, so it needs attack cases in an isolated environment |
+| `defect-testing:kotlin` | KT-COR, KT-FLW, KT-THR, KT-RES, KT-EXC, KT-BGW, KT-TIM | `operational-test:evaluation` | Leaks, races, lost alarms, empty batteries and dead spots of the network show up over days of real use |
+| `defect-testing:kotlin` | KT-EXC, KT-NUM, KT-NUL, KT-JSN, KT-TIM, KT-CLS | `functional-acceptance:test` | A program that now refuses a value, or reads it in another way, can change a function that people rely on |
+| `defect-testing:kotlin` | KT-SEC, KT-CRY, KT-PKG, KT-OLD, KT-APK, EXP | `remediation:pull-request` | Needs steps outside the code, such as replacing a key, a library or a finished app, on every phone and server |
+| `defect-testing:kotlin` | KT-SCD, KT-PRT, KT-SAF | `engineering-check:plc-logic` | The controller behind this program must refuse what the program should never send |
+| `defect-testing:kotlin` | KT-SAF | `logic-testing:safety-logic` | The safety function around this program has to be checked too, with a functional safety person |
+| `defect-testing:kotlin` | KT-SAF, KT-SCD, KT-PRT, KT-BLE | `functional-acceptance:test` | The safe state after a closed app, a lost connection or a restart has to be shown on the whole function |
+| `defect-testing:kotlin` | KT-BLE, KT-APK, device | `device-testing:iot` | The device behind the app, and the phone or panel it runs on, have settings, updates and radio links of their own |
+| `defect-testing:kotlin` | KT-SCD-01, KT-ACC, KT-AND-01 | `requirement-testing:iec-62443` | Who may do what is a requirement, and each interface has to meet it |
+| `defect-testing:kotlin` | KT-QLT, KT-ANA, KT-OLD | `quality-control:change` | Limits for complexity, warnings and test coverage belong to the inspection of each change |
+| `defect-testing:kotlin` | fixed, device | `validation:intended-use` | The finished app or service is shown on the device and in the job it is meant for |
+| `defect-testing:kotlin` | fix ready | `quality-control:change` | A fix is inspected before it is released |
+| `defect-testing:kotlin` | any | `verification:independent` | The skill that made the fix cannot be its independent verifier |
+| `defect-testing:kotlin` | any | `orchestration:traceability` | Every finding stays on the POA&M until it is approved, fixed, tested, and closed at a final review |
 
 ## Work that skills pass on
 
@@ -1264,6 +1316,7 @@ Each skill goes deep into its own part, so checks move between skills. This tabl
 | quality-assurance | `defect-testing:vba` | How much testing each program needs, and who tests it | `effort-for-all-skills.csv` | Its own report | It exists |
 | quality-assurance | `defect-testing:shell` | How much testing each program needs, and who tests it | `effort-for-all-skills.csv` | Its own report | It exists |
 | quality-assurance | `defect-testing:go` | How much testing each program needs, and who tests it | `effort-for-all-skills.csv` | Its own report | It exists |
+| quality-assurance | `defect-testing:kotlin` | How much testing each program needs, and who tests it | `effort-for-all-skills.csv` | Its own report | It exists |
 | quality-assurance | `verification:independent` | Each criterion as a claim to verify, and the independence it needs | `criteria-for-verification.csv, effort-for-all-skills.csv` | verification-report.json | It exists |
 | quality-assurance | `validation:intended-use` | The effort, and who may decide for the users | `effort-for-all-skills.csv` | validation-report.json, and handoffs about use and people | It exists |
 | quality-assurance | `quality-control:change` | Limits for inspectors, and the dates on which lists and duties are looked at again | `limits-for-quality-control.txt, maintenance-for-quality-control.csv` | quality-report.json, with the results of planted mistakes | It exists |
@@ -1305,6 +1358,7 @@ Each skill goes deep into its own part, so checks move between skills. This tabl
 | api-application-testing | `defect-testing:vba` | Queries, files, pages, sessions and rights in classic ASP pages and Visual Basic .NET services | `work-for-defect-testing.csv` | Its own report | It exists |
 | api-application-testing | `defect-testing:shell` | Commands, files and rights in web programs written in a shell, and in scripts that call or start the service | `work-for-defect-testing.csv` | Its own report | It exists |
 | api-application-testing | `defect-testing:go` | Queries, files, pages, tokens, goroutines and rights in the Go code of a server, gateway or gRPC service | `work-for-defect-testing.csv` | Its own report | It exists |
+| api-application-testing | `defect-testing:kotlin` | Open parts, links, web views, storage, tokens and rights in the Kotlin code of an app, and routes, queries and rights in a service | `work-for-defect-testing.csv` | Its own report | It exists |
 | api-application-testing | `requirement-testing:iec-62443` | What failed or was shown, for each requirement of 62443-4-2 behind it | `checks.csv` | iec62443-report.json: the level of the part, its system and zone | It exists |
 | api-application-testing | `functional-acceptance:test` | What must never happen in a program or interface, as cases for the factory and the site | `test-cases-for-fat-and-sat.csv` | requirement-results.csv: what really happened | It exists |
 | api-application-testing | `verification:independent` | Every check that somebody else has to try | `work-for-verification.csv` | claims | It exists |
@@ -1385,7 +1439,7 @@ One skill at a time, each in its own pull request, and nothing is dropped. A ski
 | Shared verification, quality and tracking skills | Quality assurance, Verification, Validation, Quality control, Corrective action, Weakness prevention, Controls and benchmarks, POA&M, punch list, workflow and traceability, Remediation | None left | 9 of 9 done |
 | What must never happen: control logic, APIs, AI and IoT on one list | PLC and control logic engineering: what must never happen, API and application testing, AI model testing, AI agent testing, IoT and embedded device testing | None left | 5 of 5 done |
 | Test and acceptance skills | ISA/IEC 62443-3-3 and 4-2 technical testing, Acceptance testing: FAT, SAT and UAT, Operational test and evaluation, Dynamic testing, Intrusive test case V&V | None left | 5 of 5 done |
-| Languages | Python, C, SQL, C++, Java, JavaScript, TypeScript and Node.js, C# and .NET, Visual Basic and VBA, Shell and PowerShell, Go | Kotlin, Assembly, Rust, Objective-C, Swift, R, VHDL and Verilog | 10 of 17 done |
+| Languages | Python, C, SQL, C++, Java, JavaScript, TypeScript and Node.js, C# and .NET, Visual Basic and VBA, Shell and PowerShell, Go, Kotlin | Assembly, Rust, Objective-C, Swift, R, VHDL and Verilog | 11 of 17 done |
 | Control logic | Safety logic | Structured Text, Ladder Diagram, Function Block Diagram, Sequential Function Chart, Instruction List | 1 of 6 done |
 | Operating systems | None yet | Linux, Windows, FreeBSD, Android, iOS and iPadOS, macOS | 0 of 6 done |
 | Real-time operating systems | None yet | VxWorks, QNX, Windows CE and Windows Embedded Compact, Nucleus, FreeRTOS, ThreadX, Zephyr, INTEGRITY, PikeOS, LynxOS, RTEMS | 0 of 11 done |
@@ -1408,8 +1462,6 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 
 | Planned skill | What to add to it | Closes part of |
 |---|---|---|
-| Kotlin (`defect-testing:kotlin`) | Kotlin in Android apps and services, and its border to Java | [JAVA-GAP-04](./Programming_Languages/java-security-defect-testing/GAPS.md#java-gap-04) Android, Java ME, Java Card and real-time Java |
-| Kotlin (`defect-testing:kotlin`) | The Kotlin part of Android apps | [JS-GAP-07](./Programming_Languages/javascript-security-defect-testing/GAPS.md#js-gap-07) Apps, extensions, cloud functions and tool servers |
 | Assembly (`defect-testing:assembly`) | Startup code and interrupt entry of each processor, which these compilers leave to assembly | [C-GAP-04](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-04) Commercial and small embedded compilers |
 | Assembly (`defect-testing:assembly`) | Startup code and interrupt entry of each processor, which these compilers leave to assembly | [CPP-GAP-04](./Programming_Languages/cpp-security-defect-testing/GAPS.md#cpp-gap-04) Embedded and plant toolchains |
 | Assembly (`defect-testing:assembly`) | Assembly in Go packages, compared with the version in Go | [GO-GAP-04](./Programming_Languages/go-security-defect-testing/GAPS.md#go-gap-04) Go that calls C, and assembly |
@@ -1417,7 +1469,9 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | Rust (`defect-testing:rust`) | Crates, compared with OSV | [WP-GAP-04](./Engineering_References/weakness-prevention/GAPS.md#wp-gap-04) Open source packages |
 | Objective-C (`defect-testing:objective-c`) | The Objective-C and Swift side of XPC, Keychain and app permissions, because most Mac code calls these from there | [C-GAP-01](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-01) macOS |
 | Objective-C (`defect-testing:objective-c`) | The Objective-C side of XPC, Keychain and app permissions | [CPP-GAP-02](./Programming_Languages/cpp-security-defect-testing/GAPS.md#cpp-gap-02) macOS, iOS and Objective-C++ |
+| Objective-C (`defect-testing:objective-c`) | Old parts of an app in Objective-C | [KT-GAP-02](./Programming_Languages/kotlin-security-defect-testing/GAPS.md#kt-gap-02) iOS, macOS and Swift |
 | Swift (`defect-testing:swift`) | The Swift part of iPhone and iPad apps | [JS-GAP-07](./Programming_Languages/javascript-security-defect-testing/GAPS.md#js-gap-07) Apps, extensions, cloud functions and tool servers |
+| Swift (`defect-testing:swift`) | The Swift side of an app, and its border to Kotlin | [KT-GAP-02](./Programming_Languages/kotlin-security-defect-testing/GAPS.md#kt-gap-02) iOS, macOS and Swift |
 | Structured Text (`logic-testing:structured-text`) | A retest command that runs in a simulator, because controller logic has no other safe way | [FIX-GAP-01](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-01) Languages without a skill |
 | Ladder Diagram (`logic-testing:ladder`) | A form of a rung that can be compared, so a changed contact is shown as such | [VAL-GAP-01](./Verification_and_Validation/validation/GAPS.md#val-gap-01) Exports of controllers and devices |
 | Ladder Diagram (`logic-testing:ladder`) | Jumps, and the instructions of each maker | [PLC-GAP-02](./Engineering_References/plc-logic-engineering/GAPS.md#plc-gap-02) Parts of the languages that are not searched |
@@ -1436,20 +1490,24 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | Windows (`os-testing:windows`) | How Windows starts, isolates and updates the programs and services that run on Node.js and Electron | [JS-GAP-04](./Programming_Languages/javascript-security-defect-testing/GAPS.md#js-gap-04) Windows, macOS and other processors |
 | Windows (`os-testing:windows`) | How Windows starts, isolates and updates the programs and services that run .NET | [CS-GAP-01](./Programming_Languages/csharp-security-defect-testing/GAPS.md#cs-gap-01) Windows, .NET Framework, screens, services and COM |
 | Windows (`os-testing:windows`) | How Windows starts, isolates and updates a service written in Go | [GO-GAP-02](./Programming_Languages/go-security-defect-testing/GAPS.md#go-gap-02) Windows, macOS and FreeBSD |
+| Windows (`os-testing:windows`) | How Windows starts, isolates and updates programs | [KT-GAP-05](./Programming_Languages/kotlin-security-defect-testing/GAPS.md#kt-gap-05) Windows and macOS |
 | Windows (`os-testing:windows`) | Settings of Windows with what each one does, protects and breaks near a plant | [KB-GAP-01](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-01) More benchmarks |
 | FreeBSD (`os-testing:freebsd`) | Jails, services and file rights around a Go program | [GO-GAP-02](./Programming_Languages/go-security-defect-testing/GAPS.md#go-gap-02) Windows, macOS and FreeBSD |
 | FreeBSD (`os-testing:freebsd`) | Settings of FreeBSD with what each one does, protects and breaks near a plant | [KB-GAP-01](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-01) More benchmarks |
 | Android (`os-testing:android`) | How Android starts, isolates and updates apps, and what each version protects | [JAVA-GAP-04](./Programming_Languages/java-security-defect-testing/GAPS.md#java-gap-04) Android, Java ME, Java Card and real-time Java |
 | Android (`os-testing:android`) | How Android isolates and updates the app around the page | [JS-GAP-07](./Programming_Languages/javascript-security-defect-testing/GAPS.md#js-gap-07) Apps, extensions, cloud functions and tool servers |
+| Android (`os-testing:android`) | How Android starts, isolates and updates apps, and what each version protects | [KT-GAP-01](./Programming_Languages/kotlin-security-defect-testing/GAPS.md#kt-gap-01) Android on a phone or emulator |
 | Android (`os-testing:android`) | Settings of Android with what each one does, protects and breaks near a plant | [KB-GAP-01](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-01) More benchmarks |
 | iOS and iPadOS (`os-testing:ios`) | How iOS signs, starts, isolates and updates apps, with a device as test place | [C-GAP-01](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-01) macOS |
 | iOS and iPadOS (`os-testing:ios`) | How iOS signs, starts, isolates and updates apps | [CPP-GAP-02](./Programming_Languages/cpp-security-defect-testing/GAPS.md#cpp-gap-02) macOS, iOS and Objective-C++ |
 | iOS and iPadOS (`os-testing:ios`) | The same for iPhone and iPad | [JS-GAP-07](./Programming_Languages/javascript-security-defect-testing/GAPS.md#js-gap-07) Apps, extensions, cloud functions and tool servers |
+| iOS and iPadOS (`os-testing:ios`) | How iOS isolates and updates apps | [KT-GAP-02](./Programming_Languages/kotlin-security-defect-testing/GAPS.md#kt-gap-02) iOS, macOS and Swift |
 | iOS and iPadOS (`os-testing:ios`) | Settings of iOS and iPadOS with what each one does, protects and breaks near a plant | [KB-GAP-01](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-01) More benchmarks |
 | macOS (`os-testing:macos`) | How macOS signs, starts, isolates and updates programs, with a Mac as test place | [C-GAP-01](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-01) macOS |
 | macOS (`os-testing:macos`) | How macOS signs, starts, isolates and updates programs | [CPP-GAP-02](./Programming_Languages/cpp-security-defect-testing/GAPS.md#cpp-gap-02) macOS, iOS and Objective-C++ |
 | macOS (`os-testing:macos`) | The same for macOS | [JAVA-GAP-03](./Programming_Languages/java-security-defect-testing/GAPS.md#java-gap-03) Windows, macOS and other processors |
 | macOS (`os-testing:macos`) | The same for macOS | [JS-GAP-04](./Programming_Languages/javascript-security-defect-testing/GAPS.md#js-gap-04) Windows, macOS and other processors |
+| macOS (`os-testing:macos`) | The same for macOS | [KT-GAP-05](./Programming_Languages/kotlin-security-defect-testing/GAPS.md#kt-gap-05) Windows and macOS |
 | macOS (`os-testing:macos`) | Settings of macOS with what each one does, protects and breaks near a plant | [KB-GAP-01](./Engineering_References/controls-and-benchmarks/GAPS.md#kb-gap-01) More benchmarks |
 | VxWorks (`rtos-testing:vxworks`) | Priorities, stack depth, interrupts and watchdog, measured on the board | [C-GAP-05](./Programming_Languages/c-security-defect-testing/GAPS.md#c-gap-05) Behavior on the real board |
 | VxWorks (`rtos-testing:vxworks`) | The same for VxWorks, with C++ exceptions and real time processes | [CPP-GAP-05](./Programming_Languages/cpp-security-defect-testing/GAPS.md#cpp-gap-05) Behavior on the real target |
@@ -1468,7 +1526,9 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | HMI panels and operator tablets (`peripheral-testing:hmi`) | Panels and tablets around the page: kiosk mode, ports, updates and the browser inside | [JS-GAP-01](./Programming_Languages/javascript-security-defect-testing/GAPS.md#js-gap-01) HMI and SCADA products |
 | HMI panels and operator tablets (`peripheral-testing:hmi`) | Actions, scripts and alarms on screens that an AI has written | [AIM-GAP-05](./Engineering_References/ai-model-testing/GAPS.md#aim-gap-05) Projects in the format of the maker |
 | Gateways and protocol converters (`peripheral-testing:gateways`) | What a gateway or converter keeps that its export does not show | [VAL-GAP-02](./Verification_and_Validation/validation/GAPS.md#val-gap-02) What an export leaves out |
+| Handheld communicators and calibrators (`peripheral-testing:handhelds`) | Tablets and handheld terminals around a plant, and who holds them | [KT-GAP-03](./Programming_Languages/kotlin-security-defect-testing/GAPS.md#kt-gap-03) Bluetooth, NFC, USB and serial |
 | Modbus TCP (`protocol-testing:modbus-tcp`) | Modbus from the outside: addresses, exceptions and gateways | [GO-GAP-06](./Programming_Languages/go-security-defect-testing/GAPS.md#go-gap-06) Plant modules and protocols |
+| Modbus TCP (`protocol-testing:modbus-tcp`) | Modbus from the outside: addresses, exceptions and gateways | [KT-GAP-07](./Programming_Languages/kotlin-security-defect-testing/GAPS.md#kt-gap-07) Plant libraries and protocols |
 | Modbus TCP (`protocol-testing:modbus-tcp`) | How to show on a test bench that a message caused an effect | [CA-GAP-05](./Quality_and_Improvement/corrective-action/GAPS.md#ca-gap-05) Whether the test of a cause was good |
 | Modbus TCP (`protocol-testing:modbus-tcp`) | That a gateway refuses writing for the address of a tool server | [AAG-GAP-02](./Engineering_References/ai-agent-testing/GAPS.md#aag-gap-02) What a tool really does |
 | Modbus RTU and ASCII (`protocol-testing:modbus-rtu`) | The devices, addresses and registers behind each connection, as rows for the list of inputs and outputs | [VAL-GAP-08](./Verification_and_Validation/validation/GAPS.md#val-gap-08) Which part touches which |
@@ -1480,6 +1540,7 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | OPC UA (`protocol-testing:opc-ua`) | OPC UA servers and clients in Java: policies, certificates and quality | [JAVA-GAP-01](./Programming_Languages/java-security-defect-testing/GAPS.md#java-gap-01) SCADA and building automation products |
 | OPC UA (`protocol-testing:opc-ua`) | OPC UA servers and clients in .NET: policies, certificates and quality | [CS-GAP-02](./Programming_Languages/csharp-security-defect-testing/GAPS.md#cs-gap-02) SCADA, HMI and engineering products |
 | OPC UA (`protocol-testing:opc-ua`) | OPC UA policies, certificates and quality | [GO-GAP-06](./Programming_Languages/go-security-defect-testing/GAPS.md#go-gap-06) Plant modules and protocols |
+| OPC UA (`protocol-testing:opc-ua`) | OPC UA policies, certificates and quality | [KT-GAP-07](./Programming_Languages/kotlin-security-defect-testing/GAPS.md#kt-gap-07) Plant libraries and protocols |
 | OPC UA (`protocol-testing:opc-ua`) | Steps, sessions, roles and wrong requests of the protocol as a link for `dynamic-testing`, with a simulated target | [DYN-GAP-02](./Verification_and_Validation/dynamic-testing/GAPS.md#dyn-gap-02) Other protocols |
 | OPC UA (`protocol-testing:opc-ua`) | Policies, users and writable nodes behind an API | [API-GAP-04](./Engineering_References/api-application-testing/GAPS.md#api-gap-04) Protocols behind the interface |
 | OPC UA (`protocol-testing:opc-ua`) | What the login of a tool server may write and call in the OPC UA server | [AAG-GAP-02](./Engineering_References/ai-agent-testing/GAPS.md#aag-gap-02) What a tool really does |
@@ -1491,6 +1552,7 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | OPC DA and Classic (`protocol-testing:opc-da`) | OPC Classic from the outside: DCOM rights, old servers and quality | [CS-GAP-02](./Programming_Languages/csharp-security-defect-testing/GAPS.md#cs-gap-02) SCADA, HMI and engineering products |
 | MQTT and MQTT-SN (`protocol-testing:mqtt`) | The broker behind the flows: rights, retained values and last will | [JS-GAP-02](./Programming_Languages/javascript-security-defect-testing/GAPS.md#js-gap-02) Node-RED flows at work |
 | MQTT and MQTT-SN (`protocol-testing:mqtt`) | Rights in a broker, retained commands and last will | [GO-GAP-06](./Programming_Languages/go-security-defect-testing/GAPS.md#go-gap-06) Plant modules and protocols |
+| MQTT and MQTT-SN (`protocol-testing:mqtt`) | Rights in a broker, retained commands and last will | [KT-GAP-07](./Programming_Languages/kotlin-security-defect-testing/GAPS.md#kt-gap-07) Plant libraries and protocols |
 | MQTT and MQTT-SN (`protocol-testing:mqtt`) | Topics, wills, retained messages and rights of the broker, from the themes STREAM and FLOW | [API-GAP-04](./Engineering_References/api-application-testing/GAPS.md#api-gap-04) Protocols behind the interface |
 | RS-485 (`conduit-testing:rs-485`) | Limits for route, shield, termination and signal, measured on site | [QC-GAP-02](./Quality_and_Improvement/quality-control/GAPS.md#qc-gap-02) Checks with instruments and on site |
 | Vendor function blocks and libraries (`logic-testing:vendor-blocks`) | How to export and compare locked blocks of each vendor | [FIX-GAP-02](./Workflow_and_Traceability/approved-fix-remediation/GAPS.md#fix-gap-02) Controllers and devices |
@@ -1502,6 +1564,7 @@ Each finished skill lists its gaps, why they exist, and what a person adds, how 
 | Database connections (`protocol-testing:database`) | Accounts and rights of the application in its database | [API-GAP-04](./Engineering_References/api-application-testing/GAPS.md#api-gap-04) Protocols behind the interface |
 | Central login (`protocol-testing:directory-login`) | The login service behind an application | [API-GAP-04](./Engineering_References/api-application-testing/GAPS.md#api-gap-04) Protocols behind the interface |
 | DLMS/COSEM metering (`protocol-testing:dlms-cosem`) | Roles, keys and the disconnect of a meter | [IOT-GAP-06](./Engineering_References/iot-device-testing/GAPS.md#iot-gap-06) Meters that decide a bill |
+| Bluetooth GATT profiles (`protocol-testing:gatt`) | Bluetooth Low Energy from the outside: pairing, rights and answers | [KT-GAP-03](./Programming_Languages/kotlin-security-defect-testing/GAPS.md#kt-gap-03) Bluetooth, NFC, USB and serial |
 | HTTP, REST and WebSocket (`protocol-testing:http`) | Headers, cookies, WebSocket and caches between browser and server | [JS-GAP-05](./Programming_Languages/javascript-security-defect-testing/GAPS.md#js-gap-05) Real browsers |
 | Model Context Protocol (`protocol-testing:mcp`) | Late, doubled and swapped answers between agent and tool server, and roles of tools, as cases for `dynamic-testing` | [DYN-GAP-02](./Verification_and_Validation/dynamic-testing/GAPS.md#dyn-gap-02) Other protocols |
 | Model Context Protocol (`protocol-testing:mcp`) | The messages, logins and versions of MCP itself | [AIM-GAP-02](./Engineering_References/ai-model-testing/GAPS.md#aim-gap-02) Tools, rights and MCP of agents |

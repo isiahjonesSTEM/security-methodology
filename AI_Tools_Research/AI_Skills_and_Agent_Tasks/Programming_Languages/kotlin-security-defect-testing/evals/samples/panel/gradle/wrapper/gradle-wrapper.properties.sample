@@ -1,0 +1,2 @@
+distributionBase=GRADLE_USER_HOME
+distributionUrl=https\://services.gradle.org/distributions/gradle-7.5-bin.zip # EXPECT KT-OLD-02 KT-PKG-05

@@ -1,0 +1,4 @@
+android.useAndroidX=true
+android.enableJetifier=true # EXPECT KT-OLD-02
+kotlin.native.binary.memoryModel=strict # EXPECT KT-NAT-10
+service.password=Qx7-plant-41 # EXPECT KT-SEC-02

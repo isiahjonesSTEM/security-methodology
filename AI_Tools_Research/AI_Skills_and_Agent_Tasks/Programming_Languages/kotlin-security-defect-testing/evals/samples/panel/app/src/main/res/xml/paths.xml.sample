@@ -1,0 +1,3 @@
+<paths>
+    <root-path name="all" path="." /> <!-- EXPECT KT-STO-04 -->
+</paths>

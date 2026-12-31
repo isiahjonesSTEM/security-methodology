@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <permission android:name="plant.permission.COMMAND" android:protectionLevel="normal" /> <!-- EXPECT KT-AND-14 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" /> <!-- EXPECT KT-AND-07 -->
+    <application android:allowBackup="true" <!-- EXPECT KT-STO-03 -->
+        android:debuggable="true" <!-- EXPECT KT-AND-12 -->
+        android:usesCleartextTraffic="true"> <!-- EXPECT KT-NET-08 -->
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".PumpActivity" android:exported="true" android:launchMode="singleTask" /> <!-- EXPECT KT-AND-01 KT-AND-15 -->
+        <service android:name=".CommandService" android:exported="false" />
+    </application>
+</manifest>

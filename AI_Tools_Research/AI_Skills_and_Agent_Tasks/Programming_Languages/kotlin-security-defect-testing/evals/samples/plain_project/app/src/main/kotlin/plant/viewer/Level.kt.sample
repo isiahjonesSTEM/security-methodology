@@ -1,0 +1,16 @@
+package plant.viewer
+
+import java.time.Duration
+import java.time.Instant
+
+/** One value of a tank, with the time at which the device measured it. */
+data class Level(val percent: Double, val measured: Instant)
+
+private val TOO_OLD: Duration = Duration.ofSeconds(30)
+
+fun shown(level: Level?, now: Instant): String = when {
+    level == null -> "no value"
+    Duration.between(level.measured, now) > TOO_OLD -> "old value"
+    level.percent.isNaN() || level.percent !in 0.0..100.0 -> "wrong value"
+    else -> "${level.percent.toInt()} %"
+}

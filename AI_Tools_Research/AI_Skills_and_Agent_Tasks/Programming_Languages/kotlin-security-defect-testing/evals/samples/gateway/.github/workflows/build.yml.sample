@@ -1,0 +1,8 @@
+on: pull_request_target # EXPECT KT-BLD-06 EXP-07
+permissions: write-all # EXPECT KT-BLD-06 EXP-07
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: someone/setup-tool@v2 # EXPECT KT-BLD-06 EXP-06
+      - run: git checkout ${{ github.head_ref }}

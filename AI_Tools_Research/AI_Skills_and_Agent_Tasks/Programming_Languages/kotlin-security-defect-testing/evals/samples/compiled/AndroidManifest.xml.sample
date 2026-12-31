@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="plant.finished" android:versionCode="3" android:versionName="1.2">
+  <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="28"/>
+  <application android:label="Finished" android:debuggable="true" android:usesCleartextTraffic="true">
+    <activity android:name="plant.finished.Main" android:exported="true">
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+    </activity>
+    <service android:name="plant.finished.WriteService" android:exported="true"/>
+    <receiver android:name="plant.finished.Inner" android:exported="false"/>
+  </application>
+</manifest>

@@ -155,7 +155,7 @@ What this skill does not do yet, or was never tried on.
 
 **Programs and apps as built files.** Nothing checks it yet.
 
-- **What is missing:** Installed programs, app packages and program code are not opened. The Android manifest is read only as text. Go, Kotlin and some other languages have no skill yet.
+- **What is missing:** Installed programs, app packages and program code are not opened. The Android manifest is read only as text. Swift and some other languages have no skill yet.
 - **Why it is not in the skill:** Taking apart a program needs other tools, and may need the permission of its maker.
 - **Why it matters:** The secret or the missing check may only stand inside the program.
 - **What to add:** The source, or an analysis by the maker.
@@ -169,6 +169,7 @@ What this skill does not do yet, or was never tried on.
   7. Give classic ASP pages, VBScript and Visual Basic .NET code to `visual-basic-security-defect-testing`.
   8. Give web programs written in a shell, and the scripts that start the application, to `shell-powershell-security-defect-testing`.
   9. Give Go code, `go.mod` files and compiled Go programs to `go-security-defect-testing`.
+  10. Give Kotlin code, Android projects and finished APK, AAB and AAR files to `kotlin-security-defect-testing`.
 - **Where:** `assets/parts-template.csv`
 - **Closed when:** Each program that reaches control has a parts list and a code test by its maker or a skill
 

@@ -1,0 +1,6 @@
+package plant.shared
+
+actual fun sendSpeed(speed: Double): Boolean {
+    require(speed in 0.0..100.0)
+    return speed > 0
+}

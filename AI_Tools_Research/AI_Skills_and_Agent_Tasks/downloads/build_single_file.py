@@ -21,7 +21,7 @@ def without_names(text):
     return "\n".join(out)
 
 
-for name, language in (("python-security-defect-testing", "Python"), ("c-security-defect-testing", "C"), ("cpp-security-defect-testing", "C++"), ("java-security-defect-testing", "Java"), ("javascript-security-defect-testing", "JavaScript"), ("csharp-security-defect-testing", "C#"), ("visual-basic-security-defect-testing", "Visual Basic"), ("shell-powershell-security-defect-testing", "Shell and PowerShell"), ("go-security-defect-testing", "Go"), ("sql-security-defect-testing", "SQL")):
+for name, language in (("python-security-defect-testing", "Python"), ("c-security-defect-testing", "C"), ("cpp-security-defect-testing", "C++"), ("java-security-defect-testing", "Java"), ("javascript-security-defect-testing", "JavaScript"), ("csharp-security-defect-testing", "C#"), ("visual-basic-security-defect-testing", "Visual Basic"), ("shell-powershell-security-defect-testing", "Shell and PowerShell"), ("go-security-defect-testing", "Go"), ("kotlin-security-defect-testing", "Kotlin"), ("sql-security-defect-testing", "SQL")):
     def part(path, after=None, before=None):
         with open(os.path.join(HERE, "..", "Programming_Languages", name, path), encoding="utf-8") as fh:
             text = fh.read()

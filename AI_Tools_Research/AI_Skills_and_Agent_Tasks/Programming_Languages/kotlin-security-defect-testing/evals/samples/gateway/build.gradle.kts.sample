@@ -1,0 +1,11 @@
+plugins { // EXPECT KT-PKG-05
+    kotlin("jvm") version "2.5.0"
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation("io.ktor:ktor-server-netty:3.6.3")
+}

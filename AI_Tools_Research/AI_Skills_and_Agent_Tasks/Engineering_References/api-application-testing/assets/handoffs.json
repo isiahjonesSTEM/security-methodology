@@ -196,6 +196,19 @@
    "until_then": ""
   },
   {
+   "to": "defect-testing:kotlin",
+   "what": "Open parts, links, web views, storage, tokens and rights in the Kotlin code of an app, and routes, queries and rights in a service",
+   "file": "work-for-defect-testing.csv",
+   "sends": [
+    "id",
+    "part",
+    "check",
+    "must_never_happen"
+   ],
+   "takes_back": [],
+   "until_then": ""
+  },
+  {
    "to": "requirement-testing:iec-62443",
    "what": "What failed or was shown, for each requirement of 62443-4-2 behind it",
    "file": "checks.csv",

@@ -1,0 +1,2 @@
+# Looked up by its name from the settings of the device
+-keep class plant.viewer.DeviceInfo { <init>(); }

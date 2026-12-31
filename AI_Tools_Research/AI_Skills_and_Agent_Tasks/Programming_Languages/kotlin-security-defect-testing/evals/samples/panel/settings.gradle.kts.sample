@@ -1,0 +1,14 @@
+pluginManagement { // EXPECT KT-PKG-05
+    repositories {
+        google()
+        mavenLocal() // EXPECT KT-PKG-04
+    }
+}
+dependencyResolutionManagement {
+    repositories {
+        google()
+        maven("http://packages.plant.example/maven") // EXPECT KT-PKG-04
+        maven("https://jitpack.io") // EXPECT KT-PKG-04
+    }
+}
+include(":app")

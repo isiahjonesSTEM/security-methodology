@@ -1,0 +1,13 @@
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true"> <!-- EXPECT KT-NET-08 -->
+        <trust-anchors>
+            <certificates src="user" /> <!-- EXPECT KT-TLS-04 -->
+        </trust-anchors>
+    </base-config>
+    <domain-config>
+        <domain>api.plant.example</domain>
+        <pin-set> <!-- EXPECT KT-TLS-07 -->
+            <pin digest="SHA-256">AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=</pin>
+        </pin-set>
+    </domain-config>
+</network-security-config>

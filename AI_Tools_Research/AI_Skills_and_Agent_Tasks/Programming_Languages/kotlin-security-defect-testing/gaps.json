@@ -1,0 +1,448 @@
+{
+ "about": "What this skill does not do yet, or was never tried on.",
+ "gaps": [
+  {
+   "id": "KT-GAP-01",
+   "topic": "Android on a phone or emulator",
+   "state": "not tested",
+   "missing": "Android code, manifests, resources and finished apps are read. No app was installed or started. Screens, lifecycle, permissions, the key store, backups and work in the background were never run.",
+   "why": "It needs the Android SDK, whose license a person has to accept, and an emulator or a phone.",
+   "matters": "What a screen shows after it was turned, what survives when Android ends the app, and what other apps can start is decided on the phone.",
+   "add": "Runs on the Android versions that your devices have.",
+   "how": [
+    "Install the Android SDK on a test computer, accept its license yourself, and start an emulator or connect a test phone that controls nothing.",
+    "Run the kit step `android`. It installs nothing by itself; it lists the open parts of your app, and what to try with each.",
+    "Turn the phone, press back, take the network away, and let Android end the app in the middle of each command. Write down what was sent twice and what looks live but is old.",
+    "Read the backup, the storage and the log of the app on a test phone, with `dynamic-testing`.",
+    "Put each difference into `android.kt`, `screens.kt` or `background.kt`, and correct `checks_app.py`."
+   ],
+   "where": [
+    "scripts/checks_app.py",
+    "evals/samples/android.kt",
+    "evals/samples/screens.kt"
+   ],
+   "needs": "The Android SDK, and an emulator or a test phone",
+   "kit": "android",
+   "done_when": "Each open part and each command of one real app was tried on the oldest and the newest Android version it supports",
+   "roadmap": [
+    {
+     "skill": "os-testing:android",
+     "add": "How Android starts, isolates and updates apps, and what each version protects"
+    }
+   ]
+  },
+  {
+   "id": "KT-GAP-02",
+   "topic": "iOS, macOS and Swift",
+   "state": "not tested",
+   "missing": "Kotlin for iOS and macOS is read, also its border to C and Swift. Nothing was compiled or run for these systems. Swift and Objective-C are not read.",
+   "why": "The compiler and simulator for them run on a Mac only, and there is no skill for Swift yet.",
+   "matters": "An exception without `@Throws` ends the iOS app, memory of C has its own rules, and the same shared code can work on Android only.",
+   "add": "Runs on a Mac, and the Swift side.",
+   "how": [
+    "On a Mac, run the tests of the shared module for the simulator, for example `./gradlew iosSimulatorArm64Test`.",
+    "Call each function that Swift uses with wrong input, and see whether the app ends.",
+    "Give the Swift side to a person until there is a skill for it, and write that on the POA&M.",
+    "Put each difference into `borders.kt`."
+   ],
+   "where": [
+    "scripts/checks_sec.py",
+    "evals/samples/borders.kt"
+   ],
+   "needs": "A Mac with Xcode",
+   "kit": "apple",
+   "done_when": "Each function that Swift calls in one real app was tried with wrong input on a simulator",
+   "roadmap": [
+    {
+     "skill": "defect-testing:swift",
+     "add": "The Swift side of an app, and its border to Kotlin"
+    },
+    {
+     "skill": "defect-testing:objective-c",
+     "add": "Old parts of an app in Objective-C"
+    },
+    {
+     "skill": "os-testing:ios",
+     "add": "How iOS isolates and updates apps"
+    }
+   ]
+  },
+  {
+   "id": "KT-GAP-03",
+   "topic": "Bluetooth, NFC, USB and serial",
+   "state": "not tested",
+   "missing": "Code for radio and cables is read. No device was connected.",
+   "why": "A skill must not pair with or write to equipment by itself.",
+   "matters": "Commissioning apps change the settings of drives, meters and valves this way. A device chosen by its name can be the wrong one.",
+   "add": "A run with a test device.",
+   "how": [
+    "Take a spare device that controls nothing, and your app on a test phone.",
+    "With `dynamic-testing`, cut the connection at each step, answer too late, too short and twice, and offer a second device with the same name.",
+    "Look at the device after each case: which value does it have, and what does the app show?",
+    "Put each difference into `device.kt`."
+   ],
+   "where": [
+    "scripts/checks_app.py",
+    "evals/samples/device.kt"
+   ],
+   "needs": "A spare device and a test phone",
+   "kit": "hardware",
+   "done_when": "Each command of one real app was tried with a lost, a late and a wrong answer",
+   "roadmap": [
+    {
+     "skill": "protocol-testing:gatt",
+     "add": "Bluetooth Low Energy from the outside: pairing, rights and answers"
+    },
+    {
+     "skill": "peripheral-testing:handhelds",
+     "add": "Tablets and handheld terminals around a plant, and who holds them"
+    }
+   ]
+  },
+  {
+   "id": "KT-GAP-04",
+   "topic": "Browser, native and desktop programs",
+   "state": "partly covered",
+   "missing": "Kotlin for the browser, for Linux and Windows without a virtual machine, and for the desktop is read by the same checks. Proofs run on the Java virtual machine only.",
+   "why": "The other compilers load large packages at the first start, and each has its own rules for numbers, threads and memory.",
+   "matters": "A `Long` in the browser, memory of C and the cleaning of memory behave in another way there.",
+   "add": "Runs with the compiler of the target.",
+   "how": [
+    "Run the project's own tests for the target, for example `./gradlew jsTest wasmJsTest linuxX64Test`, after a person agreed.",
+    "Repeat a confirmed finding about numbers, memory or threads there, and compare.",
+    "Give the pages around it to the JavaScript skill."
+   ],
+   "where": [
+    "scripts/prove.py",
+    "evals/samples/borders.kt"
+   ],
+   "needs": "The compiler of the target",
+   "kit": "target",
+   "done_when": "One confirmed finding gives the same result on the target and here",
+   "roadmap": []
+  },
+  {
+   "id": "KT-GAP-05",
+   "topic": "Windows and macOS",
+   "state": "not tested",
+   "missing": "Everything was run on Linux on an x86 computer.",
+   "why": "No other system was available.",
+   "matters": "Paths, file locks, character sets and the language of the system differ, and commissioning tools often run on Windows.",
+   "add": "Results of the kit on your systems, and corrections.",
+   "how": [
+    "Install Python, a Java development kit and a Kotlin compiler, then run the kit.",
+    "Write each failed step into a sample or a correction in `prove.py` or `project.py`.",
+    "Repeat proofs about files, paths and text on the system the product runs on."
+   ],
+   "where": [
+    "scripts/prove.py",
+    "scripts/project.py"
+   ],
+   "needs": "A test computer with that system",
+   "kit": "reading",
+   "done_when": "All kit steps that need no person pass on each system you support",
+   "roadmap": [
+    {
+     "skill": "os-testing:windows",
+     "add": "How Windows starts, isolates and updates programs"
+    },
+    {
+     "skill": "os-testing:macos",
+     "add": "The same for macOS"
+    }
+   ]
+  },
+  {
+   "id": "KT-GAP-06",
+   "topic": "Frameworks, plugins and generated code",
+   "state": "partly covered",
+   "missing": "Ktor, Spring, Room, Compose, Hilt, Koin and others are checked by reading. What a plugin of the compiler, KSP or injection adds is not seen, and routes that a proxy protects look open.",
+   "why": "What a framework does is decided when the program is built or started.",
+   "matters": "A route that looks open can be protected elsewhere, and one that looks protected can be reached another way.",
+   "add": "The list of routes, parts and rights that the running program really has.",
+   "how": [
+    "Start the service on a test computer, and compare its own list of routes with `interfaces.py`. For an app, compare the finished manifest in the APK with the one in the source.",
+    "Load the list into the API testing skill, and call each route without login and as each role.",
+    "Scan the generated folders once as well: `scan.py build/generated`.",
+    "Add what the scanner got wrong as a sample in `server.kt`, `service.kt` or `clean.kt`."
+   ],
+   "where": [
+    "scripts/checks_sec.py",
+    "scripts/interfaces.py",
+    "evals/samples/server.kt"
+   ],
+   "needs": "A test installation with its settings",
+   "kit": "product",
+   "done_when": "The list of the running program and the list of `interfaces.py` agree, or each difference is explained",
+   "roadmap": []
+  },
+  {
+   "id": "KT-GAP-07",
+   "topic": "Plant libraries and protocols",
+   "state": "partly covered",
+   "missing": "The checks know common libraries for Modbus, OPC UA, MQTT, BACnet, OCPP, serial and Bluetooth, and SCADA modules, from their public source. They were tried on made-up samples and by reading public projects. No controller, broker or gateway was used, and other libraries are found by the names of their functions only.",
+   "why": "A skill must not write to equipment by itself, and each maker has libraries of their own.",
+   "matters": "A write that nobody checks, or a value in the wrong order of words, looks perfect in the code.",
+   "add": "Names of the libraries you use, and a run with a test device.",
+   "how": [
+    "Run `product` with a real app or service. Put each wrong or missed case into `plant.kt`, `control.kt` or `clean_plant.kt`.",
+    "Add the functions of your library that read and write to `ktapi.py`.",
+    "On a test bench, write each register once and read it back with a tool of the maker: address, order of words, scale, sign.",
+    "Cut the connection at each step, and look at the outputs and at what is sent later. Use `dynamic-testing` for that."
+   ],
+   "where": [
+    "scripts/ktapi.py",
+    "scripts/checks_plant.py",
+    "evals/samples/plant.kt"
+   ],
+   "needs": "A real project and a test bench that controls nothing",
+   "kit": "product",
+   "done_when": "Every read and write of one real project is named by the scanner, and was compared with the device",
+   "roadmap": [
+    {
+     "skill": "protocol-testing:modbus-tcp",
+     "add": "Modbus from the outside: addresses, exceptions and gateways"
+    },
+    {
+     "skill": "protocol-testing:opc-ua",
+     "add": "OPC UA policies, certificates and quality"
+    },
+    {
+     "skill": "protocol-testing:mqtt",
+     "add": "Rights in a broker, retained commands and last will"
+    }
+   ]
+  },
+  {
+   "id": "KT-GAP-08",
+   "topic": "Functional safety",
+   "state": "partly covered",
+   "missing": "The checks see writes to a safety system, outputs after an exception or a lost connection, limits, quality, age, units, simulation modes and answers of an AI, mostly by name. They do not see whether the safety function itself is right, or what a safe state is for your process.",
+   "why": "That needs the hazard analysis, the safety requirements and the plant.",
+   "matters": "A wrong value on a screen or a command without a limit can hurt people. A clean scan proves very little about that.",
+   "add": "The names your code uses, and a link from each output to its requirement and test.",
+   "how": [
+    "Add your own names to `PLANTWORD` and `SAFETYWORD` in `ktapi.py`.",
+    "For each output, add a proof that throws in the middle, and one with a bad and an old value, and read the state.",
+    "Load each safety function that this app or service can reach into `safety-systems-testing`, and name the program as `writer`.",
+    "Send every `KT-SAF` finding to your functional safety person before a fix is approved."
+   ],
+   "where": [
+    "scripts/ktapi.py",
+    "scripts/checks_plant.py",
+    "evals/samples/control.kt"
+   ],
+   "needs": "Your safety requirements and a functional safety person",
+   "kit": "product",
+   "done_when": "Each output of your project is named by a check or has its own test, and the safety person has seen the list",
+   "roadmap": []
+  },
+  {
+   "id": "KT-GAP-09",
+   "topic": "Rights of each user",
+   "state": "partly covered",
+   "missing": "A command, address or function without any sign of a login or right is reported. Whether the right person may do the right thing is not checked.",
+   "why": "The rules for who may do what are in your design, not in the code.",
+   "matters": "Many device protocols have no login, so this program is the only place that can refuse a dangerous command.",
+   "add": "A table of commands and roles, and tests made from it.",
+   "how": [
+    "Write down each command, who may send it, and in which operating mode.",
+    "Add a proof per command: allowed role works, other role is refused, no login is refused.",
+    "Load the table into `dynamic-testing` as `roles`. It tries each command as each role, and as nobody.",
+    "Test 1.1, 1.2, 2.1, 2.5, 2.6 and 3.8 of the program with `iec-62443-testing`, on each interface, at the target level."
+   ],
+   "where": [
+    "scripts/checks_sec.py",
+    "scripts/interfaces.py"
+   ],
+   "needs": "Your list of commands and roles",
+   "kit": null,
+   "done_when": "Every command in the table has a proof for each role",
+   "roadmap": []
+  },
+  {
+   "id": "KT-GAP-10",
+   "topic": "Interfaces under real traffic",
+   "state": "not covered",
+   "missing": "No interface is run as a whole with wrong, late, repeated or very large input, or for a long time. Slow leaks of coroutines, screens, memory and connections are not measured.",
+   "why": "This skill proves one function at a time. Running a whole interface needs its own environment, limits and approvals.",
+   "matters": "Defects between functions, such as a session that lives on, or a shift app that is slow after eight hours, often do not show in single proofs.",
+   "add": "A run with `dynamic-testing`, with its result on the POA&M.",
+   "how": [
+    "Load the list from `interfaces.py` into `dynamic-testing` as `interfaces`.",
+    "Have a person choose the lab, spare, backup or maintenance window, and approve the scope.",
+    "Run the intrusive cases under an order that lists the intrusive class.",
+    "For a long run, write memory, threads, open connections, battery and response time as measures into `operational-test-evaluation`, for one full shift at least.",
+    "Record what was not run on the POA&M."
+   ],
+   "where": [
+    "scripts/interfaces.py",
+    "SKILL.md"
+   ],
+   "needs": "An isolated test environment and a person who approves it",
+   "kit": null,
+   "done_when": "Every interface in the list was run, or is on the POA&M with a reason",
+   "roadmap": []
+  },
+  {
+   "id": "KT-GAP-11",
+   "topic": "Defects the scanner misses",
+   "state": "partly covered",
+   "missing": "A small part of the real defects is found. In 382 small repairs drawn from the history of 72 public projects, the scan reported something at the repaired lines in 29. Often missed are values that a device, a system service or a library leaves out against its description, state that is lost when a screen or the app is made again, exceptions of the system that nobody expects, and every rule of one product. Values that go through injection, generated code or a framework are not followed.",
+   "why": "The reader works without compiling, does not know the rules of your product, and leaves out what would drown a report.",
+   "matters": "A clean scan can hide a serious defect.",
+   "add": "Reading by people and agents along the list in step 2 of `SKILL.md`, and knowledge about the libraries you use.",
+   "how": [
+    "Measure first: `python3 evals/measure_fixes.py FOLDER`, with git clones of projects like yours.",
+    "Add what a library gives back, where its data comes from and what makes it harmless to `ktapi.py`.",
+    "Measure again with another `--part`, and keep the change only if more is found without more false alarms.",
+    "Always add `--analyze`, and `--sarif` with the report of Android lint and the analyzer you own.",
+    "Compare both lists with `verify.py compare` of the `independent-verification` skill. Add what only the other one found, once confirmed, as samples."
+   ],
+   "where": [
+    "scripts/ktapi.py",
+    "scripts/flow.py",
+    "evals/measure_fixes.py"
+   ],
+   "needs": "Time, and clones of projects like yours",
+   "kit": null,
+   "done_when": "The libraries of your project are in `ktapi.py`, and the measured results did not get worse",
+   "roadmap": []
+  },
+  {
+   "id": "KT-GAP-12",
+   "topic": "Races that need a long time",
+   "state": "partly covered",
+   "missing": "A proof runs for seconds on this computer. A race that shows once a week, or only on a phone with eight processors, can be missed. The answer is then \"not reproduced\", which is no proof that the code is right.",
+   "why": "Nobody can try every order in which coroutines and threads run.",
+   "matters": "Races lose commands and alarms, and nobody can repeat them.",
+   "add": "More runs, and tools that try many orders.",
+   "how": [
+    "Give the attack more rounds with `Check.race`, and more threads. With `\"java_flags\": [\"-Xint\"]` in the record, many races show earlier.",
+    "Test locks, flows and shared classes with Lincheck, which tries many orders by itself, in the project's own tests after a person agreed.",
+    "Replace the time in tests with `runTest` of kotlinx-coroutines-test, so that waits can be repeated.",
+    "For a finding about a lock that is forgotten in one place, repair it even when the proof stays quiet, and say so in the pull request."
+   ],
+   "where": [
+    "scripts/prove.py",
+    "assets/ProofTemplate.kt"
+   ],
+   "needs": "Time",
+   "kit": null,
+   "done_when": "Each finding of the kind KT-COR, KT-FLW and KT-THR was run with many rounds, or a person decided it",
+   "roadmap": []
+  },
+  {
+   "id": "KT-GAP-13",
+   "topic": "Large projects",
+   "state": "partly covered",
+   "missing": "A scan needs about 4 GB of memory for each million lines. The largest public project that was tried, with 777,000 lines, needed 3 GB.",
+   "why": "All files are kept in memory, so that values can be followed across them.",
+   "matters": "A project that is cut into parts can hide a path that crosses the parts.",
+   "add": "A computer with enough memory, or a cut along the borders of modules.",
+   "how": [
+    "Scan the whole project on a computer with enough memory first.",
+    "If that is not possible, scan each module together with the shared modules it uses.",
+    "Write on the POA&M which borders were not crossed, and read the functions at these borders by hand."
+   ],
+   "where": [
+    "scripts/scan.py",
+    "scripts/kttypes.py"
+   ],
+   "needs": "Memory",
+   "kit": null,
+   "done_when": "The project was read as a whole, or each border has the name of a person who looked at it",
+   "roadmap": []
+  },
+  {
+   "id": "KT-GAP-14",
+   "topic": "Old Kotlin and Kotlin after 2.5",
+   "state": "partly covered",
+   "missing": "The surface was compared with 17 compilers from 1.0.7 to 2.5.0 and the preview of 2.5.20. Two proofs ran on all of them, the others on 2.5.0. Versions between them were not tried. New language features change until they are final.",
+   "why": "Each new version adds names and changes defaults.",
+   "matters": "The same line can mean another thing in another version, and a new function can bring a new way in.",
+   "add": "The names of the newer version, and proofs on the version of your product.",
+   "how": [
+    "Install the version you use, name its folder in `KOTLIN_VERSIONS`, and run `surface.py --self-check`. It prints every name that is not listed.",
+    "Add the names to the language surface, with a risk and a test, and new syntax to `ktmodel.py`.",
+    "Run the proofs with `--kotlin` and that version, and `deps.py --refresh-dates`."
+   ],
+   "where": [
+    "references/language-surface.md",
+    "scripts/ktmodel.py"
+   ],
+   "needs": "The other Kotlin version",
+   "kit": "names",
+   "done_when": "The self-check passes with the version you use and names nothing new",
+   "roadmap": []
+  },
+  {
+   "id": "KT-GAP-15",
+   "topic": "Coding rules and test coverage",
+   "state": "partly covered",
+   "missing": "`references/coding-standards.md` names the closest rules of detekt, Android lint and the Kotlin compiler. Compliance with a coding rule or with OWASP MASVS is not measured, and coverage of your tests is not read.",
+   "why": "Compliance needs every rule, a plan and recorded exceptions, and several rules can only be judged by people.",
+   "matters": "Contracts can ask for a standard or a coverage limit by name.",
+   "add": "Results of your compliance tool and your coverage tool.",
+   "how": [
+    "Export the results of your tool, such as Android lint, Qodana or Semgrep, and pass them with `--sarif`.",
+    "For coverage, read the result of Kover or JaCoCo, and enter the limit in the checks CH-06 and CH-07 of the `quality-control` skill."
+   ],
+   "where": [
+    "scripts/reports.py",
+    "references/coding-standards.md"
+   ],
+   "needs": "Your tool and its results",
+   "kit": null,
+   "done_when": "Every finding of your tool appears on the POA&M with its rule number",
+   "roadmap": []
+  },
+  {
+   "id": "KT-GAP-16",
+   "topic": "Other AI models",
+   "state": "not tested",
+   "missing": "How well the language, multimodal and machine learning versions work on real models.",
+   "why": "They need accounts and models of others, and the result changes with each model version.",
+   "matters": "A model that misses most defects looks as sure of itself as one that finds them.",
+   "add": "A measured score for each model and version you use.",
+   "how": [
+    "Run the `model` step to get the questions, and give them to your model with the single file.",
+    "Run it again with `--answers`. Record model, version, date and score in the table of variants.",
+    "For images, scans or audio, prepare five examples whose answer you know, and score them the same way.",
+    "Do not use a model below your limit without a person who reads the same code.",
+    "Load the score into `quality-assurance` with `load models`. It says when the model may have a role, and when it has to be measured again."
+   ],
+   "where": [
+    "variants/README.md",
+    "variants/llm.md",
+    "variants/lmm.md",
+    "variants/ml"
+   ],
+   "needs": "Access to the model",
+   "kit": "model",
+   "done_when": "The table of variants shows a score for each model you use",
+   "roadmap": []
+  },
+  {
+   "id": "KT-GAP-17",
+   "topic": "Real pull requests",
+   "state": "not tested",
+   "missing": "Opening a pull request on the real GitHub service, and on GitLab, Bitbucket, Azure DevOps or Gerrit.",
+   "why": "The tests use a stand-in so that nothing is sent. The other services have interfaces of their own.",
+   "matters": "A difference in rights or settings can stop the approval step, which everything after it depends on.",
+   "add": "One real run for GitHub, and a sender for the service you use.",
+   "how": [
+    "Run the `github` step in a private test repository.",
+    "For another service, use `fix_pr.py package` now. To add it, write a sender beside `open` in `fix_pr.py` with the same rules: private only, nothing merged, one per finding.",
+    "Teach `tracker.py` to read decisions from that service."
+   ],
+   "where": [
+    "scripts/fix_pr.py"
+   ],
+   "needs": "A private test repository",
+   "kit": "github",
+   "done_when": "A person approved and merged one test finding through your service",
+   "roadmap": []
+  }
+ ]
+}

@@ -1,0 +1,5 @@
+FROM eclipse-temurin:25-jre@sha256:0000000000000000000000000000000000000000000000000000000000000000
+COPY --chown=1000:1000 build/libs/viewer.jar /app/viewer.jar
+USER 1000
+HEALTHCHECK CMD ["/usr/bin/test", "-f", "/tmp/alive"]
+CMD ["java", "-XX:MaxRAMPercentage=70", "-jar", "/app/viewer.jar"]
