@@ -14,6 +14,22 @@ Each product can have two versions, kept side by side:
 
 The default posture is read-only. Steps that change configuration or stress a device are only for isolated or representative systems with written authorization.
 
+### Updated format
+
+The Ignition 8.1 / 8.3 and ControlLogix 5580 checklists (v1 and v2) use an updated format. The other v1 checklists are being corrected to follow it. An updated checklist:
+
+- covers the product itself, for verification, validation and acceptance testing. It is not a network or site assessment;
+- says what the product does natively for each requirement, and says so when it has no native feature;
+- shows which vendor or open-source tool gives which information, and puts the work in step order;
+- marks each test as read-only, not intrusive (uses a test account or an offline copy; remove test accounts when finished) or intrusive (acceptance testing, a matching test zone or written authorization);
+- names the manual and the search words for each requirement;
+- uses one set of results on every requirement:
+  - **Pass** - meets all of the SL-3 requirement, based on the context of the environment;
+  - **Partial** - at least one or two fails, and not a full pass;
+  - **Fail** - the settings and features are there, and none of them were configured or programmed properly;
+  - **N/A** - not there, not in use, or not relevant to the component type;
+  - **Deferred** - requires change or manipulation, or the data could not be validated or collected.
+
 Component types follow ISA/IEC 62443-4-2: **EDR** embedded device, **HDR** host device, **NDR** network device, **SAR** software application.
 
 ## Checklist generator
@@ -131,7 +147,7 @@ Component types follow ISA/IEC 62443-4-2: **EDR** embedded device, **HDR** host 
 | Siemens Desigo CC | SAR | `Siemens_DesigoCC_62443_SL3_CheatSheet.pdf` |
 | Siemens WinCC | SAR | `Siemens_WinCC_62443_SL3_CheatSheet.pdf` |
 
-## v2 checklists (3)
+## v2 checklists (4)
 
 One example of each kind is published first; more products will follow.
 
@@ -139,4 +155,5 @@ One example of each kind is published first; more products will follow.
 |---|---|---|
 | Cisco Catalyst 9300 | NDR | `CiscoCatalyst9300_62443_SL3_CheatSheet_v2.pdf` |
 | Inductive Automation Ignition 8.1 / 8.3 | SAR | `Ignition_8.1_8.3_62443_SL3_TestCheatSheet_v2.pdf` |
+| Rockwell ControlLogix 5580 | EDR | `ControlLogix5580_62443_SL3_CheatSheet_v2.pdf` |
 | Windows 11 | HDR | `Windows11_62443_SL3_CheatSheet_v2.pdf` |
