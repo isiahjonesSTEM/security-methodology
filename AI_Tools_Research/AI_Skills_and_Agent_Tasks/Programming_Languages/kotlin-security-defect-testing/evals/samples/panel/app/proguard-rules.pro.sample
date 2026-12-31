@@ -1,0 +1,1 @@
+-keep class ** { *; } # EXPECT KT-BLD-03

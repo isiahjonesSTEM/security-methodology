@@ -1,0 +1,8 @@
+ktor:
+  development: true # EXPECT KT-RUN-01
+  deployment:
+    port: 8080
+management.endpoints.web.exposure.include: "*" # EXPECT KT-RUN-04
+spring.servlet.multipart.max-file-size: -1 # EXPECT KT-WEB-08
+database:
+  password: Wm3-gateway-17 # EXPECT KT-SEC-02

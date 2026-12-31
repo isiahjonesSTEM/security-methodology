@@ -1,0 +1,7 @@
+package plant.panel;
+
+final class Legacy {
+    static double twice(double value) {
+        return Tools.INSTANCE.scale(value, 2.0);
+    }
+}

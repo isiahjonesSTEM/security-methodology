@@ -160,7 +160,8 @@
     "For ADO.NET, Dapper, NHibernate and Entity Framework, scan the program with `csharp-security-defect-testing`. It finds raw statements built from text, and connections without TLS or with an administrator account.",
     "For ADO, DAO and criteria of Access in macros, scripts and classic ASP pages, scan the program with `visual-basic-security-defect-testing`.",
     "For `sqlcmd`, `psql`, `mysql`, `sqlplus` and `Invoke-Sqlcmd` in scripts and scheduled jobs, scan the script with `shell-powershell-security-defect-testing`.",
-    "For `database/sql`, sqlx, pgx, GORM and ent, scan the program with `go-security-defect-testing`. It finds statements built from text, transactions that never end, and errors that nobody reads."
+    "For `database/sql`, sqlx, pgx, GORM and ent, scan the program with `go-security-defect-testing`. It finds statements built from text, transactions that never end, and errors that nobody reads.",
+    "For Room, Exposed, SQLDelight and JDBC in Kotlin, scan the program with `kotlin-security-defect-testing`. It finds statements built from text, steps without a transaction, and work on the main thread."
    ],
    "where": [
     "scripts/rules.py",

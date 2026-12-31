@@ -42,7 +42,7 @@ What this skill does not do yet, or was never tried on.
 - **What to add:** Somebody who reads the code, or tries each tool on a copy.
 - **How:**
   1. Begin with tools that are `unknown`, and with those of the community.
-  2. Read the code with `python-security-defect-testing`, if it is written in Python, or with `javascript-security-defect-testing`, if it is written in JavaScript or TypeScript, with `csharp-security-defect-testing`, if it is written in C#, with `visual-basic-security-defect-testing`, if it is a macro or script in Visual Basic, with `shell-powershell-security-defect-testing`, if it is a shell script or PowerShell, or with `go-security-defect-testing`, if it is written in Go. Or try the tool, and look at what the copy did, not at its answer.
+  2. Read the code with `python-security-defect-testing`, if it is written in Python, or with `javascript-security-defect-testing`, if it is written in JavaScript or TypeScript, with `csharp-security-defect-testing`, if it is written in C#, with `visual-basic-security-defect-testing`, if it is a macro or script in Visual Basic, with `shell-powershell-security-defect-testing`, if it is a shell script or PowerShell, with `go-security-defect-testing`, if it is written in Go, or with `kotlin-security-defect-testing`, if it is written in Kotlin. Or try the tool, and look at what the copy did, not at its answer.
   3. Correct it with `effect`, with what was seen.
 - **Where:** `scripts/agent_readers.py`
 - **Closed when:** Each tool that can move something was tried or read by a person

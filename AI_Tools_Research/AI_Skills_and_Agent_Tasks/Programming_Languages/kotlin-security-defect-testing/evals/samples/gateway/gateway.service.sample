@@ -1,0 +1,6 @@
+[Unit]
+Description=Gateway of the plant
+
+[Service] # EXPECT KT-RUN-02 KT-RUN-03
+ExecStart=/usr/bin/java -agentlib:jdwp=transport=dt_socket,server=y,address=*:5005 -jar /opt/gateway.jar # EXPECT KT-RUN-01
+Restart=always

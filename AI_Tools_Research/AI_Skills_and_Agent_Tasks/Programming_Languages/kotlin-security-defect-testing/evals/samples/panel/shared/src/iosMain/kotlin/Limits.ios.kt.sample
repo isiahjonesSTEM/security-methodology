@@ -1,0 +1,5 @@
+package plant.shared
+
+actual fun sendSpeed(speed: Double): Boolean { // EXPECT KT-NAT-09
+    return speed > 0
+}

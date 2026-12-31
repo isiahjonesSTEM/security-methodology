@@ -182,7 +182,8 @@
     "Run `product` with a real app, extension or server.",
     "Install it on a test phone or computer. Look at its storage, its links, its updates and its traffic with `dynamic-testing`.",
     "For a tool server, load its tools into `ai-agent-testing`, and call each one on a copy.",
-    "For a cloud function, send the same event twice, and one that stops in the middle, in a test account."
+    "For a cloud function, send the same event twice, and one that stops in the middle, in a test account.",
+    "Give the Kotlin and Java parts of a phone app, and the finished APK or AAB, to `kotlin-security-defect-testing` and `java-security-defect-testing`. Give the Swift and Objective-C parts to a person until they have a skill."
    ],
    "where": [
     "scripts/checks_app.py",
@@ -195,10 +196,6 @@
    "kit": "product",
    "done_when": "Each way into one real app or tool server was tried once on a test device",
    "roadmap": [
-    {
-     "skill": "defect-testing:kotlin",
-     "add": "The Kotlin part of Android apps"
-    },
     {
      "skill": "defect-testing:swift",
      "add": "The Swift part of iPhone and iPad apps"

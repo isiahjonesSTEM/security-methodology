@@ -1,0 +1,22 @@
+{
+  "why_it_matters": "",
+  "exact_fix": "",
+  "behavior_change": "",
+  "undo": "",
+  "shared_cause": "",
+  "fix_order": "",
+  "proof": "proofs/NAME.kt",
+  "proofs": {},
+  "build": {},
+  "builds": {},
+  "other_files": {},
+  "regression_command": "./gradlew --offline test",
+  "junit_file": null,
+  "no_regression_tests_reason": "",
+  "reviewer_questions": [],
+  "next_skills": {},
+  "chain": null,
+  "facts_file": null,
+  "analyzers": false,
+  "assisted_by": "Name and version of the AI model"
+}

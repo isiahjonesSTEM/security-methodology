@@ -141,10 +141,10 @@ What this skill does not do yet, or was never tried on.
   2. Install it on a test phone or computer. Look at its storage, its links, its updates and its traffic with `dynamic-testing`.
   3. For a tool server, load its tools into `ai-agent-testing`, and call each one on a copy.
   4. For a cloud function, send the same event twice, and one that stops in the middle, in a test account.
+  5. Give the Kotlin and Java parts of a phone app, and the finished APK or AAB, to `kotlin-security-defect-testing` and `java-security-defect-testing`. Give the Swift and Objective-C parts to a person until they have a skill.
 - **Where:** `scripts/checks_app.py`, `evals/samples/electron`, `evals/samples/phone`, `evals/samples/mcp`, `evals/samples/cloud`
 - **Closed when:** Each way into one real app or tool server was tried once on a test device
 - **What to add to planned skills:**
-  - Kotlin (`defect-testing:kotlin`): The Kotlin part of Android apps
   - Swift (`defect-testing:swift`): The Swift part of iPhone and iPad apps
   - Android (`os-testing:android`): How Android isolates and updates the app around the page
   - iOS and iPadOS (`os-testing:ios`): The same for iPhone and iPad

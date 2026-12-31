@@ -208,7 +208,7 @@
    "id": "API-GAP-09",
    "topic": "Programs and apps as built files",
    "state": "not covered",
-   "missing": "Installed programs, app packages and program code are not opened. The Android manifest is read only as text. Go, Kotlin and some other languages have no skill yet.",
+   "missing": "Installed programs, app packages and program code are not opened. The Android manifest is read only as text. Swift and some other languages have no skill yet.",
    "why": "Taking apart a program needs other tools, and may need the permission of its maker.",
    "matters": "The secret or the missing check may only stand inside the program.",
    "add": "The source, or an analysis by the maker.",
@@ -221,7 +221,8 @@
     "Give C# code, web.config files and .NET programs, also DLL and EXE files without their source, to `csharp-security-defect-testing`.",
     "Give classic ASP pages, VBScript and Visual Basic .NET code to `visual-basic-security-defect-testing`.",
     "Give web programs written in a shell, and the scripts that start the application, to `shell-powershell-security-defect-testing`.",
-    "Give Go code, `go.mod` files and compiled Go programs to `go-security-defect-testing`."
+    "Give Go code, `go.mod` files and compiled Go programs to `go-security-defect-testing`.",
+    "Give Kotlin code, Android projects and finished APK, AAB and AAR files to `kotlin-security-defect-testing`."
    ],
    "where": [
     "assets/parts-template.csv"

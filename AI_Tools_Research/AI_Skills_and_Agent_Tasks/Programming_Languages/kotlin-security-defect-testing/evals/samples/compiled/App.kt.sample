@@ -1,0 +1,7 @@
+package plant.finished
+
+class Loader {
+    val gateway = "opc.tcp://10.20.30.40:4840"
+    fun load(path: String) = dalvik.system.DexClassLoader(path, null, null, null)
+    fun read(from: java.io.InputStream): Any? = java.io.ObjectInputStream(from).readObject()
+}

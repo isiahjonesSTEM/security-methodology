@@ -12,7 +12,7 @@ It tests your code wherever it lives: a folder, an archive, a JAR, a module or g
 - **Access and secrets:** logins, sessions, rights, other people's rows, TLS, certificates, cryptography, and passwords in code, settings, logs and start commands.
 - **Plant code:** Ignition and Niagara modules with their rights and signatures, script functions, OPC UA, Modbus, BACnet, MQTT, DNP3 and IEC 61850 libraries, word order, sign, answers and quality.
 - **Safety:** outputs that stay on after an exception, a pause or a lost connection, old and bad values, limits, units, watchdogs, late cycles, bypasses, and commands without a record of who and why.
-- **Devices and apps:** OSGi gateways such as Kura, single board computers, Java ME, Java Card, real-time Java, Swing and JavaFX screens, and Android apps written in Java. Kotlin gets its own skill.
+- **Devices and apps:** OSGi gateways such as Kura, single board computers, Java ME, Java Card, real-time Java, Swing and JavaFX screens, and Android apps written in Java. Kotlin has its own [skill](../kotlin-security-defect-testing).
 - **Frameworks and servers:** Spring, Jakarta EE and Java EE, servlets, JSF, Struts, Tomcat, Jetty, JBoss, WebLogic, WebSphere, Netty, Quarkus and others, in code and settings.
 - **Build and start:** Maven, Gradle and Ant, repositories, versions, containers, start options, policies, manifests, and compiled classes, JAR, WAR, EAR and app files without source.
 - **Legacy backlog:** Java 1.0 to 8 and every version without support, applets, Web Start, the Security Manager, old servers, products and frameworks, and libraries with their versions and known vulnerabilities, also inside other archives.
@@ -62,7 +62,7 @@ The checks were improved while looking at both results, so expect lower numbers 
 ## Limits
 
 - The scanner finds candidates. It reads without compiling or starting anything, so it misses what a framework wires together at run time, by injection, reflection, proxies or generated code, and defects that need knowledge of the design. The agent's own reading and your reviewers are still needed.
-- Kotlin, Groovy and Scala files are listed as not read. Scripts inside SCADA and gateway products are Python (Jython); use the [Python skill](../python-security-defect-testing) for them.
+- Kotlin, Groovy and Scala files are listed as not read. Kotlin goes to its own [skill](../kotlin-security-defect-testing). Scripts inside SCADA and gateway products are Python (Jython); use the [Python skill](../python-security-defect-testing) for them.
 - Proofs run on this machine, not on the gateway or server. Another Java version, vendor or operating system can behave differently.
 - Proofs were tested on Linux with OpenJDK 8, 11, 17, 21 and 25. The checks for Ignition, Niagara, OSGi, Android, Java ME, Java Card and real-time Java were written from public documents, and tested on made-up samples and public example projects only. `GAPS.md` says how to close each of these.
 - Safety and access checks go by names. They do not show that a safety function is right, and nothing here shows compliance with CERT Java or OWASP ASVS.

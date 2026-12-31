@@ -1,0 +1,42 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+}
+
+android {
+    namespace = "plant.viewer"
+    compileSdk = 37
+    defaultConfig {
+        applicationId = "plant.viewer"
+        minSdk = 35
+        targetSdk = 37
+        versionCode = 12
+        versionName = "1.2.0"
+    }
+    signingConfigs {
+        create("release") {
+            storeFile = file(providers.environmentVariable("SIGNING_FILE").getOrElse("none"))
+            storePassword = providers.environmentVariable("SIGNING_STORE").orNull
+            keyAlias = "viewer"
+            keyPassword = providers.environmentVariable("SIGNING_KEY").orNull
+        }
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("release")
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.kotlinx.coroutines.android)
+    testImplementation(libs.kotlin.test)
+}

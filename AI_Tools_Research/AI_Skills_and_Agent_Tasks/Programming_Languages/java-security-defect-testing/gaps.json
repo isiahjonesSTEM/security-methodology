@@ -93,12 +93,13 @@
    "id": "JAVA-GAP-04",
    "topic": "Android, Java ME, Java Card and real-time Java",
    "state": "partly covered",
-   "missing": "Android code in Java, app manifests, Java ME, Java Card and real-time Java are checked by reading. No app, midlet, card or real-time machine was run. Kotlin code is not read.",
+   "missing": "Android code in Java, app manifests, Java ME, Java Card and real-time Java are checked by reading. No app, midlet, card or real-time machine was run. Kotlin code in the same app goes to `kotlin-security-defect-testing`.",
    "why": "They need a phone or emulator, a card, a device or a licensed virtual machine.",
    "matters": "A commissioning app can write to a controller. A card or meter cannot be updated easily.",
-   "add": "Runs on your devices, and the Kotlin side.",
+   "add": "Runs on your devices, and a scan of the Kotlin side with its own skill.",
    "how": [
     "Run `product` with a real app or bundle. Correct `android()` and `embedded()` in `checks_plant.py`.",
+    "Scan the same project with `kotlin-security-defect-testing`, and join the results on the POA&M. It also reads the finished APK or AAB, resources and Gradle files.",
     "Install the app on a test phone. Start each open component from another app, and look at storage, backups and traffic, with `dynamic-testing`.",
     "For a card, remove it in the middle of each command on a test reader.",
     "For real-time Java, measure the longest cycle on the target."
@@ -112,10 +113,6 @@
    "kit": "product",
    "done_when": "Each open component, and each command of a card, was tried once on a test device",
    "roadmap": [
-    {
-     "skill": "defect-testing:kotlin",
-     "add": "Kotlin in Android apps and services, and its border to Java"
-    },
     {
      "skill": "os-testing:android",
      "add": "How Android starts, isolates and updates apps, and what each version protects"

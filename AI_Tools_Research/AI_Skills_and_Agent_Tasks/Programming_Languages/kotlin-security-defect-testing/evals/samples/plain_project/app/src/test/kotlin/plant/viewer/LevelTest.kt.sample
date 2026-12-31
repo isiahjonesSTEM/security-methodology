@@ -1,0 +1,15 @@
+package plant.viewer
+
+import java.time.Instant
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class LevelTest {
+    private val now = Instant.parse("2026-01-02T03:04:05Z")
+
+    @Test
+    fun oldValueIsNotShown() {
+        assertEquals("old value", shown(Level(40.0, now.minusSeconds(31)), now))
+        assertEquals("40 %", shown(Level(40.0, now.minusSeconds(3)), now))
+    }
+}

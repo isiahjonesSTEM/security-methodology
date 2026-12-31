@@ -1,0 +1,3 @@
+package plant.shared
+
+expect fun sendSpeed(speed: Double): Boolean
