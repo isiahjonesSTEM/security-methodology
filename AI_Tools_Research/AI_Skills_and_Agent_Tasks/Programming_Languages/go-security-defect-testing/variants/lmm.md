@@ -20,8 +20,8 @@ The material may not be plain source text. Find Go code, commands typed at a pro
 | Screenshot of a terminal | User and folder in the prompt (`#` means root), `go build`, `go test` and `go vet` with their output, `GO...` settings, exit codes, typed secrets | Line, or region |
 | Service, container or pipeline screen | Account, rights, number of restarts, limits of memory and open files, image and version, arguments and environment | Field name and region |
 | Diagram or whiteboard | Trust boundaries, data flows with no protection shown, components with no owner | Element name and region |
-| Flow chart, runbook or screen of an HMI | Steps that a program does by itself, steps without an answer for an error, values without quality or age, paths that go around a login check |
-| Dashboard or graph of goroutines, memory or open files | A line that only climbs, or drops at each restart. Do not name a cause | Step name and region |
+| Flow chart, runbook or screen of an HMI | Steps that a program does by itself, steps without an answer for an error, values without quality or age, paths that go around a login check | Step name and region |
+| Dashboard or graph of goroutines, memory or open files | A line that only climbs, or drops at each restart. Do not name a cause | Time range and region |
 | Scanned document or PDF | Requirements, settings, code listings | Page and region |
 | Video or screen recording | Commands typed, output, errors, settings changed, secrets shown for a moment | Start and end time, frame region |
 | Voice or meeting recording | Decisions such as "turn verification off for now", workarounds, passwords read aloud | Start and end time, speaker if stated |
